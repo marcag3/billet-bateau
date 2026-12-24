@@ -16,7 +16,8 @@
             :aria-label="t('tripsCalendar.applyTemplateDay')"
             :disable="disabled || templateDays.length === 0"
         >
-            <q-list dense style="min-width: 12rem">
+            <!-- The template days are buttons, which a list may not hold directly. -->
+            <q-list dense role="none" style="min-width: 12rem">
                 <q-item
                     v-for="td in templateDays"
                     :key="td.id"

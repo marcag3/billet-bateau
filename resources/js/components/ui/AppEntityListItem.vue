@@ -7,14 +7,17 @@
             <component
                 :is="to ? 'RouterLink' : 'button'"
                 class="entity-open text-h6 text-left wrap-anywhere"
+                :aria-describedby="caption ? captionId : undefined"
                 v-bind="to ? { to } : { type: 'button' }"
                 @click="emit('open')"
             >
                 {{ title }}
             </component>
-            <q-item-label v-if="caption" caption>{{ caption }}</q-item-label>
+            <q-item-label v-if="caption" caption>
+                <span :id="captionId">{{ caption }}</span>
+            </q-item-label>
         </q-item-section>
-        <q-item-section side>
+        <q-item-section v-if="!noDelete" side>
             <q-btn
                 flat
                 dense
@@ -30,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { getCurrentInstance, onBeforeUnmount } from 'vue';
+import { getCurrentInstance, onBeforeUnmount, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
 import { moveFocusFromRow } from '../../utilities/focus-after-removal';
@@ -41,6 +44,8 @@ defineProps<{
     caption?: string;
     /** The page of the record. Without it, the row emits `open`. */
     to?: RouteLocationRaw;
+    /** For a record that is deleted from its own form. */
+    noDelete?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -50,6 +55,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const instance = getCurrentInstance();
+const captionId = useId();
 
 onBeforeUnmount(() => {
     moveFocusFromRow(instance?.proxy?.$el as HTMLElement);

@@ -48,7 +48,7 @@ async function mountCalendar({ endDate }: { endDate: string }) {
                     scheduled_departure_at: new Date('2026-06-15T23:30:00.000Z'),
                 },
             ]),
-            products: collectionOf([{ id: 'product-1', program_id: 'program-1', name: 'Tour' }]),
+            products: collectionOf([{ id: 'product-1', program_id: 'program-1', name: 'Tour', capacity: 12 }]),
             boat_types: collectionOf([]),
             water_routes: collectionOf([]),
             bookings: collectionOf([]),
@@ -90,6 +90,14 @@ describe('useTripsCalendar on a device in Tokyo', () => {
         expect(calendar.selectedDateStr.value).toBe('2026-06-15');
         expect(calendar.eventsForDay('2026-06-15')).toMatchObject([{ id: 'trip-1', time: '19:30' }]);
         expect(calendar.eventsForDay('2026-06-15')[0].title).toContain('7:30');
+    });
+
+    it('sums up a trip without the details that it does not have', async () => {
+        const calendar = await mountCalendar({ endDate: '2026-06-15' });
+
+        expect(calendar.tripSummary(calendar.trips.value[0])).toMatch(
+            /^tripsList\.scheduledDeparture: Jun 15, 2026.* · tripsList\.capacity: 12$/,
+        );
     });
 
     it.each([

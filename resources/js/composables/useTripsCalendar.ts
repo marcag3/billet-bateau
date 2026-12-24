@@ -480,6 +480,21 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         });
     }
 
+    /** The line under the name of a trip in the list view. */
+    function tripSummary(tr: TripCalendarRow): string {
+        const parts = [
+            [t("tripsList.scheduledDeparture"), formatDeparture(tr)],
+            [t("tripsList.capacity"), tr.capacity],
+            [t("tripsList.boatType"), tr.boatTypeName],
+            [t("tripsList.waterRoute"), tr.waterRouteName],
+        ];
+
+        return parts
+            .filter(([, value]) => value != null && value !== "")
+            .map(([label, value]) => `${label}: ${value}`)
+            .join(" · ");
+    }
+
     function parseDepartureDate(raw: unknown): Date | null {
         if (raw == null || String(raw).trim() === "") {
             return null;
@@ -1004,7 +1019,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         calendarToday,
         productDisplayName,
         tripListProductImageUrl,
-        formatDeparture,
+        tripSummary,
         eventsForDay,
         eventPositionStyle,
         isValidServiceDateYmd,

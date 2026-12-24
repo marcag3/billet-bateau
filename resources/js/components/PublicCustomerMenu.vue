@@ -3,20 +3,24 @@
         :to="{ name: 'public.customer.login' }" />
     <q-btn v-else flat round icon="account_circle" :aria-label="t('publicCustomerMenu.account')">
         <q-menu>
-            <q-list>
-                <q-item>
-                    <q-item-section>
-                        <q-item-label>{{ customer.name }}</q-item-label>
-                        <q-item-label caption>{{ customer.email }}</q-item-label>
-                    </q-item-section>
-                </q-item>
-                <q-separator />
-                <q-item v-close-popup clickable :to="{ name: 'public.customer.bookings' }">
-                    <q-item-section>{{ t('publicCustomerMenu.bookings') }}</q-item-section>
-                </q-item>
-                <q-item v-close-popup clickable @click="onSignOut">
-                    <q-item-section>{{ t('publicCustomerMenu.signOut') }}</q-item-section>
-                </q-item>
+            <q-item>
+                <q-item-section>
+                    <q-item-label>{{ customer.name }}</q-item-label>
+                    <q-item-label caption>{{ customer.email }}</q-item-label>
+                </q-item-section>
+            </q-item>
+            <q-separator />
+            <q-list tag="ul">
+                <li>
+                    <q-item v-close-popup clickable :to="{ name: 'public.customer.bookings' }">
+                        <q-item-section>{{ t('publicCustomerMenu.bookings') }}</q-item-section>
+                    </q-item>
+                </li>
+                <li>
+                    <q-item v-close-popup clickable @click="onSignOut">
+                        <q-item-section>{{ t('publicCustomerMenu.signOut') }}</q-item-section>
+                    </q-item>
+                </li>
             </q-list>
         </q-menu>
     </q-btn>

@@ -45,6 +45,18 @@ describe('AppEntityListItem', () => {
         expect(wrapper.findAll('button')).toHaveLength(1);
     });
 
+    it('describes the record with its caption, and has no « Delete » when the record is deleted elsewhere', () => {
+        const wrapper = mount(AppEntityListItem, {
+            props: { title: 'Summer', caption: 'June 15', noDelete: true },
+            global,
+            attachTo: document.body,
+        });
+        const [open, ...others] = wrapper.findAll('button');
+
+        expect(others).toHaveLength(0);
+        expect(document.getElementById(open.attributes('aria-describedby') ?? '')?.textContent).toBe('June 15');
+    });
+
     it('moves the focus of a deleted row to the next one, else to the one before, else to the empty list', async () => {
         const wrapper = mount(List, { props: { names: ['A', 'B', 'C'] }, global, attachTo: document.body });
         const deleteRow = async (name: string, names: string[]) => {

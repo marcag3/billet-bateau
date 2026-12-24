@@ -67,6 +67,8 @@ const withAttribute = (pattern) =>
     `:has(> VAttribute[directive=false][key.name=${pattern}], > VAttribute[directive=true][key.name.name="bind"][key.argument.name=${pattern}])`;
 // These children of a button add nothing to its name.
 const withContent = ':has(> VText[value=/\\S/], > VExpressionContainer, > VElement:not([name=/^q-(badge|menu|popup-proxy|tooltip)$/]))';
+// `:has()` only takes one `>`, so each level has its own.
+const clickableItem = `VElement[name="q-item"]:has(> VStartTag${withAttribute('/^(clickable|to|href)$/')})`;
 
 const restrictedTemplateSyntax = [
     {
@@ -114,6 +116,14 @@ const restrictedTemplateSyntax = [
     {
         selector: `VElement[name="q-btn"]:not(${withContent}) > VStartTag${withAttribute('"icon"')}:not(${withAttribute('/^(label|aria-label)$/')})`,
         message: 'A screen reader announces this button without a name. Add an `aria-label`, such as `common.actionNamed` for a button of a row.',
+    },
+    {
+        selector: `${clickableItem} VElement[name=/^(q-btn|q-btn-dropdown|button|a|router-link)$/]`,
+        message: 'A button or a link inside another one cannot be reached by every screen reader. Put it next to the item, or use `AppEntityListItem`.',
+    },
+    {
+        selector: `VElement[name="q-list"]:not(:has(> VStartTag${withAttribute('/^(role|tag)$/')})) ${clickableItem}`,
+        message: 'A list may only hold list items, not buttons or links. Use `tag="ul"` with each item in a `<li>`, or `role="none"`.',
     },
     {
         // `@click.stop` without a handler does nothing by itself, so it passes.

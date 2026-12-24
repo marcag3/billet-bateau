@@ -29,40 +29,20 @@
 
         <AppEntityList v-if="tripsViewMode === 'list'">
             <AppEmptyListRow :show="trips.length === 0" :message="t('tripsList.empty')" />
-            <q-item
+            <AppEntityListItem
                 v-for="tr in trips"
                 :key="String(tr.id)"
-                clickable
-                class="p-4"
-                @click="tripModalRef?.openEditModal(String(tr.id))"
+                :title="productDisplayName(tr)"
+                :caption="tripSummary(tr)"
+                no-delete
+                @open="tripModalRef?.openEditModal(String(tr.id))"
             >
-                <q-item-section v-if="tripListProductImageUrl(tr).length > 0" avatar>
+                <template v-if="tripListProductImageUrl(tr).length > 0" #avatar>
                     <q-avatar rounded size="48px">
-                        <q-img :src="tripListProductImageUrl(tr)" ratio="1" fit="cover"
-                            :alt="t('productsList.image')" />
+                        <q-img :src="tripListProductImageUrl(tr)" ratio="1" fit="cover" :alt="t('productsList.image')" />
                     </q-avatar>
-                </q-item-section>
-                <q-item-section>
-                    <q-item-label class="text-h6">{{
-                        productDisplayName(tr)
-                        }}</q-item-label>
-                    <q-item-label caption>
-                        {{ t("tripsList.scheduledDeparture") }}:
-                        {{ formatDeparture(tr) }}
-                        <template v-if="tr.capacity != null">
-                            · {{ t("tripsList.capacity") }}: {{ tr.capacity }}
-                        </template>
-                        <template v-if="tr.boatTypeName">
-                            · {{ t("tripsList.boatType") }}:
-                            {{ tr.boatTypeName }}
-                        </template>
-                        <template v-if="tr.waterRouteName">
-                            · {{ t("tripsList.waterRoute") }}:
-                            {{ tr.waterRouteName }}
-                        </template>
-                    </q-item-label>
-                </q-item-section>
-            </q-item>
+                </template>
+            </AppEntityListItem>
         </AppEntityList>
 
         <div v-if="tripsViewMode !== 'list'" class="min-h-[32rem]">
@@ -121,6 +101,7 @@ import { QCalendarDay, QCalendarMonth } from "@quasar/quasar-ui-qcalendar";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
+import AppEntityListItem from "../components/ui/AppEntityListItem.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
 import AppProgramTimezoneNotice from "../components/molecules/AppProgramTimezoneNotice.vue";
 import AppTripUpsertModal from "../components/organisms/AppTripUpsertModal.vue";
@@ -157,7 +138,7 @@ const {
     calendarToday,
     productDisplayName,
     tripListProductImageUrl,
-    formatDeparture,
+    tripSummary,
     eventsForDay,
     eventPositionStyle,
     isValidServiceDateYmd,

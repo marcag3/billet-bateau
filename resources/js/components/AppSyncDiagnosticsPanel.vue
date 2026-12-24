@@ -1,7 +1,9 @@
 <template>
+    <!-- Its rows are states and a button, which a list may not hold directly. -->
     <q-list
         dense
         bordered
+        role="none"
         class="sync-panel"
         style="min-width: 280px; max-width: 320px"
     >
