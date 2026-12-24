@@ -1,4 +1,5 @@
 import { foldUnicodeForProgramSlug } from './program-slug';
+import { programTodayYmd } from './program-timezone-datetime';
 
 /**
  * @param {Record<string, string | undefined | null>} address
@@ -51,14 +52,16 @@ export function formatLocalDateYmd(d: Date): string {
 }
 
 /**
- * Program is archived when its season end date is strictly before today (local calendar).
+ * Program is archived when its season end date is strictly before today, in its own timezone.
  */
-export function isProgramArchivedByEndDateYmd(endDate: string | null | undefined): boolean {
+export function isProgramArchivedByEndDateYmd(
+    endDate: string | null | undefined,
+    timezone: string | null | undefined,
+): boolean {
     if (typeof endDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
         return false;
     }
-    const today = formatLocalDateYmd(new Date());
-    return endDate < today;
+    return endDate < programTodayYmd(timezone);
 }
 
 /**

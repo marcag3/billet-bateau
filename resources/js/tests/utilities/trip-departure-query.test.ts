@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     isValidCalendarDateYmd,
     isValidTimeHm,
@@ -68,5 +68,16 @@ describe("trip-departure-query", () => {
             date: "2026-05-10",
             time: "00:00",
         });
+    });
+
+    it("roundDepartureToNearestMinutes keeps a time that the device's own clock skips", () => {
+        vi.stubEnv("TZ", "America/Toronto");
+
+        expect(roundDepartureToNearestMinutes("2026-03-08", "02:30", 15)).toEqual({
+            date: "2026-03-08",
+            time: "02:30",
+        });
+
+        vi.unstubAllEnvs();
     });
 });

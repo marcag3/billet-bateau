@@ -7,6 +7,8 @@
             :program-start-date-ymd="programDateBounds.startYmd" :program-end-date-ymd="programDateBounds.endYmd"
             @prev-day="shiftSelectedDay(-1)" @next-day="shiftSelectedDay(1)" @go-today="goToToday" />
 
+        <AppProgramTimezoneNotice :timezone="programTimezone" class="shrink-0" />
+
         <p v-if="visibleTripCards.length === 0" class="text-body1 text-grey-7">
             {{ emptyDayMessage }}
         </p>
@@ -75,6 +77,7 @@ import { CONTROL_PANEL_TRIP_CARD_HEIGHT_PX } from "../utilities/control-panel-tr
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppControlPanelDayToolbar from "../components/control-panel/AppControlPanelDayToolbar.vue";
+import AppProgramTimezoneNotice from "../components/molecules/AppProgramTimezoneNotice.vue";
 import AppControlPanelTripCard from "../components/control-panel/AppControlPanelTripCard.vue";
 import AppControlPanelStartVoyageModal from "../components/control-panel/AppControlPanelStartVoyageModal.vue";
 import AppControlPanelTicketSelectDialog from "../components/control-panel/AppControlPanelTicketSelectDialog.vue";
@@ -107,6 +110,7 @@ const {
     selectedDateYmd,
     showFinishedTrips,
     tripCards,
+    findTripCard,
     tripDateYmds,
     programDateBounds,
     programTimezone,
@@ -274,10 +278,6 @@ const releaseTickets = ref<ControlPanelBookingTicketRow[]>([]);
 
 const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
-
-function findTripCard(tripId: string): ControlPanelTripCardModel | null {
-    return tripCards.value.find((card) => String(card.trip.id) === tripId) ?? null;
-}
 
 function openReleaseSeatsDialog(card: ControlPanelTripCardModel): void {
     releaseTickets.value = card.pendingBookingGroups.flatMap((group) => group.tickets);

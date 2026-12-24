@@ -1,29 +1,16 @@
 import { defineStore } from 'pinia';
-import {
-    addDaysToYmd,
-    normalizeCalendarYmd,
-    todayLocalDateYmd,
-} from '../utilities/control-panel-day-board';
+import { normalizeCalendarYmd } from '../utilities/control-panel-day-board';
 
 export type ControlContextProgramDateState = {
-    selectedDateYmd: string;
+    /** Date that staff chose, or `null` to follow today: `useControlDayDateRoute()` resolves it. */
+    selectedDateYmd: string | null;
     showAllDates: boolean;
     showFinishedTrips: boolean;
 };
 
 function defaultProgramDateState(routeDate?: unknown): ControlContextProgramDateState {
-    const fromRoute = normalizeCalendarYmd(routeDate);
-
-    if (fromRoute != null) {
-        return {
-            selectedDateYmd: fromRoute,
-            showAllDates: false,
-            showFinishedTrips: false,
-        };
-    }
-
     return {
-        selectedDateYmd: todayLocalDateYmd(),
+        selectedDateYmd: normalizeCalendarYmd(routeDate),
         showAllDates: false,
         showFinishedTrips: false,
     };
@@ -54,15 +41,14 @@ export const useControlContextStore = defineStore('controlContext', {
             return this.ensureProgram(programId, routeDate);
         },
 
-        setSelectedDateYmd(programId: string, ymd: string): void {
+        setSelectedDateYmd(programId: string, ymd: string | null): void {
             const pid = programId.trim();
             if (pid.length === 0) {
                 return;
             }
 
             const state = this.ensureProgram(pid);
-            const next = normalizeCalendarYmd(ymd) ?? todayLocalDateYmd();
-            state.selectedDateYmd = next;
+            state.selectedDateYmd = normalizeCalendarYmd(ymd);
             state.showAllDates = false;
         },
 
@@ -84,54 +70,6 @@ export const useControlContextStore = defineStore('controlContext', {
 
             const state = this.ensureProgram(pid);
             state.showFinishedTrips = showFinishedTrips;
-        },
-
-        goPrevDay(programId: string): void {
-            const pid = programId.trim();
-            if (pid.length === 0) {
-                return;
-            }
-
-            const state = this.ensureProgram(pid);
-            state.showAllDates = false;
-            state.selectedDateYmd = addDaysToYmd(state.selectedDateYmd, -1);
-        },
-
-        goNextDay(programId: string): void {
-            const pid = programId.trim();
-            if (pid.length === 0) {
-                return;
-            }
-
-            const state = this.ensureProgram(pid);
-            state.showAllDates = false;
-            state.selectedDateYmd = addDaysToYmd(state.selectedDateYmd, 1);
-        },
-
-        goToday(programId: string): void {
-            const pid = programId.trim();
-            if (pid.length === 0) {
-                return;
-            }
-
-            const state = this.ensureProgram(pid);
-            state.selectedDateYmd = todayLocalDateYmd();
-            state.showAllDates = false;
-        },
-
-        shiftSelectedDay(programId: string, deltaDays: number): void {
-            if (deltaDays === 0) {
-                return;
-            }
-
-            const pid = programId.trim();
-            if (pid.length === 0) {
-                return;
-            }
-
-            const state = this.ensureProgram(pid);
-            state.showAllDates = false;
-            state.selectedDateYmd = addDaysToYmd(state.selectedDateYmd, deltaDays);
         },
     },
 });

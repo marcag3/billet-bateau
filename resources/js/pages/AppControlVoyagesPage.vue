@@ -21,6 +21,8 @@
             @go-today="goToday"
         />
 
+        <AppProgramTimezoneNotice :timezone="programTimezone" />
+
         <AppControlAdminTable
             v-model:search="searchText"
             :rows="tableRows"
@@ -96,7 +98,7 @@ import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
-import { resolveProgramTimezone } from '../utilities/program-timezone-datetime';
+import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import {
@@ -109,6 +111,7 @@ import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch'
 import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
 import AppControlDayDateToolbar from '../components/control-panel/AppControlDayDateToolbar.vue';
+import AppProgramTimezoneNotice from '../components/molecules/AppProgramTimezoneNotice.vue';
 import AppControlAdminTable from '../components/control-panel/AppControlAdminTable.vue';
 import AppControlVoyageEditDialog from '../components/control-panel/AppControlVoyageEditDialog.vue';
 import AppControlBookingEditDialog from '../components/control-panel/AppControlBookingEditDialog.vue';
@@ -145,8 +148,14 @@ const bookingEditId = ref('');
 function onStatusesFilterUpdate(value: string[] | null): void {
     selectedStatuses.value = value ?? [];
 }
-const { selectedDateYmd, showAllDates, goPrevDay, goNextDay, goToday } =
-    useControlDayDateRoute();
+const {
+    selectedDateYmd,
+    showAllDates,
+    programTimezone,
+    goPrevDay,
+    goNextDay,
+    goToday,
+} = useControlDayDateRoute();
 
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
@@ -155,29 +164,6 @@ const statusFilterOptions = computed(() =>
         label: statusLabel(status),
         value: status,
     })),
-);
-
-const { data: programRow } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.programs.value;
-        const pid = activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb
-            .from({ p: col })
-            .where(({ p }) => eq(p.id, pid))
-            .select(({ p }) => ({
-                timezone: p.timezone,
-            }));
-    },
-    [powersync.collections.programs, activeProgramIdRef],
-);
-
-const programTimezone = computed(() =>
-    resolveProgramTimezone(
-        liveQueryRows<{ timezone: string | null }>(programRow.value)[0]?.timezone,
-    ),
 );
 
 const { data: voyagesRaw } = useLiveQuery(
@@ -336,17 +322,10 @@ const tableColumns = computed((): TableColumn[] => [
 ]);
 
 function departureLabel(dep: string | null): string {
-    if (dep == null || String(dep).trim() === '') {
-        return '—';
-    }
-    try {
-        return new Intl.DateTimeFormat(String(locale.value), {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-        }).format(new Date(String(dep)));
-    } catch {
-        return String(dep);
-    }
+    return formatIsoInTimezone(String(dep ?? ''), programTimezone.value, String(locale.value), {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    });
 }
 
 function statusLabel(status: string | null): string {

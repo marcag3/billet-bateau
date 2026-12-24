@@ -182,17 +182,13 @@ const filteredPrograms = computed((): ProgramOutput[] => {
         return list.filter(
             (p) =>
                 p != null &&
-                !isProgramArchivedByEndDateYmd(
-                    typeof p.end_date === "string" ? p.end_date : undefined,
-                ),
+                !isProgramArchivedByEndDateYmd(p.end_date, p.timezone),
         ) as unknown as ProgramOutput[];
     }
     return list.filter(
         (p) =>
             p != null &&
-            isProgramArchivedByEndDateYmd(
-                typeof p.end_date === "string" ? p.end_date : undefined,
-            ),
+            isProgramArchivedByEndDateYmd(p.end_date, p.timezone),
     ) as unknown as ProgramOutput[];
 });
 

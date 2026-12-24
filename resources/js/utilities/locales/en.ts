@@ -733,6 +733,8 @@ export default {
     },
     programsControl: {
         title: "Control panel",
+        timezoneNotice:
+            "Times follow the program's timezone ({timezone}), which is not the one of this device.",
         statsBooked: "Booked",
         statsCheckedIn: "Checked in",
         statsOnWater: "On the water",

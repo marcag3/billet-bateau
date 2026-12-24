@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    deviceClockDiffersFromProgram,
     formatDepartureLabel,
     isoToProgramDateAndTime,
+    programTodayYmd,
     programWallClockToIso,
     toTimezoneDateYmd,
 } from '../../utilities/program-timezone-datetime';
@@ -36,5 +38,56 @@ describe('program-timezone-datetime', () => {
         );
 
         expect(label).toContain('2:00');
+    });
+
+    it.each([
+        ['just before clocks go forward', '2026-03-08', '01:59', '2026-03-08T06:59:00.000Z'],
+        ['a skipped time, moved forward', '2026-03-08', '02:30', '2026-03-08T07:30:00.000Z'],
+        ['just after clocks go forward', '2026-03-08', '03:00', '2026-03-08T07:00:00.000Z'],
+        ['a repeated time, the first one', '2026-11-01', '01:30', '2026-11-01T05:30:00.000Z'],
+        ['just after clocks go back', '2026-11-01', '02:00', '2026-11-01T07:00:00.000Z'],
+        ['midnight', '2026-06-15', '00:00', '2026-06-15T04:00:00.000Z'],
+    ])('programWallClockToIso converts %s', (_case, date, time, iso) => {
+        expect(programWallClockToIso(date, time, 'America/Toronto')).toBe(iso);
+    });
+
+    it('isoToProgramDateAndTime shows midnight as 00:00 of the new day', () => {
+        expect(isoToProgramDateAndTime('2026-06-15T04:00:00.000Z', 'America/Toronto')).toEqual({
+            date: '2026-06-15',
+            time: '00:00',
+        });
+    });
+
+    describe('on a device in Tokyo', () => {
+        beforeEach(() => {
+            vi.stubEnv('TZ', 'Asia/Tokyo');
+        });
+
+        afterEach(() => {
+            vi.unstubAllEnvs();
+        });
+
+        it('programTodayYmd gives the date of the program', () => {
+            const now = Date.parse('2026-06-15T18:00:00.000Z');
+
+            expect(new Date(now).getDate()).toBe(16);
+            expect(programTodayYmd('America/Toronto', now)).toBe('2026-06-15');
+            expect(programTodayYmd('Asia/Tokyo', now)).toBe('2026-06-16');
+            expect(programTodayYmd(null, now)).toBe('2026-06-15');
+        });
+
+        it('deviceClockDiffersFromProgram is true for a program in Toronto only', () => {
+            expect(deviceClockDiffersFromProgram('America/Toronto')).toBe(true);
+            expect(deviceClockDiffersFromProgram('Asia/Tokyo')).toBe(false);
+        });
+    });
+
+    it('deviceClockDiffersFromProgram sees a difference that only exists in the other season', () => {
+        vi.stubEnv('TZ', 'America/Phoenix');
+        const winter = Date.parse('2026-01-15T12:00:00.000Z');
+
+        expect(deviceClockDiffersFromProgram('America/Denver', winter)).toBe(true);
+
+        vi.unstubAllEnvs();
     });
 });

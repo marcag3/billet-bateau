@@ -8,11 +8,9 @@ import {
     controlPanelTripDisplayStatusColor,
     hasControlPanelTripDeparted,
     normalizeCalendarYmd,
-    parseRouteDateYmdOrToday,
     isControlPanelTripFinished,
     resolveControlPanelDepartedAssignmentLabels,
     resolveControlPanelTripDisplayStatus,
-    todayLocalDateYmd,
     voyageArrivedOnDateYmd,
 } from '../../utilities/control-panel-day-board';
 
@@ -43,20 +41,11 @@ describe('control-panel-day-board', () => {
         ).toBe(false);
     });
 
-    it('todayLocalDateYmd returns YYYY-MM-DD', () => {
-        expect(todayLocalDateYmd()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    });
-
     it('normalizeCalendarYmd accepts ISO and Quasar day hashes', () => {
         expect(normalizeCalendarYmd('2026-06-28')).toBe('2026-06-28');
         expect(normalizeCalendarYmd('2026/06/28')).toBe('2026-06-28');
         expect(normalizeCalendarYmd('')).toBeNull();
         expect(normalizeCalendarYmd('not-a-date')).toBeNull();
-    });
-
-    it('parseRouteDateYmdOrToday falls back to today for invalid values', () => {
-        expect(parseRouteDateYmdOrToday('2026/06/28')).toBe('2026-06-28');
-        expect(parseRouteDateYmdOrToday(undefined)).toBe(todayLocalDateYmd());
     });
 
     it('computeControlPanelDayStatsFromCards aggregates booked, on-water, returned, and places without double-counting', () => {

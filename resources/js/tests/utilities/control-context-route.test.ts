@@ -56,16 +56,6 @@ describe('useControlContextStore', () => {
         expect(store.getProgramState('prog-1').selectedDateYmd).toBe('2026-06-20');
     });
 
-    it('shifts selected day for the active program', () => {
-        const store = useControlContextStore();
-
-        store.setSelectedDateYmd('prog-1', '2026-06-20');
-        store.shiftSelectedDay('prog-1', 1);
-
-        expect(store.getProgramState('prog-1').selectedDateYmd).toBe('2026-06-21');
-        expect(store.getProgramState('prog-1').showAllDates).toBe(false);
-    });
-
     it('keeps show finished trips per program', () => {
         const store = useControlContextStore();
 

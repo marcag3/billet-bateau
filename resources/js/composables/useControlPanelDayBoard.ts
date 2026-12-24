@@ -13,7 +13,6 @@ import {
     reduceTripDepartureDateYmds,
 } from '../utilities/control-panel-day-board';
 import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
-import { resolveProgramTimezone } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from './useControlDayDateRoute';
 import { useTripCardRows } from './useTripCardRows';
 
@@ -25,6 +24,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
     const {
         selectedDateYmd,
         showFinishedTrips,
+        programTimezone,
         shiftSelectedDay,
         goToday: goToToday,
     } = useControlDayDateRoute();
@@ -54,12 +54,6 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
             return { startYmd: start, endYmd: end };
         }
         return { startYmd: '', endYmd: '' };
-    });
-
-    const programTimezone = computed((): string => {
-        const row = (programRowsRaw.value ?? [])[0] as unknown as ProgramOutput | undefined;
-
-        return resolveProgramTimezone(row?.timezone);
     });
 
     const bookingQuestions = computed((): string[] => {
@@ -95,6 +89,13 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
             .map((row) => mapControlPanelTripCardRow(row, nowMs.value));
     });
 
+    /** Any trip of the program: an open dialog keeps its trip when the day changes at midnight. */
+    function findTripCard(tripId: string): ControlPanelTripCardModel | null {
+        const row = tripCardRows.value.find((candidate) => String(candidate.id) === tripId);
+
+        return row == null ? null : mapControlPanelTripCardRow(row, nowMs.value);
+    }
+
     const tripDateYmds = computed((): string[] =>
         reduceTripDepartureDateYmds(
             (tripDepartureRowsRaw.value ?? []) as unknown as TripDepartureAtRow[],
@@ -106,6 +107,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
         selectedDateYmd,
         showFinishedTrips,
         tripCards,
+        findTripCard,
         tripDateYmds,
         programDateBounds,
         programTimezone,

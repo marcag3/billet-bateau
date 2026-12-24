@@ -1,16 +1,17 @@
 import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useControlContextStore } from '../store/control-context.store';
-import {
-    normalizeCalendarYmd,
-    todayLocalDateYmd,
-} from '../utilities/control-panel-day-board';
+import { addDaysToYmd } from '../utilities/control-panel-day-board';
+import { useProgramTimezone } from './useProgramTimezone';
+import { useProgramToday } from './useProgramToday';
 
 export function useControlDayDateRoute() {
     const route = useRoute();
     const store = useControlContextStore();
 
     const programId = computed(() => String(route.params.programId ?? '').trim());
+    const programTimezone = useProgramTimezone(programId);
+    const todayYmd = useProgramToday(programTimezone);
 
     watch(
         [programId, () => route.query.date],
@@ -23,21 +24,11 @@ export function useControlDayDateRoute() {
         { immediate: true },
     );
 
+    /** Choosing today follows it: the date moves on at midnight. Any other date stays. */
     const selectedDateYmd = computed({
-        get(): string {
-            const pid = programId.value;
-            if (pid.length === 0) {
-                return todayLocalDateYmd();
-            }
-            return store.getProgramState(pid).selectedDateYmd;
-        },
-        set(ymd: string): void {
-            const pid = programId.value;
-            if (pid.length === 0) {
-                return;
-            }
-            const next = normalizeCalendarYmd(ymd) ?? todayLocalDateYmd();
-            store.setSelectedDateYmd(pid, next);
+        get: (): string => store.getProgramState(programId.value).selectedDateYmd ?? todayYmd.value,
+        set: (ymd: string) => {
+            store.setSelectedDateYmd(programId.value, ymd === todayYmd.value ? null : ymd);
         },
     });
 
@@ -75,24 +66,26 @@ export function useControlDayDateRoute() {
         },
     });
 
+    function shiftSelectedDay(deltaDays: number): void {
+        selectedDateYmd.value = addDaysToYmd(selectedDateYmd.value, deltaDays);
+    }
+
     function goPrevDay(): void {
-        store.goPrevDay(programId.value);
+        shiftSelectedDay(-1);
     }
 
     function goNextDay(): void {
-        store.goNextDay(programId.value);
+        shiftSelectedDay(1);
     }
 
     function goToday(): void {
-        store.goToday(programId.value);
-    }
-
-    function shiftSelectedDay(deltaDays: number): void {
-        store.shiftSelectedDay(programId.value, deltaDays);
+        store.setSelectedDateYmd(programId.value, null);
     }
 
     return {
         programId,
+        programTimezone,
+        todayYmd,
         selectedDateYmd,
         showAllDates,
         showFinishedTrips,

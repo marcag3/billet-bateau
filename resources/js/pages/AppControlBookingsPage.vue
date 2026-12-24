@@ -32,6 +32,8 @@
             </template>
         </AppControlDayDateToolbar>
 
+        <AppProgramTimezoneNotice :timezone="programTimezone" />
+
         <AppControlAdminTable
             v-model:search="searchText"
             :rows="tableRows"
@@ -127,7 +129,7 @@ import { useCurrentTime } from '../composables/useCurrentTime';
 import { useConfirmDialog } from '../composables/useConfirmDialog';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
 import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
-import { resolveProgramTimezone } from '../utilities/program-timezone-datetime';
+import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { bookingConfirmationState, type BookingConfirmationState } from '../utilities/booking-confirmation';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
@@ -143,6 +145,7 @@ import {
 import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
 import AppControlDayDateToolbar from '../components/control-panel/AppControlDayDateToolbar.vue';
+import AppProgramTimezoneNotice from '../components/molecules/AppProgramTimezoneNotice.vue';
 import AppControlAdminTable from '../components/control-panel/AppControlAdminTable.vue';
 import AppControlBookingEditDialog from '../components/control-panel/AppControlBookingEditDialog.vue';
 
@@ -196,8 +199,14 @@ const checkInFilterOptions = computed(() =>
 );
 const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
-const { selectedDateYmd, showAllDates, goPrevDay, goNextDay, goToday } =
-    useControlDayDateRoute();
+const {
+    selectedDateYmd,
+    showAllDates,
+    programTimezone,
+    goPrevDay,
+    goNextDay,
+    goToday,
+} = useControlDayDateRoute();
 
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
@@ -212,17 +221,10 @@ const { data: programRow } = useLiveQuery(
             .from({ p: col })
             .where(({ p }) => eq(p.id, pid))
             .select(({ p }) => ({
-                timezone: p.timezone,
                 booking_questions: p.booking_questions,
             }));
     },
     [powersync.collections.programs, activeProgramIdRef],
-);
-
-const programTimezone = computed(() =>
-    resolveProgramTimezone(
-        liveQueryRows<{ timezone: string | null }>(programRow.value)[0]?.timezone,
-    ),
 );
 
 const bookingQuestions = computed(() =>
@@ -514,17 +516,10 @@ function customAnswerLabel(row: BookingTableRow, question: string): string {
 }
 
 function departureLabel(dep: string | null): string {
-    if (dep == null || String(dep).trim() === '') {
-        return '—';
-    }
-    try {
-        return new Intl.DateTimeFormat(String(locale.value), {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-        }).format(new Date(String(dep)));
-    } catch {
-        return String(dep);
-    }
+    return formatIsoInTimezone(String(dep ?? ''), programTimezone.value, String(locale.value), {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    });
 }
 
 function bookingRowClass(row: Record<string, unknown>): string {

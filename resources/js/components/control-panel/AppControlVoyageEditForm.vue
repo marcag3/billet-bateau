@@ -32,6 +32,7 @@
                         :label="t('programsControlAdmin.waterRoute')"
                         :disable="isSubmitting || isDeleting || !fieldsEditable"
                     />
+                    <AppProgramTimezoneNotice :timezone="programTimezone" />
                     <q-input
                         v-model="scheduledDepartureAt"
                         outlined
@@ -190,8 +191,8 @@ import {
 } from '../../models/voyages/voyages.validation';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import {
-    isoToLocalDatetimeInputValue,
-    localDatetimeInputValueToIso,
+    changedProgramInputToIso,
+    instantToProgramInputValue,
 } from '../../utilities/datetime-input';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../../powersync/live-query-casts';
@@ -204,6 +205,7 @@ import { useNotifyAsyncAction } from '../../composables/useNotifyAsyncAction';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
+import AppProgramTimezoneNotice from '../molecules/AppProgramTimezoneNotice.vue';
 
 const props = defineProps<{
     voyageId: string;
@@ -239,7 +241,7 @@ const arrivedAt = ref('');
 
 const voyageId = computed(() => String(props.voyageId ?? '').trim());
 
-const { tripOptions, tripRows } = useProgramTripSelectOptions();
+const { tripOptions, tripRows, programTimezone } = useProgramTripSelectOptions();
 
 const schema = createVoyageAdminFormSchema(t);
 const { handleSubmit, defineField, meta, isSubmitting, resetForm } =
@@ -395,11 +397,19 @@ watch(
                     .filter((id) => id.length > 0),
             },
         });
-        scheduledDepartureAt.value = isoToLocalDatetimeInputValue(
-            String(voyage.scheduled_departure_at ?? ''),
+    },
+    { immediate: true },
+);
+
+watch(
+    [currentVoyage, programTimezone],
+    ([voyage, timezone]) => {
+        scheduledDepartureAt.value = instantToProgramInputValue(
+            voyage?.scheduled_departure_at,
+            timezone,
         );
-        startedAt.value = isoToLocalDatetimeInputValue(String(voyage.started_at ?? ''));
-        arrivedAt.value = isoToLocalDatetimeInputValue(String(voyage.arrived_at ?? ''));
+        startedAt.value = instantToProgramInputValue(voyage?.started_at, timezone);
+        arrivedAt.value = instantToProgramInputValue(voyage?.arrived_at, timezone);
     },
     { immediate: true },
 );
@@ -477,15 +487,9 @@ function statusLabel(status: string | null | undefined): string {
     return map[key] ?? key;
 }
 
-function isoOrNull(local: string): string | null {
-    const trimmed = local.trim();
-    if (trimmed.length === 0) {
-        return null;
-    }
-    return localDatetimeInputValueToIso(trimmed);
-}
-
 const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
+    const voyage = currentVoyage.value;
+    const timezone = programTimezone.value;
     await runWithNotify(
         async () => {
             await updateVoyage(
@@ -493,9 +497,13 @@ const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
                 {
                     tripId: values.tripId,
                     waterRouteId: values.waterRouteId,
-                    scheduledDepartureAt: isoOrNull(scheduledDepartureAt.value),
-                    startedAt: isoOrNull(startedAt.value),
-                    arrivedAt: isoOrNull(arrivedAt.value),
+                    scheduledDepartureAt: changedProgramInputToIso(
+                        scheduledDepartureAt.value,
+                        voyage?.scheduled_departure_at,
+                        timezone,
+                    ),
+                    startedAt: changedProgramInputToIso(startedAt.value, voyage?.started_at, timezone),
+                    arrivedAt: changedProgramInputToIso(arrivedAt.value, voyage?.arrived_at, timezone),
                 },
                 {
                     boatIds: values.boatIds,

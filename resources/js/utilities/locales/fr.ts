@@ -756,6 +756,8 @@ export default {
     },
     programsControl: {
         title: "Panneau de contrôle",
+        timezoneNotice:
+            "Les heures suivent le fuseau du programme ({timezone}), qui n’est pas celui de cet appareil.",
         statsBooked: "En attente",
         statsCheckedIn: "Enregistrés",
         statsOnWater: "Sur l'eau",

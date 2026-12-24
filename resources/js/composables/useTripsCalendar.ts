@@ -4,7 +4,6 @@ import { useRoute, useRouter } from "vue-router";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { ulid } from "ulid";
-import { today } from "@timestamp-js/core";
 import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { liveQueryRow, liveQueryRows, queryRef } from "../powersync/live-query-casts";
@@ -17,12 +16,15 @@ import {
 import type { ProgramOutput } from "../powersync/programs.collection";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
 import { useConfirmDialog } from "./useConfirmDialog";
+import { useProgramToday } from "./useProgramToday";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
 import type { TemplateDayOutput } from "../powersync/template-days.collection";
 import {
     formatIsoInTimezone,
+    isoToProgramDateAndTime,
     programWallClockToIso,
     resolveProgramTimezone,
+    toTimezoneDateYmd,
 } from "../utilities/program-timezone-datetime";
 import {
     isValidCalendarDateYmd,
@@ -64,11 +66,10 @@ export interface ProductLookupRow {
 export interface TripCalendarEventBase {
     id: string;
     title: string;
-    /** Local calendar date `YYYY-MM-DD`. */
+    /** Calendar date `YYYY-MM-DD` in the program's timezone. */
     date: string;
-    /** `HH:mm` (24h) for QCalendar interval positioning. */
+    /** `HH:mm` (24h) in the program's timezone, for QCalendar interval positioning. */
     time: string;
-    start: Date;
     /** Epoch ms at departure (for overlap column layout). */
     startMs: number;
     /** Bar height in minutes (from water route duration). */
@@ -299,12 +300,8 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             if (raw == null || String(raw).trim() === "") {
                 return true;
             }
-            const d = new Date(String(raw));
-            if (Number.isNaN(d.getTime())) {
-                return true;
-            }
-            const y = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-            return y >= startYmd && y <= endYmd;
+            const ymd = toTimezoneDateYmd(String(raw), programTimezone.value);
+            return ymd == null || (ymd >= startYmd && ymd <= endYmd);
         });
     });
     const programProducts = computed(() =>
@@ -417,15 +414,17 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         return ymd;
     }
 
-    const selectedDateStr = ref(clampProgramYmd(today()));
+    const todayYmd = useProgramToday(programTimezone);
 
-    watch(
-        () => [programDateBounds.value.startYmd, programDateBounds.value.endYmd] as const,
-        () => {
-            selectedDateStr.value = clampProgramYmd(selectedDateStr.value);
+    /** `null` follows today, also past midnight or once the program is loaded. */
+    const pickedDateYmd = ref<string | null>(null);
+
+    const selectedDateStr = computed({
+        get: (): string => clampProgramYmd(pickedDateYmd.value ?? todayYmd.value),
+        set: (ymd: string) => {
+            pickedDateYmd.value = ymd === todayYmd.value ? null : ymd;
         },
-    );
-
+    });
 
     const viewToggleOptions = computed(() => [
         { label: t("tripsCalendar.viewDay"), value: "day" as const },
@@ -510,12 +509,6 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         return `${y}-${m}-${day}`;
     }
 
-    function toHHmm(d: Date): string {
-        const h = String(d.getHours()).padStart(2, "0");
-        const mm = String(d.getMinutes()).padStart(2, "0");
-        return `${h}:${mm}`;
-    }
-
     function addMonthsClampYmd(ymd: string, delta: number): string {
         const d = parseYmd(ymd);
         d.setMonth(d.getMonth() + delta);
@@ -571,7 +564,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         if (tripsViewMode.value === "list") {
             return;
         }
-        selectedDateStr.value = clampProgramYmd(today());
+        pickedDateYmd.value = null;
     }
 
     const tripEvents = computed<TripCalendarEventBase[]>(() => {
@@ -584,9 +577,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             out.push({
                 id: String(tr.id),
                 title: buildEventTitle(tr, start),
-                date: toYmd(start),
-                time: toHHmm(start),
-                start,
+                ...isoToProgramDateAndTime(start.toISOString(), programTimezone.value),
                 startMs: start.getTime(),
                 durationMinutes: normalizeCalendarEventDurationMinutes(
                     tr.waterRouteDurationMinutes,
@@ -604,7 +595,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             map.set(ev.date, list);
         }
         for (const list of map.values()) {
-            list.sort((a, b) => a.start.getTime() - b.start.getTime());
+            list.sort((a, b) => a.startMs - b.startMs);
         }
         return map;
     });
@@ -804,9 +795,12 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
     }
 
     function buildEventTitle(tr: TripCalendarRow, departure: Date): string {
-        const timeFmt = new Intl.DateTimeFormat(dateLocale.value, {
-            timeStyle: "short",
-        }).format(departure);
+        const timeFmt = formatIsoInTimezone(
+            departure.toISOString(),
+            programTimezone.value,
+            dateLocale.value,
+            { timeStyle: "short" },
+        );
 
         const parts: string[] = [timeFmt, productDisplayName(tr)];
 
@@ -1019,6 +1013,8 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         calendarWeekdays,
         tripsViewMode,
         selectedDateStr,
+        todayYmd,
+        programTimezone,
         viewToggleOptions,
         calendarTitle,
         canCalendarPrev,

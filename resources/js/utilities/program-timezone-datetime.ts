@@ -64,6 +64,22 @@ export function toTimezoneDateYmd(isoDatetime: string, timezone: string): string
     }
 }
 
+/**
+ * Today's date for the program, whatever the timezone of the device.
+ * In a component, use `useProgramToday()`: it follows the clock.
+ */
+export function programTodayYmd(
+    timezone: string | null | undefined,
+    nowMs: number = Date.now(),
+): string {
+    const now = new Date(nowMs).toISOString();
+
+    return (
+        toTimezoneDateYmd(now, resolveProgramTimezone(timezone)) ??
+        toTimezoneDateYmd(now, DEFAULT_PROGRAM_TIMEZONE)!
+    );
+}
+
 export function isoToProgramDateAndTime(
     iso: string,
     timezone: string,
@@ -91,7 +107,7 @@ export function isoToProgramDateAndTime(
             timeZone: tz,
             hour: '2-digit',
             minute: '2-digit',
-            hour12: false,
+            hourCycle: 'h23',
         });
 
         const datePart = dateFormatter.format(parsed).replaceAll('/', '-');
@@ -123,7 +139,35 @@ function getTimeZoneOffsetMs(timeZone: string, at: Date): number {
 }
 
 /**
+ * Whether the device's clock shows other times than the program's, today or in the other season.
+ */
+export function deviceClockDiffersFromProgram(
+    timezone: string,
+    nowMs: number = Date.now(),
+): boolean {
+    const year = new Date(nowMs).getUTCFullYear();
+
+    try {
+        return [nowMs, Date.UTC(year, 0, 1), Date.UTC(year, 6, 1)].some((ms) => {
+            const at = new Date(ms);
+
+            return (
+                getTimeZoneOffsetMs(resolveProgramTimezone(timezone), at) !==
+                -at.getTimezoneOffset() * 60_000
+            );
+        });
+    } catch {
+        return true;
+    }
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
  * Convert program-local wall clock (YYYY-MM-DD + HH:mm) to a UTC ISO string.
+ *
+ * When clocks change, a time that happens twice means the first one, and a time that is skipped
+ * moves forward by the length of the gap, as `Date` does.
  */
 export function programWallClockToIso(
     dateYmd: string,
@@ -141,9 +185,15 @@ export function programWallClockToIso(
     const tz = resolveProgramTimezone(timezone);
 
     const utcGuess = Date.UTC(year, month - 1, day, hour, minute, second);
-    const offsetMs = getTimeZoneOffsetMs(tz, new Date(utcGuess));
+    const offsetBefore = getTimeZoneOffsetMs(tz, new Date(utcGuess - DAY_MS));
+    const offsetAfter = getTimeZoneOffsetMs(tz, new Date(utcGuess + DAY_MS));
+    const instant =
+        [offsetBefore, offsetAfter]
+            .map((offsetMs) => new Date(utcGuess - offsetMs))
+            .find((at) => at.getTime() + getTimeZoneOffsetMs(tz, at) === utcGuess) ??
+        new Date(utcGuess - offsetBefore);
 
-    return new Date(utcGuess - offsetMs).toISOString();
+    return instant.toISOString();
 }
 
 export function formatDepartureParts(

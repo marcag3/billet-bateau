@@ -148,14 +148,6 @@ export function resolveControlPanelTripDisplayStatus(
     return 'scheduled';
 }
 
-export function todayLocalDateYmd(): string {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-}
-
 /** Normalize Quasar QDate output (`YYYY/MM/DD` or `YYYY-MM-DD`) to `YYYY-MM-DD`. */
 export function normalizeCalendarYmd(raw: unknown): string | null {
     const value = Array.isArray(raw) ? raw[0] : raw;
@@ -170,11 +162,6 @@ export function normalizeCalendarYmd(raw: unknown): string | null {
         return s.replaceAll('/', '-');
     }
     return null;
-}
-
-/** Parse route/query date; falls back to today when missing or invalid. */
-export function parseRouteDateYmdOrToday(raw: unknown): string {
-    return normalizeCalendarYmd(raw) ?? todayLocalDateYmd();
 }
 
 export function addDaysToYmd(ymd: string, deltaDays: number): string {

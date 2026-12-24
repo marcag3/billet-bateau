@@ -53,19 +53,6 @@ export function publicBookingTripHasAvailability(trip: PublicBookingTripFilterIn
     return Math.max(0, Number(trip.remaining_capacity) || 0) > 0;
 }
 
-export function toBrowserLocalDateYmd(isoDatetime: string): string | null {
-    const departure = new Date(isoDatetime);
-    if (Number.isNaN(departure.getTime())) {
-        return null;
-    }
-
-    const year = departure.getFullYear();
-    const month = String(departure.getMonth() + 1).padStart(2, '0');
-    const day = String(departure.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
-}
-
 /**
  * Aggregates public booking calendar dots from API trip options (not PowerSync).
  * Staff/offline TanStack live-query refactors use powersync/*-queries.ts instead.

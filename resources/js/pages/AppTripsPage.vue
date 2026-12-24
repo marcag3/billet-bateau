@@ -25,6 +25,8 @@
                 text-color="grey-8" :options="viewToggleOptions" />
         </div>
 
+        <AppProgramTimezoneNotice :timezone="programTimezone" />
+
         <AppEntityList v-if="tripsViewMode === 'list'">
             <AppEmptyListRow :show="trips.length === 0" :message="t('tripsList.empty')" />
             <q-item
@@ -64,7 +66,7 @@
         </AppEntityList>
 
         <div v-if="tripsViewMode !== 'list'" class="min-h-[32rem]">
-            <QCalendarDay v-if="tripsViewMode !== 'month'" ref="dayCalendarRef" v-model="selectedDateStr"
+            <QCalendarDay v-if="tripsViewMode !== 'month'" ref="dayCalendarRef" v-model="selectedDateStr" :now="todayYmd"
                 :view="tripsViewMode === 'day' ? 'day' : 'week'" bordered :locale="dateLocale"
                 :weekdays="calendarWeekdays" hour24-format interval-minutes="30" interval-count="48"
                 interval-height="22" date-header="stacked" column-header-after :use-navigation="false"
@@ -95,7 +97,7 @@
                 </template>
             </QCalendarDay>
 
-            <QCalendarMonth v-else ref="monthCalendarRef" v-model="selectedDateStr" bordered :locale="dateLocale"
+            <QCalendarMonth v-else ref="monthCalendarRef" v-model="selectedDateStr" :now="todayYmd" bordered :locale="dateLocale"
                 :weekdays="calendarWeekdays" :use-navigation="false" class="rounded overflow-hidden [&_.q-calendar-day__day-interval]:cursor-pointer [&_.q-calendar-day__day-interval--section]:cursor-pointer [&_.q-calendar-month__day]:cursor-pointer [&_.q-calendar-month__day.disabled]:cursor-default"
                 @click-day="onMonthCalendarClickDay">
                 <template #day="{ scope }">
@@ -120,6 +122,7 @@ import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
+import AppProgramTimezoneNotice from "../components/molecules/AppProgramTimezoneNotice.vue";
 import AppTripUpsertModal from "../components/organisms/AppTripUpsertModal.vue";
 import AppTripsCalendarDayHeaderActions from "../components/molecules/AppTripsCalendarDayHeaderActions.vue";
 import { useTripsCalendar } from "../composables/useTripsCalendar";
@@ -143,6 +146,8 @@ const {
     calendarWeekdays,
     tripsViewMode,
     selectedDateStr,
+    todayYmd,
+    programTimezone,
     viewToggleOptions,
     calendarTitle,
     canCalendarPrev,

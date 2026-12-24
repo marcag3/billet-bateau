@@ -33,15 +33,15 @@ export function isValidTimeHm(s: string): boolean {
 }
 
 function toYmd(d: Date): string {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const day = String(d.getUTCDate()).padStart(2, "0");
     return `${y}-${m}-${day}`;
 }
 
 function toHm(d: Date): string {
-    const h = String(d.getHours()).padStart(2, "0");
-    const mm = String(d.getMinutes()).padStart(2, "0");
+    const h = String(d.getUTCHours()).padStart(2, "0");
+    const mm = String(d.getUTCMinutes()).padStart(2, "0");
     return `${h}:${mm}`;
 }
 
@@ -51,7 +51,7 @@ export interface DepartureParts {
 }
 
 /**
- * Rounds a local date/time pair to the nearest interval in minutes.
+ * Rounds a date/time pair to the nearest interval in minutes, whatever the timezone of the device.
  * Returns `null` when input is invalid.
  */
 export function roundDepartureToNearestMinutes(
@@ -70,9 +70,9 @@ export function roundDepartureToNearestMinutes(
 
     const [year, month, day] = dateYmd.split("-").map((x) => Number(x));
     const [hour, minute] = timeHm.split(":").map((x) => Number(x));
-    const raw = new Date(year, month - 1, day, hour, minute, 0, 0);
+    const rawMs = Date.UTC(year, month - 1, day, hour, minute);
     const intervalMs = intervalMinutes * 60 * 1000;
-    const rounded = new Date(Math.round(raw.getTime() / intervalMs) * intervalMs);
+    const rounded = new Date(Math.round(rawMs / intervalMs) * intervalMs);
 
     return {
         date: toYmd(rounded),
