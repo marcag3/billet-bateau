@@ -46,6 +46,7 @@
 
         <AppControlPanelWalkInBookingDialog v-model:open="walkInDialogOpen" :ticket-type-options="ticketTypeOptions"
             :format-ticket-type-price="formatTicketTypePrice" :booking-questions="bookingQuestions"
+            :departure="tripNames[walkInTripId]?.departure ?? ''" :unavailable-reason="walkInUnavailableReason"
             :booked-count="walkInOccupiedCount"
             :trip-capacity="walkInTripCapacity" @confirm="onConfirmWalkIn" @hide="restoreAfterDialog" />
 
@@ -112,7 +113,10 @@ import type { BookingTicketTypeOption } from "../models/public-booking/public-bo
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
 import { formatYmd } from "../utilities/program-timezone-datetime";
 import { preferredScrollBehavior } from "../utilities/scroll-behavior";
-import type { ControlPanelBookingTicketRow } from "../utilities/control-panel-manifest";
+import {
+    isControlPanelManifestModifiable,
+    type ControlPanelBookingTicketRow,
+} from "../utilities/control-panel-manifest";
 import {
     computeControlPanelDayStatsFromCards,
     controlPanelCardOccupiedCount,
@@ -298,7 +302,7 @@ const ticketTypeOptions = computed((): BookingTicketTypeOption[] => {
             tt.depends_on_ticket_type_id != null ? String(tt.depends_on_ticket_type_id) : null,
         max_per_reference_ticket:
             tt.max_per_reference_ticket != null ? Number(tt.max_per_reference_ticket) : null,
-    }));
+    })).sort((a, b) => a.title.localeCompare(b.title, String(locale.value)));
 });
 
 const ticketTypeTitlesById = computed((): Record<string, string> =>
@@ -327,6 +331,17 @@ const walkInCard = computed(() => findTripCard(walkInTripId.value));
 const walkInOccupiedCount = computed((): number =>
     walkInCard.value == null ? 0 : controlPanelCardOccupiedCount(walkInCard.value),
 );
+
+/** The trip can leave, arrive or be cancelled on another device while the form is being filled. */
+const walkInUnavailableReason = computed((): string => {
+    if (walkInCard.value == null) {
+        return t("programsControl.walkInTripGone");
+    }
+    if (isControlPanelTripFinished(walkInCard.value.voyage)) {
+        return t("programsControl.walkInTripFinished");
+    }
+    return isControlPanelManifestModifiable(walkInCard.value.voyage) ? "" : t("programsControl.walkInTripLeft");
+});
 
 const checkInDialogOpen = ref(false);
 const checkInTripId = ref("");

@@ -24,7 +24,7 @@ describe('PublicProgramBookingTicketsStep', () => {
         },
     ];
 
-    function mountStep() {
+    function mountStep(props = {}) {
         return mount(PublicProgramBookingTicketsStep, {
             props: {
                 ticketTypeOptions,
@@ -37,6 +37,7 @@ describe('PublicProgramBookingTicketsStep', () => {
                     adult: 0,
                 },
                 'onUpdate:ticketQuantities': () => { },
+                ...props,
             },
             global: {
                 plugins: [[Quasar, { lang }]],
@@ -80,31 +81,42 @@ describe('PublicProgramBookingTicketsStep', () => {
     });
 
     it('shows ticket error only after blur or plus-minus interaction', async () => {
+        const errorText = 'selectionner au moins un billet';
         const wrapper = mountStep();
         const qInput = wrapper.findComponent({ name: 'QInput' });
 
         expect(qInput.props('error')).toBe(false);
-        expect(qInput.props('errorMessage')).toBe('');
+        expect(wrapper.text()).not.toContain(errorText);
 
         qInput.vm.$emit('blur');
         await wrapper.vm.$nextTick();
 
         expect(qInput.props('error')).toBe(true);
-        expect(qInput.props('errorMessage')).toBe('selectionner au moins un billet');
+        const input = wrapper.get('input');
+        expect(wrapper.get(`[id="${input.attributes('aria-describedby')}"]`).text()).toBe(errorText);
 
         const secondWrapper = mountStep();
-        const secondInput = secondWrapper.findComponent({ name: 'QInput' });
-        const plusButton = secondWrapper
-            .findAllComponents({ name: 'QBtn' })
-            .find((button) => String(button.props('icon')) === 'add');
+        expect(secondWrapper.text()).not.toContain(errorText);
 
-        expect(secondInput.props('error')).toBe(false);
-        expect(secondInput.props('errorMessage')).toBe('');
-        expect(plusButton).toBeDefined();
+        await secondWrapper.get('[aria-label="publicBooking.addTicket"]').trigger('click');
 
-        await plusButton!.trigger('click');
+        expect(secondWrapper.text()).toContain(errorText);
+    });
 
-        expect(secondInput.props('error')).toBe(true);
-        expect(secondInput.props('errorMessage')).toBe('selectionner au moins un billet');
+    it('stops adding tickets at the maximum of the type, and says why', async () => {
+        const wrapper = mountStep({
+            ticketTypeOptions: [{ ...ticketTypeOptions[0], max_per_purchase: 2 }],
+            ticketQuantities: { adult: 2 },
+            ticketErrors: {},
+        });
+        const addButton = wrapper.get('[aria-label="publicBooking.addTicket"]');
+
+        await addButton.trigger('click');
+
+        expect(wrapper.get('input').element.value).toBe('2');
+        expect(addButton.attributes('aria-disabled')).toBe('true');
+        expect(wrapper.get(`[id="${addButton.attributes('aria-describedby')}"]`).text()).toBe(
+            'publicBooking.maxPerType',
+        );
     });
 });

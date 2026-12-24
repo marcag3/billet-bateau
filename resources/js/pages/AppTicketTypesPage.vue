@@ -46,6 +46,7 @@ import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import type { TicketTypeOutput } from "../powersync/ticket-types.collection";
+import { formatTicketTypePrice } from "../utilities/ticket-type-display";
 
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
@@ -89,21 +90,7 @@ const ticketTypeModalRef = ref<InstanceType<
  * @returns {string}
  */
 function summaryLine(row: TicketTypeOutput): string {
-    const parts: string[] = [];
-    if (row.is_pay_what_you_can === true) {
-        parts.push(t("ticketTypesList.summaryPwyc"));
-    } else {
-        const cents = row.price_cents;
-        if (cents != null && Number.isFinite(Number(cents))) {
-            parts.push(
-                t("ticketTypesList.summaryPrice", {
-                    price: formatPriceCents(cents),
-                }),
-            );
-        } else {
-            parts.push("—");
-        }
-    }
+    const parts = [formatTicketTypePrice(row, locale.value, t)];
     const min = Number(row.min_per_purchase ?? 0);
     const max = row.max_per_purchase;
     if (max === null || max === undefined) {
@@ -134,21 +121,6 @@ function summaryLine(row: TicketTypeOutput): string {
     }
 
     return parts.join(" · ");
-}
-
-/**
- * @param {unknown} cents
- * @returns {string}
- */
-function formatPriceCents(cents: unknown): string {
-    const n = Number(cents);
-    if (!Number.isFinite(n)) {
-        return String(cents ?? "");
-    }
-    return new Intl.NumberFormat(locale.value === "fr" ? "fr-CA" : "en-CA", {
-        style: "currency",
-        currency: "CAD",
-    }).format(n / 100);
 }
 
 /**

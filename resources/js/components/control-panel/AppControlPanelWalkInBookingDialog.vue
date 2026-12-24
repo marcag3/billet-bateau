@@ -1,24 +1,37 @@
 <template>
-    <q-dialog v-model="openModel" persistent>
-        <q-card style="min-width: 320px; max-width: 520px">
-            <q-card-section class="text-h6">
-                {{ t('programsControl.addWalkIn') }}
+    <q-dialog v-model="openModel" persistent aria-labelledby="walk-in-title" aria-describedby="walk-in-trip">
+        <q-card class="full-width" style="max-width: 520px">
+            <q-card-section class="pb-0">
+                <h2 id="walk-in-title" class="text-h6 m-0">{{ t('programsControl.addWalkIn') }}</h2>
+                <div id="walk-in-trip" class="text-body1">
+                    <template v-if="departure !== ''">
+                        {{ t('programsControl.walkInTrip', { departure }) }}
+                    </template>
+                    <span role="status">
+                        <template v-if="seatsLabel !== ''"> · {{ seatsLabel }}</template>
+                    </span>
+                </div>
             </q-card-section>
 
-            <q-form @submit="onSubmit">
-                <q-card-section class="column gap-4">
+            <q-form ref="formRef" @submit="onSubmit">
+                <!-- Quasar keeps room for an error under each field, so a small gap is enough. -->
+                <q-card-section class="column gap-1">
                     <AppTicketQuantityPicker
-                        ref="ticketPickerRef"
+                        class="mb-3"
                         v-model:ticket-quantities="ticketQuantities"
                         :ticket-type-options="ticketTypeOptions"
                         :format-ticket-type-price="formatTicketTypePrice"
-                        :ticket-errors="ticketErrors"
+                        :ticket-errors="ticketValidation.errors"
+                        :show-errors="wasSubmitted || isOverCapacity"
+                        :maximum-reasons="maximumReasons"
+                        :free-seats="freeSeats"
                     />
 
                     <q-input
                         v-model="contactName"
-                        v-bind="contactNameProps"
+                        v-bind="{ ...contactNameProps, autocapitalize: 'words' }"
                         outlined
+                        autocomplete="off"
                         :label="t('publicBooking.contactName')"
                     />
                     <q-input
@@ -26,6 +39,7 @@
                         v-bind="contactEmailProps"
                         outlined
                         type="email"
+                        autocomplete="off"
                         :label="t('publicBooking.contactEmailOptional')"
                     />
                     <q-input
@@ -33,6 +47,7 @@
                         v-bind="contactPhoneProps"
                         outlined
                         type="tel"
+                        autocomplete="off"
                         :label="t('publicBooking.contactPhone')"
                     />
 
@@ -46,13 +61,19 @@
                         v-if="bookingQuestions.length > 0"
                         v-model:answers="customAnswers"
                         :questions="bookingQuestions"
-                        :errors="customAnswerErrors"
+                        :errors="wasSubmitted ? answerValidation.errors : {}"
                     />
+
+                    <!-- Next to the button that it blocks: the top of the form may be out of view. -->
+                    <AppAlertBanner v-if="isUnavailable" variant="error" role="alert" class="mb-0!">
+                        {{ unavailableReason }}
+                    </AppAlertBanner>
                 </q-card-section>
 
-                <q-card-actions align="right">
-                    <q-btn v-close-popup flat no-caps :label="t('common.cancel')" />
-                    <q-btn color="primary" no-caps type="submit" :label="t('common.save')" />
+                <q-card-actions align="right" class="gap-y-2">
+                    <q-btn v-close-popup flat no-caps class="min-h-11!" :label="t('common.cancel')" />
+                    <q-btn color="primary" no-caps type="submit" class="min-h-11!" :label="t('common.save')"
+                        :disable="isUnavailable" />
                 </q-card-actions>
             </q-form>
         </q-card>
@@ -60,18 +81,25 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import type { QForm } from 'quasar';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
 import { createWalkInBookingContactFormSchema } from '../../models/public-booking/public-booking.validation';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { DEFAULT_COUNTRY_CODE } from '../../composables/useCountryOptions';
-import { validateWalkInBookingTickets } from '../../utilities/public-booking-validation';
+import {
+    defaultTicketQuantities,
+    ticketTypeMaximumReasons,
+    validateWalkInBookingTickets,
+} from '../../utilities/public-booking-validation';
+import { freeSeatCount, seatsFreeLabel } from '../../utilities/seat-labels';
 import { validateBookingCustomAnswers } from '../../utilities/program-booking-questions';
 import AppCountrySelect from '../molecules/AppCountrySelect.vue';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
+import AppAlertBanner from '../ui/AppAlertBanner.vue';
 
 export type WalkInBookingConfirmPayload = {
     ticketQuantities: Record<string, number>;
@@ -87,6 +115,10 @@ const props = defineProps<{
     ticketTypeOptions: BookingTicketTypeOption[];
     formatTicketTypePrice: (tt: BookingTicketTypeOption) => string;
     bookingQuestions: string[];
+    /** « 11 h », or the whole name of the trip when another one leaves at the same time. */
+    departure: string;
+    /** Why the trip takes no more guests, empty while it does. */
+    unavailableReason: string;
     bookedCount: number;
     tripCapacity: number | null;
 }>();
@@ -104,10 +136,53 @@ const openModel = computed({
 });
 
 const ticketQuantities = ref<Record<string, number>>({});
-const ticketErrors = ref<Record<string, string>>({});
-const ticketPickerRef = ref<InstanceType<typeof AppTicketQuantityPicker> | null>(null);
 const customAnswers = ref<string[]>([]);
-const customAnswerErrors = ref<Record<number, string>>({});
+const formRef = useTemplateRef<QForm>('formRef');
+
+const wasSubmitted = ref(false);
+/** Once sent, the dialog closes: a second tap sends nothing, and the new booking is not counted against itself. */
+const isSent = ref(false);
+
+const isUnavailable = computed(() => props.unavailableReason !== '' && !isSent.value);
+
+const freeSeats = computed((): number | null =>
+    isSent.value || isUnavailable.value ? null : freeSeatCount(props.bookedCount, props.tripCapacity),
+);
+
+const seatsLabel = computed((): string =>
+    isUnavailable.value ? '' : seatsFreeLabel(props.bookedCount, props.tripCapacity, t),
+);
+
+const ticketValidation = computed(() =>
+    validateWalkInBookingTickets({
+        ticketTypeOptions: props.ticketTypeOptions,
+        ticketQuantities: ticketQuantities.value,
+        freeSeats: freeSeats.value,
+        t,
+    }),
+);
+
+/** Shown at once: another device may take the seats while the form is being filled. */
+const isOverCapacity = computed(
+    () => freeSeats.value !== null && ticketValidation.value.totalSelected > freeSeats.value,
+);
+
+const maximumReasons = computed(() =>
+    ticketTypeMaximumReasons({
+        ticketTypeOptions: props.ticketTypeOptions,
+        ticketQuantities: ticketQuantities.value,
+        appliesDependencies: false,
+        t,
+    }),
+);
+
+const answerValidation = computed(() =>
+    validateBookingCustomAnswers({
+        questions: props.bookingQuestions,
+        answers: customAnswers.value,
+        t,
+    }),
+);
 
 const contactSchema = createWalkInBookingContactFormSchema(t);
 const { handleSubmit, defineField, resetForm } = useForm({
@@ -126,19 +201,10 @@ const [contactEmail, contactEmailProps] = quasarField('contact_email');
 const [contactPhone, contactPhoneProps] = quasarField('contact_phone');
 const [country, countryProps] = quasarField('country');
 
-function initTicketQuantities(): void {
-    const quantities: Record<string, number> = {};
-    for (const ticketType of props.ticketTypeOptions) {
-        quantities[String(ticketType.id)] = 0;
-    }
-    ticketQuantities.value = quantities;
-}
-
 function resetDialogState(): void {
-    ticketErrors.value = {};
-    initTicketQuantities();
-    ticketPickerRef.value?.resetTouchedState();
-    customAnswerErrors.value = {};
+    wasSubmitted.value = false;
+    isSent.value = false;
+    ticketQuantities.value = defaultTicketQuantities(props.ticketTypeOptions, freeSeats.value);
     customAnswers.value = props.bookingQuestions.map(() => '');
     resetForm({
         values: {
@@ -159,55 +225,50 @@ watch(
     },
 );
 
+/** Any sync of the program gives a new list: the answers already typed stay with their question. */
 watch(
     () => props.bookingQuestions,
-    (questions) => {
-        if (!props.open) {
-            return;
-        }
-        customAnswers.value = questions.map(() => '');
+    (questions, previousQuestions) => {
+        const answers = customAnswers.value;
+        customAnswers.value = questions.map((question) => answers[previousQuestions.indexOf(question)] ?? '');
     },
 );
 
-const onSubmit = handleSubmit((values) => {
-    ticketErrors.value = {};
-    customAnswerErrors.value = {};
+async function focusFirstError(): Promise<void> {
+    await nextTick();
+    (formRef.value?.$el as HTMLElement | undefined)
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
+}
 
-    const validation = validateWalkInBookingTickets({
-        ticketTypeOptions: props.ticketTypeOptions,
-        ticketQuantities: ticketQuantities.value,
-        bookedCount: props.bookedCount,
-        tripCapacity: props.tripCapacity,
-        t,
-    });
-
-    if (!validation.canContinue) {
-        ticketErrors.value = validation.errors;
-        for (const ticketTypeId of Object.keys(validation.errors)) {
-            ticketPickerRef.value?.markTicketTouched(ticketTypeId);
-        }
+const submitValidContact = handleSubmit((values) => {
+    if (isSent.value || isUnavailable.value) {
         return;
     }
 
-    const customValidation = validateBookingCustomAnswers({
-        questions: props.bookingQuestions,
-        answers: customAnswers.value,
-        t,
-    });
-
-    if (customValidation.customFieldMap === null) {
-        customAnswerErrors.value = customValidation.errors;
+    const { customFieldMap } = answerValidation.value;
+    if (!ticketValidation.value.canContinue || customFieldMap === null) {
+        void focusFirstError();
         return;
     }
 
+    isSent.value = true;
     emit('confirm', {
-        ticketQuantities: { ...ticketQuantities.value },
+        ticketQuantities: Object.fromEntries(
+            props.ticketTypeOptions.map(({ id }) => [id, ticketQuantities.value[id] ?? 0]),
+        ),
         contactName: String(values.contact_name).trim(),
         contactEmail: values.contact_email,
         contactPhone: values.contact_phone,
         country: String(values.country).trim().toUpperCase(),
-        customFieldMap: customValidation.customFieldMap,
+        customFieldMap,
     });
     emit('update:open', false);
-});
+}, focusFirstError);
+
+/** Shows the errors of the tickets, the contact and the questions together. */
+function onSubmit(event?: Event): void {
+    wasSubmitted.value = true;
+    void submitValidContact(event);
+}
 </script>

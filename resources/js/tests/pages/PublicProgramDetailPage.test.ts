@@ -25,9 +25,6 @@ vi.mock('vue-i18n', async (importOriginal) => ({
             if (key === 'publicBooking.bookAnother') {
                 return 'Book another trip';
             }
-            if (key === 'publicBooking.priceFromCents') {
-                return params?.amount ?? '';
-            }
             return key;
         },
     }),

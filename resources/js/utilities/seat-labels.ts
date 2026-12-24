@@ -37,18 +37,23 @@ export function overbookedLabel(
     return excess > 0 ? t('seats.overbooked', { count: excess }, excess) : '';
 }
 
+/** Seats left on a trip, or null without a known capacity. */
+export function freeSeatCount(taken: number, capacity: number | null | undefined): number | null {
+    const seats = wholeSeats(capacity);
+    return seats === null ? null : Math.max(0, seats - taken);
+}
+
 /** « 3 places libres », « Complet » or « Complet (2 personnes de trop) ». Empty without a known capacity. */
 export function seatsFreeLabel(
     taken: number,
     capacity: number | null | undefined,
     t: TranslatePlural,
 ): string {
-    const seats = wholeSeats(capacity);
-    if (seats === null) {
+    const free = freeSeatCount(taken, capacity);
+    if (free === null) {
         return '';
     }
-    const free = Math.max(0, seats - taken);
     const label = t('seats.free', { count: free }, free);
-    const overbooked = overbookedLabel(taken, seats, t);
+    const overbooked = overbookedLabel(taken, capacity, t);
     return overbooked.length > 0 ? `${label} (${overbooked})` : label;
 }

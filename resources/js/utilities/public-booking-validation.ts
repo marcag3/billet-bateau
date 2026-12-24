@@ -148,56 +148,117 @@ export function validatePublicBookingTickets(input: {
     };
 }
 
+/**
+ * Staff may sell outside the minimum of a type and outside its link with another type, as the server allows.
+ *
+ * @param input.freeSeats Seats free on the trip, or null without a known capacity.
+ */
 export function validateWalkInBookingTickets(input: {
     ticketTypeOptions: BookingTicketTypeOption[];
     ticketQuantities: Record<string, number>;
-    bookedCount: number;
-    tripCapacity: number | null;
+    freeSeats: number | null;
     t: (key: string, params?: Record<string, string>) => string;
 }): PublicBookingTicketValidationResult {
-    const { ticketTypeOptions, ticketQuantities, bookedCount, tripCapacity, t } = input;
+    const { ticketTypeOptions, ticketQuantities, freeSeats, t } = input;
     const errors: Record<string, string> = {};
-    const firstTicketTypeId = ticketTypeOptions.length > 0 ? String(ticketTypeOptions[0].id) : null;
+    let firstSelectedTypeId: string | null = null;
     let totalSelected = 0;
 
-    for (const ticketTypeOption of ticketTypeOptions) {
-        const ticketTypeId = String(ticketTypeOption.id);
-        const quantity = normalizePublicBookingTicketQuantity(ticketQuantities[ticketTypeId]);
+    for (const { id, max_per_purchase: max } of ticketTypeOptions) {
+        const quantity = normalizePublicBookingTicketQuantity(ticketQuantities[id]);
         totalSelected += quantity;
+        if (quantity > 0) {
+            firstSelectedTypeId ??= id;
+        }
+        if (max !== null && quantity > max) {
+            errors[id] = t('publicBooking.maxPerType', { max: String(max) });
+        }
     }
 
-    if (totalSelected <= 0) {
-        if (firstTicketTypeId !== null) {
-            errors[firstTicketTypeId] = t('publicBooking.selectAtLeastOneTicket');
+    if (firstSelectedTypeId === null) {
+        if (ticketTypeOptions.length > 0) {
+            errors[ticketTypeOptions[0].id] = t('publicBooking.selectAtLeastOneTicket');
         }
-
-        return {
-            errors,
-            totalSelected,
-            canContinue: false,
-        };
-    }
-
-    const capacity = tripCapacity;
-    if (
-        capacity != null &&
-        Number.isFinite(Number(capacity)) &&
-        bookedCount + totalSelected > Math.max(0, Math.floor(Number(capacity)))
-    ) {
-        if (firstTicketTypeId !== null) {
-            errors[firstTicketTypeId] = t('programsControl.capacityFull');
-        }
-
-        return {
-            errors,
-            totalSelected,
-            canContinue: false,
-        };
+    } else if (freeSeats !== null && totalSelected > freeSeats) {
+        errors[firstSelectedTypeId] = t('programsControl.notEnoughSeats');
     }
 
     return {
         errors,
         totalSelected,
-        canContinue: true,
+        canContinue: totalSelected > 0 && Object.keys(errors).length === 0,
     };
+}
+
+/**
+ * One ticket of the first type that a guest can take alone, or its minimum. Nothing if no type fits in the
+ * free seats.
+ *
+ * @param freeSeats Seats free on the trip, or null without a known capacity.
+ */
+export function defaultTicketQuantities(
+    ticketTypeOptions: BookingTicketTypeOption[],
+    freeSeats: number | null,
+): Record<string, number> {
+    const smallestPurchase = (type: BookingTicketTypeOption): number => Math.max(1, type.min_per_purchase);
+    const defaultType = ticketTypeOptions.find(
+        (type) =>
+            !dependsOnAnotherType(type) &&
+            smallestPurchase(type) <= Math.min(type.max_per_purchase ?? Infinity, freeSeats ?? Infinity),
+    );
+
+    return Object.fromEntries(
+        ticketTypeOptions.map((type) => [type.id, type === defaultType ? smallestPurchase(type) : 0]),
+    );
+}
+
+/**
+ * Why no ticket of a type can be added, by ticket type id. The free seats are checked apart: they block every type.
+ *
+ * @param input.appliesDependencies False for staff, who may sell a type without the one it depends on.
+ */
+export function ticketTypeMaximumReasons(input: {
+    ticketTypeOptions: BookingTicketTypeOption[];
+    ticketQuantities: Record<string, number>;
+    appliesDependencies: boolean;
+    t: (key: string, params?: Record<string, string>) => string;
+}): Record<string, string> {
+    const { ticketTypeOptions, ticketQuantities, appliesDependencies, t } = input;
+    const reasons: Record<string, string> = {};
+
+    for (const type of ticketTypeOptions) {
+        const quantity = normalizePublicBookingTicketQuantity(ticketQuantities[type.id]);
+
+        if (type.max_per_purchase !== null && quantity >= type.max_per_purchase) {
+            reasons[type.id] = t('publicBooking.maxPerType', { max: String(type.max_per_purchase) });
+            continue;
+        }
+
+        const reference = ticketTypeOptions.find(({ id }) => id === type.depends_on_ticket_type_id);
+        // Two types that depend on each other would block one another.
+        if (
+            !appliesDependencies ||
+            type.max_per_reference_ticket === null ||
+            reference === undefined ||
+            reference.depends_on_ticket_type_id === type.id
+        ) {
+            continue;
+        }
+
+        // Without a reference ticket yet, the validation says which one to add: the order stays free.
+        const referenceQuantity = normalizePublicBookingTicketQuantity(ticketQuantities[reference.id]);
+        if (referenceQuantity > 0 && quantity >= referenceQuantity * type.max_per_reference_ticket) {
+            reasons[type.id] = t('publicBooking.dependencyExceedsMax', {
+                max: String(type.max_per_reference_ticket),
+                dependent: type.title,
+                reference: reference.title,
+            });
+        }
+    }
+
+    return reasons;
+}
+
+function dependsOnAnotherType(type: BookingTicketTypeOption): boolean {
+    return type.depends_on_ticket_type_id !== null && type.max_per_reference_ticket !== null;
 }

@@ -16,6 +16,8 @@
             :ticket-type-options="ticketTypeOptions"
             :format-ticket-type-price="formatTicketTypePrice"
             :ticket-errors="ticketErrors"
+            :maximum-reasons="maximumReasons"
+            :free-seats="selectedTrip?.remaining_capacity"
         />
         <div class="row gap-2 mt-4 justify-between">
             <q-btn flat no-caps color="primary" :label="t('publicBooking.back')" @click="emit('back')" />
@@ -30,6 +32,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { BookingTicketTypeOption, BookingTripOption } from '../../models/public-booking/public-booking.types';
 import { pickTripBannerUrl } from '../../utilities/public-booking-trip-display';
+import { ticketTypeMaximumReasons } from '../../utilities/public-booking-validation';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 
 const props = withDefaults(
@@ -76,4 +79,13 @@ const emit = defineEmits<{
 const ticketQuantities = defineModel<Record<string, number>>('ticketQuantities', { required: true });
 
 const { t } = useI18n();
+
+const maximumReasons = computed(() =>
+    ticketTypeMaximumReasons({
+        ticketTypeOptions: props.ticketTypeOptions,
+        ticketQuantities: ticketQuantities.value,
+        appliesDependencies: true,
+        t,
+    }),
+);
 </script>
