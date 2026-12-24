@@ -12,6 +12,7 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\TicketType;
+use App\Support\ArrivalDeadline;
 use App\Support\Trips\TripSeatOccupancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
@@ -222,8 +223,12 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         $takesSeatBack = false;
 
         if (! ($dto->released_at instanceof Optional)) {
-            $takesSeatBack = $dto->released_at === null && $bookingTicket->released_at !== null;
-            $bookingTicket->released_at = $dto->released_at === null ? null : CarbonImmutable::parse($dto->released_at);
+            $releasedAt = $dto->released_at === null ? null : CarbonImmutable::parse($dto->released_at);
+
+            if ($releasedAt === null || $this->isReleaseOpen($booking, $releasedAt)) {
+                $takesSeatBack = $releasedAt === null && $bookingTicket->released_at !== null;
+                $bookingTicket->released_at = $releasedAt;
+            }
         }
 
         if ($takesSeatBack && $booking->trip_id !== null) {
@@ -240,6 +245,17 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         if (Arr::except($bookingTicket->getChanges(), ['released_at', 'updated_at']) !== []) {
             SendBookingModifiedNotificationAction::run($booking);
         }
+    }
+
+    /**
+     * Seats are only given away from the arrival deadline on. Before the deadline of its trip, a release
+     * was made for another one: the guest moved their booking, and a device offline did not know.
+     */
+    private function isReleaseOpen(Booking $booking, CarbonImmutable $releasedAt): bool
+    {
+        $departure = $booking->trip()->first()?->scheduled_departure_at;
+
+        return $departure === null || $releasedAt->gte(ArrivalDeadline::forDeparture($departure));
     }
 
     /**

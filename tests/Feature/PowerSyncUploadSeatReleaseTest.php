@@ -154,6 +154,17 @@ class PowerSyncUploadSeatReleaseTest extends TestCase
         $this->assertNull($ticket->refresh()->released_at);
     }
 
+    public function test_release_made_offline_for_the_previous_trip_does_not_free_the_seat_on_the_new_one(): void
+    {
+        $ticket = $this->reservedTicket();
+        $laterTrip = Trip::factory()->forProgram($this->program)->create(['scheduled_departure_at' => now()->addHours(3)]);
+        $ticket->booking->update(['trip_id' => $laterTrip->getKey()]);
+
+        $this->upload([$this->releasePatch($ticket)])->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertNull($ticket->refresh()->released_at);
+    }
+
     public function test_release_does_not_email_the_guest(): void
     {
         Notification::fake();
@@ -249,7 +260,7 @@ class PowerSyncUploadSeatReleaseTest extends TestCase
     private function releasePatch(BookingTicket $ticket): array
     {
         return $this->entry('PATCH', 'booking_tickets', $ticket->getKey(), [
-            'released_at' => '2026-07-10T17:55:00.000Z',
+            'released_at' => now()->toJSON(),
         ]);
     }
 
