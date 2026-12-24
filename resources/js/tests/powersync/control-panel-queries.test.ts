@@ -22,6 +22,7 @@ import {
     controlPanelCardOccupiedCount,
     reduceTripDepartureDateYmds,
 } from '../../utilities/control-panel-day-board';
+import seatOccupancy from '../../../../tests/Fixtures/seat-occupancy-cases.json';
 
 function mockCollection(name: string): { table: string; isReady: () => boolean } {
     return { table: name, isReady: () => true };
@@ -66,6 +67,44 @@ function localCollection(id: string, initialData: Row[]) {
         defaultIndexType: BasicIndex,
         autoIndex: 'eager',
     });
+}
+
+/** Card of `trip-1`, read by the live query from these rows. */
+async function loadTripCard(
+    rows: Pick<
+        Record<keyof ControlPanelQueryCollections, Row[]>,
+        'voyages' | 'passengers' | 'bookings' | 'booking_tickets'
+    >,
+) {
+    const allRows: Record<keyof ControlPanelQueryCollections, Row[]> = {
+        trips: [
+            {
+                id: 'trip-1',
+                program_id: 'prog-1',
+                product_id: 'product-1',
+                scheduled_departure_at: '2026-07-04T16:00:00Z',
+            },
+        ],
+        products: [
+            { id: 'product-1', capacity: 10, boat_type_id: 'type-1', water_route_id: 'route-1' },
+        ],
+        boat_types: [{ id: 'type-1', name: 'Rabaska' }],
+        water_routes: [{ id: 'route-1', name: 'Loop' }],
+        voyage_boat: [],
+        voyage_guide: [],
+        check_ins: [],
+        ...rows,
+    };
+    const collections = Object.fromEntries(
+        Object.entries(allRows).map(([name, data]) => [name, localCollection(name, data)]),
+    ) as unknown as ControlPanelQueryCollections;
+
+    const cards = createLiveQueryCollection((qb) =>
+        buildControlPanelTripCardsQuery(qb, collections, 'prog-1'),
+    );
+    await cards.preload();
+
+    return mapControlPanelTripCardRow(cards.toArray[0]);
 }
 
 const TZ = 'America/Toronto';
@@ -579,20 +618,7 @@ describe('control-panel-queries', () => {
     });
 
     it('buildControlPanelTripCardsQuery loads every ticket of a booking and who has boarded', async () => {
-        const rows: Record<keyof ControlPanelQueryCollections, Row[]> = {
-            trips: [
-                {
-                    id: 'trip-1',
-                    program_id: 'prog-1',
-                    product_id: 'product-1',
-                    scheduled_departure_at: '2026-07-04T16:00:00Z',
-                },
-            ],
-            products: [
-                { id: 'product-1', capacity: 10, boat_type_id: 'type-1', water_route_id: 'route-1' },
-            ],
-            boat_types: [{ id: 'type-1', name: 'Rabaska' }],
-            water_routes: [{ id: 'route-1', name: 'Loop' }],
+        const mapped = await loadTripCard({
             voyages: [{ id: 'v1', trip_id: 'trip-1', status: 'underway' }],
             passengers: [{ id: 'p1', voyage_id: 'v1', booking_id: 'b1', booking_ticket_id: 'bt-1' }],
             bookings: [
@@ -608,23 +634,35 @@ describe('control-panel-queries', () => {
                 { id: 'bt-2', booking_id: 'b1', name: 'Bob' },
                 { id: 'bt-3', booking_id: 'b1', name: 'Eve', released_at: '2026-07-04T15:55:00Z' },
             ],
-            voyage_boat: [],
-            voyage_guide: [],
-            check_ins: [],
-        };
-        const collections = Object.fromEntries(
-            Object.entries(rows).map(([name, data]) => [name, localCollection(name, data)]),
-        ) as unknown as ControlPanelQueryCollections;
+        });
 
-        const cards = createLiveQueryCollection((qb) =>
-            buildControlPanelTripCardsQuery(qb, collections, 'prog-1'),
-        );
-        await cards.preload();
-
-        const mapped = mapControlPanelTripCardRow(cards.toArray[0]);
         expect(mapped.bookedCount).toBe(2);
         expect(mapped.pendingBookingGroups.flatMap((group) => group.tickets)).toMatchObject([
             { id: 'bt-2', attendance_confirmed: true },
         ]);
     });
+
+    it.each(seatOccupancy.cases)(
+        'counts the same seats as the server: $name',
+        async ({ bookings, passengers, seats }) => {
+            const card = await loadTripCard({
+                voyages: [{ id: 'v1', trip_id: 'trip-1', status: 'ready' }],
+                bookings: bookings.map(({ id, tickets: _tickets, ...booking }) => ({
+                    id,
+                    trip_id: 'trip-1',
+                    ...booking,
+                })),
+                booking_tickets: bookings.flatMap(({ id, tickets }) =>
+                    tickets.map((ticket) => ({ booking_id: id, ...ticket })),
+                ),
+                passengers: passengers.map((passenger, index) => ({
+                    id: `p${index}`,
+                    voyage_id: 'v1',
+                    ...passenger,
+                })),
+            });
+
+            expect(controlPanelCardOccupiedCount(card)).toBe(seats);
+        },
+    );
 });
