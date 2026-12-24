@@ -33,6 +33,7 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 | Connector (client upload)  | `resources/js/services/powersync.connector.ts`           |
 | Upload controller          | `app/Http/Controllers/Api/PowerSyncUploadController.php` |
 | Per-entity CRUD appliers   | `app/Actions/PowerSync/Apply*PowerSyncCrudAction.php`    |
+| Synced columns             | `deploy/config/powersync/sync-config.yaml`               |
 | Collection definitions     | `resources/js/powersync/*.collection.ts`                 |
 | Client schema              | `resources/js/powersync/app.powersync-schema.ts`         |
 | Compact command            | `app/Console/Commands/PowerSyncCompactCommand.php`       |
