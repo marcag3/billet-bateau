@@ -135,6 +135,11 @@ onMounted(() => {
     border-radius: 4px;
 }
 
+/* The outline goes around the card instead. */
+.program-link:focus-visible {
+    outline: none !important;
+}
+
 .program-link:focus-visible::after {
     outline: 2px solid var(--q-primary);
     outline-offset: 2px;

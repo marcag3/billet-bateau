@@ -17,11 +17,3 @@ defineProps<{
     label?: string;
 }>();
 </script>
-
-<style scoped>
-/* Same outline as in AppControlPanelTripCard.vue, inside the item because the menu cuts what sticks out. */
-.q-list :deep(.q-item:focus-visible) {
-    outline: 2px solid var(--q-primary) !important;
-    outline-offset: -2px;
-}
-</style>

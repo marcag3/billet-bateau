@@ -32,6 +32,26 @@ body {
     --calendar-current-color: var(--q-primary);
 }
 
+/* Quasar only tints what has the keyboard focus, which is too faint to see, and its `no-outline` is `!important`. */
+:is(.q-focusable, .q-link, .q-chip, .q-checkbox, .q-radio, .q-toggle, .q-table th):focus-visible {
+    outline: 2px solid var(--q-primary) !important;
+    outline-offset: 2px;
+}
+
+/* Their container cuts what sticks out. */
+:is(.q-item, .q-tab, .q-table th):focus-visible {
+    outline-offset: -2px;
+}
+
+/* Between grouped buttons, the next one would cover the outline. */
+.q-btn-group > .q-btn:focus-visible {
+    z-index: 1;
+}
+
+.q-header.text-white :focus-visible {
+    outline-color: white !important;
+}
+
 /* A text on a picture must be readable on any banner and on any program theme, white included. */
 .q-img__content > div {
     background: var(--app-image-overlay);
