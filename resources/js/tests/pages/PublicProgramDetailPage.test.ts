@@ -156,6 +156,44 @@ describe('PublicProgramDetailPage', () => {
         expect(wrapper.text()).toContain('arrivalNotice.instruction');
     });
 
+    it('sends a booking without a phone number', async () => {
+        const passthrough = { template: '<div><slot /></div>' };
+        const wrapper = mount(PublicProgramDetailPage, {
+            props: { identifier: 'program-1' },
+            global: {
+                plugins: [[Quasar, { ...quasarOptions, lang }]],
+                stubs: {
+                    QPage: passthrough,
+                    QStepper: passthrough,
+                    QStep: passthrough,
+                    PublicProgramBookingTripStep: {
+                        template: '<button data-testid="trip-continue" @click="$emit(\'continue\', \'trip-1\')" />',
+                    },
+                    PublicProgramBookingTicketsStep: true,
+                    PublicProgramBookingContactStep: defineComponent({
+                        name: 'ContactStepStub',
+                        emits: ['update:contactName', 'update:contactEmail', 'submit'],
+                        template: '<div />',
+                    }),
+                },
+            },
+        });
+        await flushPromises();
+        await wrapper.get('[data-testid="trip-continue"]').trigger('click');
+        const contactStep = wrapper.getComponent({ name: 'ContactStepStub' });
+
+        contactStep.vm.$emit('update:contactName', 'Jane');
+        contactStep.vm.$emit('update:contactEmail', 'jane@example.com');
+        contactStep.vm.$emit('submit');
+
+        await vi.waitFor(() =>
+            expect(postPublicJsonMock).toHaveBeenCalledWith(
+                expect.any(String),
+                expect.objectContaining({ contact_email: 'jane@example.com', contact_phone: null }),
+            ),
+        );
+    });
+
     it('reloads booking options when booking another trip', async () => {
         let bookingOptionsFetchCount = 0;
 

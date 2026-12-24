@@ -149,6 +149,19 @@ describe('useControlBookingEditForm', () => {
         );
     });
 
+    it('saves a booking whose email and phone were cleared', async () => {
+        const form = await mountForm();
+
+        form.contactEmail.value = '';
+        form.contactPhone.value = '';
+        await form.onSaveSubmit();
+
+        expect(mocks.updateBooking).toHaveBeenCalledWith(
+            'booking-1',
+            expect.objectContaining({ contactEmail: null, contactPhone: null }),
+        );
+    });
+
     it('refuses to move the booking to a full trip', async () => {
         const form = await mountForm();
 

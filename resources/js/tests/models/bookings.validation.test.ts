@@ -4,7 +4,7 @@ import { createBookingEditFormZodSchema } from '../../models/bookings/bookings.v
 const t = (key: string): string => key;
 
 describe('booking edit form validation', () => {
-    it('accepts null contact email after preprocess', () => {
+    it('accepts a null contact email', () => {
         const schema = createBookingEditFormZodSchema(t);
 
         expect(

@@ -72,7 +72,7 @@ export function zTrimmedEmail(requiredMessage: string, emailMessage: string) {
 }
 
 /**
- * Optional trimmed email: empty input becomes null; non-empty must be valid.
+ * Optional trimmed email: empty or missing input becomes null; non-empty must be valid.
  */
 export function zOptionalTrimmedEmail(invalidMessage: string) {
     return z
@@ -87,13 +87,14 @@ export function zOptionalTrimmedEmail(invalidMessage: string) {
                 });
             }
         })
-        .transform((value) => (value === '' ? null : value));
+        .nullish()
+        .transform((value) => value || null);
 }
 
 const OPTIONAL_PHONE_PATTERN = /^[+\d\s().-]+$/;
 
 /**
- * Optional trimmed phone: empty input becomes null; non-empty must match soft phone chars.
+ * Optional trimmed phone: empty or missing input becomes null; non-empty must match soft phone chars.
  */
 export function zOptionalTrimmedPhone(invalidMessage: string) {
     return z
@@ -108,7 +109,8 @@ export function zOptionalTrimmedPhone(invalidMessage: string) {
                 });
             }
         })
-        .transform((value) => (value === '' ? null : value));
+        .nullish()
+        .transform((value) => value || null);
 }
 
 /**

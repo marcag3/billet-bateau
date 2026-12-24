@@ -27,14 +27,8 @@ export function createBookingEditFormZodSchema(t: Translator) {
     return z.object({
         tripId: zRequiredTrimmedString(t('programsControlAdmin.tripRequired')),
         contact_name: zRequiredTrimmedString(t('publicBooking.contactNameRequired')),
-        contact_email: z.preprocess(
-            (value) => (value == null ? '' : value),
-            zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid')),
-        ),
-        contact_phone: z.preprocess(
-            (value) => (value == null ? '' : value),
-            zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid')),
-        ),
+        contact_email: zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid')),
+        contact_phone: zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid')),
     });
 }
 
@@ -50,10 +44,7 @@ export function createBookingTicketRowZodSchema(t: Translator) {
     return z.object({
         ticketTypeId: zRequiredTrimmedString(t('programsControl.ticketTypeRequired')),
         name: zRequiredTrimmedString(t('programsControl.passengerNameRequired')),
-        email: z.preprocess(
-            (value) => (value == null ? '' : value),
-            zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid')),
-        ),
+        email: zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid')),
         country: z
             .string()
             .trim()
