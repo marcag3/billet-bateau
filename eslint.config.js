@@ -87,6 +87,13 @@ const restrictedTemplateSyntax = [
         selector: inTemplateAttribute(`/^${withClass('(flex|row|column)')}${withClassOrVariant('flex-nowrap')}/s`, 'class'),
         message: '`flex-nowrap` does nothing here: the `flex-wrap` of Quasar wins. Use `no-wrap` from Quasar.',
     },
+    {
+        selector: `VElement[name="q-icon"] > VStartTag > :matches(${[
+            'VAttribute[directive=false][key.name=/^(aria-label|role)$/]',
+            'VAttribute[directive=true][key.name.name="bind"][key.argument.name=/^(aria-label|role)$/]',
+        ].join(', ')})`,
+        message: 'Quasar hides every icon from screen readers, so this is never read. Add a `sr-only` text next to the icon.',
+    },
 ];
 
 const bareStringsInTemplate = [
