@@ -117,11 +117,11 @@ class PasswordResetTest extends TestCase
             'email' => 'john@example.com',
             'password' => 'new-secure-password',
             'password_confirmation' => 'new-secure-password',
-        ]);
+        ], ['Accept-Language' => 'fr']);
 
         $response
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonPath('message', 'Ce lien de réinitialisation du mot de passe est invalide ou a expiré.');
     }
 
     public function test_forgot_password_requests_are_throttled(): void

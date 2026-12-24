@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCsrfHeaders, requestJson } from '../../services/http.client';
+import { i18n } from '../../utilities/i18n';
 
 describe('CSRF headers', () => {
     beforeEach(() => {
@@ -34,4 +35,17 @@ describe('CSRF headers', () => {
 
         expect(sentTokens).toEqual(['current', 'renewed']);
     });
+});
+
+it('asks for messages in the language of the app', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    i18n.global.locale.value = 'fr';
+
+    await requestJson('/api/anything');
+
+    expect(new Headers(fetchMock.mock.calls[0]![1].headers).get('Accept-Language')).toBe('fr');
+
+    i18n.global.locale.value = 'en';
+    vi.unstubAllGlobals();
 });

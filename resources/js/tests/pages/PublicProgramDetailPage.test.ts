@@ -11,7 +11,8 @@ const { fetchPublicJsonMock, postPublicJsonMock } = vi.hoisted(() => ({
     postPublicJsonMock: vi.fn(),
 }));
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({
         locale: { value: 'en-US' },
         t: (key: string, params?: Record<string, string>) => {

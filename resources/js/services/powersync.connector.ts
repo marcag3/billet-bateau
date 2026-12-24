@@ -4,7 +4,6 @@ import type {
     PowerSyncBackendConnector,
 } from "@powersync/common";
 import { credentials, upload } from "../routes/api/powersync";
-import { i18n } from "../utilities/i18n";
 import { requestJson } from "./http.client";
 import { recordUploadNotices } from "../powersync/upload-notices";
 import {
@@ -52,8 +51,6 @@ export function createAppPowerSyncConnector(): PowerSyncBackendConnector {
                     withCsrf: true,
                     headers: {
                         "Content-Type": "application/json",
-                        // Staff read the refusals in the language of the app.
-                        "Accept-Language": i18n.global.locale.value,
                     },
                     body,
                 }).catch(async (error: unknown) => {

@@ -1,5 +1,6 @@
 import { readCookieValue } from '../utilities/cookies';
 import { APP_AUTH_EXPIRED_EVENT } from '../utilities/events';
+import { i18n } from '../utilities/i18n';
 import { csrfCookie } from '../routes/sanctum';
 
 const API_HEADERS = {
@@ -59,6 +60,8 @@ export function buildJsonHeaders(
 ) {
     return {
         ...API_HEADERS,
+        // The server words its messages in the language of the app.
+        'Accept-Language': i18n.global.locale.value,
         ...(includeRequestedWith ? { 'X-Requested-With': 'XMLHttpRequest' } : {}),
         ...extraHeaders,
     };

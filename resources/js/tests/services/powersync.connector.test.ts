@@ -96,7 +96,6 @@ describe("refused writes", () => {
             },
         ]);
         expect(database.complete).toHaveBeenCalledOnce();
-        expect(requestJson.mock.calls[0]![1].headers).toMatchObject({ "Accept-Language": "en" });
     });
 
     test("name a deleted row from its previous values, which are not sent", async () => {

@@ -70,11 +70,11 @@ class AuthSessionControllerTest extends TestCase
         $response = $this->postJson('/login', [
             'email' => 'john@example.com',
             'password' => 'invalid-password',
-        ]);
+        ], ['Accept-Language' => 'fr']);
 
         $response
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonPath('message', 'Ce courriel et ce mot de passe ne correspondent à aucun compte.');
     }
 
     public function test_repeated_failed_sign_ins_are_throttled(): void

@@ -52,7 +52,7 @@ Route::middleware('guest')->group(function (): void {
         })->name('app.reset-password');
 
         Route::post('/login', [SessionController::class, 'store'])
-            ->middleware('throttle:login')
+            ->middleware([SetRequestLocale::class, 'throttle:login'])
             ->name('login');
 
         Route::middleware('throttle:10,1')->group(function (): void {
@@ -64,7 +64,9 @@ Route::middleware('guest')->group(function (): void {
 
         Route::middleware('throttle:6,1')->group(function (): void {
             Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->name('password.email');
-            Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
+            Route::post('/reset-password', [PasswordResetController::class, 'reset'])
+                ->middleware(SetRequestLocale::class)
+                ->name('password.update');
         });
     });
 });

@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Lang;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class TranslationFilesTest extends TestCase
@@ -29,6 +32,29 @@ class TranslationFilesTest extends TestCase
             foreach (File::json(lang_path("{$locale}.json")) as $key => $translation) {
                 $this->assertSame($this->placeholders($key), $this->placeholders($translation), "{$locale}: {$key}");
             }
+        }
+    }
+
+    /**
+     * Without its French text, a new Laravel rule would answer in English.
+     */
+    #[TestWith(['auth'])]
+    #[TestWith(['passwords'])]
+    #[TestWith(['validation'])]
+    public function test_every_laravel_message_has_a_french_text(string $file): void
+    {
+        $english = Arr::dot(Arr::except(Lang::getLoader()->load('en', $file), ['custom', 'attributes']));
+        $french = Arr::dot(Arr::except(File::getRequire(lang_path("fr/{$file}.php")), ['custom', 'attributes']));
+
+        $this->assertNotEmpty($english);
+        $this->assertEqualsCanonicalizing(array_keys($english), array_keys($french));
+
+        foreach ($english as $key => $text) {
+            $this->assertSame(
+                [],
+                array_values(array_diff($this->placeholders($french[$key]), $this->placeholders($text))),
+                "{$file}.{$key}",
+            );
         }
     }
 
