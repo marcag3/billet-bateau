@@ -46,6 +46,12 @@ Move around by clicking in the app. A page reload or `navigate` loses the script
 | `setServer('up')`      | Back to normal. The queue empties within about 10 seconds.        |
 
 1. Call `setServer('offline')`, then make the change in the app.
-2. Open the sync menu (cloud icon) and wait until it counts the write as pending. Switching earlier can send the write to the wrong server state.
+2. Open the sync menu (cloud icon) and wait until it counts the write as pending, before any `setServer()` **or reload**. Switching earlier can send the write to the wrong server state, and reloading earlier can lose it.
 3. Call `setServer('error')` or `setServer('up')`, wait about 10 seconds, and read the sync menu again.
 4. Finish with `setServer('up')` and an empty queue, then check the row in PostgreSQL.
+
+## Simulate a failed start
+
+1. In the `desktop` size, open `/app/programs` without the script. The `SharedWorker` really fails there, and the app shows the error with a retry button.
+2. To see the error on a phone, switch to the `mobile` size now, not before: that size imitates Android, where PowerSync does not use a `SharedWorker`.
+3. Run `window.SharedWorker = undefined`, then click « Réessayer »: the app starts.
