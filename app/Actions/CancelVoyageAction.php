@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
+use App\Models\Trip;
 use App\Models\Voyage;
 use App\Notifications\BookingCancellationNotification;
 use App\Support\AppLocale;
@@ -45,18 +46,21 @@ final class CancelVoyageAction
             ]);
         }
 
-        $bookings = Booking::query()
-            ->where('trip_id', $tripId)
-            ->with([
-                'program:id,name,email_signature,timezone',
-                'trip:id,scheduled_departure_at,product_id',
-                'trip.product:id,name,description,banner_object_key,boat_type_id',
-                'trip.product.boatType:id,banner_object_key',
-                'bookingTickets.ticketType:id,title',
-            ])
-            ->get();
+        DB::transaction(function () use ($voyage, $tripId, $userId, $createdForTripCancellation): void {
+            // Guests book, move and cancel under this lock: none can join or leave the trip meanwhile.
+            Trip::query()->whereKey($tripId)->lockForUpdate()->first();
 
-        DB::transaction(function () use ($voyage, $bookings, $userId, $createdForTripCancellation): void {
+            $bookings = Booking::query()
+                ->where('trip_id', $tripId)
+                ->with([
+                    'program:id,name,email_signature,timezone',
+                    'trip:id,scheduled_departure_at,product_id',
+                    'trip.product:id,name,description,banner_object_key,boat_type_id',
+                    'trip.product.boatType:id,banner_object_key',
+                    'bookingTickets.ticketType:id,title',
+                ])
+                ->get();
+
             $voyage->cancelled_from_status = $createdForTripCancellation
                 ? null
                 : $voyage->status->value;

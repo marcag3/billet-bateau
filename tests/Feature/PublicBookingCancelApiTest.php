@@ -259,6 +259,22 @@ class PublicBookingCancelApiTest extends TestCase
             ->assertJsonValidationErrors(['token']);
     }
 
+    public function test_cancel_is_blocked_once_a_seat_was_given_away(): void
+    {
+        [$booking, $plainToken] = $this->createCancellableBooking();
+        $booking->bookingTickets()->update(['released_at' => now()]);
+
+        $this->getJson('/api/public/bookings/cancel/'.$plainToken)
+            ->assertOk()
+            ->assertJsonPath('valid', false)
+            ->assertJsonPath('reason', 'seat_released');
+
+        $this->postJson('/api/public/bookings/cancel/'.$plainToken)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['token']);
+        $this->assertNotSoftDeleted($booking);
+    }
+
     public function test_double_cancel_returns_invalid_after_first_cancel(): void
     {
         [, $plainToken] = $this->createCancellableBooking();

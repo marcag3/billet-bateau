@@ -39,6 +39,7 @@ class SendBookingDepartureRemindersCommand extends Command
                 'trip.product:id,name,description',
                 'trip.voyages:id,trip_id,status',
                 'checkIn:id,booking_id',
+                'passengers:id,booking_id',
                 'bookingTickets.ticketType:id,title',
             ])
             ->chunkById(100, function ($bookings) use ($cancelAction, &$sentCount): void {
