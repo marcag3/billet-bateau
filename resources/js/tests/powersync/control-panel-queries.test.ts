@@ -266,8 +266,6 @@ describe('control-panel-queries', () => {
         } as never, NOW_MS);
 
         expect(mapped.voyage?.id).toBe('v1');
-        expect(mapped.voyageBoatPivotIds).toEqual(['vb-1', 'vb-2']);
-        expect(mapped.voyageGuidePivotIds).toEqual(['vg-1']);
         expect(mapped.initialBoatIds).toEqual(['boat-a', 'boat-b']);
         expect(mapped.initialGuideIds).toEqual(['guide-x']);
     });
@@ -337,8 +335,6 @@ describe('control-panel-queries', () => {
 
         expect(mapped.voyage).toBeNull();
         expect(mapped.passengers).toEqual([]);
-        expect(mapped.voyageBoatPivotIds).toEqual([]);
-        expect(mapped.voyageGuidePivotIds).toEqual([]);
         expect(mapped.initialBoatIds).toEqual([]);
         expect(mapped.initialGuideIds).toEqual([]);
     });

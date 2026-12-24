@@ -2,6 +2,7 @@ import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
+import { isControlPanelTripFinished } from '../utilities/control-panel-day-board';
 import { findTripVoyage, newTripVoyageId } from '../utilities/trip-voyage';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
@@ -9,8 +10,6 @@ import type { VoyageOutput } from '../powersync/voyages.collection';
 export type VoyagePivotInput = {
     boatIds: string[];
     guideIds: string[];
-    existingVoyageBoatPivotIds: string[];
-    existingVoyageGuidePivotIds: string[];
 };
 
 export type VoyageUpsertInput = {
@@ -28,6 +27,7 @@ export function useControlVoyageAdminOps() {
     const { t } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
 
+    /** Writes only what differs from the device, so a try after a failure adds nothing twice. */
     async function syncVoyagePivots(voyageId: string, pivots: VoyagePivotInput): Promise<void> {
         const voyageBoatCol = powersync.collections.voyage_boat.value;
         const voyageGuideCol = powersync.collections.voyage_guide.value;
@@ -36,15 +36,21 @@ export function useControlVoyageAdminOps() {
             throw new Error('Collections not ready.');
         }
 
-        for (const pivotId of pivots.existingVoyageBoatPivotIds) {
-            await voyageBoatCol.delete(pivotId).isPersisted.promise;
+        const savedBoats = voyageBoatCol.toArray.filter((row) => row.voyage_id === voyageId);
+        const savedGuides = voyageGuideCol.toArray.filter((row) => row.voyage_id === voyageId);
+
+        for (const row of savedBoats.filter(({ boat_id }) => !pivots.boatIds.includes(String(boat_id)))) {
+            await voyageBoatCol.delete(row.id).isPersisted.promise;
         }
 
-        for (const pivotId of pivots.existingVoyageGuidePivotIds) {
-            await voyageGuideCol.delete(pivotId).isPersisted.promise;
+        for (const row of savedGuides.filter(({ guide_id }) => !pivots.guideIds.includes(String(guide_id)))) {
+            await voyageGuideCol.delete(row.id).isPersisted.promise;
         }
 
         for (const boatId of pivots.boatIds) {
+            if (savedBoats.some((row) => row.boat_id === boatId)) {
+                continue;
+            }
             await voyageBoatCol
                 .insert({
                     id: ulid(),
@@ -55,6 +61,9 @@ export function useControlVoyageAdminOps() {
         }
 
         for (const guideId of pivots.guideIds) {
+            if (savedGuides.some((row) => row.guide_id === guideId)) {
+                continue;
+            }
             await voyageGuideCol
                 .insert({
                     id: ulid(),
@@ -112,7 +121,7 @@ export function useControlVoyageAdminOps() {
             throw new Error('Collections not ready.');
         }
 
-        voyagesCol.update(voyageId, (draft) => {
+        await voyagesCol.update(voyageId, (draft) => {
             if (input.programId != null) {
                 draft.program_id = input.programId;
             }
@@ -134,7 +143,7 @@ export function useControlVoyageAdminOps() {
             if (input.status != null) {
                 draft.status = input.status;
             }
-        });
+        }).isPersisted.promise;
 
         if (pivots != null) {
             await syncVoyagePivots(voyageId, pivots);
@@ -152,15 +161,14 @@ export function useControlVoyageAdminOps() {
         void powersync.refreshOutboxSnapshot();
     }
 
+    /** Returns whether the departure started. If not, staff were told why. */
     async function startDeparture(input: {
         trip: TripWithRelationsRow;
         existingVoyage: VoyageOutput | null;
         boatIds: string[];
         guideIds: string[];
-        existingVoyageBoatPivotIds: string[];
-        existingVoyageGuidePivotIds: string[];
-    }): Promise<void> {
-        await runWithNotify(
+    }): Promise<boolean> {
+        const isStarted = await runWithNotify(
             async () => {
                 const voyagesCol = powersync.collections.voyages.value;
                 if (!voyagesCol) {
@@ -176,16 +184,25 @@ export function useControlVoyageAdminOps() {
                     throw new Error(t('programsControl.boatsRequired'));
                 }
 
-                let voyageId =
-                    input.existingVoyage?.id != null
-                        ? String(input.existingVoyage.id)
-                        : '';
-
                 const programId = String(input.trip.program_id ?? '').trim();
                 if (programId.length === 0) {
                     throw new Error(t('programsControl.missingProgram'));
                 }
 
+                // Another device, or a first try that failed halfway, may have changed or created it since.
+                const voyage =
+                    (input.existingVoyage && voyagesCol.get(input.existingVoyage.id)) ??
+                    findTripVoyage(voyagesCol.toArray, String(input.trip.id));
+
+                if (isControlPanelTripFinished(voyage)) {
+                    throw new Error(t('programsControl.departureFinished'));
+                }
+
+                if (voyage?.status === 'underway') {
+                    throw new Error(t('programsControl.departureAlreadyLeft'));
+                }
+
+                let voyageId = voyage?.id ?? '';
                 if (voyageId.length === 0) {
                     voyageId = await createVoyage({
                         programId,
@@ -207,20 +224,22 @@ export function useControlVoyageAdminOps() {
                 await syncVoyagePivots(voyageId, {
                     boatIds: input.boatIds,
                     guideIds: input.guideIds,
-                    existingVoyageBoatPivotIds: input.existingVoyageBoatPivotIds,
-                    existingVoyageGuidePivotIds: input.existingVoyageGuidePivotIds,
                 });
 
                 await updateVoyage(voyageId, {
                     status: 'underway',
                     startedAt: new Date().toISOString(),
                 });
+
+                return true;
             },
             {
                 successMessage: t('programsControl.departSuccess'),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
+
+        return isStarted === true;
     }
 
     async function markArrival(voyageId: string): Promise<void> {

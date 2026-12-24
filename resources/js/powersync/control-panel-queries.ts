@@ -524,8 +524,6 @@ export function mapControlPanelTripCardRow(
     activePendingBookingGroups: ControlPanelPendingBookingGroup[];
     /** Covers cancelled bookings too, for whoever boarded with one. */
     ticketTypeIdsByTicketId: Record<string, string | null>;
-    voyageBoatPivotIds: string[];
-    voyageGuidePivotIds: string[];
     initialBoatIds: string[];
     initialGuideIds: string[];
 } {
@@ -563,8 +561,6 @@ export function mapControlPanelTripCardRow(
         ticketTypeIdsByTicketId: Object.fromEntries(
             ticketRows.map((ticket) => [ticket.id, ticket.ticket_type_id]),
         ),
-        voyageBoatPivotIds: voyageBoatPivots.map((p) => String(p.id)),
-        voyageGuidePivotIds: voyageGuidePivots.map((p) => String(p.id)),
         initialBoatIds: voyageBoatPivots
             .map((p) => String(p.boat_id ?? '').trim())
             .filter((id) => id.length > 0),

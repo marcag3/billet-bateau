@@ -873,6 +873,7 @@ export default {
         ticketTypeRequired: "Sélectionnez un type de billet.",
         capacityFull: "Cette sortie est complète.",
         departureFinished: "Ce départ est terminé ou annulé.",
+        departureAlreadyLeft: "Ce départ est déjà lancé.",
         checkInName: "Enregistrer {name}",
         checkInSuccess: "Client enregistré.",
         checkInUndone: "Enregistrement annulé.",

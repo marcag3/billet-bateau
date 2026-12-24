@@ -198,8 +198,6 @@ const onCreateSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
                 {
                     boatIds: values.boatIds,
                     guideIds: values.guideIds,
-                    existingVoyageBoatPivotIds: [],
-                    existingVoyageGuidePivotIds: [],
                 },
             );
             await router.push(

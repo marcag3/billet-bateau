@@ -457,20 +457,20 @@ async function onConfirmDepart(payload: {
     guideIds: string[];
 }): Promise<void> {
     const card = departCard.value;
-    if (card == null) {
+    if (card == null || departSubmitting.value) {
         return;
     }
     departSubmitting.value = true;
     try {
-        await startDeparture({
+        const isStarted = await startDeparture({
             trip: card.trip,
             existingVoyage: card.voyage,
             boatIds: payload.boatIds,
             guideIds: payload.guideIds,
-            existingVoyageBoatPivotIds: card.voyageBoatPivotIds,
-            existingVoyageGuidePivotIds: card.voyageGuidePivotIds,
         });
-        departModalOpen.value = false;
+        if (isStarted) {
+            departModalOpen.value = false;
+        }
     } finally {
         departSubmitting.value = false;
     }

@@ -349,18 +349,6 @@ const { data: voyageGuidePivotsRaw } = useLiveQuery(
     [powersync.collections.voyage_guide, voyageId],
 );
 
-const voyageBoatPivotIds = computed(() =>
-    liveQueryRows<{ id: string; boat_id: string | null }>(voyageBoatPivotsRaw.value).map(
-        (row) => String(row.id),
-    ),
-);
-
-const voyageGuidePivotIds = computed(() =>
-    liveQueryRows<{ id: string; guide_id: string | null }>(voyageGuidePivotsRaw.value).map(
-        (row) => String(row.id),
-    ),
-);
-
 const { data: passengersRaw } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.passengers.value;
@@ -512,8 +500,6 @@ const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
                 {
                     boatIds: values.boatIds,
                     guideIds: values.guideIds,
-                    existingVoyageBoatPivotIds: voyageBoatPivotIds.value,
-                    existingVoyageGuidePivotIds: voyageGuidePivotIds.value,
                 },
             );
             // The form follows the voyage, which a change of boats or guides leaves as it is.
@@ -558,8 +544,6 @@ async function onDepart(): Promise<void> {
         existingVoyage: currentVoyage.value,
         boatIds: [...boatIds.value],
         guideIds: [...guideIds.value],
-        existingVoyageBoatPivotIds: voyageBoatPivotIds.value,
-        existingVoyageGuidePivotIds: voyageGuidePivotIds.value,
     });
 }
 

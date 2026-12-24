@@ -16,49 +16,56 @@
                 }}
             </q-card-section>
 
-            <q-card-section class="column gap-4">
-                <q-select
-                    v-model="selectedBoatIds"
-                    :options="boatOptions"
-                    :label="t('programsControl.selectBoats')"
-                    multiple
-                    use-chips
-                    emit-value
-                    map-options
-                    option-value="value"
-                    option-label="label"
-                />
-                <q-select
-                    v-model="selectedGuideIds"
-                    :options="guideOptions"
-                    :label="t('programsControl.selectGuides')"
-                    multiple
-                    use-chips
-                    emit-value
-                    map-options
-                    option-value="value"
-                    option-label="label"
-                />
-            </q-card-section>
+            <q-form ref="formRef" @submit="onSubmit">
+                <!-- Quasar keeps room for an error under the boats, so a small gap is enough. -->
+                <q-card-section class="column gap-1">
+                    <q-select
+                        v-model="selectedBoatIds"
+                        :options="boatOptions"
+                        :label="t('programsControl.selectBoats')"
+                        :error="isBoatMissing"
+                        :error-message="t('programsControl.boatsRequired')"
+                        multiple
+                        use-chips
+                        emit-value
+                        map-options
+                        option-value="value"
+                        option-label="label"
+                    />
+                    <q-select
+                        v-model="selectedGuideIds"
+                        :options="guideOptions"
+                        :label="t('programsControl.selectGuides')"
+                        multiple
+                        use-chips
+                        emit-value
+                        map-options
+                        option-value="value"
+                        option-label="label"
+                    />
+                </q-card-section>
 
-            <q-card-actions align="right">
-                <q-btn v-close-popup flat no-caps :label="t('common.cancel')" />
-                <q-btn
-                    color="primary"
-                    no-caps
-                    :label="t('programsControl.confirmDepart')"
-                    :loading="submitting"
-                    @click="emit('confirm', { boatIds: selectedBoatIds, guideIds: selectedGuideIds })"
-                />
-            </q-card-actions>
+                <q-card-actions align="right">
+                    <q-btn v-close-popup flat no-caps :label="t('common.cancel')" />
+                    <q-btn
+                        color="primary"
+                        no-caps
+                        type="submit"
+                        :label="t('programsControl.confirmDepart')"
+                        :loading="submitting"
+                    />
+                </q-card-actions>
+            </q-form>
         </q-card>
     </AppFormDialog>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import type { QForm } from 'quasar';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useFormBaseline } from '../../composables/useFormBaseline';
+import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 
 export type ControlPanelSelectOption = {
@@ -90,6 +97,10 @@ const selectedBoatIds = ref<string[]>([]);
 const selectedGuideIds = ref<string[]>([]);
 const { hasChanges, markUnchanged } = useFormBaseline(() => [selectedBoatIds.value, selectedGuideIds.value]);
 
+const formRef = useTemplateRef<QForm>('formRef');
+const wasSubmitted = ref(false);
+const isBoatMissing = computed(() => wasSubmitted.value && selectedBoatIds.value.length === 0);
+
 watch(
     () => props.open,
     (isOpen) => {
@@ -98,9 +109,19 @@ watch(
         }
         selectedBoatIds.value = [...props.initialBoatIds];
         selectedGuideIds.value = [...props.initialGuideIds];
+        wasSubmitted.value = false;
         markUnchanged();
     },
 );
+
+function onSubmit(): void {
+    wasSubmitted.value = true;
+    if (isBoatMissing.value) {
+        void focusFirstInvalidField(formRef.value);
+        return;
+    }
+    emit('confirm', { boatIds: selectedBoatIds.value, guideIds: selectedGuideIds.value });
+}
 
 function onDialogUpdate(value: boolean): void {
     emit('update:open', value);

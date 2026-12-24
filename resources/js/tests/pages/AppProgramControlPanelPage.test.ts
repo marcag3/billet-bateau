@@ -4,12 +4,14 @@ import { createPinia } from 'pinia';
 import { QLayout, QPageContainer, Quasar } from 'quasar';
 import { computed, h, ref, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
+import AppControlPanelStartVoyageModal from '../../components/control-panel/AppControlPanelStartVoyageModal.vue';
 import AppProgramControlPanelPage from '../../pages/AppProgramControlPanelPage.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { button } from '../mocks/dialogs';
 import { mockLaneLayout } from '../mocks/lane-layout';
 
-const mocks = vi.hoisted(() => ({ board: {} as Record<string, unknown> }));
+const mocks = vi.hoisted(() => ({ board: {} as Record<string, unknown>, startDeparture: vi.fn() }));
 
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
@@ -24,6 +26,10 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 
 vi.mock('../../composables/useControlPanelDayBoard', () => ({
     useControlPanelDayBoard: () => mocks.board,
+}));
+
+vi.mock('../../composables/useControlPanelVoyageOps', () => ({
+    useControlPanelVoyageOps: () => ({ startDeparture: mocks.startDeparture }),
 }));
 
 enableAutoUnmount(afterEach);
@@ -167,6 +173,32 @@ describe('AppProgramControlPanelPage at 14:10', () => {
 
         const dialog = document.querySelector('.q-dialog')!;
         expect([...dialog.querySelectorAll('.text-weight-medium')].map((line) => line.textContent)).toEqual(times);
+    });
+
+    it('closes the departure dialog only once the departure started', async () => {
+        const boarding = trip('14:30', 'ready');
+        Object.assign(boarding, { initialBoatIds: ['boat-1'], initialGuideIds: ['guide-1'] });
+        const { wrapper } = openPanel([boarding]);
+        await flushPromises();
+        await wrapper.findAll('section button').find((button) => button.text() === 'Départ')!.trigger('click');
+        await flushPromises();
+        const dialog = wrapper.getComponent(AppControlPanelStartVoyageModal);
+        const confirmDeparture = async (isStarted: boolean) => {
+            mocks.startDeparture.mockReset().mockResolvedValue(isStarted);
+            button(fr.programsControl.confirmDepart).click();
+            await flushPromises();
+            expect(mocks.startDeparture).toHaveBeenCalledOnce();
+            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({
+                boatIds: ['boat-1'],
+                guideIds: ['guide-1'],
+            });
+        };
+
+        await confirmDeparture(false);
+        expect(dialog.props()).toMatchObject({ open: true, submitting: false });
+
+        await confirmDeparture(true);
+        expect(dialog.props('open')).toBe(false);
     });
 
     it.each([
