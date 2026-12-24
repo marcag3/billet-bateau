@@ -7,6 +7,7 @@ use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
+use App\PowerSync\PowerSyncCrudType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -272,28 +273,16 @@ class PowerSyncUploadBatchTest extends TestCase
     }
 
     /**
+     * The voyage pivots have no column to change, so they only accept PUT and DELETE.
+     *
      * @return array<string, array{string}>
      */
     public static function patchableTables(): array
     {
-        return [
-            'programs' => ['programs'],
-            'products' => ['products'],
-            'boats' => ['boats'],
-            'boat_types' => ['boat_types'],
-            'trips' => ['trips'],
-            'water_routes' => ['water_routes'],
-            'template_days' => ['template_days'],
-            'template_day_slots' => ['template_day_slots'],
-            'template_day_dates' => ['template_day_dates'],
-            'ticket_types' => ['ticket_types'],
-            'bookings' => ['bookings'],
-            'booking_tickets' => ['booking_tickets'],
-            'voyages' => ['voyages'],
-            'passengers' => ['passengers'],
-            'guides' => ['guides'],
-            'check_ins' => ['check_ins'],
-        ];
+        $tables = array_column(PowerSyncCrudType::cases(), 'value');
+        $withoutPatch = [PowerSyncCrudType::VoyageBoat->value, PowerSyncCrudType::VoyageGuide->value];
+
+        return array_map(static fn (string $table): array => [$table], array_diff(array_combine($tables, $tables), $withoutPatch));
     }
 
     public function test_rejections_are_worded_in_the_language_of_the_app(): void
