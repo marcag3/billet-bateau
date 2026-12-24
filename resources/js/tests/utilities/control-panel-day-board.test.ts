@@ -3,10 +3,12 @@ import {
     addDaysToYmd,
     computeControlPanelDayStatsFromCards,
     controlPanelDepartureCounts,
+    controlPanelOpeningTripId,
     controlPanelTripNames,
     hasControlPanelTripDeparted,
     normalizeCalendarYmd,
     isControlPanelTripFinished,
+    nextTripDateYmd,
     resolveControlPanelDepartedAssignmentLabels,
     voyageArrivedOnDateYmd,
 } from '../../utilities/control-panel-day-board';
@@ -333,4 +335,56 @@ describe('control-panel-day-board', () => {
             t5: { name: '16 h, Rabaska (2/2)', departure: '16 h, Rabaska (2/2)' },
         });
     });
+});
+
+describe('controlPanelOpeningTripId', () => {
+    /** Trips by departure time in UTC, in order: `[status, guests]`. */
+    function openingAt(time: string, trips: Record<string, [string | null, number]>): string | null {
+        const cards = Object.entries(trips).map(([departure, [status, guests]]) => ({
+            trip: { id: departure, scheduled_departure_at: `2026-06-15T${departure}:00Z` },
+            voyage: status === null ? null : { status },
+            bookedCount: guests,
+            passengers: Array.from({ length: guests }),
+            pendingBookingGroups: [],
+        }));
+        return controlPanelOpeningTripId(cards, Date.parse(`2026-06-15T${time}:00Z`));
+    }
+
+    it('shows the next departure', () => {
+        expect(
+            openingAt('14:10', { '13:30': ['underway', 4], '14:30': [null, 4], '15:00': [null, 0] }),
+        ).toBe('14:30');
+    });
+
+    it('shows the next departure before a later trip that already boards', () => {
+        expect(openingAt('14:10', { '14:30': [null, 4], '16:00': ['ready', 1] })).toBe('14:30');
+    });
+
+    it('stays on a late trip with guests for 30 minutes', () => {
+        const trips: Record<string, [string | null, number]> = { '14:00': ['ready', 4], '14:45': [null, 4] };
+
+        expect(openingAt('14:30', trips)).toBe('14:00');
+        expect(openingAt('14:31', trips)).toBe('14:45');
+    });
+
+    it('skips a trip forgotten since this morning, and a past trip without guests', () => {
+        expect(
+            openingAt('14:20', { '09:00': ['ready', 4], '14:00': [null, 0], '14:30': [null, 4] }),
+        ).toBe('14:30');
+    });
+
+    it('shows the last trip that is not finished after the last departure, else the last one', () => {
+        expect(
+            openingAt('20:00', { '09:00': ['ready', 4], '17:00': ['underway', 4], '18:00': ['cancelled', 0] }),
+        ).toBe('17:00');
+        expect(openingAt('20:00', { '17:00': ['completed', 4], '18:00': ['completed', 4] })).toBe('18:00');
+        expect(openingAt('20:00', {})).toBeNull();
+    });
+});
+
+it('finds the next day with a trip', () => {
+    const days = ['2026-08-30', '2026-09-05', '2026-09-06'];
+
+    expect(nextTripDateYmd(days, '2026-08-30')).toBe('2026-09-05');
+    expect(nextTripDateYmd(days, '2026-09-06')).toBeNull();
 });

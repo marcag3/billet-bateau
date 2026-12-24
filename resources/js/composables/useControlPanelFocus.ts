@@ -9,7 +9,8 @@ const ANCHOR = '[data-focus-anchor]';
  * The focus goes back to the same button, else to an element with `data-focus-anchor`: the name or the
  * group before it in the list, else the title of its trip, else the title of the next trip (the
  * previous one after the last), else the message of an empty day. An anchor must do nothing risky,
- * since Enter may be pressed twice.
+ * since Enter may be pressed twice. A button outside the cards belongs to the trip whose section id is in
+ * its `data-trip-section`.
  *
  * @param root Element that holds the anchors, and stays on the page.
  * @param changes What can add, move or remove buttons, or open a dialog.
@@ -41,7 +42,9 @@ export function useControlPanelFocus(root: () => HTMLElement | null, changes: Wa
                 (anchor.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
         );
         const trips = [...(root()?.querySelectorAll('section') ?? [])];
-        const index = trips.findIndex((trip) => trip.contains(element));
+        const index = trips.findIndex(
+            (trip) => trip.contains(element) || trip.id === element.dataset.tripSection,
+        );
         const start = Math.max(index, 0);
         const titles = [...trips.slice(start), ...trips.slice(0, start).reverse()]
             .map((trip) => trip.querySelector<HTMLElement>(ANCHOR))

@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
+import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { computed, h, ref, shallowRef } from 'vue';
+import { createI18n } from 'vue-i18n';
+import AppProgramControlPanelPage from '../../pages/AppProgramControlPanelPage.vue';
+import { quasarOptions } from '../../quasar.options';
+import fr from '../../utilities/locales/fr';
+import { mockLaneLayout } from '../mocks/lane-layout';
+
+const mocks = vi.hoisted(() => ({ board: {} as Record<string, unknown> }));
+
+vi.mock('vue-router', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-router')>()),
+    useRoute: () => ({ params: { programId: 'p1' }, query: {} }),
+}));
+
+vi.mock('../../powersync/app-powersync.runtime', () => ({
+    getAppPowerSyncContext: () => ({
+        collections: new Proxy({}, { get: () => ({ value: null }) }),
+    }),
+}));
+
+vi.mock('../../composables/useControlPanelDayBoard', () => ({
+    useControlPanelDayBoard: () => mocks.board,
+}));
+
+enableAutoUnmount(afterEach);
+
+/** A trip of June 15, by its departure time in UTC. */
+function trip(time: string, status: string | null = null) {
+    return {
+        trip: { id: time, scheduled_departure_at: `2026-06-15T${time}:00Z`, capacity: 4, product_name: 'Rabaska' },
+        voyage: status === null ? null : { id: time, status },
+        passengers: [],
+        bookedCount: 2,
+        activeBookedCount: 2,
+        pendingBookingGroups: [],
+        activePendingBookingGroups: [],
+        releasedBookingGroups: [],
+        ticketTypeIdsByTicketId: {},
+        initialBoatIds: [],
+        initialGuideIds: [],
+    };
+}
+
+const morning = ['09:00', '10:00', '11:00', '12:00', '13:00'];
+const upcoming = ['14:30', '15:00', '15:30', '16:00'].map((time) => trip(time));
+
+function openPanel(trips: ReturnType<typeof trip>[]) {
+    const tripCards = shallowRef(trips);
+    const selectedDateYmd = ref('2026-06-15');
+    const showFinishedTrips = ref(false);
+    mocks.board = {
+        selectedDateYmd,
+        todayYmd: ref('2026-06-15'),
+        isReady: ref(true),
+        showFinishedTrips,
+        tripCards,
+        findTripCard: () => null,
+        tripDateYmds: ref(['2026-06-15', '2026-09-05', '2027-01-02']),
+        programDateBounds: computed(() => ({ startYmd: '', endYmd: '' })),
+        programTimezone: ref('UTC'),
+        bookingQuestions: ref([]),
+        shiftSelectedDay: vi.fn(),
+        goToToday: vi.fn(),
+    };
+    const wrapper = mount(
+        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppProgramControlPanelPage))) },
+        {
+            attachTo: document.body,
+            global: {
+                plugins: [
+                    createPinia(),
+                    [Quasar, quasarOptions],
+                    createI18n({ legacy: false, locale: 'fr', messages: { fr } }),
+                ],
+            },
+        },
+    );
+    const lane = () => wrapper.get('.snap-x').element as HTMLElement;
+    /** Time of the first card in view. */
+    const firstInView = () => wrapper.findAll('section')[lane().scrollLeft / 300].attributes('id');
+
+    return { wrapper, tripCards, selectedDateYmd, showFinishedTrips, lane, firstInView };
+}
+
+describe('AppProgramControlPanelPage at 14:10', () => {
+    const scrollTo = vi.fn();
+
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+        vi.setSystemTime('2026-06-15T14:10:00Z');
+        mockLaneLayout({ laneWidth: 700, itemWidth: 300 });
+        scrollTo.mockReset();
+        vi.spyOn(Element.prototype, 'scrollTo').mockImplementation(function (
+            this: Element,
+            options?: ScrollToOptions | number,
+        ) {
+            const { left, behavior } = options as ScrollToOptions;
+            scrollTo(behavior);
+            this.scrollLeft = left ?? 0;
+        });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it('opens on the departure of 14:30, without an animation and without taking the focus', async () => {
+        const { firstInView } = openPanel([...morning.map((time) => trip(time, 'underway')), ...upcoming]);
+        await flushPromises();
+
+        expect(firstInView()).toBe('trip-14:30');
+        expect(scrollTo.mock.calls).toEqual([['instant']]);
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    it('keeps the cards in place when a sync adds or finishes trips before them', async () => {
+        const { tripCards, firstInView } = openPanel([
+            ...morning.map((time) => trip(time, 'underway')),
+            ...upcoming,
+        ]);
+        await flushPromises();
+
+        tripCards.value = [trip('08:00', 'underway'), ...tripCards.value];
+        await flushPromises();
+        expect(firstInView()).toBe('trip-14:30');
+
+        tripCards.value = [...morning.map((time) => trip(time, 'completed')), ...upcoming];
+        await flushPromises();
+        expect(firstInView()).toBe('trip-14:30');
+        expect(scrollTo).toHaveBeenCalledOnce();
+    });
+
+    it('counts the completed trips, and shows them in the bar without moving the cards', async () => {
+        const { wrapper, showFinishedTrips, firstInView } = openPanel([
+            ...morning.map((time) => trip(time, 'completed')),
+            ...upcoming,
+        ]);
+        await flushPromises();
+        expect(wrapper.text()).toContain('Afficher les sorties terminées (5)');
+        expect(wrapper.get('nav').text()).toContain('Sorties 1 à 2 sur 4');
+
+        showFinishedTrips.value = true;
+        await flushPromises();
+
+        expect(firstInView()).toBe('trip-14:30');
+        expect(wrapper.get('nav').text()).toContain('Sorties 6 à 7 sur 9');
+        expect(wrapper.findAll('.trip-bar-button--added')).toHaveLength(5);
+    });
+
+    it.each([
+        [false, 'smooth'],
+        [true, 'instant'],
+    ])('goes to any trip from the bar (reduced motion: %s)', async (matches, behavior) => {
+        vi.stubGlobal('matchMedia', () => ({ matches }));
+        const { wrapper, firstInView } = openPanel([
+            ...morning.map((time) => trip(time, 'underway')),
+            ...upcoming,
+        ]);
+        await flushPromises();
+
+        const button = wrapper.findAll('nav button')[1];
+        expect(button.get('.sr-only').text()).toBe("10 h, Rabaska, Sur l'eau, 0/4 places prises");
+        await button.trigger('click');
+
+        expect(firstInView()).toBe('trip-10:00');
+        expect(document.activeElement?.id).toBe('trip-10:00-title');
+        expect(scrollTo).toHaveBeenLastCalledWith(behavior);
+    });
+
+    it('offers the next day with a trip on an empty day', async () => {
+        const { wrapper, selectedDateYmd } = openPanel([]);
+        const nextDay = () => wrapper.findAll('button').find((button) => button.text().includes('Prochaine sortie'));
+
+        await nextDay()?.trigger('click');
+        expect(selectedDateYmd.value).toBe('2026-09-05');
+        expect(nextDay()?.text()).toContain('Prochaine sortie : 2 janvier 2027');
+
+        await nextDay()?.trigger('click');
+        expect(nextDay()).toBeUndefined();
+    });
+});

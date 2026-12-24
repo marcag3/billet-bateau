@@ -69,7 +69,7 @@ export function controlPanelTripNames(
 }
 
 export function hasControlPanelTripDeparted(
-    voyage: { status: string } | null,
+    voyage: { status?: string | null } | null,
 ): boolean {
     if (voyage == null) {
         return false;
@@ -203,6 +203,45 @@ export function controlPanelDepartureCounts(
         boarded: card.passengers.length,
         expected: controlPanelCardOccupiedCount(card),
     };
+}
+
+/** A trip that is later than this and did not leave was probably forgotten. */
+const LATE_DEPARTURE_LIMIT_MS = 30 * 60_000;
+
+/**
+ * The trip to show when today opens: the first one that still has to leave. A trip whose time has passed
+ * counts for 30 minutes, if it has guests. After the last departure: the last trip that is not finished,
+ * else the last one of the day.
+ *
+ * @param cards Trips on the screen, in the order of their departures.
+ */
+export function controlPanelOpeningTripId(
+    cards: readonly (Parameters<typeof controlPanelCardOccupiedCount>[0] & {
+        trip: { id: string; scheduled_departure_at: string | null };
+    })[],
+    nowMs: number,
+): string | null {
+    const nextToLeave = cards.find((card) => {
+        if (hasControlPanelTripDeparted(card.voyage)) {
+            return false;
+        }
+        const lateMs = nowMs - Date.parse(String(card.trip.scheduled_departure_at));
+        return (
+            lateMs <= 0 ||
+            (lateMs <= LATE_DEPARTURE_LIMIT_MS && controlPanelCardOccupiedCount(card) > 0)
+        );
+    });
+    const card =
+        nextToLeave ??
+        cards.filter(({ voyage }) => !isControlPanelTripFinished(voyage)).at(-1) ??
+        cards.at(-1);
+
+    return card === undefined ? null : String(card.trip.id);
+}
+
+/** The first day with a trip after this one. `tripDateYmds` is in order. */
+export function nextTripDateYmd(tripDateYmds: readonly string[], ymd: string): string | null {
+    return tripDateYmds.find((candidate) => candidate > ymd) ?? null;
 }
 
 /** Booked-stat bucket: reservations not yet checked in. */

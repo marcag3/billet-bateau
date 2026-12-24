@@ -20,6 +20,12 @@ export function seatsTakenLabel(
         : t('seats.takenOfCapacity', { taken, capacity: seats }, seats);
 }
 
+/** « 6/10 », or « 6 » without a known capacity: where there is no room for `seatsTakenLabel()`. */
+export function seatsTakenShortLabel(taken: number, capacity: number | null | undefined): string {
+    const seats = wholeSeats(capacity);
+    return seats === null ? String(taken) : `${taken}/${seats}`;
+}
+
 /** « 2 personnes de trop », or an empty text when everyone has a seat. */
 export function overbookedLabel(
     taken: number,

@@ -25,6 +25,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
         selectedDateYmd,
         showFinishedTrips,
         programTimezone,
+        todayYmd,
         shiftSelectedDay,
         goToday: goToToday,
     } = useControlDayDateRoute();
@@ -32,7 +33,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
     const dayFilterYmd = computed(() => selectedDateYmd.value.trim());
 
     const { collections } = powersync;
-    const { rows: tripCardRows, syncKey } = useTripCardRows(programId);
+    const { rows: tripCardRows, isReady, syncKey } = useTripCardRows(programId);
 
     const { data: programRowsRaw } = useLiveQuery(
         (queryBuilder) => {
@@ -105,6 +106,8 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
 
     return {
         selectedDateYmd,
+        todayYmd,
+        isReady,
         showFinishedTrips,
         tripCards,
         findTripCard,

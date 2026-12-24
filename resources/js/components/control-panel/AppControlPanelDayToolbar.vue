@@ -50,7 +50,7 @@
             <q-toggle
                 v-model="showFinishedTrips"
                 dense
-                :label="t('programsControl.showFinishedTrips')"
+                :label="t('programsControl.showFinishedTripsCount', { count: finishedTripCount })"
             />
         </div>
 
@@ -105,6 +105,8 @@ import { seatsTakenLabel } from '../../utilities/seat-labels';
 const props = defineProps<{
     stats: ControlPanelDayStats;
     tripDateYmds: readonly string[];
+    /** Completed and cancelled trips of the day, shown or not. */
+    finishedTripCount: number;
     programStartDateYmd?: string;
     programEndDateYmd?: string;
 }>();

@@ -1,19 +1,33 @@
 <template>
-    <q-page ref="pageRef" class="p-4 column overflow-x-hidden" style="overflow-y: auto">
+    <q-page ref="pageRef" class="p-4 column no-wrap overflow-x-clip">
         <AppPageHeader :title="t('programsControl.title')" class="mb-2 shrink-0" />
 
         <AppControlPanelDayToolbar v-model:selected-date-ymd="selectedDateYmd" class="shrink-0"
             v-model:show-finished-trips="showFinishedTrips" :stats="dayStats" :trip-date-ymds="tripDateYmds"
+            :finished-trip-count="finishedTripCount"
             :program-start-date-ymd="programDateBounds.startYmd" :program-end-date-ymd="programDateBounds.endYmd"
-            @prev-day="shiftSelectedDay(-1)" @next-day="shiftSelectedDay(1)" @go-today="goToToday" />
+            @prev-day="shiftSelectedDay(-1)" @next-day="shiftSelectedDay(1)" @go-today="showToday" />
 
         <AppProgramTimezoneNotice :timezone="programTimezone" class="shrink-0" />
 
-        <p v-if="visibleTripCards.length === 0" class="text-body1 text-grey-9" tabindex="-1" data-focus-anchor>
-            {{ emptyDayMessage }}
-        </p>
+        <template v-if="visibleTripCards.length === 0">
+            <p class="text-body1 text-grey-9" tabindex="-1" data-focus-anchor>
+                {{ emptyDayMessage }}
+            </p>
+            <q-btn v-if="nextTripDay != null" outline no-caps color="primary" icon-right="arrow_forward"
+                class="self-start min-h-11!" :label="t('programsControl.nextTripDay', { date: nextTripDay.label })"
+                @click="selectedDateYmd = nextTripDay.ymd" />
+        </template>
 
-        <div v-else class="control-panel-trip-lane min-w-0 w-full overflow-x-auto snap-x snap-mandatory">
+        <AppControlPanelTripBar v-if="visibleTripCards.length > 1" ref="tripBarRef" class="shrink-0 mb-2"
+            :cards="visibleTripCards" :names="tripNames" :program-timezone="programTimezone"
+            :visible-section-ids="visibleSectionIds" @go-to-trip="goToTrip" />
+
+        <!-- The margin is the height of the app header and of the bar of trips, which stay above the cards. -->
+        <div v-if="visibleTripCards.length > 0" ref="laneRef"
+            class="relative min-w-0 w-full overflow-x-auto snap-x snap-mandatory scroll-mt-34"
+            @scroll.passive="measureAfterScroll">
+            <q-resize-observer @resize="measure" />
             <div class="flex no-wrap items-start w-max">
                 <AppControlPanelTripCard v-for="item in visibleTripCards" :key="String(item.trip.id)" :card="item"
                     :names="tripNames[String(item.trip.id)]"
@@ -59,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { useQuasar, type QPage } from "quasar";
@@ -71,6 +85,8 @@ import {
     type ControlPanelTripCardModel,
 } from "../composables/useControlPanelDayBoard";
 import { useControlPanelFocus } from "../composables/useControlPanelFocus";
+import { useControlPanelTripLane } from "../composables/useControlPanelTripLane";
+import { useOpeningScroll } from "../composables/useOpeningScroll";
 import { useControlPanelVoyageOps } from "../composables/useControlPanelVoyageOps";
 import { useControlPanelWalkInBooking } from "../composables/useControlPanelWalkInBooking";
 import { useControlPanelCheckIn } from "../composables/useControlPanelCheckIn";
@@ -81,6 +97,7 @@ import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppControlPanelDayToolbar from "../components/control-panel/AppControlPanelDayToolbar.vue";
+import AppControlPanelTripBar from "../components/control-panel/AppControlPanelTripBar.vue";
 import AppProgramTimezoneNotice from "../components/molecules/AppProgramTimezoneNotice.vue";
 import AppControlPanelTripCard from "../components/control-panel/AppControlPanelTripCard.vue";
 import AppControlPanelStartVoyageModal from "../components/control-panel/AppControlPanelStartVoyageModal.vue";
@@ -91,13 +108,17 @@ import type { ControlPanelSelectOption } from "../components/control-panel/AppCo
 import type { WalkInBookingConfirmPayload } from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import type { BookingTicketTypeOption } from "../models/public-booking/public-booking.types";
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
+import { formatYmd } from "../utilities/program-timezone-datetime";
+import { preferredScrollBehavior } from "../utilities/scroll-behavior";
 import type { ControlPanelBookingTicketRow } from "../utilities/control-panel-manifest";
 import {
     computeControlPanelDayStatsFromCards,
     controlPanelCardOccupiedCount,
     controlPanelDepartureCounts,
+    controlPanelOpeningTripId,
     controlPanelTripNames,
     isControlPanelTripFinished,
+    nextTripDateYmd,
 } from "../utilities/control-panel-day-board";
 
 const { t, locale } = useI18n();
@@ -113,6 +134,8 @@ const nowMs = useCurrentTime();
 
 const {
     selectedDateYmd,
+    todayYmd,
+    isReady,
     showFinishedTrips,
     tripCards,
     findTripCard,
@@ -131,6 +154,10 @@ const visibleTripCards = computed(() => {
     return tripCards.value.filter((card) => !isControlPanelTripFinished(card.voyage));
 });
 
+const finishedTripCount = computed(
+    () => tripCards.value.filter((card) => isControlPanelTripFinished(card.voyage)).length,
+);
+
 const tripNames = computed(() =>
     controlPanelTripNames(
         tripCards.value.map((card) => card.trip),
@@ -148,6 +175,22 @@ const emptyDayMessage = computed((): string => {
         return t("programsControl.allTripsFinishedHidden");
     }
     return t("programsControl.emptyDay");
+});
+
+const nextTripDay = computed((): { ymd: string; label: string } | null => {
+    const ymd = nextTripDateYmd(tripDateYmds.value, selectedDateYmd.value);
+    if (ymd == null) {
+        return null;
+    }
+    const isSameYear = ymd.slice(0, 4) === selectedDateYmd.value.slice(0, 4);
+    return {
+        ymd,
+        label: formatYmd(ymd, String(locale.value), {
+            day: "numeric",
+            month: "long",
+            ...(!isSameYear && { year: "numeric" }),
+        }),
+    };
 });
 
 const { startDeparture, markArrival, removePassenger, cancelTrip, uncancelTrip } = useControlPanelVoyageOps();
@@ -293,6 +336,15 @@ const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
 
 const pageRef = useTemplateRef<QPage>('pageRef');
+const laneRef = useTemplateRef<HTMLElement>('laneRef');
+const tripBarRef = useTemplateRef<InstanceType<typeof AppControlPanelTripBar>>('tripBarRef');
+
+const visibleTripKey = computed(() => visibleTripCards.value.map((card) => String(card.trip.id)).join());
+
+// The order matters: the cards go back in place, then a lost focus moves, then a new day scrolls.
+const { visibleSectionIds, measure, measureAfterScroll, scrollToTrip, openOnTrip, goToTrip } =
+    useControlPanelTripLane(() => laneRef.value, visibleTripKey);
+
 const { restoreAfterDialog } = useControlPanelFocus(
     () => (pageRef.value?.$el as HTMLElement | undefined) ?? null,
     [
@@ -305,6 +357,33 @@ const { restoreAfterDialog } = useControlPanelFocus(
         departModalOpen,
     ],
 );
+
+/** Today opens on the trip to work on, another day on its first trip. */
+const openingTripId = computed((): string | null => {
+    if (!isReady.value) {
+        return null;
+    }
+    return selectedDateYmd.value === todayYmd.value
+        ? controlPanelOpeningTripId(visibleTripCards.value, nowMs.value)
+        : (visibleTripCards.value.map((card) => String(card.trip.id))[0] ?? null);
+});
+
+useOpeningScroll(
+    computed(() => `${programId.value}:${selectedDateYmd.value}`),
+    openingTripId,
+    openOnTrip,
+);
+
+/** On today already, the button brings back to the trip to work on. */
+function showToday(): void {
+    if (selectedDateYmd.value === todayYmd.value && openingTripId.value != null) {
+        scrollToTrip(openingTripId.value, preferredScrollBehavior());
+    }
+    goToToday();
+}
+
+/** The cards in view stay in place, so the bar is what shows the added trips. */
+watch(showFinishedTrips, () => tripBarRef.value?.centerVisibleTrips(), { flush: 'post' });
 
 function openReleaseSeatsDialog(card: ControlPanelTripCardModel): void {
     releaseTickets.value = card.pendingBookingGroups.flatMap((group) => group.tickets);

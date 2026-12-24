@@ -23,7 +23,8 @@ const Panel = defineComponent({
     template: `
         <div ref="root">
             <p v-if="trips.length === 0" id="empty" tabindex="-1" data-focus-anchor />
-            <section v-for="trip in trips" :key="trip">
+            <button v-for="trip in trips" :key="trip" :id="'bar-' + trip" :data-trip-section="'trip-' + trip" />
+            <section v-for="trip in trips" :key="trip" :id="'trip-' + trip">
                 <h2 :id="trip" tabindex="-1" data-focus-anchor />
                 <div v-if="trip === 't1'" class="q-list">
                     <div v-for="line in lines" :key="line.id">
@@ -96,6 +97,16 @@ describe('useControlPanelFocus', () => {
         panel.trips = [];
         await flushPromises();
         expect(document.activeElement?.id).toBe('empty');
+    });
+
+    it('goes to the next trip when the trip of a focused button of the bar is gone', async () => {
+        const { panel, focus } = mountPanel();
+        focus('bar-t1');
+
+        panel.trips = ['t0', 't2'];
+        await flushPromises();
+
+        expect(document.activeElement?.id).toBe('t2');
     });
 
     it('does not take the focus when nobody had it on the panel', async () => {

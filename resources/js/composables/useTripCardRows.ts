@@ -31,7 +31,7 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
         return `${activeProgramIdRef.value}:${sizes.join(',')}`;
     });
 
-    const { data } = useLiveQuery(
+    const { data, isReady } = useLiveQuery(
         (queryBuilder) => {
             const cols = queryCollections.value;
             return areControlPanelQueryCollectionsReady(cols, programId.value)
@@ -43,6 +43,8 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
 
     return {
         rows: computed(() => (data.value ?? []) as unknown as ControlPanelTripCardQueryRow[]),
+        /** False until every collection of the query is loaded: a trip could still miss its departure. */
+        isReady,
         syncKey,
     };
 }
