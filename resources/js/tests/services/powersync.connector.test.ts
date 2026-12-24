@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { MAX_UPLOAD_NOTICES } from "../../powersync/upload-notices";
 import { createAppPowerSyncConnector } from "../../services/powersync.connector";
+import { shouldSuppressPowerSyncErrorForSentry } from "../../powersync/sync-health";
 import { JsonRequestError } from "../../services/http.client";
 import { createTestDatabase } from "../mocks/powersync-database";
 
@@ -232,4 +233,29 @@ describe("failed uploads", () => {
 
         expect(database.complete).not.toHaveBeenCalled();
     });
+});
+
+test("an expired session is not reported to Sentry when the server answers in French", async () => {
+    requestJson.mockRejectedValue(
+        new JsonRequestError("Votre session a expiré. Reconnectez-vous.", 401),
+    );
+    const connector = createAppPowerSyncConnector(async () => undefined);
+    const database = createTestDatabase([
+        { op: "PUT", type: "boats", id: "boat", data: { name: "Alizé" } },
+    ]);
+
+    const errors = await Promise.all([
+        connector.fetchCredentials().catch((error: Error) => error),
+        connector.uploadData(database.db as never).catch((error: Error) => error),
+    ]);
+
+    for (const error of errors) {
+        expect(
+            shouldSuppressPowerSyncErrorForSentry(String(error), {
+                browserOnline: true,
+                connectingSinceMs: null,
+                nowMs: 0,
+            }),
+        ).toBe(true);
+    }
 });

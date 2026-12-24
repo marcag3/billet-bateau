@@ -10,6 +10,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Answers in the language of the `Accept-Language` header, then puts the previous one back.
+ *
+ * It comes first in the `web` and `api` groups, so that the refusals of the other middleware are translated too.
  */
 class SetRequestLocale
 {

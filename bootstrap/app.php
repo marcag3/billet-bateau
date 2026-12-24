@@ -6,11 +6,9 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Routing\Middleware\ThrottleRequests;
 use Sentry\Laravel\Integration;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -23,7 +21,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         $middleware->redirectGuestsTo('/app/login');
         $middleware->redirectUsersTo('/app');
-        $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: SetRequestLocale::class);
+        $middleware->web(prepend: SetRequestLocale::class);
+        $middleware->api(prepend: SetRequestLocale::class);
     })
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('powersync:compact')
@@ -53,7 +52,19 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         Integration::handles($exceptions);
 
-        $exceptions->render(fn (ThrottleRequestsException $exception, Request $request): ?JsonResponse => $request->expectsJson()
-            ? response()->json(['message' => __('Too many requests. Please try again later.')], 429, $exception->getHeaders())
-            : null);
+        $exceptions->respond(function (Response $response): Response {
+            $message = $response instanceof JsonResponse ? match ($response->getStatusCode()) {
+                401 => __('Unauthenticated.'),
+                403 => __('This action is unauthorized.'),
+                404 => __('This item was not found on the server. It may have been deleted.'),
+                419 => __('CSRF token mismatch.'),
+                429 => __('Too many requests. Please try again later.'),
+                500 => config('app.debug') ? null : __('Server Error'),
+                default => null,
+            } : null;
+
+            return $message === null
+                ? $response
+                : $response->setData([...$response->getData(true), 'message' => $message]);
+        });
     })->create();

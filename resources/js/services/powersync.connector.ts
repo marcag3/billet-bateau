@@ -4,7 +4,7 @@ import type {
     PowerSyncBackendConnector,
 } from "@powersync/common";
 import { credentials, upload } from "../routes/api/powersync";
-import { requestJson } from "./http.client";
+import { JsonRequestError, requestJson } from "./http.client";
 import { recordUploadNotices } from "../powersync/upload-notices";
 import {
     clearUploadBlock,
@@ -21,6 +21,16 @@ function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
 }
 
 /**
+ * The server words its 401 in the language of the app. PowerSync only passes on the text of an error, by which
+ * `sync-health.ts` recognizes an expired session.
+ */
+function rethrowForPowerSync(error: unknown): never {
+    throw error instanceof JsonRequestError && error.status === 401
+        ? new JsonRequestError("Unauthenticated.", error.status)
+        : error;
+}
+
+/**
  * @param requireSession rejects unless the session belongs to the user whose data is open
  */
 export function createAppPowerSyncConnector(
@@ -33,7 +43,7 @@ export function createAppPowerSyncConnector(
             const res = await requestJson(credentials.url(), {
                 method: "GET",
                 withCsrf: true,
-            });
+            }).catch(rethrowForPowerSync);
 
             const endpoint =
                 typeof res?.endpoint === "string" ? res.endpoint : "";
@@ -64,7 +74,7 @@ export function createAppPowerSyncConnector(
                     body,
                 }).catch(async (error: unknown) => {
                     await recordUploadFailure(database, error);
-                    throw error;
+                    return rethrowForPowerSync(error);
                 });
 
                 // A captive portal can answer 200 with its login page. Keep the queue

@@ -23,7 +23,7 @@ class EnsureApplicationIsInstalled
 
         if ($request->expectsJson() || $request->is('login')) {
             return response()->json([
-                'message' => 'Setup is required before signing in.',
+                'message' => __('Setup is required before signing in.'),
             ], 423);
         }
 

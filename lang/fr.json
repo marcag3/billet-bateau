@@ -163,5 +163,16 @@
     "This trip cannot be uncancelled after departure.": "Cette sortie ne peut plus être rétablie après le départ.",
     "Application is already installed.": "L'application est déjà installée.",
     "Your password has been changed.": "Votre mot de passe a été modifié.",
-    "Your password has been reset.": "Votre mot de passe a été réinitialisé."
+    "Your password has been reset.": "Votre mot de passe a été réinitialisé.",
+    "Unauthenticated.": "Votre session a expiré. Reconnectez-vous.",
+    "CSRF token mismatch.": "Votre session a expiré. Rechargez la page et réessayez.",
+    "Server Error": "Erreur du serveur. Réessayez plus tard.",
+    "Setup is required before signing in.": "L'application doit être configurée avant de se connecter.",
+    "(and :count more error)": "(et :count autre erreur)",
+    "(and :count more errors)": "(et :count autres erreurs)",
+    "Reset your password": "Réinitialisez votre mot de passe",
+    "You are receiving this email because we received a password reset request for your account.": "Vous recevez ce courriel parce qu'une réinitialisation du mot de passe de votre compte a été demandée.",
+    "Reset Password": "Réinitialiser le mot de passe",
+    "This password reset link will expire in :count minutes.": "Ce lien expirera dans :count minutes.",
+    "If you did not request a password reset, no further action is required.": "Si vous n'avez pas fait cette demande, vous n'avez rien à faire."
 }

@@ -7,7 +7,6 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\ProgramInvitationAcceptController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Middleware\EnsureApplicationIsInstalled;
-use App\Http\Middleware\SetRequestLocale;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', EnsureApplicationIsInstalled::class])->group(function (): void {
@@ -35,7 +34,6 @@ Route::middleware('guest')->group(function (): void {
 
     Route::get('/setup/status', [InstallController::class, 'status'])->name('setup.status');
     Route::post('/setup', [InstallController::class, 'store'])
-        ->middleware(SetRequestLocale::class)
         ->name('setup.store');
 
     Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void {
@@ -52,7 +50,7 @@ Route::middleware('guest')->group(function (): void {
         })->name('app.reset-password');
 
         Route::post('/login', [SessionController::class, 'store'])
-            ->middleware([SetRequestLocale::class, 'throttle:login'])
+            ->middleware('throttle:login')
             ->name('login');
 
         Route::middleware('throttle:10,1')->group(function (): void {
@@ -65,7 +63,6 @@ Route::middleware('guest')->group(function (): void {
         Route::middleware('throttle:6,1')->group(function (): void {
             Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->name('password.email');
             Route::post('/reset-password', [PasswordResetController::class, 'reset'])
-                ->middleware(SetRequestLocale::class)
                 ->name('password.update');
         });
     });

@@ -49,7 +49,7 @@ class SessionController extends Controller
 
         if ($user === null) {
             return response()->json([
-                'message' => 'Unauthenticated.',
+                'message' => __('Unauthenticated.'),
             ], 401);
         }
 

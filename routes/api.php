@@ -15,10 +15,9 @@ use App\Http\Controllers\Api\PublicBookingController;
 use App\Http\Controllers\Api\PublicProgramController;
 use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\Auth\SessionController;
-use App\Http\Middleware\SetRequestLocale;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('public')->middleware([SetRequestLocale::class, 'throttle:120,1'])->group(function (): void {
+Route::prefix('public')->middleware('throttle:120,1')->group(function (): void {
     Route::get('programs', [PublicProgramController::class, 'index'])->name('api.public.programs.index');
     Route::get('programs/{program:slug}', [PublicProgramController::class, 'show'])
         ->where('program', '[^/]+')
@@ -44,7 +43,7 @@ Route::prefix('public')->middleware([SetRequestLocale::class, 'throttle:120,1'])
         ->name('api.public.bookings.confirm.store');
 });
 
-Route::prefix('customer')->middleware(['web', SetRequestLocale::class])->group(function (): void {
+Route::prefix('customer')->middleware('web')->group(function (): void {
     Route::get('session', [CustomerSessionController::class, 'show'])
         ->middleware('throttle:60,1')
         ->name('api.customer.session.show');
@@ -87,7 +86,6 @@ Route::middleware(['web', 'auth:sanctum', 'throttle:60,1'])->group(function (): 
     Route::put('/auth/password', [ProfileController::class, 'updatePassword'])->name('api.auth.password.update');
     Route::get('/powersync/credentials', PowerSyncCredentialsController::class)->name('api.powersync.credentials');
     Route::post('/powersync/upload', PowerSyncUploadController::class)
-        ->middleware(SetRequestLocale::class)
         ->name('api.powersync.upload');
     Route::post('/programs', [ProgramController::class, 'store'])->name('api.programs.store');
     Route::post('/programs/{programId}/invitations', [ProgramInvitationController::class, 'store'])
