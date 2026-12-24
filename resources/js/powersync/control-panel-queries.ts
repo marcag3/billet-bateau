@@ -207,7 +207,8 @@ export function reduceDayStatsRows(
 
 /**
  * Day trips with nested includes: booking tickets and voyage (passengers + pivots).
- * Booking include correlates from `bookings` (`eq(booking.trip_id, trip.id)`), not via a join alias.
+ * The booking include starts from `booking_tickets`: rows are keyed by the `from` source, and starting
+ * from `bookings` makes the whole query fail as soon as one booking has several tickets.
  */
 export function buildControlPanelTripCardsQuery(
     qb: InitialQueryBuilder,
@@ -234,11 +235,11 @@ export function buildControlPanelTripCardsQuery(
             productBannerObjectKey: trip.productBannerObjectKey,
             bookingTickets: toArray(
                 qb
-                    .from({ booking: cols.bookings })
-                    .where(({ booking }) => eq(booking.trip_id, trip.id))
-                    .innerJoin({ ticket: cols.booking_tickets }, ({ booking, ticket }) =>
-                        eq(booking.id, ticket.booking_id),
+                    .from({ ticket: cols.booking_tickets })
+                    .innerJoin({ booking: cols.bookings }, ({ ticket, booking }) =>
+                        eq(ticket.booking_id, booking.id),
                     )
+                    .where(({ booking }) => eq(booking.trip_id, trip.id))
                     .select(({ ticket, booking }) => ({
                         id: ticket.id,
                         booking_id: ticket.booking_id,
