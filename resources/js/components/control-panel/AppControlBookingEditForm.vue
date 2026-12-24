@@ -1,225 +1,239 @@
 <template>
-    <q-banner v-if="showNotFound" class="bg-warning text-dark mb-4" rounded>
-        {{ t('programsControlAdmin.bookingNotFound') }}
-    </q-banner>
-
-    <template v-else-if="currentBooking">
-        <q-banner v-if="isCancelled" class="bg-grey-8 text-white mb-4" rounded>
-            {{
-                isCancelledByTrip
-                    ? t('programsControlAdmin.bookingCancelledByTripBanner')
-                    : t('programsControlAdmin.bookingCancelledBanner')
-            }}
-            <template v-if="canRestoreBooking" #action>
-                <q-btn
-                    flat
-                    color="white"
-                    :label="t('programsControlAdmin.restoreBooking')"
-                    :loading="isRestoring"
-                    @click="confirmRestoreBooking"
-                />
-            </template>
+    <div ref="rootRef" class="w-full">
+        <q-banner v-if="showNotFound" class="bg-warning text-dark" rounded>
+            {{ t('programsControlAdmin.bookingNotFound') }}
         </q-banner>
 
-        <AppAlertBanner v-else-if="confirmationState !== 'confirmed'" variant="warning">
-            {{
-                confirmationState === 'pending'
-                    ? t('programsControlAdmin.bookingAwaitingConfirmationBanner')
-                    : t('programsControlAdmin.bookingNotConfirmedBanner')
-            }}
-            <template #action>
-                <q-btn
-                    flat
-                    color="primary"
-                    :label="t('programsControlAdmin.confirmBooking')"
-                    :loading="isConfirming"
-                    @click="onConfirmBooking"
-                />
-            </template>
-        </AppAlertBanner>
-
-        <AppCardSection :label="t('programsControlAdmin.bookingDetails')">
-            <q-form @submit.prevent="onSaveSubmit">
-                <div class="column gap-4">
-                    <q-select
-                        v-model="tripId"
-                        v-bind="tripIdProps"
-                        outlined
-                        emit-value
-                        map-options
-                        :options="tripOptions"
-                        :label="t('programsControlAdmin.trip')"
-                        :disable="isSubmitting || isDeleting || hasCheckIn"
-                    />
-                    <q-input
-                        v-model="contactName"
-                        v-bind="contactNameProps"
-                        outlined
-                        :label="t('publicBooking.contactName')"
-                        :disable="isSubmitting || isDeleting"
-                    />
-                    <q-input
-                        v-model="contactEmail"
-                        v-bind="contactEmailProps"
-                        outlined
-                        type="email"
-                        :label="t('publicBooking.contactEmail')"
-                        :disable="isSubmitting || isDeleting"
-                    />
-                    <q-input
-                        v-model="contactPhone"
-                        v-bind="contactPhoneProps"
-                        outlined
-                        type="tel"
-                        :label="t('publicBooking.contactPhone')"
-                        :disable="isSubmitting || isDeleting"
-                    />
-                    <AppBookingCustomQuestionsFields
-                        v-if="bookingQuestions.length > 0"
-                        v-model:answers="customAnswers"
-                        :questions="bookingQuestions"
-                        :errors="customAnswerErrors"
-                        :disabled="isSubmitting || isDeleting"
-                    />
-                    <div class="row gap-2">
-                        <q-btn
-                            color="primary"
-                            type="submit"
-                            :label="t('programsControlAdmin.saveBooking')"
-                            :loading="isSubmitting"
-                            :disable="!canSaveBooking"
-                        />
-                        <q-btn
-                            v-if="canCancelBooking"
-                            flat
-                            color="negative"
-                            :label="t('programsControlAdmin.cancelBooking')"
-                            :loading="isCancelling"
-                            :disable="isSubmitting || isDeleting"
-                            @click="confirmCancelBooking"
-                        />
-                        <q-btn
-                            v-if="canDeleteBooking"
-                            flat
-                            color="negative"
-                            icon="delete"
-                            :label="t('common.delete')"
-                            :disable="isSubmitting || isDeleting || isCancelling"
-                            @click="confirmDeleteBooking"
-                        />
-                    </div>
-                </div>
-            </q-form>
-        </AppCardSection>
-
-        <AppCardSection :label="t('programsControlAdmin.ticketsSection')">
-            <AppEmptyListRow
-                :show="tickets.length === 0"
-                :message="t('programsControlAdmin.noTickets')"
-            />
-            <q-list v-if="tickets.length > 0" separator class="q-mb-md">
-                <q-item v-for="ticket in tickets" :key="String(ticket.id)">
-                    <q-item-section>
-                        <q-item-label>{{ ticket.name ?? '—' }}</q-item-label>
-                        <q-item-label caption>{{ ticket.email ?? '—' }}</q-item-label>
-                    </q-item-section>
-                    <q-item-section side>
-                        <div class="row gap-1">
-                            <q-btn
-                                flat
-                                dense
-                                color="primary"
-                                :label="t('common.edit')"
-                                @click="() => openEditTicket(ticket)"
-                            />
-                            <q-btn
-                                flat
-                                dense
-                                color="negative"
-                                icon="delete"
-                                :disable="hasCheckIn || isCancelled"
-                                @click="() => confirmDeleteTicket(ticket)"
-                            />
-                        </div>
-                    </q-item-section>
-                </q-item>
-            </q-list>
-
-            <q-form v-if="!hasCheckIn && !isCancelled" @submit.prevent="onAddTicketSubmit">
-                <div class="text-subtitle2 q-mb-sm">{{ t('programsControlAdmin.addTicket') }}</div>
-                <div class="column gap-4">
-                    <q-select
-                        v-model="newTicketTypeId"
-                        outlined
-                        emit-value
-                        map-options
-                        :options="ticketTypeOptions"
-                        :label="t('programsControl.ticketType')"
-                    />
-                    <q-input
-                        v-model="newTicketName"
-                        outlined
-                        :label="t('programsControl.passengerName')"
-                    />
-                    <q-input
-                        v-model="newTicketEmail"
-                        outlined
-                        type="email"
-                        :label="t('publicBooking.contactEmail')"
-                    />
-                    <AppCountrySelect
-                        v-model="newTicketCountry"
-                        :label="t('publicBooking.country')"
+        <div v-else-if="currentBooking" class="column no-wrap gap-4">
+            <AppControlBookingSummary
+                :name="contactNameSaved"
+                :departure="departureLabel"
+                :voyage-status="tripCard?.voyage?.status"
+                :status="status"
+                :explanation="statusExplanation"
+                :attendance="attendanceLabel"
+                :blocked-reasons="blockedReasons"
+            >
+                <div class="column no-wrap gap-2 mt-1">
+                    <q-btn
+                        v-if="boardLabel"
+                        unelevated
+                        no-caps
+                        color="primary"
+                        icon="how_to_reg"
+                        class="min-h-11! wrap-anywhere"
+                        :label="boardLabel"
+                        :loading="isCheckingIn"
+                        @click="onBoard"
                     />
                     <q-btn
+                        v-if="canRestoreBooking"
+                        unelevated
+                        no-caps
                         color="primary"
+                        class="min-h-11!"
+                        :label="t('programsControlAdmin.restoreBooking')"
+                        :loading="isRestoring"
+                        @click="confirmRestoreBooking"
+                    />
+                    <q-btn
+                        v-if="status === 'pending' || status === 'expired'"
                         outline
-                        type="submit"
-                        :label="t('programsControlAdmin.addTicket')"
-                        :disable="!canAddTicket"
-                        class="self-start"
+                        no-caps
+                        color="primary"
+                        class="min-h-11!"
+                        :label="t('programsControlAdmin.confirmBooking')"
+                        :loading="isConfirming"
+                        @click="onConfirmBooking"
+                    />
+                    <q-btn
+                        v-if="canUndoCheckIn"
+                        outline
+                        no-caps
+                        color="primary"
+                        class="min-h-11!"
+                        :label="t('programsControl.undoCheckIn')"
+                        @click="onUndoCheckIn"
                     />
                 </div>
-            </q-form>
-        </AppCardSection>
+            </AppControlBookingSummary>
 
-        <AppCardSection :label="t('programsControlAdmin.checkInSection')">
-            <div class="text-body2 q-mb-sm">
-                {{
-                    hasCheckIn
-                        ? t('programsControlAdmin.checkedIn')
-                        : t('programsControlAdmin.notCheckedIn')
-                }}
-            </div>
-            <q-btn
-                v-if="hasCheckIn"
-                flat
-                color="primary"
-                :label="t('programsControl.undoCheckIn')"
-                @click="onUndoCheckIn"
-            />
-        </AppCardSection>
-    </template>
+            <AppCardSection>
+                <section aria-labelledby="booking-details-title">
+                    <h3 id="booking-details-title" class="text-subtitle1 m-0 mb-3" tabindex="-1" data-focus-anchor>
+                        {{ t('programsControlAdmin.bookingDetails') }}
+                    </h3>
+                    <q-form ref="formRef" @submit="onSaveSubmit">
+                        <!-- Quasar keeps room for an error under each field: a small gap is enough, and a text about the field goes up into that room. -->
+                        <div class="column no-wrap gap-1">
+                            <q-select
+                                v-model="tripId"
+                                v-bind="tripIdProps"
+                                outlined
+                                emit-value
+                                map-options
+                                :options="tripOptions"
+                                :label="t('programsControlAdmin.trip')"
+                                :disable="isBusy || tripLockReason !== ''"
+                                :error="tripIdProps.error || moveExceedsCapacity"
+                                :error-message="tripIdProps.errorMessage || t('programsControl.capacityFull')"
+                                :aria-describedby="tripLockReason ? 'booking-trip-lock' : undefined"
+                            />
+                            <p v-if="tripLockReason" id="booking-trip-lock" class="text-body2 -mt-4! mb-3!">
+                                {{ tripLockReason }}
+                            </p>
+                            <q-input
+                                v-model="contactName"
+                                v-bind="contactNameProps"
+                                outlined
+                                :label="t('publicBooking.contactName')"
+                                :disable="areFieldsLocked"
+                                :aria-describedby="fieldsLockId"
+                            />
+                            <q-input
+                                v-model="contactEmail"
+                                v-bind="contactEmailProps"
+                                outlined
+                                type="email"
+                                :label="t('publicBooking.contactEmailOptional')"
+                                :disable="areFieldsLocked"
+                                :aria-describedby="fieldsLockId ?? (hasNoEmail ? 'booking-no-email' : undefined)"
+                            />
+                            <p v-if="hasNoEmail" id="booking-no-email" class="text-body2 -mt-4! mb-3!">
+                                {{ t('programsControlAdmin.noEmailHint') }}
+                            </p>
+                            <q-input
+                                v-model="contactPhone"
+                                v-bind="contactPhoneProps"
+                                outlined
+                                type="tel"
+                                :label="t('publicBooking.contactPhone')"
+                                :disable="areFieldsLocked"
+                                :aria-describedby="fieldsLockId"
+                            />
+                            <AppBookingCustomQuestionsFields
+                                v-if="bookingQuestions.length > 0"
+                                v-model:answers="customAnswers"
+                                :questions="bookingQuestions"
+                                :errors="customAnswerErrors"
+                                :disabled="areFieldsLocked || areTicketsReadOnly"
+                            />
+                            <p v-if="saveLockReason" id="booking-save-lock" class="text-body2 mb-2!">
+                                {{ saveLockReason }}
+                            </p>
+                            <div class="row gap-2">
+                                <q-btn
+                                    color="primary"
+                                    no-caps
+                                    type="submit"
+                                    class="min-h-11!"
+                                    :label="t('programsControlAdmin.saveBooking')"
+                                    :loading="isSubmitting"
+                                    :disable="isDeleting || saveLockReason !== ''"
+                                    :aria-describedby="saveLockReason ? 'booking-save-lock' : undefined"
+                                />
+                                <q-btn
+                                    v-if="canCancelBooking"
+                                    flat
+                                    no-caps
+                                    color="negative"
+                                    class="min-h-11!"
+                                    :label="t('programsControlAdmin.cancelBooking')"
+                                    :loading="isCancelling"
+                                    @click="confirmCancelBooking"
+                                />
+                                <q-btn
+                                    v-if="canDeleteBooking"
+                                    flat
+                                    no-caps
+                                    color="negative"
+                                    icon="delete"
+                                    class="min-h-11!"
+                                    :label="t('common.delete')"
+                                    :disable="isBusy || isCancelling"
+                                    @click="confirmDeleteBooking"
+                                />
+                            </div>
+                        </div>
+                    </q-form>
+                </section>
+            </AppCardSection>
 
-    <AppBookingTicketEditDialog
-        v-model="editTicketDialogOpen"
-        v-model:ticket-type-id="editTicketTypeId"
-        v-model:name="editTicketName"
-        v-model:email="editTicketEmail"
-        v-model:country="editTicketCountry"
-        :ticket-type-options="ticketTypeOptions"
-        @submit="onSaveTicketEdit"
-    />
+            <AppCardSection>
+                <section aria-labelledby="booking-tickets-title">
+                    <h3 id="booking-tickets-title" class="text-subtitle1 m-0 mb-1" tabindex="-1" data-focus-anchor>
+                        {{ t('programsControlAdmin.ticketsSection', { count: ticketLines.length }) }}
+                    </h3>
+                    <p v-if="ticketsLockReason" id="booking-tickets-lock" class="text-body2 mb-2!">
+                        {{ ticketsLockReason }}
+                    </p>
+                    <p v-if="ticketLines.length === 0" class="text-body2 mb-2!">
+                        {{ t('programsControlAdmin.noTickets') }}
+                    </p>
+                    <q-list v-else separator class="mb-2">
+                        <AppControlBookingTicketRow
+                            v-for="line in ticketLines"
+                            :key="line.ticket.id"
+                            :line="line"
+                            :can-edit="!areTicketsReadOnly"
+                            :can-remove="ticketsLockReason === ''"
+                            lock-reason-id="booking-tickets-lock"
+                            @edit="openEditTicket(line.ticket)"
+                            @remove="confirmDeleteTicket(line)"
+                        />
+                    </q-list>
+                    <q-btn
+                        outline
+                        no-caps
+                        color="primary"
+                        icon="add"
+                        class="min-h-11!"
+                        :label="t('programsControlAdmin.addTicket')"
+                        :disable="ticketsLockReason !== ''"
+                        :aria-describedby="ticketsLockReason ? 'booking-tickets-lock' : undefined"
+                        @click="openAddTicket"
+                    />
+                </section>
+            </AppCardSection>
+        </div>
+
+        <AppBookingTicketDialog
+            v-model:open="ticketDialogOpen"
+            :title="editedTicketId === null ? t('programsControlAdmin.addTicket') : t('programsControlAdmin.editTicket')"
+            :submit-label="editedTicketId === null ? t('programsControlAdmin.addTicket') : t('common.save')"
+            :submitting="isSavingTicket"
+            :initial-values="ticketInitialValues"
+            :ticket-type-options="ticketTypeOptions"
+            @submit="onSubmitTicket"
+            @hide="restoreAfterDialog"
+        />
+
+        <AppControlPanelTicketSelectDialog
+            v-model:open="checkInDialogOpen"
+            :tickets="checkInTickets"
+            :title="t('programsControl.checkInWhoIsHere')"
+            :confirm-label="(count) => t('programsControl.checkInCount', { count })"
+            :cancel-label="t('common.cancel')"
+            :ticket-type-titles-by-id="ticketTypeTitlesById"
+            @confirm="onConfirmCheckIn"
+            @hide="restoreAfterDialog"
+        />
+    </div>
 </template>
 
 <script setup lang="ts">
-import AppAlertBanner from '../ui/AppAlertBanner.vue';
-import AppCardSection from '../ui/AppCardSection.vue';
-import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
-import AppCountrySelect from '../molecules/AppCountrySelect.vue';
-import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
-import AppBookingTicketEditDialog from '../molecules/AppBookingTicketEditDialog.vue';
+import type { QForm } from 'quasar';
+import { computed, useTemplateRef } from 'vue';
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
+import { useControlPanelFocus } from '../../composables/useControlPanelFocus';
+import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
+import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
+import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
+import AppBookingTicketDialog from '../molecules/AppBookingTicketDialog.vue';
+import AppCardSection from '../ui/AppCardSection.vue';
+import AppControlBookingSummary from './AppControlBookingSummary.vue';
+import AppControlBookingTicketRow from './AppControlBookingTicketRow.vue';
+import AppControlPanelTicketSelectDialog from './AppControlPanelTicketSelectDialog.vue';
 
 const props = defineProps<{
     bookingId: string;
@@ -229,21 +243,30 @@ const emit = defineEmits<{
     deleted: [];
 }>();
 
+const rootRef = useTemplateRef<HTMLElement>('rootRef');
+const formRef = useTemplateRef<QForm>('formRef');
+
 const {
     t,
     currentBooking,
     showNotFound,
-    isCancelled,
+    status,
+    contactNameSaved,
+    departureLabel,
+    tripCard,
+    checkIn,
     isCancelledByTrip,
     canRestoreBooking,
+    restoreBlockedReason,
     isRestoring,
     confirmRestoreBooking,
-    confirmationState,
     isConfirming,
     onConfirmBooking,
     tripId,
     tripIdProps,
     tripOptions,
+    tripLockReason,
+    moveExceedsCapacity,
     contactName,
     contactNameProps,
     contactEmail,
@@ -253,32 +276,85 @@ const {
     bookingQuestions,
     customAnswers,
     customAnswerErrors,
+    hasUnsavedChanges,
     isSubmitting,
     isDeleting,
     isCancelling,
-    hasCheckIn,
-    canSaveBooking,
+    saveLockReason,
     canCancelBooking,
     canDeleteBooking,
     onSaveSubmit,
     confirmCancelBooking,
     confirmDeleteBooking,
-    tickets,
+    ticketLines,
+    ticketsLockReason,
+    areTicketsReadOnly,
+    openAddTicket,
     openEditTicket,
     confirmDeleteTicket,
-    newTicketTypeId,
-    newTicketName,
-    newTicketEmail,
-    newTicketCountry,
     ticketTypeOptions,
-    canAddTicket,
-    onAddTicketSubmit,
+    ticketTypeTitlesById,
+    ticketDialogOpen,
+    editedTicketId,
+    ticketInitialValues,
+    isSavingTicket,
+    onSubmitTicket,
+} = useControlBookingEditForm(() => props.bookingId, {
+    onInvalid: () => void focusFirstInvalidField(formRef.value),
+    onDeleted: () => emit('deleted'),
+});
+
+const {
+    hasBoarded,
+    attendanceLabel,
+    boardLabel,
+    boardBlockedReason,
+    canUndoCheckIn,
+    isCheckingIn,
+    checkInDialogOpen,
+    checkInTickets,
+    onBoard,
+    onConfirmCheckIn,
     onUndoCheckIn,
-    editTicketDialogOpen,
-    editTicketTypeId,
-    editTicketName,
-    editTicketEmail,
-    editTicketCountry,
-    onSaveTicketEdit,
-} = useControlBookingEditForm(() => props.bookingId, () => emit('deleted'));
+} = checkIn;
+
+const statusExplanation = computed((): string => {
+    switch (status.value) {
+        case 'cancelled':
+            return isCancelledByTrip.value
+                ? t('programsControlAdmin.bookingCancelledByTripBanner')
+                : t('programsControlAdmin.bookingCancelledBanner');
+        case 'pending':
+            return t('programsControlAdmin.bookingAwaitingConfirmationBanner');
+        case 'expired':
+            return t('programsControlAdmin.bookingNotConfirmedBanner');
+        default:
+            return '';
+    }
+});
+
+const blockedReasons = computed(() =>
+    [status.value === 'cancelled' ? '' : boardBlockedReason.value, restoreBlockedReason.value].filter(
+        (reason) => reason !== '',
+    ),
+);
+
+const isBusy = computed(() => isSubmitting.value || isDeleting.value);
+const areFieldsLocked = computed(() => isBusy.value || isCancelledByTrip.value);
+/** The reason is written under the first field. */
+const fieldsLockId = computed(() => (isCancelledByTrip.value ? 'booking-trip-lock' : undefined));
+const hasNoEmail = computed(() => String(contactEmail.value ?? '').trim() === '');
+
+/** The buttons come and go with the check-in, the status and the tickets. */
+const { restoreAfterDialog } = useControlPanelFocus(
+    () => rootRef.value,
+    [status, hasBoarded, boardLabel, ticketLines, ticketsLockReason, ticketDialogOpen, checkInDialogOpen],
+);
+
+const { confirmDiscard } = useUnsavedChanges(() =>
+    hasUnsavedChanges.value ? [t('unsavedChanges.booking')] : [],
+);
+
+/** Whoever closes the form asks first. */
+defineExpose({ confirmDiscard });
 </script>

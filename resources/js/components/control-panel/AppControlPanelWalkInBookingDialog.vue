@@ -82,11 +82,12 @@
 
 <script setup lang="ts">
 import type { QForm } from 'quasar';
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
 import { createWalkInBookingContactFormSchema } from '../../models/public-booking/public-booking.validation';
+import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { useBookingCustomAnswers } from '../../composables/useBookingCustomAnswers';
 import { DEFAULT_COUNTRY_CODE } from '../../composables/useCountryOptions';
@@ -219,11 +220,8 @@ watch(
     },
 );
 
-async function focusFirstError(): Promise<void> {
-    await nextTick();
-    (formRef.value?.$el as HTMLElement | undefined)
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-        ?.focus();
+function focusFirstError(): Promise<void> {
+    return focusFirstInvalidField(formRef.value);
 }
 
 const submitValidContact = handleSubmit((values) => {

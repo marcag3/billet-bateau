@@ -24,7 +24,9 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
+    boardingLabel,
     manifestEntryBoarding,
+    manifestEntryBoardLabel,
     manifestGroupMark,
     manifestPersonMark,
     manifestStateCounts,
@@ -71,19 +73,7 @@ const mark = computed(() =>
 
 const boarding = computed(() => manifestEntryBoarding(props.entry));
 
-/** Says how many people it covers, unlike the button of one person who has the name of the group. */
-const boardLabel = computed(() => {
-    if (boarding.value == null) {
-        return undefined;
-    }
-    const { readmit, tickets } = boarding.value;
-    const [{ id: firstTicketId }] = tickets;
-    const onlyPerson =
-        tickets.length > 1
-            ? undefined
-            : props.entry.people.find((person) => person.ticket?.id === firstTicketId);
-    return boardingLabel(readmit, onlyPerson?.name ?? `${props.entry.name} (${tickets.length})`);
-});
+const boardLabel = computed(() => manifestEntryBoardLabel(props.entry, t));
 
 const removeLabel = computed(() => {
     if (props.entry.canRemoveBooking) {
@@ -100,12 +90,8 @@ function ticketTypeTitle(person: ManifestPerson): string | undefined {
     return props.ticketTypeTitlesById[person.ticketTypeId ?? ''];
 }
 
-function boardingLabel(readmit: boolean, name: string): string {
-    return t(readmit ? 'programsControl.readmitName' : 'programsControl.checkInName', { name });
-}
-
 function personBoardLabel(person: ManifestPerson): string | undefined {
-    return person.canCheckIn ? boardingLabel(person.state === 'released', person.name) : undefined;
+    return person.canCheckIn ? boardingLabel(person.state === 'released', person.name, t) : undefined;
 }
 
 function personRemoveLabel(person: ManifestPerson): string | undefined {

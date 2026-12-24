@@ -50,12 +50,10 @@ export function createBookingTicketRowZodSchema(t: Translator) {
     return z.object({
         ticketTypeId: zRequiredTrimmedString(t('programsControl.ticketTypeRequired')),
         name: zRequiredTrimmedString(t('programsControl.passengerNameRequired')),
-        email: z
-            .string()
-            .trim()
-            .min(1, t('publicBooking.contactEmailRequired'))
-            .max(255)
-            .pipe(z.email(t('publicBooking.contactEmailInvalid'))),
+        email: z.preprocess(
+            (value) => (value == null ? '' : value),
+            zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid')),
+        ),
         country: z
             .string()
             .trim()
@@ -69,3 +67,7 @@ export function createBookingTicketRowZodSchema(t: Translator) {
 export type BookingTicketRowValues = z.infer<
     ReturnType<typeof createBookingTicketRowZodSchema>
 >;
+
+export function createBookingTicketRowSchema(t: Translator) {
+    return toTypedSchema(createBookingTicketRowZodSchema(t));
+}

@@ -455,7 +455,8 @@ function activeBookingTickets(
     );
 }
 
-function bookingTicketDisplayName(ticket: BookingTicketOutput): string {
+/** Name on the manifest, « — » when nothing names the guest. */
+export function bookingTicketDisplayName(ticket: Pick<BookingTicketOutput, 'name' | 'email'>): string {
     const name = String(ticket.name ?? '').trim();
     if (name.length > 0) {
         return name;

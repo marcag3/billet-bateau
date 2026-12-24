@@ -1,9 +1,19 @@
 import { computed, ref, toValue, watch, type MaybeRefOrGetter } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { validateBookingCustomAnswers } from '../utilities/program-booking-questions';
+import {
+    customAnswersFromFieldMap,
+    validateBookingCustomAnswers,
+} from '../utilities/program-booking-questions';
 
-/** Answers to the booking questions of a program, for a form where staff add a booking. */
-export function useBookingCustomAnswers(bookingQuestions: MaybeRefOrGetter<string[]>) {
+/**
+ * Answers to the booking questions of a program, for a form where staff add or change a booking.
+ *
+ * @param savedAnswers Answers that the booking already has, by question.
+ */
+export function useBookingCustomAnswers(
+    bookingQuestions: MaybeRefOrGetter<string[]>,
+    savedAnswers: MaybeRefOrGetter<Record<string, string>> = {},
+) {
     const { t } = useI18n();
 
     const customAnswers = ref<string[]>([]);
@@ -16,19 +26,29 @@ export function useBookingCustomAnswers(bookingQuestions: MaybeRefOrGetter<strin
         }),
     );
 
+    const hasChangedAnswers = computed(() =>
+        customAnswersFromFieldMap(toValue(bookingQuestions), toValue(savedAnswers)).some(
+            (savedAnswer, index) => savedAnswer !== (customAnswers.value[index] ?? '').trim(),
+        ),
+    );
+
     function resetCustomAnswers(): void {
-        customAnswers.value = toValue(bookingQuestions).map(() => '');
+        customAnswers.value = customAnswersFromFieldMap(toValue(bookingQuestions), toValue(savedAnswers));
     }
 
-    /** A sync may give a new list at any time: the answers already typed stay with their question. */
+    /** A sync may give new questions or answers at any time: what was typed stays with its question. */
     watch(
-        () => toValue(bookingQuestions),
-        (questions, previousQuestions = []) => {
+        [() => toValue(bookingQuestions), () => toValue(savedAnswers)],
+        ([questions, saved], [previousQuestions = [], previousSaved = {}]) => {
             const answers = customAnswers.value;
-            customAnswers.value = questions.map((question) => answers[previousQuestions.indexOf(question)] ?? '');
+            customAnswers.value = customAnswersFromFieldMap(questions, saved).map((savedAnswer, index) => {
+                const question = questions[index];
+                const answer = answers[previousQuestions.indexOf(question)] ?? '';
+                return answer.trim() === (previousSaved[question] ?? '') ? savedAnswer : answer;
+            });
         },
         { immediate: true },
     );
 
-    return { customAnswers, answerValidation, resetCustomAnswers };
+    return { customAnswers, answerValidation, hasChangedAnswers, resetCustomAnswers };
 }

@@ -12,17 +12,20 @@ export type ConfirmDialogOptions = {
     /** Red button, and the focus starts on the other one. */
     isDestructive: boolean;
     onOk: () => void | Promise<void>;
+    onCancel?: () => void;
 };
 
 /** Escape, a click outside and leaving the page all give up the action. */
 export function useConfirmDialog() {
     const $q = useQuasar();
 
-    function confirm({ onOk, ...componentProps }: ConfirmDialogOptions): void {
+    function confirm({ onOk, onCancel = () => {}, ...componentProps }: ConfirmDialogOptions): void {
         // eslint-disable-next-line no-restricted-properties -- The one place that opens it.
-        $q.dialog({ component: AppConfirmDialog, componentProps }).onOk(() => {
-            void Promise.resolve(onOk());
-        });
+        $q.dialog({ component: AppConfirmDialog, componentProps })
+            .onOk(() => {
+                void Promise.resolve(onOk());
+            })
+            .onCancel(onCancel);
     }
 
     return { confirm };

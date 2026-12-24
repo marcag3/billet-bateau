@@ -6,11 +6,11 @@
                     class="col flex flex-col no-wrap justify-center min-h-11 text-left wrap-break-word"
                     v-on="opensBooking ? { click: () => emit('open-booking') } : {}">
                     <span class="block text-body1">
-                        <q-icon v-if="mark != null" :name="MARKS[mark].icon" :color="MARKS[mark].color" size="xs"
-                            :title="t(MARKS[mark].label)" />
+                        <q-icon v-if="mark != null" :name="MANIFEST_MARKS[mark].icon" :color="MANIFEST_MARKS[mark].color" size="xs"
+                            :title="t(MANIFEST_MARKS[mark].labelKey)" />
                         <span :class="{ 'text-primary': opensBooking, 'text-strike': struck }">{{ name }}</span>
                         <!-- Quasar hides its icons from screen readers, whatever their label. -->
-                        <span v-if="mark != null" class="sr-only">, {{ t(MARKS[mark].label) }}</span>
+                        <span v-if="mark != null" class="sr-only">, {{ t(MANIFEST_MARKS[mark].labelKey) }}</span>
                     </span>
                     <span v-if="ticketType" class="block text-caption text-grey-9">
                         <span class="sr-only">, </span>{{ ticketType }}
@@ -39,24 +39,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { ManifestMark } from '../../utilities/control-panel-manifest';
+import { MANIFEST_MARKS, type ManifestMark } from '../../utilities/control-panel-manifest';
 import AppMoreActionsMenu from '../ui/AppMoreActionsMenu.vue';
-
-const MARKS: Readonly<Record<ManifestMark, { icon: string; color: string; label: string }>> = {
-    present: { icon: 'check', color: 'positive', label: 'programsControl.present' },
-    absent: { icon: 'person_off', color: 'grey-8', label: 'programsControl.absent' },
-    released: { icon: 'event_seat', color: 'grey-7', label: 'programsControl.seatReleased' },
-    awaitingConfirmation: {
-        icon: 'mark_email_unread',
-        color: 'orange-10',
-        label: 'programsControl.awaitingConfirmation',
-    },
-    attendanceConfirmed: {
-        icon: 'thumb_up',
-        color: 'primary',
-        label: 'programsControl.attendanceConfirmed',
-    },
-};
 
 const props = defineProps<{
     name: string;

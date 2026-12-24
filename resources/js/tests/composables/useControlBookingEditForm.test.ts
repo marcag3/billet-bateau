@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
     tripRows: [] as Record<string, unknown>[],
     updateBooking: vi.fn(),
+    updateBookingTicket: vi.fn(),
     confirmBooking: vi.fn(),
     notify: vi.fn(),
     confirm: vi.fn(),
@@ -34,13 +35,11 @@ vi.mock('../../composables/useBookingAdminCrud', () => ({
     isBookingCancelled: (deletedAt: string | null) => deletedAt != null,
     useBookingAdminCrud: () => ({
         updateBooking: mocks.updateBooking,
+        updateBookingTicket: mocks.updateBookingTicket,
         confirmBooking: mocks.confirmBooking,
         clearSeatReleases: vi.fn(),
         removeBookingTicket: mocks.removeBookingTicket,
     }),
-}));
-vi.mock('../../composables/useControlPanelUndoCheckIn', () => ({
-    useControlPanelUndoCheckIn: () => ({ undoCheckInForBooking: vi.fn() }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: mocks.confirm }),
@@ -79,7 +78,7 @@ async function mountForm() {
     mount(
         defineComponent({
             setup() {
-                form = useControlBookingEditForm('booking-1', vi.fn());
+                form = useControlBookingEditForm('booking-1', { onInvalid: vi.fn(), onDeleted: vi.fn() });
                 return () => null;
             },
         }),
@@ -181,7 +180,7 @@ describe('useControlBookingEditForm', () => {
         }
         const form = await mountForm();
 
-        expect(form.confirmationState.value).toBe(state);
+        expect(form.status.value).toBe(state);
         await form.onConfirmBooking();
 
         expect(mocks.confirmBooking).toHaveBeenCalledTimes(confirms ? 1 : 0);
@@ -189,20 +188,64 @@ describe('useControlBookingEditForm', () => {
 
     it('says that removing the last ticket cancels the whole booking', async () => {
         const form = await mountForm();
-        const [ticketRow] = form.tickets.value;
+        const [line] = form.ticketLines.value;
 
-        form.confirmDeleteTicket(ticketRow);
+        form.confirmDeleteTicket(line);
         expect(mocks.confirm.mock.lastCall?.[0].okLabel).toBe('programsControlAdmin.removeTicket');
 
         const { booking_tickets } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
         booking_tickets.value.delete('ticket-2');
         await flushPromises();
-        form.confirmDeleteTicket(ticketRow);
+        form.confirmDeleteTicket(line);
         const [{ okLabel, message, onOk }] = mocks.confirm.mock.lastCall ?? [];
 
         expect(okLabel).toBe('programsControlAdmin.cancelBooking');
         expect(message).toContain('programsControl.cancelsWholeBooking');
         await onOk();
         expect(mocks.removeBookingTicket).toHaveBeenCalledWith('ticket-1', 'booking-1', 1);
+    });
+
+    it('keeps each answer with its question when the questions of the program change', async () => {
+        const { programs, booking_tickets: tickets } = mocks.context.collections as Record<
+            string,
+            ReturnType<typeof collectionOf>
+        >;
+        const setQuestions = async (questions: string[]) => {
+            programs.value.update('program-1', (draft) => {
+                draft.booking_questions = JSON.stringify(questions);
+            });
+            await flushPromises();
+        };
+        tickets.value.update('ticket-1', (draft) => {
+            draft.custom_fields = JSON.stringify({ 'Swim?': 'Yes', 'Allergies?': 'Nuts' });
+        });
+        await setQuestions(['Swim?', 'Allergies?']);
+        const form = await mountForm();
+        form.customAnswers.value = ['No', 'Nuts'];
+
+        await setQuestions(['Age?', 'Allergies?', 'Swim?']);
+
+        expect(form.customAnswers.value).toEqual(['', 'Nuts', 'No']);
+    });
+
+    it('sends the answers only when they changed', async () => {
+        const { programs } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
+        programs.value.update('program-1', (draft) => {
+            draft.booking_questions = '["Swim?"]';
+        });
+        const form = await mountForm();
+
+        // The tickets have no answers: `custom_fields` is null.
+        form.contactName.value = 'Alicia';
+        await form.onSaveSubmit();
+        expect(mocks.updateBooking).toHaveBeenCalledTimes(1);
+        expect(mocks.updateBookingTicket).not.toHaveBeenCalled();
+
+        form.customAnswers.value = ['Yes'];
+        await form.onSaveSubmit();
+        expect(mocks.updateBookingTicket.mock.calls).toEqual([
+            ['ticket-1', { customFieldMap: { 'Swim?': 'Yes' } }],
+            ['ticket-2', { customFieldMap: { 'Swim?': 'Yes' } }],
+        ]);
     });
 });

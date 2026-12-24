@@ -3,6 +3,8 @@ import { ARRIVAL_DEADLINE_MINUTES } from './arrival-deadline';
 import { isSeatReleased, ticketsWithoutPassenger } from './booking-attendance';
 import type { TranslatePlural } from './seat-labels';
 
+type TranslateName = (key: string, named: { name: string }) => string;
+
 export const SEAT_RELEASE_MINUTES = ARRIVAL_DEADLINE_MINUTES;
 
 /** Manifest edits allowed only before the trip has departed (not underway / terminal). */
@@ -54,6 +56,8 @@ export type ManifestPerson = {
     passengerId: string | null;
     /** Set until boarded. */
     ticket: ControlPanelBookingTicketRow | null;
+    /** Boarded or not. Null for a passenger without a known ticket. */
+    ticketId: string | null;
     canCheckIn: boolean;
     /** Whether staff can take this passenger off the manifest. */
     canRemove: boolean;
@@ -72,6 +76,22 @@ export type ManifestEntry = {
 };
 
 export type ManifestMark = 'present' | 'absent' | 'released' | 'awaitingConfirmation' | 'attendanceConfirmed';
+
+export const MANIFEST_MARKS: Readonly<Record<ManifestMark, { icon: string; color: string; labelKey: string }>> = {
+    present: { icon: 'check', color: 'positive', labelKey: 'programsControl.present' },
+    absent: { icon: 'person_off', color: 'grey-8', labelKey: 'programsControl.absent' },
+    released: { icon: 'event_seat', color: 'grey-7', labelKey: 'programsControl.seatReleased' },
+    awaitingConfirmation: {
+        icon: 'mark_email_unread',
+        color: 'orange-10',
+        labelKey: 'programsControl.awaitingConfirmation',
+    },
+    attendanceConfirmed: {
+        icon: 'thumb_up',
+        color: 'primary',
+        labelKey: 'programsControl.attendanceConfirmed',
+    },
+};
 
 function personDisplayName(raw: unknown): string {
     const trimmed = String(raw ?? '').trim();
@@ -212,6 +232,7 @@ export function buildManifestEntries(
                 ticketTypeId: ticket.ticket_type_id,
                 passengerId: null,
                 ticket,
+                ticketId: ticket.id,
                 canCheckIn,
                 canRemove: false,
             });
@@ -231,6 +252,7 @@ export function buildManifestEntries(
             ticketTypeId: ticketId == null ? null : (card.ticketTypeIdsByTicketId[ticketId] ?? null),
             passengerId,
             ticket: null,
+            ticketId,
             canCheckIn: false,
             canRemove: modifiable || (underway && bookingId != null),
         });
@@ -288,6 +310,27 @@ export function manifestEntryBoarding(
     const tickets = (readmit ? boardable : expected).flatMap((person) => person.ticket ?? []);
 
     return tickets.length > 0 ? { readmit, tickets } : null;
+}
+
+export function boardingLabel(readmit: boolean, name: string, t: TranslateName): string {
+    return t(readmit ? 'programsControl.readmitName' : 'programsControl.checkInName', { name });
+}
+
+/**
+ * Name of the button that boards a whole booking. It says how many people it covers, unlike the button of
+ * one person who has the name of the group.
+ */
+export function manifestEntryBoardLabel(entry: ManifestEntry, t: TranslateName): string | undefined {
+    const boarding = manifestEntryBoarding(entry);
+    if (boarding == null) {
+        return undefined;
+    }
+    const { readmit, tickets } = boarding;
+    const onlyPerson =
+        tickets.length > 1
+            ? undefined
+            : entry.people.find((person) => person.ticketId === tickets[0].id);
+    return boardingLabel(readmit, onlyPerson?.name ?? `${entry.name} (${tickets.length})`, t);
 }
 
 export function manifestPersonMark(person: ManifestPerson): ManifestMark | null {

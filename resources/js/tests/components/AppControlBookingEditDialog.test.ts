@@ -1,0 +1,393 @@
+import { createCollection, localOnlyCollectionOptions } from '@tanstack/db';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { Quasar } from 'quasar';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h, ref, shallowRef } from 'vue';
+import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
+import AppControlBookingEditDialog from '../../components/control-panel/AppControlBookingEditDialog.vue';
+import { quasarOptions } from '../../quasar.options';
+import fr from '../../utilities/locales/fr';
+
+const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
+
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+
+enableAutoUnmount(afterEach);
+
+type Row = Record<string, unknown>;
+type Data = Record<string, Row[]>;
+
+const collections = () =>
+    mocks.context.collections as Record<string, { value: ReturnType<typeof collectionOf>['value'] }>;
+
+function collectionOf(rows: Row[]) {
+    return shallowRef(
+        createCollection(localOnlyCollectionOptions({ getKey: (row: Row) => String(row.id), initialData: rows })),
+    );
+}
+
+function ticket(id: string, name: string, overrides: Row = {}): Row {
+    return {
+        id,
+        booking_id: 'booking-1',
+        ticket_type_id: 'adult',
+        name,
+        email: null,
+        country: 'CA',
+        custom_fields: null,
+        released_at: null,
+        ...overrides,
+    };
+}
+
+function passenger(ticketId: string, name: string): Row {
+    return {
+        id: `passenger-${ticketId}`,
+        voyage_id: 'voyage-1',
+        name,
+        booking_id: 'booking-1',
+        booking_ticket_id: ticketId,
+        check_in_id: 'booking-1',
+    };
+}
+
+function useData(data: Data = {}): void {
+    const trip = { program_id: 'program-1', product_id: 'product-1' };
+    const rows: Data = {
+        programs: [{ id: 'program-1', booking_questions: null, timezone: 'America/Toronto' }],
+        products: [{ id: 'product-1', name: 'Rabaska', boat_type_id: null, water_route_id: 'route-1', capacity: 6 }],
+        trips: [
+            { ...trip, id: 'trip-1', scheduled_departure_at: '2026-06-15T15:00:00Z' },
+            { ...trip, id: 'trip-2', scheduled_departure_at: '2026-06-15T18:00:00Z' },
+        ],
+        bookings: [
+            {
+                id: 'booking-1',
+                program_id: 'program-1',
+                trip_id: 'trip-1',
+                contact_name: 'Marie',
+                contact_email: 'marie@example.com',
+                contact_phone: null,
+                deleted_at: null,
+                confirmation_expires_at: null,
+            },
+        ],
+        booking_tickets: [ticket('t1', 'Marie'), ticket('t2', 'Marie'), ticket('t3', 'Luc')],
+        ticket_types: [{ id: 'adult', program_id: 'program-1', title: 'Adulte', price_cents: 2500 }],
+        voyages: [{ id: 'voyage-1', program_id: 'program-1', trip_id: 'trip-1', status: 'ready' }],
+        ...data,
+    };
+    const names = [
+        ...Object.keys(rows),
+        ...['boat_types', 'water_routes', 'voyage_boat', 'voyage_guide', 'passengers', 'check_ins'].filter(
+            (name) => !(name in rows),
+        ),
+    ];
+    mocks.context = {
+        activeProgramIdRef: ref('program-1'),
+        refreshOutboxSnapshot: vi.fn(),
+        collections: Object.fromEntries(names.map((name) => [name, collectionOf(rows[name] ?? [])])),
+    };
+}
+
+/** Waits for the transitions of the dialogs, which last 300 ms. */
+async function settle(): Promise<void> {
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(400);
+    await flushPromises();
+}
+
+async function openSheet() {
+    const open = ref(true);
+    const page = defineComponent({
+        setup: () => () =>
+            h(AppControlBookingEditDialog, {
+                open: open.value,
+                bookingId: 'booking-1',
+                'onUpdate:open': (value: boolean) => (open.value = value),
+            }),
+    });
+    const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+            { path: '/', component: page },
+            { path: '/elsewhere', component: { render: () => null } },
+        ],
+    });
+    await router.push('/');
+    mount(RouterView, {
+        attachTo: document.body,
+        global: {
+            plugins: [
+                [Quasar, quasarOptions],
+                router,
+                createI18n({ legacy: false, locale: 'fr', messages: { fr } }),
+            ],
+        },
+    });
+    await settle();
+    return { open, router };
+}
+
+const sheet = () => document.querySelector<HTMLElement>('[aria-labelledby="booking-edit-title"]') as HTMLElement;
+const question = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+/** Without the icons, whose names are text. */
+function text(element: Element): string {
+    const copy = element.cloneNode(true) as Element;
+    copy.querySelectorAll('.q-icon').forEach((icon) => icon.remove());
+    return copy.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+}
+const nameOf = (element: Element) => element.getAttribute('aria-label') ?? text(element);
+const buttons = (root: ParentNode = document) => [...root.querySelectorAll<HTMLButtonElement>('button')];
+const button = (name: string) => buttons().find((element) => nameOf(element) === name) as HTMLButtonElement;
+const field = (label: string, root: ParentNode = document) =>
+    root.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+
+async function press(name: string): Promise<void> {
+    button(name).click();
+    await settle();
+}
+
+async function type(input: HTMLInputElement, value: string): Promise<void> {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await settle();
+}
+
+const NAME = 'Nom du contact';
+
+describe('AppControlBookingEditDialog', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ now: new Date('2026-06-15T14:50:00Z') });
+        useData();
+    });
+
+    afterEach(() => {
+        document.body.innerHTML = '';
+        vi.useRealTimers();
+    });
+
+    it('starts with the status, the trip and the check-in, which can take part of the group', async () => {
+        await openSheet();
+
+        const summary = document.querySelector('[aria-labelledby="booking-summary-name"]') as Element;
+        expect([...summary.children].map(text)).toEqual([
+            'Marie',
+            '15 juin 2026, 11 h · RabaskaEmbarquement',
+            'Réservation confirmée',
+            '0 présent sur 3',
+            'Enregistrer Marie (3)',
+        ]);
+
+        await press('Enregistrer Marie (3)');
+        document.querySelectorAll<HTMLElement>('[role="checkbox"]')[2].click();
+        await settle();
+        await press('Enregistrer (2)');
+
+        expect(text(sheet())).toContain('2 présents sur 3');
+        expect(button('Enregistrer Luc')).toBeDefined();
+
+        // Someone else boards the last one.
+        collections().passengers.value.insert(passenger('t3', 'Luc'));
+        await settle();
+        expect(text(sheet())).toContain('3 présents sur 3');
+        expect(button('Enregistrer Luc')).toBeUndefined();
+    });
+
+    it('says what to do about what the check-in blocks', async () => {
+        useData({ passengers: [passenger('t1', 'Marie')] });
+        await openSheet();
+
+        const describedText = (element: Element) =>
+            text(document.getElementById(element.getAttribute('aria-describedby') ?? '') as Element);
+
+        expect(field('Sortie').disabled).toBe(true);
+        expect(describedText(field('Sortie'))).toBe("Annulez l'enregistrement pour changer de sortie.");
+        for (const name of ['Retirer le billet de Luc', 'Ajouter un billet']) {
+            expect(button(name).disabled).toBe(true);
+            expect(describedText(button(name))).toBe("Annulez l'enregistrement pour ajouter ou retirer un billet.");
+        }
+        expect(button("Annuler l'enregistrement").disabled).toBe(false);
+    });
+
+    it('leaves the check-in of an arrived departure as it is, like its card', async () => {
+        useData({
+            passengers: [passenger('t1', 'Marie')],
+            voyages: [{ id: 'voyage-1', program_id: 'program-1', trip_id: 'trip-1', status: 'completed' }],
+        });
+        await openSheet();
+
+        expect(text(sheet())).toContain('1 présent sur 3 · 2 absents');
+        expect(button("Annuler l'enregistrement")).toBeUndefined();
+        expect(text(sheet())).toContain("annulez d'abord son arrivée dans « Voyages »");
+    });
+
+    it('locks a booking cancelled with its trip: the server refuses to change it', async () => {
+        useData({
+            bookings: [
+                {
+                    id: 'booking-1',
+                    program_id: 'program-1',
+                    trip_id: 'trip-1',
+                    contact_name: 'Marie',
+                    contact_email: null,
+                    contact_phone: null,
+                    deleted_at: '2026-06-15T14:00:00Z',
+                    cancelled_by_voyage_id: 'voyage-1',
+                },
+            ],
+            voyages: [{ id: 'voyage-1', program_id: 'program-1', trip_id: 'trip-1', status: 'cancelled' }],
+        });
+        await openSheet();
+
+        expect(text(sheet())).toContain('Réservation annulée');
+        expect(field('Sortie').disabled).toBe(true);
+        expect(button('Enregistrer les modifications').disabled).toBe(true);
+        expect(text(sheet())).toContain('Rétablissez la sortie pour modifier cette réservation.');
+    });
+
+    it('names every button, and numbers the tickets that share a name', async () => {
+        await openSheet();
+
+        expect(buttons(sheet()).filter((element) => nameOf(element) === '')).toEqual([]);
+        expect(button('Fermer')).toBeDefined();
+        expect(button('Retirer le billet de Marie (2/2)')).toBeDefined();
+        expect(button('Modifier le billet de Luc')).toBeDefined();
+    });
+
+    it.each([
+        ['the close button', () => button('Fermer').click()],
+        [
+            'Escape',
+            () => ['keydown', 'keyup'].forEach((kind) => window.dispatchEvent(new KeyboardEvent(kind, { keyCode: 27 }))),
+        ],
+        ['a click outside', () => document.querySelector('.q-dialog__backdrop')?.dispatchEvent(new MouseEvent('mousedown'))],
+    ])('asks before %s loses a change, and only then', async (_way, close) => {
+        const { open } = await openSheet();
+
+        await type(field(NAME), 'Marianne');
+        close();
+        await settle();
+        expect(question()).not.toBeNull();
+
+        await press('Continuer la modification');
+        expect(open.value).toBe(true);
+        expect(field(NAME).value).toBe('Marianne');
+
+        close();
+        await settle();
+        await press('Abandonner');
+        expect(open.value).toBe(false);
+
+        open.value = true;
+        await settle();
+        await type(field(NAME), 'Marianne');
+        await type(field(NAME), 'Marie');
+        close();
+        await settle();
+        expect(question()).toBeNull();
+        expect(open.value).toBe(false);
+    });
+
+    it('asks before another page loses a change', async () => {
+        const { router } = await openSheet();
+        await type(field(NAME), 'Marianne');
+
+        void router.push('/elsewhere');
+        await settle();
+        await press('Continuer la modification');
+        expect(router.currentRoute.value.path).toBe('/');
+        expect(field(NAME).value).toBe('Marianne');
+
+        void router.push('/elsewhere');
+        await settle();
+        await press('Abandonner');
+        expect(router.currentRoute.value.path).toBe('/elsewhere');
+    });
+
+    it('follows a sync without losing what is being typed', async () => {
+        const { open } = await openSheet();
+        await type(field(NAME), 'Marianne');
+
+        collections().bookings.value.update('booking-1', (draft) => {
+            draft.contact_name = 'Marie L.';
+            draft.contact_phone = '514 555-0100';
+        });
+        await settle();
+
+        expect(field(NAME).value).toBe('Marianne');
+        expect(field('Téléphone du contact').value).toBe('514 555-0100');
+
+        // The phone number came from the sync: only the name is a change.
+        await type(field(NAME), 'Marie L.');
+        await press('Fermer');
+        expect(open.value).toBe(false);
+    });
+
+    it('brings back the trip when someone boards on another device', async () => {
+        await openSheet();
+        field('Sortie').click();
+        await settle();
+        const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+        options.find((option) => text(option).includes('14:00'))?.click();
+        await settle();
+        expect(text(sheet())).toContain('14:00 · Rabaska');
+
+        collections().passengers.value.insert(passenger('t1', 'Marie'));
+        await settle();
+
+        expect(text(sheet())).not.toContain('14:00 · Rabaska');
+        await press('Fermer');
+        expect(question()).toBeNull();
+    });
+
+    it('adds a ticket without an email address, and asks before losing it', async () => {
+        await openSheet();
+        await press('Ajouter un billet');
+        const dialog = () => document.querySelector('[aria-labelledby="booking-ticket-title"]') as HTMLElement;
+        const submit = async () => {
+            dialog().querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+            await settle();
+        };
+
+        await submit();
+        expect(text(dialog())).toContain('Sélectionnez un type de billet.');
+
+        await type(field('Nom', dialog()), 'Zoé');
+        await press('Annuler');
+        await press('Continuer la modification');
+        expect(field('Nom', dialog()).value).toBe('Zoé');
+
+        await type(field('Courriel (facultatif)', dialog()), '');
+        field('Type de billet', dialog()).click();
+        await settle();
+        expect(text(document.querySelector('[role="option"]') as Element)).toMatch(/Adulte · 25,00/);
+        document.querySelector<HTMLElement>('[role="option"]')?.click();
+        await settle();
+        await submit();
+
+        expect(dialog()).toBeNull();
+        expect(collections().booking_tickets.value.toArray).toContainEqual(
+            expect.objectContaining({ name: 'Zoé', email: null, ticket_type_id: 'adult', booking_id: 'booking-1' }),
+        );
+        expect(text(sheet())).toContain('Billets (4)');
+    });
+
+    it('edits and removes a ticket that has no email address', async () => {
+        await openSheet();
+        await press('Modifier le billet de Luc');
+        const dialog = document.querySelector('[aria-labelledby="booking-ticket-title"]') as HTMLElement;
+        await type(field('Nom', dialog), 'Lucie');
+        dialog.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await settle();
+        expect(collections().booking_tickets.value.get('t3')).toMatchObject({ name: 'Lucie', email: null });
+
+        await press('Retirer le billet de Lucie');
+        expect(question()?.textContent).toContain('Lucie');
+        [...(question() as HTMLElement).querySelectorAll('button')].at(-1)?.click();
+        await settle();
+        expect(collections().booking_tickets.value.has('t3')).toBe(false);
+        expect(document.activeElement).not.toBe(document.body);
+    });
+});
