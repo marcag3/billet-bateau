@@ -146,8 +146,9 @@ final class TripSeatOccupancy
         $extraByTripId = [];
 
         foreach ($groups as $group) {
-            $reservedTickets = (int) ($reserved[$group->booking_id] ?? 0);
-            $freedTickets = (int) ($unboarded[$group->booking_id] ?? 0) - $reservedTickets;
+            $bookingId = (string) $group->booking_id;
+            $reservedTickets = (int) ($reserved[$bookingId] ?? 0);
+            $freedTickets = (int) ($unboarded[$bookingId] ?? 0) - $reservedTickets;
             $afterFreed = max(0, (int) $group->passengers_count - $freedTickets);
             $alreadyCounted = min($afterFreed, $reservedTickets);
 
