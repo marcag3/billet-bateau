@@ -45,7 +45,9 @@ Only one tab syncs at a time. If the app stays on « Préparation des données l
 
 To test a reload or a direct link, run the script again with that address in `path`. Stay within the history entries created since then: going back further reloads the page and loses the script.
 
-While the pane is hidden, only a screenshot draws a frame. Before you measure a window or a position, take a screenshot, wait one second, and take another one.
+While the pane is hidden, only a screenshot draws a frame. Before you measure a window or a position, or use a dialog that you just opened, take a screenshot, wait one second, and take another one.
+
+To check where the focus returns, open the dialog with `computer`: a `click()` from a script does not focus the button.
 
 In the phone size, `innerWidth` grows with a page that overflows. Compare `scrollWidth` to the width you asked for, not to `innerWidth`.
 
