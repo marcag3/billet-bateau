@@ -162,6 +162,8 @@ export default tseslint.config(
             globals: { ...globals.browser },
         },
         rules: {
+            // `npm run typecheck` finds unknown names, in templates too. This rule does not know the types of the browser.
+            'no-undef': 'off',
             'no-restricted-syntax': restrictedSyntax,
             // The core rule does not read Vue templates.
             'vue/no-restricted-syntax': [...restrictedSyntax, ...restrictedTemplateSyntax],
