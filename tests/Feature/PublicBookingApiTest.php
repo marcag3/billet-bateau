@@ -613,6 +613,12 @@ class PublicBookingApiTest extends TestCase
                 static fn (string $line): bool => str_contains($line, '6:00 PM'),
             ),
         );
+        $this->assertTrue(
+            collect($mail->introLines)->contains(
+                static fn (string $line): bool => str_contains($line, 'Be at the dock no later than 5 minutes before departure.')
+                    && str_contains($line, 'no later than 1:55 PM'),
+            ),
+        );
     }
 
     public function test_booking_confirmation_notification_mail_renders_in_french_when_locale_fr(): void

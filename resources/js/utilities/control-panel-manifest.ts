@@ -1,7 +1,8 @@
 import type { ControlPanelTripCardModel } from '../composables/useControlPanelDayBoard';
+import { ARRIVAL_DEADLINE_MINUTES } from './arrival-deadline';
 import { isSeatReleased, ticketsWithoutPassenger } from './booking-attendance';
 
-export const SEAT_RELEASE_MINUTES = 5;
+export const SEAT_RELEASE_MINUTES = ARRIVAL_DEADLINE_MINUTES;
 
 /** Manifest edits allowed only before the trip has departed (not underway / terminal). */
 export function isControlPanelManifestModifiable(
@@ -27,6 +28,8 @@ export type ControlPanelBookingTicketRow = {
     name: string;
     booking_id: string;
     ticket_type_id: string | null;
+    /** The guest answered « Je viens » to a reminder. */
+    attendance_confirmed?: boolean;
 };
 
 export type ControlPanelPendingBookingGroup = {

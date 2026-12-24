@@ -23,6 +23,11 @@ const routes = [
                 component: () => import('../pages/PublicBookingCancelPage.vue'),
                 props: true,
             },
+            {
+                path: 'bookings/confirm/:token',
+                name: 'public.booking.confirm',
+                component: () => import('../pages/PublicBookingConfirmPage.vue'),
+            },
         ],
     },
 ];

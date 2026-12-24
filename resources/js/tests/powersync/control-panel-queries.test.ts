@@ -327,8 +327,8 @@ describe('control-panel-queries', () => {
 
         expect(mapped.bookedCount).toBe(2);
         expect(mapped.bookingTickets).toEqual([
-            { id: 'bt-1', name: 'Ada', booking_id: 'b-1', ticket_type_id: null },
-            { id: 'bt-2', name: 'bob@example.com', booking_id: 'b-2', ticket_type_id: null },
+            { id: 'bt-1', name: 'Ada', booking_id: 'b-1', ticket_type_id: null, attendance_confirmed: false },
+            { id: 'bt-2', name: 'bob@example.com', booking_id: 'b-2', ticket_type_id: null, attendance_confirmed: false },
         ]);
         expect(mapped.bookedTicketNames).toEqual(['Ada', 'bob@example.com']);
     });
@@ -378,7 +378,7 @@ describe('control-panel-queries', () => {
         expect(mapped.pendingBookingGroups).toEqual([
             {
                 bookingId: 'b2',
-                tickets: [{ id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null }],
+                tickets: [{ id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null, attendance_confirmed: false }],
                 displayName: 'Bob',
                 ticketCount: 1,
             },
@@ -410,7 +410,7 @@ describe('control-panel-queries', () => {
         expect(mapped.bookedCount).toBe(1);
         expect(mapped.activeBookedCount).toBe(0);
         expect(mapped.bookingTickets).toEqual([
-            { id: 'bt-1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
+            { id: 'bt-1', name: 'Ada', booking_id: 'b1', ticket_type_id: null, attendance_confirmed: false },
         ]);
     });
 
@@ -533,7 +533,7 @@ describe('control-panel-queries', () => {
 
         expect(mapped.bookedCount).toBe(1);
         expect(mapped.bookingTickets).toEqual([
-            { id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null },
+            { id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null, attendance_confirmed: false },
         ]);
     });
 
@@ -595,7 +595,14 @@ describe('control-panel-queries', () => {
             water_routes: [{ id: 'route-1', name: 'Loop' }],
             voyages: [{ id: 'v1', trip_id: 'trip-1', status: 'underway' }],
             passengers: [{ id: 'p1', voyage_id: 'v1', booking_id: 'b1', booking_ticket_id: 'bt-1' }],
-            bookings: [{ id: 'b1', trip_id: 'trip-1', deleted_at: null }],
+            bookings: [
+                {
+                    id: 'b1',
+                    trip_id: 'trip-1',
+                    deleted_at: null,
+                    attendance_confirmed_at: '2026-07-04T09:00:00Z',
+                },
+            ],
             booking_tickets: [
                 { id: 'bt-1', booking_id: 'b1', name: 'Ada' },
                 { id: 'bt-2', booking_id: 'b1', name: 'Bob' },
@@ -617,7 +624,7 @@ describe('control-panel-queries', () => {
         const mapped = mapControlPanelTripCardRow(cards.toArray[0]);
         expect(mapped.bookedCount).toBe(2);
         expect(mapped.pendingBookingGroups.flatMap((group) => group.tickets)).toMatchObject([
-            { id: 'bt-2' },
+            { id: 'bt-2', attendance_confirmed: true },
         ]);
     });
 });

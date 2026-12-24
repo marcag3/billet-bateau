@@ -373,13 +373,18 @@ export default {
         payWhatYouCan: "Pay what you can",
         priceFromCents: "{amount}",
     },
-    publicBookingCancel: {
-        title: "Cancel booking",
+    publicBookingSummary: {
         programLabel: "Program",
-        tripLabel: "Trip",
         departureLabel: "Departure",
         ticketsLabel: "Tickets",
         referenceLabel: "Reference",
+    },
+    arrivalNotice: {
+        instruction: "Be at the dock no later than 5 minutes before departure. After that, your spot may be given away.",
+        deadline: "For your trip: no later than {time}.",
+    },
+    publicBookingCancel: {
+        title: "Cancel booking",
         confirmHint: "This action is permanent. Your tickets will be released.",
         confirmButton: "Confirm cancellation",
         keepBooking: "Keep my booking",
@@ -391,6 +396,19 @@ export default {
         voyageStarted: "This booking can no longer be cancelled because the trip has already started.",
         loadFailed: "Unable to load this booking. Please try again later.",
         cancelFailed: "Unable to cancel this booking. Please try again later.",
+    },
+    publicBookingConfirm: {
+        title: "Confirm you are coming",
+        confirmButton: "I'm coming",
+        cancelButton: "I'm cancelling",
+        successTitle: "Thank you, see you soon!",
+        invalidLink: "This link is invalid, or the booking was cancelled.",
+        pastDeparture: "This trip has already departed.",
+        pastDeadline: "The arrival deadline has passed. Please see the staff at the dock.",
+        checkedIn: "You are already checked in for this trip.",
+        voyageStarted: "This trip has already started. Please see the staff at the dock.",
+        loadFailed: "Unable to load this booking. Please try again later.",
+        confirmFailed: "Unable to save your answer. Please try again later.",
     },
     boatsList: {
         title: "Boats",
@@ -757,6 +775,7 @@ export default {
         releaseSeatsMessage:
             "These guests have not checked in. Uncheck anyone who is on their way: the other seats become free right away. A latecomer can be let back in while there is room.",
         seatsReleased: "Seats given away: {count}",
+        attendanceConfirmed: "Answered “I'm coming”",
         seatReleased: "Seat given away",
         readmit: "Let back in",
         checkInAlready: "This guest is already checked in.",

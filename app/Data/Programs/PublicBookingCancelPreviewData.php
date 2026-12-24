@@ -17,5 +17,6 @@ final class PublicBookingCancelPreviewData extends Data
         public ?string $product_description,
         public ?string $product_banner_url,
         public ?string $boat_type_banner_url,
+        public bool $attendance_confirmed,
     ) {}
 }

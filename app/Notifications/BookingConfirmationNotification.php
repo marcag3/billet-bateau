@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Booking;
 use App\Support\AppLocale;
+use App\Support\ArrivalDeadline;
 use App\Support\BookingMailFormatter;
 use App\Support\Calendar\BookingIcsGenerator;
 use App\Support\ProgramTimezone;
@@ -65,9 +66,13 @@ class BookingConfirmationNotification extends Notification
             $message->line(__('Sortie : :product', ['product' => $productName]));
         }
 
-        $message
-            ->line(__('Départ : :departure', ['departure' => $departureLabel]))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+        $message->line(__('Départ : :departure', ['departure' => $departureLabel]));
+
+        if ($departure !== null) {
+            $message->line(ArrivalDeadline::mailLine($departure, $locale, $this->booking->program));
+        }
+
+        $message->line(__('Billets : :summary', ['summary' => $ticketSummary]));
 
         if ($productDescription !== '') {
             $message->line($productDescription);

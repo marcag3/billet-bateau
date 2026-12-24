@@ -108,6 +108,10 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         if ($existing !== null) {
             $existing->forceFill($attributes);
 
+            if ($existing->trashed() || $existing->isDirty('trip_id')) {
+                $existing->restartDepartureFollowUp();
+            }
+
             if ($existing->trashed()) {
                 $existing->cancelled_by = null;
                 $existing->cancelled_by_voyage_id = null;
@@ -229,6 +233,8 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if ($tripIdChanged || $restoring) {
+            $booking->restartDepartureFollowUp();
+
             TripSeatOccupancy::guard(
                 (string) $booking->trip_id,
                 'data.trip_id',

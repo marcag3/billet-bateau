@@ -64,5 +64,10 @@
     "You may select at most :max tickets for :title.": "Vous pouvez sélectionner au maximum :max billets pour :title.",
     "You must be signed in as :email to accept this invitation.": "Vous devez être connecté en tant que :email pour accepter cette invitation.",
     "You must select at least :min tickets for :title.": "Vous devez sélectionner au moins :min billets pour :title.",
-    "You were invited to join :program as an administrator.": "Vous avez été invité à rejoindre :program en tant qu'administrateur."
+    "You were invited to join :program as an administrator.": "Vous avez été invité à rejoindre :program en tant qu'administrateur.",
+    "This trip has already departed.": "Cette sortie est déjà partie.",
+    "The arrival deadline has passed. Please see the staff at the dock.": "L'heure limite d'arrivée est passée. Adressez-vous au personnel au quai.",
+    "You are already checked in for this trip.": "Vous êtes déjà enregistré pour cette sortie.",
+    "This trip has already started. Please see the staff at the dock.": "Cette sortie a déjà commencé. Adressez-vous au personnel au quai.",
+    "This link is invalid, or the booking was cancelled.": "Ce lien est invalide ou la réservation a été annulée."
 }

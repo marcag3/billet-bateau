@@ -388,13 +388,18 @@ export default {
         payWhatYouCan: "Prix libre",
         priceFromCents: "{amount}",
     },
-    publicBookingCancel: {
-        title: "Annuler la réservation",
+    publicBookingSummary: {
         programLabel: "Programme",
-        tripLabel: "Sortie",
         departureLabel: "Départ",
         ticketsLabel: "Billets",
         referenceLabel: "Référence",
+    },
+    arrivalNotice: {
+        instruction: "Soyez au quai au plus tard 5 minutes avant le départ. Après, votre place pourra être cédée.",
+        deadline: "Pour votre sortie : au plus tard à {time}.",
+    },
+    publicBookingCancel: {
+        title: "Annuler la réservation",
         confirmHint: "Cette action est définitive. Vos billets seront libérés.",
         confirmButton: "Confirmer l'annulation",
         keepBooking: "Conserver ma réservation",
@@ -406,6 +411,19 @@ export default {
         voyageStarted: "Cette réservation ne peut plus être annulée car la sortie a déjà commencé.",
         loadFailed: "Impossible de charger cette réservation. Réessayez plus tard.",
         cancelFailed: "Impossible d'annuler cette réservation. Réessayez plus tard.",
+    },
+    publicBookingConfirm: {
+        title: "Confirmer votre présence",
+        confirmButton: "Je viens",
+        cancelButton: "J'annule",
+        successTitle: "Merci, à bientôt !",
+        invalidLink: "Ce lien est invalide ou la réservation a été annulée.",
+        pastDeparture: "Cette sortie est déjà partie.",
+        pastDeadline: "L'heure limite d'arrivée est passée. Adressez-vous au personnel au quai.",
+        checkedIn: "Vous êtes déjà enregistré pour cette sortie.",
+        voyageStarted: "Cette sortie a déjà commencé. Adressez-vous au personnel au quai.",
+        loadFailed: "Impossible de charger cette réservation. Réessayez plus tard.",
+        confirmFailed: "Impossible d'enregistrer votre réponse. Réessayez plus tard.",
     },
     boatsList: {
         title: "Bateaux",
@@ -784,6 +802,7 @@ export default {
         releaseSeatsMessage:
             "Ces clients ne sont pas enregistrés. Décochez les personnes qui arrivent : les autres places se libèrent aussitôt. Un retardataire peut être réadmis s'il reste de la place.",
         seatsReleased: "Places cédées : {count}",
+        attendanceConfirmed: "A répondu « Je viens »",
         seatReleased: "Place cédée",
         readmit: "Réadmettre",
         checkInAlready: "Ce client est déjà enregistré.",

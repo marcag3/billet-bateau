@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\PresignUploadController;
 use App\Http\Controllers\Api\ProgramController;
 use App\Http\Controllers\Api\ProgramInvitationController;
 use App\Http\Controllers\Api\ProgramMembershipController;
+use App\Http\Controllers\Api\PublicBookingAttendanceController;
 use App\Http\Controllers\Api\PublicBookingCancelController;
 use App\Http\Controllers\Api\PublicBookingController;
 use App\Http\Controllers\Api\PublicProgramController;
@@ -31,6 +32,12 @@ Route::prefix('public')->middleware('throttle:120,1')->group(function (): void {
     Route::post('bookings/cancel/{token}', [PublicBookingCancelController::class, 'cancel'])
         ->where('token', '[A-Za-z0-9]{64}')
         ->name('api.public.bookings.cancel.destroy');
+    Route::get('bookings/confirm/{token}', [PublicBookingAttendanceController::class, 'show'])
+        ->where('token', '[A-Za-z0-9]{64}')
+        ->name('api.public.bookings.confirm.show');
+    Route::post('bookings/confirm/{token}', [PublicBookingAttendanceController::class, 'confirm'])
+        ->where('token', '[A-Za-z0-9]{64}')
+        ->name('api.public.bookings.confirm.store');
 });
 
 Route::middleware(['web', 'throttle:60,1'])->group(function (): void {

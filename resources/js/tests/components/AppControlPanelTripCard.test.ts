@@ -25,7 +25,8 @@ const releasedTicket = {
     ticket_type_id: null,
 };
 
-function mountCard(nowMs: number, capacity = 2) {
+function mountCard(nowMs: number, capacity = 2, attendanceConfirmed = false) {
+    const bookedTicket = { ...lateTicket, attendance_confirmed: attendanceConfirmed };
     const card = {
         trip: { id: 'trip-1', scheduled_departure_at: DEPARTURE, capacity },
         voyage: null,
@@ -33,9 +34,9 @@ function mountCard(nowMs: number, capacity = 2) {
         activePassengers: [],
         bookedCount: 1,
         activeBookedCount: 1,
-        bookingTickets: [lateTicket],
-        pendingBookingGroups: groupTicketsByBookingId([lateTicket]),
-        activePendingBookingGroups: groupTicketsByBookingId([lateTicket]),
+        bookingTickets: [bookedTicket],
+        pendingBookingGroups: groupTicketsByBookingId([bookedTicket]),
+        activePendingBookingGroups: groupTicketsByBookingId([bookedTicket]),
         releasedBookingGroups: groupTicketsByBookingId([releasedTicket]),
         initialBoatIds: [],
         initialGuideIds: [],
@@ -77,5 +78,14 @@ describe('AppControlPanelTripCard seat release', () => {
 
         expect(wrapper.text()).toContain('Released');
         expect(wrapper.find('button[aria-label="programsControl.readmit"]').exists()).toBe(false);
+    });
+});
+
+describe('AppControlPanelTripCard attendance answers', () => {
+    it('marks the guests who answered that they are coming', () => {
+        const label = '[aria-label="programsControl.attendanceConfirmed"]';
+
+        expect(mountCard(minutesBeforeDeparture(60), 2, true).findAll(label)).toHaveLength(1);
+        expect(mountCard(minutesBeforeDeparture(60)).findAll(label)).toHaveLength(0);
     });
 });

@@ -251,6 +251,7 @@ export function buildControlPanelTripCardsQuery(
                         waiver_confirmation_id: ticket.waiver_confirmation_id,
                         released_at: ticket.released_at,
                         booking_deleted_at: booking.deleted_at,
+                        booking_attendance_confirmed_at: booking.attendance_confirmed_at,
                     })),
             ),
             voyage: toArray(
@@ -339,6 +340,7 @@ function asArray<T>(value: T[] | { toArray?: T[] | (() => T[]) } | null | undefi
 
 type BookingTicketIncludeRow = BookingTicketOutput & {
     booking_deleted_at?: string | null;
+    booking_attendance_confirmed_at?: string | null;
 };
 
 function normalizeBookingTicketRow(raw: unknown): BookingTicketIncludeRow {
@@ -406,6 +408,10 @@ function normalizeBookingTicketRow(raw: unknown): BookingTicketIncludeRow {
                   ? String(row.released_at)
                   : null,
         booking_deleted_at: bookingDeletedAt,
+        booking_attendance_confirmed_at:
+            ticket.booking_attendance_confirmed_at != null
+                ? String(ticket.booking_attendance_confirmed_at)
+                : null,
     };
 }
 
@@ -493,6 +499,7 @@ function toBookingTicketRow(ticket: BookingTicketIncludeRow): ControlPanelBookin
         name: bookingTicketDisplayName(ticket),
         booking_id: String(ticket.booking_id ?? ''),
         ticket_type_id: ticket.ticket_type_id,
+        attendance_confirmed: ticket.booking_attendance_confirmed_at != null,
     };
 }
 

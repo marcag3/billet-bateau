@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\DepartureReminder;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
@@ -17,18 +18,39 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class SendBookingDepartureRemindersCommandTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** Friday 2 p.m. in Toronto (UTC-4): early reminder Wednesday at 2 p.m., morning reminder Friday at 7 a.m. */
+    private const string DEPARTURE = '2026-06-19 14:00';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelToLocal('2026-06-17 14:00');
+    }
+
+    private function local(string $dateTime): Carbon
+    {
+        return Carbon::parse($dateTime, 'America/Toronto')->utc();
+    }
+
+    private function travelToLocal(string $dateTime): void
+    {
+        $this->travelTo($this->local($dateTime));
+    }
+
     /**
      * @return array{0: Booking, 1: string, 2: Trip, 3: TicketType}
      */
     private function createPublicBooking(
-        ?\DateTimeInterface $departureAt = null,
-        ?\DateTimeInterface $reminderSentAt = null,
+        string $departureAt = self::DEPARTURE,
+        string $bookedAt = '2026-06-10 12:00',
         bool $withCancelToken = true,
     ): array {
         $u = User::factory()->create();
@@ -36,9 +58,10 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
             'slug' => 'reminder-test',
             'name' => 'Harbor Tours',
             'email_signature' => 'The Dock Team',
+            'timezone' => 'America/Toronto',
         ]);
         $trip = Trip::factory()->forProgram($program)->create([
-            'scheduled_departure_at' => $departureAt ?? now()->addHours(24)->addMinutes(30),
+            'scheduled_departure_at' => $this->local($departureAt),
         ]);
         $trip->product->forceFill([
             'capacity' => 10,
@@ -60,7 +83,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
             'contact_locale' => 'en',
             'cancel_token_hash' => $withCancelToken ? hash('sha256', $plainToken) : null,
             'cancel_token' => $withCancelToken ? $plainToken : null,
-            'departure_reminder_sent_at' => $reminderSentAt,
+            'created_at' => $this->local($bookedAt),
         ]);
 
         BookingTicket::query()->create([
@@ -75,54 +98,105 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         return [$booking, $plainToken, $trip, $type];
     }
 
-    public function test_command_sends_reminder_for_booking_departing_in_24_hours(): void
+    /**
+     * Runs the command at each local time and returns the reminders sent, in order.
+     *
+     * @param  list<string>  $localTimes
+     * @return list<DepartureReminder>
+     */
+    private function remindersSentAt(array $localTimes): array
     {
         Notification::fake();
-        Carbon::setTestNow(now());
 
-        [$booking, $plainToken] = $this->createPublicBooking();
+        foreach ($localTimes as $localTime) {
+            $this->travelToLocal($localTime);
+            $this->artisan('bookings:send-departure-reminders')->assertSuccessful();
+        }
 
-        $this->artisan('bookings:send-departure-reminders')
-            ->expectsOutput('Sent 1 departure reminder(s).')
-            ->assertSuccessful();
-
-        Notification::assertSentOnDemand(
+        return Notification::sent(
+            Notification::route('mail', 'alex@example.com'),
             BookingDepartureReminderNotification::class,
-            function (BookingDepartureReminderNotification $notification, array $channels, object $notifiable) use ($booking, $plainToken): bool {
-                return ($notifiable->routes['mail'] ?? null) === 'alex@example.com'
-                    && $notification->booking->is($booking)
-                    && $notification->mailLocale === 'en'
-                    && $notification->booking->plainCancelToken() === $plainToken;
-            },
-        );
-
-        $this->assertNotNull($booking->fresh()->departure_reminder_sent_at);
+        )->map(static fn (BookingDepartureReminderNotification $sent): DepartureReminder => $sent->reminder)->all();
     }
 
-    public function test_command_skips_booking_with_reminder_already_sent(): void
-    {
-        Notification::fake();
+    /**
+     * @param  list<string>  $runs
+     * @param  list<DepartureReminder>  $expected
+     */
+    #[DataProvider('reminderSchedules')]
+    public function test_command_sends_each_reminder_when_it_is_due(
+        string $departureAt,
+        string $bookedAt,
+        array $runs,
+        array $expected,
+    ): void {
+        $this->createPublicBooking($departureAt, $bookedAt);
 
-        $this->createPublicBooking(reminderSentAt: now());
+        $this->assertSame($expected, $this->remindersSentAt($runs));
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: list<string>, 3: list<DepartureReminder>}>
+     */
+    public static function reminderSchedules(): array
+    {
+        $early = DepartureReminder::Early;
+        $morning = DepartureReminder::Morning;
+        $longAgo = '2026-06-10 12:00';
+
+        return [
+            'nothing more than 48 hours before' => [self::DEPARTURE, $longAgo, ['2026-06-17 13:59'], []],
+            'both reminders, once each' => [
+                self::DEPARTURE,
+                $longAgo,
+                ['2026-06-17 14:00', '2026-06-17 14:15', '2026-06-19 06:59', '2026-06-19 07:00', '2026-06-19 07:15'],
+                [$early, $morning],
+            ],
+            'missed early reminder is caught up' => [self::DEPARTURE, $longAgo, ['2026-06-18 20:00'], [$early]],
+            'only the morning reminder when both were missed' => [
+                self::DEPARTURE, $longAgo, ['2026-06-19 09:00', '2026-06-19 09:15'], [$morning],
+            ],
+            'nothing from the arrival deadline on' => [self::DEPARTURE, $longAgo, ['2026-06-19 13:55'], []],
+            'early departure is reminded two hours before' => [
+                '2026-06-19 08:00', '2026-06-18 12:00', ['2026-06-19 05:59', '2026-06-19 06:00'], [$morning],
+            ],
+            'departure just after midnight is reminded the same day' => [
+                '2026-06-19 01:00', '2026-06-17 12:00', ['2026-06-18 23:45', '2026-06-19 00:00'], [$morning],
+            ],
+            'booked on the day of the early reminder' => [
+                self::DEPARTURE, '2026-06-17 09:00', ['2026-06-17 14:00', '2026-06-19 07:00'], [$morning],
+            ],
+            'booked after the early reminder was due' => [
+                self::DEPARTURE, '2026-06-18 21:00', ['2026-06-18 21:15', '2026-06-19 07:00'], [$morning],
+            ],
+            'booked on the day of departure' => [
+                self::DEPARTURE, '2026-06-19 00:30', ['2026-06-19 07:00', '2026-06-19 13:00'], [],
+            ],
+        ];
+    }
+
+    public function test_failed_reminder_is_sent_again_on_the_next_run(): void
+    {
+        [$booking] = $this->createPublicBooking();
+        config(['mail.default' => 'broken', 'mail.mailers.broken' => ['transport' => 'missing-transport']]);
 
         $this->artisan('bookings:send-departure-reminders')
             ->expectsOutput('Sent 0 departure reminder(s).')
             ->assertSuccessful();
 
-        Notification::assertNothingSent();
+        $this->assertNull($booking->fresh()->early_reminder_sent_at);
+
+        $this->assertSame([DepartureReminder::Early], $this->remindersSentAt(['2026-06-17 14:15']));
+        $this->assertNotNull($booking->fresh()->early_reminder_sent_at);
     }
 
-    public function test_command_skips_booking_outside_24_hour_window(): void
+    public function test_command_skips_booking_whose_email_was_removed(): void
     {
-        Notification::fake();
+        [$booking] = $this->createPublicBooking();
+        $booking->update(['contact_email' => null]);
 
-        $this->createPublicBooking(departureAt: now()->addHours(48));
-
-        $this->artisan('bookings:send-departure-reminders')
-            ->expectsOutput('Sent 0 departure reminder(s).')
-            ->assertSuccessful();
-
-        Notification::assertNothingSent();
+        $this->assertSame([], $this->remindersSentAt(['2026-06-17 14:00']));
+        $this->assertNull($booking->fresh()->early_reminder_sent_at);
     }
 
     public function test_command_skips_staff_booking_without_cancel_token(): void
@@ -130,20 +204,6 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         Notification::fake();
 
         $this->createPublicBooking(withCancelToken: false);
-
-        $this->artisan('bookings:send-departure-reminders')
-            ->expectsOutput('Sent 0 departure reminder(s).')
-            ->assertSuccessful();
-
-        Notification::assertNothingSent();
-    }
-
-    public function test_command_skips_past_departure_booking(): void
-    {
-        Notification::fake();
-
-        [, , $trip] = $this->createPublicBooking(departureAt: now()->addHours(24)->addMinutes(30));
-        $trip->forceFill(['scheduled_departure_at' => now()->subHour()])->save();
 
         $this->artisan('bookings:send-departure-reminders')
             ->expectsOutput('Sent 0 departure reminder(s).')
@@ -167,7 +227,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
             ->assertSuccessful();
 
         Notification::assertNothingSent();
-        $this->assertNull($booking->fresh()->departure_reminder_sent_at);
+        $this->assertNull($booking->fresh()->early_reminder_sent_at);
     }
 
     public function test_command_skips_booking_when_voyage_has_started(): void
@@ -186,55 +246,40 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         Notification::assertNothingSent();
     }
 
-    public function test_departure_reminder_notification_mail_renders_with_cancel_link(): void
+    public function test_reminder_mail_shows_the_arrival_deadline_and_links_to_both_answers(): void
     {
-        $u = User::factory()->create();
-        $program = Program::factory()->withOwner($u)->create([
-            'name' => 'Harbor Tours',
-            'email_signature' => 'The Dock Team',
-        ]);
-        $trip = Trip::factory()->forProgram($program)->create([
-            'scheduled_departure_at' => now()->addDay(),
-        ]);
-        $trip->product->forceFill(['name' => 'Sunset run'])->save();
-        $type = TicketType::factory()->forProgram($program)->create(['title' => 'Adult']);
+        [$booking, $plainToken] = $this->createPublicBooking();
 
-        $plainToken = Str::random(64);
-        $booking = Booking::query()->create([
-            'program_id' => $program->getKey(),
-            'trip_id' => $trip->getKey(),
-            'contact_name' => 'Alex River',
-            'contact_email' => 'alex@example.com',
-            'contact_locale' => 'en',
-            'cancel_token_hash' => hash('sha256', $plainToken),
-            'cancel_token' => $plainToken,
-        ]);
+        $mail = (new BookingDepartureReminderNotification($booking, DepartureReminder::Early, mailLocale: 'en'))
+            ->toMail(Notification::route('mail', 'alex@example.com'));
+        $html = html_entity_decode((string) $mail->render(), ENT_QUOTES);
 
-        BookingTicket::query()->create([
-            'booking_id' => $booking->getKey(),
-            'ticket_type_id' => $type->getKey(),
-            'name' => 'Alex River',
-            'email' => 'alex@example.com',
-            'country' => 'CA',
-            'custom_fields' => [],
-        ]);
+        $this->assertSame('Reminder — your booking with Harbor Tours', $mail->subject);
+        $this->assertStringContainsString('Be at the dock no later than 5 minutes before departure.', $html);
+        $this->assertStringContainsString('no later than 1:55 PM', $html);
+        $this->assertStringContainsString(url('/bookings/confirm/'.$plainToken), $html);
+        $this->assertStringContainsString("I'm coming", $html);
+        $this->assertStringContainsString(url('/bookings/cancel/'.$plainToken), $html);
+        $this->assertStringContainsString("I'm cancelling", $html);
+        $this->assertStringContainsString('The Dock Team', $html);
+    }
 
-        $booking->load([
-            'program:id,name,email_signature',
-            'trip:id,scheduled_departure_at,product_id',
-            'trip.product:id,name,description',
-            'bookingTickets.ticketType:id,title',
-        ]);
+    public function test_morning_reminder_mail_renders_in_french(): void
+    {
+        [$booking] = $this->createPublicBooking();
 
-        $mail = (new BookingDepartureReminderNotification($booking, mailLocale: 'en'))->toMail(
-            Notification::route('mail', 'alex@example.com'),
+        $mail = (new BookingDepartureReminderNotification($booking, DepartureReminder::Morning, mailLocale: 'fr'))
+            ->toMail(Notification::route('mail', 'alex@example.com'));
+        $html = html_entity_decode((string) $mail->render(), ENT_QUOTES);
+
+        $this->assertSame("C'est aujourd'hui — votre sortie avec Harbor Tours", $mail->subject);
+        $this->assertStringContainsString(
+            'Soyez au quai au plus tard 5 minutes avant le départ. Après, votre place pourra être cédée.',
+            $html,
         );
-
-        $this->assertStringContainsString('Reminder — your booking with Harbor Tours', (string) $mail->subject);
-        $this->assertSame(url('/bookings/cancel/'.$plainToken), $mail->actionUrl);
-        $this->assertStringContainsString('Regards', (string) $mail->salutation);
-        $this->assertStringContainsString('The Dock Team', (string) $mail->salutation);
-        $this->assertStringNotContainsString('Harbor Tours', (string) $mail->salutation);
+        $this->assertStringContainsString('au plus tard à 13 h 55', $html);
+        $this->assertStringContainsString('Je viens', $html);
+        $this->assertStringContainsString("J'annule", $html);
     }
 
     private function storeUnreadableCancelToken(Booking $booking): void
@@ -254,7 +299,6 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
     public function test_command_sends_reminder_without_cancel_link_when_cancel_token_cannot_be_decrypted(): void
     {
         Notification::fake();
-        Carbon::setTestNow(now());
 
         [$booking] = $this->createPublicBooking();
         $this->storeUnreadableCancelToken($booking);
@@ -265,12 +309,14 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
 
         Notification::assertSentOnDemand(BookingDepartureReminderNotification::class);
 
-        $mail = (new BookingDepartureReminderNotification($booking->fresh(), mailLocale: 'en'))->toMail(
+        $mail = (new BookingDepartureReminderNotification($booking->fresh(), DepartureReminder::Early, mailLocale: 'en'))->toMail(
             Notification::route('mail', 'alex@example.com'),
         );
 
-        $this->assertNull($mail->actionUrl);
-        $this->assertNotNull($booking->fresh()->departure_reminder_sent_at);
+        $html = (string) $mail->render();
+        $this->assertStringNotContainsString('/bookings/confirm/', $html);
+        $this->assertStringNotContainsString('/bookings/cancel/', $html);
+        $this->assertNotNull($booking->fresh()->early_reminder_sent_at);
     }
 
     public function test_plain_cancel_token_returns_null_when_encrypted_value_is_unreadable(): void

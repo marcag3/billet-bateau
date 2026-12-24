@@ -84,7 +84,7 @@ final class CancelPublicBookingAction
         return $preview;
     }
 
-    private function resolveBooking(string $token): ?Booking
+    public function resolveBooking(string $token): ?Booking
     {
         if (strlen($token) !== 64 || preg_match('/^[A-Za-z0-9]{64}$/', $token) !== 1) {
             return null;
@@ -140,7 +140,7 @@ final class CancelPublicBookingAction
         };
     }
 
-    private function toPreviewData(Booking $booking): PublicBookingCancelPreviewData
+    public function toPreviewData(Booking $booking): PublicBookingCancelPreviewData
     {
         $departure = $booking->trip?->scheduled_departure_at;
         $product = $booking->trip?->product;
@@ -159,6 +159,7 @@ final class CancelPublicBookingAction
             product_description: $product?->description,
             product_banner_url: $product?->getImageUrl('banner'),
             boat_type_banner_url: $boatType?->getImageUrl('banner'),
+            attendance_confirmed: $booking->attendance_confirmed_at !== null,
         );
     }
 }

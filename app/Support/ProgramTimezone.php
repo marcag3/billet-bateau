@@ -45,6 +45,15 @@ final class ProgramTimezone
             );
     }
 
+    public static function formatTime(CarbonInterface $instant, string $locale, ?Program $program): string
+    {
+        return $instant
+            ->toImmutable()
+            ->setTimezone(self::resolve($program))
+            ->locale($locale)
+            ->isoFormat($locale === 'fr' ? 'H [h] mm' : 'h:mm A');
+    }
+
     public static function formatDateTime(
         ?CarbonInterface $instant,
         string $locale,

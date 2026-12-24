@@ -49,6 +49,8 @@
                                 })
                             }}
                         </p>
+                        <AppArrivalNotice v-if="selectedTrip" class="full-width"
+                            :departure-at="String(selectedTrip.scheduled_departure_at)" :timezone="programTimezone" />
                         <q-btn color="primary" no-caps data-testid="book-another" :label="t('publicBooking.bookAnother')" @click="onBookAnother" />
                     </q-card-section>
                 </q-card>
@@ -74,6 +76,8 @@
 
                 <q-step :name="3" :title="t('publicBooking.stepContact')" :disable="!canAccessStep3"
                     :header-nav="canAccessStep3">
+                    <AppArrivalNotice v-if="selectedTrip" class="mx-4 mt-4"
+                        :departure-at="String(selectedTrip.scheduled_departure_at)" :timezone="programTimezone" />
                     <PublicProgramBookingContactStep v-model:contact-name="contactName"
                         v-model:contact-email="contactEmail" v-model:contact-phone="contactPhone"
                         v-model:country="country" :contact-name-props="contactNameProps"
@@ -103,6 +107,7 @@ import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { bookingOptions, store } from '../actions/App/Http/Controllers/Api/PublicBookingController';
 import { show } from '../routes/api/public/programs';
+import AppArrivalNotice from '../components/molecules/AppArrivalNotice.vue';
 import PublicProgramBookingContactStep from '../components/public-program/PublicProgramBookingContactStep.vue';
 import PublicProgramBookingTicketsStep from '../components/public-program/PublicProgramBookingTicketsStep.vue';
 import PublicProgramBookingTripStep from '../components/public-program/PublicProgramBookingTripStep.vue';

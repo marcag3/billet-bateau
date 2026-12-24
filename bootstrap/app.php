@@ -34,8 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onOneServer();
 
         $schedule->command('bookings:send-departure-reminders')
-            ->hourly()
-            ->withoutOverlapping()
+            ->everyFifteenMinutes()
+            ->withoutOverlapping(60)
             ->onOneServer();
     })
     ->withExceptions(function (Exceptions $exceptions): void {

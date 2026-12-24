@@ -60,6 +60,7 @@ final class UncancelVoyageAction
             foreach ($bookingsToRestore as $booking) {
                 $booking->cancelled_by = null;
                 $booking->cancelled_by_voyage_id = null;
+                $booking->restartDepartureFollowUp();
                 $booking->restore();
             }
 

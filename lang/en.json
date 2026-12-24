@@ -23,5 +23,12 @@
     "This cancellation link is invalid.": "This cancellation link is invalid.",
     "Votre réservation pour :program a été annulée.": "Your booking with :program has been cancelled.",
     "Votre réservation pour :program est de nouveau active.": "Your booking with :program is active again.",
-    "Votre sortie avec :program part dans environ 24 heures.": "Your trip with :program departs in about 24 hours."
+    "Soyez au quai au plus tard 5 minutes avant le départ. Après, votre place pourra être cédée.": "Be at the dock no later than 5 minutes before departure. After that, your spot may be given away.",
+    "Pour votre sortie : au plus tard à :time.": "For your trip: no later than :time.",
+    "C'est aujourd'hui — votre sortie avec :program": "It's today — your trip with :program",
+    "Votre sortie avec :program est aujourd'hui.": "Your trip with :program is today.",
+    "Votre sortie avec :program approche.": "Your trip with :program is coming up.",
+    "Dites-nous si vous venez toujours :": "Let us know if you are still coming:",
+    "Je viens": "I'm coming",
+    "J'annule": "I'm cancelling"
 }

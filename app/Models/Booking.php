@@ -32,7 +32,10 @@ class Booking extends Model
         'contact_locale',
         'cancel_token_hash',
         'cancel_token',
-        'departure_reminder_sent_at',
+        'early_reminder_sent_at',
+        'morning_reminder_sent_at',
+        'departure_informed_at',
+        'attendance_confirmed_at',
         'cancelled_by',
         'cancelled_by_voyage_id',
         'created_at',
@@ -43,7 +46,10 @@ class Booking extends Model
     {
         return [
             'cancel_token' => 'encrypted',
-            'departure_reminder_sent_at' => 'datetime',
+            'early_reminder_sent_at' => 'datetime',
+            'morning_reminder_sent_at' => 'datetime',
+            'departure_informed_at' => 'datetime',
+            'attendance_confirmed_at' => 'datetime',
             'cancelled_by' => BookingCancelledBy::class,
             'deleted_at' => 'datetime',
             'created_at' => 'datetime',
@@ -81,6 +87,18 @@ class Booking extends Model
     public function bookingTickets(): HasMany
     {
         return $this->hasMany(BookingTicket::class, 'booking_id');
+    }
+
+    /**
+     * Starts reminders over after the booking moved to another trip or was reactivated. The guest gets
+     * an email about it right away, so reminders that were due before now are not sent.
+     */
+    public function restartDepartureFollowUp(): void
+    {
+        $this->early_reminder_sent_at = null;
+        $this->morning_reminder_sent_at = null;
+        $this->attendance_confirmed_at = null;
+        $this->departure_informed_at = now();
     }
 
     public function plainCancelToken(): ?string

@@ -1,0 +1,85 @@
+import { onMounted, ref, watch, type Ref } from 'vue';
+import { fetchPublicJson } from '../services/publicApi';
+
+export type PublicBookingPreview = {
+    id: string;
+    programName: string;
+    productName: string;
+    productDescription: string;
+    productBannerUrl: string | null;
+    boatTypeBannerUrl: string | null;
+    departureAt: string;
+    timezone: string;
+    ticketSummary: string;
+    attendanceConfirmed: boolean;
+};
+
+export const PUBLIC_BOOKING_TOKEN_LENGTH = 64;
+
+/**
+ * Loads the booking behind an email link. Only reads: mail filters open these links on their own.
+ */
+export function usePublicBookingPreview(options: {
+    token: Ref<string>;
+    previewUrl: (token: string) => string;
+    reasonToMessage: (reason: string) => string;
+    loadFailedMessage: () => string;
+}) {
+    const loading = ref(true);
+    const errorMessage = ref('');
+    const preview = ref<PublicBookingPreview | null>(null);
+
+    async function loadPreview(): Promise<void> {
+        loading.value = true;
+        errorMessage.value = '';
+        preview.value = null;
+
+        const token = options.token.value;
+        if (token.length !== PUBLIC_BOOKING_TOKEN_LENGTH) {
+            errorMessage.value = options.reasonToMessage('invalid');
+            loading.value = false;
+            return;
+        }
+
+        try {
+            const payload = (await fetchPublicJson(options.previewUrl(token))) as {
+                valid?: boolean;
+                reason?: string;
+                data?: Record<string, unknown>;
+            };
+
+            if (payload.valid !== true) {
+                errorMessage.value = options.reasonToMessage(String(payload.reason ?? 'invalid'));
+                return;
+            }
+
+            const data = payload.data ?? {};
+            preview.value = {
+                id: String(data.id ?? ''),
+                programName: String(data.program_name ?? ''),
+                productName: String(data.product_name ?? ''),
+                productDescription: String(data.product_description ?? ''),
+                productBannerUrl: data.product_banner_url != null ? String(data.product_banner_url) : null,
+                boatTypeBannerUrl: data.boat_type_banner_url != null ? String(data.boat_type_banner_url) : null,
+                departureAt: String(data.departure_at ?? ''),
+                timezone: String(data.timezone ?? 'America/Toronto'),
+                ticketSummary: String(data.ticket_summary ?? ''),
+                attendanceConfirmed: data.attendance_confirmed === true,
+            };
+        } catch {
+            errorMessage.value = options.loadFailedMessage();
+        } finally {
+            loading.value = false;
+        }
+    }
+
+    onMounted(() => {
+        void loadPreview();
+    });
+
+    watch(options.token, () => {
+        void loadPreview();
+    });
+
+    return { loading, errorMessage, preview };
+}

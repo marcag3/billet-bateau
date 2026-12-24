@@ -128,6 +128,8 @@ describe('PublicProgramDetailPage', () => {
         });
 
         await flushPromises();
+        await wrapper.get('[data-testid="trip-continue"]').trigger('click');
+        expect(wrapper.text()).toContain('arrivalNotice.instruction');
 
         (wrapper.vm as unknown as { createdBooking: unknown }).createdBooking = {
             id: 'booking-1',
@@ -141,6 +143,7 @@ describe('PublicProgramDetailPage', () => {
         expect(wrapper.text()).toContain('Booking booking-1 for 2 ticket(s).');
         expect(wrapper.text()).toContain('Confirmation sent to jane@example.com.');
         expect(wrapper.text()).toContain('Book another trip');
+        expect(wrapper.text()).toContain('arrivalNotice.instruction');
     });
 
     it('reloads booking options when booking another trip', async () => {

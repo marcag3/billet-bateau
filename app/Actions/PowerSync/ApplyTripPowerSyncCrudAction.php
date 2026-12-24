@@ -86,7 +86,7 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertProductBelongsToProgram($resolved->product_id, $programId);
 
-        Trip::query()->updateOrCreate(
+        $trip = Trip::query()->updateOrCreate(
             ['id' => $id],
             [
                 'program_id' => $programId,
@@ -94,6 +94,8 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
                 'scheduled_departure_at' => $resolved->scheduled_departure_at,
             ],
         );
+
+        $this->restartRemindersIfRescheduled($trip);
     }
 
     /**
@@ -126,6 +128,25 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $trip->save();
+
+        $this->restartRemindersIfRescheduled($trip);
+    }
+
+    /**
+     * Guests get no email when a trip changes time: they are reminded again, with the new time, and
+     * their "I'm coming" answers for the old time no longer count.
+     */
+    private function restartRemindersIfRescheduled(Trip $trip): void
+    {
+        if (! $trip->wasChanged('scheduled_departure_at')) {
+            return;
+        }
+
+        $trip->bookings()->withTrashed()->update([
+            'early_reminder_sent_at' => null,
+            'morning_reminder_sent_at' => null,
+            'attendance_confirmed_at' => null,
+        ]);
     }
 
     private function assertProductBelongsToProgram(string $productId, string $programId): void

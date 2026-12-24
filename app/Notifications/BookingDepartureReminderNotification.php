@@ -2,8 +2,10 @@
 
 namespace App\Notifications;
 
+use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Support\AppLocale;
+use App\Support\ArrivalDeadline;
 use App\Support\BookingMailFormatter;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
@@ -16,6 +18,7 @@ class BookingDepartureReminderNotification extends Notification
 
     public function __construct(
         public Booking $booking,
+        public DepartureReminder $reminder,
         public ?string $mailLocale = null,
     ) {}
 
@@ -54,34 +57,43 @@ class BookingDepartureReminderNotification extends Notification
         $ticketSummary = BookingMailFormatter::formatTicketSummary($this->booking);
 
         $message = (new MailMessage)
-            ->subject(__('Rappel — votre réservation pour :program', ['program' => $programName]))
+            ->subject($this->reminder === DepartureReminder::Morning
+                ? __("C'est aujourd'hui — votre sortie avec :program", ['program' => $programName])
+                : __('Rappel — votre réservation pour :program', ['program' => $programName]))
             ->greeting(__('Bonjour :name,', ['name' => $this->booking->contact_name]))
-            ->line(__('Votre sortie avec :program part dans environ 24 heures.', ['program' => $programName]))
+            ->line($this->reminder === DepartureReminder::Morning
+                ? __("Votre sortie avec :program est aujourd'hui.", ['program' => $programName])
+                : __('Votre sortie avec :program approche.', ['program' => $programName]))
             ->line(__('Référence de réservation : :id', ['id' => $this->booking->getKey()]));
 
         if ($productName !== null && $productName !== '') {
             $message->line(__('Sortie : :product', ['product' => $productName]));
         }
 
-        $message
-            ->line(__('Départ : :departure', ['departure' => $departureLabel]))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+        $message->line(__('Départ : :departure', ['departure' => $departureLabel]));
+
+        if ($departure !== null) {
+            $message->line(ArrivalDeadline::mailLine($departure, $locale, $this->booking->program));
+        }
+
+        $message->line(__('Billets : :summary', ['summary' => $ticketSummary]));
 
         if ($productDescription !== '') {
             $message->line($productDescription);
         }
 
         $plainCancelToken = $this->booking->plainCancelToken();
-        if ($plainCancelToken !== null && $plainCancelToken !== '') {
-            $message
-                ->line(__('Pour annuler votre réservation, utilisez le bouton ci-dessous.'))
-                ->action(
-                    __('Annuler la réservation'),
-                    url('/bookings/cancel/'.$plainCancelToken),
-                );
-        }
+        $hasToken = $plainCancelToken !== null && $plainCancelToken !== '';
 
+        // Translated here: the view is rendered after toMail() has restored the previous locale.
         return $message
+            ->markdown('mail.booking-departure-reminder', [
+                'answerPrompt' => __('Dites-nous si vous venez toujours :'),
+                'confirmLabel' => __('Je viens'),
+                'cancelLabel' => __("J'annule"),
+                'confirmUrl' => $hasToken ? url('/bookings/confirm/'.$plainCancelToken) : null,
+                'cancelUrl' => $hasToken ? url('/bookings/cancel/'.$plainCancelToken) : null,
+            ])
             ->salutation(BookingMailFormatter::formatSalutation($this->booking->program?->email_signature));
     }
 }
