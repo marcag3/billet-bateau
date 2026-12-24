@@ -3,6 +3,12 @@ export const PROGRAM_WORKSPACE_CONTEXTS = ["edit", "control", "checkin"] as cons
 
 export type ProgramWorkspaceContext = (typeof PROGRAM_WORKSPACE_CONTEXTS)[number];
 
+export type ProgramWorkspaceContextOption = {
+    value: ProgramWorkspaceContext;
+    label: string;
+    icon: string;
+};
+
 /** Named route for each context’s home screen (after redirects). */
 export const PROGRAM_CONTEXT_HOME_ROUTE_NAMES = {
     edit: "boats.list",

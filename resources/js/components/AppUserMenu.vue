@@ -4,13 +4,17 @@
         flat
         dense
         no-caps
-        class="ml-2"
-        :class="onDarkHeader && 'text-white/92'"
-        :aria-label="t('profile.userMenu')"
+        class="min-h-11! min-w-11!"
+        :class="[
+            onDarkHeader && 'text-white/92',
+            isPhone ? '[&_.q-icon]:hidden!' : 'ml-2',
+        ]"
+        :aria-label="t('profile.userMenuNamed', { name: displayName })"
     >
         <template #label>
             <div class="row items-center no-wrap gap-2">
                 <q-avatar
+                    aria-hidden="true"
                     size="28px"
                     :color="onDarkHeader ? 'white' : 'primary'"
                     :text-color="onDarkHeader ? 'primary' : 'white'"
@@ -18,23 +22,30 @@
                 >
                     {{ userInitials }}
                 </q-avatar>
-                <span class="truncate max-w-48">{{ displayName }}</span>
+                <span v-if="!isPhone" class="truncate max-w-32 md:max-w-48">{{ displayName }}</span>
             </div>
         </template>
 
-        <q-list dense>
-            <q-item v-close-popup clickable :to="{ name: 'profile' }">
-                <q-item-section avatar>
-                    <q-icon name="person" />
-                </q-item-section>
-                <q-item-section>{{ t("profile.title") }}</q-item-section>
-            </q-item>
-            <q-item v-close-popup clickable @click="disconnect">
-                <q-item-section avatar>
-                    <q-icon name="logout" />
-                </q-item-section>
-                <q-item-section>{{ t("common.disconnect") }}</q-item-section>
-            </q-item>
+        <div v-if="isPhone" class="px-4 pt-3 pb-1 font-semibold wrap-anywhere">
+            {{ displayName }}
+        </div>
+        <q-list :dense="!isPhone" tag="ul">
+            <li>
+                <q-item v-close-popup clickable :to="{ name: 'profile' }">
+                    <q-item-section avatar>
+                        <q-icon name="person" />
+                    </q-item-section>
+                    <q-item-section>{{ t("profile.title") }}</q-item-section>
+                </q-item>
+            </li>
+            <li>
+                <q-item v-close-popup clickable @click="disconnect">
+                    <q-item-section avatar>
+                        <q-icon name="logout" />
+                    </q-item-section>
+                    <q-item-section>{{ t("common.disconnect") }}</q-item-section>
+                </q-item>
+            </li>
         </q-list>
     </q-btn-dropdown>
 </template>
@@ -43,6 +54,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
+import { useQuasar } from "quasar";
 import { useAuthStore } from "../store/auth.store";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
@@ -59,7 +71,11 @@ withDefaults(
 
 const { t } = useI18n();
 const router = useRouter();
+const $q = useQuasar();
 const authStore = useAuthStore();
+
+/** Below 600px, the header only has room for the avatar: the name moves into the menu. */
+const isPhone = computed(() => $q.screen.lt.sm);
 
 const displayName = computed(() => {
     const name = authStore.user?.name?.trim();

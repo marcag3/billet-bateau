@@ -13,6 +13,7 @@ import {
     PROGRAM_WORKSPACE_CONTEXTS,
     resolveProgramWorkspaceContextFromMatched,
     type ProgramWorkspaceContext,
+    type ProgramWorkspaceContextOption,
 } from "../utilities/program-workspace-context";
 
 const WORKSPACE_CONTEXT_LABEL_KEYS: Record<ProgramWorkspaceContext, string> = {
@@ -77,7 +78,7 @@ export function useProgramWorkspaceLayout({
         resolveProgramWorkspaceContextFromMatched(route.matched),
     );
 
-    const contextSwitcherOptions = computed(() =>
+    const contextSwitcherOptions = computed((): ProgramWorkspaceContextOption[] =>
         PROGRAM_WORKSPACE_CONTEXTS.map((value) => ({
             value,
             label: t(WORKSPACE_CONTEXT_LABEL_KEYS[value]),
@@ -167,7 +168,7 @@ export function useProgramWorkspaceLayout({
      *
      * @param context
      */
-    function onSwitchContext(context: string) {
+    async function onSwitchContext(context: string): Promise<void> {
         if (!isProgramWorkspaceContext(context)) {
             return;
         }
@@ -179,7 +180,7 @@ export function useProgramWorkspaceLayout({
             return;
         }
         const name = PROGRAM_CONTEXT_HOME_ROUTE_NAMES[context];
-        void router.push({
+        await router.push({
             name,
             params: { programId },
         });

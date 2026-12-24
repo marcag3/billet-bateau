@@ -30,6 +30,7 @@ export default {
         backToPrograms: "Retour aux programmes",
         mainMenu: "Menu principal",
         switchWorkspaceContext: "Changer de contexte",
+        switchWorkspaceContextNamed: "{name} : changer de contexte",
         workspaceContext: {
             edit: "Édition",
             control: "Contrôle",
@@ -1049,7 +1050,7 @@ export default {
     },
     profile: {
         title: "Profil",
-        userMenu: "Menu utilisateur",
+        userMenuNamed: "{name} : menu utilisateur",
         profileSection: "Informations du compte",
         passwordSection: "Changer le mot de passe",
         name: "Nom",

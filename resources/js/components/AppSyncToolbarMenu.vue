@@ -4,6 +4,7 @@
         flat
         dense
         round
+        class="min-h-11! min-w-11!"
         :icon="syncHealth.toolbarIcon"
         :aria-label="toolbarLabel"
     >
@@ -11,7 +12,7 @@
             v-if="showErrorBadge"
             floating
             rounded
-            class="pointer-events-none"
+            class="pointer-events-none top-0.5! right-0.5!"
             color="negative"
             text-color="white"
             label="!"
@@ -20,7 +21,7 @@
             v-else-if="outboxPendingCount > 0"
             floating
             rounded
-            class="pointer-events-none"
+            class="pointer-events-none top-0.5! right-0.5!"
             color="amber"
             text-color="black"
             :label="String(outboxPendingCount)"
@@ -29,7 +30,7 @@
             v-else-if="syncHealth.hasSyncActivity"
             floating
             rounded
-            class="pointer-events-none"
+            class="pointer-events-none top-0.5! right-0.5!"
             color="amber"
             text-color="black"
             label="↕"
@@ -38,7 +39,7 @@
             v-else-if="syncHealth.toolbarSeverity === 'warning'"
             floating
             rounded
-            class="pointer-events-none"
+            class="pointer-events-none top-0.5! right-0.5!"
             color="amber"
             text-color="black"
             label="!"
