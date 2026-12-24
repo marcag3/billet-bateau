@@ -7,9 +7,11 @@ use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
+use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
+use App\Support\Bookings\TicketTypeDependencies;
 use App\Support\Trips\TripSeatOccupancy;
 use Database\Seeders\LocalDemoSeeder;
 use Illuminate\Database\Eloquent\Builder;
@@ -108,6 +110,43 @@ class LocalDemoSeederTest extends TestCase
         $this->assertSame([$waiting->contact_name], $waiting->bookingTickets->pluck('name')->all());
         $boardedNames = $bookings->has('passengers')->sole()->passengers->pluck('name');
         $this->assertContains('marieantoinette.desrochers@example.com', $boardedNames, 'A name without a space cannot wrap between words.');
+    }
+
+    public function test_offers_ticket_types_that_show_a_price_a_maximum_a_link_and_a_free_type_and_asks_a_question(): void
+    {
+        $this->seed(LocalDemoSeeder::class);
+
+        $options = $this->getJson(route('api.public.programs.booking-options', ['program' => LocalDemoSeeder::PROGRAM_SLUG]))->assertOk();
+        $types = $options->collect('data.ticket_types')->keyBy('title');
+        $this->assertEqualsCanonicalizing(['Adulte', 'Aîné', 'Enfant'], $types->keys()->all());
+        $this->assertSame([2500, 2000, 0], [$types['Adulte']['price_cents'], $types['Aîné']['price_cents'], $types['Enfant']['price_cents']]);
+        $this->assertSame([null, 2, null], [$types['Adulte']['max_per_purchase'], $types['Aîné']['max_per_purchase'], $types['Enfant']['max_per_purchase']]);
+        $this->assertSame([$types['Adulte']['id'], 2], [$types['Enfant']['depends_on_ticket_type_id'], $types['Enfant']['max_per_reference_ticket']]);
+        $options->assertJsonPath('data.booking_questions', ['Savez-vous nager ?']);
+    }
+
+    public function test_seeds_bookings_that_follow_the_rules_of_an_online_booking(): void
+    {
+        $this->seed(LocalDemoSeeder::class);
+
+        $this->assertBookingsAreValid();
+    }
+
+    public function test_running_again_over_the_data_of_an_earlier_version_makes_its_bookings_valid(): void
+    {
+        $this->seed(LocalDemoSeeder::class);
+        TicketType::query()->update(['price_cents' => 0, 'max_per_purchase' => null, 'depends_on_ticket_type_id' => null, 'max_per_reference_ticket' => null]);
+        Program::query()->sole()->update(['booking_questions' => []]);
+        BookingTicket::query()->update(['custom_fields' => '[]']);
+        $answered = BookingTicket::query()->firstOrFail();
+        $answered->update(['custom_fields' => ['Savez-vous nager ?' => 'Non']]);
+        $tripsCount = Trip::query()->count();
+
+        $this->seed(LocalDemoSeeder::class);
+
+        $this->assertDatabaseCount('trips', $tripsCount);
+        $this->assertSame(['Savez-vous nager ?' => 'Non'], $answered->refresh()->custom_fields);
+        $this->assertBookingsAreValid();
     }
 
     public function test_shows_the_address_of_the_control_panel(): void
@@ -259,6 +298,31 @@ class LocalDemoSeederTest extends TestCase
     public static function forbiddenEnvironments(): array
     {
         return ['production' => ['production'], 'staging' => ['staging']];
+    }
+
+    /**
+     * Checks every booking, cancelled ones included, against the ticket types and the question of the program.
+     */
+    private function assertBookingsAreValid(): void
+    {
+        $types = TicketType::query()->get()->keyBy('id');
+        $this->assertNotNull($types->firstWhere('title', 'Enfant')->depends_on_ticket_type_id);
+        $bookings = Booking::withTrashed()->with(['bookingTickets', 'program'])->get();
+        $this->assertNotEmpty($bookings);
+
+        foreach ($bookings as $booking) {
+            $quantities = $booking->bookingTickets->countBy('ticket_type_id')->all();
+            TicketTypeDependencies::assertSatisfied($quantities, $types);
+
+            foreach ($quantities as $typeId => $quantity) {
+                $this->assertLessThanOrEqual($types[$typeId]->max_per_purchase ?? PHP_INT_MAX, $quantity, $booking->contact_name);
+            }
+
+            foreach ($booking->bookingTickets as $ticket) {
+                $this->assertSame($booking->program->booking_questions, array_keys($ticket->custom_fields), $ticket->name);
+                $this->assertNotContains('', $ticket->custom_fields, $ticket->name);
+            }
+        }
     }
 
     /**

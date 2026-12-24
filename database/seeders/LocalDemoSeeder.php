@@ -32,7 +32,8 @@ use RuntimeException;
 /**
  * Data to try the app by hand: a staff account, its own program, a full trip leaving in 5 minutes with
  * nobody checked in, a trip in each other state, an overbooked one, one of 12 seats with a large group,
- * and empty trips to book online. Only touches its own records and deletes nothing.
+ * and empty trips to book online. The ticket types show a price, a maximum, a link and a free type, and the
+ * program asks a question. Only touches its own records and deletes nothing.
  *
  * A booking boarded in part is under both `boarded` and `notBoarded`. `unconfirmed` and `cancelledByGuest`
  * list booking contacts, `released` and `ticketTypes` go by ticket name. A ticket is « Adulte » by default.
@@ -71,8 +72,18 @@ class LocalDemoSeeder extends Seeder
 
     private const string DEFAULT_TICKET_TYPE = 'Adulte';
 
-    /** @var list<string> */
-    private const array TICKET_TYPES = [self::DEFAULT_TICKET_TYPE, 'Enfant', 'Aîné'];
+    /** @var array<string, array{price_cents: int, max_per_purchase: int|null}> */
+    private const array TICKET_TYPES = [
+        self::DEFAULT_TICKET_TYPE => ['price_cents' => 2500, 'max_per_purchase' => null],
+        'Enfant' => ['price_cents' => 0, 'max_per_purchase' => null],
+        'Aîné' => ['price_cents' => 2000, 'max_per_purchase' => 2],
+    ];
+
+    private const int CHILDREN_PER_ADULT = 2;
+
+    private const string BOOKING_QUESTION = 'Savez-vous nager ?';
+
+    private const string BOOKING_ANSWER = 'Oui';
 
     /**
      * Trips with bookings, given as ticket names by booking contact. A run recognizes the trips of an earlier
@@ -179,12 +190,7 @@ class LocalDemoSeeder extends Seeder
             $groupProduct = $this->product($program, 'Grand rabaska', self::GROUP_CAPACITY);
             Guide::query()->updateOrCreate(['program_id' => $program->getKey(), 'name' => 'Guide Essai']);
 
-            foreach (self::TICKET_TYPES as $title) {
-                TicketType::query()->updateOrCreate(
-                    ['program_id' => $program->getKey(), 'title' => $title],
-                    ['price_cents' => 0, 'is_pay_what_you_can' => false, 'min_per_purchase' => 0, 'max_per_purchase' => null],
-                );
-            }
+            $this->ticketTypes($program);
 
             foreach (self::TRIPS as $demoTrip) {
                 $this->tripWithBookings($product, $demoTrip);
@@ -221,6 +227,7 @@ class LocalDemoSeeder extends Seeder
                 'name' => 'Essai local',
                 'theme_color' => '#5CE1CD',
                 'is_active' => true,
+                'booking_questions' => [self::BOOKING_QUESTION],
                 'start_date' => now()->startOfYear()->toDateString(),
                 'end_date' => now()->addYear()->endOfYear()->toDateString(),
             ],
@@ -228,6 +235,28 @@ class LocalDemoSeeder extends Seeder
         $program->users()->syncWithoutDetaching([$user->getKey() => ['role' => ProgramRole::Owner->value]]);
 
         return $program;
+    }
+
+    private function ticketTypes(Program $program): void
+    {
+        foreach (self::TICKET_TYPES as $title => $limits) {
+            TicketType::query()->updateOrCreate(
+                ['program_id' => $program->getKey(), 'title' => $title],
+                [
+                    ...$limits,
+                    'is_pay_what_you_can' => false,
+                    'min_per_purchase' => 0,
+                    'depends_on_ticket_type_id' => null,
+                    'max_per_reference_ticket' => null,
+                ],
+            );
+        }
+
+        $types = TicketType::query()->where('program_id', $program->getKey());
+        (clone $types)->where('title', 'Enfant')->sole()->update([
+            'depends_on_ticket_type_id' => (clone $types)->where('title', self::DEFAULT_TICKET_TYPE)->sole()->getKey(),
+            'max_per_reference_ticket' => self::CHILDREN_PER_ADULT,
+        ]);
     }
 
     private function product(Program $program, string $boatTypeName, int $capacity): Product
@@ -278,6 +307,7 @@ class LocalDemoSeeder extends Seeder
                 ->whereRelation('booking', 'trip_id', $trip->getKey())
                 ->whereNotNull('released_at')
                 ->update(['released_at' => ArrivalDeadline::forDeparture($departure)]);
+            $this->answerQuestion($trip);
 
             if ($status !== null) {
                 $trip->currentVoyage()?->update($this->voyageTimes($status, $departure));
@@ -313,6 +343,20 @@ class LocalDemoSeeder extends Seeder
                 $booking->delete();
             }
         }
+    }
+
+    /**
+     * An earlier version of this seeder asked no question, and staff cannot save a booking without its answer.
+     */
+    private function answerQuestion(Trip $trip): void
+    {
+        BookingTicket::query()
+            ->whereIn('booking_id', $trip->bookings()->withTrashed()->select('id'))
+            ->get()
+            ->reject(static fn (BookingTicket $ticket): bool => isset($ticket->custom_fields[self::BOOKING_QUESTION]))
+            ->each(static fn (BookingTicket $ticket): bool => $ticket->update([
+                'custom_fields' => [...$ticket->custom_fields ?? [], self::BOOKING_QUESTION => self::BOOKING_ANSWER],
+            ]));
     }
 
     /**
@@ -463,7 +507,7 @@ class LocalDemoSeeder extends Seeder
                 'ticket_type_id' => $ticketTypeIds[$demoTrip['ticketTypes'][$ticketName] ?? self::DEFAULT_TICKET_TYPE],
                 'name' => $ticketName,
                 'country' => 'CA',
-                'custom_fields' => [],
+                'custom_fields' => [self::BOOKING_QUESTION => self::BOOKING_ANSWER],
                 'released_at' => in_array($ticketName, $demoTrip['released'] ?? [], true) ? ArrivalDeadline::forDeparture($departure) : null,
             ]);
         }
