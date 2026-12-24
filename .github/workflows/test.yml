@@ -41,6 +41,8 @@ jobs:
     timeout-minutes: 20
     container: ubuntu:24.04
     env:
+      # Unset in the container, but shivammathur/cache-extensions needs it.
+      USER: root
       extensions: mbstring, dom, fileinfo, pgsql, redis, bcmath, gd
       extension-cache-key: php-extensions-v1
     services:
