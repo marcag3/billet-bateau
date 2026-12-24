@@ -744,9 +744,8 @@ export default {
         save: "Enregistrer",
         create: "Créer",
         typeTitle: "Titre",
-        priceCents: "Prix (centimes)",
-        priceCentsHint:
-            "Entier en centimes (ex. 2500 = 25,00 $). Laisser vide si sans prix fixe.",
+        price: "Prix",
+        priceHint: "Ex. 12,50. Laisser vide si sans prix fixe.",
         payWhatYouCan: "Prix libre",
         minPerPurchase: "Minimum par achat",
         maxPerPurchase: "Maximum par achat (optionnel)",
@@ -763,6 +762,8 @@ export default {
             "Supprimer « {title} » ? Impossible si des lignes de réservation l'utilisent encore.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         validationTitleRequired: "Le titre est obligatoire.",
+        validationPrice:
+            "Entrez un prix en dollars, avec deux décimales au plus (ex. 12,50).",
         validationMaxGteMin:
             "Le maximum doit être supérieur ou égal au minimum.",
         validationDependencyPairRequired:

@@ -73,11 +73,12 @@ import AppTicketTypeForm from "../molecules/AppTicketTypeForm.vue";
 import type { TicketTypeFormValues } from "../../models/ticket-types/ticket-types.validation";
 import type { TicketTypeOutput } from "../../powersync/ticket-types.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { formatPriceInput, parsePriceInput } from "../../utilities/price-input";
 import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const powersync = getAppPowerSyncContext();
 const { runWithNotify } = useNotifyAsyncAction();
 
@@ -118,12 +119,10 @@ const formSeed = ref<Partial<TicketTypeFormValues> | null>(null);
  */
 function rowToFormValues(row: TicketTypeOutput): TicketTypeFormValues {
     const max = row.max_per_purchase;
-    const price = row.price_cents;
 
     return {
         title: String(row.title ?? ""),
-        priceCents:
-            price === null || price === undefined ? null : Number(price),
+        price: formatPriceInput(row.price_cents, locale.value),
         isPayWhatYouCan: row.is_pay_what_you_can === true,
         minPerPurchase: Number(row.min_per_purchase ?? 0),
         maxPerPurchase:
@@ -193,6 +192,7 @@ function openEditModal(row: TicketTypeOutput): void {
 async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
     const idSnapshot = editingId.value.trim();
     const wasEditing = idSnapshot.length > 0;
+    const priceCents = parsePriceInput(values.price) ?? null;
 
     await runWithNotify(
         async () => {
@@ -203,7 +203,7 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
             if (wasEditing) {
                 col.update(idSnapshot, (draft) => {
                     draft.title = values.title;
-                    draft.price_cents = values.priceCents;
+                    draft.price_cents = priceCents;
                     draft.is_pay_what_you_can = values.isPayWhatYouCan ? 1 : 0;
                     draft.min_per_purchase = values.minPerPurchase;
                     draft.max_per_purchase = values.maxPerPurchase;
@@ -228,7 +228,7 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
                         id,
                         program_id: programId,
                         title,
-                        price_cents: values.priceCents,
+                        price_cents: priceCents,
                         is_pay_what_you_can: values.isPayWhatYouCan ? 1 : 0,
                         min_per_purchase: values.minPerPurchase ?? 0,
                         max_per_purchase: values.maxPerPurchase,

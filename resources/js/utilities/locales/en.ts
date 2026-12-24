@@ -722,9 +722,8 @@ export default {
         save: "Save",
         create: "Create",
         typeTitle: "Title",
-        priceCents: "Price (cents)",
-        priceCentsHint:
-            "Integer cents (e.g. 2500 = $25.00). Leave empty if not priced.",
+        price: "Price",
+        priceHint: "E.g. 12.50. Leave empty if not priced.",
         payWhatYouCan: "Pay what you can",
         minPerPurchase: "Minimum per purchase",
         maxPerPurchase: "Maximum per purchase (optional)",
@@ -741,6 +740,8 @@ export default {
             'Remove "{title}"? This cannot be undone if no booking lines use it.',
         errorGeneric: "Something went wrong. Please try again.",
         validationTitleRequired: "Title is required.",
+        validationPrice:
+            "Enter a price in dollars, with at most two decimals (e.g. 12.50).",
         validationMaxGteMin:
             "Maximum must be greater than or equal to minimum.",
         validationDependencyPairRequired:

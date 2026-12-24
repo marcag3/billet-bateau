@@ -10,15 +10,15 @@
                 :disable="fieldsDisabled"
             />
             <q-input
-                :model-value="priceCentsDisplay"
-                v-bind="priceCentsProps"
+                v-model="price"
+                v-bind="{ ...priceProps, inputmode: 'decimal' }"
                 outlined
                 dense
-                type="number"
-                :label="t('ticketTypesList.priceCents')"
-                :hint="t('ticketTypesList.priceCentsHint')"
+                :prefix="dollarSignFirst ? '$' : undefined"
+                :suffix="dollarSignFirst ? undefined : '$'"
+                :label="t('ticketTypesList.price')"
+                :hint="t('ticketTypesList.priceHint')"
                 :disable="fieldsDisabled"
-                @update:model-value="onPriceCentsInput"
             />
             <q-toggle
                 v-model="isPayWhatYouCan"
@@ -117,7 +117,9 @@ const props = defineProps<{
     submitFn: (values: TicketTypeFormValues) => Promise<void>;
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+
+const dollarSignFirst = computed(() => !locale.value.startsWith("fr"));
 
 const ticketTypeFormSchema = computed(() =>
     createTicketTypeFormSchema(t, {
@@ -134,7 +136,7 @@ const referenceTicketTypeOptions = computed(() => props.referenceTicketTypeOptio
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [title, titleProps] = quasarField("title");
-const [priceCents, priceCentsProps] = quasarField("priceCents");
+const [price, priceProps] = quasarField("price");
 const [isPayWhatYouCan] = quasarField("isPayWhatYouCan");
 const [minPerPurchase, minPerPurchaseProps] = quasarField("minPerPurchase");
 const [maxPerPurchase, maxPerPurchaseProps] = quasarField("maxPerPurchase");
@@ -160,32 +162,6 @@ const maxPerReferenceTicketDisplay = computed(() => {
     }
     return v;
 });
-
-const priceCentsDisplay = computed(() => {
-    const v = priceCents.value;
-    if (v === null || v === undefined) {
-        return "";
-    }
-    return v;
-});
-
-/**
- * @param {unknown} value
- * @returns {void}
- */
-function onPriceCentsInput(value: unknown): void {
-    if (value === "" || value === null || value === undefined) {
-        setFieldValue("priceCents", null);
-        return;
-    }
-    const n =
-        typeof value === "number" ? value : Number.parseInt(String(value), 10);
-    if (!Number.isFinite(n)) {
-        setFieldValue("priceCents", null);
-        return;
-    }
-    setFieldValue("priceCents", n);
-}
 
 /**
  * @param {unknown} value
