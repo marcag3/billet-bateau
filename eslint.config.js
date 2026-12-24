@@ -205,6 +205,23 @@ export default tseslint.config(
         },
     },
     {
+        files: ['resources/js/tests/**/*.ts'],
+        rules: {
+            'no-restricted-globals': [
+                'error',
+                {
+                    globals: [
+                        {
+                            name: 'setTimeout',
+                            message: 'A wait of a fixed length fails on a busy machine. Wait for the result with `vi.waitFor(() => expect(…))`.',
+                        },
+                    ],
+                    checkGlobalObject: true,
+                },
+            ],
+        },
+    },
+    {
         files: ['resources/js/service-worker/app-sw.ts'],
         rules: {
             '@typescript-eslint/ban-ts-comment': 'off',

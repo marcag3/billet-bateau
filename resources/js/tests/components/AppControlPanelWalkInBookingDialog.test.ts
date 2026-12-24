@@ -1,6 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import AppControlPanelWalkInBookingDialog from '../../components/control-panel/AppControlPanelWalkInBookingDialog.vue';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
@@ -59,13 +59,9 @@ async function type(label: string, value: string): Promise<void> {
     await flushPromises();
 }
 
-async function submit(times = 1): Promise<void> {
-    for (let count = 0; count < times; count++) {
-        dialog().querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
-    }
-    // vee-validate waits a few milliseconds to group its validations.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await flushPromises();
+/** The form validates later: wait for the result with `vi.waitFor`. */
+function submit(): void {
+    dialog().querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
 }
 
 describe('AppControlPanelWalkInBookingDialog', () => {
@@ -87,17 +83,17 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         const wrapper = await openDialog();
         button('Retirer un billet Adulte').click();
 
-        await submit();
+        submit();
 
+        await vi.waitFor(() => expect(document.activeElement).toBe(field('Quantité, Adulte')));
         expect(text()).toContain('Sélectionnez au moins un billet.');
         expect(text()).toContain('Le nom du contact est requis.');
         expect(text()).toContain('Cette réponse est requise.');
-        expect(document.activeElement).toBe(field('Quantité, Adulte'));
 
         button('Ajouter un billet Adulte').click();
-        await submit();
+        submit();
 
-        expect(document.activeElement).toBe(field('Nom du contact'));
+        await vi.waitFor(() => expect(document.activeElement).toBe(field('Nom du contact')));
         expect(wrapper.emitted('confirm')).toBeUndefined();
     });
 
@@ -106,7 +102,16 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         await type('Nom du contact', ' Sam ');
         await type('Allergies ?', 'Non');
 
-        await submit(2);
+        submit();
+        // `QForm` drops the first of two submits in the same tick: let it pass the first one on.
+        await flushPromises();
+        submit();
+        await vi.waitFor(() => expect(wrapper.emitted('confirm')).toBeDefined());
+
+        // The answer to a later submit shows that the second tap was handled too.
+        await type('Nom du contact', '');
+        submit();
+        await vi.waitFor(() => expect(text()).toContain('Le nom du contact est requis.'));
 
         expect(wrapper.emitted('confirm')).toEqual([
             [
@@ -134,21 +139,29 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         expect(field('Quantité, Adulte').value).toBe('3');
         expect(field('Allergies ?').value).toBe('Non');
 
-        await submit();
+        expect(document.activeElement).not.toBe(field('Quantité, Adulte'));
+        submit();
+        await vi.waitFor(() => expect(document.activeElement).toBe(field('Quantité, Adulte')));
         expect(wrapper.emitted('confirm')).toBeUndefined();
 
         await wrapper.setProps({ bookedCount: 7 });
-        await submit();
-        expect(wrapper.emitted('confirm')).toHaveLength(1);
+        submit();
+        await vi.waitFor(() => expect(wrapper.emitted('confirm')).toHaveLength(1));
     });
 
     it('refuses to send once the trip has left', async () => {
         const wrapper = await openDialog();
-        await type('Nom du contact', 'Sam');
         await type('Allergies ?', 'Non');
+        submit();
+        await vi.waitFor(() => expect(text()).toContain('Le nom du contact est requis.'));
 
         await wrapper.setProps({ unavailableReason: 'Cette sortie est partie.' });
-        await submit();
+        // Sent at once, so that the same validation clears the error and answers the submit.
+        const typed = type('Nom du contact', 'Sam');
+        submit();
+        await typed;
+        await vi.waitFor(() => expect(text()).not.toContain('Le nom du contact est requis.'));
+        await flushPromises();
 
         expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('Cette sortie est partie.');
         expect(field('Nom du contact').value).toBe('Sam');
