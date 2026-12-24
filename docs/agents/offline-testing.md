@@ -15,9 +15,10 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
    let mode = 'up';
    let connections = new AbortController();
    window.setServer = (next) => {
+     const isCut = [mode, next].includes('silent') || next === 'offline';
      mode = next;
      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => mode !== 'offline' });
-     if (mode === 'offline') {
+     if (isCut) {
        connections.abort(new TypeError('Failed to fetch'));
        connections = new AbortController();
      }
@@ -26,10 +27,12 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
    window.fetch = async (input, init) => {
      const request = new Request(input, init);
      if (mode === 'offline') throw new TypeError('Failed to fetch');
+     const signal = AbortSignal.any([request.signal, connections.signal]);
+     if (mode === 'silent') return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
      if (mode === 'error' && request.url.endsWith('/api/powersync/upload')) {
        return Response.json({ message: 'Simulated failure' }, { status: 500 });
      }
-     return realFetch(request, { signal: AbortSignal.any([request.signal, connections.signal]) });
+     return realFetch(request, { signal });
    };
    const html = await (await realFetch('/app/programs')).text();
    delete window.SharedWorker;
@@ -47,7 +50,7 @@ Only one tab syncs at a time. If the app stays on « Préparation des données l
 
 To test a reload or a direct link, run the script again with that address in `path`. Stay within the history entries created since then: going back further reloads the page and loses the script.
 
-While the pane is hidden, only a screenshot draws a frame. Before you measure a window or a position, or use a dialog that you just opened, take a screenshot, wait one second, and take another one.
+While the pane is hidden, only a screenshot draws a frame. Before you measure a window or a position, or use a dialog that you just opened, take a screenshot, wait one second, and take another one. A closed notification also stays in the page until then: do the same before you read the next one.
 
 To check where the focus returns, open the dialog with `computer`: a `click()` from a script does not focus the button.
 
@@ -62,6 +65,7 @@ In the phone size, `innerWidth` grows with a page that overflows. Compare `scrol
 | Call                   | Effect                                                            |
 | ---------------------- | ----------------------------------------------------------------- |
 | `setServer('offline')` | Every request fails, open sync stream included.                   |
+| `setServer('silent')`  | Requests never answer, and the browser believes it is online. The open sync stream is cut. |
 | `setServer('error')`   | Uploads answer 500, the rest works. The app shows a blocked queue. |
 | `setServer('up')`      | Back to normal. The queue empties within about 10 seconds.        |
 
