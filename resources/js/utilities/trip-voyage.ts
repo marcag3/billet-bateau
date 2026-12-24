@@ -30,6 +30,18 @@ export function findTripVoyage<T extends TripVoyage & { trip_id: string | null }
 }
 
 /**
+ * Same rule as the server. A cancelled departure keeps its trip closed to bookings: staff restore the trip
+ * instead. Once its trip is deleted, it has nothing left to restore.
+ */
+export function canDeleteVoyage(voyage: { status?: string | null; trip_id: string | null }): boolean {
+    const status = String(voyage.status ?? '').trim();
+    if (status === 'cancelled') {
+        return voyage.trip_id == null;
+    }
+    return status !== 'underway' && status !== 'completed';
+}
+
+/**
  * A departure shares the id of its trip: two offline devices that each create it then upload the same
  * row. The id is only taken when staff moved that departure to another trip.
  */

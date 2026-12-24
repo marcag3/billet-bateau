@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentTripVoyage } from '../../utilities/trip-voyage';
+import { canDeleteVoyage, currentTripVoyage } from '../../utilities/trip-voyage';
 import currentVoyage from '../../../../tests/Fixtures/current-voyage-cases.json';
 
 describe('currentTripVoyage', () => {
@@ -9,4 +9,17 @@ describe('currentTripVoyage', () => {
             expect(currentTripVoyage(voyages)?.id).toBe(current);
         },
     );
+});
+
+describe('canDeleteVoyage', () => {
+    it.each([
+        { status: 'draft', trip_id: 'trip-1', expected: true },
+        { status: 'ready', trip_id: 'trip-1', expected: true },
+        { status: 'underway', trip_id: 'trip-1', expected: false },
+        { status: 'completed', trip_id: 'trip-1', expected: false },
+        { status: 'cancelled', trip_id: 'trip-1', expected: false },
+        { status: 'cancelled', trip_id: null, expected: true },
+    ])('$status, on the trip $trip_id: $expected', ({ expected, ...voyage }) => {
+        expect(canDeleteVoyage(voyage)).toBe(expected);
+    });
 });

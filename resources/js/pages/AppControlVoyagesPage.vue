@@ -56,7 +56,7 @@
 
             <template #cell-actions="{ row }">
                 <q-btn
-                    v-if="canDeleteVoyage(row.status)"
+                    v-if="canDeleteVoyage(row)"
                     flat
                     dense
                     no-wrap
@@ -97,6 +97,7 @@ import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { tripDisplayStatusLabel } from '../utilities/trip-display-status';
+import { canDeleteVoyage } from '../utilities/trip-voyage';
 import {
     filterRowsBySearch,
     filterRowsByVoyageStatus,
@@ -323,11 +324,6 @@ function departureLabel(dep: string | null): string {
         dateStyle: 'medium',
         timeStyle: 'short',
     });
-}
-
-function canDeleteVoyage(status: string | null): boolean {
-    const s = String(status ?? '').trim();
-    return s !== 'underway' && s !== 'completed';
 }
 
 function voyageRowName(row: Record<string, unknown>): string {

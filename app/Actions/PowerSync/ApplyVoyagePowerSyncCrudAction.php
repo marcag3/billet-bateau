@@ -64,6 +64,13 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
+        // Without its trip, a cancelled departure has nothing left to reopen or to restore.
+        if ($voyage->status === VoyageStatus::Cancelled && $voyage->trip_id !== null) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure was cancelled and cannot be deleted: its trip would open to bookings again. To go back, restore the trip.'),
+            ]);
+        }
+
         $voyage->delete();
     }
 
@@ -206,6 +213,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($patch->trip_id instanceof Optional)) {
+            $this->assertCancellationStaysOnItsTrip($voyage, $patch->trip_id);
             $voyage->trip_id = $patch->trip_id;
         }
 
@@ -262,6 +270,24 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
                 $voyage->status = $targetStatus;
                 $voyage->save();
             }
+        }
+    }
+
+    /**
+     * A device offline may move a departure that was cancelled since: its trip would open to bookings again.
+     *
+     * @throws ValidationException
+     */
+    private function assertCancellationStaysOnItsTrip(Voyage $voyage, ?string $tripId): void
+    {
+        if (
+            $voyage->status === VoyageStatus::Cancelled
+            && $voyage->trip_id !== null
+            && $voyage->trip_id !== $tripId
+        ) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure was cancelled and cannot move to another trip. Restore it first.'),
+            ]);
         }
     }
 

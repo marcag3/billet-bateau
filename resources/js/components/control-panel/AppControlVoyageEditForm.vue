@@ -194,6 +194,7 @@ import {
     changedProgramInputToIso,
     instantToProgramInputValue,
 } from '../../utilities/datetime-input';
+import { canDeleteVoyage } from '../../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../../powersync/live-query-casts';
 import type { VoyageOutput } from '../../powersync/voyages.collection';
@@ -301,7 +302,7 @@ const pivotsEditable = computed(
 );
 
 const canDelete = computed(
-    () => voyageStatus.value !== 'underway' && voyageStatus.value !== 'completed',
+    () => currentVoyage.value != null && canDeleteVoyage(currentVoyage.value),
 );
 const canDepart = computed(() => voyageStatus.value === 'ready');
 const canArrive = computed(() => voyageStatus.value === 'underway');

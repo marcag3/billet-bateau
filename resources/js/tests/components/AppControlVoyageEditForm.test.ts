@@ -43,7 +43,7 @@ function collectionOf(rows: Record<string, unknown>[]) {
     return shallowRef(localCollection(rows));
 }
 
-async function mountForm(times: Record<string, Date | null>, passengers: Record<string, unknown>[] = []) {
+async function mountForm(times: Record<string, Date | string | null>, passengers: Record<string, unknown>[] = []) {
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
         collections: {
@@ -206,4 +206,15 @@ it('names the passenger to take off the manifest', async () => {
     expect(isDestructive).toBe(true);
     onOk();
     expect(mocks.removePassenger).toHaveBeenCalledWith('passenger-1');
+});
+
+it.each([
+    { status: 'ready', offersDeletion: true, offersRestoring: false },
+    { status: 'cancelled', offersDeletion: false, offersRestoring: true },
+])('offers to delete or to restore a voyage: $status', async ({ status, offersDeletion, offersRestoring }) => {
+    mocks.programTimezone = ref('America/Toronto');
+    const form = await mountForm({ status });
+
+    expect(form.text().includes('common.delete')).toBe(offersDeletion);
+    expect(form.text().includes('programsControl.uncancelTrip')).toBe(offersRestoring);
 });

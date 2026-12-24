@@ -248,4 +248,78 @@ class PowerSyncUploadVoyageCancelTest extends TestCase
         $this->assertSoftDeleted($booking);
         Notification::assertNothingSent();
     }
+
+    public function test_deleting_a_cancelled_departure_is_refused_and_its_trip_stays_closed_to_bookings(): void
+    {
+        [$user, $trip, $voyage] = $this->cancelledDeparture();
+        $deletion = [['op' => 'DELETE', 'type' => 'voyages', 'id' => $voyage->getKey()]];
+
+        foreach (['the deletion', 'the same batch sent again'] as $attempt) {
+            $this->actingAs($user)->postJson('/api/powersync/upload', ['crud' => $deletion])
+                ->assertOk()
+                ->assertJsonPath('results.0.status', 'rejected')
+                ->assertJsonPath('results.0.errors.voyage', [
+                    'This departure was cancelled and cannot be deleted: its trip would open to bookings again. To go back, restore the trip.',
+                ]);
+        }
+
+        $this->assertSame(VoyageStatus::Cancelled, $voyage->refresh()->status);
+        $this->assertFalse($trip->isPubliclyBookable());
+    }
+
+    public function test_moving_a_cancelled_departure_to_another_trip_is_refused(): void
+    {
+        [$user, $trip, $voyage] = $this->cancelledDeparture();
+        $otherTrip = Trip::factory()->withWaterRoute()->forProgram($trip->program)->create([
+            'scheduled_departure_at' => now()->addWeek(),
+        ]);
+
+        foreach ([$otherTrip->getKey(), null] as $tripId) {
+            $this->actingAs($user)->postJson('/api/powersync/upload', [
+                'crud' => [[
+                    'op' => 'PATCH',
+                    'type' => 'voyages',
+                    'id' => $voyage->getKey(),
+                    'data' => ['trip_id' => $tripId],
+                ]],
+            ])->assertOk()
+                ->assertJsonPath('results.0.status', 'rejected')
+                ->assertJsonPath('results.0.errors.voyage', [
+                    'This departure was cancelled and cannot move to another trip. Restore it first.',
+                ]);
+        }
+
+        $this->assertSame($trip->getKey(), $voyage->refresh()->trip_id);
+        $this->assertFalse($trip->isPubliclyBookable());
+        $this->assertTrue($otherTrip->isPubliclyBookable());
+    }
+
+    public function test_cancelled_departure_whose_trip_was_deleted_can_be_deleted(): void
+    {
+        [$user, $trip, $voyage] = $this->cancelledDeparture();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                ['op' => 'DELETE', 'type' => 'trips', 'id' => $trip->getKey()],
+                ['op' => 'DELETE', 'type' => 'voyages', 'id' => $voyage->getKey()],
+            ],
+        ])->assertOk()->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+        $this->assertModelMissing($voyage);
+    }
+
+    /**
+     * @return array{0: User, 1: Trip, 2: Voyage}
+     */
+    private function cancelledDeparture(): array
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create([
+            'scheduled_departure_at' => now()->addWeek(),
+        ]);
+        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Cancelled]);
+
+        return [$user, $trip, $voyage];
+    }
 }
