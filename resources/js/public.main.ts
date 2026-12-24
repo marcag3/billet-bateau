@@ -1,6 +1,6 @@
 import { createApp } from 'vue';
 import { initSentry } from './sentry';
-import { Quasar } from 'quasar';
+import { Dialog, Notify, Quasar } from 'quasar';
 import '@quasar/extras/material-icons/material-icons.css';
 import 'leaflet/dist/leaflet.css';
 import 'quasar/src/css/index.sass';
@@ -13,7 +13,7 @@ const app = createApp(PublicEntry);
 
 initSentry(app);
 
-app.use(Quasar).use(i18n).use(publicRouter);
+app.use(Quasar, { plugins: { Dialog, Notify } }).use(i18n).use(publicRouter);
 
 await syncQuasarLanguageWithI18n();
 

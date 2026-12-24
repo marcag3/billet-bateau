@@ -11,6 +11,9 @@
                     </q-item-section>
                 </q-item>
                 <q-separator />
+                <q-item v-close-popup clickable :to="{ name: 'public.customer.bookings' }">
+                    <q-item-section>{{ t('publicCustomerMenu.bookings') }}</q-item-section>
+                </q-item>
                 <q-item v-close-popup clickable @click="onSignOut">
                     <q-item-section>{{ t('publicCustomerMenu.signOut') }}</q-item-section>
                 </q-item>

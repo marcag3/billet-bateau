@@ -29,6 +29,7 @@
                         outlined
                         type="number"
                         min="0"
+                        :max="maxQuantities?.[String(tt.id)]"
                         :model-value="getTicketQuantity(tt.id)"
                         :error="Boolean(getTicketErrorMessage(tt.id))"
                         :error-message="getTicketErrorMessage(tt.id)"
@@ -43,6 +44,7 @@
                         flat
                         color="primary"
                         icon="add"
+                        :disable="getTicketQuantity(tt.id) >= getMaxQuantity(tt.id)"
                         @click="incrementTicketQuantity(tt.id)"
                     />
                 </div>
@@ -61,9 +63,12 @@ const props = withDefaults(
         ticketTypeOptions: BookingTicketTypeOption[];
         formatTicketTypePrice: (tt: BookingTicketTypeOption) => string;
         ticketErrors?: Record<string, string>;
+        /** Most tickets that can be chosen, by ticket type id. No maximum without it. */
+        maxQuantities?: Record<string, number>;
     }>(),
     {
         ticketErrors: () => ({}),
+        maxQuantities: undefined,
     },
 );
 
@@ -104,6 +109,9 @@ const getTicketQuantity = (ticketTypeId: BookingTicketTypeOption['id']): number 
     return normalizedQuantity;
 };
 
+const getMaxQuantity = (ticketTypeId: BookingTicketTypeOption['id']): number =>
+    props.maxQuantities?.[String(ticketTypeId)] ?? Infinity;
+
 const incrementTicketQuantity = (ticketTypeId: BookingTicketTypeOption['id']): void => {
     const key = String(ticketTypeId);
     ticketQuantities.value[key] = getTicketQuantity(ticketTypeId) + 1;
@@ -119,7 +127,9 @@ const decrementTicketQuantity = (ticketTypeId: BookingTicketTypeOption['id']): v
 const setTicketQuantity = (ticketTypeId: BookingTicketTypeOption['id'], value: number | string | null): void => {
     const key = String(ticketTypeId);
     const parsed = Number(value ?? 0);
-    const normalized = Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
+    const normalized = Number.isFinite(parsed)
+        ? Math.min(Math.max(0, Math.floor(parsed)), getMaxQuantity(ticketTypeId))
+        : 0;
     ticketQuantities.value[key] = normalized;
 };
 

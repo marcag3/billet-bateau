@@ -47,6 +47,15 @@ export class PublicApiRequestError extends Error {
     }
 }
 
+/** HTTP status of a failed public request, null when there was no answer. */
+export function publicApiErrorStatus(error: unknown): number | null {
+    if (error instanceof PublicApiRequestError) {
+        return error.status;
+    }
+
+    return error instanceof Error && error.cause instanceof Response ? error.cause.status : null;
+}
+
 export function formatPublicApiErrorMessage(payload: PublicApiErrorPayload): string {
     const errors = payload.errors;
     if (errors != null && typeof errors === 'object') {
@@ -62,9 +71,18 @@ export function formatPublicApiErrorMessage(payload: PublicApiErrorPayload): str
     return '';
 }
 
-export async function postPublicJson(
+export function postPublicJson(
     path: string,
     body: unknown,
+    options: { signal?: AbortSignal } = {},
+): Promise<unknown> {
+    return sendPublicJson('POST', path, body, options);
+}
+
+export async function sendPublicJson(
+    method: 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    body: unknown = {},
     options: { signal?: AbortSignal } = {},
 ): Promise<unknown> {
     if (path.startsWith('/api/') !== true) {
@@ -72,7 +90,7 @@ export async function postPublicJson(
     }
 
     const response = await fetchWith419Retry(path, {
-        method: 'POST',
+        method,
         credentials: 'same-origin',
         headers: buildJsonHeaders(
             {

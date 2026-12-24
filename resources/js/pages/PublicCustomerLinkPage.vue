@@ -29,7 +29,7 @@
                         :label="t(link.booking !== null ? 'publicCustomerLink.confirmButton' : 'publicCustomerLink.signInButton')"
                         :loading="isSubmitting" @click="onUse" />
                     <q-btn v-else color="primary" no-caps class="full-width"
-                        :label="t('publicCustomerLink.seePrograms')" :to="{ name: 'public.home' }" />
+                        :label="t('publicCustomerLink.seeBookings')" :to="{ name: 'public.customer.bookings' }" />
                 </q-card-section>
             </template>
 

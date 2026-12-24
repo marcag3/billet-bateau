@@ -104,6 +104,9 @@ function reasonToMessage(reason: string): string {
     if (reason === 'voyage_started') {
         return t('publicBookingCancel.voyageStarted');
     }
+    if (reason === 'seat_released') {
+        return t('publicBookingCancel.seatReleased');
+    }
     return t('publicBookingCancel.invalidLink');
 }
 

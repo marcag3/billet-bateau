@@ -38,6 +38,11 @@ const routes = [
                 name: 'public.customer.login',
                 component: () => import('../pages/PublicCustomerLoginPage.vue'),
             },
+            {
+                path: 'customer/bookings',
+                name: 'public.customer.bookings',
+                component: () => import('../pages/PublicCustomerBookingsPage.vue'),
+            },
         ],
     },
 ];

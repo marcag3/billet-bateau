@@ -18,7 +18,7 @@ export function normalizePublicBookingTicketQuantity(value: unknown): number {
 export function validatePublicBookingTickets(input: {
     ticketTypeOptions: BookingTicketTypeOption[];
     ticketQuantities: Record<string, number>;
-    selectedTrip: BookingTripOption | undefined;
+    selectedTrip: Pick<BookingTripOption, 'remaining_capacity'> | undefined;
     t: (key: string, params?: Record<string, string>) => string;
 }): PublicBookingTicketValidationResult {
     const { ticketTypeOptions, ticketQuantities, selectedTrip, t } = input;

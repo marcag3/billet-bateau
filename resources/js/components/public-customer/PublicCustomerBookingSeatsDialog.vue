@@ -1,0 +1,74 @@
+<template>
+    <q-dialog v-model="isOpen" persistent>
+        <q-card class="full-width" style="max-width: 480px">
+            <q-card-section class="text-h6 pb-0">{{ t('publicCustomerBookings.reduceSeats') }}</q-card-section>
+            <q-card-section class="column gap-4">
+                <p class="mb-0">{{ t('publicCustomerBookings.reduceHint') }}</p>
+                <AppTicketQuantityPicker v-model:ticket-quantities="quantities"
+                    :ticket-type-options="booking.ticketTypes" :max-quantities="booking.ticketQuantities"
+                    :format-ticket-type-price="formatPrice" />
+                <AppAlertBanner v-if="validationMessage" variant="error" class="mb-0">{{ validationMessage }}</AppAlertBanner>
+            </q-card-section>
+            <q-card-actions align="right">
+                <q-btn v-close-popup flat no-caps :label="t('publicCustomerBookings.close')" :disable="isSaving" />
+                <q-btn color="primary" no-caps data-testid="confirm-reduce"
+                    :label="t('publicCustomerBookings.confirmReduce')" :loading="isSaving"
+                    :disable="!isReduced || validationMessage !== ''" @click="emit('confirm', { ...quantities })" />
+            </q-card-actions>
+        </q-card>
+    </q-dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import type { CustomerBooking } from '../../composables/useCustomerBookings';
+import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
+import { validatePublicBookingTickets } from '../../utilities/public-booking-validation';
+import { formatTicketTypePrice } from '../../utilities/ticket-type-display';
+import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
+import AppAlertBanner from '../ui/AppAlertBanner.vue';
+
+const props = defineProps<{ booking: CustomerBooking; isSaving: boolean }>();
+
+const emit = defineEmits<{ confirm: [quantitiesToKeep: Record<string, number>] }>();
+
+const isOpen = defineModel<boolean>({ required: true });
+
+const { t, locale } = useI18n();
+
+const quantities = ref<Record<string, number>>({ ...props.booking.ticketQuantities });
+
+function formatPrice(type: BookingTicketTypeOption): string {
+    return formatTicketTypePrice(type, String(locale.value), t);
+}
+
+const isReduced = computed(() =>
+    Object.entries(props.booking.ticketQuantities).some(([typeId, current]) => quantities.value[typeId] < current),
+);
+
+const validationMessage = computed((): string => {
+    if (!isReduced.value) {
+        return '';
+    }
+    if (Object.values(quantities.value).every((quantity) => quantity === 0)) {
+        return t('publicCustomerBookings.keepOneSeat');
+    }
+
+    // Staff may have booked outside the limits: only what the customer changes has to respect them.
+    const ticketTypeOptions = props.booking.ticketTypes.map((type) => ({
+        ...type,
+        max_per_purchase: null,
+        min_per_purchase:
+            quantities.value[type.id] === props.booking.ticketQuantities[type.id] ? 0 : type.min_per_purchase,
+    }));
+    const { errors } = validatePublicBookingTickets({
+        ticketTypeOptions,
+        ticketQuantities: quantities.value,
+        selectedTrip: { remaining_capacity: Infinity },
+        t,
+    });
+
+    return Object.values(errors)[0] ?? '';
+});
+</script>
