@@ -133,9 +133,9 @@ export default defineConfig(({ mode }) => {
             globals: true,
             // show the logs of failing tests only
             silent: 'passed-only',
-            // simulate DOM with happy-dom
+            // simulate DOM with happy-dom, and fail on the timers that outlive their test
             // (requires installing happy-dom as a peer dependency)
-            environment: 'happy-dom',
+            environment: './resources/js/tests/late-timers.environment.ts',
             include: ['resources/js/**/*.{test,spec}.{ts,js}'],
             env: {
                 VITE_MEDIA_PUBLIC_BASE_URL: 'http://localhost:9000/app',
