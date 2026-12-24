@@ -1,4 +1,4 @@
-import { toTimezoneDateYmd } from './program-timezone-datetime';
+import { toTimezoneDateYmd, utcDateToYmd } from './program-timezone-datetime';
 import { isControlPanelManifestModifiable } from './control-panel-manifest';
 
 export type ControlPanelDayStats = {
@@ -166,12 +166,7 @@ export function normalizeCalendarYmd(raw: unknown): string | null {
 
 export function addDaysToYmd(ymd: string, deltaDays: number): string {
     const [y, m, d] = ymd.split('-').map((x) => Number(x));
-    const dt = new Date(y, m - 1, d);
-    dt.setDate(dt.getDate() + deltaDays);
-    const ny = dt.getFullYear();
-    const nm = String(dt.getMonth() + 1).padStart(2, '0');
-    const nd = String(dt.getDate()).padStart(2, '0');
-    return `${ny}-${nm}-${nd}`;
+    return utcDateToYmd(new Date(Date.UTC(y, m - 1, d + deltaDays)));
 }
 
 export type TripDepartureAtRow = {

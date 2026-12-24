@@ -53,6 +53,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
+import { formatYmd, programTodayYmd } from '../../utilities/program-timezone-datetime';
 import type { PublicBookingDailyAvailability } from '../../utilities/public-booking-filters';
 import {
     isPublicBookingDayHashSelectable,
@@ -85,12 +86,7 @@ const triggerLabel = computed((): string => {
     if (selectedDateYmd.value.trim().length === 0) {
         return t('publicBooking.dateFilterButton');
     }
-    try {
-        const parsed = new Date(`${selectedDateYmd.value}T00:00:00`);
-        return new Intl.DateTimeFormat(String(locale.value), { dateStyle: 'medium' }).format(parsed);
-    } catch {
-        return selectedDateYmd.value;
-    }
+    return formatYmd(selectedDateYmd.value, String(locale.value), { dateStyle: 'medium' });
 });
 
 const qDateModel = computed<string | null>({
@@ -132,8 +128,7 @@ const defaultYearMonth = computed((): string => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(ps)) {
         return ymdToYearMonth(ps) ?? `${ps.slice(0, 4)}/${ps.slice(5, 7)}`;
     }
-    const now = new Date();
-    return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return programTodayYmd(null).slice(0, 7).replace('-', '/');
 });
 
 const navigationMinYearMonth = computed((): string | undefined => {

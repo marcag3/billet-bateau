@@ -19,12 +19,15 @@ import { useConfirmDialog } from "./useConfirmDialog";
 import { useProgramToday } from "./useProgramToday";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
 import type { TemplateDayOutput } from "../powersync/template-days.collection";
+import { addDaysToYmd } from "../utilities/control-panel-day-board";
 import {
     formatIsoInTimezone,
+    formatYmd,
     isoToProgramDateAndTime,
     programWallClockToIso,
     resolveProgramTimezone,
     toTimezoneDateYmd,
+    utcDateToYmd,
 } from "../utilities/program-timezone-datetime";
 import {
     isValidCalendarDateYmd,
@@ -435,49 +438,35 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
 
     const mondayFirstWeek = computed(() => locale.value === "fr");
 
-    function parseYmd(ymd: string): Date {
-        const [y, m, d] = ymd.split("-").map((x) => Number(x));
-        return new Date(y, m - 1, d);
-    }
-
-    function startOfWeekDate(d: Date, mondayFirst: boolean): Date {
-        const x = new Date(d);
-        const day = x.getDay();
+    function startOfWeekYmd(ymd: string, mondayFirst: boolean): string {
+        const day = new Date(`${ymd}T00:00:00Z`).getUTCDay();
         const offset = mondayFirst ? (day === 0 ? -6 : 1 - day) : -day;
-        x.setDate(x.getDate() + offset);
-        x.setHours(0, 0, 0, 0);
-        return x;
-    }
-
-    function endOfWeekDate(start: Date): Date {
-        const e = new Date(start);
-        e.setDate(start.getDate() + 6);
-        return e;
+        return addDaysToYmd(ymd, offset);
     }
 
     const calendarTitle = computed(() => {
         if (tripsViewMode.value === "list") {
             return "";
         }
-        const d = parseYmd(selectedDateStr.value);
-        const fmt = new Intl.DateTimeFormat(dateLocale.value, { dateStyle: "medium" });
+        const ymd = selectedDateStr.value;
         if (tripsViewMode.value === "day") {
-            return new Intl.DateTimeFormat(dateLocale.value, {
+            return formatYmd(ymd, dateLocale.value, {
                 weekday: "long",
                 month: "long",
                 day: "numeric",
                 year: "numeric",
-            }).format(d);
+            });
         }
         if (tripsViewMode.value === "week") {
-            const s = startOfWeekDate(d, mondayFirstWeek.value);
-            const e = endOfWeekDate(s);
-            return `${fmt.format(s)} – ${fmt.format(e)}`;
+            const start = startOfWeekYmd(ymd, mondayFirstWeek.value);
+            return [start, addDaysToYmd(start, 6)]
+                .map((day) => formatYmd(day, dateLocale.value, { dateStyle: "medium" }))
+                .join(" – ");
         }
-        return new Intl.DateTimeFormat(dateLocale.value, {
+        return formatYmd(ymd, dateLocale.value, {
             month: "long",
             year: "numeric",
-        }).format(d);
+        });
     });
 
     function formatDeparture(tr: { scheduled_departure_at?: unknown }): string {
@@ -502,17 +491,9 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         return d;
     }
 
-    function toYmd(d: Date): string {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, "0");
-        const day = String(d.getDate()).padStart(2, "0");
-        return `${y}-${m}-${day}`;
-    }
-
     function addMonthsClampYmd(ymd: string, delta: number): string {
-        const d = parseYmd(ymd);
-        d.setMonth(d.getMonth() + delta);
-        return clampProgramYmd(toYmd(d));
+        const [y, m, d] = ymd.split("-").map((x) => Number(x));
+        return clampProgramYmd(utcDateToYmd(new Date(Date.UTC(y, m - 1 + delta, d))));
     }
 
     function stepProgramCalendar(direction: -1 | 1): string {
@@ -522,14 +503,10 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         }
         const cur = selectedDateStr.value;
         if (mode === "day") {
-            const d = parseYmd(cur);
-            d.setDate(d.getDate() + direction);
-            return clampProgramYmd(toYmd(d));
+            return clampProgramYmd(addDaysToYmd(cur, direction));
         }
         if (mode === "week") {
-            const d = parseYmd(cur);
-            d.setDate(d.getDate() + 7 * direction);
-            return clampProgramYmd(toYmd(d));
+            return clampProgramYmd(addDaysToYmd(cur, 7 * direction));
         }
         return addMonthsClampYmd(cur, direction);
     }

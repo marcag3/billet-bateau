@@ -137,6 +137,8 @@ export default defineConfig(({ mode }) => {
             include: ['resources/js/**/*.{test,spec}.{ts,js}'],
             env: {
                 VITE_MEDIA_PUBLIC_BASE_URL: 'http://localhost:9000/app',
+                // Far from UTC and from the programs, so that a use of the device's timezone fails a test.
+                TZ: 'Asia/Tokyo',
             },
         },
     };

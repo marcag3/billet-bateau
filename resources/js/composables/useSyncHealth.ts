@@ -16,6 +16,7 @@ export function formatLastSyncedAt(
         return "";
     }
 
+    // eslint-disable-next-line no-restricted-syntax -- When this device synced: staff compare it with its own clock.
     return new Intl.DateTimeFormat(locale, {
         dateStyle: "medium",
         timeStyle: "short",

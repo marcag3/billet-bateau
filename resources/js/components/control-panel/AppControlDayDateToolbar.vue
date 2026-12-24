@@ -69,6 +69,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { normalizeCalendarYmd } from '../../utilities/control-panel-day-board';
+import { formatYmd } from '../../utilities/program-timezone-datetime';
 
 const selectedDateYmd = defineModel<string>('selectedDateYmd', { required: true });
 const showAllDates = defineModel<boolean>('showAllDates', { default: false });
@@ -90,14 +91,7 @@ const dateLabel = computed((): string => {
     if (ymd.length === 0) {
         return t('programsControl.today');
     }
-    try {
-        const parsed = new Date(`${ymd}T00:00:00`);
-        return new Intl.DateTimeFormat(String(locale.value), { dateStyle: 'full' }).format(
-            parsed,
-        );
-    } catch {
-        return ymd;
-    }
+    return formatYmd(ymd, String(locale.value), { dateStyle: 'full' });
 });
 
 const qDateModel = computed<string | null>({

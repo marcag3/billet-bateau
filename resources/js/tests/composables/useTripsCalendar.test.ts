@@ -4,13 +4,13 @@ import { createCollection, localOnlyCollectionOptions } from '@tanstack/db';
 import { defineComponent, ref, shallowRef } from 'vue';
 import { useTripsCalendar } from '../../composables/useTripsCalendar';
 
-const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
+const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, view: 'week' }));
 
 vi.mock('vue-i18n', () => ({
     useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key }),
 }));
 vi.mock('vue-router', () => ({
-    useRoute: () => ({ name: 'trips', params: { programId: 'program-1' }, query: { view: 'week' } }),
+    useRoute: () => ({ name: 'trips', params: { programId: 'program-1' }, query: { view: mocks.view } }),
     useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock('quasar', async (importOriginal) => ({
@@ -35,6 +35,48 @@ function collectionOf(rows: Record<string, unknown>[]) {
     );
 }
 
+async function mountCalendar({ endDate }: { endDate: string }) {
+    mocks.context = {
+        activeProgramIdRef: ref('program-1'),
+        collections: {
+            programs: collectionOf([
+                {
+                    id: 'program-1',
+                    timezone: 'America/Toronto',
+                    start_date: '2026-01-01',
+                    end_date: endDate,
+                },
+            ]),
+            trips: collectionOf([
+                {
+                    id: 'trip-1',
+                    program_id: 'program-1',
+                    product_id: 'product-1',
+                    scheduled_departure_at: new Date('2026-06-15T23:30:00.000Z'),
+                },
+            ]),
+            products: collectionOf([{ id: 'product-1', program_id: 'program-1', name: 'Tour' }]),
+            boat_types: collectionOf([]),
+            water_routes: collectionOf([]),
+            bookings: collectionOf([]),
+            template_days: collectionOf([]),
+            template_day_slots: collectionOf([]),
+        },
+    };
+    let calendar!: ReturnType<typeof useTripsCalendar>;
+    mount(
+        defineComponent({
+            setup() {
+                calendar = useTripsCalendar(ref(null));
+                return () => null;
+            },
+        }),
+    );
+    await flushPromises();
+
+    return calendar;
+}
+
 enableAutoUnmount(afterEach);
 
 describe('useTripsCalendar on a device in Tokyo', () => {
@@ -50,46 +92,29 @@ describe('useTripsCalendar on a device in Tokyo', () => {
     });
 
     it('places trips and today on the days of a program in Toronto', async () => {
-        mocks.context = {
-            activeProgramIdRef: ref('program-1'),
-            collections: {
-                programs: collectionOf([
-                    {
-                        id: 'program-1',
-                        timezone: 'America/Toronto',
-                        start_date: '2026-06-01',
-                        end_date: '2026-06-15',
-                    },
-                ]),
-                trips: collectionOf([
-                    {
-                        id: 'trip-1',
-                        program_id: 'program-1',
-                        product_id: 'product-1',
-                        scheduled_departure_at: new Date('2026-06-15T23:30:00.000Z'),
-                    },
-                ]),
-                products: collectionOf([{ id: 'product-1', program_id: 'program-1', name: 'Tour' }]),
-                boat_types: collectionOf([]),
-                water_routes: collectionOf([]),
-                bookings: collectionOf([]),
-                template_days: collectionOf([]),
-                template_day_slots: collectionOf([]),
-            },
-        };
-        let calendar!: ReturnType<typeof useTripsCalendar>;
-        mount(
-            defineComponent({
-                setup() {
-                    calendar = useTripsCalendar(ref(null));
-                    return () => null;
-                },
-            }),
-        );
-        await flushPromises();
+        const calendar = await mountCalendar({ endDate: '2026-06-15' });
 
         expect(calendar.selectedDateStr.value).toBe('2026-06-15');
         expect(calendar.eventsForDay('2026-06-15')).toMatchObject([{ id: 'trip-1', time: '19:30' }]);
         expect(calendar.eventsForDay('2026-06-15')[0].title).toContain('7:30');
+    });
+
+    it.each([
+        ['day', 'Monday, June 15, 2026', '2026-06-14', '2026-06-16'],
+        ['week', 'Jun 14, 2026 – Jun 20, 2026', '2026-06-08', '2026-06-22'],
+        ['month', 'June 2026', '2026-05-15', '2026-07-15'],
+    ] as const)('names the %s and moves by one', async (view, title, previous, next) => {
+        mocks.view = view;
+        const calendar = await mountCalendar({ endDate: '2026-12-31' });
+        calendar.selectedDateStr.value = '2026-06-15';
+
+        expect(calendar.calendarTitle.value).toBe(title);
+
+        calendar.calendarNext();
+        expect(calendar.selectedDateStr.value).toBe(next);
+
+        calendar.selectedDateStr.value = '2026-06-15';
+        calendar.calendarPrev();
+        expect(calendar.selectedDateStr.value).toBe(previous);
     });
 });

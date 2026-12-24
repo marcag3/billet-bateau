@@ -101,6 +101,7 @@ import {
     normalizeCalendarYmd,
     type ControlPanelDayStats,
 } from '../../utilities/control-panel-day-board';
+import { formatYmd, programTodayYmd } from '../../utilities/program-timezone-datetime';
 import { qDateDayHashToIsoYmd } from '../../utilities/public-booking-filters';
 
 const props = defineProps<{
@@ -140,14 +141,7 @@ const dateLabel = computed((): string => {
     if (ymd.length === 0) {
         return t('programsControl.today');
     }
-    try {
-        const parsed = new Date(`${ymd}T00:00:00`);
-        return new Intl.DateTimeFormat(String(locale.value), { dateStyle: 'full' }).format(
-            parsed,
-        );
-    } catch {
-        return ymd;
-    }
+    return formatYmd(ymd, String(locale.value), { dateStyle: 'full' });
 });
 
 const qDateModel = computed<string | null>({
@@ -193,8 +187,7 @@ const defaultYearMonth = computed((): string => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(ps)) {
         return ymdToYearMonth(ps) ?? `${ps.slice(0, 4)}/${ps.slice(5, 7)}`;
     }
-    const now = new Date();
-    return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return programTodayYmd(null).slice(0, 7).replace('-', '/');
 });
 
 const navigationMinYearMonth = computed((): string | undefined => {

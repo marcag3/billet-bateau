@@ -22,12 +22,26 @@ const nameOrLookup = `:matches(${[
     '[left.expression.callee.property.name="get"]',
 ].join(', ')})`;
 
-const noIdAsText = [
+const hasOption = (pattern) => `:has(> ObjectExpression:has(> Property[key.name=${pattern}]))`;
+const withoutTimeZone = `:not(${hasOption('"timeZone"')})`;
+const dateOptions = '/^(dateStyle|timeStyle|weekday|era|year|month|day|dayPeriod|hour|minute|second|timeZoneName)$/';
+const deviceTimezoneMessage =
+    'This uses the timezone of the device. Use `useProgramToday()` or `utilities/program-timezone-datetime.ts`, and UTC to calculate on a date without a time.';
+
+const restrictedSyntax = [
     'error',
     {
         selector: `LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/]${nameOrLookup}${idFallback}`,
         message: 'Do not show a technical id in place of a missing name or title. Show a neutral text instead.',
     },
+    ...[
+        'CallExpression[callee.property.name=/^[gs]et(Hours|Minutes|Date|Month|FullYear)$|^getDay$/]',
+        `:matches(NewExpression, CallExpression)[callee.object.name="Intl"][callee.property.name="DateTimeFormat"]${withoutTimeZone}`,
+        `CallExpression[callee.property.name=/^toLocale(Date|Time)String$/]${withoutTimeZone}`,
+        // Numbers have `toLocaleString()` too: only a call that is clearly on a date counts.
+        `CallExpression[callee.property.name="toLocaleString"]:matches([callee.object.callee.name="Date"], ${hasOption(dateOptions)})${withoutTimeZone}`,
+        'ImportDeclaration[source.value="@timestamp-js/core"] > ImportSpecifier[imported.name="today"]',
+    ].map((selector) => ({ selector, message: deviceTimezoneMessage })),
 ];
 
 export default tseslint.config(
@@ -55,9 +69,9 @@ export default tseslint.config(
             globals: { ...globals.browser },
         },
         rules: {
-            'no-restricted-syntax': noIdAsText,
+            'no-restricted-syntax': restrictedSyntax,
             // The core rule does not read Vue templates.
-            'vue/no-restricted-syntax': noIdAsText,
+            'vue/no-restricted-syntax': restrictedSyntax,
             '@typescript-eslint/no-unused-vars': [
                 'error',
                 {

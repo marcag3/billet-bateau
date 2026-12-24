@@ -39,6 +39,30 @@ export function formatIsoInTimezone(
     }
 }
 
+/** Format a date without a time (`YYYY-MM-DD`). It names the same day on every device. */
+export function formatYmd(
+    ymd: string,
+    locale: string,
+    options: Intl.DateTimeFormatOptions,
+): string {
+    try {
+        return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(
+            new Date(`${ymd}T00:00:00Z`),
+        );
+    } catch {
+        return ymd;
+    }
+}
+
+/** `YYYY-MM-DD` of a date built with `Date.UTC()`, for calculations on dates without a time. */
+export function utcDateToYmd(date: Date): string {
+    const year = date.getUTCFullYear();
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(date.getUTCDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+}
+
 export function toTimezoneDateYmd(isoDatetime: string, timezone: string): string | null {
     const trimmed = String(isoDatetime).trim();
     if (trimmed.length === 0) {

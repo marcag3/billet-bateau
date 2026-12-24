@@ -80,7 +80,6 @@ import { useRoute } from "vue-router";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { QCalendarDay } from "@quasar/quasar-ui-qcalendar";
-import { today } from "@timestamp-js/core";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
@@ -96,6 +95,7 @@ import {
     patchTemplateDaySlotRow,
 } from "../models/template-day-slots/template-day-slots.model";
 import { normalizeTime } from "../utilities/datetime-input";
+import { formatIsoInTimezone } from "../utilities/program-timezone-datetime";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
@@ -297,9 +297,9 @@ const sortedSlots = computed((): TemplateDaySlotOutput[] => {
     });
 });
 
-// --- Slot day calendar (generic local day; only departure times are stored) ---
+// --- Slot day calendar (any day does: the date is not shown, and only departure times are stored) ---
 
-const slotCalendarDateStr = ref(today());
+const slotCalendarDateStr = ref("2000-01-01");
 
 const slotCalendarDateLocale = computed(() =>
     locale.value === "fr" ? "fr-CA" : "en-CA",
@@ -315,7 +315,7 @@ interface DayBodyScope {
 interface SlotCalendarEvent extends DayCalendarLayoutColumns {
     id: string;
     title: string;
-    /** Local calendar date `YYYY-MM-DD` (display only). */
+    /** Calendar date `YYYY-MM-DD` (display only). */
     date: string;
     /** `HH:mm` (24h) for QCalendar interval positioning. */
     time: string;
@@ -371,10 +371,12 @@ function slotCalendarEventsForScope(scope: DayBodyScope): SlotCalendarEvent[] {
 
 function buildSlotCalendarTitle(slot: TemplateDaySlotOutput): string {
     const hm = slotDepartureTimeToHm(slot.departure_time);
-    const timeFmt = new Intl.DateTimeFormat(
+    const timeFmt = formatIsoInTimezone(
+        `2000-01-01T${hm}:00Z`,
+        "UTC",
         slotCalendarDateLocale.value,
         { timeStyle: "short" },
-    ).format(new Date(`2000-01-01T${hm}:00`));
+    );
 
     const parts: string[] = [timeFmt];
 

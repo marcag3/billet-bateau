@@ -247,6 +247,7 @@ const actionUserId = ref("");
 const actionType = ref<"remove" | "transfer" | "">("");
 
 function formatDateTime(iso: string): string {
+    // eslint-disable-next-line no-restricted-syntax -- An invitation expires at one moment, which the reader compares with their own clock.
     return new Date(iso).toLocaleString(locale.value);
 }
 

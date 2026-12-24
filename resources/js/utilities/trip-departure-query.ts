@@ -1,10 +1,11 @@
 import type { LocationQueryValue } from "vue-router";
+import { utcDateToYmd } from "./program-timezone-datetime";
 
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HM_RE = /^\d{2}:\d{2}$/;
 
 /**
- * True when `s` is a valid calendar date in `YYYY-MM-DD` (local components).
+ * True when `s` is a valid calendar date in `YYYY-MM-DD`.
  */
 export function isValidCalendarDateYmd(s: string): boolean {
     const v = s.trim();
@@ -12,11 +13,11 @@ export function isValidCalendarDateYmd(s: string): boolean {
         return false;
     }
     const [y, m, d] = v.split("-").map((x) => Number(x));
-    const dt = new Date(y, m - 1, d);
+    const dt = new Date(Date.UTC(y, m - 1, d));
     return (
-        dt.getFullYear() === y &&
-        dt.getMonth() === m - 1 &&
-        dt.getDate() === d
+        dt.getUTCFullYear() === y &&
+        dt.getUTCMonth() === m - 1 &&
+        dt.getUTCDate() === d
     );
 }
 
@@ -30,13 +31,6 @@ export function isValidTimeHm(s: string): boolean {
     }
     const [h, mm] = v.split(":").map((x) => Number(x));
     return h >= 0 && h <= 23 && mm >= 0 && mm <= 59;
-}
-
-function toYmd(d: Date): string {
-    const y = d.getUTCFullYear();
-    const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-    const day = String(d.getUTCDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
 }
 
 function toHm(d: Date): string {
@@ -75,7 +69,7 @@ export function roundDepartureToNearestMinutes(
     const rounded = new Date(Math.round(rawMs / intervalMs) * intervalMs);
 
     return {
-        date: toYmd(rounded),
+        date: utcDateToYmd(rounded),
         time: toHm(rounded),
     };
 }

@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
     deviceClockDiffersFromProgram,
     formatDepartureLabel,
+    formatYmd,
     isoToProgramDateAndTime,
     programTodayYmd,
     programWallClockToIso,
@@ -58,18 +59,23 @@ describe('program-timezone-datetime', () => {
         });
     });
 
-    describe('on a device in Tokyo', () => {
-        beforeEach(() => {
-            vi.stubEnv('TZ', 'Asia/Tokyo');
-        });
+    it.each(['Asia/Tokyo', 'America/Toronto', 'UTC'])('formatYmd names the same day on a device in %s', (deviceTimezone) => {
+        vi.stubEnv('TZ', deviceTimezone);
 
-        afterEach(() => {
-            vi.unstubAllEnvs();
-        });
+        expect(formatYmd('2026-06-15', 'en-CA', { dateStyle: 'full' })).toBe('Monday, June 15, 2026');
 
+        vi.unstubAllEnvs();
+    });
+
+    it('formatYmd returns a text that is not a date as it is', () => {
+        expect(formatYmd('soon', 'en-CA', { dateStyle: 'full' })).toBe('soon');
+    });
+
+    describe('on a device in Tokyo, the timezone of all tests in vite.config.ts', () => {
         it('programTodayYmd gives the date of the program', () => {
             const now = Date.parse('2026-06-15T18:00:00.000Z');
 
+            // eslint-disable-next-line no-restricted-syntax -- Checks that the tests do run in Tokyo.
             expect(new Date(now).getDate()).toBe(16);
             expect(programTodayYmd('America/Toronto', now)).toBe('2026-06-15');
             expect(programTodayYmd('Asia/Tokyo', now)).toBe('2026-06-16');

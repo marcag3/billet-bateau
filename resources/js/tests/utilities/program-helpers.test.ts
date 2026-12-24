@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isProgramArchivedByEndDateYmd } from '../../utilities/program-helpers';
+import { defaultProgramDateRange, isProgramArchivedByEndDateYmd } from '../../utilities/program-helpers';
 
-describe('isProgramArchivedByEndDateYmd on a device in Tokyo', () => {
+describe('program-helpers on a device in Tokyo', () => {
     beforeEach(() => {
         vi.stubEnv('TZ', 'Asia/Tokyo');
         vi.useFakeTimers({ toFake: ['Date'] });
@@ -17,5 +17,11 @@ describe('isProgramArchivedByEndDateYmd on a device in Tokyo', () => {
         expect(isProgramArchivedByEndDateYmd('2026-06-15', 'America/Toronto')).toBe(false);
         expect(isProgramArchivedByEndDateYmd('2026-06-14', 'America/Toronto')).toBe(true);
         expect(isProgramArchivedByEndDateYmd('2026-06-15', 'Asia/Tokyo')).toBe(true);
+    });
+
+    it('starts the default season in the current month of the default timezone', () => {
+        vi.setSystemTime('2026-06-30T18:00:00.000Z');
+
+        expect(defaultProgramDateRange()).toEqual({ startDate: '2026-06-01', endDate: '2026-12-31' });
     });
 });

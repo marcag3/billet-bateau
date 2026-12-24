@@ -1,5 +1,6 @@
 import { foldUnicodeForProgramSlug } from './program-slug';
-import { programTodayYmd } from './program-timezone-datetime';
+import { DEFAULT_PROGRAM_TIMEZONE } from '../composables/useTimezoneOptions';
+import { programTodayYmd, utcDateToYmd } from './program-timezone-datetime';
 
 /**
  * @param {Record<string, string | undefined | null>} address
@@ -42,16 +43,6 @@ export function buildInitialProgramSlug(name: string, id: string): string {
 }
 
 /**
- * Format a local calendar date as `YYYY-MM-DD`.
- */
-export function formatLocalDateYmd(d: Date): string {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-}
-
-/**
  * Program is archived when its season end date is strictly before today, in its own timezone.
  */
 export function isProgramArchivedByEndDateYmd(
@@ -65,16 +56,14 @@ export function isProgramArchivedByEndDateYmd(
 }
 
 /**
- * Default program season: first day of current month through last day of the month six months ahead (matches server-side factory intent).
+ * Default program season: first day of current month through last day of the month six months ahead (matches server-side factory intent), in the timezone that a new program starts with.
  */
 export function defaultProgramDateRange(): { startDate: string; endDate: string } {
-    const ref = new Date();
-    const start = new Date(ref.getFullYear(), ref.getMonth(), 1);
-    const endCursor = new Date(ref.getFullYear(), ref.getMonth() + 6, 1);
-    const end = new Date(endCursor.getFullYear(), endCursor.getMonth() + 1, 0);
+    const [year, month] = programTodayYmd(DEFAULT_PROGRAM_TIMEZONE).split('-').map(Number);
+
     return {
-        startDate: formatLocalDateYmd(start),
-        endDate: formatLocalDateYmd(end),
+        startDate: utcDateToYmd(new Date(Date.UTC(year, month - 1, 1))),
+        endDate: utcDateToYmd(new Date(Date.UTC(year, month + 6, 0))),
     };
 }
 
