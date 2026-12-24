@@ -1,5 +1,5 @@
 <template>
-    <div class="row items-center gap-2 mb-4 flex-nowrap overflow-x-auto">
+    <div class="row items-center gap-2 mb-4 overflow-x-auto">
         <div class="col-auto row items-center gap-1">
             <q-btn
                 flat

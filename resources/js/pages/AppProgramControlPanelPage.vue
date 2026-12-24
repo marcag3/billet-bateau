@@ -14,7 +14,7 @@
         </p>
 
         <div v-else class="control-panel-trip-lane min-w-0 w-full overflow-x-auto snap-x snap-mandatory">
-            <div class="flex flex-nowrap items-start w-max">
+            <div class="flex no-wrap items-start w-max">
                 <AppControlPanelTripCard v-for="item in visibleTripCards" :key="String(item.trip.id)" :card="item"
                     :program-timezone="programTimezone" :boat-names-by-id="boatNamesById"
                     :guide-names-by-id="guideNamesById" :ticket-type-titles-by-id="ticketTypeTitlesById"

@@ -63,7 +63,7 @@
                     >
                         <q-item-section>
                             <div
-                                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                                class="flex flex-col no-wrap gap-3 sm:flex-row sm:items-center sm:justify-between"
                             >
                                 <div class="min-w-0">
                                     <q-item-label class="text-h6 break-all">{{
@@ -114,7 +114,7 @@
                     >
                         <q-item-section>
                             <div
-                                class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                                class="flex flex-col no-wrap gap-3 sm:flex-row sm:items-start sm:justify-between"
                             >
                                 <div class="min-w-0 flex-grow">
                                     <q-item-label class="text-h6 break-words">{{
@@ -125,7 +125,7 @@
                                     }}</q-item-label>
                                 </div>
                                 <div
-                                    class="flex flex-col gap-2 shrink-0 sm:items-end"
+                                    class="flex flex-col no-wrap gap-2 shrink-0 sm:items-end"
                                 >
                                     <q-badge
                                         class="self-start sm:self-end"

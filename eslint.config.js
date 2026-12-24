@@ -56,6 +56,12 @@ const inTemplateAttribute = (pattern, name) => {
     ].join(', ');
 };
 
+// Lookaheads for a class attribute. A variant such as `sm:flex` is not the `flex` class that Quasar styles, and
+// `!flex-nowrap` wins over Quasar.
+const withClass = (name) => `(?=.*(?<![\\w:-])${name}(?![\\w-]))`;
+const withClassOrVariant = (name) => `(?=.*(?<![\\w!-])${name}(?![\\w-]))`;
+const withoutClass = (name) => `(?!.*(?<![\\w:-])${name}(?![\\w-]))`;
+
 const restrictedTemplateSyntax = [
     {
         selector: inTemplateAttribute('/#[0-9a-f]{6}|\\b(rgb|hsl)a?\\(/i'),
@@ -72,6 +78,14 @@ const restrictedTemplateSyntax = [
     {
         selector: `VElement[name="q-icon"] > VStartTag :matches(${inTemplateAttribute('/^(grey(-[1-6])?|amber(-\\d+)?|warning)$/', 'color')})`,
         message: 'This color is too pale for an icon on white. Use `grey-7`, or `orange-10` for a warning.',
+    },
+    {
+        selector: inTemplateAttribute(`/^${withClass('flex')}${withClassOrVariant('flex-col')}${withoutClass('no-wrap')}/s`, 'class'),
+        message: 'Quasar makes `flex` wrap, so this column can push its content off the screen. Add `no-wrap`.',
+    },
+    {
+        selector: inTemplateAttribute(`/^${withClass('(flex|row|column)')}${withClassOrVariant('flex-nowrap')}/s`, 'class'),
+        message: '`flex-nowrap` does nothing here: the `flex-wrap` of Quasar wins. Use `no-wrap` from Quasar.',
     },
 ];
 

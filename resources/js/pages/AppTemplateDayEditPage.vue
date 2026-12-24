@@ -32,7 +32,7 @@
                         <template #day-body="{ scope }">
                             <div class="absolute inset-0 pointer-events-none">
                                 <div v-for="ev in slotCalendarEventsForScope(scope)" :key="ev.id"
-                                    class="pointer-events-auto overflow-hidden flex flex-col"
+                                    class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
                                     :style="slotEventPositionStyle(scope, ev)">
                                     <q-btn dense no-caps padding="xs sm" outline color="primary"
                                         class="text-xs flex-1 min-h-0 w-full text-left items-start"
