@@ -4,6 +4,7 @@ import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { useBookingAdminCrud } from './useBookingAdminCrud';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
+import { isControlPanelTripFinished } from '../utilities/control-panel-day-board';
 import {
     boardingExceedsCapacity,
     type ControlPanelBookingTicketRow,
@@ -42,6 +43,12 @@ export function useControlPanelCheckIn() {
 
                 if (!voyagesCol || !checkInsCol || !passengersCol) {
                     throw new Error('Collections not ready.');
+                }
+
+                // It may have arrived while the dialog was open. The server would accept the guests, for
+                // devices that boarded them offline.
+                if (isControlPanelTripFinished(input.card.voyage)) {
+                    throw new Error(t('programsControl.departureFinished'));
                 }
 
                 const trip = input.card.trip;

@@ -56,6 +56,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
+import { useQuasar } from "quasar";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { usePageLayout } from "../composables/usePageLayout";
@@ -93,6 +94,7 @@ import {
 
 const { t, locale } = useI18n();
 const route = useRoute();
+const $q = useQuasar();
 const { confirm } = useConfirmDialog();
 const powersync = getAppPowerSyncContext();
 
@@ -371,6 +373,11 @@ function openWalkInModal(card: ControlPanelTripCardModel): void {
 async function onConfirmWalkIn(payload: WalkInBookingConfirmPayload): Promise<void> {
     const card = walkInCard.value;
     if (card == null) {
+        return;
+    }
+
+    if (isControlPanelTripFinished(card.voyage)) {
+        $q.notify({ type: "negative", message: t("programsControl.departureFinished") });
         return;
     }
 

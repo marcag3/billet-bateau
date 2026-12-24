@@ -887,6 +887,7 @@ export default {
         ticketType: "Ticket type",
         ticketTypeRequired: "Select a ticket type.",
         capacityFull: "This trip is at capacity.",
+        departureFinished: "This departure has arrived or was cancelled.",
         checkIn: "Check in",
         checkInSuccess: "Guest checked in.",
         checkInUndone: "Check-in removed.",

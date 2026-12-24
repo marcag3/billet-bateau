@@ -914,6 +914,7 @@ export default {
         ticketType: "Type de billet",
         ticketTypeRequired: "Sélectionnez un type de billet.",
         capacityFull: "Cette sortie est complète.",
+        departureFinished: "Ce départ est terminé ou annulé.",
         checkIn: "Enregistrer",
         checkInSuccess: "Client enregistré.",
         checkInUndone: "Enregistrement annulé.",
