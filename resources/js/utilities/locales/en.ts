@@ -275,6 +275,8 @@ export default {
         diagnosticsUserScope: "Programs",
         diagnosticsProgramScope: "Workspace data",
         diagnosticsUploadError: "Upload error",
+        lostWrites:
+            "{count} unsent change of the previous account was erased from this device. | {count} unsent changes of the previous account were erased from this device.",
         notices: {
             title: "Changes to check",
             intro:

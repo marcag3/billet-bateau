@@ -187,6 +187,20 @@ export class JsonRequestError extends Error {
     }
 }
 
+/** Nothing answered for the app: no network, no answer in time, or only a gateway or a Wi-Fi login page. */
+export class ServerUnreachableError extends Error {
+    constructor(url: string, options?: ErrorOptions) {
+        super(`Failed to fetch ${url}`, options);
+        this.name = 'ServerUnreachableError';
+    }
+}
+
+const GATEWAY_STATUSES = [502, 503, 504];
+
+export function isGatewayError(response: Response): boolean {
+    return GATEWAY_STATUSES.includes(response.status);
+}
+
 export async function requestJson(url: string, options: JsonRequestOptions = {}) {
     const { withCsrf, ...fetchOptions } = options;
 

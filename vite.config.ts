@@ -73,7 +73,7 @@ export default defineConfig(({ mode }) => {
                 strategies: 'injectManifest',
                 srcDir: 'resources/js/service-worker',
                 filename: 'app-sw.js',
-                // service-worker/app-sw.ts → public/build/app-sw.js (scope /app/ via Service-Worker-Allowed).
+                // service-worker/app-sw.ts → public/build/app-sw.js (scopes /app/ and /build/, via Service-Worker-Allowed).
                 injectRegister: false,
                 registerType: 'autoUpdate',
                 scope: '/app/',

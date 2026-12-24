@@ -1,6 +1,5 @@
 import * as Sentry from "@sentry/vue";
 import type { PowerSyncDatabase } from "@powersync/web";
-import { fetchCurrentSession } from "../models/auth.api";
 import { useAuthStore } from "../store/auth.store";
 import { createAppPowerSyncConnector } from "../services/powersync.connector";
 import { wirePowerSyncCollections } from "./collections.registry";
@@ -26,11 +25,14 @@ import {
     trackBrowserOnlineForSyncHealth,
 } from "./sync-health-state";
 import { logSyncStatusErrors } from "./powersync-sync-error-logger";
+import { announceLostWrites } from "./lost-writes";
+import { readLocalDataOwner, writeLocalDataOwner } from "./local-data-owner";
 import { openAppDatabase } from "./open-database";
 import { watchUploadNotices } from "./upload-notices";
 import { watchUploadQueueBlock } from "./upload-queue-block";
 
-const LOCAL_DATA_OWNER_STORAGE_KEY = "billbateau.powersync.owner";
+/** Past this, the start stops waiting for the connection: PowerSync keeps trying in the background. */
+const CONNECT_TIMEOUT_MS = 10_000;
 
 let uploadWatchers: AbortController | null = null;
 
@@ -48,26 +50,6 @@ function runInTurn(task: () => Promise<void>): Promise<void> {
     return turn;
 }
 
-function readLocalDataOwner(): string | null {
-    try {
-        return window.localStorage.getItem(LOCAL_DATA_OWNER_STORAGE_KEY);
-    } catch {
-        return null;
-    }
-}
-
-function writeLocalDataOwner(userId: string | null): void {
-    try {
-        if (userId === null) {
-            window.localStorage.removeItem(LOCAL_DATA_OWNER_STORAGE_KEY);
-        } else {
-            window.localStorage.setItem(LOCAL_DATA_OWNER_STORAGE_KEY, userId);
-        }
-    } catch {
-        // Storage may be unavailable (private mode); the logout wipe still applies.
-    }
-}
-
 /**
  * The local database file is shared by every account on this browser. When it holds another
  * user's rows (or their unsent upload queue), wipe it before this user connects.
@@ -78,30 +60,77 @@ async function clearLocalDataOwnedByAnotherUser(
 ): Promise<void> {
     const owner = readLocalDataOwner();
     if (owner !== null && owner !== authenticatedUserId) {
+        const { count } = await db.getUploadQueueStats();
         await db.disconnectAndClear();
+        announceLostWrites(count);
     }
     writeLocalDataOwner(authenticatedUserId);
 }
 
 async function resolveAuthenticatedUserId(): Promise<string> {
     const authStore = useAuthStore();
-    const existing = authStore.user?.id;
-    if (existing !== undefined && existing !== null) {
-        return String(existing);
+
+    if (authStore.localUserId() === null) {
+        await authStore.verifySession();
     }
 
-    const session = await fetchCurrentSession();
-    const u = session.user as { id?: string | number } | null | undefined;
-    if (
-        !session.isAuthenticated ||
-        u == null ||
-        u.id === undefined ||
-        u.id === null
-    ) {
+    const userId = authStore.localUserId();
+    if (userId === null) {
         throw new Error("Missing authenticated user id.");
     }
 
-    return String(u.id);
+    return userId;
+}
+
+/**
+ * Nothing goes to or comes from the server unless the session belongs to the user whose data is open.
+ * After a start without the server, this is what checks the session: PowerSync calls it on each attempt.
+ */
+async function requireSessionOf(userId: string): Promise<void> {
+    const authStore = useAuthStore();
+
+    if (
+        authStore.offlineOwnerId !== null ||
+        authStore.requiresReauthentication
+    ) {
+        await authStore.verifySession();
+    }
+
+    if (!authStore.isAuthenticated || authStore.localUserId() !== userId) {
+        throw new Error("Unauthenticated as the owner of the local data.");
+    }
+}
+
+/**
+ * Connects without holding the start for longer than needed: the local data is usable before.
+ */
+async function connectToServer(
+    db: PowerSyncDatabase,
+    userId: string,
+): Promise<void> {
+    const connecting = db.connect(
+        createAppPowerSyncConnector(() => requireSessionOf(userId)),
+    );
+
+    if (useAuthStore().offlineOwnerId !== null) {
+        connecting.catch((error: unknown) => {
+            console.error("PowerSync connection failed:", error);
+            Sentry.captureException(error);
+        });
+
+        return;
+    }
+
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const patience = new Promise<void>((resolve) => {
+        timeout = setTimeout(resolve, CONNECT_TIMEOUT_MS);
+    });
+
+    try {
+        await Promise.race([connecting, patience]);
+    } finally {
+        clearTimeout(timeout);
+    }
 }
 
 function applyReadinessFromStatus(status: SyncStatus): void {
@@ -209,9 +238,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     watchUploadNotices(db, uploadWatchers.signal);
     watchUploadQueueBlock(db, uploadWatchers.signal);
 
-    const connector = createAppPowerSyncConnector();
-
-    await db.connect(connector);
+    await connectToServer(db, authenticatedUserId);
 
     await attachUserScopeStream(db);
 
@@ -271,8 +298,7 @@ async function startAppPowerSync(): Promise<void> {
 export function bootstrapAppPowerSync(): Promise<void> {
     trackBrowserOnlineForSyncHealth();
 
-    const signedInUserId = useAuthStore().user?.id;
-    const userId = signedInUserId == null ? null : String(signedInUserId);
+    const userId = useAuthStore().localUserId();
 
     // Several callers start the app at once. Only a start for another account is worth another turn.
     if (pendingStart !== null && pendingStart.userId === userId) {

@@ -285,6 +285,8 @@ export default {
         diagnosticsUserScope: "Programmes",
         diagnosticsProgramScope: "Données de l'espace de travail",
         diagnosticsUploadError: "Erreur d'envoi",
+        lostWrites:
+            "{count} changement pas encore envoyé du compte précédent a été effacé de cet appareil. | {count} changements pas encore envoyés du compte précédent ont été effacés de cet appareil.",
         notices: {
             title: "Changements à vérifier",
             intro:

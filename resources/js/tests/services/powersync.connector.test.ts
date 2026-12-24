@@ -25,7 +25,7 @@ const rejected = (...messages: string[]) => ({
 });
 
 const upload = ({ db }: TestDatabase) =>
-    createAppPowerSyncConnector().uploadData(db as never);
+    createAppPowerSyncConnector(async () => undefined).uploadData(db as never);
 
 const notices = ({ all }: TestDatabase) =>
     all("SELECT * FROM upload_notices ORDER BY id");

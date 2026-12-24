@@ -10,7 +10,9 @@ import {
     buildJsonHeaders,
     fetchWith419Retry,
     getCsrfHeaders,
+    isGatewayError,
     parseJsonPayload,
+    ServerUnreachableError,
 } from '../services/http.client';
 
 type LaravelErrorPayload = {
@@ -18,8 +20,9 @@ type LaravelErrorPayload = {
     errors?: Record<string, string[] | undefined>;
 };
 
-export async function fetchSetupStatus() {
+export async function fetchSetupStatus({ signal }: { signal?: AbortSignal } = {}) {
     const response = await fetch(setupStatus.url(), {
+        signal,
         method: 'GET',
         credentials: 'same-origin',
         headers: buildJsonHeaders(
@@ -53,8 +56,13 @@ async function ensureCsrfCookie() {
     }
 }
 
-export async function fetchCurrentSession() {
+/**
+ * Asks the server who is signed in. Rejects with a `ServerUnreachableError` when the server itself
+ * did not answer: that says nothing about the session.
+ */
+export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } = {}) {
     const response = await fetch(sessionMe.url(), {
+        signal,
         method: 'GET',
         credentials: 'same-origin',
         headers: buildJsonHeaders(
@@ -63,9 +71,15 @@ export async function fetchCurrentSession() {
             },
             { includeRequestedWith: true },
         ),
+    }).catch((cause: unknown) => {
+        throw new ServerUnreachableError(sessionMe.url(), { cause });
     });
 
-    if (response.status === 401) {
+    if (isGatewayError(response)) {
+        throw new ServerUnreachableError(sessionMe.url());
+    }
+
+    if (response.status === 401 || response.status === 419) {
         return {
             isAuthenticated: false,
             user: null,
@@ -76,10 +90,14 @@ export async function fetchCurrentSession() {
         throw new Error(translate('auth.unableVerifySession'));
     }
 
-    const payload = await parseJsonPayload(response);
+    const { user } = (await parseJsonPayload(response)) as { user?: { id?: string | number } };
+    if (user?.id == null) {
+        throw new ServerUnreachableError(sessionMe.url());
+    }
+
     return {
         isAuthenticated: true,
-        user: payload.user ?? null,
+        user,
     };
 }
 

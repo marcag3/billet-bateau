@@ -20,9 +20,16 @@ function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
     return { ...(entry.toJSON() as Record<string, unknown>), old: undefined };
 }
 
-export function createAppPowerSyncConnector(): PowerSyncBackendConnector {
+/**
+ * @param requireSession rejects unless the session belongs to the user whose data is open
+ */
+export function createAppPowerSyncConnector(
+    requireSession: () => Promise<void>,
+): PowerSyncBackendConnector {
     return {
         async fetchCredentials() {
+            await requireSession();
+
             const res = await requestJson(credentials.url(), {
                 method: "GET",
                 withCsrf: true,
@@ -40,6 +47,8 @@ export function createAppPowerSyncConnector(): PowerSyncBackendConnector {
         },
 
         async uploadData(database: CommonPowerSyncDatabase) {
+            await requireSession();
+
             let batch = await database.getCrudBatch(100);
 
             while (batch !== null) {

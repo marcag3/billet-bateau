@@ -1,6 +1,10 @@
-import type { PowerSyncLogger } from "@powersync/common";
+import type {
+    PowerSyncBackendConnector,
+    PowerSyncLogger,
+} from "@powersync/common";
 import { flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { Notify } from "quasar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     bootstrapAppPowerSync,
@@ -34,7 +38,7 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         init: vi.fn(async () => undefined),
         close: vi.fn(async () => db.init()),
         disconnectAndClear: vi.fn(async () => undefined),
-        connect: vi.fn(async () => undefined),
+        connect: vi.fn(async (_connector: PowerSyncBackendConnector) => undefined),
         database: { close: vi.fn(async () => undefined) },
         triggers: { dispose: vi.fn() },
         currentStatus: { statusForPriority: () => ({ hasSynced: false }) },
@@ -49,7 +53,8 @@ function createFakeDatabase(logger: PowerSyncLogger) {
             options: { signal: AbortSignal },
         ) => db.signals.push(options.signal),
         syncStream: () => ({ subscribe: async () => ({ unsubscribe: vi.fn() }) }),
-        getUploadQueueStats: async () => ({ count: 0 }),
+        getUploadQueueStats: vi.fn(async () => ({ count: 0 })),
+        getCrudBatch: vi.fn(async () => null),
     };
 
     return db;
@@ -69,6 +74,11 @@ vi.mock("@powersync/web", async (importOriginal) => ({
 
 vi.mock("../../powersync/collections.registry", () => ({
     wirePowerSyncCollections: vi.fn(),
+}));
+
+vi.mock("quasar", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    Notify: { create: vi.fn() },
 }));
 
 vi.mock("../../models/auth.api", async (importOriginal) => ({
@@ -190,6 +200,19 @@ describe("a start that fails", () => {
     });
 });
 
+it("exchanges data after a retry that found out who is signed in", async () => {
+    useAuthStore().$patch({ user: null, isAuthenticated: false });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ user: { id: "user-a" } })));
+
+    await bootstrapAppPowerSync();
+    const [db] = databases;
+    await db.connect.mock.calls[0][0].uploadData(db as never);
+    vi.unstubAllGlobals();
+
+    expect(currentUserIdRef.value).toBe("user-a");
+    expect(db.getCrudBatch).toHaveBeenCalled();
+});
+
 describe("a change of account during a start", () => {
     it("closes and clears the database once the start is over on sign-out", async () => {
         const start = bootstrapAppPowerSync();
@@ -232,5 +255,98 @@ describe("a change of account during a start", () => {
         expect(databases[0].close).toHaveBeenCalledOnce();
         expect(databases[1].disconnectAndClear).toHaveBeenCalledOnce();
         expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-b");
+    });
+});
+
+describe("a start without the server", () => {
+    /** The answer to « who is signed in? ». */
+    let session: () => Promise<Response>;
+
+    const signedInAs = (id: string) => async () => Response.json({ user: { id } });
+
+    beforeEach(() => {
+        window.localStorage.setItem(OWNER_KEY, "user-a");
+        useAuthStore().$patch({
+            user: null,
+            isAuthenticated: false,
+            hasAuthenticatedBefore: true,
+            offlineOwnerId: "user-a",
+        });
+        session = async () => {
+            throw new TypeError("Failed to fetch");
+        };
+        vi.stubGlobal(
+            "fetch",
+            vi.fn((url: string) =>
+                url.endsWith("/me")
+                    ? session()
+                    : Promise.resolve(Response.json({ endpoint: "https://sync.test", token: "token" })),
+            ),
+        );
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const connectorOf = (db: FakeDatabase) => db.connect.mock.calls[0][0];
+
+    it("opens the data of the remembered owner without waiting for the connection", async () => {
+        setUp.next = (db) => db.connect.mockReturnValue(new Promise(() => undefined));
+
+        await bootstrapAppPowerSync();
+
+        expect(hasBootstrappedCollection.value).toBe(true);
+        expect(persistenceUnavailable.value).toBe(false);
+        expect(currentUserIdRef.value).toBe("user-a");
+        expect(databases[0].disconnectAndClear).not.toHaveBeenCalled();
+    });
+
+    it("exchanges nothing with the server until it confirms the user", async () => {
+        await bootstrapAppPowerSync();
+        const [db] = databases;
+        const connector = connectorOf(db);
+
+        await expect(connector.fetchCredentials()).rejects.toThrow("Failed to fetch");
+        await expect(connector.uploadData(db as never)).rejects.toThrow("Failed to fetch");
+        expect(db.getCrudBatch).not.toHaveBeenCalled();
+
+        session = signedInAs("user-a");
+
+        expect(await connector.fetchCredentials()).toMatchObject({ token: "token" });
+        await connector.uploadData(db as never);
+        expect(db.getCrudBatch).toHaveBeenCalled();
+        expect(databases).toHaveLength(1);
+    });
+
+    it("keeps the unsent writes, unsent, when the session is gone", async () => {
+        await bootstrapAppPowerSync();
+        const [db] = databases;
+        session = async () => Response.json({}, { status: 401 });
+
+        await expect(connectorOf(db).uploadData(db as never)).rejects.toThrow();
+
+        expect(useAuthStore().requiresReauthentication).toBe(true);
+        expect(db.getCrudBatch).not.toHaveBeenCalled();
+        expect(db.disconnectAndClear).not.toHaveBeenCalled();
+        expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-a");
+    });
+
+    it("sends nothing as another user, erases the data of the first one, and says what was lost", async () => {
+        await bootstrapAppPowerSync();
+        const [first] = databases;
+        session = signedInAs("user-b");
+        setUp.next = (db) => db.getUploadQueueStats.mockResolvedValue({ count: 2 });
+
+        await expect(connectorOf(first).uploadData(first as never)).rejects.toThrow();
+        await bootstrapAppPowerSync();
+
+        expect(first.getCrudBatch).not.toHaveBeenCalled();
+        expect(databases).toHaveLength(2);
+        expect(databases[1].disconnectAndClear).toHaveBeenCalledOnce();
+        expect(currentUserIdRef.value).toBe("user-b");
+        expect(Notify.create).toHaveBeenCalledWith(
+            expect.objectContaining({ type: "warning", message: expect.stringContaining("2") }),
+        );
     });
 });

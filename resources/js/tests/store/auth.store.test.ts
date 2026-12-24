@@ -1,0 +1,225 @@
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { bootstrapAppPowerSync } from "../../powersync/bootstrap";
+import { SESSION_TIMEOUT_MS, useAuthStore } from "../../store/auth.store";
+
+vi.mock("../../powersync/bootstrap", () => ({
+    bootstrapAppPowerSync: vi.fn(async () => undefined),
+    teardownAppPowerSync: vi.fn(async () => undefined),
+}));
+
+const OWNER_KEY = "billbateau.powersync.owner";
+
+type Answer = () => Promise<Response>;
+
+const signedInAs =
+    (id: string): Answer =>
+    async () =>
+        Response.json({ user: { id, name: id, email: `${id}@example.com` } });
+const status =
+    (code: number): Answer =>
+    async () =>
+        Response.json({ message: "No." }, { status: code });
+const noNetwork: Answer = async () => {
+    throw new TypeError("Failed to fetch");
+};
+const captivePortal: Answer = async () => new Response("<html>Wi-Fi</html>");
+
+/** Never answers, until the caller gives up. */
+function silence(_url: string, init?: RequestInit): Promise<Response> {
+    return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+    });
+}
+
+let session: (url: string, init?: RequestInit) => Promise<Response>;
+
+/** A page load: only what the device stores remains. */
+async function coldStart(answer: typeof session) {
+    session = answer;
+    setActivePinia(createPinia());
+    const auth = useAuthStore();
+    await auth.initialize();
+
+    return auth;
+}
+
+/** The device holds the local data of this user, who signed in here. */
+async function useDeviceAs(id: string): Promise<void> {
+    await coldStart(signedInAs(id));
+    window.localStorage.setItem(OWNER_KEY, id);
+}
+
+beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.stubGlobal(
+        "fetch",
+        vi.fn((url: string, init?: RequestInit) =>
+            String(url).includes("/setup/status")
+                ? session === noNetwork
+                    ? noNetwork()
+                    : Promise.resolve(Response.json({ install_required: false }))
+                : session(url, init),
+        ),
+    );
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    window.localStorage.clear();
+});
+
+describe("a cold start that does not reach the server", () => {
+    it.each([
+        ["no network", noNetwork],
+        ["a bad gateway", status(502)],
+        ["a server in maintenance", status(503)],
+        ["a gateway timeout", status(504)],
+        ["the page of a captive portal", captivePortal],
+    ])("opens the app for the remembered owner: %s", async (_name, answer) => {
+        await useDeviceAs("user-a");
+
+        const auth = await coldStart(answer);
+
+        expect(auth.canAccessProtectedRoute()).toBe(true);
+        expect(auth.localUserId()).toBe("user-a");
+        expect(auth.installRequired).toBe(false);
+    });
+
+    it("stops waiting for a network that never answers", async () => {
+        await useDeviceAs("user-a");
+        const expiry = new AbortController();
+        const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(expiry.signal);
+
+        const start = coldStart(silence);
+        expiry.abort();
+        const auth = await start;
+
+        expect(timeout).toHaveBeenCalledWith(SESSION_TIMEOUT_MS);
+        expect(auth.localUserId()).toBe("user-a");
+    });
+
+    it("asks the server once when several callers start the app", async () => {
+        await useDeviceAs("user-a");
+        vi.mocked(fetch).mockClear();
+        setActivePinia(createPinia());
+        const auth = useAuthStore();
+
+        await Promise.all([auth.initialize(), auth.initialize()]);
+
+        expect(
+            vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes("setup")),
+        ).toHaveLength(1);
+    });
+
+    it("opens nobody's data on a device without a remembered owner", async () => {
+        await coldStart(signedInAs("user-a"));
+
+        const auth = await coldStart(noNetwork);
+
+        expect(auth.localUserId()).toBeNull();
+        expect(auth.canAccessProtectedRoute()).toBe(false);
+    });
+
+    it("opens nobody's data after a sign-out, even if the local data could not be erased", async () => {
+        await useDeviceAs("user-a");
+        await useAuthStore().logout();
+
+        const auth = await coldStart(noNetwork);
+
+        expect(auth.localUserId()).toBeNull();
+        expect(auth.canAccessProtectedRoute()).toBe(false);
+    });
+
+    it("does not open the data of another user than the last one who signed in", async () => {
+        await useDeviceAs("user-a");
+        await coldStart(signedInAs("user-b"));
+
+        const auth = await coldStart(noNetwork);
+
+        expect(auth.localUserId()).toBeNull();
+        expect(auth.canAccessProtectedRoute()).toBe(false);
+    });
+});
+
+describe("a session that the server ended", () => {
+    it.each([401, 419])("asks to sign in on %i", async (code) => {
+        await useDeviceAs("user-a");
+
+        const auth = await coldStart(status(code));
+
+        expect(auth.localUserId()).toBeNull();
+        expect(auth.canAccessProtectedRoute()).toBe(false);
+    });
+
+    it("stays closed when the network is cut afterwards", async () => {
+        await useDeviceAs("user-a");
+        await coldStart(status(401));
+
+        const auth = await coldStart(noNetwork);
+
+        expect(auth.localUserId()).toBeNull();
+        expect(auth.canAccessProtectedRoute()).toBe(false);
+    });
+
+    it("does not take a server error for a lost network", async () => {
+        await useDeviceAs("user-a");
+
+        const auth = await coldStart(status(500));
+
+        expect(auth.localUserId()).toBeNull();
+    });
+});
+
+describe("the network comes back", () => {
+    it("carries on when the session belongs to the same user", async () => {
+        await useDeviceAs("user-a");
+        const auth = await coldStart(noNetwork);
+
+        session = signedInAs("user-a");
+        await auth.revalidateAfterReconnect();
+
+        expect(auth.isAuthenticated).toBe(true);
+        expect(auth.user?.id).toBe("user-a");
+        expect(auth.requiresReauthentication).toBe(false);
+        expect(bootstrapAppPowerSync).not.toHaveBeenCalled();
+    });
+
+    it("asks to sign in again when the session is gone", async () => {
+        await useDeviceAs("user-a");
+        const auth = await coldStart(noNetwork);
+
+        session = status(401);
+        await auth.revalidateAfterReconnect();
+
+        expect(auth.requiresReauthentication).toBe(true);
+        expect(auth.localUserId()).toBeNull();
+    });
+
+    it("starts the local data again when the session belongs to another user", async () => {
+        await useDeviceAs("user-a");
+        const auth = await coldStart(noNetwork);
+
+        session = signedInAs("user-b");
+        await auth.revalidateAfterReconnect();
+
+        expect(auth.localUserId()).toBe("user-b");
+        expect(bootstrapAppPowerSync).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ["no network", noNetwork],
+        ["a server error", status(500)],
+    ])("keeps the user working when the check itself fails: %s", async (_name, answer) => {
+        await useDeviceAs("user-a");
+        const auth = await coldStart(noNetwork);
+
+        session = answer;
+        await auth.revalidateAfterReconnect();
+
+        expect(auth.localUserId()).toBe("user-a");
+        expect(auth.requiresReauthentication).toBe(false);
+    });
+});
