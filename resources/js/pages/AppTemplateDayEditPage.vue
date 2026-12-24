@@ -27,7 +27,7 @@
                 <AppDayCalendar v-model="slotCalendarDateStr" class="h-[32rem]"
                     :label="t('templateDaysList.slotCalendarSection')" :period-key="templateDayId"
                     :opening-time="slotCalendarOpeningTime" view="day" no-header
-                    @click-time="onSlotCalendarClickTime">
+                    @click-time="openAddSlotDialog({ departureTime: $event.time })">
                     <template #day-body="{ scope }">
                         <div v-for="ev in slotCalendarEventsForScope(scope)" :key="ev.id"
                             class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
@@ -90,7 +90,7 @@ import {
     patchTemplateDaySlotRow,
 } from "../models/template-day-slots/template-day-slots.model";
 import { normalizeTime } from "../utilities/datetime-input";
-import { formatIsoInTimezone, isValidCalendarDateYmd } from "../utilities/program-timezone-datetime";
+import { formatIsoInTimezone } from "../utilities/program-timezone-datetime";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useFormBaseline } from "../composables/useFormBaseline";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
@@ -102,10 +102,7 @@ import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
 import AppFormDialog from "../components/molecules/AppFormDialog.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppTemplateDaySlotForm from "../components/molecules/AppTemplateDaySlotForm.vue";
-import {
-    isValidTimeHm,
-    roundDepartureToNearestMinutes,
-} from "../utilities/trip-departure-query";
+import { isValidTimeHm } from "../utilities/trip-departure-query";
 import {
     assignOverlappingIntervalColumnLayout,
     calendarOpeningTime,
@@ -393,60 +390,6 @@ function slotEventPositionStyle(
         columnCount: ev.columnCount,
         durationMinutes: ev.durationMinutes,
     });
-}
-
-/** QCalendar `click-time` payload (interval cell). */
-interface CalendarClickTimePayload {
-    scope?: { timestamp?: Record<string, unknown> };
-}
-
-function timestampToClickedHm(
-    dateYmd: string,
-    ts: Record<string, unknown>,
-): string | null {
-    let timeStr = "";
-    if (
-        ts.hasTime === true &&
-        ts.time != null &&
-        String(ts.time).trim() !== ""
-    ) {
-        const tPart = String(ts.time).trim().slice(0, 5);
-        timeStr = isValidTimeHm(tPart) ? tPart : "";
-    }
-    if (timeStr === "") {
-        const h = typeof ts.hour === "number" ? ts.hour : null;
-        const m = typeof ts.minute === "number" ? ts.minute : null;
-        if (h != null && m != null) {
-            const hh = String(Math.max(0, Math.min(23, h))).padStart(2, "0");
-            const mm = String(Math.max(0, Math.min(59, m))).padStart(2, "0");
-            timeStr = `${hh}:${mm}`;
-        }
-    }
-    if (!isValidTimeHm(timeStr)) {
-        return null;
-    }
-
-    const rounded = roundDepartureToNearestMinutes(dateYmd, timeStr, 30);
-    return rounded?.time ?? null;
-}
-
-function onSlotCalendarClickTime(payload: CalendarClickTimePayload): void {
-    const rawTs = payload.scope?.timestamp;
-    if (rawTs == null || typeof rawTs !== "object") {
-        return;
-    }
-    const dateRaw =
-        rawTs.date != null && String(rawTs.date).trim() !== ""
-            ? String(rawTs.date).trim()
-            : "";
-    if (!isValidCalendarDateYmd(dateRaw)) {
-        return;
-    }
-    const hm = timestampToClickedHm(dateRaw, rawTs);
-    if (hm == null) {
-        return;
-    }
-    openAddSlotDialog({ departureTime: hm });
 }
 
 function openEditSlotDialogByEventId(id: string): void {

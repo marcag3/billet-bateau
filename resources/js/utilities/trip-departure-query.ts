@@ -1,5 +1,5 @@
 import type { LocationQueryValue } from "vue-router";
-import { isValidCalendarDateYmd, utcDateToYmd } from "./program-timezone-datetime";
+import { isValidCalendarDateYmd } from "./program-timezone-datetime";
 
 const HM_RE = /^\d{2}:\d{2}$/;
 
@@ -13,47 +13,6 @@ export function isValidTimeHm(s: string): boolean {
     }
     const [h, mm] = v.split(":").map((x) => Number(x));
     return h >= 0 && h <= 23 && mm >= 0 && mm <= 59;
-}
-
-function toHm(d: Date): string {
-    const h = String(d.getUTCHours()).padStart(2, "0");
-    const mm = String(d.getUTCMinutes()).padStart(2, "0");
-    return `${h}:${mm}`;
-}
-
-export interface DepartureParts {
-    date: string;
-    time: string;
-}
-
-/**
- * Rounds a date/time pair to the nearest interval in minutes, whatever the timezone of the device.
- * Returns `null` when input is invalid.
- */
-export function roundDepartureToNearestMinutes(
-    dateYmd: string,
-    timeHm: string,
-    intervalMinutes: number,
-): DepartureParts | null {
-    if (
-        !isValidCalendarDateYmd(dateYmd) ||
-        !isValidTimeHm(timeHm) ||
-        !Number.isInteger(intervalMinutes) ||
-        intervalMinutes <= 0
-    ) {
-        return null;
-    }
-
-    const [year, month, day] = dateYmd.split("-").map((x) => Number(x));
-    const [hour, minute] = timeHm.split(":").map((x) => Number(x));
-    const rawMs = Date.UTC(year, month - 1, day, hour, minute);
-    const intervalMs = intervalMinutes * 60 * 1000;
-    const rounded = new Date(Math.round(rawMs / intervalMs) * intervalMs);
-
-    return {
-        date: utcDateToYmd(rounded),
-        time: toHm(rounded),
-    };
 }
 
 function pickQueryString(

@@ -30,10 +30,7 @@ import {
     toTimezoneDateYmd,
     utcDateToYmd,
 } from "../utilities/program-timezone-datetime";
-import {
-    isValidTimeHm,
-    roundDepartureToNearestMinutes,
-} from "../utilities/trip-departure-query";
+import { isValidTimeHm } from "../utilities/trip-departure-query";
 import {
     assignOverlappingIntervalColumnLayout,
     calendarOpeningTime,
@@ -102,11 +99,6 @@ export interface DayBodyScope {
 }
 
 export type TripsViewMode = "day" | "week" | "month" | "list";
-
-/** QCalendar `click-time` payload (interval cell). */
-export interface CalendarClickTimePayload {
-    scope?: { timestamp?: Record<string, unknown> };
-}
 
 /** QCalendar month `click-day` payload. */
 export interface MonthClickDayPayload {
@@ -972,41 +964,6 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         );
     }
 
-    function timestampToDepartureParts(
-        ts: Record<string, unknown>,
-    ): { date: string; time: string } | null {
-        const dateRaw =
-            ts.date != null && String(ts.date).trim() !== ""
-                ? String(ts.date).trim()
-                : "";
-        if (!isValidCalendarDateYmd(dateRaw)) {
-            return null;
-        }
-        let timeStr = "";
-        if (
-            ts.hasTime === true &&
-            ts.time != null &&
-            String(ts.time).trim() !== ""
-        ) {
-            const t = String(ts.time).trim().slice(0, 5);
-            timeStr = isValidTimeHm(t) ? t : "";
-        }
-        if (timeStr === "") {
-            const h = typeof ts.hour === "number" ? ts.hour : null;
-            const m = typeof ts.minute === "number" ? ts.minute : null;
-            if (h != null && m != null) {
-                const hh = String(Math.max(0, Math.min(23, h))).padStart(2, "0");
-                const mm = String(Math.max(0, Math.min(59, m))).padStart(2, "0");
-                timeStr = `${hh}:${mm}`;
-            }
-        }
-        if (!isValidTimeHm(timeStr)) {
-            return null;
-        }
-
-        return roundDepartureToNearestMinutes(dateRaw, timeStr, 15);
-    }
-
     function onTripClick(id: string): void {
         if (id.length === 0) {
             return;
@@ -1014,17 +971,9 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         tripModalRef.value?.openEditModal(id);
     }
 
-    function onDayCalendarClickTime(payload: CalendarClickTimePayload): void {
-        const rawTs = payload.scope?.timestamp;
-        if (rawTs == null || typeof rawTs !== "object") {
-            return;
-        }
-        const parts = timestampToDepartureParts(rawTs);
-        if (parts == null) {
-            return;
-        }
+    function onDayCalendarClickTime({ date, time }: { date: string; time: string }): void {
         const { startYmd, endYmd } = programDateBounds.value;
-        if (parts.date < startYmd || parts.date > endYmd) {
+        if (date < startYmd || date > endYmd) {
             return;
         }
         const pid = programId.value;
@@ -1032,8 +981,8 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             return;
         }
         tripModalRef.value?.openCreateModal({
-            departureDate: parts.date,
-            departureTime: parts.time,
+            departureDate: date,
+            departureTime: time,
         });
     }
 

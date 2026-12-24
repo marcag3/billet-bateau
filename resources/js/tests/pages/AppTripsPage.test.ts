@@ -1,4 +1,4 @@
-import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { QLayout, QPageContainer, Quasar, Screen } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick, reactive, ref, shallowRef } from 'vue';
@@ -14,6 +14,7 @@ const HOUR_HEIGHT = 44;
 const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
     route: { name: 'trips', params: { programId: 'program-1' }, query: {} as Record<string, string> },
+    openCreateModal: vi.fn(),
 }));
 
 vi.mock('vue-router', async (importOriginal) => ({
@@ -84,7 +85,12 @@ async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[]
                     [Quasar, quasarOptions],
                     createI18n({ legacy: false, locale: 'en', messages: { en } }),
                 ],
-                stubs: { AppTripUpsertModal: true },
+                stubs: {
+                    AppTripUpsertModal: {
+                        template: '<div />',
+                        methods: { openCreateModal: mocks.openCreateModal },
+                    },
+                },
             },
         },
     );
@@ -157,6 +163,52 @@ describe('hours of the trips calendar', () => {
         await openPage({});
 
         expect(mocks.route.query.view).toBe(view);
+    });
+});
+
+describe('click on the hours of the trips calendar', () => {
+    const CELL_HEIGHT = 22;
+    /** The browser rounds the position of the pointer, so it can be just above the cell that it clicks. */
+    const TOP_PIXEL = -0.6;
+
+    /** What a click on each half-hour of the day hits. */
+    const cellsOf = (wrapper: VueWrapper) =>
+        wrapper
+            .findAll('.q-calendar-day__day-interval, .q-calendar-day__day-interval--section')
+            .map((cell) => cell.get('div'));
+
+    it.each([
+        { cell: '00:00', at: TOP_PIXEL },
+        { cell: '10:00', at: TOP_PIXEL },
+        { cell: '10:00', at: CELL_HEIGHT / 2 },
+        { cell: '10:00', at: CELL_HEIGHT - 0.5 },
+        { cell: '10:30', at: CELL_HEIGHT - 0.5 },
+        { cell: '23:30', at: CELL_HEIGHT - 0.5 },
+    ])('offers $cell for a click at $at px from the top of its cell', async ({ cell, at }) => {
+        Screen.lt.sm = true;
+        const { wrapper } = await openPage({});
+        const [hour, minute] = cell.split(':').map(Number);
+
+        await cellsOf(wrapper)[hour * 2 + minute / 30].trigger('click', { clientY: at });
+
+        expect(mocks.openCreateModal).toHaveBeenLastCalledWith({
+            departureDate: '2026-06-15',
+            departureTime: cell,
+        });
+    });
+
+    it("offers a time that the device's own clock skips", async () => {
+        vi.stubEnv('TZ', 'America/Toronto');
+        vi.setSystemTime('2026-03-08T18:00:00.000Z');
+        Screen.lt.sm = true;
+        const { wrapper } = await openPage({});
+
+        await cellsOf(wrapper)[5].trigger('click', { clientY: CELL_HEIGHT / 2 });
+
+        expect(mocks.openCreateModal).toHaveBeenLastCalledWith({
+            departureDate: '2026-03-08',
+            departureTime: '02:30',
+        });
     });
 });
 

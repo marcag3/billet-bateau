@@ -4,10 +4,16 @@
         :view="view" :now="now" :weekdays="weekdays" :no-header="noHeader" date-header="stacked"
         :locale="calendarLocale" hour24-format interval-minutes="30" interval-count="48" interval-height="22"
         :use-navigation="false"
-        class="rounded overflow-hidden [&_.q-calendar-day\_\_day-interval]:cursor-pointer [&_.q-calendar-day\_\_day-interval--section]:cursor-pointer"
-        @click-time="emit('clickTime', $event)">
+        class="rounded overflow-hidden">
         <template v-if="$slots['column-header-after']" #column-header-after="{ scope }">
             <slot name="column-header-after" :scope="scope" />
+        </template>
+        <!-- `click-time` of QCalendar guesses the time from the pixels, and the top one can give the cell above.
+             This covers the cell and its top border. -->
+        <template #day-interval="{ scope }">
+            <!-- eslint-disable-next-line vue/no-restricted-syntax -- A shortcut for the pointer: a week would add 336 stops to the keyboard. -->
+            <div @click="emit('clickTime', { date: scope.timestamp.date, time: scope.timestamp.time })"
+                class="absolute inset-x-0 -top-px bottom-0 cursor-pointer" />
         </template>
         <template #day-body="{ scope }">
             <!-- QCalendar draws its hours only once it knows its width. -->
@@ -23,7 +29,6 @@ import { computed, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { QCalendarDay } from "@quasar/quasar-ui-qcalendar";
 import { useOpeningScroll } from "../../composables/useOpeningScroll";
-import type { CalendarClickTimePayload } from "../../composables/useTripsCalendar";
 
 /** The hours of a day or a week. Give it a height: its hours scroll. */
 const props = defineProps<{
@@ -42,7 +47,8 @@ const props = defineProps<{
 /** `YYYY-MM-DD` */
 const selectedDate = defineModel<string>({ required: true });
 
-const emit = defineEmits<{ clickTime: [payload: CalendarClickTimePayload] }>();
+/** `clickTime` gives the start of the clicked cell: `YYYY-MM-DD` and `HH:mm`. */
+const emit = defineEmits<{ clickTime: [start: { date: string; time: string }] }>();
 
 const { locale } = useI18n();
 const calendarLocale = computed(() => (locale.value === "fr" ? "fr-CA" : "en-CA"));

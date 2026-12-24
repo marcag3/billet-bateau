@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
     isValidTimeHm,
     parseTripCreateDepartureQuery,
-    roundDepartureToNearestMinutes,
 } from "../../utilities/trip-departure-query";
 
 describe("trip-departure-query", () => {
@@ -40,38 +39,5 @@ describe("trip-departure-query", () => {
             scheduledDepartureDate: "2026-05-10",
             scheduledDepartureTime: "09:30",
         });
-    });
-
-    it("roundDepartureToNearestMinutes rounds within the same day", () => {
-        expect(roundDepartureToNearestMinutes("2026-05-10", "09:07", 15)).toEqual({
-            date: "2026-05-10",
-            time: "09:00",
-        });
-        expect(roundDepartureToNearestMinutes("2026-05-10", "09:08", 15)).toEqual({
-            date: "2026-05-10",
-            time: "09:15",
-        });
-    });
-
-    it("roundDepartureToNearestMinutes handles day rollover", () => {
-        expect(roundDepartureToNearestMinutes("2026-05-10", "23:53", 15)).toEqual({
-            date: "2026-05-11",
-            time: "00:00",
-        });
-        expect(roundDepartureToNearestMinutes("2026-05-10", "00:07", 15)).toEqual({
-            date: "2026-05-10",
-            time: "00:00",
-        });
-    });
-
-    it("roundDepartureToNearestMinutes keeps a time that the device's own clock skips", () => {
-        vi.stubEnv("TZ", "America/Toronto");
-
-        expect(roundDepartureToNearestMinutes("2026-03-08", "02:30", 15)).toEqual({
-            date: "2026-03-08",
-            time: "02:30",
-        });
-
-        vi.unstubAllEnvs();
     });
 });
