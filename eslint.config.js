@@ -123,6 +123,10 @@ const restrictedTemplateSyntax = [
         message: 'A screen reader announces a dialog by its name. Give its title an `id` for `aria-labelledby`, or add an `aria-label`.',
     },
     {
+        selector: `VElement[name="q-dialog"] > VStartTag${withAttribute('/^(persistent|no-esc-dismiss)$/')}`,
+        message: 'Escape has to close every dialog. Use `AppFormDialog`, which asks before it loses changes.',
+    },
+    {
         selector: `VElement[name="q-btn"]:not(${withContent}) > VStartTag${withAttribute('"icon"')}:not(${withAttribute('/^(label|aria-label)$/')})`,
         message: 'A screen reader announces this button without a name. Add an `aria-label`, such as `common.actionNamed` for a button of a row.',
     },

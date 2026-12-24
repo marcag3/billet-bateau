@@ -10,7 +10,7 @@ const sources = import.meta.glob<string>(['../../{components,layouts,pages}/**/*
 describe('dialogs', () => {
     it('are named by an element of the same file, whose id no other file uses', () => {
         const references = Object.entries(sources).flatMap(([file, code]) =>
-            [...code.matchAll(/<q-dialog\b(?:[^>"]|"[^"]*")*?\saria-(?:labelledby|describedby)="([^"]+)"/g)].map(
+            [...code.matchAll(/<(?:q-dialog|AppFormDialog)\b(?:[^>"]|"[^"]*")*?\saria-(?:labelledby|describedby)="([^"]+)"/g)].map(
                 ([, id]) => ({ file, id }),
             ),
         );

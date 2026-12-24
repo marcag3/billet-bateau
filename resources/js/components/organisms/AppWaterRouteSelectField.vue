@@ -43,21 +43,22 @@
         </template>
     </AppMapSelect>
 
-    <q-dialog v-model="waterRouteFormDialogOpen" persistent aria-labelledby="water-route-form-title">
+    <AppFormDialog v-model="waterRouteFormDialogOpen" aria-labelledby="water-route-form-title"
+        :has-changes="formRef?.hasChanges ?? false" :is-saving="formRef?.isSaving ?? false">
         <q-card v-if="waterRouteFormDialogOpen" style="min-width: 320px">
             <q-card-section>
                 <h2 id="water-route-form-title" class="text-h6 m-0">{{ waterRouteFormDialogTitle }}</h2>
             </q-card-section>
             <q-card-section>
                 <AppWaterRouteForm
+                    ref="formRef"
                     :program-id="programId"
                     :water-route-id="waterRouteFormWaterRouteId"
-                    @cancel="closeWaterRouteFormDialog"
                     @success="onWaterRouteFormSuccess"
                 />
             </q-card-section>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
@@ -70,6 +71,7 @@ import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { useConfirmDialog } from "../../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
 import { useProgramWaterRoutes } from "../../composables/useProgramWaterRoutes";
+import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppMapSelect from "../molecules/AppMapSelect.vue";
 import AppWaterRouteForm from "../molecules/AppWaterRouteForm.vue";
 
@@ -143,6 +145,7 @@ const selectedOption = computed(() =>
     optionItems.value.find((option) => option.value === props.modelValue),
 );
 const selectRef = useTemplateRef("selectRef");
+const formRef = useTemplateRef<InstanceType<typeof AppWaterRouteForm>>("formRef");
 
 const waterRouteFormDialogOpen = ref(false);
 const waterRouteFormWaterRouteId = ref<string | null>(null);

@@ -1,5 +1,7 @@
 <template>
-    <q-dialog v-model="isOpen" persistent :maximized="$q.screen.lt.sm" aria-labelledby="change-trip-title">
+    <!-- The product and the date only filter the list: the chosen trip is what can be lost. -->
+    <AppFormDialog v-model="isOpen" :maximized="$q.screen.lt.sm" aria-labelledby="change-trip-title"
+        :has-changes="selectedTrip !== null" :is-saving="isSaving">
         <q-card class="full-width" style="max-width: 600px">
             <q-card-section class="row items-center no-wrap pb-0">
                 <h2 id="change-trip-title" class="text-h6 m-0">{{ t('publicCustomerBookings.changeTrip') }}</h2>
@@ -53,7 +55,7 @@
                 </q-card-actions>
             </template>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
@@ -63,6 +65,7 @@ import { useI18n } from 'vue-i18n';
 import type { CustomerBooking } from '../../composables/useCustomerBookings';
 import type { BookingTripOption } from '../../models/public-booking/public-booking.types';
 import { formatDepartureLabel } from '../../utilities/program-timezone-datetime';
+import AppFormDialog from '../molecules/AppFormDialog.vue';
 import PublicProgramBookingTripStep from '../public-program/PublicProgramBookingTripStep.vue';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
 

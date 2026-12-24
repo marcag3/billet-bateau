@@ -15,7 +15,10 @@ vi.mock('vue-i18n', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key }),
 }));
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace: replaceMock }) }));
+vi.mock('vue-router', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-router')>()),
+    useRouter: () => ({ replace: replaceMock }),
+}));
 vi.mock('../../services/publicApi', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../services/publicApi')>()),
     fetchPublicJson: fetchPublicJsonMock,

@@ -1,5 +1,5 @@
 <template>
-    <q-dialog v-model="isOpen" persistent aria-labelledby="reduce-seats-title">
+    <AppFormDialog v-model="isOpen" aria-labelledby="reduce-seats-title" :has-changes="hasChanges" :is-saving="isSaving">
         <q-card class="full-width" style="max-width: 480px">
             <q-card-section class="pb-0">
                 <h2 id="reduce-seats-title" class="text-h6 m-0">{{ t('publicCustomerBookings.reduceSeats') }}</h2>
@@ -18,16 +18,18 @@
                     :disable="!isReduced || validationMessage !== ''" @click="emit('confirm', { ...quantities })" />
             </q-card-actions>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { CustomerBooking } from '../../composables/useCustomerBookings';
+import { useFormBaseline } from '../../composables/useFormBaseline';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
 import { validatePublicBookingTickets } from '../../utilities/public-booking-validation';
 import { formatTicketTypePrice } from '../../utilities/ticket-type-display';
+import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
 
@@ -40,6 +42,7 @@ const isOpen = defineModel<boolean>({ required: true });
 const { t, locale } = useI18n();
 
 const quantities = ref<Record<string, number>>({ ...props.booking.ticketQuantities });
+const { hasChanges } = useFormBaseline(() => quantities.value);
 
 function formatPrice(type: BookingTicketTypeOption): string {
     return formatTicketTypePrice(type, String(locale.value), t);

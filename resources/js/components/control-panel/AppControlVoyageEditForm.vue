@@ -417,6 +417,18 @@ watch(
     { immediate: true },
 );
 
+const hasChanges = computed(
+    () =>
+        meta.value.dirty ||
+        [
+            [scheduledDepartureAt.value, currentVoyage.value?.scheduled_departure_at] as const,
+            [startedAt.value, currentVoyage.value?.started_at] as const,
+            [arrivedAt.value, currentVoyage.value?.arrived_at] as const,
+        ].some(([value, saved]) => changedProgramInputToIso(value, saved, programTimezone.value) !== undefined),
+);
+
+defineExpose({ hasChanges, isSaving: computed(() => isSubmitting.value || isDeleting.value) });
+
 const selectedTrip = computed(
     () => tripRows.value.find((trip) => String(trip.id) === String(tripId.value ?? '').trim()) ?? null,
 );
@@ -503,6 +515,8 @@ const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
                     existingVoyageGuidePivotIds: voyageGuidePivotIds.value,
                 },
             );
+            // The form follows the voyage, which a change of boats or guides leaves as it is.
+            resetForm({ values });
         },
         {
             successMessage: t('programsControlAdmin.voyageSaved'),

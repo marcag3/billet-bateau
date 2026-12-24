@@ -240,5 +240,7 @@ watch(
     { immediate: true },
 );
 
+defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
+
 const onValidSubmit = handleSubmit((values) => props.submitFn(values));
 </script>

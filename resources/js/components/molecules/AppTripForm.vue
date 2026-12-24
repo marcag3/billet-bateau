@@ -68,7 +68,7 @@ const emptyValues = (): TripUpsertFormValues =>
     }) as unknown as TripUpsertFormValues;
 
 const tripSchema = createTripUpsertFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting, setValues, resetForm } =
+const { handleSubmit, defineField, meta, isSubmitting, resetForm } =
     useForm<TripUpsertFormValues>({
         validationSchema: tripSchema,
         initialValues: emptyValues(),
@@ -92,13 +92,15 @@ watch(
     () => props.seed,
     () => {
         if (props.seed != null) {
-            setValues({ ...emptyValues(), ...props.seed });
+            resetForm({ values: { ...emptyValues(), ...props.seed } });
         } else {
             resetForm({ values: emptyValues() });
         }
     },
     { immediate: true },
 );
+
+defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
 
 const onValidSubmit = handleSubmit((values) => props.submitFn(values));
 </script>

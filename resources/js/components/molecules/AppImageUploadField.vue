@@ -428,5 +428,7 @@ onBeforeUnmount(() => {
 defineExpose({
     uploadIfNeeded,
     clearSelection,
+    /** An image is chosen, and not uploaded yet. */
+    hasPendingSelection,
 });
 </script>

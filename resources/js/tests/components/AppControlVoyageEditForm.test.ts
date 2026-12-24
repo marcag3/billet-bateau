@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { Quasar } from 'quasar';
+import { QSelect, Quasar } from 'quasar';
 import { ref, shallowRef } from 'vue';
 import AppControlPanelTripCard from '../../components/control-panel/AppControlPanelTripCard.vue';
 import AppControlVoyageEditForm from '../../components/control-panel/AppControlVoyageEditForm.vue';
@@ -178,6 +178,20 @@ describe('AppControlVoyageEditForm on a device in Tokyo', () => {
         expect(saved.scheduledDepartureAt).toBeUndefined();
         expect(saved.startedAt).toBeUndefined();
         expect(saved.arrivedAt).toBeNull();
+    });
+
+    it('has nothing left to lose once the boats are saved, which leaves the voyage as it is', async () => {
+        const form = await mountForm({});
+        const boats = form
+            .findAllComponents(QSelect)
+            .find((select) => select.props('label') === 'programsControl.selectBoats');
+        boats?.vm.$emit('update:modelValue', ['boat-1']);
+        await flushPromises();
+        expect(form.vm.hasChanges).toBe(true);
+
+        await save(form);
+
+        await vi.waitFor(() => expect(form.vm.hasChanges).toBe(false));
     });
 });
 

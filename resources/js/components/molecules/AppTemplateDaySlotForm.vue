@@ -170,10 +170,10 @@
                 />
                 <q-space />
                 <q-btn
+                    v-close-popup
                     flat
                     :label="t('templateDaysList.cancel')"
                     :disable="isDeletingSlot"
-                    @click="emit('cancel')"
                 />
                 <q-btn
                     v-if="!editingSlotId"
@@ -220,7 +220,6 @@ const props = defineProps<{
 const emit = defineEmits<{
     "update:modelValue": [value: SlotFormState];
     submit: [closeAfter: boolean];
-    cancel: [];
     "delete-request": [];
 }>();
 

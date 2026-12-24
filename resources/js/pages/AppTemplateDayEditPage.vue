@@ -44,7 +44,8 @@
         </template>
     </AppEntityEditPageLayout>
 
-    <q-dialog v-model="slotDialogOpen" persistent aria-labelledby="template-day-slot-title" @show="onSlotDialogShow">
+    <AppFormDialog :model-value="slotDialogOpen" aria-labelledby="template-day-slot-title" :has-changes="hasSlotChanges"
+        :is-saving="isSavingSlot || isDeletingSlot" @update:model-value="closeSlotDialog" @show="onSlotDialogShow">
         <q-card style="min-width: 480px; max-width: 600px">
             <q-card-section class="pb-0">
                 <h2 id="template-day-slot-title" class="text-h6 m-0">
@@ -60,10 +61,10 @@
                 <AppTemplateDaySlotForm ref="templateDaySlotFormRef" v-model="slotForm" :program-id="programId"
                     :editing-slot-id="editingSlotId" :ticket-type-options="ticketTypeOptions"
                     :is-saving-slot="isSavingSlot" :is-deleting-slot="isDeletingSlot" @submit="submitSlotDialog"
-                    @cancel="closeSlotDialog" @delete-request="confirmDeleteSlotFromDialog" />
+                    @delete-request="confirmDeleteSlotFromDialog" />
             </q-card-section>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
@@ -90,12 +91,14 @@ import {
 import { normalizeTime } from "../utilities/datetime-input";
 import { formatIsoInTimezone, isValidCalendarDateYmd } from "../utilities/program-timezone-datetime";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
+import { useFormBaseline } from "../composables/useFormBaseline";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { useProgramBoatTypes } from "../composables/useProgramBoatTypes";
 import { useProgramWaterRoutes } from "../composables/useProgramWaterRoutes";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
+import AppFormDialog from "../components/molecules/AppFormDialog.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppTemplateDaySlotForm from "../components/molecules/AppTemplateDaySlotForm.vue";
 import {
@@ -482,6 +485,7 @@ function openEditSlotDialogByEventId(id: string): void {
 const slotDialogOpen = ref(false);
 const editingSlotId = ref<string | null>(null);
 const slotForm = ref<SlotFormState>(createEmptySlotForm());
+const { hasChanges: hasSlotChanges, markUnchanged: markSlotUnchanged } = useFormBaseline(() => slotForm.value);
 const isSavingSlot = ref(false);
 const isDeletingSlot = ref(false);
 const templateDaySlotFormRef = ref<{
@@ -506,6 +510,7 @@ function openAddSlotDialog(prefill?: { departureTime?: string }): void {
         }
     }
     slotForm.value = form;
+    markSlotUnchanged();
     slotDialogOpen.value = true;
 }
 
@@ -524,6 +529,7 @@ function openEditSlotDialog(slot: TemplateDaySlotOutput) {
         constraintNotes: ticketState.constraintNotes,
         internalNotes: slot.internal_notes ?? "",
     };
+    markSlotUnchanged();
     slotDialogOpen.value = true;
 }
 
@@ -676,6 +682,7 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
                     closeSlotDialog();
                 } else {
                     slotForm.value = cloneSlotFormForAddAnother(form);
+                    markSlotUnchanged();
                     templateDaySlotFormRef.value?.prepareAddModeFocus();
                 }
             }

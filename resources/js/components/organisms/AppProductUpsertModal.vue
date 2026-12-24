@@ -1,5 +1,11 @@
 <template>
-    <q-dialog v-model="dialogModel" persistent aria-labelledby="product-form-title" @hide="onDialogHide">
+    <AppFormDialog
+        v-model="dialogModel"
+        aria-labelledby="product-form-title"
+        :has-changes="formRef?.hasChanges ?? false"
+        :is-saving="formRef?.isSaving ?? false"
+        @hide="onDialogHide"
+    >
         <q-card
             class="p-0"
             style="width: min(680px, 94vw); max-width: 100%"
@@ -14,17 +20,18 @@
                 </h2>
                 <q-space />
                 <q-btn
+                    v-close-popup
                     flat
                     round
                     dense
                     icon="close"
                     :aria-label="t('productsList.cancel')"
-                    @click="closeModal"
                 />
             </q-card-section>
 
             <q-card-section>
                 <AppProductForm
+                    ref="formRef"
                     :program-id="activeProgramId"
                     :seed="formSeed"
                     :persisted-product-id="editingId"
@@ -35,10 +42,10 @@
                     <template #actions="{ meta, isSubmitting: formSubmitting }">
                         <div class="row justify-end gap-2 mt-4">
                             <q-btn
+                                v-close-popup
                                 flat
                                 :label="t('productsList.cancel')"
                                 :disable="formSubmitting"
-                                @click="closeModal"
                             />
                             <q-btn
                                 color="primary"
@@ -56,13 +63,14 @@
                 </AppProductForm>
             </q-card-section>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
+import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppProductForm from "../molecules/AppProductForm.vue";
 import type { ProductUpsertFormValues } from "../../models/products/products.validation";
 import type { ProductOutput } from "../../powersync/products.collection";
@@ -76,6 +84,7 @@ const { runWithNotify } = useNotifyAsyncAction();
 const productsCollection = powersync.collections.products;
 
 const dialogModel = ref(false);
+const formRef = useTemplateRef<InstanceType<typeof AppProductForm>>("formRef");
 const modalMode = ref<"create" | "edit">("create");
 const editingId = ref("");
 const existingBannerKey = ref<string | null>(null);

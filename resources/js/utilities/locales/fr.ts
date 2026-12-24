@@ -937,6 +937,7 @@ export default {
     },
     unsavedChanges: {
         title: "Abandonner les modifications ?",
+        form: "Les modifications ne sont pas enregistrées.",
         booking: "Les modifications de cette réservation ne sont pas enregistrées.",
         ticket: "Les informations de ce billet ne sont pas enregistrées.",
         discard: "Abandonner",

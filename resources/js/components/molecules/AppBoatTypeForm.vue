@@ -26,11 +26,11 @@
 
         <div class="row justify-end gap-2">
             <q-btn
+                v-close-popup
                 flat
                 :label="t('common.dismiss')"
                 :disable="isSubmitting"
                 type="button"
-                @click="emit('cancel')"
             />
             <q-btn
                 color="primary"
@@ -72,7 +72,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    (e: 'cancel'): void;
     (e: 'success', payload: { id: string; mode: 'create' | 'edit' }): void;
 }>();
 
@@ -99,6 +98,11 @@ const [name, nameProps] = quasarField('name');
 
 const bannerUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
 const isClearingBanner = ref(false);
+
+defineExpose({
+    hasChanges: computed(() => meta.value.dirty || (bannerUploadField.value?.hasPendingSelection ?? false)),
+    isSaving: isSubmitting,
+});
 
 const boatTypeIdRef = computed(() =>
     props.boatTypeId != null && String(props.boatTypeId).length > 0

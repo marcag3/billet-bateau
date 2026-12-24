@@ -1,8 +1,9 @@
 <template>
-    <q-dialog
+    <AppFormDialog
         v-model="dialogModel"
-        persistent
         aria-labelledby="ticket-type-form-title"
+        :has-changes="formRef?.hasChanges ?? false"
+        :is-saving="formRef?.isSaving ?? false"
         @hide="onDialogHide"
     >
         <q-card
@@ -19,17 +20,18 @@
                 </h2>
                 <q-space />
                 <q-btn
+                    v-close-popup
                     flat
                     round
                     dense
                     icon="close"
                     :aria-label="t('ticketTypesList.cancel')"
-                    @click="closeModal"
                 />
             </q-card-section>
 
             <q-card-section>
                 <AppTicketTypeForm
+                    ref="formRef"
                     :seed="formSeed"
                     :reference-ticket-type-options="referenceTicketTypeOptions"
                     :editing-ticket-type-id="editingId"
@@ -38,10 +40,10 @@
                     <template #actions="{ meta, isSubmitting: formSubmitting }">
                         <div class="row justify-end gap-2 mt-4">
                             <q-btn
+                                v-close-popup
                                 flat
                                 :label="t('ticketTypesList.cancel')"
                                 :disable="formSubmitting"
-                                @click="closeModal"
                             />
                             <q-btn
                                 color="primary"
@@ -59,13 +61,14 @@
                 </AppTicketTypeForm>
             </q-card-section>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
+import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppTicketTypeForm from "../molecules/AppTicketTypeForm.vue";
 import type { TicketTypeFormValues } from "../../models/ticket-types/ticket-types.validation";
 import type { TicketTypeOutput } from "../../powersync/ticket-types.collection";
@@ -104,6 +107,7 @@ const referenceTicketTypeOptions = computed(() => {
 });
 
 const dialogModel = ref(false);
+const formRef = useTemplateRef<InstanceType<typeof AppTicketTypeForm>>("formRef");
 const modalMode = ref<"create" | "edit">("create");
 const editingId = ref("");
 const formSeed = ref<Partial<TicketTypeFormValues> | null>(null);

@@ -31,11 +31,11 @@
 
         <div class="row justify-end gap-2">
             <q-btn
+                v-close-popup
                 flat
                 :label="t('common.dismiss')"
                 :disable="isSubmitting"
                 type="button"
-                @click="onCancel"
             />
             <q-btn
                 color="primary"
@@ -75,7 +75,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    (e: 'cancel'): void;
     (e: 'success', payload: { id: string; mode: 'create' | 'edit' }): void;
 }>();
 
@@ -107,6 +106,8 @@ const quasarField = createQuasarFieldBinder(defineField);
 const [name, nameProps] = quasarField('name');
 const [durationMinutes, durationMinutesProps] = quasarField('durationMinutes');
 const [traceGeoJson, traceGeoJsonProps] = quasarField('traceGeoJson');
+
+defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
 
 const waterRouteIdRef = computed(() =>
     props.waterRouteId != null && String(props.waterRouteId).length > 0
@@ -162,13 +163,6 @@ watch(
     },
     { immediate: true },
 );
-
-function onCancel(): void {
-    if (!isEditMode.value) {
-        resetForm({ values: createEmptyWaterRouteFormValues() });
-    }
-    emit('cancel');
-}
 
 const onSubmit = handleSubmit(async (values: WaterRouteFormValues) => {
     try {

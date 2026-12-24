@@ -1,11 +1,13 @@
 <template>
-    <q-dialog
+    <AppFormDialog
+        ref="dialogRef"
         v-model="dialogModel"
-        persistent
         maximized
         transition-show="slide-up"
         transition-hide="slide-down"
         aria-labelledby="trip-form-title"
+        :has-changes="formRef?.hasChanges ?? false"
+        :is-saving="isDeleting || (formRef?.isSaving ?? false)"
     >
         <q-card class="column" style="max-width: 42rem; width: 100%; max-height: 100vh">
             <q-card-section class="row items-start pb-0">
@@ -19,12 +21,12 @@
                     </div>
                 </div>
                 <q-btn
+                    v-close-popup
                     flat
                     round
                     dense
                     icon="close"
                     :aria-label="t('common.dismiss')"
-                    @click="closeModal"
                 />
             </q-card-section>
 
@@ -111,6 +113,7 @@
                     :label="t('tripsList.addNew')"
                 >
                     <AppTripForm
+                        ref="formRef"
                         :program-id="programId"
                         :seed="tripCreateSeed"
                         :submit-fn="submitCreateTrip"
@@ -137,6 +140,7 @@
                     :label="t('tripsList.editSection')"
                 >
                     <AppTripForm
+                        ref="formRef"
                         :program-id="programId"
                         :seed="tripFormSeed"
                         :disabled="isDeleting"
@@ -167,16 +171,18 @@
                 </AppCardSection>
             </q-card-section>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import {
     useTripModalUpsert,
     type TripModalBaseRouteName,
 } from "../../composables/useTripModalUpsert";
 import AppCardSection from "../ui/AppCardSection.vue";
+import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppTripForm from "../molecules/AppTripForm.vue";
 
 const props = defineProps<{
@@ -185,11 +191,13 @@ const props = defineProps<{
 
 const { t } = useI18n();
 
+const dialogRef = useTemplateRef<InstanceType<typeof AppFormDialog>>("dialogRef");
+const formRef = useTemplateRef<InstanceType<typeof AppTripForm>>("formRef");
+
 const {
     programId,
     modalMode,
     dialogModel,
-    closeModal,
     openCreateModal,
     openEditModal,
     editTripId,
@@ -208,7 +216,10 @@ const {
     confirmDelete,
     modalTitle,
     modalDescription,
-} = useTripModalUpsert(props.routeName);
+} = useTripModalUpsert(
+    props.routeName,
+    () => dialogRef.value?.confirmDiscard() ?? true,
+);
 
 defineExpose({
     openCreateModal,

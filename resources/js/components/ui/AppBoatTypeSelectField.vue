@@ -35,18 +35,19 @@
         </template>
     </AppMapSelect>
 
-    <q-dialog v-model="boatTypeFormDialogOpen" persistent aria-labelledby="boat-type-form-title">
+    <AppFormDialog v-model="boatTypeFormDialogOpen" aria-labelledby="boat-type-form-title"
+        :has-changes="formRef?.hasChanges ?? false" :is-saving="formRef?.isSaving ?? false">
         <q-card v-if="boatTypeFormDialogOpen" class="w-full md:w-[560px]">
             <q-card-section>
                 <h2 id="boat-type-form-title" class="text-h6 m-0">{{ boatTypeFormDialogTitle }}</h2>
             </q-card-section>
             <q-card-section>
-                <AppBoatTypeForm :program-id="programId" :boat-type-id="boatTypeFormBoatTypeId"
-                    :initial-name="boatTypeFormInitialName" @cancel="closeBoatTypeFormDialog"
+                <AppBoatTypeForm ref="formRef" :program-id="programId" :boat-type-id="boatTypeFormBoatTypeId"
+                    :initial-name="boatTypeFormInitialName"
                     @success="onBoatTypeFormSuccess" />
             </q-card-section>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
@@ -61,6 +62,7 @@ const powersync = getAppPowerSyncContext();
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import { useProgramBoatTypes } from '../../composables/useProgramBoatTypes';
+import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppMapSelect from '../molecules/AppMapSelect.vue';
 import AppBoatTypeForm from '../molecules/AppBoatTypeForm.vue';
 
@@ -132,6 +134,7 @@ const selectedOption = computed(() =>
     optionItems.value.find((option) => option.value === props.modelValue),
 );
 const selectRef = useTemplateRef('selectRef');
+const formRef = useTemplateRef<InstanceType<typeof AppBoatTypeForm>>('formRef');
 
 const boatTypeFormDialogOpen = ref(false);
 const boatTypeFormBoatTypeId = ref<string | null>(null);

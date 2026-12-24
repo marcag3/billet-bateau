@@ -1,0 +1,44 @@
+<template>
+    <!-- Every way to close it goes through `onOpenUpdate`, which may keep it open. -->
+    <q-dialog :model-value="isOpen" no-route-dismiss :maximized="maximized" :transition-show="transitionShow"
+        :transition-hide="transitionHide" :aria-labelledby="ariaLabelledby" @update:model-value="onOpenUpdate">
+        <slot />
+    </q-dialog>
+</template>
+
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
+
+/**
+ * A dialog with a form. Escape, a click outside and the buttons with `v-close-popup` close it, and ask first when
+ * that loses changes. Setting the model to false, as after a save, closes it without asking.
+ */
+const props = defineProps<{
+    /** The id of its title. */
+    ariaLabelledby: string;
+    /** Whether the form differs from its first values: `meta.dirty` of vee-validate, or `useFormBaseline()`. */
+    hasChanges: boolean;
+    /** It stays open meanwhile. */
+    isSaving: boolean;
+    maximized?: boolean;
+    transitionShow?: string;
+    transitionHide?: string;
+}>();
+
+const isOpen = defineModel<boolean>({ required: true });
+
+const { t } = useI18n();
+
+const { confirmDiscard } = useUnsavedChanges(() =>
+    isOpen.value && props.hasChanges ? [t('unsavedChanges.form')] : [],
+);
+
+async function onOpenUpdate(open: boolean): Promise<void> {
+    if (open || (!props.isSaving && (await confirmDiscard()))) {
+        isOpen.value = open;
+    }
+}
+
+defineExpose({ confirmDiscard });
+</script>

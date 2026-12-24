@@ -73,7 +73,7 @@ const existingBannerUrl = computed(() =>
 );
 
 const productSchema = createProductUpsertFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting, setValues, resetForm } =
+const { handleSubmit, defineField, meta, isSubmitting, resetForm } =
     useForm<ProductUpsertFormValues>({
         validationSchema: productSchema,
         initialValues: createEmptyProductUpsertFormValues(),
@@ -94,9 +94,11 @@ watch(
     () => [props.seed, props.existingBannerKey, props.persistedProductId] as const,
     () => {
         if (props.seed != null) {
-            setValues({
-                ...createEmptyProductUpsertFormValues(),
-                ...props.seed,
+            resetForm({
+                values: {
+                    ...createEmptyProductUpsertFormValues(),
+                    ...props.seed,
+                },
             });
         } else {
             resetForm({ values: createEmptyProductUpsertFormValues() });
@@ -150,6 +152,11 @@ async function onRemovePersistedBanner(): Promise<void> {
         isClearingBanner.value = false;
     }
 }
+
+defineExpose({
+    hasChanges: computed(() => meta.value.dirty || (bannerUploadField.value?.hasPendingSelection ?? false)),
+    isSaving: isSubmitting,
+});
 
 const onValidSubmit = handleSubmit(async (values) => {
     const productId = await props.submitFn(values);

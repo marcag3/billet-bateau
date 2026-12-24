@@ -1,7 +1,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
-import { useRoute, useRouter, type LocationQuery } from "vue-router";
+import { onBeforeRouteUpdate, useRoute, useRouter, type LocationQuery } from "vue-router";
 import { ulid } from "ulid";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
@@ -37,9 +37,12 @@ function stripTripModalKeys(query: LocationQuery): LocationQuery {
 /**
  * Route-driven trip create/edit modal: reads `tripModal=create|edit` and optional
  * `tripId`, `departureDate`, `departureTime` from the current route query.
+ *
+ * @param confirmDiscard Asks before the changes of the form are lost.
  */
 export function useTripModalUpsert(
     baseRouteName: TripModalBaseRouteName,
+    confirmDiscard: () => boolean | Promise<boolean>,
 ) {
     const route = useRoute();
     const router = useRouter();
@@ -105,16 +108,34 @@ export function useTripModalUpsert(
         },
     });
 
+    let isClosing = false;
+
+    /** Without asking: the form is saved, deleted or given up. */
     async function closeModal(): Promise<void> {
         if (modalMode.value == null) {
             return;
         }
-        await router.replace({
-            name: baseRouteName,
-            params: { programId: programId.value },
-            query: stripTripModalKeys(route.query),
-        });
+        isClosing = true;
+        try {
+            await router.replace({
+                name: baseRouteName,
+                params: { programId: programId.value },
+                query: stripTripModalKeys(route.query),
+            });
+        } finally {
+            isClosing = false;
+        }
     }
+
+    /** The Back button and the switch to another trip only change the query. The dialog asks for another program. */
+    onBeforeRouteUpdate((to, from) => {
+        const isOtherPage = to.params.programId !== from.params.programId;
+        const isSameForm = [TRIP_MODAL_QUERY_KEY, TRIP_MODAL_TRIP_ID_QUERY_KEY].every(
+            (key) => to.query[key] === from.query[key],
+        );
+
+        return isClosing || isOtherPage || isSameForm || confirmDiscard();
+    });
 
     function openCreateModal(
         extra?: Partial<{ departureDate: string; departureTime: string }>,
@@ -452,7 +473,6 @@ export function useTripModalUpsert(
         programId,
         modalMode,
         dialogModel,
-        closeModal,
         openCreateModal,
         openEditModal,
         editTripId,

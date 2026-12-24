@@ -914,6 +914,7 @@ export default {
     },
     unsavedChanges: {
         title: "Discard the changes?",
+        form: "The changes are not saved.",
         booking: "The changes to this booking are not saved.",
         ticket: "The details of this ticket are not saved.",
         discard: "Discard",

@@ -1,5 +1,6 @@
 <template>
-    <q-dialog v-model="openModel" persistent aria-labelledby="walk-in-title" aria-describedby="walk-in-trip">
+    <AppFormDialog v-model="openModel" aria-labelledby="walk-in-title" aria-describedby="walk-in-trip"
+        :has-changes="hasChanges" :is-saving="false">
         <q-card class="full-width" style="max-width: 520px">
             <q-card-section class="pb-0">
                 <h2 id="walk-in-title" class="text-h6 m-0">{{ t('programsControl.addWalkIn') }}</h2>
@@ -82,7 +83,7 @@
                 </q-card-actions>
             </q-form>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
@@ -96,6 +97,7 @@ import { focusFirstInvalidField } from '../../validation/focus-first-invalid-fie
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { useBookingCustomAnswers } from '../../composables/useBookingCustomAnswers';
 import { DEFAULT_COUNTRY_CODE } from '../../composables/useCountryOptions';
+import { useFormBaseline } from '../../composables/useFormBaseline';
 import {
     defaultTicketQuantities,
     ticketTypeMaximumReasons,
@@ -105,6 +107,7 @@ import { offeredTicketTypes, type StaffTripTicketConstraints } from '../../utili
 import { freeSeatCount, seatsFreeLabel } from '../../utilities/seat-labels';
 import AppCountrySelect from '../molecules/AppCountrySelect.vue';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
+import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppTicketConstraintNotice from '../molecules/AppTicketConstraintNotice.vue';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
@@ -146,7 +149,10 @@ const openModel = computed({
 });
 
 const ticketQuantities = ref<Record<string, number>>({});
-const { customAnswers, answerValidation, resetCustomAnswers } = useBookingCustomAnswers(
+const { hasChanges: hasChangedTickets, markUnchanged: markTicketsUnchanged } = useFormBaseline(
+    () => ticketQuantities.value,
+);
+const { customAnswers, answerValidation, hasChangedAnswers, resetCustomAnswers } = useBookingCustomAnswers(
     () => props.bookingQuestions,
 );
 const ticketTypeTitlesById = computed(() =>
@@ -192,7 +198,7 @@ const maximumReasons = computed(() =>
 );
 
 const contactSchema = createWalkInBookingContactFormSchema(t);
-const { handleSubmit, defineField, resetForm } = useForm({
+const { handleSubmit, defineField, meta, resetForm } = useForm({
     validationSchema: contactSchema,
     initialValues: {
         contact_name: '',
@@ -201,6 +207,8 @@ const { handleSubmit, defineField, resetForm } = useForm({
         country: DEFAULT_COUNTRY_CODE,
     },
 });
+
+const hasChanges = computed(() => meta.value.dirty || hasChangedTickets.value || hasChangedAnswers.value);
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [contactName, contactNameProps] = quasarField('contact_name');
@@ -218,6 +226,7 @@ function resetDialogState(): void {
             freeSeats.value,
         ),
     };
+    markTicketsUnchanged();
     resetCustomAnswers();
     resetForm({
         values: {

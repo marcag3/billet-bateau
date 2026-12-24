@@ -1,6 +1,6 @@
 <template>
-    <q-dialog :model-value="open" persistent aria-labelledby="start-voyage-title"
-        @update:model-value="onDialogUpdate">
+    <AppFormDialog :model-value="open" aria-labelledby="start-voyage-title" :has-changes="hasChanges"
+        :is-saving="submitting" @update:model-value="onDialogUpdate">
         <q-card style="min-width: 320px; max-width: 480px">
             <q-card-section>
                 <h2 id="start-voyage-title" class="text-h6 m-0">{{ t('programsControl.startDepartTitle') }}</h2>
@@ -51,12 +51,14 @@
                 />
             </q-card-actions>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useFormBaseline } from '../../composables/useFormBaseline';
+import AppFormDialog from '../molecules/AppFormDialog.vue';
 
 export type ControlPanelSelectOption = {
     label: string;
@@ -83,6 +85,7 @@ const { t } = useI18n();
 
 const selectedBoatIds = ref<string[]>([]);
 const selectedGuideIds = ref<string[]>([]);
+const { hasChanges, markUnchanged } = useFormBaseline(() => [selectedBoatIds.value, selectedGuideIds.value]);
 
 watch(
     () => props.open,
@@ -92,6 +95,7 @@ watch(
         }
         selectedBoatIds.value = [...props.initialBoatIds];
         selectedGuideIds.value = [...props.initialGuideIds];
+        markUnchanged();
     },
 );
 
