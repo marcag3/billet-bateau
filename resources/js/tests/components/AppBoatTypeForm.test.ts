@@ -20,7 +20,6 @@ const tMap = vi.hoisted(
             'boatTypesList.images': 'Images',
             'boatTypesList.imagesCreateHint': '',
             'boatTypesList.imagesEditHint': '',
-            'boatTypesList.existingImages': 'Existing',
             'boatTypesList.removeImage': 'Remove',
             'boatTypesList.errorGeneric': 'Generic error',
             'boatTypesList.imagesUploadFailed': 'Images upload failed',

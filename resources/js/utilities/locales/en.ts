@@ -1,19 +1,14 @@
 export default {
     common: {
-        newProgram: "New program",
         program: "Program",
         programs: "Programs",
         boats: "Boats",
         guides: "Guides",
         products: "Products",
-        boatTypes: "Boat types",
         trips: "Trips",
         templateDays: "Template days",
         ticketTypes: "Ticket types",
         unknownTicketType: "unknown type",
-        waterRoutes: "Water routes",
-        calendar: "Calendar",
-        logout: "Logout",
         disconnect: "Disconnect",
         disconnectUnsentChanges:
             "{count} change has not been sent yet and will be lost if you disconnect now. | {count} changes have not been sent yet and will be lost if you disconnect now.",
@@ -26,8 +21,6 @@ export default {
         edit: "Edit",
         delete: "Delete",
         backToPrograms: "Back to programs",
-        back: "Back",
-        switchProgram: "Switch program",
         switchWorkspaceContext: "Switch workspace context",
         workspaceContext: {
             edit: "Edit",
@@ -41,7 +34,6 @@ export default {
         email: "Email",
         password: "Password",
         rememberMe: "Remember me",
-        emailPasswordRequired: "Email and password are required.",
         unableAuthenticate: "Unable to authenticate. Please try again.",
         sessionExpiredAfterReconnect:
             "Your session expired after reconnect. Please authenticate again.",
@@ -102,7 +94,6 @@ export default {
         adminEmail: "Admin email",
         confirmPassword: "Confirm password",
         completeSetup: "Complete setup",
-        requiredFields: "Organization name, email, and password are required.",
         passwordMismatch: "Password confirmation does not match.",
         validationRequired: "This field is required.",
     },
@@ -120,30 +111,16 @@ export default {
         notFound:
             "This program could not be loaded. It may have been removed or you may not have access.",
         backToList: "Back to programs",
-        startDate: "Program start date",
-        endDate: "Program end date",
-        bookingQuestions: "Additional booking questions",
-        bookingQuestionsHint:
-            "One question per line. These are shown during public booking.",
-        bookingQuestionLabel: "Question {index}",
-        addBookingQuestion: "Add question",
-        removeBookingQuestion: "Remove question",
     },
     programsInvite: {
-        editSectionTitle: "Invite administrators",
-        editSectionSubtitle:
-            "Only the program owner can send invitations. Invited users become program administrators.",
         emailLabel: "Email address",
         sendInvite: "Send invitation",
         inviteSent: "Invitation sent.",
-        notOwner: "Only the program owner can send invitations.",
-        loadEligibilityFailed: "Could not load invitation permissions.",
         invalidEmail: "Enter a valid email address.",
         acceptTitle: "Program invitation",
         acceptSubtitle: "You have been invited to help manage a program.",
         programLabel: "Program",
         invitedEmailLabel: "Invited email",
-        expiresLabel: "Expires",
         invalidInvite: "This invitation link is not valid.",
         expiredInvite: "This invitation has expired.",
         revokedInvite: "This invitation is no longer valid.",
@@ -157,7 +134,6 @@ export default {
         password: "Password",
         confirmPassword: "Confirm password",
         acceptButton: "Accept invitation",
-        accepting: "Accepting…",
         loadFailed: "Could not load invitation details.",
         acceptFailed: "Could not accept the invitation.",
         sendFailed: "Could not send the invitation.",
@@ -199,7 +175,6 @@ export default {
     },
     notFoundPage: {
         title: "Page not found",
-        description: "This page does not exist or the link may be incorrect.",
         backHome: "Back home",
     },
     programsCreate: {
@@ -258,36 +233,13 @@ export default {
         syncingProgramScope: "Loading program data…",
         syncingProgramScopeHint:
             "Syncing boats, trips, and other workspace details.",
-        syncRequestFailed: "Sync request failed.",
         unableLoadSync: "Unable to load local sync.",
         persistenceLimited:
             "Browser storage (OPFS/SQLite) is unavailable. The workspace works online only until you use a supported browser.",
-        outboxTitle: "Pending sync",
-        outboxEmpty: "No pending writes.",
         rowPendingSync: "Pending server sync",
         outboxCommitFailed:
             "Could not sync a pending change to the server yet. Your edit is still queued locally; you can try again.",
-        healthUnavailableTitle: "Local sync is unavailable",
-        healthUnavailableHint: "Restart the app or check your browser storage settings.",
-        healthOfflineTitle: "You are offline",
-        healthOfflineHint:
-            "Showing saved data from {time}. Changes will sync when you are back online.",
-        healthOfflineHintNoTime:
-            "Showing locally saved data. Changes will sync when you are back online.",
-        healthConnectingTitle: "Connecting to sync…",
-        healthConnectingHint: "Trying to reach the sync server.",
-        healthStaleTitle: "Sync server unreachable",
-        healthStaleHint:
-            "Showing saved data from {time}. Updates from other devices will not appear until sync is restored.",
-        healthStaleHintNoTime:
-            "Showing locally saved data. Updates from other devices will not appear until sync is restored.",
-        healthBlockedTitle: "Unable to sync from server",
-        healthBlockedHint:
-            "Could not download workspace data. Check your connection and try again.",
-        healthDownloadError: "Download error",
         toolbarTitle: "Sync status",
-        toolbarConnectionHeader: "Connection",
-        toolbarPendingHeader: "Pending writes",
         toolbarLastSynced: "Last synced {time}",
         toolbarLastSyncedNever: "Not synced yet",
         toolbarStatusLive: "Live sync",
@@ -310,8 +262,6 @@ export default {
         diagnosticsNo: "No",
         diagnosticsUserScope: "Programs",
         diagnosticsProgramScope: "Workspace data",
-        diagnosticsScopeSynced: "Synced",
-        diagnosticsScopePending: "Pending",
         diagnosticsUploadError: "Upload error",
         notices: {
             title: "Changes to check",
@@ -375,7 +325,6 @@ export default {
     },
     publicProgram: {
         notFound: "This program was not found.",
-        backToCatalog: "Back to catalog",
     },
     publicBooking: {
         loadOptionsError: "Unable to load booking options. Please try again later.",
@@ -392,7 +341,6 @@ export default {
         waterRouteDurationHoursMinutes: "{hours} h {minutes} min",
         continue: "Continue",
         back: "Back",
-        ticketQuantityLabel: "{title}",
         minPerType: "Minimum {min} for this ticket type when selected.",
         maxPerType: "Maximum {max} for this ticket type.",
         totalExceedsTrip: "You selected more tickets than remain on this trip.",
@@ -412,23 +360,18 @@ export default {
         countryRequired: "Country is required.",
         customAnswerRequired: "This answer is required.",
         submitBook: "Complete booking",
-        submitting: "Booking…",
         productFilterButton: "Product",
         productFilterModalTitle: "Product",
         noProductFilters: "No product filters available.",
-        dateFilterTitle: "Filter by date",
         dateFilterButton: "Date",
         dateFilterModalTitle: "Date",
         noDatesWithTrips: "No dates with trips available.",
-        chooseDateFilter: "Choose a date",
         clearDateFilter: "Clear date",
         clearAllFilters: "Clear all filters",
         availabilityLegendFull: "Full (0% remaining)",
         availabilityLegendLow: "Low (<40% remaining)",
         availabilityLegendGood: "Good (>=40% remaining)",
         noTripsForFilters: "No trips match these filters.",
-        unknownBoatType: "Unknown boat type",
-        unknownWaterRoute: "Unknown route",
         unknownProduct: "Unknown product",
         pendingTitle: "One last step",
         pendingBody:
@@ -551,30 +494,17 @@ export default {
     },
     boatsList: {
         title: "Boats",
-        description:
-            "Browse boats for this program. Create, edit, and manage capacity and type; changes sync through PowerSync.",
         addNew: "Add boat",
         addBoat: "Add boat",
         backToList: "Back to boats",
         createPageTitle: "Add boat",
-        createPageDescription:
-            "Add a new boat to this program roster. Changes sync through PowerSync.",
         editPageTitle: "Edit boat",
-        editPageDescription:
-            "Update boat details. Use the switcher to open another boat or the side menu for other models.",
-        filters: "Filters",
-        filterName: "Name contains",
-        filterCapacity: "Capacity",
-        filterNotes: "Notes contain",
-        filterBoatType: "Type",
-        clearFilters: "Clear filters",
         quickNavLabel: "Open another boat",
         previousBoat: "Previous",
         nextBoat: "Next",
         positionInList: "{index} of {total}",
         notFound:
             "This boat is not in this program roster or may have been removed.",
-        loadMore: "Scroll for more",
         saveChanges: "Save",
         name: "Name",
         capacity: "Capacity",
@@ -584,7 +514,6 @@ export default {
         boatType: "Boat type",
         create: "Create boat",
         empty: "No boats yet. Use Add boat to create one.",
-        emptyFiltered: "No boats match these filters. Try clearing filters.",
         created: "Boat saved.",
         changesSaved: "Boat updated.",
         deleted: "Boat removed.",
@@ -593,19 +522,10 @@ export default {
         deleteConfirmMessage: 'Remove "{name}"? This cannot be undone.',
         nameRequired: "Name is required.",
         errorGeneric: "Something went wrong. Please try again.",
-        programRoster: "Program roster",
-        programRosterHint:
-            "Pick which program this boat list belongs to. Boats sync for that program only.",
-        noProgramsForBoats:
-            "Create a program first, then choose it here to manage boats for that roster.",
     },
     guidesList: {
         title: "Guides",
-        description:
-            "Staff guides available when starting a départ on the control board. Changes sync through PowerSync.",
         addGuide: "Add guide",
-        addNew: "Add guide",
-        backToList: "Back to guides",
         createPageTitle: "Add guide",
         editPageTitle: "Edit guide",
         name: "Name",
@@ -614,8 +534,6 @@ export default {
         saveChanges: "Save",
         delete: "Delete",
         empty: "No guides yet. Use Add guide to create one.",
-        notFound:
-            "This guide is not in the roster or may have been removed.",
         created: "Guide saved.",
         changesSaved: "Guide updated.",
         deleted: "Guide removed.",
@@ -624,12 +542,8 @@ export default {
         errorGeneric: "Something went wrong. Please try again.",
     },
     tripsList: {
-        title: "Trips",
-        description:
-            "Scheduled departures for this program. Each trip selects an existing product; product metadata is managed from the products page.",
         addTrip: "Add trip",
         addNew: "New trip",
-        backToList: "Back to trips",
         createModalTitle: "Add trip",
         createModalDescription:
             "Create a trip by choosing a departure and an existing product.",
@@ -641,7 +555,6 @@ export default {
         scheduledDepartureTime: "Departure time",
         scheduledDepartureDateRequired: "Departure date is required.",
         scheduledDepartureTimeRequired: "Departure time is required.",
-        scheduledDepartureRequired: "Scheduled departure is required.",
         scheduledDepartureInvalid: "Enter a valid date and time.",
         product: "Product",
         productRequired: "Product is required.",
@@ -657,8 +570,6 @@ export default {
         delete: "Delete",
         deleteConfirmTitle: "Delete trip?",
         deleteConfirmMessage: "Remove this trip? This cannot be undone.",
-        deleteBlockedHasBookings:
-            "This trip has bookings. Remove or reassign bookings before deleting.",
         errorGeneric: "Something went wrong. Please try again.",
         notFound: "This trip is not in this program or may have been removed.",
         quickNavLabel: "Open another trip",
@@ -669,10 +580,6 @@ export default {
     },
     tripsCalendar: {
         title: "Trips",
-        description:
-            "Browse trips in list view or by day, week, or month on the calendar. The selected view is kept in the URL. In month view, click a day to open it in day view. Click an event to edit in a dialog. Each day column header (day/week) lets you apply a template day (creates trips from its slots) or clear unbooked trips for that day (PowerSync delete; booked trips stay). Day boundaries match this calendar (local date of each departure).",
-        empty:
-            "No trips with a scheduled departure yet. Add a trip or set a departure time to see it here.",
         eventCapacity: "{cap} pax",
         goToday: "Today",
         prev: "Previous period",
@@ -702,8 +609,6 @@ export default {
     },
     productsList: {
         title: "Products",
-        description:
-            "Reusable trip products for this program. Manage capacity, boat type, water route, and optional banner once, then assign products to trips.",
         addProduct: "Add product",
         createTitle: "New product",
         editTitle: "Edit product",
@@ -741,9 +646,6 @@ export default {
         errorGeneric: "Something went wrong. Please try again.",
     },
     waterRoutesList: {
-        title: "Water routes",
-        description:
-            "Reusable paths for trips (GeoJSON LineString, SRID 4326). Preview traces below; open a route to edit on the map. Changes sync through PowerSync.",
         addNew: "New water route",
         editTitle: "Edit water route",
         save: "Save",
@@ -758,12 +660,8 @@ export default {
         traceUndo: "Undo last point",
         traceClear: "Clear trace",
         create: "Create",
-        empty: "No water routes yet. Add one to use on trips.",
-        rename: "Edit name",
-        editDuration: "Duration",
         created: "Water route saved.",
         deleted: "Water route removed.",
-        delete: "Delete",
         deleteConfirmTitle: "Delete water route?",
         deleteConfirmMessage:
             'Remove "{name}"? Trips referencing it will clear the link on sync.',
@@ -773,8 +671,6 @@ export default {
     },
     ticketTypesList: {
         title: "Ticket types",
-        description:
-            "Define ticket products for this program (price, pay-what-you-can, limits). Changes sync through PowerSync.",
         addType: "Add ticket type",
         createTitle: "New ticket type",
         editTitle: "Edit ticket type",
@@ -815,9 +711,6 @@ export default {
         summaryDependency: "Max {max} per {reference}",
     },
     boatTypesList: {
-        title: "Boat types",
-        description:
-            "Define reusable boat categories. Images upload to the server and sync as metadata.",
         addNew: "New boat type",
         editBoatType: "Edit boat type",
         name: "Name",
@@ -827,14 +720,10 @@ export default {
         imagesCreateHint: "Optional. JPEG, PNG, or WebP.",
         imagesEditHint:
             "Add more images (JPEG, PNG, or WebP). Remove existing thumbnails with the close control.",
-        imagesUploaded: "Images attached.",
-        existingImages: "Current images",
         removeImage: "Remove image",
-        empty: "No boat types yet. Create one above.",
         created: "Boat type saved.",
         updated: "Boat type updated.",
         deleted: "Boat type removed.",
-        delete: "Delete",
         deleteConfirmTitle: "Delete boat type?",
         deleteConfirmMessage:
             'Remove "{name}"? Boats using this type will keep their link cleared.',
@@ -849,8 +738,6 @@ export default {
         statsOnWater: "On the water",
         statsReturned: "Returned",
         statsDayTotal: "Day total",
-        statsTotalPassengers: "Total passengers",
-        statsPlaces: "Places",
         prevDay: "Previous day",
         nextDay: "Next day",
         today: "Today",
@@ -870,8 +757,6 @@ export default {
         tripStatusOnWater: "On the water",
         tripStatusReturned: "Completed",
         passengers: "Passengers",
-        bookedPreview: "Booked tickets",
-        addPassenger: "Add passenger",
         passengerName: "Name",
         passengerNameRequired: "Name is required.",
         removePassenger: "Remove",
@@ -919,7 +804,6 @@ export default {
         attendanceConfirmed: "Answered “I'm coming”",
         seatReleased: "Seat given away",
         readmit: "Let back in",
-        checkInAlready: "This guest is already checked in.",
         cancelTrip: "Cancel trip",
         cancelTripConfirmTitle: "Cancel this trip?",
         cancelTripConfirmMessage:
@@ -963,7 +847,6 @@ export default {
         showAllDates: "All dates",
         allDates: "All dates",
         showCancelledBookings: "Cancelled bookings",
-        bookingCancelledBadge: "Cancelled",
         bookingCancelledBanner:
             "This booking was cancelled. Restore it on the same departure, or change the trip and save to rebook elsewhere.",
         bookingCancelledByTripBanner:
@@ -989,7 +872,6 @@ export default {
         tripCapacitySuffix: "({remaining}/{capacity})",
         waterRoute: "Water route",
         waterRouteRequired: "Select a water route.",
-        tickets: "tickets",
         totalTickets: "Total tickets",
         checkedIn: "Checked in",
         notCheckedIn: "Not checked in",
@@ -1064,12 +946,9 @@ export default {
     },
     programsCheckin: {
         title: "Check-in manager",
-        placeholderDescription:
-            "Check-in and arrival workflows will be available here.",
     },
     profile: {
         title: "Profile",
-        openProfile: "Open profile",
         userMenu: "User menu",
         profileSection: "Account details",
         passwordSection: "Change password",
@@ -1105,30 +984,20 @@ export default {
         slugHint:
             "Lowercase, letters, numbers, and hyphens. The public page is /programs/your-slug. The server will adjust duplicates.",
         slugRequired: "URL slug is required. Use a unique lowercase value.",
-        copyUrl: "Copy public link",
-        copied: "Link copied to clipboard",
-        noDescription: "No description",
         noAddress: "No address on file",
     },
     templateDaysList: {
         title: "Template days",
-        description:
-            "Reusable day patterns for scheduling. Changes sync through PowerSync.",
         addNew: "New template day",
         addTemplateDay: "Add template day",
         backToList: "Back to template days",
         createPageTitle: "New template day",
-        createPageDescription:
-            "Create a reusable day pattern for this program. Changes sync through PowerSync.",
         editPageTitle: "Edit template day",
-        editPageDescription:
-            "Update departures, capacity, and constraints. Changes are saved locally and sync in the background.",
         name: "Name",
         create: "Create template day",
         empty: "No template days yet. Use Add template day to create one.",
         created: "Template day saved.",
         changesSaved: "Template day updated.",
-        deleted: "Template day removed.",
         delete: "Delete",
         deleteConfirmTitle: "Delete template day?",
         deleteConfirmMessage: 'Remove "{name}"? This cannot be undone.',
@@ -1176,9 +1045,5 @@ export default {
             "Remove the {time} departure? This cannot be undone.",
         slotDeleted: "Slot deleted.",
         errorGeneric: "Something went wrong. Please try again.",
-    },
-    locale: {
-        english: "English",
-        french: "French",
     },
 };
