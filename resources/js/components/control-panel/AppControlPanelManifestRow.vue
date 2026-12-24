@@ -2,21 +2,24 @@
     <q-item>
         <q-item-section>
             <div class="row items-center no-wrap w-full">
-                <div class="col flex flex-col no-wrap justify-center min-h-11 wrap-break-word"
-                    :class="opensBooking && 'cursor-pointer'" @click="onNameClick">
-                    <div class="text-body1">
-                        <q-icon v-if="mark === 'present'" name="check" color="positive" size="xs" />
-                        <q-icon v-else-if="mark != null" :name="MARKS[mark].icon" :color="MARKS[mark].color" size="xs"
+                <component :is="opensBooking ? 'button' : 'div'" v-bind="nameButtonAttrs"
+                    class="col flex flex-col no-wrap justify-center min-h-11 text-left wrap-break-word"
+                    v-on="opensBooking ? { click: () => emit('open-booking') } : {}">
+                    <span class="block text-body1">
+                        <q-icon v-if="mark != null" :name="MARKS[mark].icon" :color="MARKS[mark].color" size="xs"
                             role="img" :title="t(MARKS[mark].label)" :aria-label="t(MARKS[mark].label)" />
                         <span :class="{ 'text-primary': opensBooking, 'text-strike': struck }">{{ name }}</span>
-                    </div>
-                    <div v-if="ticketType" class="text-caption text-grey-9">{{ ticketType }}</div>
-                </div>
+                    </span>
+                    <span v-if="ticketType" class="block text-caption text-grey-9">{{ ticketType }}</span>
+                    <span v-if="opensBooking" class="sr-only">
+                        , {{ forDeparture(t('programsControl.openBooking')) }}
+                    </span>
+                </component>
                 <q-btn v-if="boardLabel" round unelevated color="primary" icon="how_to_reg"
-                    class="min-h-11! min-w-11! q-ml-sm" :aria-label="boardLabel" @click="emit('board')" />
+                    class="min-h-11! min-w-11! q-ml-sm" :aria-label="forDeparture(boardLabel)" @click="emit('board')" />
                 <AppMoreActionsMenu v-if="removeLabel" class="q-ml-sm"
-                    :name="t('programsControl.moreActionsName', { name })">
-                    <q-item clickable class="text-negative" @click="emit('remove')">
+                    :name="forDeparture(t('programsControl.moreActionsName', { name }))">
+                    <q-item clickable class="text-negative" :aria-label="forDeparture(removeLabel)" @click="emit('remove')">
                         <q-item-section avatar>
                             <q-icon name="person_remove" />
                         </q-item-section>
@@ -30,14 +33,13 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ManifestMark } from '../../utilities/control-panel-manifest';
 import AppMoreActionsMenu from '../ui/AppMoreActionsMenu.vue';
 
-/** The present mark has no text, so it is not in this list. */
-const MARKS: Readonly<
-    Record<Exclude<ManifestMark, 'present'>, { icon: string; color: string; label: string }>
-> = {
+const MARKS: Readonly<Record<ManifestMark, { icon: string; color: string; label: string }>> = {
+    present: { icon: 'check', color: 'positive', label: 'programsControl.present' },
     absent: { icon: 'person_off', color: 'grey-8', label: 'programsControl.absent' },
     released: { icon: 'event_seat', color: 'grey-7', label: 'programsControl.seatReleased' },
     awaitingConfirmation: {
@@ -61,6 +63,8 @@ const props = defineProps<{
     /** Names of the actions. An action without a name is not shown. Removing is in the « more actions » menu. */
     boardLabel?: string;
     removeLabel?: string;
+    /** The time of the departure, as a screen reader says it. */
+    departure: string;
 }>();
 
 const emit = defineEmits<{
@@ -71,9 +75,11 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-function onNameClick(): void {
-    if (props.opensBooking) {
-        emit('open-booking');
-    }
+const nameButtonAttrs = computed(() =>
+    props.opensBooking ? { type: 'button', class: 'cursor-pointer', 'data-focus-anchor': '' } : {},
+);
+
+function forDeparture(action: string): string {
+    return t('programsControl.actionForDeparture', { action, departure: props.departure });
 }
 </script>

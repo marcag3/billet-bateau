@@ -1,5 +1,10 @@
-import { isValidCalendarDateYmd, toTimezoneDateYmd, utcDateToYmd } from './program-timezone-datetime';
-import { isControlPanelManifestModifiable } from './control-panel-manifest';
+import {
+    formatSpokenTime,
+    isValidCalendarDateYmd,
+    toTimezoneDateYmd,
+    utcDateToYmd,
+} from './program-timezone-datetime';
+import { distinctNames, isControlPanelManifestModifiable } from './control-panel-manifest';
 import { resolveTripDisplayStatus } from './trip-display-status';
 
 export type ControlPanelDayStats = {
@@ -21,6 +26,47 @@ export type ControlPanelStatsVoyage = {
     trip_id: string | null;
     arrived_at: Date | string | null;
 };
+
+type ControlPanelTripIdentity = {
+    id: string;
+    scheduled_departure_at: string | null;
+    product_name?: string | null;
+    boatTypeName?: string | null;
+};
+
+/** What a screen reader calls a trip. No two trips of the day share one of these texts. */
+export type ControlPanelTripNames = {
+    /** « 11 h, Rabaska · Boucle ». */
+    name: string;
+    /** For the buttons: « 11 h », or the whole name when another trip leaves at the same time. */
+    departure: string;
+};
+
+export function controlPanelProductTitle(trip: ControlPanelTripIdentity): string {
+    return String(trip.product_name ?? trip.boatTypeName ?? '—');
+}
+
+/** By trip id. Give it every trip of the day, so that hiding some does not rename the others. */
+export function controlPanelTripNames(
+    trips: readonly ControlPanelTripIdentity[],
+    timezone: string,
+    locale: string,
+): Record<string, ControlPanelTripNames> {
+    const items = trips.map((trip) => {
+        const key = String(trip.id);
+        const time = formatSpokenTime(String(trip.scheduled_departure_at ?? ''), timezone, locale);
+        return { key, orderKey: key, time, name: `${time}, ${controlPanelProductTitle(trip)}` };
+    });
+    const names = distinctNames(items);
+
+    return Object.fromEntries(
+        items.map(({ key, time, name: sharedName }) => {
+            const name = names.get(key) ?? sharedName;
+            const isAloneAtThatTime = items.filter((item) => item.time === time).length === 1;
+            return [key, { name, departure: isAloneAtThatTime ? time : name }];
+        }),
+    );
+}
 
 export function hasControlPanelTripDeparted(
     voyage: { status: string } | null,

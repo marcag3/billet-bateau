@@ -6,6 +6,11 @@ export const CONTROL_PANEL_TRIP_CARD_WIDTH_PX = Math.round(
     CONTROL_PANEL_TRIP_CARD_MIN_HEIGHT_PX * (5 / 12),
 );
 
+/** Id of the section of a trip on the page. It never changes, so a link or a script can go to it. */
+export function controlPanelTripSectionId(tripId: string): string {
+    return `trip-${tripId}`;
+}
+
 const HULL_WIDTH_UNITS = 200;
 
 /**

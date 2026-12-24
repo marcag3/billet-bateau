@@ -109,10 +109,15 @@ function departureTimeOnPanel(iso: string): string {
         initialGuideIds: [],
     } as unknown as ControlPanelTripCardModel;
     return mount(AppControlPanelTripCard, {
-        props: { card, programTimezone: mocks.programTimezone.value, nowMs: 0 },
+        props: {
+            card,
+            names: { name: '', departure: '' },
+            programTimezone: mocks.programTimezone.value,
+            nowMs: 0,
+        },
         global: { plugins: [Quasar] },
     })
-        .find('.text-h6')
+        .find('.text-h6 [aria-hidden]')
         .text();
 }
 

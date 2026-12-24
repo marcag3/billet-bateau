@@ -3,6 +3,7 @@ import {
     addDaysToYmd,
     computeControlPanelDayStatsFromCards,
     controlPanelDepartureCounts,
+    controlPanelTripNames,
     hasControlPanelTripDeparted,
     normalizeCalendarYmd,
     isControlPanelTripFinished,
@@ -302,6 +303,34 @@ describe('control-panel-day-board', () => {
         ).toEqual({
             boatLabel: '—',
             guideLabel: '—',
+        });
+    });
+
+    it('controlPanelTripNames tells apart the trips that leave at the same time', () => {
+        const trip = (id: string, time: string, product_name: string) => ({
+            id,
+            product_name,
+            scheduled_departure_at: `2026-06-15T${time}:00Z`,
+        });
+
+        expect(
+            controlPanelTripNames(
+                [
+                    trip('t1', '15:00', 'Rabaska'),
+                    trip('t2', '18:30', 'Rabaska'),
+                    trip('t3', '18:30', 'Ponton'),
+                    trip('t5', '20:00', 'Rabaska'),
+                    trip('t4', '20:00', 'Rabaska'),
+                ],
+                'America/Toronto',
+                'fr',
+            ),
+        ).toEqual({
+            t1: { name: '11 h, Rabaska', departure: '11 h' },
+            t2: { name: '14 h 30, Rabaska', departure: '14 h 30, Rabaska' },
+            t3: { name: '14 h 30, Ponton', departure: '14 h 30, Ponton' },
+            t4: { name: '16 h, Rabaska (1/2)', departure: '16 h, Rabaska (1/2)' },
+            t5: { name: '16 h, Rabaska (2/2)', departure: '16 h, Rabaska (2/2)' },
         });
     });
 });

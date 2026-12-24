@@ -23,12 +23,16 @@ enableAutoUnmount(afterEach);
 
 /** Opens a « more actions » menu, which is rendered at the end of the page, and returns its actions. */
 async function openMenu(wrapper: VueWrapper, name: string): Promise<HTMLElement[]> {
-    await wrapper.get(`button[aria-label="${name}"]`).trigger('click');
+    await wrapper.get(`button[aria-label="${forDeparture(name)}"]`).trigger('click');
     await flushPromises();
     return [...document.querySelectorAll<HTMLElement>('.q-menu .q-item')];
 }
 
 const DEPARTURE = '2026-06-15T14:00:00Z';
+const TRIP_NAMES = { name: '10:00 AM, Rabaska', departure: '10:00 AM' };
+/** The accessible name of an action, with the departure it is for. */
+const forDeparture = (action: string): string =>
+    `programsControl.actionForDeparture ${action} ${TRIP_NAMES.departure}`;
 const minutesBeforeDeparture = (minutes: number): number =>
     new Date(DEPARTURE).getTime() - minutes * 60_000;
 
@@ -66,7 +70,7 @@ function mountCard(
     } as unknown as ControlPanelTripCardModel;
 
     return mount(AppControlPanelTripCard, {
-        props: { card, programTimezone: 'America/Toronto', nowMs },
+        props: { card, names: TRIP_NAMES, programTimezone: 'America/Toronto', nowMs },
         global: { plugins: [Quasar] },
     });
 }
@@ -88,7 +92,7 @@ describe('AppControlPanelTripCard seat release', () => {
     it('readmits a latecomer while a seat is left', async () => {
         const wrapper = mountCard(minutesBeforeDeparture(2));
 
-        await wrapper.get('button[aria-label="programsControl.readmitName Released"]').trigger('click');
+        await wrapper.get(`button[aria-label="${forDeparture('programsControl.readmitName Released')}"]`).trigger('click');
 
         expect(wrapper.emitted('check-in-booking')).toEqual([['booking-released', [releasedTicket]]]);
     });
@@ -97,7 +101,7 @@ describe('AppControlPanelTripCard seat release', () => {
         const wrapper = mountCard(minutesBeforeDeparture(2), 1);
 
         expect(wrapper.text()).toContain('Released');
-        expect(wrapper.find('button[aria-label="programsControl.readmitName Released"]').exists()).toBe(false);
+        expect(wrapper.find('button[aria-label*="programsControl.readmitName"]').exists()).toBe(false);
     });
 });
 
@@ -118,7 +122,7 @@ it('marks a guest who has not confirmed their email address', () => {
 });
 
 describe('AppControlPanelTripCard list', () => {
-    const GROUP_TOGGLE = 'button[aria-label^="programsControl.groupDetails"]';
+    const GROUP_TOGGLE = 'button[aria-label*="programsControl.groupDetails"]';
     const tickets = Array.from({ length: 10 }, (_, index) => ({
         id: `t${index}`,
         name: 'asd2',
@@ -154,6 +158,7 @@ describe('AppControlPanelTripCard list', () => {
         mount(AppControlPanelTripCard, {
             props: {
                 card,
+                names: TRIP_NAMES,
                 programTimezone: 'America/Toronto',
                 nowMs: minutesBeforeDeparture(60),
                 ticketTypeTitlesById: { adult: 'Adulte' },
@@ -162,7 +167,7 @@ describe('AppControlPanelTripCard list', () => {
         });
 
     const addButtons = (wrapper: ReturnType<typeof mountGroup>) =>
-        wrapper.findAll('button[aria-label^="programsControl.addWalkInSeats"]');
+        wrapper.findAll('button[aria-label*="programsControl.addWalkInSeats"]');
 
     it('has one button to add a guest, only while there is a seat', async () => {
         const wrapper = mountGroup(groupCard(null, 0, []));
@@ -200,13 +205,13 @@ describe('AppControlPanelTripCard list', () => {
         const toggle = wrapper.get(GROUP_TOGGLE);
         expect(toggle.attributes('aria-expanded')).toBe('true');
         expect(toggle.attributes('aria-label')).toContain('presentCount 4 · programsControl.pendingCount 6');
-        await wrapper.get('button[aria-label="programsControl.checkInName asd2 (6)"]').trigger('click');
+        await wrapper.get(`button[aria-label="${forDeparture('programsControl.checkInName asd2 (6)')}"]`).trigger('click');
         expect(wrapper.emitted('check-in-booking')).toEqual([['b1', tickets.slice(4)]]);
     });
 
     it('keeps what removes a booking or cancels the trip in a menu, away from the check-in', async () => {
         const wrapper = mountGroup(groupCard(null, 0, [lateTicket]));
-        expect(wrapper.find('button[aria-label="programsControl.checkInName Late"]').exists()).toBe(true);
+        expect(wrapper.find(`button[aria-label="${forDeparture('programsControl.checkInName Late')}"]`).exists()).toBe(true);
         expect(wrapper.html()).not.toMatch(/removeWalkInName|cancelTrip/);
 
         const [remove] = await openMenu(wrapper, 'programsControl.moreActionsName Late');
@@ -221,8 +226,42 @@ describe('AppControlPanelTripCard list', () => {
         cancel.click();
         expect(wrapper.emitted('cancel')).toHaveLength(1);
 
-        const menus = 'button[aria-label^="programsControl.moreActions"]';
+        const menus = 'button[aria-label*="programsControl.moreActions"]';
         expect(mountGroup(groupCard('underway', 0, [lateTicket])).findAll(menus)).toHaveLength(0);
         expect(mountGroup(groupCard('completed', 1, [])).findAll(menus)).toHaveLength(0);
+    });
+
+    it('has a title with the time, the product and the status, and a section that can be reached by id', () => {
+        const wrapper = mountGroup(groupCard('ready', 1, []));
+        const title = wrapper.get('h2');
+
+        expect(title.get('.sr-only').text()).toBe('10:00 AM, Rabaska, programsControl.tripStatusBoarding');
+        expect(wrapper.element.tagName).toBe('SECTION');
+        expect(wrapper.attributes('id')).toBe('trip-trip-1');
+        expect(wrapper.attributes('aria-labelledby')).toBe(title.attributes('id'));
+    });
+
+    it('opens a booking from a button that says who, in which state and for which departure', async () => {
+        const wrapper = mountGroup(groupCard('ready', 1, []));
+        const nameButton = wrapper.get('.q-list button[type="button"]:not(.q-btn)');
+
+        expect(nameButton.get('[role="img"]').attributes('aria-label')).toBe('programsControl.present');
+        expect(nameButton.text()).toContain('asd2');
+        expect(nameButton.text()).toContain(forDeparture('programsControl.openBooking'));
+        await nameButton.trigger('click');
+        expect(wrapper.emitted('open-booking')).toEqual([['b1']]);
+    });
+
+    it('gives a different name to each button, even for guests who share a name', async () => {
+        const namesake = { ...lateTicket, id: 'ticket-later', booking_id: 'booking-later' };
+        const wrapper = mountGroup(groupCard('ready', 4, [...tickets.slice(4), lateTicket, namesake]));
+        await wrapper.get(GROUP_TOGGLE).trigger('click');
+
+        const names = wrapper
+            .findAll('button')
+            .map((button) => button.attributes('aria-label') ?? button.text());
+
+        expect(names.filter((name) => name.includes('checkInName Late'))).toHaveLength(2);
+        expect(new Set(names).size).toBe(names.length);
     });
 });

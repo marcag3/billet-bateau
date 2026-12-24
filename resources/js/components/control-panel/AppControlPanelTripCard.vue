@@ -1,6 +1,6 @@
 <template>
-    <div class="relative isolate snap-start shrink-0 overflow-hidden flex flex-col no-wrap"
-        :style="tripCardSizeStyle">
+    <section :id="sectionId" :aria-labelledby="titleId"
+        class="trip-card relative isolate snap-start shrink-0 overflow-hidden flex flex-col no-wrap" :style="tripCardSizeStyle">
         <q-resize-observer :debounce="0" @resize="({ height }) => (cardHeightPx = height)" />
         <svg class="absolute inset-0 -z-10 pointer-events-none" :style="tripDisplayStatusStyle" :viewBox="hull.viewBox"
             xmlns="http://www.w3.org/2000/svg">
@@ -9,16 +9,19 @@
 
         <div class="shrink-0 mt-14 w-full min-w-0 px-14">
             <div class="text-center min-w-0">
-                <div class="text-h6">{{ departureTimeLabel }}</div>
+                <h2 :id="titleId" class="text-h6 mx-auto my-0 w-fit" tabindex="-1" data-focus-anchor>
+                    <span aria-hidden="true">{{ departureTimeLabel }}</span>
+                    <span class="sr-only">{{ names.name }}, {{ statusLabel }}</span>
+                </h2>
                 <div class="text-body2 text-weight-medium">{{ seatsLabel }}</div>
                 <div v-if="overbooked.length > 0" class="text-body2 text-weight-medium text-negative">
                     {{ overbooked }}
                 </div>
-                <AppTripStatusChip :voyage-status="card.voyage?.status" />
+                <AppTripStatusChip :voyage-status="card.voyage?.status" aria-hidden="true" />
                 <div v-if="attendanceCounts.length > 0" class="text-body2">
                     {{ attendanceCounts.join(' · ') }}
                 </div>
-                <div class="text-body2 ellipsis block max-w-full mx-auto" :title="productTitle">
+                <div class="text-body2 ellipsis block max-w-full mx-auto" :title="productTitle" aria-hidden="true">
                     {{ productTitle }}
                 </div>
             </div>
@@ -26,21 +29,22 @@
 
         <q-card-actions v-if="!manifestReadOnly" class="shrink-0 mx-22">
             <q-btn v-if="showDepart" class="col min-h-11!" color="primary" no-caps :label="t('programsControl.depart')"
+                :aria-label="t('programsControl.departName', { departure: names.departure })"
                 @click="emit('open-depart')" />
             <q-btn v-if="showArrive" class="col min-h-11!" color="primary" no-caps :label="t('programsControl.arrive')"
-                @click="emit('arrive')" />
+                :aria-label="forDeparture(t('programsControl.arrive'))" @click="emit('arrive')" />
         </q-card-actions>
 
         <div v-if="showReleaseSeats" class="shrink-0 mx-22 mb-2">
             <q-btn class="full-width min-h-11!" outline dense no-caps color="primary"
-                :label="t('programsControl.releaseSeats', { count: pendingTickets.length })"
+                :label="releaseSeatsLabel" :aria-label="forDeparture(releaseSeatsLabel)"
                 @click="emit('release-seats')" />
         </div>
 
         <div class="grow mx-10 mt-4 mb-10">
             <q-list separator>
                 <AppControlPanelManifestEntry v-for="entry in manifestEntries" :key="entry.key" :entry="entry"
-                    :ticket-type-titles-by-id="ticketTypeTitlesById ?? {}"
+                    :ticket-type-titles-by-id="ticketTypeTitlesById ?? {}" :departure="names.departure"
                     @open-booking="onOpenBooking(entry)"
                     @check-in="(tickets) => onCheckIn(entry, tickets)"
                     @remove-booking="onRemoveBooking(entry)"
@@ -48,7 +52,7 @@
                 <q-item v-if="canAddWalkIn">
                     <q-item-section>
                         <q-btn outline no-caps color="primary" icon="add" padding="xs" class="min-h-11!"
-                            :aria-label="t('programsControl.addWalkInSeats', { seats: seatsFree })"
+                            :aria-label="forDeparture(t('programsControl.addWalkInSeats', { seats: seatsFree }))"
                             @click="emit('open-walk-in')">
                             <span class="col">{{ t('programsControl.walkInSeats', { seats: seatsFree }) }}</span>
                         </q-btn>
@@ -66,9 +70,10 @@
                     {{ departedBoatLabel }}
                 </div>
             </template>
-            <AppMoreActionsMenu v-if="showCancel" :name="t('programsControl.moreActionsTrip')"
+            <AppMoreActionsMenu v-if="showCancel" :name="forDeparture(t('programsControl.moreActionsTrip'))"
                 :label="t('programsControl.moreActions')">
-                <q-item clickable class="text-negative" @click="emit('cancel')">
+                <q-item clickable class="text-negative" :aria-label="forDeparture(t('programsControl.cancelTrip'))"
+                    @click="emit('cancel')">
                     <q-item-section avatar>
                         <q-icon name="cancel" />
                     </q-item-section>
@@ -76,9 +81,10 @@
                 </q-item>
             </AppMoreActionsMenu>
             <q-btn v-if="showUncancel" flat dense no-caps color="primary" class="min-h-11!"
-                :label="t('programsControl.uncancelTrip')" @click="emit('uncancel')" />
+                :label="t('programsControl.uncancelTrip')"
+                :aria-label="forDeparture(t('programsControl.uncancelTrip'))" @click="emit('uncancel')" />
         </div>
-    </div>
+    </section>
 </template>
 
 <script setup lang="ts">
@@ -97,17 +103,24 @@ import {
 } from '../../utilities/control-panel-manifest';
 import {
     controlPanelCardOccupiedCount,
+    controlPanelProductTitle,
     hasControlPanelTripDeparted,
     resolveControlPanelDepartedAssignmentLabels,
+    type ControlPanelTripNames,
 } from '../../utilities/control-panel-day-board';
 import { formatIsoInTimezone } from '../../utilities/program-timezone-datetime';
 import {
     CONTROL_PANEL_TRIP_CARD_MIN_HEIGHT_PX,
     CONTROL_PANEL_TRIP_CARD_WIDTH_PX,
+    controlPanelTripSectionId,
     tripCardHull,
 } from '../../utilities/control-panel-trip-card-layout';
 import { overbookedLabel, seatsFreeLabel, seatsTakenLabel } from '../../utilities/seat-labels';
-import { resolveTripDisplayStatus, TRIP_DISPLAY_STATUS } from '../../utilities/trip-display-status';
+import {
+    resolveTripDisplayStatus,
+    TRIP_DISPLAY_STATUS,
+    tripDisplayStatusLabel,
+} from '../../utilities/trip-display-status';
 import AppMoreActionsMenu from '../ui/AppMoreActionsMenu.vue';
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 import AppControlPanelManifestEntry from './AppControlPanelManifestEntry.vue';
@@ -119,6 +132,7 @@ const tripCardSizeStyle = {
 
 const props = defineProps<{
     card: ControlPanelTripCardModel;
+    names: ControlPanelTripNames;
     programTimezone: string;
     nowMs: number;
     boatNamesById?: Readonly<Record<string, string>>;
@@ -145,9 +159,12 @@ const { confirm } = useConfirmDialog();
 const cardHeightPx = ref(CONTROL_PANEL_TRIP_CARD_MIN_HEIGHT_PX);
 const hull = computed(() => tripCardHull(cardHeightPx.value));
 
-const productTitle = computed(() =>
-    String(props.card.trip.product_name ?? props.card.trip.boatTypeName ?? '—'),
-);
+const sectionId = computed(() => controlPanelTripSectionId(String(props.card.trip.id)));
+const titleId = computed(() => `${sectionId.value}-title`);
+
+const productTitle = computed(() => controlPanelProductTitle(props.card.trip));
+
+const statusLabel = computed(() => tripDisplayStatusLabel(props.card.voyage?.status, t));
 
 const departureTimeLabel = computed((): string => {
     const raw = props.card.trip.scheduled_departure_at;
@@ -227,6 +244,10 @@ const pendingTickets = computed(() =>
     props.card.pendingBookingGroups.flatMap((group) => group.tickets),
 );
 
+const releaseSeatsLabel = computed(() =>
+    t('programsControl.releaseSeats', { count: pendingTickets.value.length }),
+);
+
 const showReleaseSeats = computed(
     () =>
         manifestModifiable.value &&
@@ -267,6 +288,10 @@ const departedAssignmentLabels = computed(() =>
 const departedGuideLabel = computed(() => departedAssignmentLabels.value.guideLabel);
 
 const departedBoatLabel = computed(() => departedAssignmentLabels.value.boatLabel);
+
+function forDeparture(action: string): string {
+    return t('programsControl.actionForDeparture', { action, departure: props.names.departure });
+}
 
 function onOpenBooking(entry: ManifestEntry): void {
     if (entry.bookingId != null) {
@@ -315,3 +340,11 @@ function onRemovePerson(entry: ManifestEntry, person: ManifestPerson): void {
     });
 }
 </script>
+
+<style scoped>
+/* The tint that Quasar puts on a focused button is too pale to be seen (WCAG 1.4.11), and its own rule against outlines is `!important`. */
+.trip-card :deep(:focus-visible) {
+    outline: 2px solid var(--q-primary) !important;
+    outline-offset: 2px;
+}
+</style>

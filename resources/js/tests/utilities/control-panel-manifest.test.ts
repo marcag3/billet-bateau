@@ -206,6 +206,19 @@ describe('control-panel-manifest', () => {
             ).toEqual(expected);
         });
 
+        it('numbers the guests of different bookings who share a name, and keeps the numbers while they board', () => {
+            const names = (entries: ReturnType<typeof manifest>) =>
+                Object.fromEntries(entries.map(({ key, name, people }) => [key, [name, people[0].name]]));
+            const expected = {
+                'booking-b1': ['Jean (1/2)', 'Jean (1/2)'],
+                'booking-b2': ['Jean (2/2)', 'Jean (2/2)'],
+            };
+            const [first, second] = [ticket('t1', 'Jean', 'b1'), ticket('t2', 'Jean', 'b2')];
+
+            expect(names(manifest(null, [], [first, second]))).toEqual(expected);
+            expect(names(manifest('ready', [passenger('t2', 'Jean', 'b2')], [first]))).toEqual(expected);
+        });
+
         it('lets staff remove a booking only until someone boards with it', () => {
             expect(manifest(null, [], [ticket('t1')])[0].canRemoveBooking).toBe(true);
             expect(manifest('ready', [], [ticket('t1')])[0].canRemoveBooking).toBe(true);

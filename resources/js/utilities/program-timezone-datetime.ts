@@ -231,6 +231,17 @@ export function programWallClockToIso(
     return instant.toISOString();
 }
 
+/** A time that a voice reads well: « 14 h 30 », « 11 h » or "11:00 AM". The clock format « 11:00 » is read as a duration. */
+export function formatSpokenTime(iso: string, timezone: string, locale: string): string {
+    if (!locale.startsWith('fr')) {
+        return formatIsoInTimezone(iso, timezone, locale, { timeStyle: 'short' });
+    }
+
+    return formatIsoInTimezone(iso, timezone, 'fr-CA', { timeStyle: 'short' })
+        .replace(/^0(?=\d)/, '')
+        .replace(/(?<=h)\s00$/, '');
+}
+
 export function formatDepartureParts(
     iso: string,
     timezone: string,

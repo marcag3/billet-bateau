@@ -2,10 +2,10 @@
     <AppControlPanelManifestRow class="q-px-sm" :name="entry.name" :mark="mark" :struck="entry.people.every(isGone)"
         :opens-booking="entry.bookingId != null"
         :ticket-type="isGroup ? undefined : ticketTypeTitle(entry.people[0])" :board-label="boardLabel"
-        :remove-label="removeLabel" @open-booking="emit('open-booking')" @board="onBoard" @remove="onRemove">
-        <q-btn v-if="isGroup" flat no-caps color="primary" padding="xs" class="min-h-11!"
+        :remove-label="removeLabel" :departure="departure" @open-booking="emit('open-booking')" @board="onBoard" @remove="onRemove">
+        <q-btn v-if="isGroup" data-focus-anchor flat no-caps color="primary" padding="xs" class="min-h-11!"
             :icon-right="expanded ? 'expand_less' : 'expand_more'" :aria-expanded="expanded ? 'true' : 'false'"
-            :aria-label="t('programsControl.groupDetails', { name: entry.name, summary: counts })"
+            :aria-label="groupDetailsLabel"
             @click="expanded = !expanded">
             <span class="col text-left">{{ counts }}</span>
         </q-btn>
@@ -15,7 +15,7 @@
         <AppControlPanelManifestRow v-for="person in entry.people" :key="person.key" class="bg-grey-2 q-mx-sm q-px-xs"
             :name="person.name" :mark="manifestPersonMark(person)" :struck="isGone(person)"
             :ticket-type="ticketTypeTitle(person)" :board-label="personBoardLabel(person)"
-            :remove-label="personRemoveLabel(person)" @board="onBoardPerson(person)"
+            :remove-label="personRemoveLabel(person)" :departure="departure" @board="onBoardPerson(person)"
             @remove="emit('remove-person', person)" />
     </template>
 </template>
@@ -37,6 +37,8 @@ import AppControlPanelManifestRow from './AppControlPanelManifestRow.vue';
 const props = defineProps<{
     entry: ManifestEntry;
     ticketTypeTitlesById: Readonly<Record<string, string>>;
+    /** The time of the departure, as a screen reader says it. */
+    departure: string;
 }>();
 
 const emit = defineEmits<{
@@ -54,6 +56,13 @@ const isGroup = computed(() => props.entry.people.length > 1);
 
 const counts = computed(() => manifestStateCounts(props.entry.people, t).join(' · '));
 
+const groupDetailsLabel = computed(() =>
+    t('programsControl.actionForDeparture', {
+        action: t('programsControl.groupDetails', { name: props.entry.name, summary: counts.value }),
+        departure: props.departure,
+    }),
+);
+
 const mark = computed(() =>
     isGroup.value
         ? manifestGroupMark(props.entry.people)
@@ -68,10 +77,12 @@ const boardLabel = computed(() => {
         return undefined;
     }
     const { readmit, tickets } = boarding.value;
-    return boardingLabel(
-        readmit,
-        tickets.length > 1 ? `${props.entry.name} (${tickets.length})` : tickets[0].name,
-    );
+    const [{ id: firstTicketId }] = tickets;
+    const onlyPerson =
+        tickets.length > 1
+            ? undefined
+            : props.entry.people.find((person) => person.ticket?.id === firstTicketId);
+    return boardingLabel(readmit, onlyPerson?.name ?? `${props.entry.name} (${tickets.length})`);
 });
 
 const removeLabel = computed(() => {

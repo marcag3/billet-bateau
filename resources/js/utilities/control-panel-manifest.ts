@@ -144,27 +144,28 @@ function normalizedId(raw: unknown): string | null {
     return id.length > 0 ? id : null;
 }
 
-/** Ids are ULIDs: this is the order in which the tickets were created, on every device. */
-function compareByTicket(a: { orderKey: string }, b: { orderKey: string }): number {
+/** Ids are ULIDs: this is the order in which the rows were created, on every device. */
+function compareByOrderKey(a: { orderKey: string }, b: { orderKey: string }): number {
     return a.orderKey < b.orderKey ? -1 : a.orderKey > b.orderKey ? 1 : 0;
 }
 
-/** Tells apart the people of a group who share a name: « asd2 (3/10) ». */
-function withDistinctNames(people: ManifestPerson[]): ManifestPerson[] {
-    const totals = new Map<string, number>();
-    for (const { name } of people) {
-        totals.set(name, (totals.get(name) ?? 0) + 1);
+/** By key, a name that no other item has: « asd2 (3/10) » when ten of them share a name. */
+export function distinctNames(
+    items: readonly { key: string; orderKey: string; name: string }[],
+): Map<string, string> {
+    const keysByName = new Map<string, string[]>();
+    for (const { key, name } of [...items].sort(compareByOrderKey)) {
+        keysByName.set(name, [...(keysByName.get(name) ?? []), key]);
     }
-    const seen = new Map<string, number>();
-    return people.map((person) => {
-        const total = totals.get(person.name) ?? 1;
-        if (total === 1) {
-            return person;
-        }
-        const position = (seen.get(person.name) ?? 0) + 1;
-        seen.set(person.name, position);
-        return { ...person, name: `${person.name} (${position}/${total})` };
-    });
+
+    return new Map(
+        [...keysByName].flatMap(([name, keys]) =>
+            keys.map((key, index): [string, string] => [
+                key,
+                keys.length === 1 ? name : `${name} (${index + 1}/${keys.length})`,
+            ]),
+        ),
+    );
 }
 
 /** The lines of a trip card, one per booking, in the order: boarded, expected, seats given away. */
@@ -244,15 +245,31 @@ export function buildManifestEntries(
         addTickets(card.releasedBookingGroups, 'released', modifiable && hasFreeSeat);
     }
 
-    return [...peopleByEntry].map(([key, { bookingId, people }]) => {
-        const ordered = people
-            .sort(compareByTicket)
-            .map(({ orderKey: _orderKey, ...person }): ManifestPerson => person);
+    const entries = [...peopleByEntry].map(([key, { bookingId, people }]) => {
+        const ordered = people.sort(compareByOrderKey);
+        return {
+            key,
+            orderKey: key,
+            bookingId,
+            name: ordered.find((person) => person.name !== '—')?.name ?? '—',
+            people: ordered,
+        };
+    });
+    const personNames = distinctNames(entries.flatMap((entry) => entry.people));
+    const groupNames = distinctNames(entries.filter((entry) => entry.people.length > 1));
+
+    return entries.map(({ key, bookingId, name, people }) => {
+        const ordered = people.map(
+            ({ orderKey: _orderKey, ...person }): ManifestPerson => ({
+                ...person,
+                name: personNames.get(person.key) ?? person.name,
+            }),
+        );
         return {
             key,
             bookingId,
-            name: ordered.find((person) => person.name !== '—')?.name ?? '—',
-            people: withDistinctNames(ordered),
+            name: ordered.length > 1 ? (groupNames.get(key) ?? name) : ordered[0].name,
+            people: ordered,
             canRemoveBooking:
                 modifiable &&
                 ordered.some((person) => person.state === 'pending') &&

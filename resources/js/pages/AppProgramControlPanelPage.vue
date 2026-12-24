@@ -1,5 +1,5 @@
 <template>
-    <q-page class="p-4 column overflow-x-hidden" style="overflow-y: auto">
+    <q-page ref="pageRef" class="p-4 column overflow-x-hidden" style="overflow-y: auto">
         <AppPageHeader :title="t('programsControl.title')" class="mb-2 shrink-0" />
 
         <AppControlPanelDayToolbar v-model:selected-date-ymd="selectedDateYmd" class="shrink-0"
@@ -9,13 +9,14 @@
 
         <AppProgramTimezoneNotice :timezone="programTimezone" class="shrink-0" />
 
-        <p v-if="visibleTripCards.length === 0" class="text-body1 text-grey-9">
+        <p v-if="visibleTripCards.length === 0" class="text-body1 text-grey-9" tabindex="-1" data-focus-anchor>
             {{ emptyDayMessage }}
         </p>
 
         <div v-else class="control-panel-trip-lane min-w-0 w-full overflow-x-auto snap-x snap-mandatory">
             <div class="flex no-wrap items-start w-max">
                 <AppControlPanelTripCard v-for="item in visibleTripCards" :key="String(item.trip.id)" :card="item"
+                    :names="tripNames[String(item.trip.id)]"
                     :program-timezone="programTimezone" :boat-names-by-id="boatNamesById"
                     :guide-names-by-id="guideNamesById" :ticket-type-titles-by-id="ticketTypeTitlesById"
                     :now-ms="nowMs" @open-depart="openDepartModal(item)"
@@ -32,33 +33,36 @@
         <AppControlPanelWalkInBookingDialog v-model:open="walkInDialogOpen" :ticket-type-options="ticketTypeOptions"
             :format-ticket-type-price="formatTicketTypePrice" :booking-questions="bookingQuestions"
             :booked-count="walkInOccupiedCount"
-            :trip-capacity="walkInTripCapacity" @confirm="onConfirmWalkIn" />
+            :trip-capacity="walkInTripCapacity" @confirm="onConfirmWalkIn" @hide="restoreAfterDialog" />
 
-        <AppControlBookingEditDialog v-model:open="bookingEditDialogOpen" :booking-id="bookingEditId" />
+        <AppControlBookingEditDialog v-model:open="bookingEditDialogOpen" :booking-id="bookingEditId"
+            @hide="restoreAfterDialog" />
 
         <AppControlPanelTicketSelectDialog v-model:open="checkInDialogOpen" :tickets="checkInTickets"
             :title="t('programsControl.checkInWhoIsHere')"
             :confirm-label="(count) => t('programsControl.checkInCount', { count })"
-            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmCheckIn" />
+            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmCheckIn"
+            @hide="restoreAfterDialog" />
 
         <AppControlPanelTicketSelectDialog v-model:open="releaseDialogOpen" :tickets="releaseTickets"
             :title="t('programsControl.releaseSeatsTitle')" :message="t('programsControl.releaseSeatsMessage')"
             :confirm-label="(count) => t('programsControl.releaseSeats', { count })"
-            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="releaseSeats" />
+            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="releaseSeats"
+            @hide="restoreAfterDialog" />
 
         <AppControlPanelStartVoyageModal v-model:open="departModalOpen" :boat-options="boatOptions"
             :guide-options="guideOptions" :initial-boat-ids="departCard?.initialBoatIds ?? []"
             :initial-guide-ids="departCard?.initialGuideIds ?? []"
             :boarded-count="departCounts.boarded" :booked-count="departCounts.expected"
-            :submitting="departSubmitting" @confirm="onConfirmDepart" />
+            :submitting="departSubmitting" @confirm="onConfirmDepart" @hide="restoreAfterDialog" />
     </q-page>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
-import { useQuasar } from "quasar";
+import { useQuasar, type QPage } from "quasar";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { usePageLayout } from "../composables/usePageLayout";
@@ -66,6 +70,7 @@ import {
     useControlPanelDayBoard,
     type ControlPanelTripCardModel,
 } from "../composables/useControlPanelDayBoard";
+import { useControlPanelFocus } from "../composables/useControlPanelFocus";
 import { useControlPanelVoyageOps } from "../composables/useControlPanelVoyageOps";
 import { useControlPanelWalkInBooking } from "../composables/useControlPanelWalkInBooking";
 import { useControlPanelCheckIn } from "../composables/useControlPanelCheckIn";
@@ -91,6 +96,7 @@ import {
     computeControlPanelDayStatsFromCards,
     controlPanelCardOccupiedCount,
     controlPanelDepartureCounts,
+    controlPanelTripNames,
     isControlPanelTripFinished,
 } from "../utilities/control-panel-day-board";
 
@@ -124,6 +130,14 @@ const visibleTripCards = computed(() => {
     }
     return tripCards.value.filter((card) => !isControlPanelTripFinished(card.voyage));
 });
+
+const tripNames = computed(() =>
+    controlPanelTripNames(
+        tripCards.value.map((card) => card.trip),
+        programTimezone.value,
+        String(locale.value),
+    ),
+);
 
 const dayStats = computed(() =>
     computeControlPanelDayStatsFromCards(tripCards.value, selectedDateYmd.value),
@@ -277,6 +291,20 @@ const releaseTickets = ref<ControlPanelBookingTicketRow[]>([]);
 
 const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
+
+const pageRef = useTemplateRef<QPage>('pageRef');
+const { restoreAfterDialog } = useControlPanelFocus(
+    () => (pageRef.value?.$el as HTMLElement | undefined) ?? null,
+    [
+        visibleTripCards,
+        nowMs,
+        walkInDialogOpen,
+        checkInDialogOpen,
+        releaseDialogOpen,
+        bookingEditDialogOpen,
+        departModalOpen,
+    ],
+);
 
 function openReleaseSeatsDialog(card: ControlPanelTripCardModel): void {
     releaseTickets.value = card.pendingBookingGroups.flatMap((group) => group.tickets);

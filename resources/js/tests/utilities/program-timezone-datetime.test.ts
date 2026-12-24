@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
     deviceClockDiffersFromProgram,
     formatDepartureLabel,
+    formatSpokenTime,
     formatYmd,
     isoToProgramDateAndTime,
     isValidCalendarDateYmd,
@@ -45,6 +46,16 @@ describe('program-timezone-datetime', () => {
         );
 
         expect(label).toContain('2:00');
+    });
+
+    it.each([
+        ['fr', '2026-06-15T15:00:00Z', '11 h'],
+        ['fr', '2026-06-15T13:05:00Z', '9 h 05'],
+        ['fr', '2026-06-15T04:00:00Z', '0 h'],
+        ['fr', '2026-06-15T14:00:00Z', '10 h'],
+        ['en', '2026-06-15T18:30:00Z', '2:30 PM'],
+    ])('formatSpokenTime in %s says %s as %s', (locale, iso, spoken) => {
+        expect(formatSpokenTime(iso, 'America/Toronto', locale).replace(/\s/g, ' ')).toBe(spoken);
     });
 
     it.each([
