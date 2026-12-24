@@ -50,6 +50,12 @@ export default {
             "Your session expired after reconnect. Please authenticate again.",
         sessionExpired: "Your session expired. Please sign in again.",
         pleaseSignInContinue: "Please sign in to continue.",
+        signOutUnreachable:
+            "Could not disconnect: the server is out of reach. You are still signed in on this device. Try again once the network is back.",
+        signOutFailed:
+            "Could not disconnect: the server had a problem. You are still signed in on this device. Try again in a few minutes.",
+        unsentChangesKept:
+            "{count} unsent change is kept. | {count} unsent changes are kept.",
         unableSetupStatus: "Unable to determine setup status.",
         unableInitCsrf: "Unable to initialize CSRF protection.",
         unableVerifySession: "Unable to verify the current session.",

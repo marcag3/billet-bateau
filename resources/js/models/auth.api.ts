@@ -56,12 +56,25 @@ async function ensureCsrfCookie() {
     }
 }
 
+/** Rejects with a `ServerUnreachableError` when the server itself did not answer. */
+async function fetchFromServer(url: string, init: RequestInit): Promise<Response> {
+    const response = await fetch(url, init).catch((cause: unknown) => {
+        throw new ServerUnreachableError(url, { cause });
+    });
+
+    if (isGatewayError(response)) {
+        throw new ServerUnreachableError(url);
+    }
+
+    return response;
+}
+
 /**
  * Asks the server who is signed in. Rejects with a `ServerUnreachableError` when the server itself
  * did not answer: that says nothing about the session.
  */
 export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } = {}) {
-    const response = await fetch(sessionMe.url(), {
+    const response = await fetchFromServer(sessionMe.url(), {
         signal,
         method: 'GET',
         credentials: 'same-origin',
@@ -71,13 +84,7 @@ export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } =
             },
             { includeRequestedWith: true },
         ),
-    }).catch((cause: unknown) => {
-        throw new ServerUnreachableError(sessionMe.url(), { cause });
     });
-
-    if (isGatewayError(response)) {
-        throw new ServerUnreachableError(sessionMe.url());
-    }
 
     if (response.status === 401 || response.status === 419) {
         return {
@@ -176,18 +183,43 @@ export async function completeSetup({
     return (payload as { user?: unknown }).user ?? null;
 }
 
-export async function logout() {
-    await ensureCsrfCookie();
-
-    await fetchWith419Retry(sessionDestroy.url(), {
-        method: 'POST',
-        headers: buildJsonHeaders(
-            {
-                ...getCsrfHeaders(),
-            },
-            { includeRequestedWith: true },
-        ),
+/**
+ * Resolves once the server has no session left for this device. Rejects with a `ServerUnreachableError`
+ * when the server did not answer: it may still have closed the session.
+ */
+export async function logout({ signal }: { signal?: AbortSignal } = {}) {
+    const csrfResponse = await fetchFromServer(csrfCookie.url(), {
+        signal,
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: buildJsonHeaders({}, { includeRequestedWith: true }),
     });
+
+    if (!csrfResponse.ok) {
+        throw new Error(translate('auth.unableInitCsrf'));
+    }
+
+    const response = await fetchFromServer(sessionDestroy.url(), {
+        signal,
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: buildJsonHeaders(getCsrfHeaders(), { includeRequestedWith: true }),
+    });
+
+    if (response.status === 204 || response.status === 401) {
+        return;
+    }
+
+    if (response.ok) {
+        // The login page of a Wi-Fi network answers 200 to everything.
+        throw new ServerUnreachableError(sessionDestroy.url());
+    }
+
+    if (response.status === 419 && !(await fetchCurrentSession({ signal })).isAuthenticated) {
+        return;
+    }
+
+    throw new Error(`Sign-out failed with ${response.status}`);
 }
 
 export async function requestPasswordReset({ email }) {

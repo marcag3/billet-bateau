@@ -35,8 +35,8 @@
                         color="primary"
                         outline
                         :label="t('programsInvite.signOut')"
-                        :disable="isSubmitting"
-                        @click="onSignOut"
+                        :loading="isSigningOut"
+                        @click="signOut"
                     />
                 </div>
             </AppAlertBanner>
@@ -123,6 +123,7 @@ import {
 } from "../actions/App/Http/Controllers/Auth/ProgramInvitationAcceptController";
 import AppAuthFormLayout from "../components/ui/AppAuthFormLayout.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
+import { useSignOut } from "../composables/useSignOut";
 import { useAuthStore } from "../store/auth.store";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import {
@@ -138,6 +139,7 @@ const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 const powersync = getAppPowerSyncContext();
+const { isSigningOut, signOut } = useSignOut(loadPreview);
 
 const loading = ref(true);
 const errorMessage = ref("");
@@ -351,17 +353,6 @@ async function acceptAsGuest() {
             error instanceof Error ? error.message : t("programsInvite.acceptFailed");
     } finally {
         isSubmitting.value = false;
-    }
-}
-
-async function onSignOut() {
-    errorMessage.value = "";
-    try {
-        await authStore.logout();
-        await loadPreview();
-    } catch (error) {
-        errorMessage.value =
-            error instanceof Error ? error.message : t("programsInvite.acceptFailed");
     }
 }
 

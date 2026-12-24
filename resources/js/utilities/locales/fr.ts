@@ -51,6 +51,12 @@ export default {
             "Votre session a expiré après la reconnexion. Veuillez vous authentifier de nouveau.",
         sessionExpired: "Votre session a expiré. Veuillez vous reconnecter.",
         pleaseSignInContinue: "Veuillez vous connecter pour continuer.",
+        signOutUnreachable:
+            "Déconnexion impossible : le serveur est hors d'atteinte. Votre session reste ouverte sur cet appareil. Réessayez quand le réseau sera revenu.",
+        signOutFailed:
+            "Déconnexion impossible : le serveur a rencontré un problème. Votre session reste ouverte sur cet appareil. Réessayez dans quelques minutes.",
+        unsentChangesKept:
+            "{count} modification en attente est conservée. | {count} modifications en attente sont conservées.",
         unableSetupStatus: "Impossible de déterminer l'état de configuration.",
         unableInitCsrf: "Impossible de lancer la protection CSRF.",
         unableVerifySession: "Impossible de vérifier la session en cours.",

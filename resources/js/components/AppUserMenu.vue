@@ -4,6 +4,7 @@
         flat
         dense
         no-caps
+        :loading="isSigningOut"
         class="min-h-11! min-w-11!"
         :class="[
             onDarkHeader && 'text-white/92',
@@ -40,7 +41,7 @@
                 </q-item>
             </li>
             <li>
-                <q-item v-close-popup clickable @click="disconnect">
+                <q-item v-close-popup clickable @click="signOut">
                     <q-item-section avatar>
                         <q-icon name="logout" />
                     </q-item-section>
@@ -57,8 +58,7 @@ import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { useAuthStore } from "../store/auth.store";
-import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import { useConfirmDialog } from "../composables/useConfirmDialog";
+import { useSignOut } from "../composables/useSignOut";
 
 withDefaults(
     defineProps<{
@@ -111,28 +111,5 @@ const userInitials = computed(() => {
     return "?";
 });
 
-const powersync = getAppPowerSyncContext();
-const { confirm } = useConfirmDialog();
-
-async function signOut(): Promise<void> {
-    await authStore.logout();
-    await router.replace({ name: "login" });
-}
-
-function disconnect(): void {
-    const pendingCount = powersync.outboxPendingCount.value;
-    if (pendingCount <= 0) {
-        void signOut();
-        return;
-    }
-
-    confirm({
-        title: t("common.disconnect"),
-        message: t("common.disconnectUnsentChanges", { count: pendingCount }, pendingCount),
-        okLabel: t("common.disconnect"),
-        cancelLabel: t("common.stayConnected"),
-        isDestructive: true,
-        onOk: signOut,
-    });
-}
+const { isSigningOut, signOut } = useSignOut(() => router.replace({ name: "login" }));
 </script>

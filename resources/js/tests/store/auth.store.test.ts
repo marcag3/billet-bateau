@@ -1,7 +1,9 @@
+import { flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootstrapAppPowerSync } from "../../powersync/bootstrap";
-import { SESSION_TIMEOUT_MS, useAuthStore } from "../../store/auth.store";
+import { bootstrapAppPowerSync, teardownAppPowerSync } from "../../powersync/bootstrap";
+import { ServerUnreachableError } from "../../services/http.client";
+import { SESSION_TIMEOUT_MS, SIGN_OUT_TIMEOUT_MS, useAuthStore } from "../../store/auth.store";
 
 vi.mock("../../powersync/bootstrap", () => ({
     bootstrapAppPowerSync: vi.fn(async () => undefined),
@@ -28,8 +30,26 @@ const captivePortal: Answer = async () => new Response("<html>Wi-Fi</html>");
 /** Never answers, until the caller gives up. */
 function silence(_url: string, init?: RequestInit): Promise<Response> {
     return new Promise((_resolve, reject) => {
+        init?.signal?.throwIfAborted();
         init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
     });
+}
+
+const noContent: Answer = async () => new Response(null, { status: 204 });
+
+/** Answers each request of a sign-out in its own way. By default, the server closes the session. */
+function signOutServer({
+    csrf = noContent,
+    logout = noContent,
+    me = status(401),
+}: Partial<Record<"csrf" | "logout" | "me", typeof session>>): typeof session {
+    return (url, init) => {
+        if (String(url).includes("csrf-cookie")) {
+            return csrf(url, init);
+        }
+
+        return String(url).includes("/logout") ? logout(url, init) : me(url, init);
+    };
 }
 
 let session: (url: string, init?: RequestInit) => Promise<Response>;
@@ -125,6 +145,7 @@ describe("a cold start that does not reach the server", () => {
 
     it("opens nobody's data after a sign-out, even if the local data could not be erased", async () => {
         await useDeviceAs("user-a");
+        session = signOutServer({});
         await useAuthStore().logout();
 
         const auth = await coldStart(noNetwork);
@@ -221,5 +242,73 @@ describe("the network comes back", () => {
 
         expect(auth.localUserId()).toBe("user-a");
         expect(auth.requiresReauthentication).toBe(false);
+    });
+});
+
+describe("a sign-out", () => {
+    it.each([
+        ["the server closed the session", noContent],
+        ["the session had already expired", status(401)],
+        ["the server refuses the token of a session that is gone", status(419)],
+    ])("leaves nothing behind when %s", async (_name, logout) => {
+        await useDeviceAs("user-a");
+        const auth = useAuthStore();
+
+        session = signOutServer({ logout });
+        await auth.logout();
+
+        expect(auth.localUserId()).toBeNull();
+        expect(auth.requiresReauthentication).toBe(false);
+        expect(teardownAppPowerSync).toHaveBeenCalledWith({ clearLocalData: true });
+    });
+
+    it.each([
+        ["no network", { csrf: noNetwork, logout: noNetwork, me: noNetwork }, true],
+        ["a network lost halfway", { logout: noNetwork, me: noNetwork }, true],
+        ["a bad gateway", { logout: status(502), me: status(502) }, true],
+        ["the page of a captive portal", { csrf: captivePortal, logout: captivePortal, me: captivePortal }, true],
+        ["a server error", { logout: status(500), me: signedInAs("user-a") }, false],
+        ["a server error at the first request", { csrf: status(500), me: signedInAs("user-a") }, false],
+        ["a refused token in a live session", { logout: status(419), me: signedInAs("user-a") }, false],
+    ])("changes nothing on the device after %s", async (_name, answers, isUnreachable) => {
+        await useDeviceAs("user-a");
+        const auth = useAuthStore();
+
+        session = signOutServer(answers);
+        const error: unknown = await auth.logout().catch((reason: unknown) => reason);
+        await flushPromises();
+
+        expect(error).toBeInstanceOf(Error);
+        expect(error instanceof ServerUnreachableError).toBe(isUnreachable);
+        expect(auth.isAuthenticated).toBe(true);
+        expect(auth.localUserId()).toBe("user-a");
+        expect(teardownAppPowerSync).not.toHaveBeenCalled();
+    });
+
+    it("gives up on a network that never answers", async () => {
+        await useDeviceAs("user-a");
+        const auth = useAuthStore();
+        const expiry = new AbortController();
+        const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(expiry.signal);
+
+        session = silence;
+        const signOut = auth.logout();
+        expiry.abort();
+
+        await expect(signOut).rejects.toBeInstanceOf(ServerUnreachableError);
+        expect(timeout).toHaveBeenCalledWith(SIGN_OUT_TIMEOUT_MS);
+        expect(auth.isAuthenticated).toBe(true);
+    });
+
+    it("asks to sign in again when the server closed the session but its answer was lost", async () => {
+        await useDeviceAs("user-a");
+        const auth = useAuthStore();
+
+        session = signOutServer({ logout: noNetwork, me: status(401) });
+        await expect(auth.logout()).rejects.toBeInstanceOf(ServerUnreachableError);
+        await flushPromises();
+
+        expect(auth.requiresReauthentication).toBe(true);
+        expect(teardownAppPowerSync).not.toHaveBeenCalled();
     });
 });

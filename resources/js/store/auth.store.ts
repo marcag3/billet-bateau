@@ -24,6 +24,9 @@ export const SESSION_TIMEOUT_MS = 5_000;
 /** When nobody waits for the answer, or when there is no local data to open without it. */
 const PATIENT_SESSION_TIMEOUT_MS = 30_000;
 
+/** For the whole sign-out: past this, the person is told that it failed. */
+export const SIGN_OUT_TIMEOUT_MS = 10_000;
+
 let initialization: Promise<void> | null = null;
 let revalidation: Promise<boolean> | null = null;
 
@@ -222,8 +225,18 @@ export const useAuthStore = defineStore("auth", {
 
             persistAuthMarker(null);
         },
+        /** Rejects when the server did not confirm: the person then stays signed in, with their local data. */
         async logout() {
-            await logoutRequest();
+            try {
+                await logoutRequest({
+                    signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS),
+                });
+            } catch (error) {
+                // The server may have closed the session without its answer reaching us.
+                void this.revalidateAfterReconnect();
+
+                throw error;
+            }
 
             // Before the teardown: changing page meanwhile must not open the local data again.
             this.isAuthenticated = false;
