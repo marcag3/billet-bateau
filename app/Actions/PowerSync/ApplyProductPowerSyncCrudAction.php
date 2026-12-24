@@ -49,7 +49,7 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($product->trips()->exists()) {
             throw ValidationException::withMessages([
-                'id' => 'Cannot delete a product that is still used by trips.',
+                'id' => __('Cannot delete a product that is still used by trips.'),
             ]);
         }
 
@@ -103,11 +103,7 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $product = Product::query()->whereKey($id)->first();
-
-        if ($product === null) {
-            return;
-        }
+        $product = Product::query()->whereKey($id)->firstOrFail();
 
         $programId = (string) $product->program_id;
         $this->assertProgramManaged($programId, $userId);
@@ -122,7 +118,7 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($patch->name instanceof Optional)) {
             if ($patch->name === null || $patch->name === '') {
                 throw ValidationException::withMessages([
-                    'data.name' => 'Name is required.',
+                    'data.name' => __('Name is required.'),
                 ]);
             }
             $product->name = $patch->name;
@@ -195,7 +191,7 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($route === null || (string) $route->program_id !== $programId) {
             throw ValidationException::withMessages([
-                'data.water_route_id' => 'Water route must belong to the same program.',
+                'data.water_route_id' => __('Water route must belong to the same program.'),
             ]);
         }
     }

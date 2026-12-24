@@ -50,7 +50,7 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($ticketType->bookingTickets()->exists()) {
             throw ValidationException::withMessages([
-                'id' => 'Cannot delete a ticket type that is still used by booking tickets.',
+                'id' => __('Cannot delete a ticket type that is still used by booking tickets.'),
             ]);
         }
 
@@ -95,11 +95,7 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $dto, string $userId): void
     {
-        $ticketType = TicketType::query()->whereKey($id)->first();
-
-        if ($ticketType === null) {
-            return;
-        }
+        $ticketType = TicketType::query()->whereKey($id)->firstOrFail();
 
         $this->assertProgramManaged((string) $ticketType->program_id, $userId);
 
@@ -112,7 +108,7 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($dto->title instanceof Optional)) {
             if ($dto->title === null || $dto->title === '') {
                 throw ValidationException::withMessages([
-                    'data.title' => 'Title is required.',
+                    'data.title' => __('Title is required.'),
                 ]);
             }
             $ticketType->title = $dto->title;
@@ -146,7 +142,7 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($ticketType->max_per_purchase !== null && $ticketType->max_per_purchase < $ticketType->min_per_purchase) {
             throw ValidationException::withMessages([
-                'data.max_per_purchase' => 'Max per purchase must be greater than or equal to min per purchase.',
+                'data.max_per_purchase' => __('Max per purchase must be greater than or equal to min per purchase.'),
             ]);
         }
 
@@ -171,7 +167,7 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($hasDependsOn !== $hasMaxPerReference) {
             throw ValidationException::withMessages([
-                'data.depends_on_ticket_type_id' => 'Reference ticket type and max per reference must both be set or both be empty.',
+                'data.depends_on_ticket_type_id' => __('Reference ticket type and max per reference must both be set or both be empty.'),
             ]);
         }
 
@@ -181,7 +177,7 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($dependsOnTicketTypeId === $ticketTypeId) {
             throw ValidationException::withMessages([
-                'data.depends_on_ticket_type_id' => 'A ticket type cannot depend on itself.',
+                'data.depends_on_ticket_type_id' => __('A ticket type cannot depend on itself.'),
             ]);
         }
 
@@ -192,7 +188,7 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($referenceTicketType === null) {
             throw ValidationException::withMessages([
-                'data.depends_on_ticket_type_id' => 'The selected reference ticket type is not valid for this program.',
+                'data.depends_on_ticket_type_id' => __('The selected reference ticket type is not valid for this program.'),
             ]);
         }
     }

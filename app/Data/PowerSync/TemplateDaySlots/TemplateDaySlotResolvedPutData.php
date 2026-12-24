@@ -62,26 +62,26 @@ final class TemplateDaySlotResolvedPutData extends Data
         $errors = [];
 
         if (! array_key_exists('policy', $ticketSetup) || ! in_array($ticketSetup['policy'] ?? null, ['defaults', 'custom'], true)) {
-            $errors[] = 'ticket_setup.policy must be "defaults" or "custom".';
+            $errors[] = __('ticket_setup.policy must be "defaults" or "custom".');
         }
 
         if (($ticketSetup['policy'] ?? null) === 'custom') {
             if (empty($ticketSetup['allowed_ticket_type_ids']) || ! is_array($ticketSetup['allowed_ticket_type_ids'])) {
-                $errors[] = 'ticket_setup.allowed_ticket_type_ids is required when policy is "custom".';
+                $errors[] = __('ticket_setup.allowed_ticket_type_ids is required when policy is "custom".');
             }
         }
 
         if (array_key_exists('min_per_booking', $ticketSetup)) {
             $min = $ticketSetup['min_per_booking'];
             if (! is_int($min) || $min < 0) {
-                $errors[] = 'ticket_setup.min_per_booking must be a non-negative integer.';
+                $errors[] = __('ticket_setup.min_per_booking must be a non-negative integer.');
             }
         }
 
         if (array_key_exists('max_per_booking', $ticketSetup)) {
             $max = $ticketSetup['max_per_booking'];
             if (! is_int($max) || $max < 0) {
-                $errors[] = 'ticket_setup.max_per_booking must be a non-negative integer.';
+                $errors[] = __('ticket_setup.max_per_booking must be a non-negative integer.');
             }
         }
 

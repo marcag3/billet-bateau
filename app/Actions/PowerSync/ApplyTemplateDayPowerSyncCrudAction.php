@@ -65,7 +65,7 @@ final class ApplyTemplateDayPowerSyncCrudAction extends PowerSyncCrudAction
             $programId = $programIdFromData;
             if ($programId === null) {
                 throw ValidationException::withMessages([
-                    'data.program_id' => 'Program is required.',
+                    'data.program_id' => __('Program is required.'),
                 ]);
             }
         }
@@ -89,11 +89,7 @@ final class ApplyTemplateDayPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $templateDay = TemplateDay::query()->whereKey($id)->first();
-
-        if ($templateDay === null) {
-            return;
-        }
+        $templateDay = TemplateDay::query()->whereKey($id)->firstOrFail();
 
         $this->assertProgramManaged($templateDay->program_id, $userId);
 

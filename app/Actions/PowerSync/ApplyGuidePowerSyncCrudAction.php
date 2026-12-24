@@ -57,7 +57,7 @@ final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
             $programId = $incomingProgramId;
             if ($programId === null) {
                 throw ValidationException::withMessages([
-                    'data.program_id' => 'Program is required.',
+                    'data.program_id' => __('Program is required.'),
                 ]);
             }
         }
@@ -95,11 +95,7 @@ final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $dto, string $userId): void
     {
-        $guide = Guide::query()->whereKey($id)->first();
-
-        if ($guide === null) {
-            return;
-        }
+        $guide = Guide::query()->whereKey($id)->firstOrFail();
 
         $programId = (string) $guide->program_id;
         $this->assertProgramManaged($programId, $userId);

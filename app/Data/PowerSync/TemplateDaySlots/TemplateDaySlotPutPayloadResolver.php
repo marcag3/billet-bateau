@@ -46,7 +46,7 @@ final class TemplateDaySlotPutPayloadResolver
             $decoded = json_decode($value, true);
             if (! is_array($decoded)) {
                 throw ValidationException::withMessages([
-                    'data.ticket_setup' => 'ticket_setup must be a valid JSON object.',
+                    'data.ticket_setup' => __('ticket_setup must be a valid JSON object.'),
                 ]);
             }
 
@@ -58,7 +58,7 @@ final class TemplateDaySlotPutPayloadResolver
         }
 
         throw ValidationException::withMessages([
-            'data.ticket_setup' => 'ticket_setup must be an object or JSON string.',
+            'data.ticket_setup' => __('ticket_setup must be an object or JSON string.'),
         ]);
     }
 }

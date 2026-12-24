@@ -140,11 +140,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $voyage = Voyage::query()->whereKey($id)->first();
-
-        if ($voyage === null) {
-            return;
-        }
+        $voyage = Voyage::query()->whereKey($id)->firstOrFail();
 
         VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 

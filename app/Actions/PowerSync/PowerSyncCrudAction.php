@@ -7,6 +7,7 @@ use App\Models\BoatType;
 use App\Models\Program;
 use App\Models\Voyage;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
 use Lorisleiva\Actions\Concerns\AsAction;
 use Spatie\LaravelData\Data;
@@ -48,7 +49,7 @@ abstract class PowerSyncCrudAction
 
             if ($patchDataClass === null) {
                 throw ValidationException::withMessages([
-                    'op' => 'PATCH is not supported for '.$this->tableName().'.',
+                    'op' => __('PATCH is not supported for :table.', ['table' => $this->tableName()]),
                 ]);
             }
 
@@ -58,7 +59,7 @@ abstract class PowerSyncCrudAction
         }
 
         throw ValidationException::withMessages([
-            'op' => 'Unsupported PowerSync CRUD op for '.$this->tableName().': '.$op,
+            'op' => __('Unsupported operation :op for :table.', ['op' => $op, 'table' => $this->tableName()]),
         ]);
     }
 
@@ -87,7 +88,11 @@ abstract class PowerSyncCrudAction
     abstract protected function applyPut(string $id, Data $data, string $userId): void;
 
     /**
+     * Load the row with `firstOrFail()`: a missing one is reported to staff, whose change is lost.
+     *
      * @param  TPatch  $data
+     *
+     * @throws ModelNotFoundException
      */
     protected function applyPatch(string $id, Data $data, string $userId): void
     {
@@ -133,7 +138,7 @@ abstract class PowerSyncCrudAction
 
         if ($boatType === null || (string) $boatType->program_id !== $programId) {
             throw ValidationException::withMessages([
-                'data.boat_type_id' => 'Boat type must belong to the same program.',
+                'data.boat_type_id' => __('Boat type must belong to the same program.'),
             ]);
         }
     }

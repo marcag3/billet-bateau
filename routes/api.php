@@ -86,7 +86,9 @@ Route::middleware(['web', 'auth:sanctum', 'throttle:60,1'])->group(function (): 
     Route::put('/auth/profile', [ProfileController::class, 'update'])->name('api.auth.profile.update');
     Route::put('/auth/password', [ProfileController::class, 'updatePassword'])->name('api.auth.password.update');
     Route::get('/powersync/credentials', PowerSyncCredentialsController::class)->name('api.powersync.credentials');
-    Route::post('/powersync/upload', PowerSyncUploadController::class)->name('api.powersync.upload');
+    Route::post('/powersync/upload', PowerSyncUploadController::class)
+        ->middleware(SetRequestLocale::class)
+        ->name('api.powersync.upload');
     Route::post('/programs', [ProgramController::class, 'store'])->name('api.programs.store');
     Route::post('/programs/{programId}/invitations', [ProgramInvitationController::class, 'store'])
         ->whereUlid('programId')

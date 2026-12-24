@@ -25,13 +25,13 @@ final class BookingPutPayloadResolver
 
         if ($tripId === null || $tripId === '') {
             throw ValidationException::withMessages([
-                'data.trip_id' => 'Trip is required.',
+                'data.trip_id' => __('Trip is required.'),
             ]);
         }
 
         if ($contactName === null || trim((string) $contactName) === '') {
             throw ValidationException::withMessages([
-                'data.contact_name' => 'Contact name is required.',
+                'data.contact_name' => __('Contact name is required.'),
             ]);
         }
 

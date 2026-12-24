@@ -39,13 +39,13 @@ final class BookingTicketPutPayloadResolver
 
         if ($bookingId === null || $bookingId === '') {
             throw ValidationException::withMessages([
-                'data.booking_id' => 'Booking is required.',
+                'data.booking_id' => __('Booking is required.'),
             ]);
         }
 
         if ($ticketTypeId === null || $ticketTypeId === '') {
             throw ValidationException::withMessages([
-                'data.ticket_type_id' => 'Ticket type is required.',
+                'data.ticket_type_id' => __('Ticket type is required.'),
             ]);
         }
 
@@ -93,7 +93,7 @@ final class BookingTicketPutPayloadResolver
         $decoded = json_decode($rawFields, true);
         if (! is_array($decoded)) {
             throw ValidationException::withMessages([
-                'data.custom_fields' => 'Custom fields must be a valid JSON object.',
+                'data.custom_fields' => __('Custom fields must be a valid JSON object.'),
             ]);
         }
 

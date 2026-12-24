@@ -55,7 +55,7 @@ final class ApplyPowerSyncUploadBatchAction
     {
         $results = [];
 
-        foreach ($crud as $entryPayload) {
+        foreach (array_values($crud) as $position => $entryPayload) {
             if (! is_array($entryPayload)) {
                 $results[] = $this->reject(
                     entryPayload: $entryPayload,
@@ -69,7 +69,7 @@ final class ApplyPowerSyncUploadBatchAction
                 continue;
             }
 
-            $results[] = $this->applyEntry($entryPayload, $userId);
+            $results[] = $this->applyEntry($entryPayload, $userId, array_slice($crud, $position + 1));
         }
 
         return $results;
@@ -88,8 +88,9 @@ final class ApplyPowerSyncUploadBatchAction
 
     /**
      * @param  array<string, mixed>  $entryPayload
+     * @param  array<array-key, mixed>  $laterEntries
      */
-    private function applyEntry(array $entryPayload, string $userId): PowerSyncUploadEntryResultData
+    private function applyEntry(array $entryPayload, string $userId, array $laterEntries): PowerSyncUploadEntryResultData
     {
         $rawId = $this->rawString($entryPayload, 'id') ?? '';
         $rawType = $this->rawString($entryPayload, 'type');
@@ -117,6 +118,19 @@ final class ApplyPowerSyncUploadBatchAction
                 throw $exception;
             }
 
+            if ($exception instanceof ModelNotFoundException && $this->isDeletedLater($entry, $laterEntries)) {
+                Log::info('PowerSync upload patch skipped: the same batch deletes the row.', [
+                    'user_id' => $userId,
+                    'entry' => $entryPayload,
+                ]);
+
+                return PowerSyncUploadEntryResultData::applied(
+                    id: $entry->id,
+                    type: $entry->type->value,
+                    op: $entry->op,
+                );
+            }
+
             return $this->reject(
                 entryPayload: $entryPayload,
                 userId: $userId,
@@ -132,6 +146,27 @@ final class ApplyPowerSyncUploadBatchAction
             type: $entry->type->value,
             op: $entry->op,
         );
+    }
+
+    /**
+     * Whether the row of a PATCH is missing because the client itself deletes it further in the batch.
+     * That is the case when a batch is replayed after its last entries failed: nothing is lost.
+     *
+     * The parent of a missing row is unknown, so deleting any row of a parent table counts. The log
+     * keeps the entry for the rare case where it was another row.
+     *
+     * @param  array<array-key, mixed>  $laterEntries
+     */
+    private function isDeletedLater(PowerSyncCrudEntryData $entry, array $laterEntries): bool
+    {
+        $parentTypes = array_column($entry->type->cascadeParents(), 'value');
+
+        return array_any($laterEntries, static fn (mixed $later): bool => is_array($later)
+            && ($later['op'] ?? null) === PowerSyncCrudEntryData::OP_DELETE
+            && (
+                in_array($later['type'] ?? null, $parentTypes, true)
+                || (($later['type'] ?? null) === $entry->type->value && ($later['id'] ?? null) === $entry->id)
+            ));
     }
 
     /**
@@ -175,6 +210,12 @@ final class ApplyPowerSyncUploadBatchAction
         if ($exception instanceof AuthorizationException) {
             return [
                 'authorization' => [__('This action is unauthorized.')],
+            ];
+        }
+
+        if ($exception instanceof ModelNotFoundException) {
+            return [
+                'row' => [__('This item was not found on the server. It may have been deleted.')],
             ];
         }
 

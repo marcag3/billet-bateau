@@ -23,9 +23,8 @@ use Spatie\LaravelData\Optional;
 /**
  * Applies PowerSync CRUD for {@see BookingTicket} rows (booking_tickets upload type).
  *
- * Idempotent semantics: {@see PowerSyncCrudEntryData::OP_PATCH} and {@see PowerSyncCrudEntryData::OP_DELETE}
- * no-op when the target row does not exist, or when a {@see BookingTicket} row has no resolvable {@see Booking}
- * for authorization (offline client retries safe).
+ * Idempotent semantics: {@see PowerSyncCrudEntryData::OP_DELETE} is a no-op when the target row does not exist.
+ * So are both it and {@see PowerSyncCrudEntryData::OP_PATCH} when the {@see Booking} of the ticket is cancelled.
  *
  * @extends PowerSyncCrudAction<BookingTicketPutData, BookingTicketPatchData>
  */
@@ -83,7 +82,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         $booking = Booking::query()->whereKey($resolved->booking_id)->first();
         if ($booking === null) {
             throw ValidationException::withMessages([
-                'data.booking_id' => 'Booking not found.',
+                'data.booking_id' => __('Booking not found.'),
             ]);
         }
 
@@ -93,13 +92,13 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         $ticketType = TicketType::query()->whereKey($resolved->ticket_type_id)->first();
         if ($ticketType === null) {
             throw ValidationException::withMessages([
-                'data.ticket_type_id' => 'Ticket type not found.',
+                'data.ticket_type_id' => __('Ticket type not found.'),
             ]);
         }
 
         if ((string) $ticketType->program_id !== (string) $booking->program_id) {
             throw ValidationException::withMessages([
-                'data.ticket_type_id' => 'Ticket type must belong to the booking program.',
+                'data.ticket_type_id' => __('Ticket type must belong to the booking program.'),
             ]);
         }
 
@@ -133,11 +132,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $dto, string $userId): void
     {
-        $bookingTicket = BookingTicket::query()->whereKey($id)->first();
-
-        if ($bookingTicket === null) {
-            return;
-        }
+        $bookingTicket = BookingTicket::query()->whereKey($id)->firstOrFail();
 
         $booking = Booking::query()->whereKey($bookingTicket->booking_id)->first();
         if ($booking === null) {
@@ -150,14 +145,14 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($dto->booking_id instanceof Optional)) {
             if ($dto->booking_id === null || $dto->booking_id === '') {
                 throw ValidationException::withMessages([
-                    'data.booking_id' => 'Booking is required.',
+                    'data.booking_id' => __('Booking is required.'),
                 ]);
             }
 
             $nextBooking = Booking::query()->whereKey($dto->booking_id)->first();
             if ($nextBooking === null) {
                 throw ValidationException::withMessages([
-                    'data.booking_id' => 'Booking not found.',
+                    'data.booking_id' => __('Booking not found.'),
                 ]);
             }
 
@@ -170,20 +165,20 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($dto->ticket_type_id instanceof Optional)) {
             if ($dto->ticket_type_id === null || $dto->ticket_type_id === '') {
                 throw ValidationException::withMessages([
-                    'data.ticket_type_id' => 'Ticket type is required.',
+                    'data.ticket_type_id' => __('Ticket type is required.'),
                 ]);
             }
 
             $ticketType = TicketType::query()->whereKey($dto->ticket_type_id)->first();
             if ($ticketType === null) {
                 throw ValidationException::withMessages([
-                    'data.ticket_type_id' => 'Ticket type not found.',
+                    'data.ticket_type_id' => __('Ticket type not found.'),
                 ]);
             }
 
             if ((string) $ticketType->program_id !== (string) $booking->program_id) {
                 throw ValidationException::withMessages([
-                    'data.ticket_type_id' => 'Ticket type must belong to the booking program.',
+                    'data.ticket_type_id' => __('Ticket type must belong to the booking program.'),
                 ]);
             }
 
@@ -193,7 +188,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($dto->name instanceof Optional)) {
             if ($dto->name === null || $dto->name === '') {
                 throw ValidationException::withMessages([
-                    'data.name' => 'Name is required.',
+                    'data.name' => __('Name is required.'),
                 ]);
             }
             $bookingTicket->name = $dto->name;
@@ -208,7 +203,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($dto->country instanceof Optional)) {
             if ($dto->country === null) {
                 throw ValidationException::withMessages([
-                    'data.country' => 'Country is required.',
+                    'data.country' => __('Country is required.'),
                 ]);
             }
             $bookingTicket->country = $dto->country;
@@ -311,7 +306,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         $decoded = json_decode($rawFields, true);
         if (! is_array($decoded)) {
             throw ValidationException::withMessages([
-                'data.custom_fields' => 'Custom fields must be a valid JSON object.',
+                'data.custom_fields' => __('Custom fields must be a valid JSON object.'),
             ]);
         }
 

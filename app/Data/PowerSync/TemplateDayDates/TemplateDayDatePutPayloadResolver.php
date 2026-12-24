@@ -27,7 +27,7 @@ final class TemplateDayDatePutPayloadResolver
 
         if ($templateDayId === null || $templateDayId === '') {
             throw ValidationException::withMessages([
-                'data.template_day_id' => 'Template day is required.',
+                'data.template_day_id' => __('Template day is required.'),
             ]);
         }
 
@@ -35,7 +35,7 @@ final class TemplateDayDatePutPayloadResolver
 
         if ($templateDay === null) {
             throw ValidationException::withMessages([
-                'data.template_day_id' => 'Template day is required.',
+                'data.template_day_id' => __('Template day is required.'),
             ]);
         }
 
@@ -52,7 +52,7 @@ final class TemplateDayDatePutPayloadResolver
 
         if ((string) $programId !== $programIdFromTemplate) {
             throw ValidationException::withMessages([
-                'data.program_id' => 'Program must match the template day program.',
+                'data.program_id' => __('Program must match the template day program.'),
             ]);
         }
 
@@ -65,7 +65,7 @@ final class TemplateDayDatePutPayloadResolver
 
         if ($serviceDate === null) {
             throw ValidationException::withMessages([
-                'data.service_date' => 'Service date is required.',
+                'data.service_date' => __('Service date is required.'),
             ]);
         }
 

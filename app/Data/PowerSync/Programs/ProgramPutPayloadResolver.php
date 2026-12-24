@@ -174,7 +174,7 @@ final class ProgramPutPayloadResolver
             $decoded = json_decode($rawQuestions, true);
             if (! is_array($decoded)) {
                 throw ValidationException::withMessages([
-                    'data.booking_questions' => 'Booking questions must be a valid JSON array.',
+                    'data.booking_questions' => __('Booking questions must be a valid JSON array.'),
                 ]);
             }
         }

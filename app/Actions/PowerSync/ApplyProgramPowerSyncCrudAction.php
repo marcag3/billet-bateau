@@ -111,11 +111,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $program = Program::query()->whereKey($id)->first();
-
-        if ($program === null) {
-            return;
-        }
+        $program = Program::query()->whereKey($id)->firstOrFail();
 
         $this->ensureUserManagesProgram($program, $userId);
 
@@ -185,7 +181,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($program->start_date->gt($program->end_date)) {
             throw ValidationException::withMessages([
-                'end_date' => ['The end date must be on or after the start date.'],
+                'end_date' => [__('The end date must be on or after the start date.')],
             ]);
         }
 

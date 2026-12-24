@@ -88,7 +88,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             $programId = $programIdFromData;
             if ($programId === null) {
                 throw ValidationException::withMessages([
-                    'data.program_id' => 'Program is required.',
+                    'data.program_id' => __('Program is required.'),
                 ]);
             }
         }
@@ -142,11 +142,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $booking = Booking::withTrashed()->whereKey($id)->first();
-
-        if ($booking === null) {
-            return;
-        }
+        $booking = Booking::withTrashed()->whereKey($id)->firstOrFail();
 
         $this->assertProgramManaged((string) $booking->program_id, $userId);
 
@@ -164,7 +160,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($patch->trip_id instanceof Optional)) {
             if ($patch->trip_id === null || $patch->trip_id === '') {
                 throw ValidationException::withMessages([
-                    'data.trip_id' => 'Trip is required.',
+                    'data.trip_id' => __('Trip is required.'),
                 ]);
             }
 
@@ -176,7 +172,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($patch->contact_name instanceof Optional)) {
             if ($patch->contact_name === null || trim($patch->contact_name) === '') {
                 throw ValidationException::withMessages([
-                    'data.contact_name' => 'Contact name is required.',
+                    'data.contact_name' => __('Contact name is required.'),
                 ]);
             }
             $booking->contact_name = trim($patch->contact_name);

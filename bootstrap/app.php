@@ -1,10 +1,15 @@
 <?php
 
+use App\Http\Middleware\SetRequestLocale;
 use App\Models\CustomerLink;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Sentry\Laravel\Integration;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -18,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         $middleware->redirectGuestsTo('/app/login');
         $middleware->redirectUsersTo('/app');
+        $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: SetRequestLocale::class);
     })
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('powersync:compact')
@@ -46,4 +52,8 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         Integration::handles($exceptions);
+
+        $exceptions->render(fn (ThrottleRequestsException $exception, Request $request): ?JsonResponse => $request->expectsJson()
+            ? response()->json(['message' => __('Too many requests. Please try again later.')], 429, $exception->getHeaders())
+            : null);
     })->create();

@@ -15,7 +15,7 @@ final class GeoJsonLineStringRule implements ValidationRule
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         if (! is_string($value)) {
-            $fail('The :attribute must be a GeoJSON LineString string.');
+            $fail(__('The :attribute must be a GeoJSON LineString string.'));
 
             return;
         }
@@ -24,10 +24,10 @@ final class GeoJsonLineStringRule implements ValidationRule
             GeoJsonLineStringParser::parse($value);
         } catch (InvalidArgumentException $exception) {
             match ($exception->getMessage()) {
-                GeoJsonLineStringParser::CODE_EMPTY => $fail('The :attribute is required.'),
-                GeoJsonLineStringParser::CODE_INVALID_JSON => $fail('The :attribute must be valid GeoJSON (LineString).'),
-                GeoJsonLineStringParser::CODE_NOT_LINE_STRING => $fail('The :attribute must be a GeoJSON LineString.'),
-                default => $fail('The :attribute must be a GeoJSON LineString.'),
+                GeoJsonLineStringParser::CODE_EMPTY => $fail(__('The :attribute is required.')),
+                GeoJsonLineStringParser::CODE_INVALID_JSON => $fail(__('The :attribute must be valid GeoJSON (LineString).')),
+                GeoJsonLineStringParser::CODE_NOT_LINE_STRING => $fail(__('The :attribute must be a GeoJSON LineString.')),
+                default => $fail(__('The :attribute must be a GeoJSON LineString.')),
             };
         }
     }

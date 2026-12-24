@@ -106,11 +106,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $passenger = Passenger::query()->whereKey($id)->first();
-
-        if ($passenger === null) {
-            return;
-        }
+        $passenger = Passenger::query()->whereKey($id)->firstOrFail();
 
         $voyage = Voyage::query()->whereKey($passenger->voyage_id)->first();
 

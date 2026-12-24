@@ -840,50 +840,6 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
         $this->assertDatabaseMissing('booking_tickets', ['id' => $bookingTicketId]);
     }
 
-    public function test_patch_on_missing_ticket_type_is_no_op(): void
-    {
-        $user = User::factory()->create();
-        Program::factory()->withOwner($user)->create();
-        $missingId = (string) Str::ulid();
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'PATCH',
-                    'type' => 'ticket_types',
-                    'id' => $missingId,
-                    'data' => [
-                        'title' => 'Ghost',
-                    ],
-                ],
-            ],
-        ])->assertOk();
-
-        $this->assertDatabaseMissing('ticket_types', ['id' => $missingId]);
-    }
-
-    public function test_patch_on_missing_booking_ticket_is_no_op(): void
-    {
-        $user = User::factory()->create();
-        Program::factory()->withOwner($user)->create();
-        $missingId = (string) Str::ulid();
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'PATCH',
-                    'type' => 'booking_tickets',
-                    'id' => $missingId,
-                    'data' => [
-                        'name' => 'Ghost',
-                    ],
-                ],
-            ],
-        ])->assertOk();
-
-        $this->assertDatabaseMissing('booking_tickets', ['id' => $missingId]);
-    }
-
     public function test_delete_on_missing_booking_ticket_is_no_op(): void
     {
         $user = User::factory()->create();

@@ -43,7 +43,7 @@ final class TicketTypePutPayloadResolver
         } else {
             if ($dto->program_id instanceof Optional || $dto->program_id === null || $dto->program_id === '') {
                 throw ValidationException::withMessages([
-                    'data.program_id' => 'Program is required.',
+                    'data.program_id' => __('Program is required.'),
                 ]);
             }
 
@@ -53,7 +53,7 @@ final class TicketTypePutPayloadResolver
         $title = $dto->title instanceof Optional ? ($existing->title ?? null) : $dto->title;
         if ($title === null || $title === '') {
             throw ValidationException::withMessages([
-                'data.title' => 'Title is required.',
+                'data.title' => __('Title is required.'),
             ]);
         }
 

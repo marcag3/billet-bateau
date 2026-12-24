@@ -46,7 +46,7 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($route->voyages()->exists()) {
             throw ValidationException::withMessages([
-                'id' => 'Cannot delete a water route that is still used by a voyage.',
+                'id' => __('Cannot delete a water route that is still used by a voyage.'),
             ]);
         }
 
@@ -73,7 +73,7 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
             $programId = $programIdFromData;
             if ($programId === null) {
                 throw ValidationException::withMessages([
-                    'data.program_id' => 'Program is required.',
+                    'data.program_id' => __('Program is required.'),
                 ]);
             }
         }
@@ -99,11 +99,7 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $route = WaterRoute::query()->whereKey($id)->first();
-
-        if ($route === null) {
-            return;
-        }
+        $route = WaterRoute::query()->whereKey($id)->firstOrFail();
 
         $this->assertProgramManaged($route->program_id, $userId);
 

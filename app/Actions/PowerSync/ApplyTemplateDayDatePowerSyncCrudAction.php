@@ -76,11 +76,7 @@ final class ApplyTemplateDayDatePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $dateRow = TemplateDayDate::query()->whereKey($id)->first();
-
-        if ($dateRow === null) {
-            return;
-        }
+        $dateRow = TemplateDayDate::query()->whereKey($id)->firstOrFail();
 
         $this->assertProgramManaged($dateRow->program_id, $userId);
 
@@ -130,7 +126,7 @@ final class ApplyTemplateDayDatePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($exists) {
             throw ValidationException::withMessages([
-                'data.service_date' => 'This template day already has an entry for this date.',
+                'data.service_date' => __('This template day already has an entry for this date.'),
             ]);
         }
     }

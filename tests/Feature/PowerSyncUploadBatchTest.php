@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Voyage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AssertsPowerSyncUploadRejected;
 use Tests\TestCase;
 
@@ -252,6 +253,71 @@ class PowerSyncUploadBatchTest extends TestCase
             ->assertJsonPath('results.0.errors.guide_id.0', __('validation.exists', ['attribute' => 'guide id']));
 
         $this->assertDatabaseMissing('voyage_guide', ['id' => $pivotId]);
+    }
+
+    #[DataProvider('patchableTables')]
+    public function test_patch_on_a_missing_row_is_rejected(string $table): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                ['op' => 'PATCH', 'type' => $table, 'id' => (string) Str::ulid(), 'data' => []],
+            ],
+        ]);
+
+        $this->assertPowerSyncUploadRejected($response)->assertJsonPath('results.0.errors', [
+            'row' => ['This item was not found on the server. It may have been deleted.'],
+        ]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function patchableTables(): array
+    {
+        return [
+            'programs' => ['programs'],
+            'products' => ['products'],
+            'boats' => ['boats'],
+            'boat_types' => ['boat_types'],
+            'trips' => ['trips'],
+            'water_routes' => ['water_routes'],
+            'template_days' => ['template_days'],
+            'template_day_slots' => ['template_day_slots'],
+            'template_day_dates' => ['template_day_dates'],
+            'ticket_types' => ['ticket_types'],
+            'bookings' => ['bookings'],
+            'booking_tickets' => ['booking_tickets'],
+            'voyages' => ['voyages'],
+            'passengers' => ['passengers'],
+            'guides' => ['guides'],
+            'check_ins' => ['check_ins'],
+        ];
+    }
+
+    public function test_rejections_are_worded_in_the_language_of_the_app(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                ['op' => 'PUT', 'type' => 'guides', 'id' => (string) Str::ulid(), 'data' => ['name' => 'Alex']],
+                ['op' => 'PATCH', 'type' => 'guides', 'id' => (string) Str::ulid(), 'data' => ['name' => 'Alex']],
+                ['op' => 'PUT', 'type' => 'bookings', 'id' => (string) Str::ulid(), 'data' => [
+                    'program_id' => $program->getKey(),
+                    'contact_name' => 'Alex',
+                    'contact_email' => 'not-an-email',
+                ]],
+            ],
+        ], ['Accept-Language' => 'fr'])
+            ->assertOk()
+            ->assertJsonPath('results.*.errors', [
+                ['data.program_id' => ['Le programme est requis.']],
+                ['row' => ['Cet élément est introuvable sur le serveur. Il a peut-être été supprimé.']],
+                ['contact_email' => ['Le champ courriel doit être une adresse courriel valide.']],
+            ]);
     }
 
     public function test_unauthorized_program_write_is_rejected(): void

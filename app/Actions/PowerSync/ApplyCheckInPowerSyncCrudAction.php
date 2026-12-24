@@ -102,11 +102,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $checkIn = CheckIn::query()->whereKey($id)->first();
-
-        if ($checkIn === null) {
-            return;
-        }
+        $checkIn = CheckIn::query()->whereKey($id)->firstOrFail();
 
         $voyage = Voyage::query()->whereKey($checkIn->voyage_id)->first();
 

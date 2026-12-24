@@ -53,7 +53,7 @@ final class ProductPutPayloadResolver
         } else {
             if ($dto->program_id instanceof Optional || $dto->program_id === null || $dto->program_id === '') {
                 throw ValidationException::withMessages([
-                    'data.program_id' => 'Program is required.',
+                    'data.program_id' => __('Program is required.'),
                 ]);
             }
 
@@ -63,7 +63,7 @@ final class ProductPutPayloadResolver
         $name = PowerSyncOptional::resolve($dto->name, $existing?->name);
         if ($name === null || $name === '') {
             throw ValidationException::withMessages([
-                'data.name' => 'Name is required.',
+                'data.name' => __('Name is required.'),
             ]);
         }
 

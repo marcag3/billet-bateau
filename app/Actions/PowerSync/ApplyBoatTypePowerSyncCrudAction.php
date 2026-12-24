@@ -90,11 +90,7 @@ final class ApplyBoatTypePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $data, string $userId): void
     {
-        $boatType = BoatType::query()->whereKey($id)->first();
-
-        if ($boatType === null) {
-            return;
-        }
+        $boatType = BoatType::query()->whereKey($id)->firstOrFail();
 
         $this->assertProgramManaged($boatType->program_id, $userId);
 

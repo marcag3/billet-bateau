@@ -27,7 +27,7 @@ final class WaterRoutePutPayloadResolver
 
         if (! $trace instanceof LineString) {
             throw ValidationException::withMessages([
-                'data.trace' => 'Trace geometry is required.',
+                'data.trace' => __('Trace geometry is required.'),
             ]);
         }
 

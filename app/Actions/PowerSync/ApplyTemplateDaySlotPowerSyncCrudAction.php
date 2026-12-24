@@ -69,7 +69,7 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
             $templateDayId = $templateDayIdFromData;
             if ($templateDayId === null) {
                 throw ValidationException::withMessages([
-                    'data.template_day_id' => 'Template day is required.',
+                    'data.template_day_id' => __('Template day is required.'),
                 ]);
             }
         }
@@ -77,7 +77,7 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
         $programId = $this->programIdForTemplateDayId($templateDayId);
         if ($programId === null) {
             throw ValidationException::withMessages([
-                'data.template_day_id' => 'Template day is required.',
+                'data.template_day_id' => __('Template day is required.'),
             ]);
         }
 
@@ -109,11 +109,7 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $slot = TemplateDaySlot::query()->whereKey($id)->first();
-
-        if ($slot === null) {
-            return;
-        }
+        $slot = TemplateDaySlot::query()->whereKey($id)->firstOrFail();
 
         $programId = $this->programIdForTemplateDayId((string) $slot->template_day_id);
         if ($programId === null) {
@@ -183,7 +179,7 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($route === null || (string) $route->program_id !== $programId) {
             throw ValidationException::withMessages([
-                'data.water_route_id' => 'Water route must belong to the same program.',
+                'data.water_route_id' => __('Water route must belong to the same program.'),
             ]);
         }
     }
@@ -201,7 +197,7 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
             $decoded = json_decode($value, true);
             if (! is_array($decoded)) {
                 throw ValidationException::withMessages([
-                    'data.ticket_setup' => 'ticket_setup must be a valid JSON object.',
+                    'data.ticket_setup' => __('ticket_setup must be a valid JSON object.'),
                 ]);
             }
 
@@ -213,7 +209,7 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         throw ValidationException::withMessages([
-            'data.ticket_setup' => 'ticket_setup must be an object or JSON string.',
+            'data.ticket_setup' => __('ticket_setup must be an object or JSON string.'),
         ]);
     }
 }

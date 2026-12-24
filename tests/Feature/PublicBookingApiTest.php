@@ -724,6 +724,22 @@ class PublicBookingApiTest extends TestCase
         $book('en')->assertJsonValidationErrors(['ticket_quantities' => 'Select at least one ticket.']);
     }
 
+    public function test_store_words_the_request_limit_in_the_language_of_the_page(): void
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'limite']);
+        $book = fn (): TestResponse => $this->postJson("/api/public/programs/{$program->slug}/bookings", [
+            'contact_email' => 'a@example.com',
+        ], ['Accept-Language' => 'fr']);
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $book()->assertJsonValidationErrors(['contact_name' => 'Le champ nom du contact est obligatoire.']);
+        }
+
+        $book()->assertTooManyRequests()
+            ->assertHeader('Retry-After')
+            ->assertJsonPath('message', 'Trop de demandes. Réessayez plus tard.');
+    }
+
     public function test_store_rejects_when_over_trip_capacity(): void
     {
         $u = User::factory()->create();

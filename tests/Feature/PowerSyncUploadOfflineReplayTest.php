@@ -15,6 +15,7 @@ use App\Models\Voyage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -69,6 +70,35 @@ class PowerSyncUploadOfflineReplayTest extends TestCase
         $this->assertDatabaseCount('check_ins', 1);
         $this->assertDatabaseCount('passengers', 1);
         $this->assertSame(VoyageStatus::Underway, Voyage::query()->findOrFail($voyageId)->status);
+    }
+
+    #[DataProvider('deletionsThatRemoveThePassenger')]
+    public function test_replayed_change_to_a_passenger_deleted_afterwards_is_not_rejected(string $deletedType): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
+        $passenger = Passenger::factory()->create(['voyage_id' => $voyage->getKey()]);
+        $deletedId = $deletedType === 'voyages' ? $voyage->getKey() : $passenger->getKey();
+        $crud = [
+            $this->entry('PATCH', 'passengers', $passenger->getKey(), ['notes' => 'Window seat']),
+            $this->entry('DELETE', $deletedType, $deletedId, []),
+        ];
+
+        $this->upload($user, $crud)->assertJsonPath('results.*.status', ['applied', 'applied']);
+        $this->upload($user, $crud)->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+        $this->assertModelMissing($passenger);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function deletionsThatRemoveThePassenger(): array
+    {
+        return [
+            'the passenger' => ['passengers'],
+            'their departure' => ['voyages'],
+        ];
     }
 
     public function test_walk_in_who_boarded_stays_on_manifest_when_the_trip_sold_out_online(): void

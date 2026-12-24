@@ -47,7 +47,7 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($trip->bookings()->exists()) {
             throw ValidationException::withMessages([
-                'trip' => 'This trip has bookings and cannot be deleted.',
+                'trip' => __('This trip has bookings and cannot be deleted.'),
             ]);
         }
 
@@ -74,7 +74,7 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
             $programId = $programIdFromData;
             if ($programId === null) {
                 throw ValidationException::withMessages([
-                    'data.program_id' => 'Program is required.',
+                    'data.program_id' => __('Program is required.'),
                 ]);
             }
         }
@@ -103,11 +103,7 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $trip = Trip::query()->whereKey($id)->first();
-
-        if ($trip === null) {
-            return;
-        }
+        $trip = Trip::query()->whereKey($id)->firstOrFail();
 
         $this->assertProgramManaged($trip->program_id, $userId);
 
@@ -155,7 +151,7 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($product === null || (string) $product->program_id !== $programId) {
             throw ValidationException::withMessages([
-                'data.product_id' => 'Product must belong to the same program.',
+                'data.product_id' => __('Product must belong to the same program.'),
             ]);
         }
     }

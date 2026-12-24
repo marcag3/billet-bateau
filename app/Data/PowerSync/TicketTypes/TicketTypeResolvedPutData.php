@@ -49,7 +49,7 @@ final class TicketTypeResolvedPutData extends Data
             if ($max !== null && (int) $max < $min) {
                 $validator->errors()->add(
                     'max_per_purchase',
-                    'Max per purchase must be greater than or equal to min per purchase.',
+                    __('Max per purchase must be greater than or equal to min per purchase.'),
                 );
             }
 
@@ -61,7 +61,7 @@ final class TicketTypeResolvedPutData extends Data
             if ($hasDependsOn !== $hasMaxPerReference) {
                 $validator->errors()->add(
                     'depends_on_ticket_type_id',
-                    'Reference ticket type and max per reference must both be set or both be empty.',
+                    __('Reference ticket type and max per reference must both be set or both be empty.'),
                 );
             }
         });
