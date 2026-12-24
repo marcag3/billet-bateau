@@ -8,6 +8,7 @@ export const passengersSchema = z.object({
     voyage_id: z.string().nullable().default(null),
     name: z.string().nullable().default(null),
     booking_id: z.string().nullable().default(null),
+    booking_ticket_id: z.string().nullable().default(null),
     check_in_id: z.string().nullable().default(null),
     notes: z.string().nullable().default(null),
 });

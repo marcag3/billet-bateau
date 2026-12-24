@@ -7,6 +7,7 @@ use App\Data\PowerSync\Bookings\BookingPatchData;
 use App\Data\PowerSync\Bookings\BookingPutData;
 use App\Data\PowerSync\Bookings\BookingPutPayloadResolver;
 use App\Data\PowerSync\Bookings\BookingResolvedPutData;
+use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Trip;
@@ -60,6 +61,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
+        $booking->update(['cancelled_by' => BookingCancelledBy::Staff]);
         $booking->delete();
     }
 
@@ -107,6 +109,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             $existing->forceFill($attributes);
 
             if ($existing->trashed()) {
+                $existing->cancelled_by = null;
                 $existing->cancelled_by_voyage_id = null;
                 $existing->restore();
             } else {
@@ -191,9 +194,14 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
                 $restoring = true;
             }
 
-            $booking->deleted_at = $patch->deleted_at;
+            $alreadyCancelledByCustomer = $wasTrashed
+                && $booking->cancelled_by === BookingCancelledBy::Customer;
 
-            if ($patch->deleted_at !== null) {
+            if ($patch->deleted_at === null) {
+                $booking->deleted_at = null;
+            } elseif (! $alreadyCancelledByCustomer) {
+                $booking->deleted_at = $patch->deleted_at;
+                $booking->cancelled_by = BookingCancelledBy::Staff;
                 $booking->cancelled_by_voyage_id = null;
             }
         } elseif ($wasTrashed && $tripIdChanged) {
@@ -209,6 +217,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
                 $this->assertTripHasCapacityForBookingMove($booking, (string) $booking->trip_id);
             }
 
+            $booking->cancelled_by = null;
             $booking->cancelled_by_voyage_id = null;
         }
 

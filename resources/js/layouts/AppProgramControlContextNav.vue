@@ -42,6 +42,18 @@
                 </q-item-section>
                 <q-item-section>{{ t("programsControlAdmin.bookingsNav") }}</q-item-section>
             </q-item>
+            <q-item
+                key="control-attendance"
+                v-ripple
+                clickable
+                :to="controlContextNamedRoute(route, 'control.attendance')"
+                active-class="app-nav-item--active"
+            >
+                <q-item-section avatar>
+                    <q-icon name="how_to_reg" />
+                </q-item-section>
+                <q-item-section>{{ t("programsAttendance.nav") }}</q-item-section>
+            </q-item>
         </template>
     </Teleport>
 </template>

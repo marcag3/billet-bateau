@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
@@ -138,6 +139,7 @@ class PublicBookingCancelApiTest extends TestCase
 
         $this->assertSoftDeleted('bookings', [
             'id' => $bookingId,
+            'cancelled_by' => BookingCancelledBy::Customer->value,
         ]);
         $this->assertSame(2, BookingTicket::query()->where('booking_id', $bookingId)->count());
 

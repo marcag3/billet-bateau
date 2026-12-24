@@ -72,9 +72,10 @@
 
             <template #body-cell-checkIn="props">
                 <q-td :props="props">
-                    {{ props.row.isCheckedIn
-                        ? t('programsControlAdmin.checkedIn')
-                        : t('programsControlAdmin.notCheckedIn') }}
+                    {{ checkInFilterLabel(props.row.isCheckedIn ? 'checked_in' : 'not_checked_in') }}
+                    <template v-if="props.row.isCheckedIn && props.row.boardedCount < props.row.ticketCount">
+                        ({{ props.row.boardedCount }}/{{ props.row.ticketCount }})
+                    </template>
                 </q-td>
             </template>
 
@@ -155,6 +156,7 @@ type BookingTableRow = {
     isCancelled: boolean;
     ticketCount: number;
     isCheckedIn: boolean;
+    boardedCount: number;
     customAnswers: Record<string, string>;
 };
 
@@ -285,6 +287,26 @@ const { data: checkInsRaw } = useLiveQuery(
     [powersync.collections.check_ins, powersync.collections.bookings, activeProgramIdRef],
 );
 
+const { data: passengersRaw } = useLiveQuery(
+    (qb) => {
+        const col = powersync.collections.passengers.value;
+        return col
+            ? qb.from({ pa: col }).select(({ pa }) => ({ bookingId: pa.booking_id }))
+            : undefined;
+    },
+    [powersync.collections.passengers],
+);
+
+const boardedCountByBookingId = computed(() => {
+    const map = new Map<string, number>();
+    for (const { bookingId } of liveQueryRows<{ bookingId: string | null }>(passengersRaw.value)) {
+        if (bookingId != null) {
+            map.set(bookingId, (map.get(bookingId) ?? 0) + 1);
+        }
+    }
+    return map;
+});
+
 const ticketCountByBookingId = computed(() => {
     const map = new Map<string, number>();
     for (const row of liveQueryRows<{ bookingId: string }>(ticketsRaw.value)) {
@@ -324,13 +346,14 @@ const checkedInBookingIds = computed(() => {
 });
 
 const bookings = computed((): BookingTableRow[] =>
-    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'customAnswers' | 'departure'>>(bookingsRaw.value)
+    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'boardedCount' | 'customAnswers' | 'departure'>>(bookingsRaw.value)
         .map((row) => ({
             ...row,
             departure: departureLabel(row.tripDepartureAt),
             isCancelled: isBookingCancelled(row.deleted_at),
             ticketCount: ticketCountByBookingId.value.get(String(row.id)) ?? 0,
             isCheckedIn: checkedInBookingIds.value.has(String(row.id)),
+            boardedCount: boardedCountByBookingId.value.get(String(row.id)) ?? 0,
             customAnswers: customAnswersByBookingId.value.get(String(row.id)) ?? {},
         }))
         .filter((row) =>

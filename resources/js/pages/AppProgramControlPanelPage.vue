@@ -19,7 +19,7 @@
                     :guide-names-by-id="guideNamesById" @open-depart="openDepartModal(item)"
                     @arrive="confirmArrive(item)" @cancel="confirmCancel(item)" @uncancel="confirmUncancel(item)" @open-walk-in="openWalkInModal(item)"
                     @remove-booked-ticket="(ticketId, bookingId) => onRemoveBookedTicket(item, ticketId, bookingId)"
-                    @undo-check-in-booking="(bookingId) => onUndoCheckInBooking(item, bookingId)"
+                    @undo-check-in-passenger="(passengerId) => undoCheckInForPassenger(passengerId, item.passengers)"
                     @remove-passenger="(passengerId) => removePassenger(passengerId)"
                     @check-in-booking="(bookingId) => onCheckInBooking(item, bookingId)"
                     @open-booking="openBookingModal" />
@@ -32,6 +32,9 @@
             :trip-capacity="walkInTripCapacity" @confirm="onConfirmWalkIn" />
 
         <AppControlBookingEditDialog v-model:open="bookingEditDialogOpen" :booking-id="bookingEditId" />
+
+        <AppControlPanelCheckInDialog v-model:open="checkInDialogOpen" :tickets="checkInTickets"
+            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmCheckIn" />
 
         <AppControlPanelStartVoyageModal v-model:open="departModalOpen" :boat-options="boatOptions"
             :guide-options="guideOptions" :initial-boat-ids="departCard?.initialBoatIds ?? []"
@@ -64,12 +67,14 @@ import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppControlPanelDayToolbar from "../components/control-panel/AppControlPanelDayToolbar.vue";
 import AppControlPanelTripCard from "../components/control-panel/AppControlPanelTripCard.vue";
 import AppControlPanelStartVoyageModal from "../components/control-panel/AppControlPanelStartVoyageModal.vue";
+import AppControlPanelCheckInDialog from "../components/control-panel/AppControlPanelCheckInDialog.vue";
 import AppControlPanelWalkInBookingDialog from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import AppControlBookingEditDialog from "../components/control-panel/AppControlBookingEditDialog.vue";
 import type { ControlPanelSelectOption } from "../components/control-panel/AppControlPanelStartVoyageModal.vue";
 import type { WalkInBookingConfirmPayload } from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import type { BookingTicketTypeOption } from "../models/public-booking/public-booking.types";
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
+import type { ControlPanelBookingTicketRow } from "../utilities/control-panel-manifest";
 import { isControlPanelTripFinished, computeControlPanelDayStatsFromCards } from "../utilities/control-panel-day-board";
 
 const { t, locale } = useI18n();
@@ -114,7 +119,7 @@ const emptyDayMessage = computed((): string => {
 const { startDeparture, markArrival, removePassenger, cancelTrip, uncancelTrip } = useControlPanelVoyageOps();
 const { addWalkInBooking, cancelBooking } = useControlPanelWalkInBooking();
 const { checkInBooking } = useControlPanelCheckIn();
-const { undoCheckInForBooking } = useControlPanelUndoCheckIn();
+const { undoCheckInForPassenger } = useControlPanelUndoCheckIn();
 
 const boatsCollection = powersync.collections.boats;
 const guidesCollection = powersync.collections.guides;
@@ -215,6 +220,10 @@ const ticketTypeOptions = computed((): BookingTicketTypeOption[] => {
     }));
 });
 
+const ticketTypeTitlesById = computed((): Record<string, string> =>
+    Object.fromEntries(ticketTypeOptions.value.map((option) => [option.id, option.title])),
+);
+
 function formatTicketTypePrice(tt: BookingTicketTypeOption): string {
     return formatTicketTypePriceUtil(tt, String(locale.value), t);
 }
@@ -225,6 +234,10 @@ const departCard = ref<ControlPanelTripCardModel | null>(null);
 
 const walkInDialogOpen = ref(false);
 const walkInCard = ref<ControlPanelTripCardModel | null>(null);
+
+const checkInDialogOpen = ref(false);
+const checkInCard = ref<ControlPanelTripCardModel | null>(null);
+const checkInTickets = ref<ControlPanelBookingTicketRow[]>([]);
 
 const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
@@ -339,7 +352,7 @@ async function onConfirmWalkIn(payload: WalkInBookingConfirmPayload): Promise<vo
     void checkInBooking({
         card,
         bookingId: result.bookingId,
-        tickets: [...card.bookingTickets, ...result.tickets],
+        tickets: result.tickets,
     });
 }
 
@@ -352,17 +365,25 @@ function onRemoveBookedTicket(
 }
 
 function onCheckInBooking(card: ControlPanelTripCardModel, bookingId: string): void {
-    void checkInBooking({
-        card,
-        bookingId,
-        tickets: card.bookingTickets,
-    });
+    const tickets =
+        card.pendingBookingGroups.find((group) => group.bookingId === bookingId)?.tickets ?? [];
+
+    if (tickets.length > 1) {
+        checkInCard.value = card;
+        checkInTickets.value = tickets;
+        checkInDialogOpen.value = true;
+        return;
+    }
+
+    void checkInBooking({ card, bookingId, tickets });
 }
 
-function onUndoCheckInBooking(
-    card: ControlPanelTripCardModel,
-    bookingId: string,
-): void {
-    void undoCheckInForBooking(bookingId, card.passengers);
+function onConfirmCheckIn(ticketIds: string[]): void {
+    const card = checkInCard.value;
+    const tickets = checkInTickets.value.filter((ticket) => ticketIds.includes(ticket.id));
+    if (card == null || tickets.length === 0) {
+        return;
+    }
+    void checkInBooking({ card, bookingId: tickets[0].booking_id, tickets });
 }
 </script>

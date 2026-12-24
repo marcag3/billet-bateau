@@ -143,6 +143,7 @@ streams:
           contact_email,
           contact_phone,
           deleted_at,
+          cancelled_by,
           cancelled_by_voyage_id
         FROM bookings
         WHERE bookings.program_id = subscription.parameter('program_id')
@@ -208,6 +209,7 @@ streams:
           passengers.voyage_id,
           passengers.name,
           passengers.booking_id,
+          passengers.booking_ticket_id,
           passengers.check_in_id,
           passengers.notes
         FROM passengers

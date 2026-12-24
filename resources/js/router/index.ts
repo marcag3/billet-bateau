@@ -176,6 +176,13 @@ const programScopeChildren: RouteRecordRaw[] = [
                 meta: scopedProgramMeta,
             },
             {
+                path: "attendance",
+                name: "control.attendance",
+                component: () =>
+                    import("../pages/AppControlAttendancePage.vue"),
+                meta: scopedProgramMeta,
+            },
+            {
                 path: "bookings/create",
                 name: "control.bookings.create",
                 component: () =>

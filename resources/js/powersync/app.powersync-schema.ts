@@ -104,6 +104,7 @@ const bookingsTable = new Table({
     contact_email: column.text,
     contact_phone: column.text,
     deleted_at: column.text,
+    cancelled_by: column.text,
     cancelled_by_voyage_id: column.text,
 });
 
@@ -165,6 +166,7 @@ const passengersTable = new Table({
     voyage_id: column.text,
     name: column.text,
     booking_id: column.text,
+    booking_ticket_id: column.text,
     check_in_id: column.text,
     notes: column.text,
 });

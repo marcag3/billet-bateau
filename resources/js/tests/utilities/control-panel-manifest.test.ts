@@ -10,42 +10,44 @@ describe('control-panel-manifest', () => {
     it('groupTicketsByBookingId groups tickets and formats multi-ticket label', () => {
         expect(
             groupTicketsByBookingId([
-                { id: 't1', name: 'Ada', booking_id: 'b1' },
-                { id: 't2', name: 'Bob', booking_id: 'b1' },
-                { id: 't3', name: 'Eve', booking_id: 'b2' },
+                { id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
+                { id: 't2', name: 'Bob', booking_id: 'b1', ticket_type_id: null },
+                { id: 't3', name: 'Eve', booking_id: 'b2', ticket_type_id: null },
             ]),
         ).toEqual([
             {
                 bookingId: 'b1',
                 tickets: [
-                    { id: 't1', name: 'Ada', booking_id: 'b1' },
-                    { id: 't2', name: 'Bob', booking_id: 'b1' },
+                    { id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
+                    { id: 't2', name: 'Bob', booking_id: 'b1', ticket_type_id: null },
                 ],
                 displayName: 'Ada (2)',
                 ticketCount: 2,
             },
             {
                 bookingId: 'b2',
-                tickets: [{ id: 't3', name: 'Eve', booking_id: 'b2' }],
+                tickets: [{ id: 't3', name: 'Eve', booking_id: 'b2', ticket_type_id: null }],
                 displayName: 'Eve',
                 ticketCount: 1,
             },
         ]);
     });
 
-    it('derivePendingBookingGroups excludes checked-in bookings', () => {
-        const tickets = [
-            { id: 't1', name: 'Ada', booking_id: 'b1' },
-            { id: 't2', name: 'Bob', booking_id: 'b2' },
-        ];
+    it('derivePendingBookingGroups keeps the tickets of a group that have not boarded', () => {
+        const ada = { id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null };
+        const adaGuest = { id: 't2', name: 'Ada', booking_id: 'b1', ticket_type_id: null };
+        const bob = { id: 't3', name: 'Bob', booking_id: 'b2', ticket_type_id: null };
 
-        expect(derivePendingBookingGroups(tickets, ['b1'])).toEqual([
-            {
-                bookingId: 'b2',
-                tickets: [{ id: 't2', name: 'Bob', booking_id: 'b2' }],
-                displayName: 'Bob',
-                ticketCount: 1,
-            },
+        expect(
+            derivePendingBookingGroups(
+                [ada, adaGuest, bob],
+                [
+                    { booking_id: 'b1', booking_ticket_id: 't2' },
+                    { booking_id: 'b2', booking_ticket_id: 't3' },
+                ],
+            ),
+        ).toEqual([
+            { bookingId: 'b1', tickets: [ada], displayName: 'Ada', ticketCount: 1 },
         ]);
     });
 
@@ -62,14 +64,13 @@ describe('control-panel-manifest', () => {
                     } as never,
                 ],
                 bookingTickets: [
-                    { id: 't1', name: 'Ada', booking_id: 'b1' },
-                    { id: 't2', name: 'Bob', booking_id: 'b2' },
+                    { id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
+                    { id: 't2', name: 'Bob', booking_id: 'b2', ticket_type_id: null },
                 ],
-                checkedInBookingIds: ['b1'],
                 pendingBookingGroups: [
                     {
                         bookingId: 'b2',
-                        tickets: [{ id: 't2', name: 'Bob', booking_id: 'b2' }],
+                        tickets: [{ id: 't2', name: 'Bob', booking_id: 'b2', ticket_type_id: null }],
                         displayName: 'Bob',
                         ticketCount: 1,
                     },
@@ -93,6 +94,7 @@ describe('control-panel-manifest', () => {
             kind: 'pendingBooking',
             bookingId: 'b2',
             canCheckIn: true,
+            canRemove: true,
         });
     });
 
@@ -102,12 +104,11 @@ describe('control-panel-manifest', () => {
                 voyage: null,
                 passengers: [],
                 bookingTickets: [
-                    { id: 't1', name: 'Ada', booking_id: 'b1' },
-                    { id: 't2', name: 'Bob', booking_id: 'b1' },
-                    { id: 't3', name: 'Eve', booking_id: 'b2' },
-                    { id: 't4', name: 'Mia', booking_id: 'b2' },
+                    { id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
+                    { id: 't2', name: 'Bob', booking_id: 'b1', ticket_type_id: null },
+                    { id: 't3', name: 'Eve', booking_id: 'b2', ticket_type_id: null },
+                    { id: 't4', name: 'Mia', booking_id: 'b2', ticket_type_id: null },
                 ],
-                checkedInBookingIds: [],
                 pendingBookingGroups: [],
             },
             4,
@@ -123,18 +124,17 @@ describe('control-panel-manifest', () => {
                 voyage: null,
                 passengers: [],
                 bookingTickets: [
-                    { id: 't1', name: 'A', booking_id: 'b1' },
-                    { id: 't2', name: 'A', booking_id: 'b1' },
-                    { id: 't3', name: 'B', booking_id: 'b2' },
-                    { id: 't4', name: 'B', booking_id: 'b2' },
-                    { id: 't5', name: 'C', booking_id: 'b3' },
-                    { id: 't6', name: 'C', booking_id: 'b3' },
-                    { id: 't7', name: 'D', booking_id: 'b4' },
-                    { id: 't8', name: 'D', booking_id: 'b4' },
-                    { id: 't9', name: 'D', booking_id: 'b4' },
-                    { id: 't10', name: 'D', booking_id: 'b4' },
+                    { id: 't1', name: 'A', booking_id: 'b1', ticket_type_id: null },
+                    { id: 't2', name: 'A', booking_id: 'b1', ticket_type_id: null },
+                    { id: 't3', name: 'B', booking_id: 'b2', ticket_type_id: null },
+                    { id: 't4', name: 'B', booking_id: 'b2', ticket_type_id: null },
+                    { id: 't5', name: 'C', booking_id: 'b3', ticket_type_id: null },
+                    { id: 't6', name: 'C', booking_id: 'b3', ticket_type_id: null },
+                    { id: 't7', name: 'D', booking_id: 'b4', ticket_type_id: null },
+                    { id: 't8', name: 'D', booking_id: 'b4', ticket_type_id: null },
+                    { id: 't9', name: 'D', booking_id: 'b4', ticket_type_id: null },
+                    { id: 't10', name: 'D', booking_id: 'b4', ticket_type_id: null },
                 ],
-                checkedInBookingIds: [],
                 pendingBookingGroups: [],
             },
             10,
@@ -154,12 +154,11 @@ describe('control-panel-manifest', () => {
             {
                 voyage: null,
                 passengers: [],
-                bookingTickets: [{ id: 't1', name: 'Ada', booking_id: 'b1' }],
-                checkedInBookingIds: [],
+                bookingTickets: [{ id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null }],
                 pendingBookingGroups: [
                     {
                         bookingId: 'b1',
-                        tickets: [{ id: 't1', name: 'Ada', booking_id: 'b1' }],
+                        tickets: [{ id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null }],
                         displayName: 'Ada',
                         ticketCount: 1,
                     },
@@ -184,8 +183,7 @@ describe('control-panel-manifest', () => {
             {
                 voyage: null,
                 passengers: [],
-                bookingTickets: [{ id: 't1', name: 'Ada', booking_id: 'b1' }],
-                checkedInBookingIds: [],
+                bookingTickets: [{ id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null }],
                 pendingBookingGroups: [],
             },
             2,
@@ -204,10 +202,9 @@ describe('control-panel-manifest', () => {
                 voyage: { id: 'v1', status: 'cancelled' } as never,
                 passengers: [],
                 bookingTickets: [
-                    { id: 't1', name: 'Ada', booking_id: 'b1' },
-                    { id: 't2', name: 'Bob', booking_id: 'b2' },
+                    { id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
+                    { id: 't2', name: 'Bob', booking_id: 'b2', ticket_type_id: null },
                 ],
-                checkedInBookingIds: [],
                 pendingBookingGroups: [],
             },
             4,
@@ -223,7 +220,7 @@ describe('control-panel-manifest', () => {
         });
     });
 
-    it('buildManifestSlots hides pending bookings after trip has departed', () => {
+    it('buildManifestSlots shows guests who did not board as absent after departure', () => {
         const slots = buildManifestSlots(
             {
                 voyage: { id: 'v1', status: 'underway' } as never,
@@ -236,11 +233,10 @@ describe('control-panel-manifest', () => {
                     } as never,
                 ],
                 bookingTickets: [],
-                checkedInBookingIds: ['b1'],
                 pendingBookingGroups: [
                     {
                         bookingId: 'b2',
-                        tickets: [{ id: 't2', name: 'Bob', booking_id: 'b2' }],
+                        tickets: [{ id: 't2', name: 'Bob', booking_id: 'b2', ticket_type_id: null }],
                         displayName: 'Bob',
                         ticketCount: 1,
                     },
@@ -250,7 +246,8 @@ describe('control-panel-manifest', () => {
             false,
         );
 
-        expect(slots.map((slot) => slot.kind)).toEqual(['passenger']);
+        expect(slots.map((slot) => slot.kind)).toEqual(['passenger', 'absent']);
+        expect(slots[1]).toMatchObject({ bookingId: 'b2', ticketCount: 1, canCheckIn: true });
         expect(slots[0]).toMatchObject({
             kind: 'passenger',
             bookingId: 'b1',

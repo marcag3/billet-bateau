@@ -20,6 +20,7 @@ class Passenger extends Model
         'voyage_id',
         'name',
         'booking_id',
+        'booking_ticket_id',
         'check_in_id',
         'notes',
         'created_at',
@@ -42,6 +43,12 @@ class Passenger extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class, 'booking_id');
+    }
+
+    /** @return BelongsTo<BookingTicket, $this> */
+    public function bookingTicket(): BelongsTo
+    {
+        return $this->belongsTo(BookingTicket::class, 'booking_ticket_id');
     }
 
     public function checkIn(): BelongsTo

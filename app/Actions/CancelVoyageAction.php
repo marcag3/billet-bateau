@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\Voyage;
@@ -64,6 +65,7 @@ final class CancelVoyageAction
                 $locale = AppLocale::normalize($booking->contact_locale);
                 $contactEmail = $booking->contact_email;
 
+                $booking->cancelled_by = BookingCancelledBy::Staff;
                 $booking->cancelled_by_voyage_id = $voyage->getKey();
                 $booking->save();
                 $booking->delete();

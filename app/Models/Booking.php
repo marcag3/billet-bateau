@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BookingCancelledBy;
 use Database\Factories\BookingFactory;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -32,6 +33,7 @@ class Booking extends Model
         'cancel_token_hash',
         'cancel_token',
         'departure_reminder_sent_at',
+        'cancelled_by',
         'cancelled_by_voyage_id',
         'created_at',
         'updated_at',
@@ -42,6 +44,7 @@ class Booking extends Model
         return [
             'cancel_token' => 'encrypted',
             'departure_reminder_sent_at' => 'datetime',
+            'cancelled_by' => BookingCancelledBy::class,
             'deleted_at' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',

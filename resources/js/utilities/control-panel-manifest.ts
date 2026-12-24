@@ -1,4 +1,5 @@
 import type { ControlPanelTripCardModel } from '../composables/useControlPanelDayBoard';
+import { ticketsWithoutPassenger } from './booking-attendance';
 
 /** Manifest edits allowed only before the trip has departed (not underway / terminal). */
 export function isControlPanelManifestModifiable(
@@ -14,6 +15,7 @@ export type ControlPanelBookingTicketRow = {
     id: string;
     name: string;
     booking_id: string;
+    ticket_type_id: string | null;
 };
 
 export type ControlPanelPendingBookingGroup = {
@@ -39,6 +41,18 @@ export type ManifestPendingBookingSlot = {
     displayName: string;
     ticketCount: number;
     canCheckIn: boolean;
+    /** False once part of the group has boarded: removing would cancel their booking too. */
+    canRemove: boolean;
+};
+
+/** Tickets of one booking that did not board before departure. */
+export type ManifestAbsentSlot = {
+    kind: 'absent';
+    key: string;
+    bookingId: string;
+    name: string;
+    ticketCount: number;
+    canCheckIn: boolean;
 };
 
 export type ManifestBookedSlot = {
@@ -58,7 +72,8 @@ export type ManifestEmptySlot = {
 export type ManifestOccupiedSlot =
     | ManifestPassengerSlot
     | ManifestPendingBookingSlot
-    | ManifestBookedSlot;
+    | ManifestBookedSlot
+    | ManifestAbsentSlot;
 
 export type ManifestSlot = ManifestOccupiedSlot | ManifestEmptySlot;
 
@@ -106,12 +121,9 @@ export function groupTicketsByBookingId(
 
 export function derivePendingBookingGroups(
     bookingTickets: ControlPanelBookingTicketRow[],
-    checkedInBookingIds: readonly string[],
+    passengers: readonly { booking_id: string | null; booking_ticket_id?: string | null }[],
 ): ControlPanelPendingBookingGroup[] {
-    const checkedIn = new Set(checkedInBookingIds.map((id) => String(id).trim()));
-    return groupTicketsByBookingId(bookingTickets).filter(
-        (group) => !checkedIn.has(group.bookingId),
-    );
+    return groupTicketsByBookingId(ticketsWithoutPassenger(bookingTickets, passengers));
 }
 
 function occupiedManifestSeats(
@@ -138,7 +150,7 @@ function occupiedManifestSeats(
 export function buildManifestSlots(
     card: Pick<
         ControlPanelTripCardModel,
-        'voyage' | 'passengers' | 'bookingTickets' | 'checkedInBookingIds' | 'pendingBookingGroups'
+        'voyage' | 'passengers' | 'bookingTickets' | 'pendingBookingGroups'
     >,
     capacity: number,
     manifestModifiable: boolean,
@@ -160,6 +172,10 @@ export function buildManifestSlots(
             });
         }
 
+        const boardedBookingIds = new Set(
+            card.passengers.map((passenger) => String(passenger.booking_id ?? '').trim()),
+        );
+
         if (manifestModifiable) {
             for (const group of card.pendingBookingGroups) {
                 slots.push({
@@ -170,6 +186,7 @@ export function buildManifestSlots(
                     displayName: group.displayName,
                     ticketCount: group.ticketCount,
                     canCheckIn: true,
+                    canRemove: !boardedBookingIds.has(group.bookingId),
                 });
             }
         } else if (tripCancelled) {
@@ -185,6 +202,17 @@ export function buildManifestSlots(
                     ticketId: firstTicket.id,
                     bookingId: group.bookingId,
                     canCheckIn: false,
+                });
+            }
+        } else {
+            for (const group of card.pendingBookingGroups) {
+                slots.push({
+                    kind: 'absent',
+                    key: `absent-${group.bookingId}`,
+                    bookingId: group.bookingId,
+                    name: group.displayName,
+                    ticketCount: group.ticketCount,
+                    canCheckIn: voyageStatus === 'underway',
                 });
             }
         }

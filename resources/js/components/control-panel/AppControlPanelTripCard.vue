@@ -5,6 +5,9 @@
             <div class="text-center min-w-0">
                 <div class="text-h6">{{ departureTimeLabel }}</div>
                 <div class="text-h6">{{ passengerCount }}/{{ totalSeatsLabel }}</div>
+                <div v-if="absentCount > 0" class="text-body2 text-negative">
+                    {{ t('programsControl.absentCount', { count: absentCount }) }}
+                </div>
                 <div class="text-h6" :style="tripDisplayStatusStyle">
                     {{ tripDisplayStatusLabel }}
                 </div>
@@ -28,9 +31,14 @@
                         <q-item-section v-if="item.kind !== 'empty'">
                             <div class="row items-center no-wrap w-full ">
                                 <q-icon v-if="item.kind === 'passenger'" name="check" color="positive" size="xs" />
+                                <q-icon v-else-if="item.kind === 'absent'" name="person_off" color="negative" size="xs"
+                                    :aria-label="t('programsControl.absent')" />
                                 <div
                                     class="col text-body1"
-                                    :class="{ 'cursor-pointer text-primary': manifestItemBookingId(item) != null }"
+                                    :class="{
+                                        'cursor-pointer text-primary': manifestItemBookingId(item) != null,
+                                        'text-strike': item.kind === 'absent',
+                                    }"
                                     @click="onBookingNameClick(item)"
                                 >
                                     {{ item.name }}
@@ -127,7 +135,7 @@ const emit = defineEmits<{
     uncancel: [];
     'open-walk-in': [];
     'remove-booked-ticket': [ticketId: string, bookingId: string];
-    'undo-check-in-booking': [bookingId: string];
+    'undo-check-in-passenger': [passengerId: string];
     'remove-passenger': [passengerId: string];
     'check-in-booking': [bookingId: string];
     'open-booking': [bookingId: string];
@@ -207,6 +215,13 @@ const manifestSlots = computed((): ManifestSlot[] =>
     buildManifestSlots(props.card, tripCapacity.value ?? 0, manifestModifiable.value),
 );
 
+const absentCount = computed((): number =>
+    manifestSlots.value.reduce(
+        (sum, slot) => (slot.kind === 'absent' ? sum + slot.ticketCount : sum),
+        0,
+    ),
+);
+
 const showDepart = computed(() => tripDisplayStatus.value === 'boarding');
 
 const showArrive = computed(() => voyageStatus.value === 'underway');
@@ -242,22 +257,17 @@ const departedGuideLabel = computed(() => departedAssignmentLabels.value.guideLa
 const departedBoatLabel = computed(() => departedAssignmentLabels.value.boatLabel);
 
 function manifestItemCanCheckIn(item: ManifestOccupiedSlot): boolean {
-    return (
-        manifestModifiable.value &&
-        (item.kind === 'pendingBooking' || item.kind === 'booked') &&
-        item.canCheckIn
-    );
+    return item.kind !== 'passenger' && item.canCheckIn;
 }
 
 function canRemoveManifestItem(item: ManifestOccupiedSlot): boolean {
+    if (voyageStatus.value === 'underway') {
+        return item.kind === 'passenger' && item.bookingId != null;
+    }
     if (!manifestModifiable.value) {
         return false;
     }
-    return (
-        item.kind === 'booked' ||
-        item.kind === 'pendingBooking' ||
-        item.kind === 'passenger'
-    );
+    return item.kind !== 'pendingBooking' || item.canRemove;
 }
 
 function removeManifestAriaLabel(item: ManifestOccupiedSlot): string {
@@ -321,7 +331,7 @@ function onRemoveManifestItem(item: ManifestOccupiedSlot): void {
             confirm({
                 title: t('programsControl.undoCheckIn'),
                 message: t('programsControl.undoCheckInConfirm', { name: item.name }),
-                onOk: () => emit('undo-check-in-booking', item.bookingId),
+                onOk: () => emit('undo-check-in-passenger', item.passengerId),
             });
             return;
         }

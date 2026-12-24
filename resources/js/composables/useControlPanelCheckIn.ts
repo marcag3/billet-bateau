@@ -3,23 +3,21 @@ import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
+import type { ControlPanelBookingTicketRow } from '../utilities/control-panel-manifest';
 
 export function useControlPanelCheckIn() {
     const powersync = getAppPowerSyncContext();
     const { t } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
 
+    /** Boards the given tickets. The rest of the booking stays pending (absent after departure). */
     async function checkInBooking(input: {
         card: ControlPanelTripCardModel;
         bookingId: string;
-        tickets: { id: string; name: string; booking_id: string }[];
+        tickets: ControlPanelBookingTicketRow[];
     }): Promise<void> {
         const bookingId = input.bookingId.trim();
         if (bookingId.length === 0) {
-            return;
-        }
-
-        if (input.card.checkedInBookingIds.includes(bookingId)) {
             return;
         }
 
@@ -85,15 +83,22 @@ export function useControlPanelCheckIn() {
                         .isPersisted.promise;
                 }
 
-                const checkInId = ulid();
-                await checkInsCol
-                    .insert({
-                        id: checkInId,
-                        booking_id: bookingId,
-                        voyage_id: voyageId,
-                        notes: null,
-                    })
-                    .isPersisted.promise;
+                const existingCheckIn = checkInsCol.toArray.find(
+                    (checkIn) => String(checkIn.booking_id ?? '').trim() === bookingId,
+                );
+                // One check-in per booking, sharing its id: two offline devices that each board
+                // part of the same group then upload the same row instead of rejecting one another.
+                const checkInId = existingCheckIn?.id ?? bookingId;
+                if (existingCheckIn == null) {
+                    await checkInsCol
+                        .insert({
+                            id: checkInId,
+                            booking_id: bookingId,
+                            voyage_id: voyageId,
+                            notes: null,
+                        })
+                        .isPersisted.promise;
+                }
 
                 for (const ticket of ticketsForBooking) {
                     const name = ticket.name.trim();
@@ -106,6 +111,7 @@ export function useControlPanelCheckIn() {
                             voyage_id: voyageId,
                             name,
                             booking_id: bookingId,
+                            booking_ticket_id: ticket.id,
                             check_in_id: checkInId,
                             notes: null,
                         })

@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Data\Programs\PublicBookingCancelPreviewData;
+use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
 use App\Models\Trip;
 use App\Notifications\BookingCancellationNotification;
@@ -73,6 +74,7 @@ final class CancelPublicBookingAction
         $contactEmail = $booking->contact_email;
 
         DB::transaction(static function () use ($booking): void {
+            $booking->update(['cancelled_by' => BookingCancelledBy::Customer]);
             $booking->delete();
         });
 

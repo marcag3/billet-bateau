@@ -275,6 +275,7 @@ export function useControlVoyageAdminOps() {
                         voyage_id: voyageId,
                         name: name.trim(),
                         booking_id: null,
+                        booking_ticket_id: null,
                         check_in_id: null,
                         notes: null,
                     })

@@ -1,4 +1,5 @@
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
+import type { ControlPanelBookingTicketRow } from '../utilities/control-panel-manifest';
 import { useBookingAdminCrud, type BookingTicketUpsertInput } from './useBookingAdminCrud';
 
 export type WalkInBookingInput = {
@@ -20,7 +21,7 @@ export function useControlPanelWalkInBooking() {
     ): Promise<
         | {
               bookingId: string;
-              tickets: { id: string; name: string; booking_id: string }[];
+              tickets: ControlPanelBookingTicketRow[];
           }
         | undefined
     > {
@@ -45,6 +46,7 @@ export function useControlPanelWalkInBooking() {
                 id,
                 name: input.contactName.trim(),
                 booking_id: result.bookingId,
+                ticket_type_id: null,
             })),
         };
     }

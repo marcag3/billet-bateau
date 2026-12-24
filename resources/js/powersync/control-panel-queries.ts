@@ -22,10 +22,10 @@ import { resolveControlPanelTripDisplayStatus } from '../utilities/control-panel
 import type { VoyageOutput } from './voyages.collection';
 import type { PassengerOutput } from './passengers.collection';
 import type { BookingTicketOutput } from './booking-tickets.collection';
-import type { CheckInOutput } from './check-ins.collection';
 import { isBookingCancelled } from '../composables/useBookingAdminCrud';
 import {
     derivePendingBookingGroups,
+    type ControlPanelBookingTicketRow,
     type ControlPanelPendingBookingGroup,
 } from '../utilities/control-panel-manifest';
 
@@ -49,7 +49,6 @@ type VoyageGuidePivotRow = { id: string; guide_id: string | null };
 
 type VoyageIncludeRow = VoyageOutput & {
     passengers: PassengerOutput[];
-    checkIns: CheckInOutput[];
     voyageBoatPivotIds: VoyageBoatPivotRow[];
     voyageGuidePivotIds: VoyageGuidePivotRow[];
 };
@@ -277,19 +276,9 @@ export function buildControlPanelTripCardsQuery(
                                     voyage_id: passenger.voyage_id,
                                     name: passenger.name,
                                     booking_id: passenger.booking_id,
+                                    booking_ticket_id: passenger.booking_ticket_id,
                                     check_in_id: passenger.check_in_id,
                                     notes: passenger.notes,
-                                })),
-                        ),
-                        checkIns: toArray(
-                            qb
-                                .from({ checkIn: cols.check_ins })
-                                .where(({ checkIn }) => eq(checkIn.voyage_id, voyage.id))
-                                .select(({ checkIn }) => ({
-                                    id: checkIn.id,
-                                    booking_id: checkIn.booking_id,
-                                    voyage_id: checkIn.voyage_id,
-                                    notes: checkIn.notes,
                                 })),
                         ),
                         voyageBoatPivotIds: toArray(
@@ -478,24 +467,6 @@ function passengersForTripCard(
     return passengersExcludingCancelledBookings(passengers, cancelledBookingIds);
 }
 
-function checkedInBookingIdsForTripCard(
-    checkIns: CheckInOutput[],
-    cancelledBookingIds: ReadonlySet<string>,
-    voyage: VoyageOutput | null,
-): string[] {
-    return checkIns
-        .map((checkIn) => String(checkIn.booking_id ?? '').trim())
-        .filter((id) => {
-            if (id.length === 0) {
-                return false;
-            }
-            if (isTripCancelled(voyage)) {
-                return true;
-            }
-            return !cancelledBookingIds.has(id);
-        });
-}
-
 function bookingTicketDisplayName(ticket: BookingTicketOutput): string {
     const name = String(ticket.name ?? '').trim();
     if (name.length > 0) {
@@ -506,6 +477,15 @@ function bookingTicketDisplayName(ticket: BookingTicketOutput): string {
         return email;
     }
     return '—';
+}
+
+function toBookingTicketRow(ticket: BookingTicketIncludeRow): ControlPanelBookingTicketRow {
+    return {
+        id: String(ticket.id),
+        name: bookingTicketDisplayName(ticket),
+        booking_id: String(ticket.booking_id ?? ''),
+        ticket_type_id: ticket.ticket_type_id,
+    };
 }
 
 function extractVoyageInclude(voyage: ControlPanelTripCardQueryRow['voyage']): VoyageIncludeRow | null {
@@ -522,7 +502,6 @@ function extractVoyageInclude(voyage: ControlPanelTripCardQueryRow['voyage']): V
 function stripVoyageInclude(voyageInclude: VoyageIncludeRow): VoyageOutput {
     const {
         passengers: _passengers,
-        checkIns: _checkIns,
         voyageBoatPivotIds: _voyageBoatPivotIds,
         voyageGuidePivotIds: _voyageGuidePivotIds,
         ...voyage
@@ -539,8 +518,7 @@ export function mapControlPanelTripCardRow(
     bookedTicketNames: string[];
     bookedCount: number;
     activeBookedCount: number;
-    bookingTickets: { id: string; name: string; booking_id: string }[];
-    checkedInBookingIds: string[];
+    bookingTickets: ControlPanelBookingTicketRow[];
     pendingBookingGroups: ControlPanelPendingBookingGroup[];
     activePassengers: PassengerOutput[];
     activePendingBookingGroups: ControlPanelPendingBookingGroup[];
@@ -575,40 +553,14 @@ export function mapControlPanelTripCardRow(
         allPassengers,
         cancelledBookingIds,
     );
-    const checkIns = asArray(voyageInclude?.checkIns);
     const voyageBoatPivots = asArray(voyageInclude?.voyageBoatPivotIds);
     const voyageGuidePivots = asArray(voyageInclude?.voyageGuidePivotIds);
 
-    const bookingTickets = tickets.map((bt) => ({
-        id: String(bt.id),
-        name: bookingTicketDisplayName(bt),
-        booking_id: String(bt.booking_id ?? ''),
-    }));
-
-    const checkedInBookingIds = checkedInBookingIdsForTripCard(
-        checkIns,
-        cancelledBookingIds,
-        voyage,
-    );
-
-    const pendingBookingGroups = derivePendingBookingGroups(
-        bookingTickets,
-        checkedInBookingIds,
-    );
-
-    const activeBookingTicketsForGroups = activeTickets.map((bt) => ({
-        id: String(bt.id),
-        name: bookingTicketDisplayName(bt),
-        booking_id: String(bt.booking_id ?? ''),
-    }));
-    const activeCheckedInBookingIds = checkedInBookingIdsForTripCard(
-        checkIns,
-        cancelledBookingIds,
-        null,
-    );
+    const bookingTickets = tickets.map(toBookingTicketRow);
+    const pendingBookingGroups = derivePendingBookingGroups(bookingTickets, passengers);
     const activePendingBookingGroups = derivePendingBookingGroups(
-        activeBookingTicketsForGroups,
-        activeCheckedInBookingIds,
+        activeTickets.map(toBookingTicketRow),
+        activePassengers,
     );
 
     return {
@@ -620,7 +572,6 @@ export function mapControlPanelTripCardRow(
         bookedCount: tickets.length,
         activeBookedCount: activeTickets.length,
         bookingTickets,
-        checkedInBookingIds,
         pendingBookingGroups,
         activePendingBookingGroups,
         voyageBoatPivotIds: voyageBoatPivots.map((p) => String(p.id)),

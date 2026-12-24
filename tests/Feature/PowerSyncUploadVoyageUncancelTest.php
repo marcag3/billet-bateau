@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
@@ -74,6 +75,7 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
         $this->assertSoftDeleted('bookings', ['id' => $booking->getKey()]);
         $this->assertDatabaseHas('bookings', [
             'id' => $booking->getKey(),
+            'cancelled_by' => BookingCancelledBy::Staff->value,
             'cancelled_by_voyage_id' => $voyage->getKey(),
         ]);
 
@@ -97,6 +99,7 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
         $this->assertSame(VoyageStatus::Ready, $voyage->status);
         $this->assertNull($voyage->cancelled_from_status);
         $this->assertFalse($booking->trashed());
+        $this->assertNull($booking->cancelled_by);
         $this->assertNull($booking->cancelled_by_voyage_id);
 
         Notification::assertSentOnDemand(

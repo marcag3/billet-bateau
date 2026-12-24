@@ -57,5 +57,43 @@ export function useControlPanelUndoCheckIn() {
         );
     }
 
-    return { undoCheckInForBooking };
+    /** Takes one guest off the manifest; the check-in goes with the booking's last guest. */
+    async function undoCheckInForPassenger(
+        passengerId: string,
+        passengers: PassengerOutput[],
+    ): Promise<void> {
+        const passenger = passengers.find((row) => String(row.id) === passengerId);
+        if (passenger == null) {
+            return;
+        }
+
+        const bookingId = String(passenger.booking_id ?? '').trim();
+        const isLastOfBooking = !passengers.some(
+            (row) =>
+                String(row.id) !== passengerId &&
+                String(row.booking_id ?? '').trim() === bookingId,
+        );
+
+        if (isLastOfBooking) {
+            await undoCheckInForBooking(bookingId, passengers);
+            return;
+        }
+
+        await runWithNotify(
+            async () => {
+                const passengersCol = powersync.collections.passengers.value;
+                if (!passengersCol) {
+                    throw new Error('Collections not ready.');
+                }
+                await passengersCol.delete(passengerId).isPersisted.promise;
+                void powersync.refreshOutboxSnapshot();
+            },
+            {
+                successMessage: t('programsControl.checkInUndone'),
+                errorGeneric: t('programsControl.errorGeneric'),
+            },
+        );
+    }
+
+    return { undoCheckInForBooking, undoCheckInForPassenger };
 }

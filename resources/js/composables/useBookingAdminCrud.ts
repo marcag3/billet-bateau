@@ -95,6 +95,7 @@ export function useBookingAdminCrud() {
             }
             if (input.deletedAt !== undefined) {
                 draft.deleted_at = input.deletedAt;
+                draft.cancelled_by = input.deletedAt == null ? null : 'staff';
             }
         });
 
@@ -109,6 +110,7 @@ export function useBookingAdminCrud() {
 
         bookingsCol.update(bookingId, (draft) => {
             draft.deleted_at = softDeleteTimestamp();
+            draft.cancelled_by = 'staff';
         });
 
         void powersync.refreshOutboxSnapshot();
@@ -180,20 +182,18 @@ export function useBookingAdminCrud() {
         bookingId: string,
         ticketsForBookingCount: number,
     ): Promise<void> {
-        const bookingsCol = powersync.collections.bookings.value;
-        const ticketsCol = powersync.collections.booking_tickets.value;
+        // The last ticket stays on the cancelled booking, so the cancelled seat is still counted.
+        if (ticketsForBookingCount <= 1) {
+            await cancelBooking(bookingId);
+            return;
+        }
 
-        if (!bookingsCol || !ticketsCol) {
+        const ticketsCol = powersync.collections.booking_tickets.value;
+        if (!ticketsCol) {
             throw new Error('Collections not ready.');
         }
 
         await ticketsCol.delete(ticketId).isPersisted.promise;
-
-        if (ticketsForBookingCount <= 1) {
-            bookingsCol.update(bookingId, (draft) => {
-                draft.deleted_at = softDeleteTimestamp();
-            });
-        }
 
         void powersync.refreshOutboxSnapshot();
     }

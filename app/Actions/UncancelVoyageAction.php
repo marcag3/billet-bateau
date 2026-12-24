@@ -58,6 +58,7 @@ final class UncancelVoyageAction
 
         DB::transaction(function () use ($voyage, $bookingsToRestore, $createdForTripCancellation, $userId): void {
             foreach ($bookingsToRestore as $booking) {
+                $booking->cancelled_by = null;
                 $booking->cancelled_by_voyage_id = null;
                 $booking->restore();
             }

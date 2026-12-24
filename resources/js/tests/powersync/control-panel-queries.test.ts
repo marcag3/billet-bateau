@@ -1,3 +1,9 @@
+import {
+    BasicIndex,
+    createCollection,
+    createLiveQueryCollection,
+    localOnlyCollectionOptions,
+} from '@tanstack/db';
 import { describe, expect, it, vi } from 'vitest';
 import {
     areControlPanelQueryCollectionsReady,
@@ -11,6 +17,7 @@ import {
     reduceDayStatsRows,
     tripDepartureMatchesLocalDateYmd,
 } from '../../powersync/control-panel-queries';
+import type { ControlPanelQueryCollections } from '../../powersync/control-panel-collection-types';
 import { reduceTripDepartureDateYmds } from '../../utilities/control-panel-day-board';
 
 function mockCollection(name: string): { table: string; isReady: () => boolean } {
@@ -47,6 +54,16 @@ const allCollections = {
     voyage_guide: mockCollection('voyage_guide'),
     check_ins: mockCollection('check_ins'),
 };
+
+type Row = { id: string } & Record<string, unknown>;
+
+function localCollection(id: string, initialData: Row[]) {
+    return createCollection({
+        ...localOnlyCollectionOptions({ id, getKey: (row: Row) => row.id, initialData }),
+        defaultIndexType: BasicIndex,
+        autoIndex: 'eager',
+    });
+}
 
 const TZ = 'America/Toronto';
 
@@ -307,13 +324,13 @@ describe('control-panel-queries', () => {
 
         expect(mapped.bookedCount).toBe(2);
         expect(mapped.bookingTickets).toEqual([
-            { id: 'bt-1', name: 'Ada', booking_id: 'b-1' },
-            { id: 'bt-2', name: 'bob@example.com', booking_id: 'b-2' },
+            { id: 'bt-1', name: 'Ada', booking_id: 'b-1', ticket_type_id: null },
+            { id: 'bt-2', name: 'bob@example.com', booking_id: 'b-2', ticket_type_id: null },
         ]);
         expect(mapped.bookedTicketNames).toEqual(['Ada', 'bob@example.com']);
     });
 
-    it('mapControlPanelTripCardRow derives checkedInBookingIds and pending groups', () => {
+    it('mapControlPanelTripCardRow derives pending groups from passengers', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',
             program_id: 'prog-1',
@@ -327,8 +344,7 @@ describe('control-panel-queries', () => {
                 started_at: null,
                 arrived_at: null,
                 status: 'ready',
-                passengers: [],
-                checkIns: [{ id: 'ci-1', booking_id: 'b1', voyage_id: 'v1', notes: null }],
+                passengers: [{ id: 'p1', name: 'Ada', booking_id: 'b1', booking_ticket_id: 'bt-1' }],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
             },
@@ -356,11 +372,10 @@ describe('control-panel-queries', () => {
             ],
         } as never);
 
-        expect(mapped.checkedInBookingIds).toEqual(['b1']);
         expect(mapped.pendingBookingGroups).toEqual([
             {
                 bookingId: 'b2',
-                tickets: [{ id: 'bt-2', name: 'Bob', booking_id: 'b2' }],
+                tickets: [{ id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null }],
                 displayName: 'Bob',
                 ticketCount: 1,
             },
@@ -375,7 +390,6 @@ describe('control-panel-queries', () => {
                 id: 'v1',
                 status: 'cancelled',
                 passengers: [],
-                checkIns: [],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
             },
@@ -393,7 +407,7 @@ describe('control-panel-queries', () => {
         expect(mapped.bookedCount).toBe(1);
         expect(mapped.activeBookedCount).toBe(0);
         expect(mapped.bookingTickets).toEqual([
-            { id: 'bt-1', name: 'Ada', booking_id: 'b1' },
+            { id: 'bt-1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
         ]);
     });
 
@@ -422,10 +436,6 @@ describe('control-panel-queries', () => {
                         notes: null,
                     },
                 ],
-                checkIns: [
-                    { id: 'ci-1', booking_id: 'b1', voyage_id: 'v1', notes: null },
-                    { id: 'ci-2', booking_id: 'b2', voyage_id: 'v1', notes: null },
-                ],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
             },
@@ -450,7 +460,6 @@ describe('control-panel-queries', () => {
         expect(mapped.passengers).toHaveLength(1);
         expect(mapped.activePassengers).toHaveLength(1);
         expect(mapped.passengers[0]?.booking_id).toBe('b2');
-        expect(mapped.checkedInBookingIds).toEqual(['b2']);
     });
 
     it('mapControlPanelTripCardRow includes passengers from soft-deleted bookings on cancelled trips', () => {
@@ -469,9 +478,6 @@ describe('control-panel-queries', () => {
                         check_in_id: 'ci-1',
                         notes: null,
                     },
-                ],
-                checkIns: [
-                    { id: 'ci-1', booking_id: 'b1', voyage_id: 'v1', notes: null },
                 ],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
@@ -501,7 +507,6 @@ describe('control-panel-queries', () => {
                 id: 'v1',
                 status: 'ready',
                 passengers: [],
-                checkIns: [],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
             },
@@ -525,7 +530,49 @@ describe('control-panel-queries', () => {
 
         expect(mapped.bookedCount).toBe(1);
         expect(mapped.bookingTickets).toEqual([
-            { id: 'bt-2', name: 'Bob', booking_id: 'b2' },
+            { id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null },
+        ]);
+    });
+
+    it('buildControlPanelTripCardsQuery loads every ticket of a booking and who has boarded', async () => {
+        const rows: Record<keyof ControlPanelQueryCollections, Row[]> = {
+            trips: [
+                {
+                    id: 'trip-1',
+                    program_id: 'prog-1',
+                    product_id: 'product-1',
+                    scheduled_departure_at: '2026-07-04T16:00:00Z',
+                },
+            ],
+            products: [
+                { id: 'product-1', capacity: 10, boat_type_id: 'type-1', water_route_id: 'route-1' },
+            ],
+            boat_types: [{ id: 'type-1', name: 'Rabaska' }],
+            water_routes: [{ id: 'route-1', name: 'Loop' }],
+            voyages: [{ id: 'v1', trip_id: 'trip-1', status: 'underway' }],
+            passengers: [{ id: 'p1', voyage_id: 'v1', booking_id: 'b1', booking_ticket_id: 'bt-1' }],
+            bookings: [{ id: 'b1', trip_id: 'trip-1', deleted_at: null }],
+            booking_tickets: [
+                { id: 'bt-1', booking_id: 'b1', name: 'Ada' },
+                { id: 'bt-2', booking_id: 'b1', name: 'Bob' },
+            ],
+            voyage_boat: [],
+            voyage_guide: [],
+            check_ins: [],
+        };
+        const collections = Object.fromEntries(
+            Object.entries(rows).map(([name, data]) => [name, localCollection(name, data)]),
+        ) as unknown as ControlPanelQueryCollections;
+
+        const cards = createLiveQueryCollection((qb) =>
+            buildControlPanelTripCardsQuery(qb, collections, 'prog-1'),
+        );
+        await cards.preload();
+
+        const mapped = mapControlPanelTripCardRow(cards.toArray[0]);
+        expect(mapped.bookedCount).toBe(2);
+        expect(mapped.pendingBookingGroups.flatMap((group) => group.tickets)).toMatchObject([
+            { id: 'bt-2' },
         ]);
     });
 });
