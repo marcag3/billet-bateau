@@ -74,9 +74,10 @@
                 "
             />
 
-            <div class="row gap-2 items-center full-width">
+            <div class="row gap-2 items-center justify-end full-width">
                 <q-btn
                     v-if="editingSlotId"
+                    class="q-mr-auto"
                     flat
                     no-caps
                     color="negative"
@@ -85,7 +86,6 @@
                     :disable="isSavingSlot || isDeletingSlot"
                     @click="emit('delete-request')"
                 />
-                <q-space />
                 <q-btn
                     v-close-popup
                     flat
