@@ -7,11 +7,14 @@ use App\Actions\CancelVoyageAction;
 use App\Actions\ChangeCustomerBookingTripAction;
 use App\Actions\CreatePublicBookingAction;
 use App\Actions\PowerSync\ApplyPowerSyncUploadBatchAction;
+use App\Data\PowerSync\PowerSyncUploadEntryStatus;
 use App\Data\Programs\PublicBookingStoreData;
 use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
+use App\Models\CheckIn;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
@@ -140,6 +143,30 @@ class CustomerBookingConcurrencyTest extends TestCase
         $this->assertSame(4, TripSeatOccupancy::forTrip($trip->getKey()));
     }
 
+    public function test_two_devices_boarding_the_same_group_at_once_share_one_check_in(): void
+    {
+        $trip = $this->trip(capacity: 10);
+        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
+        $booking = Booking::factory()->forTrip($trip)->create();
+        $tickets = BookingTicket::factory()->count(2)->create([
+            'booking_id' => $booking->getKey(),
+            'ticket_type_id' => $this->ticketType->getKey(),
+        ]);
+
+        $applied = $this->race([
+            self::checkInAndBoard($tickets[0], $voyage, $this->staff),
+            self::checkInAndBoard($tickets[1], $voyage, $this->staff),
+        ]);
+
+        $this->assertSame([true, true], $applied);
+        $this->assertSame([$booking->getKey()], CheckIn::query()->pluck('id')->all());
+        $this->assertEqualsCanonicalizing(
+            $tickets->modelKeys(),
+            Passenger::query()->where('check_in_id', $booking->getKey())->pluck('booking_ticket_id')->all(),
+        );
+        $this->assertDatabaseCount('passengers', 2);
+    }
+
     private static function move(Booking $booking, Trip $trip): Closure
     {
         // Every request read the booking before the others changed it.
@@ -172,6 +199,42 @@ class CustomerBookingConcurrencyTest extends TestCase
         return static function () use ($entry, $staffId): void {
             if (ApplyPowerSyncUploadBatchAction::run(['crud' => [$entry]], $staffId)->results[0]->warnings === null) {
                 throw ValidationException::withMessages(['warnings' => 'None.']);
+            }
+        };
+    }
+
+    /**
+     * The upload of a device that boards one guest of a group. Counts as refused when any entry is.
+     */
+    private static function checkInAndBoard(BookingTicket $ticket, Voyage $voyage, User $staff): Closure
+    {
+        [$staffId, $bookingId, $voyageId] = [$staff->getKey(), $ticket->booking_id, $voyage->getKey()];
+        $crud = [
+            [
+                'op' => 'PUT',
+                'type' => 'check_ins',
+                'id' => $bookingId,
+                'data' => ['booking_id' => $bookingId, 'voyage_id' => $voyageId],
+            ],
+            [
+                'op' => 'PUT',
+                'type' => 'passengers',
+                'id' => (string) Str::ulid(),
+                'data' => [
+                    'voyage_id' => $voyageId,
+                    'name' => 'Guest',
+                    'booking_id' => $bookingId,
+                    'booking_ticket_id' => $ticket->getKey(),
+                    'check_in_id' => $bookingId,
+                ],
+            ],
+        ];
+
+        return static function () use ($crud, $staffId): void {
+            foreach (ApplyPowerSyncUploadBatchAction::run(['crud' => $crud], $staffId)->results as $result) {
+                if ($result->status !== PowerSyncUploadEntryStatus::Applied) {
+                    throw ValidationException::withMessages($result->errors ?? []);
+                }
             }
         };
     }
