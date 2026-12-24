@@ -1,7 +1,7 @@
 <template>
     <q-btn
         class="ml-4"
-        :class="onDarkHeader && 'text-[rgba(255,255,255,0.92)]'"
+        :class="onDarkHeader && 'text-white/92'"
         flat
         round
         dense

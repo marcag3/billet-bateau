@@ -5,7 +5,7 @@
         dense
         no-caps
         class="ml-2"
-        :class="onDarkHeader && 'text-[rgba(255,255,255,0.92)]'"
+        :class="onDarkHeader && 'text-white/92'"
         :aria-label="t('profile.userMenu')"
     >
         <template #label>

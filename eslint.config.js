@@ -44,6 +44,29 @@ const restrictedSyntax = [
     ].map((selector) => ({ selector, message: deviceTimezoneMessage })),
 ];
 
+// `Literal` and `TemplateElement` are the texts inside a bound attribute, such as `:class="isDark && '…'"`.
+const inTemplateAttribute = (pattern, name) => {
+    const plain = name ? `[key.name="${name}"]` : '';
+    const bound = name ? `[key.argument.name="${name}"]` : '';
+
+    return [
+        `VAttribute[directive=false]${plain} > VLiteral[value=${pattern}]`,
+        `VAttribute[directive=true]${bound} Literal[value=${pattern}]`,
+        `VAttribute[directive=true]${bound} TemplateElement[value.raw=${pattern}]`,
+    ].join(', ');
+};
+
+const restrictedTemplateSyntax = [
+    {
+        selector: inTemplateAttribute('/#[0-9a-f]{6}|\\b(rgb|hsl)a?\\(/i'),
+        message: 'Do not hardcode a color. Use a Quasar or Tailwind color, or a variable of `resources/css/tokens.css`.',
+    },
+    {
+        selector: inTemplateAttribute('/^(secondary|red)/', 'color'),
+        message: 'Red is kept for destructive actions and errors: use `color="negative"` for them, another color for the rest.',
+    },
+];
+
 const bareStringsInTemplate = [
     'error',
     {
@@ -103,7 +126,7 @@ export default tseslint.config(
         rules: {
             'no-restricted-syntax': restrictedSyntax,
             // The core rule does not read Vue templates.
-            'vue/no-restricted-syntax': restrictedSyntax,
+            'vue/no-restricted-syntax': [...restrictedSyntax, ...restrictedTemplateSyntax],
             'vue/no-bare-strings-in-template': bareStringsInTemplate,
             '@typescript-eslint/no-unused-vars': [
                 'error',
