@@ -17,10 +17,8 @@ import {
 import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from './joined-queries';
 import type { ControlPanelQueryCollections } from './control-panel-collection-types';
 import { toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
-import {
-    controlPanelCardOccupiedCount,
-    resolveControlPanelTripDisplayStatus,
-} from '../utilities/control-panel-day-board';
+import { controlPanelCardOccupiedCount } from '../utilities/control-panel-day-board';
+import { resolveTripDisplayStatus } from '../utilities/trip-display-status';
 import { ticketsWithoutPassenger } from '../utilities/booking-attendance';
 import { currentTripVoyage } from '../utilities/trip-voyage';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
@@ -72,7 +70,7 @@ export function tripDepartureMatchesLocalDateYmd(
 }
 
 export function passengerOnReturnedVoyage(voyage: Pick<VoyageOutput, 'status'>): boolean {
-    return resolveControlPanelTripDisplayStatus(voyage) === 'returned';
+    return resolveTripDisplayStatus(voyage.status) === 'returned';
 }
 
 function programTripWhere(

@@ -24,10 +24,7 @@ import { useControlPanelUndoCheckIn } from './useControlPanelUndoCheckIn';
 import { useConfirmDialog } from './useConfirmDialog';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
-import {
-    formatTripSelectCapacitySuffix,
-    tripHasCapacityForBookingMove,
-} from '../utilities/booking-admin-validation';
+import { tripHasCapacityForBookingMove } from '../utilities/booking-admin-validation';
 import { isSeatReleased } from '../utilities/booking-attendance';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
 import {
@@ -39,6 +36,7 @@ import {
 import {
     formatDepartureParts,
 } from '../utilities/program-timezone-datetime';
+import { seatsFreeLabel } from '../utilities/seat-labels';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 
 /**
@@ -296,13 +294,9 @@ export function useControlBookingEditForm(
                 activeBookedTicketCount: activeCount,
                 bookingTicketCount: ticketCount,
             });
-            const remaining = Math.max(
-                0,
-                Math.floor(Number(trip.capacity) || 0) - activeCount,
-            );
             const baseLabel = formatTripSelectLabel(trip);
-            const suffix = formatTripSelectCapacitySuffix(remaining, trip.capacity, t);
-            const label = suffix.length > 0 ? `${baseLabel} ${suffix}` : baseLabel;
+            const seatsLabel = seatsFreeLabel(activeCount, trip.capacity, t);
+            const label = seatsLabel.length > 0 ? `${baseLabel} · ${seatsLabel}` : baseLabel;
 
             return {
                 value: tripIdValue,

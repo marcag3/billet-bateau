@@ -1,16 +1,17 @@
 <template>
     <div class="relative snap-start shrink-0 overflow-hidden flex flex-col"
         :style="tripCardSizeStyle">
-        <div class="shrink-0 mt-10 w-full min-w-0 px-14">
+        <div class="shrink-0 mt-14 w-full min-w-0 px-14">
             <div class="text-center min-w-0">
                 <div class="text-h6">{{ departureTimeLabel }}</div>
-                <div class="text-h6">{{ passengerCount }}/{{ totalSeatsLabel }}</div>
-                <div v-if="absentCount > 0" class="text-body2 text-negative">
+                <div class="text-body2 text-weight-medium">{{ seatsLabel }}</div>
+                <div v-if="overbooked.length > 0" class="text-body2 text-weight-medium text-negative">
+                    {{ overbooked }}
+                </div>
+                <div v-if="absentCount > 0" class="text-body2">
                     {{ t('programsControl.absentCount', { count: absentCount }) }}
                 </div>
-                <div class="text-h6" :style="tripDisplayStatusStyle">
-                    {{ tripDisplayStatusLabel }}
-                </div>
+                <AppTripStatusChip :voyage-status="card.voyage?.status" />
                 <div class="text-body2 ellipsis block max-w-full mx-auto" :title="productTitle">
                     {{ productTitle }}
                 </div>
@@ -20,7 +21,7 @@
         <q-card-actions v-if="!manifestReadOnly" class="shrink-0 mx-22">
             <q-btn v-if="showDepart" class="col" color="primary" no-caps :label="t('programsControl.depart')"
                 @click="emit('open-depart')" />
-            <q-btn v-if="showArrive" class="col" color="secondary" no-caps :label="t('programsControl.arrive')"
+            <q-btn v-if="showArrive" class="col" color="primary" no-caps :label="t('programsControl.arrive')"
                 @click="emit('arrive')" />
         </q-card-actions>
 
@@ -37,7 +38,7 @@
                         <q-item-section v-if="item.kind !== 'empty'">
                             <div class="row items-center no-wrap w-full ">
                                 <q-icon v-if="item.kind === 'passenger'" name="check" color="positive" size="xs" />
-                                <q-icon v-else-if="item.kind === 'absent'" name="person_off" color="negative" size="xs"
+                                <q-icon v-else-if="item.kind === 'absent'" name="person_off" color="grey-8" size="xs"
                                     :aria-label="t('programsControl.absent')" />
                                 <q-icon v-else-if="item.kind === 'released'" name="event_seat" color="grey-7" size="xs"
                                     :aria-label="t('programsControl.seatReleased')" />
@@ -122,17 +123,17 @@ import {
 } from '../../utilities/control-panel-manifest';
 import {
     controlPanelCardOccupiedCount,
-    controlPanelTripDisplayStatusColor,
     hasControlPanelTripDeparted,
     resolveControlPanelDepartedAssignmentLabels,
-    resolveControlPanelTripDisplayStatus,
-    type ControlPanelTripDisplayStatus,
 } from '../../utilities/control-panel-day-board';
 import { formatIsoInTimezone } from '../../utilities/program-timezone-datetime';
 import {
     CONTROL_PANEL_TRIP_CARD_HEIGHT_PX,
     CONTROL_PANEL_TRIP_CARD_WIDTH_PX,
 } from '../../utilities/control-panel-trip-card-layout';
+import { overbookedLabel, seatsTakenLabel } from '../../utilities/seat-labels';
+import { resolveTripDisplayStatus, TRIP_DISPLAY_STATUS } from '../../utilities/trip-display-status';
+import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 
 const tripCardSizeStyle = {
     height: `${CONTROL_PANEL_TRIP_CARD_HEIGHT_PX}px`,
@@ -192,33 +193,20 @@ const tripCapacity = computed((): number | null => {
     return Math.max(0, Math.floor(Number(cap)));
 });
 
-const totalSeatsLabel = computed((): string =>
-    tripCapacity.value == null ? '—' : String(tripCapacity.value),
+const seatsLabel = computed((): string =>
+    seatsTakenLabel(passengerCount.value, tripCapacity.value, t),
+);
+
+const overbooked = computed((): string =>
+    overbookedLabel(passengerCount.value, tripCapacity.value, t),
 );
 
 const voyageStatus = computed(() => String(props.card.voyage?.status ?? '').trim());
 
-const tripDisplayStatus = computed((): ControlPanelTripDisplayStatus =>
-    resolveControlPanelTripDisplayStatus(props.card.voyage),
-);
-
-const tripDisplayStatusLabel = computed((): string => {
-    switch (tripDisplayStatus.value) {
-        case 'boarding':
-            return t('programsControl.tripStatusBoarding');
-        case 'on_water':
-            return t('programsControl.tripStatusOnWater');
-        case 'returned':
-            return t('programsControl.tripStatusReturned');
-        case 'cancelled':
-            return t('programsControl.statusCancelled');
-        default:
-            return t('programsControl.tripStatusScheduled');
-    }
-});
+const tripDisplayStatus = computed(() => resolveTripDisplayStatus(props.card.voyage?.status));
 
 const tripDisplayStatusStyle = computed((): { color: string } => ({
-    color: controlPanelTripDisplayStatusColor(tripDisplayStatus.value),
+    color: TRIP_DISPLAY_STATUS[tripDisplayStatus.value].color,
 }));
 
 const manifestReadOnly = computed(

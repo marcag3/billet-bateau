@@ -188,7 +188,7 @@ const { data: ticketTypesRaw } = useLiveQuery(
 
 const boatOptions = computed((): ControlPanelSelectOption[] => {
     return ((boatsRaw.value ?? []) as Record<string, unknown>[]).map((b) => {
-        const cap = b.capacity != null ? ` (${b.capacity} pax)` : "";
+        const cap = b.capacity != null ? ` · ${t("seats.capacity", { cap: Number(b.capacity) })}` : "";
         return {
             value: String(b.id),
             label: `${String(b.name ?? "")}${cap}`,

@@ -59,14 +59,13 @@
         <div class="col-auto shrink-0">
             <q-chip
                 outline
-                :style="controlPanelStatChipStyle('totalPassengers')"
+                color="primary"
                 :clickable="statsDetailsOnClick"
-                :aria-label="t('programsControl.statsDayTotal')"
                 :aria-haspopup="statsDetailsOnClick ? 'true' : undefined"
                 :aria-expanded="statsDetailsOnClick && statsMenuOpen ? 'true' : undefined"
             >
                 {{ t('programsControl.statsDayTotal') }}:
-                {{ stats.totalPassengers }}/{{ stats.places }}
+                {{ seatsTakenLabel(stats.totalPassengers, stats.places, t) }}
                 <q-tooltip v-if="!statsDetailsOnClick">
                     <div v-for="row in statDetailRows" :key="row.key">
                         {{ row.label }}: {{ row.value }}
@@ -96,12 +95,12 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import {
-    controlPanelStatChipStyle,
     normalizeCalendarYmd,
     type ControlPanelDayStats,
 } from '../../utilities/control-panel-day-board';
 import { formatYmd, programTodayYmd } from '../../utilities/program-timezone-datetime';
 import { qDateDayHashToIsoYmd } from '../../utilities/public-booking-filters';
+import { seatsTakenLabel } from '../../utilities/seat-labels';
 
 const props = defineProps<{
     stats: ControlPanelDayStats;

@@ -126,7 +126,7 @@ function productImageUrl(row: ProductListRow): string {
 function productSummary(row: ProductListRow): string {
     const parts: string[] = [];
     if (row.capacity != null && Number.isFinite(Number(row.capacity))) {
-        parts.push(t("productsList.capacityLabel", { cap: Number(row.capacity) }));
+        parts.push(t("seats.capacity", { cap: Number(row.capacity) }));
     } else {
         parts.push(t("productsList.capacityUnknown"));
     }

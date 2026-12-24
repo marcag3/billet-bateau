@@ -7,7 +7,7 @@
         <AppCardSection :label="t('programsControlAdmin.voyageDetails')">
             <div class="text-body1 q-mb-md">
                 {{ t('programsControlAdmin.status') }}:
-                <strong>{{ statusLabel(currentVoyage.status) }}</strong>
+                <AppTripStatusChip :voyage-status="currentVoyage.status" />
             </div>
 
             <q-form @submit.prevent="onSaveSubmit">
@@ -109,7 +109,7 @@
                 />
                 <q-btn
                     v-if="canArrive"
-                    color="secondary"
+                    color="primary"
                     no-caps
                     :label="t('programsControl.arrive')"
                     @click="onArrive"
@@ -125,7 +125,7 @@
                 <q-btn
                     v-if="canRevertArrive"
                     outline
-                    color="secondary"
+                    color="primary"
                     no-caps
                     :label="t('programsControlAdmin.revertArrive')"
                     @click="onRevertArrive"
@@ -205,6 +205,7 @@ import { useNotifyAsyncAction } from '../../composables/useNotifyAsyncAction';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
+import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 import AppProgramTimezoneNotice from '../molecules/AppProgramTimezoneNotice.vue';
 
 const props = defineProps<{
@@ -474,18 +475,6 @@ const guideOptions = computed(() =>
         label: String(g.name ?? '—'),
     })),
 );
-
-function statusLabel(status: string | null | undefined): string {
-    const key = String(status ?? '').trim();
-    const map: Record<string, string> = {
-        draft: t('programsControl.statusDraft'),
-        ready: t('programsControl.statusReady'),
-        underway: t('programsControl.statusUnderway'),
-        completed: t('programsControl.statusCompleted'),
-        cancelled: t('programsControl.statusCancelled'),
-    };
-    return map[key] ?? key;
-}
 
 const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
     const voyage = currentVoyage.value;

@@ -50,12 +50,7 @@
 
             <template #body-cell-status="props">
                 <q-td :props="props">
-                    <q-chip
-                        dense
-                        :color="statusChipColor(props.row.status)"
-                        text-color="white"
-                        :label="statusLabel(props.row.status)"
-                    />
+                    <AppTripStatusChip :voyage-status="props.row.status" />
                 </q-td>
             </template>
 
@@ -101,6 +96,7 @@ import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-que
 import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
+import { tripDisplayStatusLabel } from '../utilities/trip-display-status';
 import {
     filterRowsBySearch,
     filterRowsByVoyageStatus,
@@ -110,6 +106,7 @@ import { useConfirmDialog } from '../composables/useConfirmDialog';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
 import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
+import AppTripStatusChip from '../components/ui/AppTripStatusChip.vue';
 import AppControlDayDateToolbar from '../components/control-panel/AppControlDayDateToolbar.vue';
 import AppProgramTimezoneNotice from '../components/molecules/AppProgramTimezoneNotice.vue';
 import AppControlAdminTable from '../components/control-panel/AppControlAdminTable.vue';
@@ -161,7 +158,7 @@ const activeProgramIdRef = powersync.activeProgramIdRef;
 
 const statusFilterOptions = computed(() =>
     VOYAGE_STATUSES.map((status) => ({
-        label: statusLabel(status),
+        label: tripDisplayStatusLabel(status, t),
         value: status,
     })),
 );
@@ -280,7 +277,7 @@ const tableRows = computed(() =>
     filterRowsBySearch(statusFilteredVoyages.value, searchText.value, [
         (row) => row.productName,
         (row) => row.departure,
-        (row) => statusLabel(row.status),
+        (row) => tripDisplayStatusLabel(row.status, t),
     ]),
 );
 
@@ -302,7 +299,7 @@ const tableColumns = computed((): TableColumn[] => [
     {
         name: 'status',
         label: t('programsControlAdmin.columnStatus'),
-        field: (row: VoyageTableRow) => statusLabel(row.status),
+        field: (row: VoyageTableRow) => tripDisplayStatusLabel(row.status, t),
         align: 'left',
         sortable: true,
     },
@@ -326,30 +323,6 @@ function departureLabel(dep: string | null): string {
         dateStyle: 'medium',
         timeStyle: 'short',
     });
-}
-
-function statusLabel(status: string | null): string {
-    const key = String(status ?? '').trim();
-    const map: Record<string, string> = {
-        draft: t('programsControl.statusDraft'),
-        ready: t('programsControl.statusReady'),
-        underway: t('programsControl.statusUnderway'),
-        completed: t('programsControl.statusCompleted'),
-        cancelled: t('programsControl.statusCancelled'),
-    };
-    return map[key] ?? key;
-}
-
-function statusChipColor(status: string | null): string {
-    const key = String(status ?? '').trim();
-    const map: Record<string, string> = {
-        draft: 'grey-7',
-        ready: 'primary',
-        underway: 'orange',
-        completed: 'positive',
-        cancelled: 'negative',
-    };
-    return map[key] ?? 'grey';
 }
 
 function canDeleteVoyage(status: string | null): boolean {

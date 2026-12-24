@@ -33,7 +33,7 @@
                             <th class="text-center w-10 sm:w-14" />
                             <th style="width: 1%">{{ t('publicBooking.departure') }}</th>
                             <th>{{ t('publicBooking.tripColumn') }}</th>
-                            <th style="width: 1%">{{ t('publicBooking.tripAvailabilityColumn') }}</th>
+                            <th style="width: 1%">{{ t('publicBooking.tripSeatsColumn') }}</th>
                         </tr>
                     </thead>
                 </template>
@@ -45,7 +45,7 @@
                     <PublicProgramBookingTripListRow v-else :key="`trip-${row.id}`" :trip="row.trip"
                         :departure-date-label="showDaySeparators ? null : formatDeparturePartsForTrip(row.trip.scheduled_departure_at).date"
                         :departure-time-label="formatDeparturePartsForTrip(row.trip.scheduled_departure_at).time"
-                        :availability-label="formatTripPlacesRatio(row.trip)"
+                        :availability-label="tripSeatsLabel(row.trip)"
                         @select="emit('continue', row.trip.id)" />
                 </template>
             </q-virtual-scroll>
@@ -68,6 +68,7 @@ import {
 } from '../../utilities/public-booking-filters';
 import { pickTripBannerUrl } from '../../utilities/public-booking-trip-display';
 import { formatDepartureParts, toTimezoneDateYmd } from '../../utilities/program-timezone-datetime';
+import { seatsFreeLabel } from '../../utilities/seat-labels';
 
 type TripListDayItem = {
     kind: 'day';
@@ -208,8 +209,8 @@ const hasActiveTripFilters = computed(
     () => selectedProductId.value.trim().length > 0 || selectedDateYmd.value.trim().length > 0,
 );
 
-function formatTripPlacesRatio(trip: BookingTripOption): string {
-    return `${trip.remaining_capacity}/${trip.capacity}`;
+function tripSeatsLabel(trip: BookingTripOption): string {
+    return seatsFreeLabel(trip.capacity - trip.remaining_capacity, trip.capacity, t);
 }
 
 function formatDeparturePartsForTrip(iso: string): { date: string; time: string } {

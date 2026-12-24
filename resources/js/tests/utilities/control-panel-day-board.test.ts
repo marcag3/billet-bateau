@@ -2,15 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
     addDaysToYmd,
     computeControlPanelDayStatsFromCards,
-    CONTROL_PANEL_STATUS_COLOR,
     controlPanelDepartureCounts,
-    controlPanelStatChipStyle,
-    controlPanelTripDisplayStatusColor,
     hasControlPanelTripDeparted,
     normalizeCalendarYmd,
     isControlPanelTripFinished,
     resolveControlPanelDepartedAssignmentLabels,
-    resolveControlPanelTripDisplayStatus,
     voyageArrivedOnDateYmd,
 } from '../../utilities/control-panel-day-board';
 
@@ -273,50 +269,11 @@ describe('control-panel-day-board', () => {
         expect(controlPanelDepartureCounts(card)).toEqual({ boarded: 1, expected: 1 });
     });
 
-    it('controlPanelTripDisplayStatusColor matches boat outline and stat chips', () => {
-        expect(controlPanelTripDisplayStatusColor('scheduled')).toBe(
-            CONTROL_PANEL_STATUS_COLOR.scheduled,
-        );
-        expect(controlPanelTripDisplayStatusColor('boarding')).toBe(
-            CONTROL_PANEL_STATUS_COLOR.boarding,
-        );
-        expect(controlPanelTripDisplayStatusColor('on_water')).toBe(
-            CONTROL_PANEL_STATUS_COLOR.on_water,
-        );
-        expect(controlPanelTripDisplayStatusColor('returned')).toBe(
-            CONTROL_PANEL_STATUS_COLOR.returned,
-        );
-        expect(controlPanelStatChipStyle('booked')).toEqual({
-            color: CONTROL_PANEL_STATUS_COLOR.scheduled,
-        });
-        expect(controlPanelStatChipStyle('onWater')).toEqual({
-            color: CONTROL_PANEL_STATUS_COLOR.on_water,
-        });
-        expect(controlPanelStatChipStyle('returned')).toEqual({
-            color: CONTROL_PANEL_STATUS_COLOR.returned,
-        });
-        expect(controlPanelStatChipStyle('totalPassengers')).toEqual({
-            color: CONTROL_PANEL_STATUS_COLOR.totalPassengers,
-        });
-        expect(controlPanelStatChipStyle('places')).toEqual({
-            color: CONTROL_PANEL_STATUS_COLOR.places,
-        });
-    });
-
     it('isControlPanelTripFinished is true for completed or cancelled voyages', () => {
         expect(isControlPanelTripFinished(null)).toBe(false);
         expect(isControlPanelTripFinished({ status: 'underway' })).toBe(false);
         expect(isControlPanelTripFinished({ status: 'completed' })).toBe(true);
         expect(isControlPanelTripFinished({ status: 'cancelled' })).toBe(true);
-    });
-
-    it('resolveControlPanelTripDisplayStatus maps voyage lifecycle to display buckets', () => {
-        expect(resolveControlPanelTripDisplayStatus(null)).toBe('scheduled');
-        expect(resolveControlPanelTripDisplayStatus({ status: 'draft' })).toBe('scheduled');
-        expect(resolveControlPanelTripDisplayStatus({ status: 'ready' })).toBe('boarding');
-        expect(resolveControlPanelTripDisplayStatus({ status: 'underway' })).toBe('on_water');
-        expect(resolveControlPanelTripDisplayStatus({ status: 'completed' })).toBe('returned');
-        expect(resolveControlPanelTripDisplayStatus({ status: 'cancelled' })).toBe('cancelled');
     });
 
     it('hasControlPanelTripDeparted is true after departure has started', () => {

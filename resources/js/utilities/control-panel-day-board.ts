@@ -1,5 +1,6 @@
 import { isValidCalendarDateYmd, toTimezoneDateYmd, utcDateToYmd } from './program-timezone-datetime';
 import { isControlPanelManifestModifiable } from './control-panel-manifest';
+import { resolveTripDisplayStatus } from './trip-display-status';
 
 export type ControlPanelDayStats = {
     /** Reservations not yet checked in (pre-departure). */
@@ -20,65 +21,6 @@ export type ControlPanelStatsVoyage = {
     trip_id: string | null;
     arrived_at: Date | string | null;
 };
-
-export type ControlPanelTripDisplayStatus =
-    | 'scheduled'
-    | 'boarding'
-    | 'on_water'
-    | 'returned'
-    | 'cancelled';
-
-/** Shared hex colors for boat outline, status label, and day-toolbar stat chips. */
-export const CONTROL_PANEL_STATUS_COLOR = {
-    scheduled: '#2563eb',
-    boarding: '#ca8a04',
-    on_water: '#16a34a',
-    returned: '#616161',
-    cancelled: '#616161',
-    places: '#9333ea',
-    totalPassengers: '#c2410c',
-} as const;
-
-export function controlPanelTripDisplayStatusColor(
-    displayStatus: ControlPanelTripDisplayStatus,
-): string {
-    switch (displayStatus) {
-        case 'boarding':
-            return CONTROL_PANEL_STATUS_COLOR.boarding;
-        case 'on_water':
-            return CONTROL_PANEL_STATUS_COLOR.on_water;
-        case 'returned':
-            return CONTROL_PANEL_STATUS_COLOR.returned;
-        case 'cancelled':
-            return CONTROL_PANEL_STATUS_COLOR.cancelled;
-        default:
-            return CONTROL_PANEL_STATUS_COLOR.scheduled;
-    }
-}
-
-export type ControlPanelStatChipKind =
-    | 'booked'
-    | 'onWater'
-    | 'returned'
-    | 'totalPassengers'
-    | 'places';
-
-/** Inline style for outline q-chips (Quasar overrides Tailwind text-* on .q-chip). */
-export function controlPanelStatChipStyle(
-    kind: ControlPanelStatChipKind,
-): { color: string } {
-    const color =
-        kind === 'booked'
-            ? CONTROL_PANEL_STATUS_COLOR.scheduled
-            : kind === 'onWater'
-              ? CONTROL_PANEL_STATUS_COLOR.on_water
-              : kind === 'returned'
-                ? CONTROL_PANEL_STATUS_COLOR.returned
-                : kind === 'totalPassengers'
-                  ? CONTROL_PANEL_STATUS_COLOR.totalPassengers
-                  : CONTROL_PANEL_STATUS_COLOR.places;
-    return { color };
-}
 
 export function hasControlPanelTripDeparted(
     voyage: { status: string } | null,
@@ -119,33 +61,8 @@ export function resolveControlPanelDepartedAssignmentLabels(
 export function isControlPanelTripFinished(
     voyage: { status?: string | null } | null,
 ): boolean {
-    const displayStatus = resolveControlPanelTripDisplayStatus(voyage);
+    const displayStatus = resolveTripDisplayStatus(voyage?.status);
     return displayStatus === 'returned' || displayStatus === 'cancelled';
-}
-
-export function resolveControlPanelTripDisplayStatus(
-    voyage: { status?: string | null } | null,
-): ControlPanelTripDisplayStatus {
-    if (voyage == null) {
-        return 'scheduled';
-    }
-
-    const status = String(voyage.status ?? '').trim();
-
-    if (status === 'ready') {
-        return 'boarding';
-    }
-    if (status === 'underway') {
-        return 'on_water';
-    }
-    if (status === 'completed') {
-        return 'returned';
-    }
-    if (status === 'cancelled') {
-        return 'cancelled';
-    }
-
-    return 'scheduled';
 }
 
 /** Normalize Quasar QDate output (`YYYY/MM/DD` or `YYYY-MM-DD`) to `YYYY-MM-DD`, or `null` when it is not a real date. */
@@ -250,7 +167,7 @@ export function controlPanelCardBookedStatCount(
         return card.activeBookedCount;
     }
 
-    const displayStatus = resolveControlPanelTripDisplayStatus(card.voyage);
+    const displayStatus = resolveTripDisplayStatus(card.voyage.status);
     if (displayStatus === 'on_water' || displayStatus === 'returned') {
         return 0;
     }
@@ -272,7 +189,7 @@ export function controlPanelCardCheckedInStatCount(
         return 0;
     }
 
-    const displayStatus = resolveControlPanelTripDisplayStatus(card.voyage);
+    const displayStatus = resolveTripDisplayStatus(card.voyage.status);
     if (
         displayStatus === 'on_water' ||
         displayStatus === 'returned' ||
@@ -308,7 +225,7 @@ export function computeControlPanelDayStatsFromCards(
         if (card.voyage == null) {
             continue;
         }
-        const displayStatus = resolveControlPanelTripDisplayStatus(card.voyage);
+        const displayStatus = resolveTripDisplayStatus(card.voyage.status);
         if (displayStatus === 'on_water') {
             onWater += card.passengers.length;
         } else if (displayStatus === 'returned') {

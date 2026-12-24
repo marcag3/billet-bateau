@@ -126,6 +126,15 @@ describe('useControlBookingEditForm', () => {
         };
     });
 
+    it('says which trips are full in the trip choice', async () => {
+        const form = await mountForm();
+
+        expect(form.tripOptions.value.map((option) => option.label)).toEqual([
+            '— · — · seats.free',
+            '— · — · seats.free',
+        ]);
+    });
+
     it('saves a contact change on a full trip', async () => {
         const form = await mountForm();
 

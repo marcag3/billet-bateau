@@ -787,7 +787,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
                 ? null
                 : Number(rawCap);
         if (capNum != null && !Number.isNaN(capNum)) {
-            parts.push(t("tripsCalendar.eventCapacity", { cap: capNum }));
+            parts.push(t("seats.capacity", { cap: capNum }));
         }
 
         if (tr.boatTypeName != null && String(tr.boatTypeName).trim() !== "") {

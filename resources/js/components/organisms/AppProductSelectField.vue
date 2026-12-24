@@ -45,7 +45,7 @@ const optionItems = computed(() =>
         const capacity = product.capacity;
         const capacityLabel =
             capacity != null && Number.isFinite(Number(capacity))
-                ? t("productsList.capacityLabel", { cap: Number(capacity) })
+                ? t("seats.capacity", { cap: Number(capacity) })
                 : t("productsList.capacityUnknown");
 
         const name = String(product.name ?? "").trim();

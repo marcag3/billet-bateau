@@ -382,7 +382,7 @@ function buildSlotCalendarTitle(slot: TemplateDaySlotOutput): string {
     const rawCap = slot.capacity;
     const capNum = rawCap == null ? null : Number(rawCap);
     if (capNum != null && !Number.isNaN(capNum)) {
-        parts.push(t("templateDaysList.capacityLabel", { cap: capNum }));
+        parts.push(t("seats.capacity", { cap: capNum }));
     }
 
     const boat = slot.boat_type_id
