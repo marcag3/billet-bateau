@@ -102,7 +102,7 @@ const toolbarLabel = computed(() =>
         ...(notices.value.length > 0
             ? [
                   t(
-                      "sync.notices.rejected",
+                      "sync.notices.count",
                       { count: notices.value.length },
                       notices.value.length,
                   ),

@@ -10,7 +10,8 @@ import type { PowerSyncUploadEntryResult } from "./upload-results";
 /** The oldest notices go first, so a device that keeps failing does not fill its storage. */
 export const MAX_UPLOAD_NOTICES = 500;
 
-export type UploadNoticeOutcome = "rejected";
+/** `warning`: the write was applied, but staff should know something about it. */
+export type UploadNoticeOutcome = "rejected" | "warning";
 
 export type UploadNotice = UploadNoticeSubject & {
     id: string;
@@ -54,9 +55,27 @@ function parseReasons(value: string | null): string[] {
     }
 }
 
+/** Null when there is nothing to tell. */
+function toOutcome(
+    result: PowerSyncUploadEntryResult,
+): Pick<UploadNotice, "outcome" | "reasons"> | null {
+    if (result.status === "rejected") {
+        return {
+            outcome: "rejected",
+            reasons: Object.values(result.errors ?? {}).flat(),
+        };
+    }
+
+    const warnings = result.warnings ?? [];
+
+    return warnings.length > 0
+        ? { outcome: "warning", reasons: warnings }
+        : null;
+}
+
 /**
- * Keeps one notice per row and outcome: a write refused again, or several refused writes to the same
- * row, add their reasons to it.
+ * Keeps one notice per row and outcome: a write sent again, or several writes to the same row, add their
+ * reasons to it.
  *
  * @param db
  * @param entries the batch as it was sent
@@ -71,17 +90,18 @@ export async function recordUploadNotices(
 
     for (const [index, result] of results.entries()) {
         const entry = entries[index];
-        if (result.status !== "rejected" || entry === undefined) {
+        const notice = toOutcome(result);
+        if (notice === null || entry === undefined) {
             continue;
         }
 
         notices.push({
             ...(await describeUploadSubject(db, entry)),
-            id: `${result.status}:${entry.table}:${entry.id}`,
-            outcome: result.status,
+            id: `${notice.outcome}:${entry.table}:${entry.id}`,
+            outcome: notice.outcome,
             entity_type: entry.table,
             op: entry.op,
-            reasons: Object.values(result.errors ?? {}).flat(),
+            reasons: notice.reasons,
             recorded_at: new Date().toISOString(),
         });
     }

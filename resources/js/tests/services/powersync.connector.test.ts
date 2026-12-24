@@ -148,6 +148,31 @@ describe("refused writes", () => {
     });
 });
 
+describe("writes accepted with a warning", () => {
+    test("leave one notice, even when the batch is sent again", async () => {
+        const passenger = { op: "PUT", type: "passengers", id: "passenger", data: { name: "Sam", booking_id: "booking", voyage_id: "voyage" } } as const;
+        const database = createTestDatabase([passenger]);
+        insertDeparture(database);
+        requestJson.mockResolvedValue({
+            results: [{ ...applied, warnings: ["This booking had been cancelled."] }],
+        });
+        database.complete.mockRejectedValueOnce(new Error("Closed."));
+
+        await expect(upload(database)).rejects.toThrow("Closed.");
+        await upload(database);
+
+        expect(notices(database)).toMatchObject([
+            {
+                id: "warning:passengers:passenger",
+                outcome: "warning",
+                name: "Sam",
+                booking_name: "Julie Roy",
+                reasons: '["This booking had been cancelled."]',
+            },
+        ]);
+    });
+});
+
 describe("failed uploads", () => {
     const write = { op: "PATCH", type: "guides", id: "guide" } as const;
     const block = ({ all }: TestDatabase) => all("SELECT * FROM upload_blocks");

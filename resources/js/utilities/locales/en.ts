@@ -302,12 +302,15 @@ export default {
         diagnosticsScopePending: "Pending",
         diagnosticsUploadError: "Upload error",
         notices: {
-            title: "Refused changes",
+            title: "Changes to check",
             intro:
-                "The server refused these changes, so they are not saved. Make them again if needed, then dismiss them.",
-            empty: "No refused changes.",
+                "Refused changes are not saved: make them again if needed. The others are saved, but need your attention. Dismiss each one once it is settled.",
+            empty: "Nothing to check.",
+            count: "No changes to check | 1 change to check | {count} changes to check",
             rejected:
                 "No changes refused | 1 change was refused | {count} changes were refused",
+            warned:
+                "No changes saved with a warning | 1 change was saved with a warning | {count} changes were saved with a warning",
             view: "View",
             close: "Close the list",
             dismissAll: "Dismiss all",
@@ -316,6 +319,8 @@ export default {
                 "The list is the only trace of these changes on this device.",
             booking: "Booking: {name}",
             recordedAt: "Refused on {time}",
+            warnedAt: "Saved on {time}",
+            savedWithWarning: "Saved with a warning",
             noReason: "The server gave no reason.",
             operations: {
                 PUT: "Creation refused",
@@ -931,7 +936,7 @@ export default {
         cancelledByUs: "Cancelled by us",
         cancelledUnknown: "Cancelled (unknown by whom)",
         empty: "No departures in this period.",
-        help: "Counted in tickets. Presence is known once the departure has been started in the control panel. Walk-ins count as present.",
+        help: "Counted in seats. Presence is known once the departure has been started in the control panel. Walk-ins count as present.",
     },
     programsControlAdmin: {
         voyagesNav: "Voyages",

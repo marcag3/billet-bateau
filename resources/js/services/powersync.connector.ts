@@ -11,7 +11,7 @@ import {
     recordUploadFailure,
 } from "../powersync/upload-queue-block";
 import {
-    announceUploadRejections,
+    announceUploadNotices,
     parseUploadResults,
 } from "../powersync/upload-results";
 
@@ -72,7 +72,7 @@ export function createAppPowerSyncConnector(): PowerSyncBackendConnector {
                 await recordUploadNotices(database, batch.crud, results);
                 await batch.complete();
                 await clearUploadBlock(database);
-                announceUploadRejections(results);
+                announceUploadNotices(results);
                 batch = await database.getCrudBatch(100);
             }
         },

@@ -8,6 +8,7 @@ use App\Data\PowerSync\PowerSyncUploadBatchResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryResultData;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncUploadRouter;
+use App\PowerSync\UploadWarnings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -23,6 +24,7 @@ final class ApplyPowerSyncUploadBatchAction
     public function __construct(
         private readonly PowerSyncUploadRouter $router,
         private readonly ModifiedBookings $modifiedBookings,
+        private readonly UploadWarnings $uploadWarnings,
     ) {}
 
     /**
@@ -110,8 +112,11 @@ final class ApplyPowerSyncUploadBatchAction
         }
 
         try {
-            DB::transaction(function () use ($entry, $userId): void {
+            $warnings = DB::transaction(function () use ($entry, $userId): array {
+                $this->uploadWarnings->pull(); // Left by an entry that was refused.
                 $this->router->apply($entry, $userId);
+
+                return $this->uploadWarnings->pull();
             });
         } catch (ValidationException|AuthorizationException|ModelNotFoundException|QueryException $exception) {
             if ($exception instanceof QueryException && ! $this->isRefusedByDatabase($exception)) {
@@ -141,10 +146,19 @@ final class ApplyPowerSyncUploadBatchAction
             );
         }
 
+        if ($warnings !== []) {
+            Log::info('PowerSync upload entry applied with a warning.', [
+                'user_id' => $userId,
+                'warnings' => $warnings,
+                'entry' => $entryPayload,
+            ]);
+        }
+
         return PowerSyncUploadEntryResultData::applied(
             id: $entry->id,
             type: $entry->type->value,
             op: $entry->op,
+            warnings: $warnings,
         );
     }
 

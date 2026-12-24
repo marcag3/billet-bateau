@@ -8,6 +8,7 @@ final class PowerSyncUploadEntryResultData extends Data
 {
     /**
      * @param  ?array<string, list<string>>  $errors
+     * @param  ?list<string>  $warnings  What staff should know about an applied entry.
      */
     public function __construct(
         public string $id,
@@ -15,18 +16,24 @@ final class PowerSyncUploadEntryResultData extends Data
         public ?string $op,
         public PowerSyncUploadEntryStatus $status,
         public ?array $errors = null,
+        public ?array $warnings = null,
     ) {}
 
+    /**
+     * @param  list<string>  $warnings
+     */
     public static function applied(
         string $id,
         ?string $type,
         ?string $op,
+        array $warnings = [],
     ): self {
         return new self(
             id: $id,
             type: $type,
             op: $op,
             status: PowerSyncUploadEntryStatus::Applied,
+            warnings: $warnings === [] ? null : $warnings,
         );
     }
 

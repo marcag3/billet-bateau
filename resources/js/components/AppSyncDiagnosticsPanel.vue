@@ -93,7 +93,7 @@
                 <q-item-section class="text-weight-medium">
                     {{
                         t(
-                            "sync.notices.rejected",
+                            "sync.notices.count",
                             { count: notices.length },
                             notices.length,
                         )

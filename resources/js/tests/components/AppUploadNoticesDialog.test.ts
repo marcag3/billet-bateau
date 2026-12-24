@@ -52,6 +52,21 @@ describe('AppUploadNoticesDialog', () => {
         expect(execute).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM upload_notices'), [notice.id]);
         wrapper.unmount();
     });
+
+    it('does not call a change saved with a warning refused', async () => {
+        uploadNotices.value = [
+            { ...notice, outcome: 'warning', op: 'PUT', reasons: ['This booking had been cancelled.'] },
+        ];
+        isUploadNoticesDialogOpen.value = true;
+        const wrapper = mount(AppUploadNoticesDialog, { global: { plugins: [[Quasar, quasarOptions], i18n] } });
+        await flushPromises();
+
+        const item = document.querySelector('[role="listitem"]');
+        expect(item?.textContent).toContain('Passenger · Saved with a warning');
+        expect(item?.textContent).toContain('This booking had been cancelled.');
+        expect(item?.textContent).not.toMatch(/refused/i);
+        wrapper.unmount();
+    });
 });
 
 describe('visibleBlock', () => {

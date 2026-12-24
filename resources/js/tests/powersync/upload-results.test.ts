@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
-    announceUploadRejections,
+    announceUploadNotices,
     parseUploadResults,
     rejectedUploadResults,
 } from "../../powersync/upload-results";
@@ -39,7 +39,7 @@ describe("parseUploadResults", () => {
         });
 
         expect(results).toHaveLength(2);
-        expect(results[0]?.status).toBe("applied");
+        expect(results[0]).toMatchObject({ status: "applied", warnings: [] });
         expect(results[1]?.status).toBe("rejected");
         expect(results[1]?.errors?.guide_id?.[0]).toBe(
             "The selected guide id is invalid.",
@@ -74,7 +74,7 @@ describe("rejectedUploadResults", () => {
     });
 });
 
-describe("announceUploadRejections", () => {
+describe("announceUploadNotices", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         isUploadNoticesDialogOpen.value = false;
@@ -88,7 +88,7 @@ describe("announceUploadRejections", () => {
             status: "rejected" as const,
         };
 
-        announceUploadRejections([
+        announceUploadNotices([
             rejected,
             { ...rejected, status: "applied" },
             { ...rejected, id: "01H3" },
@@ -104,8 +104,31 @@ describe("announceUploadRejections", () => {
         expect(isUploadNoticesDialogOpen.value).toBe(true);
     });
 
-    test("does nothing when all entries were applied", () => {
-        announceUploadRejections([
+    test("counts the writes accepted with a warning apart", () => {
+        const [applied] = parseUploadResults({
+            results: [
+                {
+                    id: "01H1",
+                    type: "passengers",
+                    op: "PUT",
+                    status: "applied",
+                    warnings: ["This booking had been cancelled."],
+                },
+            ],
+        });
+
+        announceUploadNotices([applied!]);
+
+        expect(Notify.create).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+                type: "warning",
+                message: "1 change was saved with a warning",
+            }),
+        );
+    });
+
+    test("does nothing when all entries were applied without a warning", () => {
+        announceUploadNotices([
             {
                 id: "01H1",
                 type: "programs",

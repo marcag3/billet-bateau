@@ -10,6 +10,8 @@ export type PowerSyncUploadEntryResult = {
     op: string | null;
     status: PowerSyncUploadEntryStatus;
     errors?: Record<string, string[]> | null;
+    /** What staff should know about an applied entry. Worded by the server. */
+    warnings?: string[];
 };
 
 export type PowerSyncUploadBatchResult = {
@@ -39,6 +41,7 @@ export function parseUploadResults(
             op: typeof entry.op === "string" ? entry.op : null,
             status: entry.status === "rejected" ? "rejected" : "applied",
             errors: normalizeUploadErrors(entry.errors),
+            warnings: onlyStrings(entry.warnings),
         }));
 }
 
@@ -52,32 +55,55 @@ export function rejectedUploadResults(
 }
 
 /**
- * Says at once that writes were refused. The list of notices keeps the details.
+ * @param results
+ */
+export function warnedUploadResults(
+    results: PowerSyncUploadEntryResult[],
+): PowerSyncUploadEntryResult[] {
+    return results.filter((result) => (result.warnings ?? []).length > 0);
+}
+
+/**
+ * Says at once that writes were refused or accepted with a warning. The list of notices keeps the
+ * details.
  *
  * @param results
  */
-export function announceUploadRejections(
+export function announceUploadNotices(
     results: PowerSyncUploadEntryResult[],
 ): void {
-    const count = rejectedUploadResults(results).length;
+    announce("negative", "rejected", rejectedUploadResults(results).length);
+    announce("warning", "warned", warnedUploadResults(results).length);
+}
 
+function announce(
+    type: "negative" | "warning",
+    message: "rejected" | "warned",
+    count: number,
+): void {
     if (count === 0) {
         return;
     }
 
     Notify.create({
-        type: "negative",
-        message: i18n.global.t("sync.notices.rejected", { count }, count),
+        type,
+        message: i18n.global.t(`sync.notices.${message}`, { count }, count),
         actions: [
             {
                 label: i18n.global.t("sync.notices.view"),
-                color: "white",
+                color: type === "negative" ? "white" : "dark",
                 handler: () => {
                     isUploadNoticesDialogOpen.value = true;
                 },
             },
         ],
     });
+}
+
+function onlyStrings(value: unknown): string[] {
+    return Array.isArray(value)
+        ? value.filter((item): item is string => typeof item === "string")
+        : [];
 }
 
 /**
@@ -95,13 +121,7 @@ function normalizeUploadErrors(
     for (const [key, messages] of Object.entries(
         value as Record<string, unknown>,
     )) {
-        if (!Array.isArray(messages)) {
-            continue;
-        }
-
-        const strings = messages.filter(
-            (message): message is string => typeof message === "string",
-        );
+        const strings = onlyStrings(messages);
 
         if (strings.length > 0) {
             normalized[key] = strings;

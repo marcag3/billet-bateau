@@ -315,12 +315,15 @@ export default {
         diagnosticsScopePending: "En attente",
         diagnosticsUploadError: "Erreur d'envoi",
         notices: {
-            title: "Changements refusés",
+            title: "Changements à vérifier",
             intro:
-                "Le serveur a refusé ces changements : ils ne sont pas enregistrés. Refaites-les au besoin, puis fermez-les.",
-            empty: "Aucun changement refusé.",
+                "Les changements refusés ne sont pas enregistrés : refaites-les au besoin. Les autres sont enregistrés, mais demandent votre attention. Fermez chaque avis une fois réglé.",
+            empty: "Rien à vérifier.",
+            count: "Aucun changement à vérifier | 1 changement à vérifier | {count} changements à vérifier",
             rejected:
                 "Aucun changement refusé | 1 changement a été refusé | {count} changements ont été refusés",
+            warned:
+                "Aucun changement enregistré avec un avertissement | 1 changement a été enregistré avec un avertissement | {count} changements ont été enregistrés avec un avertissement",
             view: "Voir",
             close: "Fermer la liste",
             dismissAll: "Tout fermer",
@@ -329,6 +332,8 @@ export default {
                 "Cette liste est la seule trace de ces changements sur cet appareil.",
             booking: "Réservation : {name}",
             recordedAt: "Refusé le {time}",
+            warnedAt: "Enregistré le {time}",
+            savedWithWarning: "Enregistré avec un avertissement",
             noReason: "Le serveur n'a donné aucune raison.",
             operations: {
                 PUT: "Création refusée",
@@ -958,7 +963,7 @@ export default {
         cancelledByUs: "Annulés par nous",
         cancelledUnknown: "Annulés (origine inconnue)",
         empty: "Aucun départ pour cette période.",
-        help: "Compté en billets. La présence est connue une fois le départ lancé dans le panneau de contrôle. Les walk-ins comptent comme présents.",
+        help: "Compté en places. La présence est connue une fois le départ lancé dans le panneau de contrôle. Les walk-ins comptent comme présents.",
     },
     programsControlAdmin: {
         voyagesNav: "Voyages",

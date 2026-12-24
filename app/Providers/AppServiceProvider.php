@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Customer;
 use App\Models\User;
 use App\PowerSync\ModifiedBookings;
+use App\PowerSync\UploadWarnings;
 use App\Services\PowerSyncTokenIssuer;
 use App\Support\ObjectStorage\ObjectStorage;
 use Carbon\CarbonImmutable;
@@ -34,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
         ));
 
         $this->app->scoped(ModifiedBookings::class);
+        $this->app->scoped(UploadWarnings::class);
     }
 
     /**

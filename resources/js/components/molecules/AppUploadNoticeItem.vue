@@ -8,8 +8,12 @@
                 {{ t('sync.notices.booking', { name: notice.booking_name }) }}
             </q-item-label>
             <q-item-label v-if="notice.details" caption class="break-words">{{ notice.details }}</q-item-label>
-            <q-item-label v-for="reason in reasons" :key="reason" class="text-negative">{{ reason }}</q-item-label>
-            <q-item-label caption>{{ t('sync.notices.recordedAt', { time: recordedAtLabel }) }}</q-item-label>
+            <q-item-label v-for="reason in reasons" :key="reason" :class="{ 'text-negative': isRefused }">
+                {{ reason }}
+            </q-item-label>
+            <q-item-label caption>
+                {{ t(isRefused ? 'sync.notices.recordedAt' : 'sync.notices.warnedAt', { time: recordedAtLabel }) }}
+            </q-item-label>
         </q-item-section>
         <q-item-section side top>
             <q-btn flat round dense icon="close" :aria-label="t('sync.notices.dismissOne', { subject: dismissSubject })"
@@ -52,8 +56,13 @@ const departureLabel = computed(() =>
 
 const title = computed(() => props.notice.name || typeLabel.value);
 
+const isRefused = computed(() => props.notice.outcome === 'rejected');
+
 const operationLabel = computed(() =>
-    [props.notice.name && typeLabel.value, t(`sync.notices.operations.${props.notice.op}`)]
+    [
+        props.notice.name && typeLabel.value,
+        t(isRefused.value ? `sync.notices.operations.${props.notice.op}` : 'sync.notices.savedWithWarning'),
+    ]
         .filter(Boolean)
         .join(' · '),
 );
