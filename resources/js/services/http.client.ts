@@ -39,20 +39,18 @@ function setCsrfTokenMeta(token: string) {
     document.head.append(metaTag);
 }
 
+/**
+ * The cookie follows the session. The meta tag keeps the token of the page load, which is stale once
+ * someone signs in, here or in another tab; Laravel would read it first if both were sent.
+ */
 export function getCsrfHeaders(): Record<string, string> {
-    const headers: Record<string, string> = {};
-    const csrfToken = getCsrfTokenFromMeta();
     const xsrfToken = readCookieValue('XSRF-TOKEN');
-
-    if (csrfToken.length > 0) {
-        headers['X-CSRF-TOKEN'] = csrfToken;
-    }
-
     if (xsrfToken.length > 0) {
-        headers['X-XSRF-TOKEN'] = xsrfToken;
+        return { 'X-XSRF-TOKEN': xsrfToken };
     }
 
-    return headers;
+    const csrfToken = getCsrfTokenFromMeta();
+    return csrfToken.length > 0 ? { 'X-CSRF-TOKEN': csrfToken } : {};
 }
 
 export function buildJsonHeaders(
@@ -147,7 +145,7 @@ export async function fetchWith419Retry(url: string, init: RequestInit = {}, has
     if (response.status === 419 && !hasRetried) {
         const csrfWasRefreshed = await refreshCsrfSource();
         if (csrfWasRefreshed) {
-            return fetchWith419Retry(url, init, true);
+            return fetchWith419Retry(url, withFreshCsrfHeaders(init), true);
         }
     }
 
@@ -165,6 +163,14 @@ function headersInitToRecord(headers: HeadersInit | undefined): Record<string, s
         return Object.fromEntries(headers);
     }
     return { ...headers };
+}
+
+function withFreshCsrfHeaders(init: RequestInit): RequestInit {
+    const headers = headersInitToRecord(init.headers);
+    delete headers['X-CSRF-TOKEN'];
+    delete headers['X-XSRF-TOKEN'];
+
+    return { ...init, headers: { ...headers, ...getCsrfHeaders() } };
 }
 
 export async function requestJson(url: string, options: JsonRequestOptions = {}) {
