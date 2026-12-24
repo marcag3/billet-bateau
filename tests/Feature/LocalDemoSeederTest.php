@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\VoyageStatus;
+use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\Trip;
@@ -25,7 +26,7 @@ class LocalDemoSeederTest extends TestCase
 
         $this->seed(LocalDemoSeeder::class);
 
-        $trip = Trip::query()->with(['program', 'product'])->sole();
+        $trip = Trip::query()->with(['program', 'product'])->has('bookings')->sole();
         $user = User::query()->where('email', LocalDemoSeeder::EMAIL)->sole();
         $this->assertTrue($trip->program->userCanManage($user->getKey()));
         $this->assertTrue($trip->scheduled_departure_at->equalTo(now()->addMinutes(5)));
@@ -33,7 +34,24 @@ class LocalDemoSeederTest extends TestCase
         $this->assertDatabaseEmpty('passengers');
     }
 
-    public function test_running_again_moves_the_unused_trip_without_duplicates(): void
+    public function test_seeds_two_empty_trips_of_the_same_product_that_guests_can_book_online(): void
+    {
+        $this->freezeSecond();
+
+        $this->seed(LocalDemoSeeder::class);
+
+        $trips = $this->getJson(route('api.public.programs.booking-options', ['program' => LocalDemoSeeder::PROGRAM_SLUG]))
+            ->assertOk()
+            ->collect('data.trips')
+            ->where('remaining_capacity', 4)
+            ->values();
+        $this->assertCount(2, $trips);
+        $this->assertSame($trips[0]['product_id'], $trips[1]['product_id']);
+        $this->assertTrue(now()->addHours(3)->equalTo($trips[0]['scheduled_departure_at']));
+        $this->assertTrue(now()->addHours(24)->equalTo($trips[1]['scheduled_departure_at']));
+    }
+
+    public function test_running_again_moves_the_unused_trips_without_duplicates(): void
     {
         $this->seed(LocalDemoSeeder::class);
         $tables = ['users', 'programs', 'program_user', 'products', 'boats', 'boat_types', 'guides', 'water_routes', 'ticket_types', 'trips', 'bookings', 'booking_tickets'];
@@ -47,24 +65,43 @@ class LocalDemoSeederTest extends TestCase
 
         $this->assertSame($rowsAfterFirstRun, $countRows());
         $this->assertSame($passwordHash, User::query()->sole()->password, 'A new hash signs the account out.');
-        $this->assertTrue(Trip::query()->sole()->scheduled_departure_at->equalTo(now()->addMinutes(5)));
+        $this->assertEquals(
+            [now()->addMinutes(5), now()->addHours(3), now()->addHours(24)],
+            Trip::query()->oldest('scheduled_departure_at')->pluck('scheduled_departure_at')->all(),
+        );
     }
 
     public function test_running_again_after_a_trial_adds_a_fresh_trip_and_keeps_the_used_one(): void
     {
         $this->seed(LocalDemoSeeder::class);
-        $released = Trip::query()->sole();
+        $released = Trip::query()->has('bookings')->sole();
         BookingTicket::query()->firstOrFail()->update(['released_at' => now()]);
 
         $this->seed(LocalDemoSeeder::class);
-        $boarding = Trip::query()->whereKeyNot($released->getKey())->sole();
+        $boarding = Trip::query()->has('bookings')->whereKeyNot($released->getKey())->sole();
         Voyage::factory()->forTrip($boarding)->create(['status' => VoyageStatus::Ready]);
 
         $this->seed(LocalDemoSeeder::class);
 
         $this->assertModelExists($released);
         $this->assertModelExists($boarding);
-        $this->assertDatabaseCount('trips', 3);
+        $this->assertSame(3, Trip::query()->has('bookings')->count());
+    }
+
+    public function test_running_again_replaces_an_empty_trip_that_got_a_booking_even_a_cancelled_one(): void
+    {
+        $this->freezeSecond();
+        $this->seed(LocalDemoSeeder::class);
+        [$booked, $stillEmpty] = Trip::query()->doesntHave('bookings')->oldest('scheduled_departure_at')->get()->all();
+        Booking::factory()->create(['program_id' => $booked->program_id, 'trip_id' => $booked->getKey()])->delete();
+        $bookedDeparture = $booked->scheduled_departure_at;
+
+        $this->travel(1)->hours();
+        $this->seed(LocalDemoSeeder::class);
+
+        $this->assertTrue($booked->refresh()->scheduled_departure_at->equalTo($bookedDeparture));
+        $this->assertTrue($stillEmpty->refresh()->scheduled_departure_at->equalTo(now()->addHours(3)));
+        $this->assertDatabaseCount('trips', 4);
     }
 
     #[DataProvider('forbiddenEnvironments')]

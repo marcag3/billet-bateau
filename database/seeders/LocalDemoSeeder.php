@@ -22,8 +22,8 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * Data to try the control panel by hand: a staff account, its own program, and a full trip leaving in
- * 5 minutes with nobody checked in. Only touches its own records and deletes nothing.
+ * Data to try the app by hand: a staff account, its own program, a full trip leaving in 5 minutes with
+ * nobody checked in, and empty trips to book online. Only touches its own records and deletes nothing.
  */
 class LocalDemoSeeder extends Seeder
 {
@@ -34,6 +34,13 @@ class LocalDemoSeeder extends Seeder
     public const string PROGRAM_SLUG = 'essai-local';
 
     public const int MINUTES_BEFORE_DEPARTURE = 5;
+
+    /**
+     * One empty trip for each. They share a product, so a booking can move from one to the other.
+     *
+     * @var list<int>
+     */
+    public const array HOURS_BEFORE_EMPTY_DEPARTURES = [3, 24];
 
     /**
      * Ticket names by booking contact. Together they fill the boat.
@@ -59,16 +66,9 @@ class LocalDemoSeeder extends Seeder
                 ['program_id' => $program->getKey(), 'title' => 'Adulte'],
                 ['price_cents' => 0, 'is_pay_what_you_can' => false, 'min_per_purchase' => 0, 'max_per_purchase' => null],
             );
-            $departure = now()->addMinutes(self::MINUTES_BEFORE_DEPARTURE);
-            $trip = $this->untouchedTrip($product);
 
-            if ($trip !== null) {
-                $trip->update(['scheduled_departure_at' => $departure]);
-
-                return;
-            }
-
-            $this->createTrip($product, $ticketType, $departure);
+            $this->fullTrip($product, $ticketType);
+            $this->emptyTrips($product);
         });
     }
 
@@ -127,8 +127,50 @@ class LocalDemoSeeder extends Seeder
         );
     }
 
+    private function fullTrip(Product $product, TicketType $ticketType): void
+    {
+        $departure = now()->addMinutes(self::MINUTES_BEFORE_DEPARTURE);
+        $trip = $this->untouchedTrip($product);
+
+        if ($trip !== null) {
+            $trip->update(['scheduled_departure_at' => $departure]);
+
+            return;
+        }
+
+        $this->createBookings($this->createTrip($product, $departure), $ticketType);
+    }
+
     /**
-     * The trip of an earlier run nobody used yet. A used one stays as it is, and the run adds a new trip.
+     * Moves the trips that are still empty, and adds the missing ones. A trip with a cancelled booking
+     * was used, so it stays as it is.
+     */
+    private function emptyTrips(Product $product): void
+    {
+        $trips = Trip::query()
+            ->whereBelongsTo($product)
+            ->whereDoesntHave('voyages')
+            ->whereDoesntHave('bookings', static fn (Builder $bookings): Builder => $bookings->withTrashed())
+            ->oldest('id')
+            ->limit(count(self::HOURS_BEFORE_EMPTY_DEPARTURES))
+            ->get();
+
+        foreach (self::HOURS_BEFORE_EMPTY_DEPARTURES as $index => $hours) {
+            $departure = now()->addHours($hours);
+            $trip = $trips->get($index);
+
+            if ($trip === null) {
+                $this->createTrip($product, $departure);
+
+                continue;
+            }
+
+            $trip->update(['scheduled_departure_at' => $departure]);
+        }
+    }
+
+    /**
+     * The full trip of an earlier run nobody used yet. A used one stays as it is, and the run adds a new trip.
      */
     private function untouchedTrip(Product $product): ?Trip
     {
@@ -144,17 +186,20 @@ class LocalDemoSeeder extends Seeder
             ->first();
     }
 
-    private function createTrip(Product $product, TicketType $ticketType, \DateTimeInterface $departure): void
+    private function createTrip(Product $product, \DateTimeInterface $departure): Trip
     {
-        $trip = Trip::query()->create([
+        return Trip::query()->create([
             'program_id' => $product->program_id,
             'product_id' => $product->getKey(),
             'scheduled_departure_at' => $departure,
         ]);
+    }
 
+    private function createBookings(Trip $trip, TicketType $ticketType): void
+    {
         foreach (self::BOOKINGS as $contactName => $ticketNames) {
             $booking = Booking::query()->create([
-                'program_id' => $product->program_id,
+                'program_id' => $trip->program_id,
                 'trip_id' => $trip->getKey(),
                 'contact_name' => $contactName,
             ]);
