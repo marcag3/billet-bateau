@@ -3,12 +3,39 @@ name: tests and analysis
 on:
   workflow_dispatch:
   pull_request:
+  push:
+    branches:
+      - "staging"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: npm run typecheck
+
+      - name: Vitest
+        if: ${{ !cancelled() }}
+        run: npm test -- --run
+
   laravel-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -13,6 +13,7 @@ use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Support\Trips\TripSeatOccupancy;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -222,7 +223,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
 
         if (! ($dto->released_at instanceof Optional)) {
             $takesSeatBack = $dto->released_at === null && $bookingTicket->released_at !== null;
-            $bookingTicket->released_at = $dto->released_at;
+            $bookingTicket->released_at = $dto->released_at === null ? null : CarbonImmutable::parse($dto->released_at);
         }
 
         if ($takesSeatBack && $booking->trip_id !== null) {
