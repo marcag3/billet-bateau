@@ -3,7 +3,6 @@
 namespace App\Actions\PowerSync;
 
 use App\Actions\SendBookingConfirmationNotificationAction;
-use App\Actions\SendBookingModifiedNotificationAction;
 use App\Data\PowerSync\Bookings\BookingPatchData;
 use App\Data\PowerSync\Bookings\BookingPutData;
 use App\Data\PowerSync\Bookings\BookingPutPayloadResolver;
@@ -12,6 +11,7 @@ use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
 use App\Models\Trip;
 use App\Models\Voyage;
+use App\PowerSync\ModifiedBookings;
 use App\Support\Trips\TripSeatOccupancy;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
@@ -25,6 +25,8 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
 {
+    public function __construct(private readonly ModifiedBookings $modifiedBookings) {}
+
     protected function tableName(): string
     {
         return 'bookings';
@@ -123,7 +125,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             }
 
             if ($existing->wasChanged()) {
-                SendBookingModifiedNotificationAction::run($existing);
+                $this->modifiedBookings->add($existing);
             }
 
             return;
@@ -280,7 +282,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        SendBookingModifiedNotificationAction::run($booking);
+        $this->modifiedBookings->add($booking);
     }
 
     private function resolveTripForBooking(string $tripId, string $programId): Trip

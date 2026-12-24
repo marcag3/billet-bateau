@@ -45,7 +45,7 @@ final class ReduceCustomerBookingAction
         });
 
         if ($removedCount > 0) {
-            SendBookingModifiedNotificationAction::run($booking);
+            SendBookingModifiedNotificationAction::run((string) $booking->getKey());
         }
     }
 

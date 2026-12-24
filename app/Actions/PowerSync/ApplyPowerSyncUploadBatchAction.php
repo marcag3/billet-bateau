@@ -2,9 +2,11 @@
 
 namespace App\Actions\PowerSync;
 
+use App\Actions\SendBookingModifiedNotificationAction;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Data\PowerSync\PowerSyncUploadBatchResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryResultData;
+use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncUploadRouter;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -20,6 +22,7 @@ final class ApplyPowerSyncUploadBatchAction
 
     public function __construct(
         private readonly PowerSyncUploadRouter $router,
+        private readonly ModifiedBookings $modifiedBookings,
     ) {}
 
     /**
@@ -37,6 +40,19 @@ final class ApplyPowerSyncUploadBatchAction
             return PowerSyncUploadBatchResultData::fromResults([]);
         }
 
+        try {
+            return PowerSyncUploadBatchResultData::fromResults($this->applyEntries($crud, $userId));
+        } finally {
+            $this->notifyModifiedBookings();
+        }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $crud
+     * @return list<PowerSyncUploadEntryResultData>
+     */
+    private function applyEntries(array $crud, string $userId): array
+    {
         $results = [];
 
         foreach ($crud as $entryPayload) {
@@ -56,7 +72,18 @@ final class ApplyPowerSyncUploadBatchAction
             $results[] = $this->applyEntry($entryPayload, $userId);
         }
 
-        return PowerSyncUploadBatchResultData::fromResults($results);
+        return $results;
+    }
+
+    /**
+     * Also runs when an entry fails: once replayed, the entries already applied change nothing and
+     * would announce nothing. For the same reason, an email that cannot be queued is only reported.
+     */
+    private function notifyModifiedBookings(): void
+    {
+        foreach ($this->modifiedBookings->pull() as $bookingId) {
+            rescue(static fn () => SendBookingModifiedNotificationAction::run($bookingId));
+        }
     }
 
     /**

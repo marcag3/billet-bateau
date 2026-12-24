@@ -32,7 +32,7 @@ final class ChangeCustomerBookingTripAction
             return;
         }
 
-        $moved = DB::transaction(function () use ($booking, $tripId): Booking {
+        DB::transaction(function () use ($booking, $tripId): void {
             $locked = GuestBookingLock::acquire($booking, 'booking', $tripId)->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
             $this->cancelAction->assertGuestCanChange($locked);
             $this->assertOffered($locked, $tripId);
@@ -42,11 +42,9 @@ final class ChangeCustomerBookingTripAction
                 $locked->restartDepartureFollowUp();
                 $locked->save();
             });
-
-            return $locked;
         });
 
-        SendBookingModifiedNotificationAction::run($moved);
+        SendBookingModifiedNotificationAction::run((string) $booking->getKey());
     }
 
     /**

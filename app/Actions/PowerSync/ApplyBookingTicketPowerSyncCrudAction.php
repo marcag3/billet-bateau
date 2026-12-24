@@ -2,7 +2,6 @@
 
 namespace App\Actions\PowerSync;
 
-use App\Actions\SendBookingModifiedNotificationAction;
 use App\Data\PowerSync\BookingTickets\BookingTicketPatchData;
 use App\Data\PowerSync\BookingTickets\BookingTicketPutData;
 use App\Data\PowerSync\BookingTickets\BookingTicketPutPayloadResolver;
@@ -12,6 +11,7 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\TicketType;
+use App\PowerSync\ModifiedBookings;
 use App\Support\ArrivalDeadline;
 use App\Support\Trips\TripSeatOccupancy;
 use Carbon\CarbonImmutable;
@@ -31,6 +31,8 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
 {
+    public function __construct(private readonly ModifiedBookings $modifiedBookings) {}
+
     protected function tableName(): string
     {
         return 'booking_tickets';
@@ -243,7 +245,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
 
         // Giving a seat away happens on the dock: it is not a change to announce to the guest.
         if (Arr::except($bookingTicket->getChanges(), ['released_at', 'updated_at']) !== []) {
-            SendBookingModifiedNotificationAction::run($booking);
+            $this->modifiedBookings->add($booking);
         }
     }
 

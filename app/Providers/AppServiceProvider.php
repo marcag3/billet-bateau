@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Customer;
 use App\Models\User;
+use App\PowerSync\ModifiedBookings;
 use App\Services\PowerSyncTokenIssuer;
 use App\Support\ObjectStorage\ObjectStorage;
 use Carbon\CarbonImmutable;
@@ -31,6 +32,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ObjectStorage::class, fn ($app): ObjectStorage => new ObjectStorage(
             $app->make(FilesystemManager::class),
         ));
+
+        $this->app->scoped(ModifiedBookings::class);
     }
 
     /**

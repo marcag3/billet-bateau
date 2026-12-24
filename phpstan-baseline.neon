@@ -1,8 +1,2 @@
 parameters:
-	ignoreErrors:
-		# https://github.com/marcag3/billet-bateau/issues/38
-		-
-			message: '#^Static properties keep their value across requests under Octane\.$#'
-			identifier: app.octaneStaticProperty
-			count: 1
-			path: app/Actions/SendBookingModifiedNotificationAction.php
+	ignoreErrors: []
