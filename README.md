@@ -50,25 +50,6 @@ Local-first **program operations + public booking** platform for seasonal boat a
 | **i18n**                             | Mostly done            | EN/FR via vue-i18n + Laravel JSON lang; finish any new control/guide screens as they ship                              |
 | **Payment / PWYC amounts**           | Out of v1              | PWYC label only; no amount capture                                                                                     |
 
-### Sprint backlog (launch week)
-
-Priority order for **staging → production** next week:
-
-| #   | Work item                                                                                                                               | Owner hint |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| 1   | **Staging smoke** — compose up, migrate, `storage:configure`, PowerSync URL, mail test booking                                          | Ops        |
-| 2   | **`check_ins` PowerSync** — add to `sync-config.yaml`, client collection, `ApplyCheckInPowerSyncCrudAction`, tests                      | Backend    |
-| 3   | **Control: manual check-in** — pick booking on trip card → create `check_ins` + manifest `passengers` from `booking_tickets`            | Frontend   |
-| 4   | **Control: QR check-in** — booking reference in confirmation (email/UI); scanner on control board resolves booking → same check-in path | Full stack |
-| 5   | ~~**Guides CRUD**~~ — edit-context list/create/edit, uplink `guides`, EN/FR copy                                                        | Full stack |
-| 6   | ~~**Hide check-in context**~~ — removed; old `checkin-context` links open the control panel                                             | Frontend   |
-| 7   | **i18n sweep** — control, guides, check-in: add keys to `en.ts` / `fr.ts` for any new screens                                         | Frontend   |
-| 8   | **E2E dry run** — public book → control board → QR or manual check-in → _Départ_ → arrive; offline replay                               | QA         |
-
-**Launch gate:** items 1–5 + 8 green on staging; 6–7 before prod cutover.
-
-Deferred past v1: separate check-in context, payment, PWYC amounts, per-passenger checkout, schedule overrides.
-
 ### Reference plans
 
 | Document                                                                                                                                     | Purpose                                                   |
