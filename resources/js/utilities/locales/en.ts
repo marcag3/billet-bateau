@@ -10,6 +10,7 @@ export default {
         trips: "Trips",
         templateDays: "Template days",
         ticketTypes: "Ticket types",
+        unknownTicketType: "unknown type",
         waterRoutes: "Water routes",
         calendar: "Calendar",
         logout: "Logout",

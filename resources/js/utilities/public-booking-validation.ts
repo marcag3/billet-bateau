@@ -91,7 +91,7 @@ export function validatePublicBookingTickets(input: {
 
         const referenceTicketType = ticketTypeById.get(String(dependsOnTicketTypeId));
         const referenceQuantity = quantityByTicketTypeId.get(String(dependsOnTicketTypeId)) ?? 0;
-        const referenceTitle = referenceTicketType?.title ?? String(dependsOnTicketTypeId);
+        const referenceTitle = referenceTicketType?.title ?? t('common.unknownTicketType');
 
         if (referenceQuantity <= 0) {
             errors[dependentTicketTypeId] = t('publicBooking.dependencyRequiresReference', {

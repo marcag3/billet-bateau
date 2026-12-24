@@ -120,6 +120,19 @@ describe('validatePublicBookingTickets', () => {
         });
     });
 
+    it('never shows the id of a reference ticket type that is missing', () => {
+        const result = validatePublicBookingTickets({
+            ticketTypeOptions: ticketTypes.filter(({ id }) => id !== 'adult'),
+            ticketQuantities: { child: 1 },
+            selectedTrip: trip,
+            t,
+        });
+
+        expect(result.errors).toEqual({
+            child: 'publicBooking.dependencyRequiresReference:{"reference":"common.unknownTicketType","dependent":"Child"}',
+        });
+    });
+
     it('allows continue when constraints are met', () => {
         const result = validatePublicBookingTickets({
             ticketTypeOptions: ticketTypes,

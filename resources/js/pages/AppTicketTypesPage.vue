@@ -128,7 +128,7 @@ function summaryLine(row: TicketTypeOutput): string {
         parts.push(
             t("ticketTypesList.summaryDependency", {
                 max: String(maxPerReference),
-                reference: String(referenceTitle ?? dependsOnId),
+                reference: String(referenceTitle ?? t("common.unknownTicketType")),
             }),
         );
     }

@@ -4,6 +4,32 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import vueParser from 'vue-eslint-parser';
 
+const idPattern = '/(^id|Id)$/';
+const namePattern = '/(name|title)$/i';
+const idFallback = `:matches(${[
+    `[right.name=${idPattern}]`,
+    `[right.property.name=${idPattern}]`,
+    `[right.expression.property.name=${idPattern}]`,
+    `[right.arguments.0.name=${idPattern}]`,
+    `[right.arguments.0.property.name=${idPattern}]`,
+    `[right.arguments.0.expression.property.name=${idPattern}]`,
+].join(', ')})`;
+const nameOrLookup = `:matches(${[
+    `[left.name=${namePattern}]`,
+    `[left.property.name=${namePattern}]`,
+    `[left.expression.property.name=${namePattern}]`,
+    '[left.callee.property.name="get"]',
+    '[left.expression.callee.property.name="get"]',
+].join(', ')})`;
+
+const noIdAsText = [
+    'error',
+    {
+        selector: `LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/]${nameOrLookup}${idFallback}`,
+        message: 'Do not show a technical id in place of a missing name or title. Show a neutral text instead.',
+    },
+];
+
 export default tseslint.config(
     {
         ignores: ['vendor/**', 'public/build/**', 'node_modules/**'],
@@ -29,6 +55,9 @@ export default tseslint.config(
             globals: { ...globals.browser },
         },
         rules: {
+            'no-restricted-syntax': noIdAsText,
+            // The core rule does not read Vue templates.
+            'vue/no-restricted-syntax': noIdAsText,
             '@typescript-eslint/no-unused-vars': [
                 'error',
                 {
