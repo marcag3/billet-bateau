@@ -15,11 +15,11 @@
             </p>
             <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                 <div v-for="program in items" :key="program.id">
-                    <q-card>
+                    <q-card class="transition-transform duration-[180ms] hover:-translate-y-[3px]">
                         <q-img :src="programBannerUrlFromUrl(program.image_url)" :alt="program.name" :ratio="16 / 9">
 
                         </q-img>
-                        <q-card-section>
+                        <q-card-section class="!static">
                             <div class="text-h6">{{ program.name }}</div>
                             <p v-if="program.description" class="text-subtitle2">
                                 {{ program.description }}
@@ -36,7 +36,9 @@
                                 </div>
                             </div>
 
-                            <q-btn color="primary" :label="t('publicHome.viewProgram')"
+                            <q-btn color="primary" unelevated :ripple="false" class="program-link"
+                                :label="t('publicHome.viewProgram')"
+                                :aria-label="`${t('publicHome.viewProgram')}: ${program.name}`"
                                 :to="{ name: 'public.program', params: { identifier: program.path_segment } }" />
                         </q-card-section>
                     </q-card>
@@ -119,3 +121,26 @@ onMounted(() => {
         });
 });
 </script>
+
+<style scoped>
+/* The link of the button covers the whole card: nothing between them may be positioned, and Quasar positions both the section and the button. */
+.program-link {
+    position: static;
+}
+
+.program-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 4px;
+}
+
+.program-link:focus-visible::after {
+    outline: 2px solid var(--q-primary);
+    outline-offset: 2px;
+}
+
+.program-link :deep(.q-focus-helper) {
+    display: none;
+}
+</style>
