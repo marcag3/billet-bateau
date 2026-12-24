@@ -1,18 +1,18 @@
 <template>
-    <AppControlPanelManifestRow :name="entry.name" :mark="mark" :struck="entry.people.every(isGone)"
-        :opens-booking="entry.bookingId != null" :counts="isGroup ? counts : undefined"
+    <AppControlPanelManifestRow class="q-px-sm" :name="entry.name" :mark="mark" :struck="entry.people.every(isGone)"
+        :opens-booking="entry.bookingId != null"
         :ticket-type="isGroup ? undefined : ticketTypeTitle(entry.people[0])" :board-label="boardLabel"
         :remove-label="removeLabel" @open-booking="emit('open-booking')" @board="onBoard" @remove="onRemove">
-        <template v-if="isGroup" #toggle>
-            <q-btn flat dense round color="primary" :icon="expanded ? 'expand_less' : 'expand_more'" size="sm"
-                :aria-expanded="expanded ? 'true' : 'false'"
-                :aria-label="t('programsControl.groupDetails', { name: entry.name, summary: counts.join(' · ') })"
-                @click="expanded = !expanded" />
-        </template>
+        <q-btn v-if="isGroup" flat no-caps color="primary" padding="xs" class="min-h-11!"
+            :icon-right="expanded ? 'expand_less' : 'expand_more'" :aria-expanded="expanded ? 'true' : 'false'"
+            :aria-label="t('programsControl.groupDetails', { name: entry.name, summary: counts })"
+            @click="expanded = !expanded">
+            <span class="col text-left">{{ counts }}</span>
+        </q-btn>
     </AppControlPanelManifestRow>
 
     <template v-if="isGroup && expanded">
-        <AppControlPanelManifestRow v-for="person in entry.people" :key="person.key" class="bg-grey-2 q-mx-md q-px-xs"
+        <AppControlPanelManifestRow v-for="person in entry.people" :key="person.key" class="bg-grey-2 q-mx-sm q-px-xs"
             :name="person.name" :mark="manifestPersonMark(person)" :struck="isGone(person)"
             :ticket-type="ticketTypeTitle(person)" :board-label="personBoardLabel(person)"
             :remove-label="personRemoveLabel(person)" @board="onBoardPerson(person)"
@@ -52,7 +52,7 @@ const expanded = ref(false);
 
 const isGroup = computed(() => props.entry.people.length > 1);
 
-const counts = computed(() => manifestStateCounts(props.entry.people, t));
+const counts = computed(() => manifestStateCounts(props.entry.people, t).join(' · '));
 
 const mark = computed(() =>
     isGroup.value

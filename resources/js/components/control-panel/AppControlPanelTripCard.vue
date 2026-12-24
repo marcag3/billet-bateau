@@ -1,5 +1,5 @@
 <template>
-    <div class="relative isolate snap-start shrink-0 overflow-hidden flex flex-col"
+    <div class="relative isolate snap-start shrink-0 overflow-hidden flex flex-col no-wrap"
         :style="tripCardSizeStyle">
         <q-resize-observer :debounce="0" @resize="({ height }) => (cardHeightPx = height)" />
         <svg class="absolute inset-0 -z-10 pointer-events-none" :style="tripDisplayStatusStyle" :viewBox="hull.viewBox"
@@ -25,19 +25,19 @@
         </div>
 
         <q-card-actions v-if="!manifestReadOnly" class="shrink-0 mx-22">
-            <q-btn v-if="showDepart" class="col" color="primary" no-caps :label="t('programsControl.depart')"
+            <q-btn v-if="showDepart" class="col min-h-11!" color="primary" no-caps :label="t('programsControl.depart')"
                 @click="emit('open-depart')" />
-            <q-btn v-if="showArrive" class="col" color="primary" no-caps :label="t('programsControl.arrive')"
+            <q-btn v-if="showArrive" class="col min-h-11!" color="primary" no-caps :label="t('programsControl.arrive')"
                 @click="emit('arrive')" />
         </q-card-actions>
 
         <div v-if="showReleaseSeats" class="shrink-0 mx-22 mb-2">
-            <q-btn class="full-width" outline dense no-caps color="primary"
+            <q-btn class="full-width min-h-11!" outline dense no-caps color="primary"
                 :label="t('programsControl.releaseSeats', { count: pendingTickets.length })"
                 @click="emit('release-seats')" />
         </div>
 
-        <div class="grow mx-10 mb-16">
+        <div class="grow mx-10 mt-4 mb-10">
             <q-list separator>
                 <AppControlPanelManifestEntry v-for="entry in manifestEntries" :key="entry.key" :entry="entry"
                     :ticket-type-titles-by-id="ticketTypeTitlesById ?? {}"
@@ -47,7 +47,7 @@
                     @remove-person="(person) => onRemovePerson(entry, person)" />
                 <q-item v-if="canAddWalkIn">
                     <q-item-section>
-                        <q-btn outline no-caps color="primary" icon="add" padding="xs"
+                        <q-btn outline no-caps color="primary" icon="add" padding="xs" class="min-h-11!"
                             :aria-label="t('programsControl.addWalkInSeats', { seats: seatsFree })"
                             @click="emit('open-walk-in')">
                             <span class="col">{{ t('programsControl.walkInSeats', { seats: seatsFree }) }}</span>
@@ -57,7 +57,7 @@
             </q-list>
         </div>
 
-        <div v-if="showDepartedAssignment || showCancel || showUncancel" class="shrink-0 mx-10 mb-8 text-center min-w-0">
+        <div class="shrink-0 mx-10 mb-14 min-h-11 text-center min-w-0">
             <template v-if="showDepartedAssignment">
                 <div class="text-body2 ellipsis block max-w-full" :title="departedGuideLabel">
                     {{ departedGuideLabel }}
@@ -66,9 +66,16 @@
                     {{ departedBoatLabel }}
                 </div>
             </template>
-            <q-btn v-if="showCancel" flat dense no-caps size="sm" color="negative"
-                :label="t('programsControl.cancelTrip')" @click="emit('cancel')" />
-            <q-btn v-if="showUncancel" flat dense no-caps size="sm" color="primary"
+            <AppMoreActionsMenu v-if="showCancel" :name="t('programsControl.moreActionsTrip')"
+                :label="t('programsControl.moreActions')">
+                <q-item clickable class="text-negative" @click="emit('cancel')">
+                    <q-item-section avatar>
+                        <q-icon name="cancel" />
+                    </q-item-section>
+                    <q-item-section>{{ t('programsControl.cancelTrip') }}</q-item-section>
+                </q-item>
+            </AppMoreActionsMenu>
+            <q-btn v-if="showUncancel" flat dense no-caps color="primary" class="min-h-11!"
                 :label="t('programsControl.uncancelTrip')" @click="emit('uncancel')" />
         </div>
     </div>
@@ -101,6 +108,7 @@ import {
 } from '../../utilities/control-panel-trip-card-layout';
 import { overbookedLabel, seatsFreeLabel, seatsTakenLabel } from '../../utilities/seat-labels';
 import { resolveTripDisplayStatus, TRIP_DISPLAY_STATUS } from '../../utilities/trip-display-status';
+import AppMoreActionsMenu from '../ui/AppMoreActionsMenu.vue';
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 import AppControlPanelManifestEntry from './AppControlPanelManifestEntry.vue';
 

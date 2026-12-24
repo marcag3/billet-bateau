@@ -2,29 +2,29 @@
     <q-item>
         <q-item-section>
             <div class="row items-center no-wrap w-full">
-                <slot name="toggle" />
-                <q-icon v-if="mark === 'present'" name="check" color="positive" size="xs" />
-                <q-icon v-else-if="mark != null" :name="MARKS[mark].icon" :color="MARKS[mark].color" size="xs"
-                    role="img" :title="t(MARKS[mark].label)" :aria-label="t(MARKS[mark].label)" />
-                <div class="col wrap-break-word">
-                    <span class="text-body1" :class="{
-                        'cursor-pointer text-primary': opensBooking,
-                        'text-strike': struck,
-                    }" @click="onNameClick">{{ name }}</span>
-                    <span v-for="count in counts" :key="count" class="text-body2">
-                        · <span class="text-no-wrap">{{ count }}</span>
-                    </span>
+                <div class="col flex flex-col no-wrap justify-center min-h-11 wrap-break-word"
+                    :class="opensBooking && 'cursor-pointer'" @click="onNameClick">
+                    <div class="text-body1">
+                        <q-icon v-if="mark === 'present'" name="check" color="positive" size="xs" />
+                        <q-icon v-else-if="mark != null" :name="MARKS[mark].icon" :color="MARKS[mark].color" size="xs"
+                            role="img" :title="t(MARKS[mark].label)" :aria-label="t(MARKS[mark].label)" />
+                        <span :class="{ 'text-primary': opensBooking, 'text-strike': struck }">{{ name }}</span>
+                    </div>
                     <div v-if="ticketType" class="text-caption text-grey-9">{{ ticketType }}</div>
                 </div>
-                <div v-if="boardLabel" class="col-auto">
-                    <q-btn flat dense round color="primary" icon="how_to_reg" size="sm" :aria-label="boardLabel"
-                        @click="emit('board')" />
-                </div>
-                <div v-if="removeLabel" class="col-auto">
-                    <q-btn flat dense round color="negative" icon="person_remove" size="sm" :aria-label="removeLabel"
-                        @click="emit('remove')" />
-                </div>
+                <q-btn v-if="boardLabel" round unelevated color="primary" icon="how_to_reg"
+                    class="min-h-11! min-w-11! q-ml-sm" :aria-label="boardLabel" @click="emit('board')" />
+                <AppMoreActionsMenu v-if="removeLabel" class="q-ml-sm"
+                    :name="t('programsControl.moreActionsName', { name })">
+                    <q-item clickable class="text-negative" @click="emit('remove')">
+                        <q-item-section avatar>
+                            <q-icon name="person_remove" />
+                        </q-item-section>
+                        <q-item-section>{{ removeLabel }}</q-item-section>
+                    </q-item>
+                </AppMoreActionsMenu>
             </div>
+            <slot />
         </q-item-section>
     </q-item>
 </template>
@@ -32,6 +32,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import type { ManifestMark } from '../../utilities/control-panel-manifest';
+import AppMoreActionsMenu from '../ui/AppMoreActionsMenu.vue';
 
 /** The present mark has no text, so it is not in this list. */
 const MARKS: Readonly<
@@ -56,10 +57,8 @@ const props = defineProps<{
     mark: ManifestMark | null;
     struck: boolean;
     opensBooking?: boolean;
-    /** « 3 présents », « 2 en attente »: how many people of a group are in each state. */
-    counts?: string[];
     ticketType?: string;
-    /** Names of the buttons. A button without a name is not shown. */
+    /** Names of the actions. An action without a name is not shown. Removing is in the « more actions » menu. */
     boardLabel?: string;
     removeLabel?: string;
 }>();

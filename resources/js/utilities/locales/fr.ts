@@ -841,6 +841,9 @@ export default {
         attendanceConfirmed: "A répondu « Je viens »",
         seatReleased: "Place cédée",
         readmitName: "Réadmettre {name}",
+        moreActions: "Plus d'actions",
+        moreActionsName: "Plus d'actions pour {name}",
+        moreActionsTrip: "Plus d'actions pour cette sortie",
         cancelTrip: "Annuler la sortie",
         cancelTripConfirmTitle: "Annuler cette sortie ?",
         cancelTripConfirmMessage:

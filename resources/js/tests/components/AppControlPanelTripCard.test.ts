@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import AppControlPanelTripCard from '../../components/control-panel/AppControlPanelTripCard.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
@@ -18,6 +18,15 @@ vi.mock('vue-i18n', () => ({
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: ({ onOk }: { onOk: () => void }) => onOk() }),
 }));
+
+enableAutoUnmount(afterEach);
+
+/** Opens a « more actions » menu, which is rendered at the end of the page, and returns its actions. */
+async function openMenu(wrapper: VueWrapper, name: string): Promise<HTMLElement[]> {
+    await wrapper.get(`button[aria-label="${name}"]`).trigger('click');
+    await flushPromises();
+    return [...document.querySelectorAll<HTMLElement>('.q-menu .q-item')];
+}
 
 const DEPARTURE = '2026-06-15T14:00:00Z';
 const minutesBeforeDeparture = (minutes: number): number =>
@@ -109,6 +118,7 @@ it('marks a guest who has not confirmed their email address', () => {
 });
 
 describe('AppControlPanelTripCard list', () => {
+    const GROUP_TOGGLE = 'button[aria-label^="programsControl.groupDetails"]';
     const tickets = Array.from({ length: 10 }, (_, index) => ({
         id: `t${index}`,
         name: 'asd2',
@@ -166,7 +176,7 @@ describe('AppControlPanelTripCard list', () => {
 
     it('opens a group to undo the check-in of one person', async () => {
         const wrapper = mountGroup(groupCard('ready', 10, []));
-        const toggle = wrapper.get('button[aria-expanded]');
+        const toggle = wrapper.get(GROUP_TOGGLE);
         expect(wrapper.findAll('.q-list .q-item')).toHaveLength(2);
         expect(toggle.attributes('aria-expanded')).toBe('false');
         expect(wrapper.text()).not.toContain('Adulte');
@@ -174,23 +184,45 @@ describe('AppControlPanelTripCard list', () => {
         await toggle.trigger('click');
         expect(toggle.attributes('aria-expanded')).toBe('true');
         expect(wrapper.text()).toContain('Adulte');
-        await wrapper
-            .get('button[aria-label="programsControl.undoCheckInName asd2 (3/10)"]')
-            .trigger('click');
+        const [undo] = await openMenu(wrapper, 'programsControl.moreActionsName asd2 (3/10)');
+        expect(undo.textContent).toContain('programsControl.undoCheckInName asd2 (3/10)');
+        undo.click();
 
         expect(wrapper.emitted('undo-check-in-passenger')).toEqual([['p-t2']]);
     });
 
     it('keeps a group open, with the right counts, when another device boards someone', async () => {
         const wrapper = mountGroup(groupCard(null, 0, tickets));
-        await wrapper.get('button[aria-expanded]').trigger('click');
+        await wrapper.get(GROUP_TOGGLE).trigger('click');
 
         await wrapper.setProps({ card: groupCard('ready', 4, tickets.slice(4)) });
 
-        const toggle = wrapper.get('button[aria-expanded]');
+        const toggle = wrapper.get(GROUP_TOGGLE);
         expect(toggle.attributes('aria-expanded')).toBe('true');
         expect(toggle.attributes('aria-label')).toContain('presentCount 4 · programsControl.pendingCount 6');
         await wrapper.get('button[aria-label="programsControl.checkInName asd2 (6)"]').trigger('click');
         expect(wrapper.emitted('check-in-booking')).toEqual([['b1', tickets.slice(4)]]);
+    });
+
+    it('keeps what removes a booking or cancels the trip in a menu, away from the check-in', async () => {
+        const wrapper = mountGroup(groupCard(null, 0, [lateTicket]));
+        expect(wrapper.find('button[aria-label="programsControl.checkInName Late"]').exists()).toBe(true);
+        expect(wrapper.html()).not.toMatch(/removeWalkInName|cancelTrip/);
+
+        const [remove] = await openMenu(wrapper, 'programsControl.moreActionsName Late');
+        expect(remove.textContent).toContain('programsControl.removeWalkInName Late');
+        remove.click();
+        expect(wrapper.emitted('remove-booking')).toEqual([['booking-late']]);
+    });
+
+    it('cancels a trip from its menu, until the departure', async () => {
+        const wrapper = mountGroup(groupCard('ready', 0, []));
+        const [cancel] = await openMenu(wrapper, 'programsControl.moreActionsTrip');
+        cancel.click();
+        expect(wrapper.emitted('cancel')).toHaveLength(1);
+
+        const menus = 'button[aria-label^="programsControl.moreActions"]';
+        expect(mountGroup(groupCard('underway', 0, [lateTicket])).findAll(menus)).toHaveLength(0);
+        expect(mountGroup(groupCard('completed', 1, [])).findAll(menus)).toHaveLength(0);
     });
 });

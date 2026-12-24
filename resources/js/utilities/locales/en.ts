@@ -818,6 +818,9 @@ export default {
         attendanceConfirmed: "Answered “I'm coming”",
         seatReleased: "Seat given away",
         readmitName: "Let {name} back in",
+        moreActions: "More actions",
+        moreActionsName: "More actions for {name}",
+        moreActionsTrip: "More actions for this trip",
         cancelTrip: "Cancel trip",
         cancelTripConfirmTitle: "Cancel this trip?",
         cancelTripConfirmMessage:
