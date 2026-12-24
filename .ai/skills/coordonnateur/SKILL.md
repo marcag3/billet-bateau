@@ -47,7 +47,7 @@ A report is a claim. Check it yourself:
 
 - `git log origin/staging..` lists only this ticket's commits, and the tree holds nothing else of it. Files changed by another session stay as they are.
 - Read the diff of the code, leaving out `resources/js/actions`, `resources/js/routes` and the tests, then skim the tests for the behaviour they claim.
-- Run `composer check` and the PHP suite (`php artisan test --compact --no-ansi | tail -4`) side by side in one call. Without a PHP change, `composer check` is enough.
+- Run `docs/agents/check-commit.sh`: it checks the last commit alone, whatever else is in the tree.
 - Try whatever the report says was not tried and that a user would see: the phone size is the usual gap.
 - The retro was done, and its commits are justified by something that happened.
 
