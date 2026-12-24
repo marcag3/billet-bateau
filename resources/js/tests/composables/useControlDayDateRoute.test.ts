@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { createCollection, localOnlyCollectionOptions } from '@tanstack/db';
 import { defineComponent, nextTick, ref, shallowRef } from 'vue';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import { useControlDayDateRoute } from '../../composables/useControlDayDateRoute';
+import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -12,17 +12,12 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 }));
 
 function programsCollection() {
-    return createCollection(
-        localOnlyCollectionOptions({
-            getKey: (row: { id: string; timezone: string | null }) => row.id,
-            initialData: [
-                { id: 'toronto', timezone: 'America/Toronto' },
-                { id: 'vancouver', timezone: 'America/Vancouver' },
-                { id: 'tokyo', timezone: 'Asia/Tokyo' },
-                { id: 'none', timezone: null },
-            ],
-        }),
-    );
+    return localCollection<{ id: string; timezone: string | null }>([
+        { id: 'toronto', timezone: 'America/Toronto' },
+        { id: 'vancouver', timezone: 'America/Vancouver' },
+        { id: 'tokyo', timezone: 'Asia/Tokyo' },
+        { id: 'none', timezone: null },
+    ]);
 }
 
 const programs = shallowRef<ReturnType<typeof programsCollection> | null>(null);

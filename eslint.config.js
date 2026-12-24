@@ -191,6 +191,20 @@ export default tseslint.config(
         },
     },
     {
+        files: ['resources/js/tests/**/*.ts'],
+        ignores: ['resources/js/tests/mocks/local-collection.ts'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    name: '@tanstack/db',
+                    importNames: ['localOnlyCollectionOptions'],
+                    message: 'Without the indexes of the app, joins print warnings. Use `localCollection()` from `tests/mocks/local-collection.ts`.',
+                },
+            ],
+        },
+    },
+    {
         files: ['resources/js/service-worker/app-sw.ts'],
         rules: {
             '@typescript-eslint/ban-ts-comment': 'off',

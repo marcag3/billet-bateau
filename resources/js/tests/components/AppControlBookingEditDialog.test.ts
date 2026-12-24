@@ -1,4 +1,3 @@
-import { createCollection, localOnlyCollectionOptions } from '@tanstack/db';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +7,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import AppControlBookingEditDialog from '../../components/control-panel/AppControlBookingEditDialog.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -22,9 +22,7 @@ const collections = () =>
     mocks.context.collections as Record<string, { value: ReturnType<typeof collectionOf>['value'] }>;
 
 function collectionOf(rows: Row[]) {
-    return shallowRef(
-        createCollection(localOnlyCollectionOptions({ getKey: (row: Row) => String(row.id), initialData: rows })),
-    );
+    return shallowRef(localCollection(rows));
 }
 
 function ticket(id: string, name: string, overrides: Row = {}): Row {

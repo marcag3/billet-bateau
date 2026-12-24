@@ -1,5 +1,4 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { createCollection, localOnlyCollectionOptions } from '@tanstack/db';
 import { QLayout, QPageContainer, Quasar } from 'quasar';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h, ref, shallowRef } from 'vue';
@@ -7,6 +6,7 @@ import { createI18n } from 'vue-i18n';
 import AppControlBookingCreatePage from '../../pages/AppControlBookingCreatePage.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -24,20 +24,11 @@ vi.mock('../../composables/useBookingAdminCrud', () => ({
 
 enableAutoUnmount(afterEach);
 
-function collectionOf(rows: Record<string, unknown>[]) {
-    return createCollection(
-        localOnlyCollectionOptions({
-            getKey: (row: Record<string, unknown>) => String(row.id),
-            initialData: rows,
-        }),
-    );
-}
-
 async function openPage(questions: string[]) {
-    const programs = collectionOf([
+    const programs = localCollection([
         { id: 'program-1', timezone: 'America/Toronto', booking_questions: JSON.stringify(questions) },
     ]);
-    const empty = () => shallowRef(collectionOf([]));
+    const empty = () => shallowRef(localCollection([]));
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
         collections: {

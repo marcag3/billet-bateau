@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createCollection, localOnlyCollectionOptions } from '@tanstack/db';
 import { shallowRef } from 'vue';
 import { useControlPanelCheckIn } from '../../composables/useControlPanelCheckIn';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
+import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -15,14 +15,7 @@ vi.mock('../../composables/useNotifyAsyncAction', () => ({
 }));
 
 function collectionOf(rows: Record<string, unknown>[] = []) {
-    return shallowRef(
-        createCollection(
-            localOnlyCollectionOptions({
-                getKey: (row: Record<string, unknown>) => String(row.id),
-                initialData: rows,
-            }),
-        ),
-    );
+    return shallowRef(localCollection(rows));
 }
 
 describe('useControlPanelCheckIn', () => {

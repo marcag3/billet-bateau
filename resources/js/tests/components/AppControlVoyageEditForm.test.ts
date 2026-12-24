@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { createCollection, localOnlyCollectionOptions } from '@tanstack/db';
 import { Quasar } from 'quasar';
 import { ref, shallowRef } from 'vue';
 import AppControlPanelTripCard from '../../components/control-panel/AppControlPanelTripCard.vue';
 import AppControlVoyageEditForm from '../../components/control-panel/AppControlVoyageEditForm.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
+import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
@@ -40,14 +40,7 @@ vi.mock('../../composables/useConfirmDialog', () => ({
 }));
 
 function collectionOf(rows: Record<string, unknown>[]) {
-    return shallowRef(
-        createCollection(
-            localOnlyCollectionOptions({
-                getKey: (row: Record<string, unknown>) => String(row.id),
-                initialData: rows,
-            }),
-        ),
-    );
+    return shallowRef(localCollection(rows));
 }
 
 async function mountForm(times: Record<string, Date | null>, passengers: Record<string, unknown>[] = []) {

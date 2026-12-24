@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { createCollection, localOnlyCollectionOptions } from '@tanstack/db';
 import { defineComponent, ref, shallowRef } from 'vue';
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
+import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
@@ -46,14 +46,7 @@ vi.mock('../../composables/useConfirmDialog', () => ({
 }));
 
 function collectionOf(rows: Record<string, unknown>[]) {
-    return shallowRef(
-        createCollection(
-            localOnlyCollectionOptions({
-                getKey: (row: Record<string, unknown>) => String(row.id),
-                initialData: rows,
-            }),
-        ),
-    );
+    return shallowRef(localCollection(rows));
 }
 
 function booking(id: string, tripId: string) {

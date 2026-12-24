@@ -1,9 +1,4 @@
-import {
-    BasicIndex,
-    createCollection,
-    createLiveQueryCollection,
-    localOnlyCollectionOptions,
-} from '@tanstack/db';
+import { createLiveQueryCollection } from '@tanstack/db';
 import { describe, expect, it, vi } from 'vitest';
 import {
     areControlPanelQueryCollectionsReady,
@@ -24,6 +19,7 @@ import {
     reduceTripDepartureDateYmds,
 } from '../../utilities/control-panel-day-board';
 import seatOccupancy from '../../../../tests/Fixtures/seat-occupancy-cases.json';
+import { localCollection } from '../mocks/local-collection';
 
 function mockCollection(name: string): { table: string; isReady: () => boolean } {
     return { table: name, isReady: () => true };
@@ -62,14 +58,6 @@ const allCollections = {
 
 type Row = { id: string } & Record<string, unknown>;
 
-function localCollection(id: string, initialData: Row[]) {
-    return createCollection({
-        ...localOnlyCollectionOptions({ id, getKey: (row: Row) => row.id, initialData }),
-        defaultIndexType: BasicIndex,
-        autoIndex: 'eager',
-    });
-}
-
 /** Card of `trip-1`, read by the live query from these rows. */
 async function loadTripCardRow(
     rows: Pick<
@@ -97,7 +85,7 @@ async function loadTripCardRow(
         ...rows,
     };
     const collections = Object.fromEntries(
-        Object.entries(allRows).map(([name, data]) => [name, localCollection(name, data)]),
+        Object.entries(allRows).map(([name, data]) => [name, localCollection(data)]),
     ) as unknown as ControlPanelQueryCollections;
 
     const cards = createLiveQueryCollection((qb) =>
