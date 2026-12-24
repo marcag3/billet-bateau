@@ -53,12 +53,16 @@ async function mountLayout(isPhone: boolean) {
 
 describe('AppLayout contexts', () => {
     beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         isProgramWorkspace.value = true;
         currentContext.value = 'control';
         onSwitchContext.mockClear();
     });
 
     afterEach(() => {
+        // QLayout keeps its animation timer after unmount: it would fire once `document` is gone.
+        vi.runOnlyPendingTimers();
+        vi.useRealTimers();
         Screen.lt.md = false;
         document.body.innerHTML = '';
     });
