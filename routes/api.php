@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\CustomerBookingController;
 use App\Http\Controllers\Api\CustomerLinkController;
 use App\Http\Controllers\Api\CustomerSessionController;
 use App\Http\Controllers\Api\PowerSyncCredentialsController;
@@ -58,6 +59,22 @@ Route::prefix('customer')->middleware('web')->group(function (): void {
     Route::post('link/use', [CustomerLinkController::class, 'use'])
         ->middleware('throttle:30,1')
         ->name('api.customer.link.use');
+
+    Route::prefix('bookings')->middleware('throttle:60,1')->group(function (): void {
+        Route::get('/', [CustomerBookingController::class, 'index'])->name('api.customer.bookings.index');
+        Route::get('{bookingId}/trips', [CustomerBookingController::class, 'trips'])
+            ->whereUlid('bookingId')
+            ->name('api.customer.bookings.trips');
+        Route::patch('{bookingId}/trip', [CustomerBookingController::class, 'changeTrip'])
+            ->whereUlid('bookingId')
+            ->name('api.customer.bookings.change-trip');
+        Route::patch('{bookingId}/tickets', [CustomerBookingController::class, 'reduce'])
+            ->whereUlid('bookingId')
+            ->name('api.customer.bookings.reduce');
+        Route::delete('{bookingId}', [CustomerBookingController::class, 'cancel'])
+            ->whereUlid('bookingId')
+            ->name('api.customer.bookings.cancel');
+    });
 });
 
 Route::middleware(['web', 'throttle:60,1'])->group(function (): void {

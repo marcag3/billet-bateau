@@ -1,0 +1,175 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\CancelPublicBookingAction;
+use App\Actions\CancelVoyageAction;
+use App\Actions\ChangeCustomerBookingTripAction;
+use App\Actions\CreatePublicBookingAction;
+use App\Data\Programs\PublicBookingStoreData;
+use App\Enums\BookingCancelledBy;
+use App\Models\Booking;
+use App\Models\BookingTicket;
+use App\Models\Program;
+use App\Models\TicketType;
+use App\Models\Trip;
+use App\Models\User;
+use App\Models\Voyage;
+use App\Support\Trips\TripSeatOccupancy;
+use Closure;
+use Tests\Support\RunsSimultaneousRequests;
+use Tests\TestCase;
+
+class CustomerBookingConcurrencyTest extends TestCase
+{
+    use RunsSimultaneousRequests;
+
+    private User $staff;
+
+    private Program $program;
+
+    private TicketType $ticketType;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->staff = User::factory()->create();
+        $this->program = Program::factory()->withOwner($this->staff)->create([
+            'is_active' => true,
+            'end_date' => now()->addYear(),
+        ]);
+        $this->ticketType = TicketType::factory()->forProgram($this->program)->create();
+    }
+
+    public function test_only_one_guest_gets_the_last_seat_and_the_others_keep_theirs(): void
+    {
+        $lastSeat = $this->trip(capacity: 1);
+        $bookings = array_map(fn (): Booking => $this->booking($this->trip(capacity: 1)), range(1, 3));
+
+        $succeeded = $this->race([
+            ...array_map(static fn (Booking $booking): Closure => self::move($booking, $lastSeat), $bookings),
+            $this->book($lastSeat),
+        ]);
+
+        $this->assertCount(1, array_filter($succeeded));
+        $this->assertSame(1, TripSeatOccupancy::forTrip($lastSeat->getKey()));
+
+        foreach ($bookings as $index => $booking) {
+            $expectedTripId = $succeeded[$index] ? $lastSeat->getKey() : $booking->trip_id;
+
+            $this->assertSame($expectedTripId, $booking->fresh()->trip_id);
+            $this->assertSame(1, TripSeatOccupancy::forTrip($expectedTripId));
+        }
+    }
+
+    public function test_guests_exchanging_trips_do_not_block_each_other(): void
+    {
+        [$first, $second] = [$this->trip(capacity: 10), $this->trip(capacity: 10)];
+        $fromFirst = array_map(fn (): Booking => $this->booking($first), range(1, 3));
+        $fromSecond = array_map(fn (): Booking => $this->booking($second), range(1, 3));
+
+        $succeeded = $this->race([
+            ...array_map(static fn (Booking $booking): Closure => self::move($booking, $second), $fromFirst),
+            ...array_map(static fn (Booking $booking): Closure => self::move($booking, $first), $fromSecond),
+        ]);
+
+        $this->assertSame(array_fill(0, 6, true), $succeeded);
+        $this->assertSame([3, 3], [TripSeatOccupancy::forTrip($first->getKey()), TripSeatOccupancy::forTrip($second->getKey())]);
+    }
+
+    public function test_a_guest_who_moves_and_cancels_at_once_is_cancelled_once(): void
+    {
+        $booking = $this->booking($this->trip(capacity: 1));
+        $newTrip = $this->trip(capacity: 1);
+
+        $succeeded = $this->race([self::move($booking, $newTrip), self::cancel($booking), self::cancel($booking)]);
+
+        // A cancellation that arrives just after the move is refused: the guest has to see the new trip first.
+        $this->assertCount(1, array_filter($succeeded));
+        $this->assertSame($succeeded[0], ! $booking->fresh()->trashed());
+        $this->assertSame($succeeded[0] ? 1 : 0, TripSeatOccupancy::forTrip($newTrip->getKey()));
+    }
+
+    public function test_staff_cancelling_a_trip_leave_no_guest_on_it_and_cancel_nobody_else(): void
+    {
+        $cancelledTrip = $this->trip(capacity: 10);
+        $voyage = Voyage::factory()->forTrip($cancelledTrip)->create();
+        $otherTrip = $this->trip(capacity: 10);
+        $arriving = $this->booking($otherTrip);
+        $leaving = $this->booking($cancelledTrip);
+
+        $this->race([
+            self::move($arriving, $cancelledTrip),
+            self::move($leaving, $otherTrip),
+            self::cancelVoyage($voyage, $this->staff),
+        ]);
+
+        foreach ([$arriving, $leaving] as $booking) {
+            $booking = $booking->fresh();
+            $isOnCancelledTrip = $booking->trip_id === $cancelledTrip->getKey();
+
+            $this->assertSame($isOnCancelledTrip, $booking->trashed());
+            $this->assertSame($isOnCancelledTrip ? BookingCancelledBy::Staff : null, $booking->cancelled_by);
+        }
+    }
+
+    private static function move(Booking $booking, Trip $trip): Closure
+    {
+        // Every request read the booking before the others changed it.
+        $booking = $booking->withoutRelations();
+        $tripId = $trip->getKey();
+
+        return static fn () => app(ChangeCustomerBookingTripAction::class)->handle($booking, $tripId);
+    }
+
+    private static function cancel(Booking $booking): Closure
+    {
+        $booking = $booking->withoutRelations();
+
+        return static fn () => app(CancelPublicBookingAction::class)->cancelBooking($booking, 'booking');
+    }
+
+    private static function cancelVoyage(Voyage $voyage, User $staff): Closure
+    {
+        [$voyageId, $staffId] = [$voyage->getKey(), $staff->getKey()];
+
+        return static fn () => CancelVoyageAction::run(Voyage::query()->findOrFail($voyageId), $staffId);
+    }
+
+    private function book(Trip $trip): Closure
+    {
+        $programId = $this->program->getKey();
+        $payload = [
+            'trip_id' => $trip->getKey(),
+            'ticket_quantities' => [$this->ticketType->getKey() => 1],
+            'contact_name' => 'Alex River',
+            'contact_email' => 'alex@example.com',
+            'country' => 'CA',
+        ];
+
+        return static fn () => app(CreatePublicBookingAction::class)->handle(
+            Program::query()->findOrFail($programId),
+            PublicBookingStoreData::from($payload),
+        );
+    }
+
+    private function trip(int $capacity): Trip
+    {
+        $trip = Trip::factory()->forProgram($this->program)->create(['scheduled_departure_at' => now()->addWeek()]);
+        $trip->product->update(['capacity' => $capacity]);
+
+        return $trip;
+    }
+
+    private function booking(Trip $trip): Booking
+    {
+        $booking = Booking::factory()->forTrip($trip)->create();
+        BookingTicket::factory()->create([
+            'booking_id' => $booking->getKey(),
+            'ticket_type_id' => $this->ticketType->getKey(),
+        ]);
+
+        return $booking;
+    }
+}

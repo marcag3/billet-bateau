@@ -128,6 +128,14 @@ class Booking extends Model
     }
 
     /**
+     * @param  Builder<Booking>  $query
+     */
+    public function scopeForEmail(Builder $query, string $email): void
+    {
+        $query->whereRaw('lower(contact_email) = ?', [Customer::normalizeEmail($email)]);
+    }
+
+    /**
      * Upcoming bookings of a guest that hold seats, in any program.
      *
      * @param  Builder<Booking>  $query
@@ -135,7 +143,7 @@ class Booking extends Model
     public function scopeActiveForEmail(Builder $query, string $email): void
     {
         $query
-            ->whereRaw('lower(contact_email) = ?', [Customer::normalizeEmail($email)])
+            ->forEmail($email)
             ->where(static function (Builder $query): void {
                 $query->whereNull('confirmation_expires_at')->orWhere('confirmation_expires_at', '>', now());
             })

@@ -3,9 +3,9 @@
 namespace App\Models;
 
 use Database\Factories\CustomerFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Str;
 
@@ -39,10 +39,16 @@ class Customer extends Authenticatable
         ];
     }
 
-    /** @return HasMany<Booking, $this> */
-    public function bookings(): HasMany
+    /**
+     * The bookings this customer may see and change: the confirmed ones made with their verified address,
+     * whoever made them and whenever. `customer_id` gives no access: when staff correct the address of a
+     * booking, it leaves the account of the previous guest and joins the account of the new one.
+     *
+     * @return Builder<Booking>
+     */
+    public function confirmedBookings(): Builder
     {
-        return $this->hasMany(Booking::class, 'customer_id');
+        return Booking::query()->forEmail($this->email)->whereNull('confirmation_expires_at');
     }
 
     /** Emails are stored and compared in this form. */

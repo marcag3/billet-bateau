@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Actions;
+
+use App\Models\Booking;
+use App\Models\Program;
+use App\Models\Trip;
+use App\Support\Bookings\GuestBookingLock;
+use App\Support\Trips\PublicTripOptions;
+use App\Support\Trips\TripSeatOccupancy;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Moves a booking to another trip of its program at the request of its guest. The seats of the first
+ * trip are given up only if the other trip has enough: otherwise nothing changes.
+ *
+ * Ticket types and their prices belong to the program, so the tickets are valid on any of its trips.
+ * The limit of active bookings is not checked: the guest does not get one more.
+ */
+final class ChangeCustomerBookingTripAction
+{
+    public function __construct(private readonly CancelPublicBookingAction $cancelAction) {}
+
+    /**
+     * @throws ValidationException
+     */
+    public function handle(Booking $booking, string $tripId): void
+    {
+        // The request was sent twice.
+        if ($booking->trip_id === $tripId) {
+            return;
+        }
+
+        $moved = DB::transaction(function () use ($booking, $tripId): Booking {
+            $locked = GuestBookingLock::acquire($booking, 'booking', $tripId)->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
+            $this->cancelAction->assertGuestCanChange($locked);
+            $this->assertOffered($locked, $tripId);
+
+            TripSeatOccupancy::guard($tripId, 'trip_id', static function () use ($locked, $tripId): void {
+                $locked->trip_id = $tripId;
+                $locked->restartDepartureFollowUp();
+                $locked->save();
+            });
+
+            return $locked;
+        });
+
+        SendBookingModifiedNotificationAction::run($moved);
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function assertOffered(Booking $booking, string $tripId): void
+    {
+        $program = Program::query()->findOrFail($booking->program_id);
+        $trip = Trip::query()->whereKey($tripId)->whereBelongsTo($program)->first();
+
+        if ($trip === null || ! PublicTripOptions::isOpen($program) || ! $trip->isPubliclyBookable()) {
+            throw ValidationException::withMessages([
+                'trip_id' => [__('This trip is no longer available for booking.')],
+            ]);
+        }
+    }
+}
