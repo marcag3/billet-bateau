@@ -128,6 +128,9 @@ jobs:
         run: npm ci
 
       - run: npm run build
+        env:
+          # Build the committed Wayfinder files; the last step checks them.
+          DISABLE_WAYFINDER: "true"
 
       - name: Copy .env
         run: php -r "file_exists('.env') || copy('.env.example', '.env');"
@@ -156,3 +159,20 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
         run: vendor/bin/phpunit --testsuite Unit,Feature
+
+      # Wayfinder reads column types from the database, which PHPUnit has just migrated.
+      - name: Check that the committed Wayfinder files are up to date
+        env:
+          APP_ENV: local # Boost registers its route only here.
+          DB_CONNECTION: pgsql
+          DB_HOST: postgres
+          DB_PORT: "5432"
+          DB_DATABASE: testing
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          mkdir "$RUNNER_TEMP/wayfinder"
+          cp -r resources/js/actions resources/js/routes "$RUNNER_TEMP/wayfinder"
+          php artisan wayfinder:generate
+          diff -r "$RUNNER_TEMP/wayfinder/actions" resources/js/actions
+          diff -r "$RUNNER_TEMP/wayfinder/routes" resources/js/routes
