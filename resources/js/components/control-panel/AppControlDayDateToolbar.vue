@@ -44,7 +44,6 @@
                         <q-date
                             v-model="qDateModel"
                             mask="YYYY-MM-DD"
-                            @update:model-value="onDatePicked"
                         />
                     </q-card-section>
                 </q-card>
@@ -104,16 +103,7 @@ const qDateModel = computed<string | null>({
             return;
         }
         selectedDateYmd.value = ymd;
+        dateDialogOpen.value = false;
     },
 });
-
-function onDatePicked(value: string | null): void {
-    const ymd = normalizeCalendarYmd(value);
-    if (ymd == null) {
-        return;
-    }
-    selectedDateYmd.value = ymd;
-    showAllDates.value = false;
-    dateDialogOpen.value = false;
-}
 </script>

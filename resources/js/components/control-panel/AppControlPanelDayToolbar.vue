@@ -40,7 +40,6 @@
                             :options="isDaySelectable"
                             :navigation-min-year-month="navigationMinYearMonth"
                             :navigation-max-year-month="navigationMaxYearMonth"
-                            @update:model-value="onDatePicked"
                         />
                     </q-card-section>
                 </q-card>
@@ -154,6 +153,7 @@ const qDateModel = computed<string | null>({
             return;
         }
         selectedDateYmd.value = ymd;
+        dateDialogOpen.value = false;
     },
 });
 
@@ -228,14 +228,5 @@ function isDaySelectable(dayHash: string): boolean {
 function hasTripOnDay(dayHash: string): boolean {
     const ymd = qDateDayHashToIsoYmd(dayHash);
     return tripDateYmdSet.value.has(ymd);
-}
-
-function onDatePicked(value: string | null): void {
-    const ymd = normalizeCalendarYmd(value);
-    if (ymd == null) {
-        return;
-    }
-    selectedDateYmd.value = ymd;
-    dateDialogOpen.value = false;
 }
 </script>
