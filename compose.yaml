@@ -21,6 +21,8 @@ services:
             AUTORUN_ENABLED: "false"
             HEALTHCHECK_PATH: "/up"
             SSL_MODE: "off"
+            # The image says /config, where the PowerSync config is mounted read-only below.
+            XDG_CONFIG_HOME: /home/sail/.config
         volumes:
             - ".:/var/www/html"
             - "./deploy/config/powersync:/config:ro"
