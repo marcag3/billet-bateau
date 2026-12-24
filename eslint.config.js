@@ -69,6 +69,10 @@ const restrictedTemplateSyntax = [
         selector: inTemplateAttribute('/\\btext-grey(-[1-8])?(?![\\w-])/', 'class'),
         message: 'This grey is too pale to be read on the page background. Use `text-grey-9`.',
     },
+    {
+        selector: `VElement[name="q-icon"] > VStartTag :matches(${inTemplateAttribute('/^(grey(-[1-6])?|amber(-\\d+)?|warning)$/', 'color')})`,
+        message: 'This color is too pale for an icon on white. Use `grey-7`, or `orange-10` for a warning.',
+    },
 ];
 
 const bareStringsInTemplate = [
