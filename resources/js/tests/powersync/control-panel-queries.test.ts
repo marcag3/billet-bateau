@@ -366,11 +366,10 @@ describe('control-panel-queries', () => {
         } as never, NOW_MS);
 
         expect(mapped.bookedCount).toBe(2);
-        expect(mapped.bookingTickets).toEqual([
+        expect(mapped.pendingBookingGroups.flatMap((group) => group.tickets)).toEqual([
             { id: 'bt-1', name: 'Ada', booking_id: 'b-1', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false },
             { id: 'bt-2', name: 'bob@example.com', booking_id: 'b-2', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false },
         ]);
-        expect(mapped.bookedTicketNames).toEqual(['Ada', 'bob@example.com']);
     });
 
     it('mapControlPanelTripCardRow derives pending groups from passengers', () => {
@@ -448,7 +447,7 @@ describe('control-panel-queries', () => {
 
         expect(mapped.bookedCount).toBe(1);
         expect(mapped.activeBookedCount).toBe(0);
-        expect(mapped.bookingTickets).toEqual([
+        expect(mapped.pendingBookingGroups.flatMap((group) => group.tickets)).toEqual([
             { id: 'bt-1', name: 'Ada', booking_id: 'b1', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false },
         ]);
     });
@@ -579,7 +578,7 @@ describe('control-panel-queries', () => {
         } as never, NOW_MS);
 
         expect(mapped.bookedCount).toBe(1);
-        expect(mapped.bookingTickets).toEqual([
+        expect(mapped.pendingBookingGroups.flatMap((group) => group.tickets)).toEqual([
             { id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false },
         ]);
     });

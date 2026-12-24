@@ -101,7 +101,6 @@ function departureTimeOnPanel(iso: string): string {
         passengers: [],
         bookedCount: 0,
         activeBookedCount: 0,
-        bookingTickets: [],
         pendingBookingGroups: [],
         activePendingBookingGroups: [],
         releasedBookingGroups: [],

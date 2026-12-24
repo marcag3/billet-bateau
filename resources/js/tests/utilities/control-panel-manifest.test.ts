@@ -75,7 +75,6 @@ describe('control-panel-manifest', () => {
         const card = (status: string, pending: string[], released: string[]) => ({
             voyage: { id: 'v1', status } as never,
             passengers: [passenger],
-            bookingTickets: [],
             pendingBookingGroups: groupTicketsByBookingId(pending.map((id) => row(id, 'b2'))),
             releasedBookingGroups: groupTicketsByBookingId(released.map((id) => row(id, 'b2'))),
             ticketTypeIdsByTicketId: {},

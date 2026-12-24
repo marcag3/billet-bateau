@@ -499,10 +499,8 @@ export function mapControlPanelTripCardRow(
      * another departure of the trip.
      */
     passengers: PassengerOutput[];
-    bookedTicketNames: string[];
     bookedCount: number;
     activeBookedCount: number;
-    bookingTickets: ControlPanelBookingTicketRow[];
     pendingBookingGroups: ControlPanelPendingBookingGroup[];
     /** Not checked in, seat given away: they take no seat unless they are readmitted. */
     releasedBookingGroups: ControlPanelPendingBookingGroup[];
@@ -524,30 +522,19 @@ export function mapControlPanelTripCardRow(
     const allTickets = withoutExpiredTickets(ticketRows, passengers, nowMs);
     const tickets = bookingTicketsForTripCard(allTickets, voyage);
     const activeTickets = activeBookingTickets(allTickets);
-    const names: string[] = [];
-    for (const bt of tickets) {
-        const label = bookingTicketDisplayName(bt);
-        if (label !== '—') {
-            names.push(label);
-        }
-    }
 
     const voyageBoatPivots = asArray(voyageInclude?.voyageBoatPivotIds);
     const voyageGuidePivots = asArray(voyageInclude?.voyageGuidePivotIds);
 
     const unboarded = splitUnboardedTickets(tickets, passengers);
     const activeUnboarded = splitUnboardedTickets(activeTickets, passengers);
-    const releasedTicketIds = new Set(unboarded.released.map((ticket) => ticket.id));
-    const seatedTickets = tickets.filter((ticket) => !releasedTicketIds.has(ticket.id));
 
     return {
         trip: row as unknown as TripWithRelationsRow,
         voyage,
         passengers,
-        bookedTicketNames: names,
-        bookedCount: seatedTickets.length,
+        bookedCount: tickets.length - unboarded.released.length,
         activeBookedCount: activeTickets.length - activeUnboarded.released.length,
-        bookingTickets: seatedTickets.map(toBookingTicketRow),
         pendingBookingGroups: groupTicketsByBookingId(unboarded.pending.map(toBookingTicketRow)),
         releasedBookingGroups: groupTicketsByBookingId(unboarded.released.map(toBookingTicketRow)),
         activePendingBookingGroups: groupTicketsByBookingId(
