@@ -4,7 +4,6 @@
  * Day-scoped joins, includes, and aggregates for the program control panel.
  * Prefer composing queries here over hand-rolled Maps in Vue composables.
  *
- * @see docs/liveQuery.md
  * @see https://tanstack.com/db/latest/docs/guides/live-queries
  */
 
