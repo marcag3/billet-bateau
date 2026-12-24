@@ -108,6 +108,7 @@ const bookingsTable = new Table({
     cancelled_by: column.text,
     cancelled_by_voyage_id: column.text,
     attendance_confirmed_at: column.text,
+    confirmation_expires_at: column.text,
 });
 
 const waterRoutesTable = new Table({

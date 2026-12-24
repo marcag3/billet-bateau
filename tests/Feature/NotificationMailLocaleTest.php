@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
+use App\Models\Customer;
 use App\Models\Program;
 use App\Models\ProgramInvitation;
 use App\Models\Trip;
@@ -13,6 +14,8 @@ use App\Notifications\BookingConfirmationNotification;
 use App\Notifications\BookingDepartureReminderNotification;
 use App\Notifications\BookingModifiedNotification;
 use App\Notifications\BookingReactivationNotification;
+use App\Notifications\ConfirmBookingEmailNotification;
+use App\Notifications\CustomerLoginLinkNotification;
 use App\Notifications\ProgramInvitationNotification;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -64,7 +67,9 @@ class NotificationMailLocaleTest extends TestCase
     public static function notifications(): array
     {
         return [
-            'confirmation' => [static fn (Booking $booking) => new BookingConfirmationNotification($booking, Str::random(64))],
+            'confirmation' => [static fn (Booking $booking) => new BookingConfirmationNotification($booking)],
+            'email confirmation' => [static fn (Booking $booking) => new ConfirmBookingEmailNotification($booking, 'https://example.com')],
+            'login link' => [static fn (Booking $booking) => new CustomerLoginLinkNotification(Customer::factory()->create(), 'https://example.com', 30)],
             'reminder' => [static fn (Booking $booking) => new BookingDepartureReminderNotification($booking, DepartureReminder::Early)],
             'modification' => [static fn (Booking $booking) => new BookingModifiedNotification($booking)],
             'cancellation' => [static fn (Booking $booking) => new BookingCancellationNotification($booking)],

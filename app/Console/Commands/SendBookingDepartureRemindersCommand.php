@@ -25,6 +25,7 @@ class SendBookingDepartureRemindersCommand extends Command
         Booking::query()
             ->whereNotNull('cancel_token_hash')
             ->whereNotNull('contact_email')
+            ->whereNull('confirmation_expires_at')
             ->whereNull(DepartureReminder::Morning->value)
             ->whereHas('trip', static function ($query): void {
                 $query->whereBetween('scheduled_departure_at', [

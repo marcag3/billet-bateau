@@ -25,8 +25,17 @@ const releasedTicket = {
     ticket_type_id: null,
 };
 
-function mountCard(nowMs: number, capacity = 2, attendanceConfirmed = false) {
-    const bookedTicket = { ...lateTicket, attendance_confirmed: attendanceConfirmed };
+function mountCard(
+    nowMs: number,
+    capacity = 2,
+    attendanceConfirmed = false,
+    awaitingConfirmation = false,
+) {
+    const bookedTicket = {
+        ...lateTicket,
+        attendance_confirmed: attendanceConfirmed,
+        awaiting_confirmation: awaitingConfirmation,
+    };
     const card = {
         trip: { id: 'trip-1', scheduled_departure_at: DEPARTURE, capacity },
         voyage: null,
@@ -88,4 +97,11 @@ describe('AppControlPanelTripCard attendance answers', () => {
         expect(mountCard(minutesBeforeDeparture(60), 2, true).findAll(label)).toHaveLength(1);
         expect(mountCard(minutesBeforeDeparture(60)).findAll(label)).toHaveLength(0);
     });
+});
+
+it('marks a guest who has not confirmed their email address', () => {
+    const label = '[aria-label="programsControl.awaitingConfirmation"]';
+
+    expect(mountCard(minutesBeforeDeparture(60)).find(label).exists()).toBe(false);
+    expect(mountCard(minutesBeforeDeparture(60), 2, false, true).find(label).exists()).toBe(true);
 });

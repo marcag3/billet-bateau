@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
     tripRows: [] as Record<string, unknown>[],
     updateBooking: vi.fn(),
+    confirmBooking: vi.fn(),
     notify: vi.fn(),
 }));
 
@@ -31,6 +32,7 @@ vi.mock('../../composables/useBookingAdminCrud', () => ({
     isBookingCancelled: (deletedAt: string | null) => deletedAt != null,
     useBookingAdminCrud: () => ({
         updateBooking: mocks.updateBooking,
+        confirmBooking: mocks.confirmBooking,
         clearSeatReleases: vi.fn(),
     }),
 }));
@@ -103,6 +105,20 @@ describe('useControlBookingEditForm', () => {
                     ticket('ticket-3', 'booking-2'),
                     ticket('ticket-4', 'booking-2'),
                 ]),
+                trips: collectionOf(
+                    ['trip-1', 'trip-2'].map((id) => ({
+                        id,
+                        program_id: 'program-1',
+                        product_id: 'product-1',
+                        scheduled_departure_at: null,
+                    })),
+                ),
+                products: collectionOf([{ id: 'product-1', boat_type_id: null, water_route_id: null, capacity: 2 }]),
+                boat_types: collectionOf([]),
+                water_routes: collectionOf([]),
+                voyages: collectionOf([]),
+                voyage_boat: collectionOf([]),
+                voyage_guide: collectionOf([]),
                 passengers: collectionOf([]),
                 check_ins: collectionOf([]),
                 ticket_types: collectionOf([]),
@@ -132,5 +148,30 @@ describe('useControlBookingEditForm', () => {
         expect(mocks.notify).toHaveBeenCalledWith(
             expect.objectContaining({ message: 'programsControl.capacityFull' }),
         );
+    });
+
+    it.each([
+        { state: 'pending', delayMs: 60_000, seatsLeft: 0, confirms: true },
+        { state: 'expired', delayMs: -60_000, seatsLeft: 2, confirms: true },
+        { state: 'expired', delayMs: -60_000, seatsLeft: 1, confirms: false },
+    ])('confirms a $state booking with $seatsLeft other seats left: $confirms', async ({ state, delayMs, seatsLeft, confirms }) => {
+        const { bookings, booking_tickets: tickets } = mocks.context.collections as Record<
+            string,
+            ReturnType<typeof collectionOf>
+        >;
+        bookings.value.update('booking-1', (draft) => {
+            draft.confirmation_expires_at = new Date(Date.now() + delayMs).toISOString();
+        });
+        // Other guests of the same trip, which has two seats.
+        for (let index = seatsLeft; state === 'expired' && index < 2; index += 1) {
+            bookings.value.insert(booking(`booking-other-${index}`, 'trip-1'));
+            tickets.value.insert(ticket(`ticket-other-${index}`, `booking-other-${index}`));
+        }
+        const form = await mountForm();
+
+        expect(form.confirmationState.value).toBe(state);
+        await form.onConfirmBooking();
+
+        expect(mocks.confirmBooking).toHaveBeenCalledTimes(confirms ? 1 : 0);
     });
 });

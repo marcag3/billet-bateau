@@ -12,8 +12,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Seats taken on a trip, counted like the control panel does on the client.
  *
- * A ticket of an active booking holds a seat until staff release it (`released_at`). Someone on the
- * manifest always holds a seat, whether their ticket was released or never made it to the server.
+ * A ticket of an active booking holds a seat until staff release it (`released_at`) or until the guest
+ * lets the confirmation delay of the booking pass. Someone on the manifest always holds a seat, whether
+ * their ticket still holds one or never made it to the server.
  */
 final class TripSeatOccupancy
 {
@@ -38,7 +39,7 @@ final class TripSeatOccupancy
             ->whereNull('bookings.deleted_at')
             ->whereIn('bookings.trip_id', $tripIds)
             ->where(static function (Builder $query): void {
-                $query->whereNull('booking_tickets.released_at')->orWhereNotNull('passengers.id');
+                $query->whereNotNull('passengers.id')->orWhere(self::reserved(...));
             })
             ->selectRaw('bookings.trip_id as trip_id, count(*) as seats')
             ->groupBy('bookings.trip_id')
@@ -87,8 +88,24 @@ final class TripSeatOccupancy
     }
 
     /**
+     * Tickets that hold a seat even if nobody boarded with them.
+     *
+     * @param  Builder<BookingTicket>  $query
+     */
+    private static function reserved(Builder $query): void
+    {
+        $query
+            ->whereNull('booking_tickets.released_at')
+            ->where(static function (Builder $query): void {
+                $query
+                    ->whereNull('bookings.confirmation_expires_at')
+                    ->orWhere('bookings.confirmation_expires_at', '>', now());
+            });
+    }
+
+    /**
      * Passengers without a `booking_ticket_id` first account for tickets of their booking nobody
-     * boarded with, released ones first; the others take a seat of their own.
+     * boarded with, those that hold no seat first; the others take a seat of their own.
      *
      * @param  list<string>  $tripIds
      * @return array<string, int>
@@ -110,21 +127,23 @@ final class TripSeatOccupancy
             return [];
         }
 
-        $ticketsByBookingId = BookingTicket::query()
-            ->whereIn('booking_id', $groups->pluck('booking_id')->filter()->all())
+        $unboardedTickets = BookingTicket::query()
+            ->whereIn('booking_tickets.booking_id', $groups->pluck('booking_id')->filter()->all())
             ->whereDoesntHave('passenger')
-            ->selectRaw('booking_id, count(released_at) as released, count(*) - count(released_at) as reserved')
-            ->groupBy('booking_id')
-            ->toBase()
-            ->get()
-            ->keyBy('booking_id');
+            ->join('bookings', 'bookings.id', '=', 'booking_tickets.booking_id')
+            ->selectRaw('booking_tickets.booking_id, count(*) as unboarded')
+            ->groupBy('booking_tickets.booking_id');
+
+        $unboarded = (clone $unboardedTickets)->pluck('unboarded', 'booking_id');
+        $reserved = $unboardedTickets->where(self::reserved(...))->pluck('unboarded', 'booking_id');
 
         $extraByTripId = [];
 
         foreach ($groups as $group) {
-            $tickets = $ticketsByBookingId->get($group->booking_id);
-            $afterReleased = max(0, (int) $group->passengers_count - (int) ($tickets->released ?? 0));
-            $alreadyCounted = min($afterReleased, (int) ($tickets->reserved ?? 0));
+            $reservedTickets = (int) ($reserved[$group->booking_id] ?? 0);
+            $freedTickets = (int) ($unboarded[$group->booking_id] ?? 0) - $reservedTickets;
+            $afterFreed = max(0, (int) $group->passengers_count - $freedTickets);
+            $alreadyCounted = min($afterFreed, $reservedTickets);
 
             $extraByTripId[$group->trip_id] = ($extraByTripId[$group->trip_id] ?? 0)
                 + (int) $group->passengers_count - $alreadyCounted;

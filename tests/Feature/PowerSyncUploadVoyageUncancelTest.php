@@ -110,6 +110,23 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
         );
     }
 
+    public function test_guests_who_never_confirmed_get_no_email_about_the_trip(): void
+    {
+        Notification::fake();
+        [$user, , $voyage, $booking] = $this->readyVoyageWithBooking();
+        $booking->update(['confirmation_expires_at' => now()->subMinute()]);
+
+        foreach (['cancelled', 'ready'] as $status) {
+            $this->actingAs($user)->postJson('/api/powersync/upload', [
+                'crud' => [['op' => 'PATCH', 'type' => 'voyages', 'id' => $voyage->getKey(), 'data' => ['status' => $status]]],
+            ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+            $this->assertSame($status === 'cancelled', $booking->refresh()->trashed());
+        }
+
+        Notification::assertNothingSent();
+    }
+
     public function test_uncancel_leaves_user_cancelled_bookings_deleted(): void
     {
         Notification::fake();

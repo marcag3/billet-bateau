@@ -2,10 +2,7 @@ import { computed, type Ref } from 'vue';
 import { useLiveQuery } from '@tanstack/vue-db';
 import { eq } from '@tanstack/db';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import { activeProgramIdRef } from '../powersync/powersync-runtime-state';
 import {
-    areControlPanelQueryCollectionsReady,
-    buildControlPanelTripCardsQuery,
     buildProgramTripDepartureRowsQuery,
     mapControlPanelTripCardRow,
     tripDepartureMatchesLocalDateYmd,
@@ -18,10 +15,11 @@ import {
 import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
 import { resolveProgramTimezone } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from './useControlDayDateRoute';
+import { useTripCardRows } from './useTripCardRows';
 
 export type ControlPanelTripCardModel = ReturnType<typeof mapControlPanelTripCardRow>;
 
-export function useControlPanelDayBoard(programId: Ref<string>) {
+export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<Ref<number>>) {
     const powersync = getAppPowerSyncContext();
 
     const {
@@ -33,55 +31,8 @@ export function useControlPanelDayBoard(programId: Ref<string>) {
 
     const dayFilterYmd = computed(() => selectedDateYmd.value.trim());
 
-    const collections = {
-        trips: powersync.collections.trips,
-        products: powersync.collections.products,
-        boat_types: powersync.collections.boat_types,
-        water_routes: powersync.collections.water_routes,
-        voyages: powersync.collections.voyages,
-        passengers: powersync.collections.passengers,
-        bookings: powersync.collections.bookings,
-        booking_tickets: powersync.collections.booking_tickets,
-        voyage_boat: powersync.collections.voyage_boat,
-        voyage_guide: powersync.collections.voyage_guide,
-        check_ins: powersync.collections.check_ins,
-        programs: powersync.collections.programs,
-    };
-
-    const liveQueryDeps = [
-        collections.trips,
-        collections.products,
-        collections.boat_types,
-        collections.water_routes,
-        collections.voyages,
-        collections.passengers,
-        collections.bookings,
-        collections.booking_tickets,
-        collections.voyage_boat,
-        collections.voyage_guide,
-        collections.check_ins,
-        collections.programs,
-        programId,
-        activeProgramIdRef,
-    ] as const;
-
-    /** Rebuild live queries when program_scope rows land (collection refs alone do not change). */
-    const controlPanelCollectionSyncKey = computed(() => {
-        const sizes = [
-            collections.trips.value,
-            collections.products.value,
-            collections.boat_types.value,
-            collections.water_routes.value,
-            collections.voyages.value,
-            collections.passengers.value,
-            collections.bookings.value,
-            collections.booking_tickets.value,
-            collections.voyage_boat.value,
-            collections.voyage_guide.value,
-            collections.check_ins.value,
-        ].map((col) => col?.size ?? 0);
-        return `${activeProgramIdRef.value}:${sizes.join(',')}`;
-    });
+    const { collections } = powersync;
+    const { rows: tripCardRows, syncKey } = useTripCardRows(programId);
 
     const { data: programRowsRaw } = useLiveQuery(
         (queryBuilder) => {
@@ -128,35 +79,12 @@ export function useControlPanelDayBoard(programId: Ref<string>) {
             }
             return buildProgramTripDepartureRowsQuery(queryBuilder, tripsCol, pid);
         },
-        [collections.trips, programId, controlPanelCollectionSyncKey],
-    );
-
-    const { data: tripCardsRaw } = useLiveQuery(
-        (queryBuilder) => {
-            const cols = {
-                trips: collections.trips.value,
-                products: collections.products.value,
-                boat_types: collections.boat_types.value,
-                water_routes: collections.water_routes.value,
-                voyages: collections.voyages.value,
-                passengers: collections.passengers.value,
-                bookings: collections.bookings.value,
-                booking_tickets: collections.booking_tickets.value,
-                voyage_boat: collections.voyage_boat.value,
-                voyage_guide: collections.voyage_guide.value,
-                check_ins: collections.check_ins.value,
-            };
-            if (!areControlPanelQueryCollectionsReady(cols, programId.value)) {
-                return undefined;
-            }
-            return buildControlPanelTripCardsQuery(queryBuilder, cols, programId.value);
-        },
-        [...liveQueryDeps, controlPanelCollectionSyncKey],
+        [collections.trips, programId, syncKey],
     );
 
     const tripCards = computed((): ControlPanelTripCardModel[] => {
         const ymd = dayFilterYmd.value;
-        return (tripCardsRaw.value ?? [])
+        return tripCardRows.value
             .filter((row) =>
                 tripDepartureMatchesLocalDateYmd(
                     row.scheduled_departure_at,
@@ -164,7 +92,7 @@ export function useControlPanelDayBoard(programId: Ref<string>) {
                     programTimezone.value,
                 ),
             )
-            .map(mapControlPanelTripCardRow);
+            .map((row) => mapControlPanelTripCardRow(row, nowMs.value));
     });
 
     const tripDateYmds = computed((): string[] =>

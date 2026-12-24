@@ -1,0 +1,48 @@
+import { computed, type Ref } from 'vue';
+import { useLiveQuery } from '@tanstack/vue-db';
+import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import {
+    areControlPanelQueryCollectionsReady,
+    buildControlPanelTripCardsQuery,
+    type ControlPanelTripCardQueryRow,
+} from '../powersync/control-panel-queries';
+
+/** Live rows behind the trip cards of a program: each trip with its tickets, voyage and passengers. */
+export function useTripCardRows(programId: Readonly<Ref<string>>) {
+    const { collections, activeProgramIdRef } = getAppPowerSyncContext();
+
+    const queryCollections = computed(() => ({
+        trips: collections.trips.value,
+        products: collections.products.value,
+        boat_types: collections.boat_types.value,
+        water_routes: collections.water_routes.value,
+        voyages: collections.voyages.value,
+        passengers: collections.passengers.value,
+        bookings: collections.bookings.value,
+        booking_tickets: collections.booking_tickets.value,
+        voyage_boat: collections.voyage_boat.value,
+        voyage_guide: collections.voyage_guide.value,
+        check_ins: collections.check_ins.value,
+    }));
+
+    /** Rebuild live queries when program_scope rows land (collection refs alone do not change). */
+    const syncKey = computed(() => {
+        const sizes = Object.values(queryCollections.value).map((col) => col?.size ?? 0);
+        return `${activeProgramIdRef.value}:${sizes.join(',')}`;
+    });
+
+    const { data } = useLiveQuery(
+        (queryBuilder) => {
+            const cols = queryCollections.value;
+            return areControlPanelQueryCollectionsReady(cols, programId.value)
+                ? buildControlPanelTripCardsQuery(queryBuilder, cols, programId.value)
+                : undefined;
+        },
+        [queryCollections, programId, syncKey],
+    );
+
+    return {
+        rows: computed(() => (data.value ?? []) as unknown as ControlPanelTripCardQueryRow[]),
+        syncKey,
+    };
+}

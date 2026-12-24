@@ -25,8 +25,9 @@ class TripSeatOccupancyTest extends TestCase
      * @param  list<array<string, mixed>>  $passengers
      */
     #[DataProvider('casesSharedWithTheClient')]
-    public function test_counts_the_same_seats_as_the_client(array $bookings, array $passengers, int $seats): void
+    public function test_counts_the_same_seats_as_the_client(array $bookings, array $passengers, int $seats, string $now): void
     {
+        $this->travelTo($now);
         $program = Program::factory()->create();
         $trip = Trip::factory()->forProgram($program)->create();
         $ticketType = TicketType::factory()->forProgram($program)->create();
@@ -59,15 +60,18 @@ class TripSeatOccupancyTest extends TestCase
     }
 
     /**
-     * @return array<string, array{bookings: list<array<string, mixed>>, passengers: list<array<string, mixed>>, seats: int}>
+     * @return array<string, array{bookings: list<array<string, mixed>>, passengers: list<array<string, mixed>>, seats: int, now: string}>
      */
     public static function casesSharedWithTheClient(): array
     {
         $json = file_get_contents(__DIR__.'/../Fixtures/seat-occupancy-cases.json');
-        $cases = json_decode((string) $json, true, flags: JSON_THROW_ON_ERROR)['cases'];
+        ['cases' => $cases, 'now' => $now] = json_decode((string) $json, true, flags: JSON_THROW_ON_ERROR);
 
         return array_map(
-            static fn (array $case): array => Arr::only($case, ['bookings', 'passengers', 'seats']),
+            static fn (array $case): array => [
+                ...Arr::only($case, ['bookings', 'passengers', 'seats']),
+                'now' => $now,
+            ],
             array_column($cases, null, 'name'),
         );
     }

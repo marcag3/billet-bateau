@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\CustomerLinkController;
+use App\Http\Controllers\Api\CustomerSessionController;
 use App\Http\Controllers\Api\PowerSyncCredentialsController;
 use App\Http\Controllers\Api\PowerSyncUploadController;
 use App\Http\Controllers\Api\PresignUploadController;
@@ -38,6 +40,24 @@ Route::prefix('public')->middleware('throttle:120,1')->group(function (): void {
     Route::post('bookings/confirm/{token}', [PublicBookingAttendanceController::class, 'confirm'])
         ->where('token', '[A-Za-z0-9]{64}')
         ->name('api.public.bookings.confirm.store');
+});
+
+Route::prefix('customer')->middleware('web')->group(function (): void {
+    Route::get('session', [CustomerSessionController::class, 'show'])
+        ->middleware('throttle:60,1')
+        ->name('api.customer.session.show');
+    Route::delete('session', [CustomerSessionController::class, 'destroy'])
+        ->middleware('throttle:60,1')
+        ->name('api.customer.session.destroy');
+    Route::post('link', [CustomerLinkController::class, 'send'])
+        ->middleware('throttle:customer-link-request')
+        ->name('api.customer.link.send');
+    Route::post('link/preview', [CustomerLinkController::class, 'preview'])
+        ->middleware('throttle:30,1')
+        ->name('api.customer.link.preview');
+    Route::post('link/use', [CustomerLinkController::class, 'use'])
+        ->middleware('throttle:30,1')
+        ->name('api.customer.link.use');
 });
 
 Route::middleware(['web', 'throttle:60,1'])->group(function (): void {

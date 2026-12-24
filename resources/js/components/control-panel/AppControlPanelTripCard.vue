@@ -41,6 +41,10 @@
                                     :aria-label="t('programsControl.absent')" />
                                 <q-icon v-else-if="item.kind === 'released'" name="event_seat" color="grey-7" size="xs"
                                     :aria-label="t('programsControl.seatReleased')" />
+                                <q-icon v-else-if="item.tickets.some((ticket) => ticket.awaiting_confirmation)"
+                                    name="mark_email_unread" color="orange-10" size="xs" role="img"
+                                    :title="t('programsControl.awaitingConfirmation')"
+                                    :aria-label="t('programsControl.awaitingConfirmation')" />
                                 <q-icon v-else-if="item.tickets.some((ticket) => ticket.attendance_confirmed)"
                                     name="thumb_up" color="primary" size="xs" role="img"
                                     :title="t('programsControl.attendanceConfirmed')"

@@ -365,6 +365,9 @@ export default {
         unknownBoatType: "Unknown boat type",
         unknownWaterRoute: "Unknown route",
         unknownProduct: "Unknown product",
+        pendingTitle: "One last step",
+        pendingBody:
+            "Open the email sent to {email} and confirm your booking. Your seats are held until {time}.",
         successTitle: "Booking confirmed",
         successBody:
             "We received your booking for {total} ticket(s). Your booking reference is {id}.",
@@ -409,6 +412,40 @@ export default {
         voyageStarted: "This trip has already started. Please see the staff at the dock.",
         loadFailed: "Unable to load this booking. Please try again later.",
         confirmFailed: "Unable to save your answer. Please try again later.",
+    },
+    publicCustomerLink: {
+        confirmTitle: "Confirm your booking",
+        confirmButton: "Confirm my booking",
+        confirmedTitle: "Booking confirmed",
+        signInTitle: "Sign in",
+        signInButton: "Sign in",
+        signedInTitle: "You are signed in",
+        willSignIn: "You will be signed in as {email}.",
+        signedInAs: "You are signed in as {email}.",
+        seePrograms: "See the programs",
+        askNewLink: "Request a new link",
+        alreadyConfirmed: "Your booking is already confirmed.",
+        bookingExpired: "The delay has passed and your seats were released. You can book again.",
+        departed: "This trip has already departed.",
+        linkExpired: "This link has expired.",
+        linkUsed: "This link was already used.",
+        invalidLink: "This link is invalid, or the booking was cancelled.",
+        loadFailed: "Unable to check this link. Please try again later.",
+        useFailed: "The confirmation failed. Please try again.",
+    },
+    publicCustomerLogin: {
+        title: "Sign in",
+        subtitle: "Receive a sign-in link by email. The account is created with your first confirmed booking.",
+        submit: "Send me a link",
+        sent: "If an account exists for {email}, a sign-in link has just been sent.",
+        tooMany: "Too many requests. Please try again later.",
+        failed: "Unable to send the link. Please try again later.",
+    },
+    publicCustomerMenu: {
+        signIn: "Sign in",
+        account: "My account",
+        signOut: "Sign out",
+        signOutFailed: "Unable to sign out. Please try again.",
     },
     boatsList: {
         title: "Boats",
@@ -775,6 +812,7 @@ export default {
         releaseSeatsMessage:
             "These guests have not checked in. Uncheck anyone who is on their way: the other seats become free right away. A latecomer can be let back in while there is room.",
         seatsReleased: "Seats given away: {count}",
+        awaitingConfirmation: "Email not confirmed yet",
         attendanceConfirmed: "Answered “I'm coming”",
         seatReleased: "Seat given away",
         readmit: "Let back in",
@@ -827,6 +865,16 @@ export default {
             "This booking was cancelled. Restore it on the same departure, or change the trip and save to rebook elsewhere.",
         bookingCancelledByTripBanner:
             "This booking was cancelled when the trip was cancelled. Uncancel the trip to restore it.",
+        bookingAwaitingConfirmationBanner:
+            "The guest has not confirmed their email address yet. Their seats are held for a limited time.",
+        bookingNotConfirmedBanner:
+            "The guest did not confirm their email address in time. This booking no longer holds seats.",
+        confirmBooking: "Confirm booking",
+        bookingConfirmed: "Booking confirmed.",
+        columnConfirmation: "Confirmation",
+        confirmationConfirmed: "Confirmed",
+        confirmationPending: "Pending",
+        confirmationExpired: "Expired",
         restoreBooking: "Restore booking",
         restoreBookingConfirmTitle: "Restore this booking?",
         restoreBookingConfirmMessage:

@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { useBookingAdminCrud } from './useBookingAdminCrud';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
 import {
@@ -12,6 +13,7 @@ export function useControlPanelCheckIn() {
     const powersync = getAppPowerSyncContext();
     const { t } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
+    const { confirmBooking } = useBookingAdminCrud();
 
     /** Boards the given tickets. The rest of the booking stays pending (absent after departure). */
     async function checkInBooking(input: {
@@ -110,6 +112,12 @@ export function useControlPanelCheckIn() {
                             notes: null,
                         })
                         .isPersisted.promise;
+                }
+
+                // Whoever boards is confirmed. Sent last: the server then sees the check-in and does not
+                // email a confirmation to someone on the boat.
+                if (ticketsForBooking.some((ticket) => ticket.awaiting_confirmation)) {
+                    await confirmBooking(bookingId);
                 }
 
                 void powersync.refreshOutboxSnapshot();

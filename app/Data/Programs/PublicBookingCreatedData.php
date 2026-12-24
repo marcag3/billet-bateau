@@ -12,6 +12,7 @@ final class PublicBookingCreatedData extends Data
         public int $total_tickets,
         public string $contact_name,
         public string $contact_email,
-        public string $cancel_token,
+        /** End of the hold while the guest confirms their email address; null once confirmed. */
+        public ?string $confirmation_expires_at,
     ) {}
 }

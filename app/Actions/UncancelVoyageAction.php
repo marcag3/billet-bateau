@@ -89,7 +89,7 @@ final class UncancelVoyageAction
         foreach ($bookingsToRestore as $booking) {
             $contactEmail = $booking->contact_email;
 
-            if ($contactEmail === null || trim($contactEmail) === '') {
+            if ($contactEmail === null || trim($contactEmail) === '' || $booking->isConfirmationExpired()) {
                 continue;
             }
 

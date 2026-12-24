@@ -77,6 +77,7 @@ export type AttendanceBooking = {
     deleted_at: string | null;
     cancelled_by: string | null;
     cancelled_by_voyage_id: string | null;
+    confirmation_expires_at?: string | null;
 };
 
 export function emptyAttendanceCounts(): AttendanceCounts {
@@ -98,7 +99,10 @@ function isLateCancellation(deletedAt: string, departureAt: string | null): bool
     return noticeMs < LATE_CANCELLATION_HOURS * 60 * 60 * 1000;
 }
 
-/** Counts are in tickets (seats), not bookings. */
+/**
+ * Counts are in tickets (seats), not bookings. Nobody expected a booking that was never confirmed:
+ * whoever boarded with it is present, and the rest counts neither as absent nor as cancelled.
+ */
 export function computeTripAttendance(input: {
     departureAt: string | null;
     hasDeparted: boolean;
@@ -109,6 +113,7 @@ export function computeTripAttendance(input: {
     const counts = emptyAttendanceCounts();
     const bookingsById = new Map(input.bookings.map((booking) => [booking.id, booking]));
     const activeTickets: AttendanceTicket[] = [];
+    const unconfirmedTickets: AttendanceTicket[] = [];
 
     for (const ticket of input.tickets) {
         const booking = bookingsById.get(normalizeId(ticket.booking_id));
@@ -116,7 +121,11 @@ export function computeTripAttendance(input: {
             continue;
         }
         const deletedAt = normalizeId(booking.deleted_at);
-        if (deletedAt.length === 0) {
+        if (normalizeId(booking.confirmation_expires_at).length > 0) {
+            if (deletedAt.length === 0) {
+                unconfirmedTickets.push(ticket);
+            }
+        } else if (deletedAt.length === 0) {
             activeTickets.push(ticket);
         } else if (booking.cancelled_by === 'customer') {
             counts.cancelledByCustomer += 1;
@@ -135,7 +144,11 @@ export function computeTripAttendance(input: {
 
     if (input.hasDeparted) {
         counts.absent = ticketsWithoutPassenger(activeTickets, input.passengers).length;
-        counts.present = activeTickets.length - counts.absent;
+        counts.present =
+            activeTickets.length -
+            counts.absent +
+            unconfirmedTickets.length -
+            ticketsWithoutPassenger(unconfirmedTickets, input.passengers).length;
     }
 
     return counts;

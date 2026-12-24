@@ -1,5 +1,6 @@
 {
-    "description": "Seats taken on a trip whose voyage is boarding. PHPUnit and Vitest both run every case. A booking, ticket or passenger lists its database columns; a column left out is null.",
+    "description": "Seats taken on a trip whose voyage is boarding. PHPUnit and Vitest both run every case. A booking, ticket or passenger lists its database columns; a column left out is null. The current time is `now`.",
+    "now": "2026-07-10T17:58:00Z",
     "cases": [
         {
             "name": "each ticket holds a seat, checked in or not",
@@ -83,6 +84,50 @@
                 { "booking_id": "b1" }
             ],
             "seats": 4
+        },
+        {
+            "name": "a booking waiting for its confirmation holds its seats, a confirmed one too",
+            "bookings": [
+                {
+                    "id": "b1",
+                    "confirmation_expires_at": "2026-07-10T17:58:01Z",
+                    "tickets": [{ "id": "t1" }, { "id": "t2" }]
+                },
+                { "id": "b2", "confirmation_expires_at": null, "tickets": [{ "id": "t3" }] }
+            ],
+            "passengers": [],
+            "seats": 3
+        },
+        {
+            "name": "a booking that was not confirmed in time holds no seat",
+            "bookings": [
+                { "id": "b1", "tickets": [{ "id": "t1" }] },
+                {
+                    "id": "b2",
+                    "confirmation_expires_at": "2026-07-10T17:58:00Z",
+                    "tickets": [{ "id": "t2" }, { "id": "t3" }]
+                }
+            ],
+            "passengers": [],
+            "seats": 1
+        },
+        {
+            "name": "whoever boarded keeps their seat after their booking expired",
+            "bookings": [
+                {
+                    "id": "b1",
+                    "confirmation_expires_at": "2026-07-10T17:55:00Z",
+                    "tickets": [{ "id": "t1" }, { "id": "t2" }, { "id": "t3" }]
+                }
+            ],
+            "passengers": [{ "booking_id": "b1", "booking_ticket_id": "t1" }, { "booking_id": "b1" }],
+            "seats": 2
+        },
+        {
+            "name": "a cancelled booking without tickets holds no seat for its passengers",
+            "bookings": [{ "id": "b1", "deleted_at": "2026-07-09T12:00:00Z", "tickets": [] }],
+            "passengers": [{ "booking_id": "b1" }],
+            "seats": 0
         }
     ]
 }

@@ -212,6 +212,14 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_command_skips_booking_that_is_not_confirmed(): void
+    {
+        [$booking] = $this->createPublicBooking();
+        $booking->update(['confirmation_expires_at' => $this->local('2026-06-19 14:00')]);
+
+        $this->assertSame([], $this->remindersSentAt(['2026-06-17 14:00', '2026-06-19 07:00']));
+    }
+
     public function test_command_skips_booking_with_check_in(): void
     {
         Notification::fake();

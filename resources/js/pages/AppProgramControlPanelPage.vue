@@ -99,6 +99,7 @@ const powersync = getAppPowerSyncContext();
 usePageLayout({ documentTitleKey: "programsControl.title" });
 
 const programId = computed(() => String(route.params.programId ?? "").trim());
+const nowMs = useCurrentTime();
 
 const {
     selectedDateYmd,
@@ -110,7 +111,7 @@ const {
     bookingQuestions,
     shiftSelectedDay,
     goToToday,
-} = useControlPanelDayBoard(programId);
+} = useControlPanelDayBoard(programId, nowMs);
 
 const visibleTripCards = computed(() => {
     if (showFinishedTrips.value) {
@@ -135,7 +136,6 @@ const { addWalkInBooking, cancelBooking } = useControlPanelWalkInBooking();
 const { checkInBooking } = useControlPanelCheckIn();
 const { undoCheckInForPassenger } = useControlPanelUndoCheckIn();
 const { releaseSeats } = useControlPanelSeatRelease();
-const nowMs = useCurrentTime();
 
 const boatsCollection = powersync.collections.boats;
 const guidesCollection = powersync.collections.guides;

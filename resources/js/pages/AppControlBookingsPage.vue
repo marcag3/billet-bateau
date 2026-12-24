@@ -123,11 +123,13 @@ import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { isBookingCancelled, useBookingAdminCrud } from '../composables/useBookingAdminCrud';
+import { useCurrentTime } from '../composables/useCurrentTime';
 import { useConfirmDialog } from '../composables/useConfirmDialog';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
 import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
 import { resolveProgramTimezone } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
+import { bookingConfirmationState, type BookingConfirmationState } from '../utilities/booking-confirmation';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import {
     CHECK_IN_FILTER_VALUES,
@@ -157,11 +159,20 @@ type BookingTableRow = {
     ticketCount: number;
     isCheckedIn: boolean;
     boardedCount: number;
+    confirmation_expires_at: string | null;
+    confirmation: BookingConfirmationState;
     customAnswers: Record<string, string>;
 };
 
 type TableColumn = NonNullable<QTableProps['columns']>[number];
 
+const CONFIRMATION_LABEL_KEYS: Record<BookingConfirmationState, string> = {
+    confirmed: 'programsControlAdmin.confirmationConfirmed',
+    pending: 'programsControlAdmin.confirmationPending',
+    expired: 'programsControlAdmin.confirmationExpired',
+};
+
+const nowMs = useCurrentTime();
 const powersync = getAppPowerSyncContext();
 const { t, locale } = useI18n();
 const $q = useQuasar();
@@ -241,6 +252,7 @@ const { data: bookingsRaw } = useLiveQuery(
                 trip_id: b.trip_id,
                 tripDepartureAt: trip.scheduled_departure_at,
                 deleted_at: b.deleted_at,
+                confirmation_expires_at: b.confirmation_expires_at,
             }));
     },
     [powersync.collections.bookings, powersync.collections.trips, activeProgramIdRef],
@@ -346,7 +358,7 @@ const checkedInBookingIds = computed(() => {
 });
 
 const bookings = computed((): BookingTableRow[] =>
-    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'boardedCount' | 'customAnswers' | 'departure'>>(bookingsRaw.value)
+    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'boardedCount' | 'confirmation' | 'customAnswers' | 'departure'>>(bookingsRaw.value)
         .map((row) => ({
             ...row,
             departure: departureLabel(row.tripDepartureAt),
@@ -354,6 +366,7 @@ const bookings = computed((): BookingTableRow[] =>
             ticketCount: ticketCountByBookingId.value.get(String(row.id)) ?? 0,
             isCheckedIn: checkedInBookingIds.value.has(String(row.id)),
             boardedCount: boardedCountByBookingId.value.get(String(row.id)) ?? 0,
+            confirmation: bookingConfirmationState(row.confirmation_expires_at, nowMs.value),
             customAnswers: customAnswersByBookingId.value.get(String(row.id)) ?? {},
         }))
         .filter((row) =>
@@ -387,8 +400,12 @@ const tableRows = computed(() =>
     ]),
 );
 
+/** Bookings that were not confirmed in time only count whoever boarded anyway. */
 const totalFilteredTickets = computed(() =>
-    tableRows.value.reduce((sum, row) => sum + row.ticketCount, 0),
+    tableRows.value.reduce(
+        (sum, row) => sum + (row.confirmation === 'expired' ? row.boardedCount : row.ticketCount),
+        0,
+    ),
 );
 
 const tableColumns = computed((): TableColumn[] => {
@@ -434,6 +451,13 @@ const tableColumns = computed((): TableColumn[] => {
             label: t('programsControlAdmin.columnTickets'),
             field: 'ticketCount',
             align: 'right',
+            sortable: true,
+        },
+        {
+            name: 'confirmation',
+            label: t('programsControlAdmin.columnConfirmation'),
+            field: (row: BookingTableRow) => t(CONFIRMATION_LABEL_KEYS[row.confirmation]),
+            align: 'left',
             sortable: true,
         },
         {
@@ -504,7 +528,7 @@ function departureLabel(dep: string | null): string {
 }
 
 function bookingRowClass(row: Record<string, unknown>): string {
-    return row.isCancelled === true ? 'opacity-60' : '';
+    return row.isCancelled === true || row.confirmation === 'expired' ? 'opacity-60' : '';
 }
 
 function onBookingRowClick(row: Record<string, unknown>): void {

@@ -6,26 +6,33 @@ use App\Data\Programs\PublicBookingCreatedData;
 use App\Data\Programs\PublicBookingStoreData;
 use App\Models\Booking;
 use App\Models\BookingTicket;
+use App\Models\Customer;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
-use App\Notifications\BookingConfirmationNotification;
 use App\Support\AppLocale;
 use App\Support\Trips\TripSeatOccupancy;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class CreatePublicBookingAction
 {
     /**
+     * The booking is confirmed right away for a customer signed in with the same email address.
+     * Otherwise it is on hold until the guest confirms the address.
+     *
      * @throws ValidationException
      */
-    public function handle(Program $program, PublicBookingStoreData $data): PublicBookingCreatedData
+    public function handle(Program $program, PublicBookingStoreData $data, ?Customer $signedInCustomer = null): PublicBookingCreatedData
     {
-        $created = DB::transaction(function () use ($program, $data): PublicBookingCreatedData {
+        $email = Customer::normalizeEmail($data->contact_email);
+        $customer = $signedInCustomer?->email === $email ? $signedInCustomer : null;
+
+        $booking = DB::transaction(function () use ($program, $data, $email, $customer): Booking {
+            $this->assertCanBookAgain($email, $data->locale);
+
             /** @var array<string, int> $normalizedQuantities */
             $normalizedQuantities = [];
             foreach ($data->ticket_quantities as $typeId => $quantity) {
@@ -160,7 +167,7 @@ final class CreatePublicBookingAction
                 ? null
                 : trim($data->contact_phone);
 
-            Booking::query()->create([
+            $booking = Booking::query()->create([
                 'id' => $bookingId,
                 'program_id' => $program->getKey(),
                 'trip_id' => $trip->getKey(),
@@ -170,6 +177,10 @@ final class CreatePublicBookingAction
                 'contact_locale' => AppLocale::normalize($data->locale),
                 'cancel_token_hash' => CancelPublicBookingAction::hashToken($plainCancelToken),
                 'cancel_token' => $plainCancelToken,
+                'customer_id' => $customer?->getKey(),
+                'confirmation_expires_at' => $customer === null
+                    ? now()->addMinutes((int) config('bookings.hold_minutes'))->min($trip->scheduled_departure_at)
+                    : null,
             ]);
 
             foreach ($nonZeroQuantities as $ticketTypeId => $quantity) {
@@ -187,33 +198,46 @@ final class CreatePublicBookingAction
                 }
             }
 
-            return new PublicBookingCreatedData(
-                id: $bookingId,
-                trip_id: (string) $trip->getKey(),
-                total_tickets: $totalTickets,
-                contact_name: $data->contact_name,
-                contact_email: $data->contact_email,
-                cancel_token: $plainCancelToken,
-            );
+            return $booking;
         });
 
-        $booking = Booking::query()
-            ->with([
-                'program:id,name,email_signature,line_1,line_2,city,postal_code,country,timezone',
-                'trip:id,scheduled_departure_at,product_id',
-                'trip.product:id,name,description,water_route_id',
-                'trip.product.waterRoute:id,duration_minutes',
-                'bookingTickets.ticketType:id,title',
-            ])
-            ->findOrFail($created->id);
-        $locale = AppLocale::normalize($data->locale);
+        if ($booking->isConfirmed()) {
+            SendBookingConfirmationNotificationAction::run($booking);
+        } else {
+            SendBookingEmailLinkAction::dispatch($booking);
+        }
 
-        Notification::route('mail', $created->contact_email)
-            ->notify(
-                (new BookingConfirmationNotification($booking, $created->cancel_token))->locale($locale),
-            );
+        return new PublicBookingCreatedData(
+            id: (string) $booking->getKey(),
+            trip_id: (string) $booking->trip_id,
+            total_tickets: $booking->bookingTickets()->count(),
+            contact_name: $data->contact_name,
+            contact_email: $data->contact_email,
+            confirmation_expires_at: $booking->confirmation_expires_at?->toIso8601String(),
+        );
+    }
 
-        return $created;
+    /**
+     * Must run inside a transaction: the lock keeps two simultaneous bookings of the same guest, on
+     * two different trips, from both passing the check.
+     *
+     * @throws ValidationException
+     */
+    private function assertCanBookAgain(string $email, ?string $locale): void
+    {
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['booking-email|'.$email]);
+
+        $maxActive = (int) config('bookings.max_active_per_customer');
+
+        if (Booking::query()->activeForEmail($email)->count() >= $maxActive) {
+            throw ValidationException::withMessages([
+                'contact_email' => [__(
+                    'This email address already has :max upcoming bookings, the maximum. Cancel one to book again.',
+                    ['max' => $maxActive],
+                    AppLocale::normalize($locale),
+                )],
+            ]);
+        }
     }
 
     /**

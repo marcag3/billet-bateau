@@ -13,6 +13,7 @@ use App\Models\Program;
 use App\Models\Trip;
 use App\Support\Trips\TripSeatOccupancy;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
 
 class PublicBookingController extends Controller
 {
@@ -75,7 +76,7 @@ class PublicBookingController extends Controller
     {
         $this->authorize('createPublic', [Booking::class, $program]);
 
-        $created = $createPublicBooking->handle($program, $data);
+        $created = $createPublicBooking->handle($program, $data, Auth::guard('customer')->user());
 
         return response()->json([
             'data' => $created,

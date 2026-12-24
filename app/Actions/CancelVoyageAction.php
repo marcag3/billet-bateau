@@ -70,6 +70,10 @@ final class CancelVoyageAction
                 $booking->save();
                 $booking->delete();
 
+                if ($booking->isConfirmationExpired()) {
+                    continue;
+                }
+
                 Notification::route('mail', $contactEmail)
                     ->notify((new BookingCancellationNotification($booking))->locale($locale));
             }

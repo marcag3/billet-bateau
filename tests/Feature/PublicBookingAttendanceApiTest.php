@@ -74,6 +74,13 @@ class PublicBookingAttendanceApiTest extends TestCase
         $this->assertRefused('checked_in');
     }
 
+    public function test_guest_cannot_answer_before_confirming_their_booking(): void
+    {
+        $this->booking->update(['confirmation_expires_at' => now()->addMinutes(10)]);
+
+        $this->assertRefused('invalid');
+    }
+
     public function test_guest_cannot_confirm_a_cancelled_booking(): void
     {
         $this->booking->delete();

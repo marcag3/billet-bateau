@@ -2,6 +2,7 @@
 
 namespace App\Actions\PowerSync;
 
+use App\Actions\SendBookingConfirmationNotificationAction;
 use App\Actions\SendBookingModifiedNotificationAction;
 use App\Data\PowerSync\Bookings\BookingPatchData;
 use App\Data\PowerSync\Bookings\BookingPutData;
@@ -109,6 +110,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             $existing->forceFill($attributes);
 
             if ($existing->trashed() || $existing->isDirty('trip_id')) {
+                $existing->markConfirmed();
                 $existing->restartDepartureFollowUp();
             }
 
@@ -232,6 +234,14 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             $booking->cancelled_by_voyage_id = $patch->cancelled_by_voyage_id;
         }
 
+        // Staff who confirm, move or restore a booking vouch for the guest.
+        $confirming = ! $booking->isConfirmed()
+            && ($patch->confirmation_expires_at === null || $tripIdChanged || $restoring);
+
+        if ($confirming) {
+            $booking->markConfirmed();
+        }
+
         if ($tripIdChanged || $restoring) {
             $booking->restartDepartureFollowUp();
 
@@ -248,12 +258,29 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
                 },
             );
         } else {
+            // Like boarding, a confirmation on the dock is accepted even over capacity: these guests are
+            // there, and a rejected upload would take them off the list. The lock only makes sure that a
+            // guest booking online at the same moment sees their seats as taken.
+            if ($confirming) {
+                Trip::query()->whereKey($booking->trip_id)->lockForUpdate()->first();
+            }
+
             $booking->save();
         }
 
-        if ($booking->wasChanged()) {
-            SendBookingModifiedNotificationAction::run($booking);
+        if (! $booking->wasChanged() || $booking->trashed()) {
+            return;
         }
+
+        if ($confirming && ! $tripIdChanged && ! $restoring) {
+            if ($booking->checkIn()->doesntExist()) {
+                SendBookingConfirmationNotificationAction::run($booking);
+            }
+
+            return;
+        }
+
+        SendBookingModifiedNotificationAction::run($booking);
     }
 
     private function resolveTripForBooking(string $tripId, string $programId): Trip

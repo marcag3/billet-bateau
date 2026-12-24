@@ -13,7 +13,6 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\BookingCancellationNotification;
-use App\Notifications\BookingConfirmationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -100,18 +99,9 @@ class PublicBookingCancelApiTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('data.total_tickets', 2);
 
-        $bookingId = (string) Booking::query()->value('id');
-
-        $plainToken = null;
-        Notification::assertSentOnDemand(
-            BookingConfirmationNotification::class,
-            function (BookingConfirmationNotification $notification) use (&$plainToken): bool {
-                $plainToken = $notification->plainCancelToken;
-
-                return $plainToken !== null && $plainToken !== '';
-            },
-        );
-
+        $booking = Booking::query()->sole();
+        $bookingId = (string) $booking->getKey();
+        $plainToken = $booking->plainCancelToken();
         $this->assertNotNull($plainToken);
 
         $this->getJson('/api/public/bookings/cancel/'.$plainToken)

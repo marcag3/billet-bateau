@@ -103,6 +103,27 @@ describe('computeTripAttendance', () => {
     });
 });
 
+it('counts a booking that was never confirmed only for whoever boarded', () => {
+    const unconfirmed = { confirmation_expires_at: '2026-07-10T17:30:00Z' };
+
+    expect(
+        computeTripAttendance({
+            departureAt: DEPARTURE,
+            hasDeparted: true,
+            bookings: [
+                booking('b1', unconfirmed),
+                booking('b2', { ...unconfirmed, deleted_at: '2026-07-10T17:00:00Z', cancelled_by: 'staff' }),
+            ],
+            tickets: [
+                { id: 't1', booking_id: 'b1' },
+                { id: 't2', booking_id: 'b1' },
+                { id: 't3', booking_id: 'b2' },
+            ],
+            passengers: [{ booking_id: 'b1', booking_ticket_id: 't1' }],
+        }),
+    ).toEqual({ ...emptyAttendanceCounts(), present: 1 });
+});
+
 it('absenceRate is null when nobody was expected', () => {
     expect(absenceRate(emptyAttendanceCounts())).toBeNull();
     expect(absenceRate({ ...emptyAttendanceCounts(), present: 3, absent: 1 })).toBe(0.25);

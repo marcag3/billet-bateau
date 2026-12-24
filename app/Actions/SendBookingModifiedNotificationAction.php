@@ -24,7 +24,7 @@ final class SendBookingModifiedNotificationAction
             return;
         }
 
-        if ($booking->trashed()) {
+        if ($booking->trashed() || ! $booking->isConfirmed()) {
             return;
         }
 

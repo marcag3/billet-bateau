@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Customer;
 use App\Models\User;
 use App\Services\PowerSyncTokenIssuer;
 use App\Support\ObjectStorage\ObjectStorage;
@@ -57,6 +58,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('public-booking', fn (Request $request): array => [
             Limit::perMinute(10)->by('ip|'.$request->ip()),
             Limit::perHour(5)->by('email|'.Str::lower(trim((string) $request->input('contact_email')))),
+        ]);
+
+        RateLimiter::for('customer-link-request', fn (Request $request): array => [
+            Limit::perMinute(5)->by('ip|'.$request->ip()),
+            Limit::perHour(5)->by('email|'.Customer::normalizeEmail($request->string('email')->value())),
         ]);
 
         ResetPassword::createUrlUsing(fn (User $user, string $token): string => url(

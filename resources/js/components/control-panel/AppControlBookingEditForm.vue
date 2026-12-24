@@ -21,6 +21,23 @@
             </template>
         </q-banner>
 
+        <AppAlertBanner v-else-if="confirmationState !== 'confirmed'" variant="warning">
+            {{
+                confirmationState === 'pending'
+                    ? t('programsControlAdmin.bookingAwaitingConfirmationBanner')
+                    : t('programsControlAdmin.bookingNotConfirmedBanner')
+            }}
+            <template #action>
+                <q-btn
+                    flat
+                    color="primary"
+                    :label="t('programsControlAdmin.confirmBooking')"
+                    :loading="isConfirming"
+                    @click="onConfirmBooking"
+                />
+            </template>
+        </AppAlertBanner>
+
         <AppCardSection :label="t('programsControlAdmin.bookingDetails')">
             <q-form @submit.prevent="onSaveSubmit">
                 <div class="column gap-4">
@@ -196,6 +213,7 @@
 </template>
 
 <script setup lang="ts">
+import AppAlertBanner from '../ui/AppAlertBanner.vue';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
 import AppCountrySelect from '../molecules/AppCountrySelect.vue';
@@ -220,6 +238,9 @@ const {
     canRestoreBooking,
     isRestoring,
     confirmRestoreBooking,
+    confirmationState,
+    isConfirming,
+    onConfirmBooking,
     tripId,
     tripIdProps,
     tripOptions,

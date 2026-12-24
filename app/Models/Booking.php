@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\BookingCancelledBy;
 use Database\Factories\BookingFactory;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -38,6 +39,8 @@ class Booking extends Model
         'attendance_confirmed_at',
         'cancelled_by',
         'cancelled_by_voyage_id',
+        'confirmation_expires_at',
+        'customer_id',
         'created_at',
         'updated_at',
     ];
@@ -51,6 +54,7 @@ class Booking extends Model
             'departure_informed_at' => 'datetime',
             'attendance_confirmed_at' => 'datetime',
             'cancelled_by' => BookingCancelledBy::class,
+            'confirmation_expires_at' => 'datetime',
             'deleted_at' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
@@ -73,6 +77,16 @@ class Booking extends Model
         return $this->belongsTo(Trip::class, 'trip_id');
     }
 
+    /**
+     * Set once the guest confirmed the booking from their verified email address.
+     *
+     * @return BelongsTo<Customer, $this>
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'customer_id');
+    }
+
     public function checkIn(): HasOne
     {
         return $this->hasOne(CheckIn::class, 'booking_id');
@@ -87,6 +101,47 @@ class Booking extends Model
     public function bookingTickets(): HasMany
     {
         return $this->hasMany(BookingTicket::class, 'booking_id');
+    }
+
+    /**
+     * A public booking waits for its guest to confirm their email address. Until then it holds its
+     * seats, up to `confirmation_expires_at`; null means confirmed. Nothing is written on expiry, so
+     * that a device offline stops counting the booking at the same moment as the server.
+     */
+    public function isConfirmed(): bool
+    {
+        return $this->confirmation_expires_at === null;
+    }
+
+    public function isConfirmationExpired(): bool
+    {
+        return $this->confirmation_expires_at !== null && $this->confirmation_expires_at->lte(now());
+    }
+
+    /**
+     * Fills the confirmation without saving it. The guest gets an email about the departure right away.
+     */
+    public function markConfirmed(): void
+    {
+        $this->confirmation_expires_at = null;
+        $this->departure_informed_at = now();
+    }
+
+    /**
+     * Upcoming bookings of a guest that hold seats, in any program.
+     *
+     * @param  Builder<Booking>  $query
+     */
+    public function scopeActiveForEmail(Builder $query, string $email): void
+    {
+        $query
+            ->whereRaw('lower(contact_email) = ?', [Customer::normalizeEmail($email)])
+            ->where(static function (Builder $query): void {
+                $query->whereNull('confirmation_expires_at')->orWhere('confirmation_expires_at', '>', now());
+            })
+            ->whereHas('trip', static function (Builder $query): void {
+                $query->where('scheduled_departure_at', '>', now());
+            });
     }
 
     /**

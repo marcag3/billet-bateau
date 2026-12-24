@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
 use App\Notifications\BookingConfirmationNotification;
+use App\Notifications\ConfirmBookingEmailNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -345,6 +346,7 @@ class PublicBookingApiTest extends TestCase
     public function test_store_throttles_repeated_bookings_for_the_same_contact_email(): void
     {
         Notification::fake();
+        config(['bookings.max_active_per_customer' => 100]);
         $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'spam-me']);
         $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()]);
         $trip->product->forceFill(['capacity' => 50])->save();
@@ -398,7 +400,7 @@ class PublicBookingApiTest extends TestCase
         ])->assertCreated();
     }
 
-    public function test_store_sends_booking_confirmation_notification(): void
+    public function test_store_asks_the_guest_to_confirm_their_email(): void
     {
         Notification::fake();
 
@@ -428,8 +430,8 @@ class PublicBookingApiTest extends TestCase
         ])->assertCreated();
 
         Notification::assertSentOnDemand(
-            BookingConfirmationNotification::class,
-            function (BookingConfirmationNotification $notification, array $channels, object $notifiable): bool {
+            ConfirmBookingEmailNotification::class,
+            function (ConfirmBookingEmailNotification $notification, array $channels, object $notifiable): bool {
                 return ($notifiable->routes['mail'] ?? null) === 'alex@example.com'
                     && $notification->booking->contact_email === 'alex@example.com';
             },
@@ -470,16 +472,8 @@ class PublicBookingApiTest extends TestCase
         $booking = Booking::query()->firstOrFail();
 
         $this->assertSame('fr', $booking->contact_locale);
-        $this->assertNotNull($booking->cancel_token_hash);
         $this->assertNotNull($booking->cancel_token);
-
-        Notification::assertSentOnDemand(
-            BookingConfirmationNotification::class,
-            function (BookingConfirmationNotification $notification) use ($booking): bool {
-                return hash('sha256', (string) $notification->plainCancelToken) === $booking->cancel_token_hash
-                    && $notification->plainCancelToken === $booking->cancel_token;
-            },
-        );
+        $this->assertSame(hash('sha256', $booking->cancel_token), $booking->cancel_token_hash);
     }
 
     public function test_booking_confirmation_notification_mail_renders_with_ticket_summary(): void
@@ -498,11 +492,14 @@ class PublicBookingApiTest extends TestCase
         ])->save();
         $type = TicketType::factory()->forProgram($program)->create(['title' => 'Adult']);
 
+        $plainToken = Str::random(64);
         $booking = Booking::query()->create([
             'program_id' => $program->getKey(),
             'trip_id' => $trip->getKey(),
             'contact_name' => 'Alex River',
             'contact_email' => 'alex@example.com',
+            'cancel_token' => $plainToken,
+            'cancel_token_hash' => hash('sha256', $plainToken),
         ]);
 
         BookingTicket::query()->create([
@@ -514,8 +511,7 @@ class PublicBookingApiTest extends TestCase
             'custom_fields' => [],
         ]);
 
-        $plainToken = Str::random(64);
-        $mail = $this->toMail((new BookingConfirmationNotification($booking, plainCancelToken: $plainToken))->locale('fr'));
+        $mail = $this->toMail((new BookingConfirmationNotification($booking))->locale('fr'));
 
         $this->assertStringContainsString('Harbor Tours', (string) $mail->subject);
         $this->assertTrue(
@@ -559,15 +555,17 @@ class PublicBookingApiTest extends TestCase
         $trip = Trip::factory()->forProgram($program)->create([
             'scheduled_departure_at' => now()->addWeek(),
         ]);
+        $plainToken = Str::random(64);
         $booking = Booking::query()->create([
             'program_id' => $program->getKey(),
             'trip_id' => $trip->getKey(),
             'contact_name' => 'Alex River',
             'contact_email' => 'alex@example.com',
+            'cancel_token' => $plainToken,
+            'cancel_token_hash' => hash('sha256', $plainToken),
         ]);
 
-        $plainToken = Str::random(64);
-        $mail = $this->toMail((new BookingConfirmationNotification($booking, plainCancelToken: $plainToken))->locale('en'));
+        $mail = $this->toMail((new BookingConfirmationNotification($booking))->locale('en'));
 
         $this->assertStringContainsString('Booking confirmation', (string) $mail->subject);
         $this->assertStringContainsString('Hello Alex River', (string) $mail->greeting);

@@ -8,16 +8,21 @@ use App\Support\BookingMailFormatter;
 use App\Support\Calendar\BookingIcsGenerator;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class BookingConfirmationNotification extends Notification
+class BookingConfirmationNotification extends Notification implements ShouldQueueAfterCommit
 {
     use Queueable;
 
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [60, 300, 900, 3600];
+
     public function __construct(
         public Booking $booking,
-        public ?string $plainCancelToken = null,
     ) {}
 
     /**
@@ -72,12 +77,13 @@ class BookingConfirmationNotification extends Notification
             ]);
         }
 
-        if ($this->plainCancelToken !== null && $this->plainCancelToken !== '') {
+        $plainCancelToken = $this->booking->plainCancelToken();
+        if ($plainCancelToken !== null && $plainCancelToken !== '') {
             $message
                 ->line(__('Pour annuler votre réservation, utilisez le bouton ci-dessous.'))
                 ->action(
                     __('Annuler la réservation'),
-                    url('/bookings/cancel/'.$this->plainCancelToken),
+                    url('/bookings/cancel/'.$plainCancelToken),
                 );
         }
 

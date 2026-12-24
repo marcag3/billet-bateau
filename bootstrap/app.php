@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CustomerLink;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -30,6 +31,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $schedule->command('media:prune-orphan-uploads')
             ->dailyAt('03:30')
+            ->withoutOverlapping()
+            ->onOneServer();
+
+        $schedule->command('model:prune', ['--model' => [CustomerLink::class]])
+            ->dailyAt('03:45')
             ->withoutOverlapping()
             ->onOneServer();
 

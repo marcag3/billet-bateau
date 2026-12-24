@@ -1,5 +1,6 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../wayfinder'
 import publicMethod from './public'
+import customer from './customer'
 import auth from './auth'
 import powersync from './powersync'
 import programs from './programs'
@@ -39,6 +40,7 @@ presignUpload.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => (
 
 const api = {
     public: Object.assign(publicMethod, publicMethod),
+    customer: Object.assign(customer, customer),
     auth: Object.assign(auth, auth),
     powersync: Object.assign(powersync, powersync),
     programs: Object.assign(programs, programs),

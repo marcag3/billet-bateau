@@ -15,6 +15,8 @@ export const bookingsSchema = z.object({
     cancelled_by_voyage_id: z.string().nullable().default(null),
     /** Set by the server when the guest answers « Je viens »; ignored in uploads. */
     attendance_confirmed_at: z.string().nullable().default(null),
+    /** End of the hold while the guest confirms their email address. Uploads can only clear it. */
+    confirmation_expires_at: z.string().nullable().default(null),
 });
 
 export type BookingInput = z.input<typeof bookingsSchema>;

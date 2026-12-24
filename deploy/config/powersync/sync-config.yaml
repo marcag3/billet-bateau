@@ -146,7 +146,8 @@ streams:
           deleted_at,
           cancelled_by,
           cancelled_by_voyage_id,
-          attendance_confirmed_at
+          attendance_confirmed_at,
+          confirmation_expires_at
         FROM bookings
         WHERE bookings.program_id = subscription.parameter('program_id')
           AND bookings.program_id IN accessible_program_ids

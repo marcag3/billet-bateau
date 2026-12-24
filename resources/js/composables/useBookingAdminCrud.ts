@@ -78,6 +78,12 @@ export function useBookingAdminCrud() {
         }
 
         bookingsCol.update(bookingId, (draft) => {
+            const isMoved =
+                input.tripId != null && input.tripId.trim() !== String(draft.trip_id ?? '').trim();
+            if (isMoved || input.deletedAt === null) {
+                // The server does the same: staff who move or restore a booking vouch for the guest.
+                draft.confirmation_expires_at = null;
+            }
             if (input.programId != null) {
                 draft.program_id = input.programId.trim();
             }
@@ -98,6 +104,20 @@ export function useBookingAdminCrud() {
                 draft.cancelled_by = input.deletedAt == null ? null : 'staff';
             }
         });
+
+        void powersync.refreshOutboxSnapshot();
+    }
+
+    /** Staff confirm for a guest who has not confirmed their email address. */
+    async function confirmBooking(bookingId: string): Promise<void> {
+        const bookingsCol = powersync.collections.bookings.value;
+        if (!bookingsCol) {
+            throw new Error('Collections not ready.');
+        }
+
+        await bookingsCol.update(bookingId, (draft) => {
+            draft.confirmation_expires_at = null;
+        }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
     }
@@ -292,6 +312,7 @@ export function useBookingAdminCrud() {
     return {
         createBooking,
         updateBooking,
+        confirmBooking,
         cancelBooking,
         deleteBooking,
         insertBookingTicket,

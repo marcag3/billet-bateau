@@ -30,6 +30,8 @@ export type ControlPanelBookingTicketRow = {
     ticket_type_id: string | null;
     /** The guest answered « Je viens » to a reminder. */
     attendance_confirmed?: boolean;
+    /** The guest has not confirmed their email address yet: the seat is held for a limited time. */
+    awaiting_confirmation?: boolean;
 };
 
 export type ControlPanelPendingBookingGroup = {
