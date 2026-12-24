@@ -1,0 +1,45 @@
+{
+    "description": "Which departure stands for a trip that has several. PHPUnit and Vitest both run every case. `current` is the id of the expected departure.",
+    "cases": [
+        {
+            "name": "a departure under way comes before a completed one",
+            "voyages": [
+                { "id": "01KD000000000000000000000A", "status": "completed" },
+                { "id": "01KD000000000000000000000B", "status": "underway" }
+            ],
+            "current": "01KD000000000000000000000B"
+        },
+        {
+            "name": "a completed departure comes before a cancelled one",
+            "voyages": [
+                { "id": "01KD000000000000000000000A", "status": "cancelled" },
+                { "id": "01KD000000000000000000000B", "status": "completed" }
+            ],
+            "current": "01KD000000000000000000000B"
+        },
+        {
+            "name": "a cancelled departure comes before a ready one",
+            "voyages": [
+                { "id": "01KD000000000000000000000A", "status": "ready" },
+                { "id": "01KD000000000000000000000B", "status": "cancelled" }
+            ],
+            "current": "01KD000000000000000000000B"
+        },
+        {
+            "name": "a ready departure comes before a draft",
+            "voyages": [
+                { "id": "01KD000000000000000000000A", "status": "draft" },
+                { "id": "01KD000000000000000000000B", "status": "ready" }
+            ],
+            "current": "01KD000000000000000000000B"
+        },
+        {
+            "name": "the oldest of two departures with the same status",
+            "voyages": [
+                { "id": "01KD000000000000000000000B", "status": "ready" },
+                { "id": "01KD000000000000000000000A", "status": "ready" }
+            ],
+            "current": "01KD000000000000000000000A"
+        }
+    ]
+}
