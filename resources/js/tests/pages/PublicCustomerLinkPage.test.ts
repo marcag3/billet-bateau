@@ -11,7 +11,8 @@ const USE_URL = '/api/customer/link/use';
 
 const { postPublicJsonMock } = vi.hoisted(() => ({ postPublicJsonMock: vi.fn() }));
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key }),
 }));
 vi.mock('vue-router', () => ({ useRoute: () => ({ hash: `#${TOKEN}` }) }));

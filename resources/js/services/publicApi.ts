@@ -4,6 +4,15 @@ import {
     getCsrfHeaders,
     parseJsonPayload,
 } from './http.client';
+import { i18n } from '../utilities/i18n';
+
+/** The server words its errors in the language of the page, not in the one of the browser. */
+function buildPublicHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
+    return buildJsonHeaders(
+        { 'Accept-Language': i18n.global.locale.value, ...extraHeaders },
+        { includeRequestedWith: true },
+    );
+}
 
 export function fetchPublicJson(
     path: string,
@@ -16,10 +25,7 @@ export function fetchPublicJson(
     return fetch(path, {
         method: 'GET',
         credentials: 'same-origin',
-        headers: buildJsonHeaders(
-            { Accept: 'application/json' },
-            { includeRequestedWith: true },
-        ),
+        headers: buildPublicHeaders(),
         signal: options.signal,
     }).then(async (response) => {
         if (!response.ok) {
@@ -92,14 +98,10 @@ export async function sendPublicJson(
     const response = await fetchWith419Retry(path, {
         method,
         credentials: 'same-origin',
-        headers: buildJsonHeaders(
-            {
-                Accept: 'application/json',
-                'Content-Type': 'application/json',
-                ...getCsrfHeaders(),
-            },
-            { includeRequestedWith: true },
-        ),
+        headers: buildPublicHeaders({
+            'Content-Type': 'application/json',
+            ...getCsrfHeaders(),
+        }),
         body: JSON.stringify(body),
         signal: options.signal,
     });

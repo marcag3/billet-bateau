@@ -17,6 +17,7 @@ use App\Notifications\ConfirmBookingEmailNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class PublicBookingApiTest extends TestCase
@@ -702,6 +703,25 @@ class PublicBookingApiTest extends TestCase
             'contact_email' => 'a@example.com',
             'country' => 'CA',
         ])->assertUnprocessable()->assertJsonValidationErrors(['ticket_quantities']);
+    }
+
+    public function test_store_words_a_refusal_in_the_language_of_each_request(): void
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'langue']);
+        $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()]);
+        $type = TicketType::factory()->forProgram($program)->create();
+        $book = fn (string $language): TestResponse => $this->postJson('/api/public/programs/langue/bookings', [
+            'trip_id' => $trip->getKey(),
+            'ticket_quantities' => [(string) $type->getKey() => 0],
+            'contact_name' => 'A',
+            'contact_email' => 'a@example.com',
+            'country' => 'CA',
+        ], ['Accept-Language' => $language]);
+
+        $book('fr')->assertJsonValidationErrors(['ticket_quantities' => 'Sélectionnez au moins un billet.']);
+        $this->assertSame('en', $this->app->getLocale());
+
+        $book('en')->assertJsonValidationErrors(['ticket_quantities' => 'Select at least one ticket.']);
     }
 
     public function test_store_rejects_when_over_trip_capacity(): void
