@@ -102,6 +102,20 @@ describe('colors stay readable', () => {
         },
     );
 
+    it('the title of a step that is neither open, done nor in error', () => {
+        const [selector] = find(quasarCss, /(\.q-stepper__tab) \{[^}]*color: #9e9e9e;/);
+        const [mutedSelectors, opacityToken] = find(
+            appCss,
+            /([^{}]*) \{\s*color: color-mix\(in srgb, currentColor var\(--([a-z-]+)\), transparent\);/,
+        );
+        const opacity = Number(find(tokensCss, new RegExp(`--${opacityToken}: (\\d+)%;`))[0]) / 100;
+
+        expect(mutedSelectors).toContain(
+            `${selector}:not(.q-stepper__tab--active, .q-stepper__tab--done, .q-stepper__tab--error)`,
+        );
+        expect(contrast(mix(token('primary'), opacity, white), white)).toBeGreaterThanOrEqual(TEXT);
+    });
+
     // A program chooses its theme color freely. It only shows behind the name of the program, under the overlay.
     it.each(['#FFFFFF', '#FFFDE7', '#FFFF00', '#5CE1CD', '#000000'])('white text over the program theme %s', (theme) => {
         const opacity = Number(find(tokensCss, /--app-image-overlay: rgba\(0, 0, 0, ([\d.]+)\);/)[0]);

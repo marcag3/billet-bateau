@@ -17,7 +17,8 @@ body {
 
 /* Quasar and its calendar draw these too pale to be read. */
 .q-item__label--caption,
-.q-stepper__tab--disabled {
+.q-stepper__tab--disabled,
+.q-stepper__tab:not(.q-stepper__tab--active, .q-stepper__tab--done, .q-stepper__tab--error) {
     color: color-mix(in srgb, currentColor var(--app-muted-text-opacity), transparent);
 }
 
