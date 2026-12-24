@@ -51,6 +51,8 @@ To check where the focus returns, open the dialog with `computer`: a `click()` f
 
 A form field shows its error once the focus has left it. Type and press Tab with `computer`: `focus()` and `input` events from a script do not show the error.
 
+Between typing a value and pressing Enter, wait one second: after an invalid value, the save button is enabled again only once the field is validated, and Enter does nothing before that.
+
 In the phone size, `innerWidth` grows with a page that overflows. Compare `scrollWidth` to the width you asked for, not to `innerWidth`.
 
 ## Simulate a failure
