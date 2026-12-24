@@ -1,28 +1,29 @@
 import { onMounted, onUnmounted, watch, type Ref } from 'vue';
 
 /**
- * Scrolls to a trip once each time a day opens, as soon as its trips are known. A sync never scrolls
- * after that. Someone who already scrolls, clicks, types or has the focus on a trip is left alone.
+ * Scrolls to a target (a trip, an hour) once each time a period opens, as soon as its trips are known. A
+ * sync never scrolls after that. Someone who already scrolls, clicks, types or has the focus on a trip is
+ * left alone.
  *
- * @param openedDay Changes when another day opens.
- * @param targetTripId The trip to show, or `null` while the trips are unknown or when there is none.
+ * @param openedPeriod Changes when another period opens.
+ * @param target What to show, or `null` while the trips are unknown or when there is nothing to show.
  */
 export function useOpeningScroll(
-    openedDay: Readonly<Ref<string>>,
-    targetTripId: Readonly<Ref<string | null>>,
-    scrollToTrip: (tripId: string) => void,
+    openedPeriod: Readonly<Ref<string>>,
+    target: Readonly<Ref<string | null>>,
+    scrollTo: (target: string) => void,
 ): void {
-    let scrolledDay: string | null = null;
+    let scrolledPeriod: string | null = null;
     let isWaiting = false;
 
     function update(): void {
-        if (scrolledDay !== openedDay.value) {
-            scrolledDay = openedDay.value;
+        if (scrolledPeriod !== openedPeriod.value) {
+            scrolledPeriod = openedPeriod.value;
             isWaiting = true;
         }
-        if (isWaiting && targetTripId.value !== null) {
+        if (isWaiting && target.value !== null) {
             isWaiting = false;
-            scrollToTrip(targetTripId.value);
+            scrollTo(target.value);
         }
     }
 
@@ -52,5 +53,5 @@ export function useOpeningScroll(
         window.removeEventListener('focusin', onFocusIn);
     });
 
-    watch([openedDay, targetTripId], update, { flush: 'post' });
+    watch([openedPeriod, target], update, { flush: 'post' });
 }

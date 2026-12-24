@@ -1,0 +1,221 @@
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { QLayout, QPageContainer, Quasar, Screen } from 'quasar';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { h, nextTick, reactive, ref, shallowRef } from 'vue';
+import { createI18n } from 'vue-i18n';
+import AppTripsPage from '../../pages/AppTripsPage.vue';
+import { quasarOptions } from '../../quasar.options';
+import en from '../../utilities/locales/en';
+import { localCollection } from '../mocks/local-collection';
+
+const PROGRAM_ID = 'program-1';
+const HOUR_HEIGHT = 44;
+
+const mocks = vi.hoisted(() => ({
+    context: {} as Record<string, unknown>,
+    route: { name: 'trips', params: { programId: 'program-1' }, query: {} as Record<string, string> },
+}));
+
+vi.mock('vue-router', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-router')>()),
+    useRoute: () => mocks.route,
+    useRouter: () => ({
+        replace: ({ query }: { query: Record<string, string> }) => Object.assign(mocks.route.query, query),
+    }),
+}));
+vi.mock('../../powersync/app-powersync.runtime', () => ({
+    getAppPowerSyncContext: () => mocks.context,
+}));
+
+/** QCalendar draws its hours once it knows its width. */
+class ResizeObserverStub {
+    constructor(private readonly callback: (entries: unknown[]) => void) {}
+    observe(): void {
+        this.callback([{ contentRect: { width: 1000, height: 600 } }]);
+    }
+    unobserve(): void {}
+    disconnect(): void {}
+}
+
+type Row = { id: string } & Record<string, unknown>;
+
+/** `at` is a time in Toronto, in summer. */
+function trip(id: string, at: string): Row {
+    return {
+        id,
+        program_id: PROGRAM_ID,
+        product_id: 'product-1',
+        scheduled_departure_at: new Date(`${at}:00-04:00`),
+    };
+}
+
+async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[] }) {
+    const collection = (initial: Row[] = []) => shallowRef(localCollection(initial));
+    const trips = collection(rows.trips);
+    mocks.context = {
+        activeProgramIdRef: ref(PROGRAM_ID),
+        refreshOutboxSnapshot: vi.fn(),
+        collections: {
+            programs: collection([
+                {
+                    id: PROGRAM_ID,
+                    timezone: 'America/Toronto',
+                    start_date: '2026-01-01',
+                    end_date: '2026-12-31',
+                },
+            ]),
+            trips,
+            products: collection([{ id: 'product-1', program_id: PROGRAM_ID, name: 'Tour', capacity: 12 }]),
+            boat_types: collection(),
+            water_routes: collection(),
+            bookings: collection(rows.bookings),
+            voyages: collection(rows.voyages),
+            template_days: collection(),
+            template_day_slots: collection(),
+        },
+    };
+
+    const wrapper = mount(
+        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppTripsPage))) },
+        {
+            attachTo: document.body,
+            global: {
+                plugins: [
+                    [Quasar, quasarOptions],
+                    createI18n({ legacy: false, locale: 'en', messages: { en } }),
+                ],
+                stubs: { AppTripUpsertModal: true },
+            },
+        },
+    );
+    await flushPromises();
+    await vi.waitFor(() => expect(wrapper.find('.q-calendar-day__day-interval').exists()).toBe(true));
+    await nextTick();
+
+    return {
+        wrapper,
+        trips: trips.value,
+        openingHour: () => wrapper.get('.q-calendar-day__scroll-area').element.scrollTop / HOUR_HEIGHT,
+    };
+}
+
+const body = new DOMWrapper(document.body);
+
+async function openDayMenu(day: string) {
+    await body.get(`button[aria-label="Actions for ${day}"]`).trigger('click');
+    await vi.waitFor(() => expect(body.find('.q-menu').exists()).toBe(true));
+
+    return body.findAll('.q-menu .q-item').at(-1)!;
+}
+
+enableAutoUnmount(afterEach);
+
+beforeEach(() => {
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime('2026-06-15T18:00:00.000Z');
+    mocks.route = reactive({ name: 'trips', params: { programId: PROGRAM_ID }, query: {} });
+});
+
+afterEach(() => {
+    Screen.lt.sm = false;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+});
+
+describe('hours of the trips calendar', () => {
+    it('opens an hour before the earliest trip of the week, and a sync does not move it', async () => {
+        const { trips, openingHour } = await openPage({
+            trips: [trip('monday', '2026-06-15T14:00'), trip('thursday', '2026-06-18T11:30')],
+        });
+        expect(openingHour()).toBe(10.5);
+
+        trips.insert(trip('synced', '2026-06-16T07:00'));
+        await flushPromises();
+        expect(openingHour()).toBe(10.5);
+    });
+
+    it('opens at 8:00 on a week without trips, and again on the hour of the trips when back to today', async () => {
+        const { openingHour } = await openPage({ trips: [trip('monday', '2026-06-15T14:00')] });
+
+        await body.get('button[aria-label="Next period"]').trigger('click');
+        await flushPromises();
+        expect(openingHour()).toBe(8);
+
+        await body.findAll('button').find((button) => button.text() === 'Today')!.trigger('click');
+        await flushPromises();
+        expect(openingHour()).toBe(13);
+    });
+
+    it.each([
+        { isPhone: false, view: 'week' },
+        { isPhone: true, view: 'day' },
+    ])('opens on the $view (phone: $isPhone)', async ({ isPhone, view }) => {
+        Screen.lt.sm = isPhone;
+        await openPage({});
+
+        expect(mocks.route.query.view).toBe(view);
+    });
+});
+
+describe('deletion of the trips of a day', () => {
+    const DAY = 'Monday, June 15';
+    const TRIPS = [
+        trip('free', '2026-06-15T10:00'),
+        trip('departed', '2026-06-15T12:00'),
+        trip('booked', '2026-06-15T14:00'),
+        trip('cancelled-booking', '2026-06-15T16:00'),
+        trip('other-day', '2026-06-16T10:00'),
+    ];
+    const BOOKINGS = [
+        { id: 'active', program_id: PROGRAM_ID, trip_id: 'booked', deleted_at: null },
+        { id: 'cancelled', program_id: PROGRAM_ID, trip_id: 'cancelled-booking', deleted_at: '2026-06-01T10:00:00Z' },
+    ];
+
+    it('announces the day and the trips that the server accepts to delete, then deletes only them', async () => {
+        const { trips } = await openPage({
+            trips: TRIPS,
+            bookings: BOOKINGS,
+            voyages: [{ id: 'voyage-1', program_id: PROGRAM_ID, trip_id: 'departed' }],
+        });
+
+        const remove = await openDayMenu(DAY);
+        expect(remove.text()).toContain('2 trips without a booking');
+        await remove.trigger('click');
+
+        const dialog = body.get('[role="alertdialog"]');
+        expect(dialog.get('h2').text()).toBe('Delete 2 trips on Monday, June 15?');
+        expect(dialog.findAll('p').map((line) => line.text())).toEqual([
+            '2 other trips stay: they have a booking, active or cancelled.',
+            '1 trip to delete has a voyage: it stays on the Voyages page.',
+            'No email will be sent. This cannot be undone.',
+        ]);
+
+        // Synced while the dialog is open: not in the number that it announces.
+        trips.insert(trip('new', '2026-06-15T18:00'));
+        const confirm = dialog.findAll('button').find((button) => button.text() === 'Delete 2 trips')!;
+        await vi.waitFor(async () => {
+            await confirm.trigger('click');
+            expect(trips.toArray.map((row) => row.id).sort()).toEqual([
+                'booked',
+                'cancelled-booking',
+                'new',
+                'other-day',
+            ]);
+        });
+    });
+
+    it.each([
+        { reason: 'No trips on this day', trips: [] },
+        { reason: 'They all have a booking, active or cancelled', trips: [trip('booked', '2026-06-15T14:00')] },
+    ])('is off when there is nothing to delete: $reason', async ({ reason, trips }) => {
+        await openPage({ trips, bookings: BOOKINGS });
+
+        const remove = await openDayMenu(DAY);
+
+        expect(remove.attributes('aria-disabled')).toBe('true');
+        expect(remove.text()).toContain(reason);
+    });
+});

@@ -15,7 +15,7 @@ vi.mock('vue-router', () => ({
 }));
 vi.mock('quasar', async (importOriginal) => ({
     ...(await importOriginal<typeof import('quasar')>()),
-    useQuasar: () => ({ notify: vi.fn() }),
+    useQuasar: () => ({ notify: vi.fn(), screen: { lt: { sm: false } } }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => mocks.context,
@@ -52,6 +52,7 @@ async function mountCalendar({ endDate, trips = [TRIP] }: { endDate: string; tri
             boat_types: collectionOf([]),
             water_routes: collectionOf([]),
             bookings: collectionOf([]),
+            voyages: collectionOf([]),
             template_days: collectionOf([{ id: 'template-day-1', program_id: 'program-1', name: null }]),
             template_day_slots: collectionOf([]),
         },

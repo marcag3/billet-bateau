@@ -1,5 +1,5 @@
 <template>
-    <AppEntityIndexPageLayout>
+    <AppEntityIndexPageLayout fill-height>
         <template #header>
             <AppPageHeader :title="t('tripsCalendar.title')">
                 <template #actions>
@@ -9,20 +9,20 @@
             </AppPageHeader>
         </template>
 
-        <div class="trips-calendar-toolbar row items-center no-wrap mb-2 gap-1 pb-2 border-b border-black/12">
+        <div class="row items-center mb-2 gap-1 pb-2 border-b border-black/12">
             <template v-if="tripsViewMode !== 'list'">
                 <q-btn flat round dense icon="chevron_left" :aria-label="t('tripsCalendar.prev')"
                     :disable="!canCalendarPrev" @click="calendarPrev" />
                 <q-btn flat dense no-caps :label="t('tripsCalendar.goToday')" @click="calendarToday" />
                 <q-btn flat round dense icon="chevron_right" :aria-label="t('tripsCalendar.next')"
                     :disable="!canCalendarNext" @click="calendarNext" />
-                <div class="col text-center text-subtitle1 text-weight-medium ellipsis">
+                <div class="col text-center text-subtitle1 leading-tight! text-weight-medium">
                     {{ calendarTitle }}
                 </div>
             </template>
             <div v-else class="col" />
             <q-btn-toggle v-model="tripsViewMode" no-caps unelevated toggle-color="primary" color="grey-3"
-                text-color="grey-8" :options="viewToggleOptions" />
+                text-color="grey-8" class="max-sm:w-full" :spread="$q.screen.lt.sm" :options="viewToggleOptions" />
         </div>
 
         <AppProgramTimezoneNotice :timezone="programTimezone" />
@@ -45,40 +45,36 @@
             </AppEntityListItem>
         </AppEntityList>
 
-        <div v-if="tripsViewMode !== 'list'" class="min-h-[32rem]">
-            <QCalendarDay v-if="tripsViewMode !== 'month'" ref="dayCalendarRef" v-model="selectedDateStr" :now="todayYmd"
-                :view="tripsViewMode === 'day' ? 'day' : 'week'" bordered :locale="dateLocale"
-                :weekdays="calendarWeekdays" hour24-format interval-minutes="30" interval-count="48"
-                interval-height="22" date-header="stacked" :use-navigation="false"
-                class="rounded overflow-hidden [&_.q-calendar-day__day-interval]:cursor-pointer [&_.q-calendar-day__day-interval--section]:cursor-pointer [&_.q-calendar-month__day]:cursor-pointer [&_.q-calendar-month__day.disabled]:cursor-default" @click-time="onDayCalendarClickTime">
+        <div v-if="tripsViewMode === 'day' || tripsViewMode === 'week'" class="relative flex-1 min-h-[28rem]">
+            <AppDayCalendar v-model="selectedDateStr" class="absolute! inset-0" :label="t('tripsCalendar.title')"
+                :period-key="gridPeriodKey" :opening-time="gridOpeningTime" :now="todayYmd" :view="tripsViewMode"
+                :weekdays="calendarWeekdays" @click-time="onDayCalendarClickTime">
                 <template #column-header-after="{ scope }">
-                    <div v-if="isValidServiceDateYmd(scope.timestamp.date)"
-                        class="w-full px-1 pb-1">
-                        <AppTripsCalendarDayHeaderActions :disabled="programId.length === 0"
-                            :template-days="templateDayMenuOptions" @apply="
-                                onApplyTemplateDay($event, scope.timestamp.date)
-                                " @clear-unbooked="
-                                confirmClearUnbookedForDay(scope.timestamp.date)
-                                " />
-                    </div>
+                    <AppTripsCalendarDayHeaderActions v-if="isValidServiceDateYmd(scope.timestamp.date)"
+                        :day-label="dayLabel(scope.timestamp.date)" :template-days="templateDayMenuOptions"
+                        :clearable-trips="clearableTrips(scope.timestamp.date)"
+                        @apply="onApplyTemplateDay($event, scope.timestamp.date)"
+                        @clear="confirmClearDay(scope.timestamp.date)" />
                 </template>
                 <template #day-body="{ scope }">
-                    <div class="absolute inset-0 pointer-events-none">
-                        <div v-for="ev in eventsForDay(scope.timestamp.date)" :key="ev.id"
-                            class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
-                            :style="eventPositionStyle(scope, ev)">
-                            <q-btn dense no-caps padding="xs sm" outline color="primary"
-                                class="text-xs flex-1 min-h-0 w-full text-left items-start"
-                                @click.stop="onTripClick(ev.id)">
-                                <span class="ellipsis block">{{ ev.title }}</span>
-                            </q-btn>
-                        </div>
+                    <div v-for="ev in eventsForDay(scope.timestamp.date)" :key="ev.id"
+                        class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
+                        :title="ev.title" :style="eventPositionStyle(scope, ev)">
+                        <q-btn dense no-caps padding="xs" align="left" outline color="primary" :aria-label="ev.title"
+                            class="flex-1 min-h-0 w-full items-start *:min-w-0"
+                            @click.stop="onTripClick(ev.id)">
+                            <span class="line-clamp-2 text-xs leading-tight text-left">
+                                {{ tripsViewMode === 'week' ? ev.shortTitle : ev.title }}
+                            </span>
+                        </q-btn>
                     </div>
                 </template>
-            </QCalendarDay>
+            </AppDayCalendar>
+        </div>
 
-            <QCalendarMonth v-else ref="monthCalendarRef" v-model="selectedDateStr" :now="todayYmd" bordered :locale="dateLocale"
-                :weekdays="calendarWeekdays" :use-navigation="false" class="rounded overflow-hidden [&_.q-calendar-day__day-interval]:cursor-pointer [&_.q-calendar-day__day-interval--section]:cursor-pointer [&_.q-calendar-month__day]:cursor-pointer [&_.q-calendar-month__day.disabled]:cursor-default"
+        <div v-if="tripsViewMode === 'month'" class="min-h-[32rem]">
+            <QCalendarMonth role="region" :aria-label="t('tripsCalendar.title')" v-model="selectedDateStr" :now="todayYmd" bordered :locale="dateLocale"
+                :weekdays="calendarWeekdays" :use-navigation="false" class="rounded overflow-hidden [&_.q-calendar-month\_\_day]:cursor-pointer [&_.q-calendar-month\_\_day.disabled]:cursor-default"
                 @click-day="onMonthCalendarClickDay">
                 <template #day="{ scope }">
                     <div v-if="!scope.outside" class="min-h-12 max-h-[6.5rem] overflow-auto column gap-1 p-1">
@@ -97,30 +93,22 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import { QCalendarDay, QCalendarMonth } from "@quasar/quasar-ui-qcalendar";
+import { QCalendarMonth } from "@quasar/quasar-ui-qcalendar";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
 import AppEntityListItem from "../components/ui/AppEntityListItem.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
+import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
 import AppProgramTimezoneNotice from "../components/molecules/AppProgramTimezoneNotice.vue";
 import AppTripUpsertModal from "../components/organisms/AppTripUpsertModal.vue";
 import AppTripsCalendarDayHeaderActions from "../components/molecules/AppTripsCalendarDayHeaderActions.vue";
 import { useTripsCalendar } from "../composables/useTripsCalendar";
 
-interface QCalendarNavExpose {
-    prev: (amount?: number) => void;
-    next: (amount?: number) => void;
-    moveToToday: () => void;
-}
-
 const tripModalRef = ref<InstanceType<typeof AppTripUpsertModal> | null>(null);
-const dayCalendarRef = ref<QCalendarNavExpose | null>(null);
-const monthCalendarRef = ref<QCalendarNavExpose | null>(null);
 
 const {
     t,
-    programId,
     trips,
     templateDayMenuOptions,
     dateLocale,
@@ -143,7 +131,11 @@ const {
     eventPositionStyle,
     isValidServiceDateYmd,
     onApplyTemplateDay,
-    confirmClearUnbookedForDay,
+    clearableTrips,
+    confirmClearDay,
+    dayLabel,
+    gridPeriodKey,
+    gridOpeningTime,
     onTripClick,
     onDayCalendarClickTime,
     onMonthCalendarClickDay,

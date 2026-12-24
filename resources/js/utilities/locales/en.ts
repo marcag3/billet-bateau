@@ -609,16 +609,24 @@ export default {
         viewWeek: "Week",
         viewMonth: "Month",
         viewList: "List",
-        clearUnbookedTripsForDay: "Clear trips",
-        clearUnbookedConfirmTitle: "Clear unbooked trips for this day?",
-        clearUnbookedConfirmMessage:
-            "Delete all trips on {date} that have no bookings? Trips with bookings will be kept. This cannot be undone.",
-        clearUnbookedSuccess:
-            "Removed {deleted} trip(s). Skipped {skipped} with bookings.",
-        clearUnbookedSomeDeletesFailed:
-            "{deleted} removed, {skipped} skipped (booked), {failed} delete(s) failed — check your connection and try again.",
-        clearUnbookedNothingToDo: "No trips to remove for this day.",
-        clearUnbookedErrorGeneric: "Could not clear trips. Please try again.",
+        dayActions: "Actions for {date}",
+        clearTrips: "Delete trips",
+        clearTripsCount: "{count} trip without a booking | {count} trips without a booking",
+        clearTripsNone: "No trips on this day",
+        clearTripsAllBooked: "They all have a booking, active or cancelled",
+        clearTripsConfirmTitle:
+            "Delete {count} trip on {date}? | Delete {count} trips on {date}?",
+        clearTripsKeepsBooked:
+            "{count} other trip stays: it has a booking, active or cancelled. | {count} other trips stay: they have a booking, active or cancelled.",
+        clearTripsKeepsVoyages:
+            "{count} trip to delete has a voyage: it stays on the Voyages page. | {count} trips to delete have a voyage: they stay on the Voyages page.",
+        clearTripsNoEmail: "No email will be sent. This cannot be undone.",
+        clearTripsConfirm: "Delete {count} trip | Delete {count} trips",
+        clearTripsCancel: "Keep the trips",
+        clearTripsSuccess: "{count} trip deleted. | {count} trips deleted.",
+        clearTripsSomeFailed: "{deleted} trip(s) deleted, {failed} failed. Please try again.",
+        clearTripsNothingToDo: "No trips to delete for this day.",
+        clearTripsError: "Could not delete the trips. Please try again.",
         applyTemplateDay: "Apply template day",
         applyTemplateDayNoTemplates: "No template days yet.",
         applyTemplateDayEmptySlots: "This template has no usable slots.",

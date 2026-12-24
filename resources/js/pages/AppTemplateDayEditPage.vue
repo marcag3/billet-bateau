@@ -24,28 +24,22 @@
                 <div class="text-caption text-grey-9 mb-2">
                     {{ t("templateDaysList.slotCalendarHint") }}
                 </div>
-                <div class="min-h-[32rem]">
-                    <QCalendarDay v-model="slotCalendarDateStr" view="day" bordered no-header
-                        :locale="slotCalendarDateLocale" hour24-format interval-minutes="30" interval-count="48"
-                        interval-height="22" :use-navigation="false" class="rounded overflow-hidden [&_.q-calendar-day__day-interval]:cursor-pointer [&_.q-calendar-day__day-interval--section]:cursor-pointer"
-                        @click-time="onSlotCalendarClickTime">
-                        <template #day-body="{ scope }">
-                            <div class="absolute inset-0 pointer-events-none">
-                                <div v-for="ev in slotCalendarEventsForScope(scope)" :key="ev.id"
-                                    class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
-                                    :style="slotEventPositionStyle(scope, ev)">
-                                    <q-btn dense no-caps padding="xs sm" outline color="primary"
-                                        class="text-xs flex-1 min-h-0 w-full text-left items-start"
-                                        @click.stop="openEditSlotDialogByEventId(ev.id)">
-                                        <span class="ellipsis block">{{
-                                            ev.title
-                                            }}</span>
-                                    </q-btn>
-                                </div>
-                            </div>
-                        </template>
-                    </QCalendarDay>
-                </div>
+                <AppDayCalendar v-model="slotCalendarDateStr" class="h-[32rem]"
+                    :label="t('templateDaysList.slotCalendarSection')" :period-key="templateDayId"
+                    :opening-time="slotCalendarOpeningTime" view="day" no-header
+                    @click-time="onSlotCalendarClickTime">
+                    <template #day-body="{ scope }">
+                        <div v-for="ev in slotCalendarEventsForScope(scope)" :key="ev.id"
+                            class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
+                            :style="slotEventPositionStyle(scope, ev)">
+                            <q-btn dense no-caps padding="xs sm" outline color="primary"
+                                class="text-xs flex-1 min-h-0 w-full text-left items-start"
+                                @click.stop="openEditSlotDialogByEventId(ev.id)">
+                                <span class="ellipsis block">{{ ev.title }}</span>
+                            </q-btn>
+                        </div>
+                    </template>
+                </AppDayCalendar>
             </AppCardSection>
         </template>
     </AppEntityEditPageLayout>
@@ -79,7 +73,6 @@ import { useQuasar } from "quasar";
 import { useRoute } from "vue-router";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
-import { QCalendarDay } from "@quasar/quasar-ui-qcalendar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
@@ -102,6 +95,7 @@ import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch"
 import { useProgramBoatTypes } from "../composables/useProgramBoatTypes";
 import { useProgramWaterRoutes } from "../composables/useProgramWaterRoutes";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
+import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppTemplateDaySlotForm from "../components/molecules/AppTemplateDaySlotForm.vue";
 import {
@@ -110,6 +104,7 @@ import {
 } from "../utilities/trip-departure-query";
 import {
     assignOverlappingIntervalColumnLayout,
+    calendarOpeningTime,
     computeDayCalendarEventPositionStyle,
     normalizeCalendarEventDurationMinutes,
     type DayCalendarLayoutColumns,
@@ -272,7 +267,7 @@ const ticketTypeOptions = computed(() =>
 
 // --- Slots query ---
 
-const { data: slots } = useLiveQuery(
+const { data: slots, isReady: areSlotsReady } = useLiveQuery(
     (queryBuilder) => {
         const col = templateDaySlotsCollection.value;
         const tdid = templateDayId.value;
@@ -360,6 +355,10 @@ const slotCalendarEvents = computed<SlotCalendarEvent[]>(() => {
     }
     return assignOverlappingIntervalColumnLayout(base);
 });
+
+const slotCalendarOpeningTime = computed((): string | null =>
+    areSlotsReady.value ? calendarOpeningTime(slotCalendarEvents.value.map((ev) => ev.time)) : null,
+);
 
 function slotCalendarEventsForScope(scope: DayBodyScope): SlotCalendarEvent[] {
     if (scope.timestamp.date !== slotCalendarDateStr.value) {

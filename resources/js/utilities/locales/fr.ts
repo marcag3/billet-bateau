@@ -626,17 +626,25 @@ export default {
         viewWeek: "Semaine",
         viewMonth: "Mois",
         viewList: "Liste",
-        clearUnbookedTripsForDay: "Supprimer les sorties",
-        clearUnbookedConfirmTitle: "Supprimer les sorties libres pour ce jour ?",
-        clearUnbookedConfirmMessage:
-            "Supprimer toutes les sorties du {date} sans réservation ? Les sorties avec réservation sont conservées. Action définitive.",
-        clearUnbookedSuccess:
-            "{deleted} sortie(s) supprimée(s). {skipped} avec réservation conservée(s).",
-        clearUnbookedSomeDeletesFailed:
-            "{deleted} supprimée(s), {skipped} conservée(s) (réservées), {failed} suppression(s) en échec — vérifiez la connexion et réessayez.",
-        clearUnbookedNothingToDo: "Aucune sortie à supprimer pour ce jour.",
-        clearUnbookedErrorGeneric:
-            "Impossible de supprimer les sorties. Veuillez réessayer.",
+        dayActions: "Actions du {date}",
+        clearTrips: "Supprimer les sorties",
+        clearTripsCount: "{count} sortie sans réservation | {count} sorties sans réservation",
+        clearTripsNone: "Aucune sortie ce jour-là",
+        clearTripsAllBooked: "Toutes ont une réservation, active ou annulée",
+        clearTripsConfirmTitle:
+            "Supprimer {count} sortie du {date}\u00a0? | Supprimer {count} sorties du {date}\u00a0?",
+        clearTripsKeepsBooked:
+            "{count} autre sortie reste en place : elle a une réservation, active ou annulée. | {count} autres sorties restent en place : elles ont une réservation, active ou annulée.",
+        clearTripsKeepsVoyages:
+            "{count} sortie à supprimer a un voyage : il reste dans la page Voyages. | {count} sorties à supprimer ont un voyage : ils restent dans la page Voyages.",
+        clearTripsNoEmail: "Aucun courriel ne sera envoyé. Cette action est définitive.",
+        clearTripsConfirm: "Supprimer {count} sortie | Supprimer {count} sorties",
+        clearTripsCancel: "Garder les sorties",
+        clearTripsSuccess: "{count} sortie supprimée. | {count} sorties supprimées.",
+        clearTripsSomeFailed:
+            "{deleted} sortie(s) supprimée(s), {failed} en échec. Veuillez réessayer.",
+        clearTripsNothingToDo: "Aucune sortie à supprimer pour ce jour.",
+        clearTripsError: "Impossible de supprimer les sorties. Veuillez réessayer.",
         applyTemplateDay: "Appliquer une journée type",
         applyTemplateDayNoTemplates: "Aucune journée type pour le moment.",
         applyTemplateDayEmptySlots:

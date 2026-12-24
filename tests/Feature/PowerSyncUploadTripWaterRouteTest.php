@@ -137,6 +137,27 @@ class PowerSyncUploadTripWaterRouteTest extends TestCase
         $this->assertDatabaseMissing('trips', ['id' => $trip->getKey()]);
     }
 
+    public function test_delete_trip_without_booking_keeps_its_voyage(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->forProgram($program)->create();
+        $voyage = Voyage::factory()->forTrip($trip)->create();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'DELETE',
+                    'type' => 'trips',
+                    'id' => $trip->getKey(),
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertModelMissing($trip);
+        $this->assertDatabaseHas('voyages', ['id' => $voyage->getKey(), 'trip_id' => null]);
+    }
+
     public function test_delete_trip_unprocessable_when_booking_references_trip(): void
     {
         $user = User::factory()->create();

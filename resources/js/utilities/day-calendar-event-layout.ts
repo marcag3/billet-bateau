@@ -31,6 +31,23 @@ export function wallClockHmAfterMinutes(time: string, minutes: number): string {
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+const OPENING_MINUTES_BEFORE_FIRST_EVENT = 60;
+const OPENING_TIME_WITHOUT_EVENT = "08:00";
+
+/**
+ * Where a grid of hours opens: an hour before its earliest event (`HH:mm`), whatever its day, but not
+ * before midnight.
+ */
+export function calendarOpeningTime(eventTimes: readonly string[]): string {
+    const earliest = [...eventTimes].sort()[0];
+    if (earliest === undefined) {
+        return OPENING_TIME_WITHOUT_EVENT;
+    }
+    return earliest < "01:00"
+        ? "00:00"
+        : wallClockHmAfterMinutes(earliest, -OPENING_MINUTES_BEFORE_FIRST_EVENT);
+}
+
 /**
  * Event bar height in pixels using the same scale as {@link DayCalendarEventPositionScope.timeStartPos}.
  * Prefer this over {@link DayCalendarEventPositionScope.timeDurationHeight} so bar height matches

@@ -36,6 +36,7 @@ import {
 } from "../utilities/trip-departure-query";
 import {
     assignOverlappingIntervalColumnLayout,
+    calendarOpeningTime,
     computeDayCalendarEventPositionStyle,
     normalizeCalendarEventDurationMinutes,
     type DayCalendarLayoutColumns,
@@ -69,6 +70,8 @@ export interface ProductLookupRow {
 export interface TripCalendarEventBase {
     id: string;
     title: string;
+    /** Only the time and the product, on as many lines as needed: a column of the week is narrow. */
+    shortTitle: string;
     /** Calendar date `YYYY-MM-DD` in the program's timezone. */
     date: string;
     /** `HH:mm` (24h) in the program's timezone, for QCalendar interval positioning. */
@@ -80,6 +83,12 @@ export interface TripCalendarEventBase {
 }
 
 export type TripCalendarEvent = TripCalendarEventBase & DayCalendarLayoutColumns;
+
+/** Trips of a day without a booking, and with one. */
+export interface ClearableTrips {
+    removable: number;
+    booked: number;
+}
 
 /** QCalendar `#day-body` slot scope helpers (see `getScopeForSlot` in QCalendar). */
 export interface DayBodyScope {
@@ -121,6 +130,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
     const templateDaysCollection = powersync.collections.template_days;
     const templateDaySlotsCollection = powersync.collections.template_day_slots;
     const programsCollection = powersync.collections.programs;
+    const voyagesCollection = powersync.collections.voyages;
 
     const { data: programRowsRaw } = useLiveQuery(
         (queryBuilder) => {
@@ -150,7 +160,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         return resolveProgramTimezone(row?.timezone);
     });
 
-    const { data: bookedTripIdRows } = useLiveQuery(
+    const { data: bookedTripIdRows, isReady: areBookingsReady } = useLiveQuery(
         (queryBuilder) => {
             const col = bookingsCollection.value;
             const pid = powersync.activeProgramIdRef.value.trim();
@@ -160,6 +170,21 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             return buildProgramBookedTripIdsQuery(queryBuilder, col, pid);
         },
         [bookingsCollection, powersync.activeProgramIdRef],
+    );
+
+    const { data: voyageRowsRaw, isReady: areVoyagesReady } = useLiveQuery(
+        (queryBuilder) => {
+            const col = voyagesCollection.value;
+            const pid = powersync.activeProgramIdRef.value.trim();
+            if (!col || pid.length === 0) {
+                return undefined;
+            }
+            return queryBuilder
+                .from({ v: col })
+                .where(({ v }) => eq(v.program_id, pid))
+                .select(({ v }) => ({ id: v.id, trip_id: v.trip_id }));
+        },
+        [voyagesCollection, powersync.activeProgramIdRef],
     );
 
     const { data: productsRaw } = useLiveQuery(
@@ -181,7 +206,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         reduceBookedTripIds(liveQueryRows<BookedTripIdRow>(bookedTripIdRows.value)),
     );
 
-    const { data: tripsRaw } = useLiveQuery(
+    const { data: tripsRaw, isReady: areTripsReady } = useLiveQuery(
         (queryBuilder) => {
             const col = tripsCollection.value;
             const pCol = productsCollection.value;
@@ -340,6 +365,11 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         return String(raw ?? "").trim();
     }
 
+    /** The seven columns of a week are too narrow to read on a phone. */
+    function defaultTripsView(): TripsViewMode {
+        return $q.screen.lt.sm ? "day" : "week";
+    }
+
     function normalizeTripsView(raw: unknown): TripsViewMode {
         const v = queryParamToString(raw).toLowerCase();
         if (
@@ -350,7 +380,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         ) {
             return v;
         }
-        return "week";
+        return defaultTripsView();
     }
 
     const tripsViewMode = computed({
@@ -379,23 +409,13 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             }
             const str = queryParamToString(route.query.view).toLowerCase();
             const allowed: TripsViewMode[] = ["day", "week", "month", "list"];
-            if (str === "") {
-                void router.replace({
-                    name: "trips",
-                    params: {
-                        programId: String(route.params.programId ?? "").trim(),
-                    },
-                    query: { ...route.query, view: "week" },
-                });
-                return;
-            }
             if (!allowed.includes(str as TripsViewMode)) {
                 void router.replace({
                     name: "trips",
                     params: {
                         programId: String(route.params.programId ?? "").trim(),
                     },
-                    query: { ...route.query, view: "week" },
+                    query: { ...route.query, view: defaultTripsView() },
                 });
             }
         },
@@ -438,6 +458,11 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         const day = new Date(`${ymd}T00:00:00Z`).getUTCDay();
         const offset = mondayFirst ? (day === 0 ? -6 : 1 - day) : -day;
         return addDaysToYmd(ymd, offset);
+    }
+
+    /** « jeudi 24 décembre » */
+    function dayLabel(ymd: string): string {
+        return formatYmd(ymd, dateLocale.value, { weekday: "long", month: "long", day: "numeric" });
     }
 
     const calendarTitle = computed(() => {
@@ -564,7 +589,11 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             }
             out.push({
                 id: String(tr.id),
-                title: buildEventTitle(tr, start),
+                title: eventTitleParts(tr, start).join(" · "),
+                shortTitle: eventTitleParts(tr, start)
+                    .slice(0, 2)
+                    .join(" · ")
+                    .replace(/[\u00a0\u202f]/g, " "),
                 ...isoToProgramDateAndTime(start.toISOString(), programTimezone.value),
                 startMs: start.getTime(),
                 durationMinutes: normalizeCalendarEventDurationMinutes(
@@ -592,6 +621,30 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         const list = eventsByDate.value.get(date) ?? [];
         return assignOverlappingIntervalColumnLayout(list);
     }
+
+    /** The days on the grid of hours. The month and the list have none. */
+    const gridDays = computed((): string[] => {
+        if (tripsViewMode.value === "day") {
+            return [selectedDateStr.value];
+        }
+        if (tripsViewMode.value === "week") {
+            const start = startOfWeekYmd(selectedDateStr.value, mondayFirstWeek.value);
+            return Array.from({ length: 7 }, (_, index) => addDaysToYmd(start, index));
+        }
+        return [];
+    });
+
+    const gridPeriodKey = computed(() => `${programId.value}:${gridDays.value.join()}`);
+
+    /** `null` until the trips and the timezone of the program are known. */
+    const gridOpeningTime = computed((): string | null => {
+        if (!areTripsReady.value || (programRowsRaw.value ?? []).length === 0) {
+            return null;
+        }
+        return calendarOpeningTime(
+            gridDays.value.flatMap((day) => (eventsByDate.value.get(day) ?? []).map((ev) => ev.time)),
+        );
+    });
 
     function isValidServiceDateYmd(raw: unknown): boolean {
         if (raw == null || typeof raw !== "string") {
@@ -782,7 +835,8 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         });
     }
 
-    function buildEventTitle(tr: TripCalendarRow, departure: Date): string {
+    /** The time and the product come first. */
+    function eventTitleParts(tr: TripCalendarRow, departure: Date): string[] {
         const timeFmt = formatIsoInTimezone(
             departure.toISOString(),
             programTimezone.value,
@@ -809,7 +863,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             parts.push(String(tr.waterRouteName));
         }
 
-        return parts.join(" · ");
+        return parts;
     }
 
     function eventPositionStyle(
@@ -824,95 +878,95 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         });
     }
 
-    function confirmClearUnbookedForDay(dateStr: string): void {
-        const pid = programId.value.trim();
-        if (pid.length === 0) {
+    const voyageTripIds = computed(
+        () =>
+            new Set(
+                liveQueryRows<{ trip_id: string | null }>(voyageRowsRaw.value).map((row) =>
+                    String(row.trip_id),
+                ),
+            ),
+    );
+
+    function removableTripIds(date: string): string[] {
+        return (eventsByDate.value.get(date) ?? [])
+            .map((ev) => ev.id)
+            .filter((id) => !bookedTripIds.value.has(id));
+    }
+
+    /** What « Supprimer les sorties » reaches on a day, or `null` until the bookings are known. */
+    function clearableTrips(date: string): ClearableTrips | null {
+        if (!areTripsReady.value || !areBookingsReady.value || !areVoyagesReady.value) {
+            return null;
+        }
+        const removable = removableTripIds(date).length;
+
+        return { removable, booked: (eventsByDate.value.get(date) ?? []).length - removable };
+    }
+
+    function confirmClearDay(date: string): void {
+        const announcedIds = removableTripIds(date);
+        const count = announcedIds.length;
+        if (count === 0) {
             return;
         }
-        if (!isValidCalendarDateYmd(dateStr)) {
-            return;
-        }
+        const booked = clearableTrips(date)?.booked ?? 0;
+        const withVoyage = announcedIds.filter((id) => voyageTripIds.value.has(id)).length;
+
         confirm({
-            title: t("tripsCalendar.clearUnbookedConfirmTitle"),
-            message: t("tripsCalendar.clearUnbookedConfirmMessage", {
-                date: dateStr,
-            }),
-            okLabel: t("tripsCalendar.clearUnbookedTripsForDay"),
-            cancelLabel: t("common.keep"),
+            title: t("tripsCalendar.clearTripsConfirmTitle", { count, date: dayLabel(date) }, count),
+            message: [
+                ...(booked > 0
+                    ? [t("tripsCalendar.clearTripsKeepsBooked", { count: booked }, booked)]
+                    : []),
+                ...(withVoyage > 0
+                    ? [t("tripsCalendar.clearTripsKeepsVoyages", { count: withVoyage }, withVoyage)]
+                    : []),
+                t("tripsCalendar.clearTripsNoEmail"),
+            ],
+            okLabel: t("tripsCalendar.clearTripsConfirm", { count }, count),
+            cancelLabel: t("tripsCalendar.clearTripsCancel"),
             isDestructive: true,
-            onOk: async () => {
-                const col = tripsCollection.value;
-                if (!col) {
-                    $q.notify({
-                        type: "negative",
-                        message: t("tripsCalendar.clearUnbookedErrorGeneric"),
-                    });
-                    return;
-                }
-
-                const dayTripIds = tripEvents.value
-                    .filter((ev) => ev.date === dateStr)
-                    .map((ev) => ev.id);
-
-                if (dayTripIds.length === 0) {
-                    $q.notify({
-                        type: "info",
-                        message: t("tripsCalendar.clearUnbookedNothingToDo"),
-                    });
-                    return;
-                }
-
-                const booked = bookedTripIds.value;
-                const toDelete = dayTripIds.filter((id) => !booked.has(id));
-                const skippedCount = dayTripIds.length - toDelete.length;
-
-                let deletedCount = 0;
-                let failedCount = 0;
-
-                try {
-                    for (const id of toDelete) {
-                        try {
-                            await col.delete(id).isPersisted.promise;
-                            deletedCount += 1;
-                        } catch {
-                            failedCount += 1;
-                        }
-                    }
-                    void powersync.refreshOutboxSnapshot();
-
-                    if (failedCount > 0) {
-                        $q.notify({
-                            type: "warning",
-                            message: t(
-                                "tripsCalendar.clearUnbookedSomeDeletesFailed",
-                                {
-                                    deleted: deletedCount,
-                                    skipped: skippedCount,
-                                    failed: failedCount,
-                                },
-                            ),
-                        });
-                        return;
-                    }
-
-                    $q.notify({
-                        type: "positive",
-                        message: t("tripsCalendar.clearUnbookedSuccess", {
-                            deleted: deletedCount,
-                            skipped: skippedCount,
-                        }),
-                    });
-                } catch (e) {
-                    console.error(e);
-                    $q.notify({
-                        type: "negative",
-                        message: t("tripsCalendar.clearUnbookedErrorGeneric"),
-                    });
-                }
-            },
+            onOk: () => clearTrips(date, announcedIds),
         });
     }
 
+    /** Only the trips that the dialog counted, without those booked or moved since then. */
+    async function clearTrips(date: string, announcedIds: string[]): Promise<void> {
+        const col = tripsCollection.value;
+        if (!col) {
+            $q.notify({ type: "negative", message: t("tripsCalendar.clearTripsError") });
+            return;
+        }
+
+        const removable = new Set(removableTripIds(date));
+        let deleted = 0;
+        let failed = 0;
+        for (const id of announcedIds.filter((announcedId) => removable.has(announcedId))) {
+            try {
+                await col.delete(id).isPersisted.promise;
+                deleted += 1;
+            } catch {
+                failed += 1;
+            }
+        }
+        void powersync.refreshOutboxSnapshot();
+
+        if (failed > 0) {
+            $q.notify({
+                type: "warning",
+                message: t("tripsCalendar.clearTripsSomeFailed", { deleted, failed }),
+            });
+            return;
+        }
+        $q.notify(
+            deleted > 0
+                ? {
+                      type: "positive",
+                      message: t("tripsCalendar.clearTripsSuccess", { count: deleted }, deleted),
+                  }
+                : { type: "info", message: t("tripsCalendar.clearTripsNothingToDo") },
+        );
+    }
 
     function timestampToDepartureParts(
         ts: Record<string, unknown>,
@@ -997,7 +1051,6 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
 
     return {
         t,
-        programId,
         trips,
         templateDayMenuOptions,
         dateLocale,
@@ -1020,7 +1073,11 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         eventPositionStyle,
         isValidServiceDateYmd,
         onApplyTemplateDay,
-        confirmClearUnbookedForDay,
+        clearableTrips,
+        confirmClearDay,
+        dayLabel,
+        gridPeriodKey,
+        gridOpeningTime,
         onTripClick,
         onDayCalendarClickTime,
         onMonthCalendarClickDay,
