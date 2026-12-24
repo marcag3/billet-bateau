@@ -5,7 +5,7 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
 ## Open the app
 
 1. Without `public/hot`, the page serves the last build: run `npm run build` first if the frontend changed.
-2. Sign in on `http://127.0.0.1` with the account of `LocalDemoSeeder`.
+2. Sign in on `http://127.0.0.1/app/login` with the account of `LocalDemoSeeder`.
 3. Open `/robots.txt` and run this in the page:
 
    ```js
