@@ -2,6 +2,10 @@
 
 Local-first, fully offline PWA for running boat-tour operations (programs, trips, voyages, bookings, check-in) over unstable networks. A Laravel API serves one caller: the Vue 3 + Quasar app in `resources/js`.
 
+## Running commands
+
+PHP, Composer and npm run inside the `laravel.test` container. These instructions write commands bare: prefix each one with `docker compose exec -T laravel.test`. Git runs on the host.
+
 ## Breaking changes
 
 Prefer clean breaking changes: change the API and its one caller together, without shims, aliases or dual paths.
@@ -19,3 +23,5 @@ Build from Quasar components and rely on Quasar's default styling. Before writin
 ## Commits
 
 `<gitmoji> [scope] message`: a unicode emoji from gitmoji.dev, an optional scope, and a short "what" (no "why").
+
+Other agent sessions may be editing this same working tree. Commit your own files by explicit path (`git commit -- <paths>`), and leave the rest of the tree as you found it.
