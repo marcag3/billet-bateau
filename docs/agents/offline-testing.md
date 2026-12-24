@@ -41,7 +41,9 @@ Move around by clicking in the app. A page reload or `navigate` loses the script
 
 To test a reload or a direct link, run the script again with that address in `path`. Stay within the history entries created since then: going back further reloads the page and loses the script.
 
-This browser sometimes draws only a few frames per second, mostly while its pane is hidden. Before you measure a window or a position after an animation or a scroll, wait until the value is the same twice in a row.
+While the pane is hidden, only a screenshot draws a frame. Before you measure a window or a position, take a screenshot, wait one second, and take another one.
+
+In the phone size, `innerWidth` grows with a page that overflows. Compare `scrollWidth` to the width you asked for, not to `innerWidth`.
 
 ## Simulate a failure
 
