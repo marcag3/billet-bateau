@@ -9,6 +9,7 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
 3. Open `/robots.txt` and run this in the page:
 
    ```js
+   const path = '/app/programs';
    const realFetch = window.fetch.bind(window);
    let mode = 'up';
    let connections = new AbortController();
@@ -31,11 +32,13 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
    };
    const html = await (await realFetch('/app/programs')).text();
    delete window.SharedWorker;
-   history.replaceState(null, '', '/app/programs');
+   history.replaceState(null, '', path);
    document.open(); document.write(html); document.close();
    ```
 
 Move around by clicking in the app. A page reload or `navigate` loses the script: start again from `/robots.txt`. Writes still in the queue survive it.
+
+To test a reload or a direct link, run the script again with that address in `path`. Stay within the history entries created since then: going back further reloads the page and loses the script.
 
 ## Simulate a failure
 
