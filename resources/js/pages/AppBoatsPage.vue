@@ -16,7 +16,7 @@
                     <router-link class="boat-card group block full-height relative-position rounded-borders"
                         :to="{ name: 'boats.edit', params: { programId, boatId: String(b.id) } }">
                         <q-img :src="boatTypeBannerUrl(b)" :style="boatBannerPlaceholderStyle(b)" fit="cover" ratio="1"
-                            spinner-color="primary" class="[&_.q-img__content]:min-h-[200px] rounded-borders" alt="">
+                            spinner-color="primary" class="rounded-borders" alt="">
                             <div class="absolute-bottom">
                                 <div class="text-h6">{{ boatDisplayTitle(b) }}</div>
                                 <div v-if="boatTypeSubtitle(b)" class="text-subtitle2">

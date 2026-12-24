@@ -105,6 +105,10 @@ const restrictedTemplateSyntax = [
         message: 'This margin does nothing: the `p { margin: 0 0 16px }` of Quasar wins. Add `!` (`mb-2!`), or remove the class.',
     },
     {
+        selector: inTemplateAttribute('/\\[&(\\[[^\\]\\s]*\\]|[^\\]\\s])*__/', 'class'),
+        message: 'Tailwind reads each `_` as a space here, so this class styles nothing. Write `\\_\\_`, or remove the class.',
+    },
+    {
         selector: `VElement[name="q-icon"] > VStartTag > :matches(${[
             'VAttribute[directive=false][key.name=/^(aria-label|role)$/]',
             'VAttribute[directive=true][key.name.name="bind"][key.argument.name=/^(aria-label|role)$/]',
