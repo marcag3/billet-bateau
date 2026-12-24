@@ -35,6 +35,7 @@ export function createPassengersCollection(
 
     collection.createIndex((row) => row.id);
     collection.createIndex((row) => row.voyage_id);
+    collection.createIndex((row) => row.booking_ticket_id);
 
     return collection;
 }

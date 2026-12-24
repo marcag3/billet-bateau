@@ -9,9 +9,9 @@ use App\Data\Programs\PublicBookingTicketTypeOptionData;
 use App\Data\Programs\PublicBookingTripOptionData;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
-use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\Trip;
+use App\Support\Trips\TripSeatOccupancy;
 use Illuminate\Http\JsonResponse;
 
 class PublicBookingController extends Controller
@@ -41,21 +41,11 @@ class PublicBookingController extends Controller
 
         $tripIds = $trips->pluck('id')->map(static fn ($id): string => (string) $id)->all();
 
-        $usageByTripId = [];
-        if ($tripIds !== []) {
-            $usageByTripId = BookingTicket::query()
-                ->join('bookings', 'bookings.id', '=', 'booking_tickets.booking_id')
-                ->whereNull('bookings.deleted_at')
-                ->whereIn('bookings.trip_id', $tripIds)
-                ->selectRaw('bookings.trip_id as trip_id, count(*) as c')
-                ->groupBy('bookings.trip_id')
-                ->pluck('c', 'trip_id')
-                ->all();
-        }
+        $usageByTripId = TripSeatOccupancy::forTrips($tripIds);
 
         $tripOptions = $trips->map(function (Trip $trip) use ($usageByTripId): PublicBookingTripOptionData {
             $tripKey = (string) $trip->getKey();
-            $used = (int) ($usageByTripId[$tripKey] ?? 0);
+            $used = $usageByTripId[$tripKey] ?? 0;
 
             return PublicBookingTripOptionData::fromTrip($trip, $used);
         })->all();

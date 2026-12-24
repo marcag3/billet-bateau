@@ -18,7 +18,10 @@ import {
     tripDepartureMatchesLocalDateYmd,
 } from '../../powersync/control-panel-queries';
 import type { ControlPanelQueryCollections } from '../../powersync/control-panel-collection-types';
-import { reduceTripDepartureDateYmds } from '../../utilities/control-panel-day-board';
+import {
+    controlPanelCardOccupiedCount,
+    reduceTripDepartureDateYmds,
+} from '../../utilities/control-panel-day-board';
 
 function mockCollection(name: string): { table: string; isReady: () => boolean } {
     return { table: name, isReady: () => true };
@@ -534,6 +537,47 @@ describe('control-panel-queries', () => {
         ]);
     });
 
+    it('mapControlPanelTripCardRow frees released seats until their guest is readmitted', () => {
+        const ticket = (id: string, releasedAt: string | null) => ({
+            id,
+            booking_id: 'b1',
+            name: id,
+            booking_deleted_at: null,
+            released_at: releasedAt,
+        });
+        const row = {
+            id: 'trip-1',
+            program_id: 'prog-1',
+            voyage: null,
+            bookingTickets: [
+                ticket('bt-1', null),
+                ticket('bt-2', '2026-07-04T15:55:00Z'),
+                ticket('bt-3', '2026-07-04T15:55:00Z'),
+            ],
+        };
+
+        const beforeBoarding = mapControlPanelTripCardRow(row as never);
+        expect(controlPanelCardOccupiedCount(beforeBoarding)).toBe(1);
+        expect(beforeBoarding.activeBookedCount).toBe(1);
+        expect(beforeBoarding.releasedBookingGroups[0]?.tickets.map(({ id }) => id)).toEqual([
+            'bt-2',
+            'bt-3',
+        ]);
+
+        const readmitted = mapControlPanelTripCardRow({
+            ...row,
+            voyage: {
+                id: 'v1',
+                status: 'ready',
+                passengers: [{ id: 'p1', name: 'bt-2', booking_id: 'b1', booking_ticket_id: 'bt-2' }],
+                voyageBoatPivotIds: [],
+                voyageGuidePivotIds: [],
+            },
+        } as never);
+        expect(controlPanelCardOccupiedCount(readmitted)).toBe(2);
+        expect(readmitted.releasedBookingGroups[0]?.tickets.map(({ id }) => id)).toEqual(['bt-3']);
+    });
+
     it('buildControlPanelTripCardsQuery loads every ticket of a booking and who has boarded', async () => {
         const rows: Record<keyof ControlPanelQueryCollections, Row[]> = {
             trips: [
@@ -555,6 +599,7 @@ describe('control-panel-queries', () => {
             booking_tickets: [
                 { id: 'bt-1', booking_id: 'b1', name: 'Ada' },
                 { id: 'bt-2', booking_id: 'b1', name: 'Bob' },
+                { id: 'bt-3', booking_id: 'b1', name: 'Eve', released_at: '2026-07-04T15:55:00Z' },
             ],
             voyage_boat: [],
             voyage_guide: [],

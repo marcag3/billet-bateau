@@ -3,7 +3,10 @@ import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
-import type { ControlPanelBookingTicketRow } from '../utilities/control-panel-manifest';
+import {
+    boardingExceedsCapacity,
+    type ControlPanelBookingTicketRow,
+} from '../utilities/control-panel-manifest';
 
 export function useControlPanelCheckIn() {
     const powersync = getAppPowerSyncContext();
@@ -50,17 +53,8 @@ export function useControlPanelCheckIn() {
                     throw new Error(t('programsControl.missingProgram'));
                 }
 
-                const capacity = trip.capacity;
-                if (capacity != null && Number.isFinite(Number(capacity))) {
-                    const maxSeats = Math.max(0, Math.floor(Number(capacity)));
-                    const pendingTicketCount = input.card.pendingBookingGroups.reduce(
-                        (sum, group) => sum + group.ticketCount,
-                        0,
-                    );
-                    const occupied = input.card.passengers.length + pendingTicketCount;
-                    if (occupied > maxSeats) {
-                        throw new Error(t('programsControl.capacityFull'));
-                    }
+                if (boardingExceedsCapacity(input.card, ticketsForBooking, trip.capacity)) {
+                    throw new Error(t('programsControl.capacityFull'));
                 }
 
                 let voyageId =

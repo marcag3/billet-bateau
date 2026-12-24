@@ -24,6 +24,12 @@
                 @click="emit('arrive')" />
         </q-card-actions>
 
+        <div v-if="showReleaseSeats" class="shrink-0 mx-22 mb-2">
+            <q-btn class="full-width" outline dense no-caps color="warning" text-color="orange-10"
+                :label="t('programsControl.releaseSeats', { count: pendingTickets.length })"
+                @click="emit('release-seats')" />
+        </div>
+
         <div class="col relative-position min-h-0 mx-10  mb-16">
             <q-scroll-area class="fit">
                 <q-list separator>
@@ -33,11 +39,13 @@
                                 <q-icon v-if="item.kind === 'passenger'" name="check" color="positive" size="xs" />
                                 <q-icon v-else-if="item.kind === 'absent'" name="person_off" color="negative" size="xs"
                                     :aria-label="t('programsControl.absent')" />
+                                <q-icon v-else-if="item.kind === 'released'" name="event_seat" color="grey-7" size="xs"
+                                    :aria-label="t('programsControl.seatReleased')" />
                                 <div
                                     class="col text-body1"
                                     :class="{
                                         'cursor-pointer text-primary': manifestItemBookingId(item) != null,
-                                        'text-strike': item.kind === 'absent',
+                                        'text-strike': item.kind === 'absent' || item.kind === 'released',
                                     }"
                                     @click="onBookingNameClick(item)"
                                 >
@@ -45,8 +53,8 @@
                                 </div>
                                 <div v-if="manifestItemCanCheckIn(item)" class="col-auto">
                                     <q-btn flat dense round color="primary" icon="how_to_reg" size="sm"
-                                        :aria-label="t('programsControl.checkIn')"
-                                        @click="emit('check-in-booking', item.bookingId)" />
+                                        :aria-label="t(item.kind === 'released' ? 'programsControl.readmit' : 'programsControl.checkIn')"
+                                        @click="emit('check-in-booking', item.bookingId, item.tickets)" />
                                 </div>
                                 <div v-if="canRemoveManifestItem(item)" class="col-auto">
                                     <q-btn flat dense round color="negative" icon="person_remove" size="sm"
@@ -99,6 +107,8 @@ import type { ControlPanelTripCardModel } from '../../composables/useControlPane
 import {
     buildManifestSlots,
     isControlPanelManifestModifiable,
+    isSeatReleaseOpen,
+    type ControlPanelBookingTicketRow,
     type ManifestOccupiedSlot,
     type ManifestSlot,
 } from '../../utilities/control-panel-manifest';
@@ -124,6 +134,7 @@ const tripCardSizeStyle = {
 const props = defineProps<{
     card: ControlPanelTripCardModel;
     programTimezone: string;
+    nowMs: number;
     boatNamesById?: Readonly<Record<string, string>>;
     guideNamesById?: Readonly<Record<string, string>>;
 }>();
@@ -137,7 +148,8 @@ const emit = defineEmits<{
     'remove-booked-ticket': [ticketId: string, bookingId: string];
     'undo-check-in-passenger': [passengerId: string];
     'remove-passenger': [passengerId: string];
-    'check-in-booking': [bookingId: string];
+    'check-in-booking': [bookingId: string, tickets: ControlPanelBookingTicketRow[]];
+    'release-seats': [];
     'open-booking': [bookingId: string];
 }>();
 const { t, locale } = useI18n();
@@ -222,6 +234,17 @@ const absentCount = computed((): number =>
     ),
 );
 
+const pendingTickets = computed(() =>
+    props.card.pendingBookingGroups.flatMap((group) => group.tickets),
+);
+
+const showReleaseSeats = computed(
+    () =>
+        manifestModifiable.value &&
+        pendingTickets.value.length > 0 &&
+        isSeatReleaseOpen(props.card.trip.scheduled_departure_at, props.nowMs),
+);
+
 const showDepart = computed(() => tripDisplayStatus.value === 'boarding');
 
 const showArrive = computed(() => voyageStatus.value === 'underway');
@@ -256,7 +279,9 @@ const departedGuideLabel = computed(() => departedAssignmentLabels.value.guideLa
 
 const departedBoatLabel = computed(() => departedAssignmentLabels.value.boatLabel);
 
-function manifestItemCanCheckIn(item: ManifestOccupiedSlot): boolean {
+function manifestItemCanCheckIn(
+    item: ManifestOccupiedSlot,
+): item is Exclude<ManifestOccupiedSlot, { kind: 'passenger' }> {
     return item.kind !== 'passenger' && item.canCheckIn;
 }
 
@@ -264,7 +289,7 @@ function canRemoveManifestItem(item: ManifestOccupiedSlot): boolean {
     if (voyageStatus.value === 'underway') {
         return item.kind === 'passenger' && item.bookingId != null;
     }
-    if (!manifestModifiable.value) {
+    if (!manifestModifiable.value || item.kind === 'released') {
         return false;
     }
     return item.kind !== 'pendingBooking' || item.canRemove;

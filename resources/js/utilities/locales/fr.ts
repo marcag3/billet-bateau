@@ -779,6 +779,13 @@ export default {
         checkInCount: "Enregistrer ({count})",
         absent: "Absent",
         absentCount: "Absents : {count}",
+        releaseSeats: "Céder les places ({count})",
+        releaseSeatsTitle: "Céder ces places ?",
+        releaseSeatsMessage:
+            "Ces clients ne sont pas enregistrés. Décochez les personnes qui arrivent : les autres places se libèrent aussitôt. Un retardataire peut être réadmis s'il reste de la place.",
+        seatsReleased: "Places cédées : {count}",
+        seatReleased: "Place cédée",
+        readmit: "Réadmettre",
         checkInAlready: "Ce client est déjà enregistré.",
         cancelTrip: "Annuler la sortie",
         cancelTripConfirmTitle: "Annuler cette sortie ?",

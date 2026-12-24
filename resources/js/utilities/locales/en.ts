@@ -752,6 +752,13 @@ export default {
         checkInCount: "Check in ({count})",
         absent: "Absent",
         absentCount: "{count} absent",
+        releaseSeats: "Release seats ({count})",
+        releaseSeatsTitle: "Give away these seats?",
+        releaseSeatsMessage:
+            "These guests have not checked in. Uncheck anyone who is on their way: the other seats become free right away. A latecomer can be let back in while there is room.",
+        seatsReleased: "Seats given away: {count}",
+        seatReleased: "Seat given away",
+        readmit: "Let back in",
         checkInAlready: "This guest is already checked in.",
         cancelTrip: "Cancel trip",
         cancelTripConfirmTitle: "Cancel this trip?",

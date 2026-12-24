@@ -1,4 +1,4 @@
-type AttendanceTicket = { id: string; booking_id: string | null };
+type AttendanceTicket = { id: string; booking_id: string | null; released_at?: string | null };
 
 type AttendancePassenger = {
     booking_id: string | null;
@@ -9,11 +9,16 @@ function normalizeId(raw: unknown): string {
     return String(raw ?? '').trim();
 }
 
+/** Staff gave this ticket's seat away. Whoever boards with it anyway still takes a seat. */
+export function isSeatReleased(ticket: { released_at?: string | null }): boolean {
+    return normalizeId(ticket.released_at).length > 0;
+}
+
 /**
  * Tickets nobody has boarded with. Before departure they are pending; after departure, absent.
  *
  * Passengers recorded before per-ticket check-in have no `booking_ticket_id`: each one
- * accounts for one of the remaining tickets of its booking.
+ * accounts for one of the remaining tickets of its booking, released ones first.
  */
 export function ticketsWithoutPassenger<T extends AttendanceTicket>(
     tickets: readonly T[],
@@ -37,18 +42,21 @@ export function ticketsWithoutPassenger<T extends AttendanceTicket>(
         }
     }
 
-    return tickets.filter((ticket) => {
-        if (boardedTicketIds.has(normalizeId(ticket.id))) {
-            return false;
-        }
+    const releasedFirst = [
+        ...tickets.filter(isSeatReleased),
+        ...tickets.filter((ticket) => !isSeatReleased(ticket)),
+    ];
+    for (const ticket of releasedFirst) {
+        const ticketId = normalizeId(ticket.id);
         const bookingId = normalizeId(ticket.booking_id);
         const unlinked = unlinkedCountByBookingId.get(bookingId) ?? 0;
-        if (unlinked > 0) {
+        if (unlinked > 0 && !boardedTicketIds.has(ticketId)) {
             unlinkedCountByBookingId.set(bookingId, unlinked - 1);
-            return false;
+            boardedTicketIds.add(ticketId);
         }
-        return true;
-    });
+    }
+
+    return tickets.filter((ticket) => !boardedTicketIds.has(normalizeId(ticket.id)));
 }
 
 export const LATE_CANCELLATION_HOURS = 24;

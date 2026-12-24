@@ -177,6 +177,25 @@ export function useBookingAdminCrud() {
         void powersync.refreshOutboxSnapshot();
     }
 
+    /** A booking moved to another trip reserves its seats there again. */
+    async function clearSeatReleases(ticketIds: string[]): Promise<void> {
+        const ticketsCol = powersync.collections.booking_tickets.value;
+        if (!ticketsCol) {
+            throw new Error('Collections not ready.');
+        }
+        if (ticketIds.length === 0) {
+            return;
+        }
+
+        ticketsCol.update(ticketIds, (drafts) => {
+            for (const draft of drafts) {
+                draft.released_at = null;
+            }
+        });
+
+        void powersync.refreshOutboxSnapshot();
+    }
+
     async function removeBookingTicket(
         ticketId: string,
         bookingId: string,
@@ -277,6 +296,7 @@ export function useBookingAdminCrud() {
         deleteBooking,
         insertBookingTicket,
         updateBookingTicket,
+        clearSeatReleases,
         removeBookingTicket,
         addWalkInBooking,
         cancelWalkInBooking,

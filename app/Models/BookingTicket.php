@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class BookingTicket extends Model
 {
@@ -24,6 +25,7 @@ class BookingTicket extends Model
         'country',
         'custom_fields',
         'waiver_confirmation_id',
+        'released_at',
         'created_at',
         'updated_at',
     ];
@@ -32,6 +34,7 @@ class BookingTicket extends Model
     {
         return [
             'custom_fields' => 'array',
+            'released_at' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];
@@ -46,5 +49,11 @@ class BookingTicket extends Model
     public function ticketType(): BelongsTo
     {
         return $this->belongsTo(TicketType::class, 'ticket_type_id');
+    }
+
+    /** @return HasOne<Passenger, $this> */
+    public function passenger(): HasOne
+    {
+        return $this->hasOne(Passenger::class, 'booking_ticket_id');
     }
 }

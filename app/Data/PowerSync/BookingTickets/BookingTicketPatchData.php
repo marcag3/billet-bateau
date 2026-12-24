@@ -30,6 +30,7 @@ final class BookingTicketPatchData extends Data
         public array|string|Optional $custom_fields = new Optional,
         #[WithCast(TrimmedNullableStringCast::class)]
         public string|Optional|null $waiver_confirmation_id = new Optional,
+        public string|Optional|null $released_at = new Optional,
     ) {}
 
     /**
@@ -45,6 +46,7 @@ final class BookingTicketPatchData extends Data
             'country' => ['sometimes', 'nullable', 'string', 'max:255'],
             'custom_fields' => ['sometimes'],
             'waiver_confirmation_id' => ['sometimes', 'nullable', 'ulid'],
+            'released_at' => ['sometimes', 'nullable', 'date'],
         ];
     }
 }

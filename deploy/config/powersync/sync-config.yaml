@@ -129,7 +129,8 @@ streams:
           booking_tickets.email,
           booking_tickets.country,
           booking_tickets.custom_fields,
-          booking_tickets.waiver_confirmation_id
+          booking_tickets.waiver_confirmation_id,
+          booking_tickets.released_at
         FROM booking_tickets
         INNER JOIN bookings ON bookings.id = booking_tickets.booking_id
         WHERE bookings.program_id = subscription.parameter('program_id')

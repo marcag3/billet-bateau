@@ -31,9 +31,30 @@ describe('ticketsWithoutPassenger', () => {
 
         expect(ticketsWithoutPassenger(tickets, passengers).map((row) => row.id)).toEqual(['t3']);
     });
+
+    it('matches passengers recorded without a ticket to released tickets first', () => {
+        const released = [tickets[0], { ...tickets[1], released_at: '2026-07-10T17:55:00Z' }];
+        const passengers = [{ booking_id: 'b1', booking_ticket_id: null }];
+
+        expect(ticketsWithoutPassenger(released, passengers).map((row) => row.id)).toEqual(['t1']);
+    });
 });
 
 describe('computeTripAttendance', () => {
+    it('counts a released seat as absent, unless its guest was readmitted', () => {
+        const releasedAt = '2026-07-10T17:55:00Z';
+
+        expect(
+            computeTripAttendance({
+                departureAt: DEPARTURE,
+                hasDeparted: true,
+                bookings: [booking('b1')],
+                tickets: ['t1', 't2'].map((id) => ({ id, booking_id: 'b1', released_at: releasedAt })),
+                passengers: [{ booking_id: 'b1', booking_ticket_id: 't1' }],
+            }),
+        ).toEqual({ ...emptyAttendanceCounts(), present: 1, absent: 1 });
+    });
+
     it('splits a partial group into present and absent once departed', () => {
         const input = {
             departureAt: DEPARTURE,

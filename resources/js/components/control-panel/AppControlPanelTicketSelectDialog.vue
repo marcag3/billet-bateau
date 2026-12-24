@@ -2,10 +2,14 @@
     <q-dialog v-model="open">
         <q-card style="min-width: 320px; max-width: 480px">
             <q-card-section class="text-h6">
-                {{ t('programsControl.checkInWhoIsHere') }}
+                {{ title }}
             </q-card-section>
 
-            <q-card-section>
+            <q-card-section v-if="message" class="text-body2 q-pt-none">
+                {{ message }}
+            </q-card-section>
+
+            <q-card-section class="scroll" style="max-height: 50vh">
                 <q-option-group
                     v-model="selectedTicketIds"
                     type="checkbox"
@@ -20,7 +24,7 @@
                     color="primary"
                     no-caps
                     :disable="selectedTicketIds.length === 0"
-                    :label="t('programsControl.checkInCount', { count: selectedTicketIds.length })"
+                    :label="confirmLabel(selectedTicketIds.length)"
                     @click="emit('confirm', selectedTicketIds)"
                 />
             </q-card-actions>
@@ -34,6 +38,9 @@ import { useI18n } from 'vue-i18n';
 import type { ControlPanelBookingTicketRow } from '../../utilities/control-panel-manifest';
 
 const props = defineProps<{
+    title: string;
+    message?: string;
+    confirmLabel: (count: number) => string;
     tickets: ControlPanelBookingTicketRow[];
     ticketTypeTitlesById: Readonly<Record<string, string>>;
 }>();

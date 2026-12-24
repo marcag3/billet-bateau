@@ -16,25 +16,33 @@
                 :style="{ height: `${CONTROL_PANEL_TRIP_CARD_HEIGHT_PX}px` }">
                 <AppControlPanelTripCard v-for="item in visibleTripCards" :key="String(item.trip.id)" :card="item"
                     :program-timezone="programTimezone" :boat-names-by-id="boatNamesById"
-                    :guide-names-by-id="guideNamesById" @open-depart="openDepartModal(item)"
+                    :guide-names-by-id="guideNamesById" :now-ms="nowMs" @open-depart="openDepartModal(item)"
                     @arrive="confirmArrive(item)" @cancel="confirmCancel(item)" @uncancel="confirmUncancel(item)" @open-walk-in="openWalkInModal(item)"
                     @remove-booked-ticket="(ticketId, bookingId) => onRemoveBookedTicket(item, ticketId, bookingId)"
                     @undo-check-in-passenger="(passengerId) => undoCheckInForPassenger(passengerId, item.passengers)"
                     @remove-passenger="(passengerId) => removePassenger(passengerId)"
-                    @check-in-booking="(bookingId) => onCheckInBooking(item, bookingId)"
+                    @check-in-booking="(bookingId, tickets) => onCheckInBooking(item, bookingId, tickets)"
+                    @release-seats="openReleaseSeatsDialog(item)"
                     @open-booking="openBookingModal" />
             </div>
         </div>
 
         <AppControlPanelWalkInBookingDialog v-model:open="walkInDialogOpen" :ticket-type-options="ticketTypeOptions"
             :format-ticket-type-price="formatTicketTypePrice" :booking-questions="bookingQuestions"
-            :booked-count="walkInCard?.activeBookedCount ?? 0"
+            :booked-count="walkInOccupiedCount"
             :trip-capacity="walkInTripCapacity" @confirm="onConfirmWalkIn" />
 
         <AppControlBookingEditDialog v-model:open="bookingEditDialogOpen" :booking-id="bookingEditId" />
 
-        <AppControlPanelCheckInDialog v-model:open="checkInDialogOpen" :tickets="checkInTickets"
+        <AppControlPanelTicketSelectDialog v-model:open="checkInDialogOpen" :tickets="checkInTickets"
+            :title="t('programsControl.checkInWhoIsHere')"
+            :confirm-label="(count) => t('programsControl.checkInCount', { count })"
             :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmCheckIn" />
+
+        <AppControlPanelTicketSelectDialog v-model:open="releaseDialogOpen" :tickets="releaseTickets"
+            :title="t('programsControl.releaseSeatsTitle')" :message="t('programsControl.releaseSeatsMessage')"
+            :confirm-label="(count) => t('programsControl.releaseSeats', { count })"
+            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="releaseSeats" />
 
         <AppControlPanelStartVoyageModal v-model:open="departModalOpen" :boat-options="boatOptions"
             :guide-options="guideOptions" :initial-boat-ids="departCard?.initialBoatIds ?? []"
@@ -60,6 +68,8 @@ import { useControlPanelVoyageOps } from "../composables/useControlPanelVoyageOp
 import { useControlPanelWalkInBooking } from "../composables/useControlPanelWalkInBooking";
 import { useControlPanelCheckIn } from "../composables/useControlPanelCheckIn";
 import { useControlPanelUndoCheckIn } from "../composables/useControlPanelUndoCheckIn";
+import { useControlPanelSeatRelease } from "../composables/useControlPanelSeatRelease";
+import { useCurrentTime } from "../composables/useCurrentTime";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { CONTROL_PANEL_TRIP_CARD_HEIGHT_PX } from "../utilities/control-panel-trip-card-layout";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
@@ -67,7 +77,7 @@ import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppControlPanelDayToolbar from "../components/control-panel/AppControlPanelDayToolbar.vue";
 import AppControlPanelTripCard from "../components/control-panel/AppControlPanelTripCard.vue";
 import AppControlPanelStartVoyageModal from "../components/control-panel/AppControlPanelStartVoyageModal.vue";
-import AppControlPanelCheckInDialog from "../components/control-panel/AppControlPanelCheckInDialog.vue";
+import AppControlPanelTicketSelectDialog from "../components/control-panel/AppControlPanelTicketSelectDialog.vue";
 import AppControlPanelWalkInBookingDialog from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import AppControlBookingEditDialog from "../components/control-panel/AppControlBookingEditDialog.vue";
 import type { ControlPanelSelectOption } from "../components/control-panel/AppControlPanelStartVoyageModal.vue";
@@ -75,7 +85,11 @@ import type { WalkInBookingConfirmPayload } from "../components/control-panel/Ap
 import type { BookingTicketTypeOption } from "../models/public-booking/public-booking.types";
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
 import type { ControlPanelBookingTicketRow } from "../utilities/control-panel-manifest";
-import { isControlPanelTripFinished, computeControlPanelDayStatsFromCards } from "../utilities/control-panel-day-board";
+import {
+    computeControlPanelDayStatsFromCards,
+    controlPanelCardOccupiedCount,
+    isControlPanelTripFinished,
+} from "../utilities/control-panel-day-board";
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -120,6 +134,8 @@ const { startDeparture, markArrival, removePassenger, cancelTrip, uncancelTrip }
 const { addWalkInBooking, cancelBooking } = useControlPanelWalkInBooking();
 const { checkInBooking } = useControlPanelCheckIn();
 const { undoCheckInForPassenger } = useControlPanelUndoCheckIn();
+const { releaseSeats } = useControlPanelSeatRelease();
+const nowMs = useCurrentTime();
 
 const boatsCollection = powersync.collections.boats;
 const guidesCollection = powersync.collections.guides;
@@ -233,14 +249,33 @@ const departSubmitting = ref(false);
 const departCard = ref<ControlPanelTripCardModel | null>(null);
 
 const walkInDialogOpen = ref(false);
-const walkInCard = ref<ControlPanelTripCardModel | null>(null);
+const walkInTripId = ref("");
+
+/** Follows the live card: seats can be taken by another device while the form is being filled. */
+const walkInCard = computed(() => findTripCard(walkInTripId.value));
+
+const walkInOccupiedCount = computed((): number =>
+    walkInCard.value == null ? 0 : controlPanelCardOccupiedCount(walkInCard.value),
+);
 
 const checkInDialogOpen = ref(false);
-const checkInCard = ref<ControlPanelTripCardModel | null>(null);
+const checkInTripId = ref("");
 const checkInTickets = ref<ControlPanelBookingTicketRow[]>([]);
+
+const releaseDialogOpen = ref(false);
+const releaseTickets = ref<ControlPanelBookingTicketRow[]>([]);
 
 const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
+
+function findTripCard(tripId: string): ControlPanelTripCardModel | null {
+    return tripCards.value.find((card) => String(card.trip.id) === tripId) ?? null;
+}
+
+function openReleaseSeatsDialog(card: ControlPanelTripCardModel): void {
+    releaseTickets.value = card.pendingBookingGroups.flatMap((group) => group.tickets);
+    releaseDialogOpen.value = true;
+}
 
 function openBookingModal(bookingId: string): void {
     bookingEditId.value = String(bookingId).trim();
@@ -324,7 +359,7 @@ function confirmUncancel(card: ControlPanelTripCardModel): void {
 }
 
 function openWalkInModal(card: ControlPanelTripCardModel): void {
-    walkInCard.value = card;
+    walkInTripId.value = String(card.trip.id);
     walkInDialogOpen.value = true;
 }
 
@@ -364,12 +399,13 @@ function onRemoveBookedTicket(
     void cancelBooking(bookingId);
 }
 
-function onCheckInBooking(card: ControlPanelTripCardModel, bookingId: string): void {
-    const tickets =
-        card.pendingBookingGroups.find((group) => group.bookingId === bookingId)?.tickets ?? [];
-
+function onCheckInBooking(
+    card: ControlPanelTripCardModel,
+    bookingId: string,
+    tickets: ControlPanelBookingTicketRow[],
+): void {
     if (tickets.length > 1) {
-        checkInCard.value = card;
+        checkInTripId.value = String(card.trip.id);
         checkInTickets.value = tickets;
         checkInDialogOpen.value = true;
         return;
@@ -379,7 +415,7 @@ function onCheckInBooking(card: ControlPanelTripCardModel, bookingId: string): v
 }
 
 function onConfirmCheckIn(ticketIds: string[]): void {
-    const card = checkInCard.value;
+    const card = findTripCard(checkInTripId.value);
     const tickets = checkInTickets.value.filter((ticket) => ticketIds.includes(ticket.id));
     if (card == null || tickets.length === 0) {
         return;

@@ -94,6 +94,7 @@ const bookingTicketsTable = new Table({
     country: column.text,
     custom_fields: column.text,
     waiver_confirmation_id: column.text,
+    released_at: column.text,
 });
 
 const bookingsTable = new Table({

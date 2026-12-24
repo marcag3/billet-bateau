@@ -24,7 +24,8 @@ import type { PassengerOutput } from './passengers.collection';
 import type { BookingTicketOutput } from './booking-tickets.collection';
 import { isBookingCancelled } from '../composables/useBookingAdminCrud';
 import {
-    derivePendingBookingGroups,
+    groupTicketsByBookingId,
+    splitUnboardedTickets,
     type ControlPanelBookingTicketRow,
     type ControlPanelPendingBookingGroup,
 } from '../utilities/control-panel-manifest';
@@ -248,6 +249,7 @@ export function buildControlPanelTripCardsQuery(
                         country: ticket.country,
                         custom_fields: ticket.custom_fields,
                         waiver_confirmation_id: ticket.waiver_confirmation_id,
+                        released_at: ticket.released_at,
                         booking_deleted_at: booking.deleted_at,
                     })),
             ),
@@ -397,6 +399,12 @@ function normalizeBookingTicketRow(raw: unknown): BookingTicketIncludeRow {
                 : row.waiver_confirmation_id != null
                   ? String(row.waiver_confirmation_id)
                   : null,
+        released_at:
+            ticket.released_at != null
+                ? String(ticket.released_at)
+                : row.released_at != null
+                  ? String(row.released_at)
+                  : null,
         booking_deleted_at: bookingDeletedAt,
     };
 }
@@ -520,6 +528,8 @@ export function mapControlPanelTripCardRow(
     activeBookedCount: number;
     bookingTickets: ControlPanelBookingTicketRow[];
     pendingBookingGroups: ControlPanelPendingBookingGroup[];
+    /** Not checked in, seat given away: they take no seat unless they are readmitted. */
+    releasedBookingGroups: ControlPanelPendingBookingGroup[];
     activePassengers: PassengerOutput[];
     activePendingBookingGroups: ControlPanelPendingBookingGroup[];
     voyageBoatPivotIds: string[];
@@ -556,12 +566,10 @@ export function mapControlPanelTripCardRow(
     const voyageBoatPivots = asArray(voyageInclude?.voyageBoatPivotIds);
     const voyageGuidePivots = asArray(voyageInclude?.voyageGuidePivotIds);
 
-    const bookingTickets = tickets.map(toBookingTicketRow);
-    const pendingBookingGroups = derivePendingBookingGroups(bookingTickets, passengers);
-    const activePendingBookingGroups = derivePendingBookingGroups(
-        activeTickets.map(toBookingTicketRow),
-        activePassengers,
-    );
+    const unboarded = splitUnboardedTickets(tickets, passengers);
+    const activeUnboarded = splitUnboardedTickets(activeTickets, activePassengers);
+    const releasedTicketIds = new Set(unboarded.released.map((ticket) => ticket.id));
+    const seatedTickets = tickets.filter((ticket) => !releasedTicketIds.has(ticket.id));
 
     return {
         trip: row as unknown as TripWithRelationsRow,
@@ -569,11 +577,14 @@ export function mapControlPanelTripCardRow(
         passengers,
         activePassengers,
         bookedTicketNames: names,
-        bookedCount: tickets.length,
-        activeBookedCount: activeTickets.length,
-        bookingTickets,
-        pendingBookingGroups,
-        activePendingBookingGroups,
+        bookedCount: seatedTickets.length,
+        activeBookedCount: activeTickets.length - activeUnboarded.released.length,
+        bookingTickets: seatedTickets.map(toBookingTicketRow),
+        pendingBookingGroups: groupTicketsByBookingId(unboarded.pending.map(toBookingTicketRow)),
+        releasedBookingGroups: groupTicketsByBookingId(unboarded.released.map(toBookingTicketRow)),
+        activePendingBookingGroups: groupTicketsByBookingId(
+            activeUnboarded.pending.map(toBookingTicketRow),
+        ),
         voyageBoatPivotIds: voyageBoatPivots.map((p) => String(p.id)),
         voyageGuidePivotIds: voyageGuidePivots.map((p) => String(p.id)),
         initialBoatIds: voyageBoatPivots

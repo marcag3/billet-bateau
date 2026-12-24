@@ -9,9 +9,9 @@ use App\Data\PowerSync\Bookings\BookingPutPayloadResolver;
 use App\Data\PowerSync\Bookings\BookingResolvedPutData;
 use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
-use App\Models\BookingTicket;
 use App\Models\Trip;
 use App\Models\Voyage;
+use App\Support\Trips\TripSeatOccupancy;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -162,9 +162,6 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
 
             $this->resolveTripForBooking($patch->trip_id, (string) $booking->program_id);
             $tripIdChanged = (string) $booking->trip_id !== (string) $patch->trip_id;
-            if ($tripIdChanged) {
-                $this->assertTripHasCapacityForBookingMove($booking, $patch->trip_id);
-            }
             $booking->trip_id = $patch->trip_id;
         }
 
@@ -213,10 +210,6 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         if ($restoring) {
             $this->assertCanRestoreBooking($booking);
 
-            if (! $tripIdChanged) {
-                $this->assertTripHasCapacityForBookingMove($booking, (string) $booking->trip_id);
-            }
-
             $booking->cancelled_by = null;
             $booking->cancelled_by_voyage_id = null;
         }
@@ -235,7 +228,22 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             $booking->cancelled_by_voyage_id = $patch->cancelled_by_voyage_id;
         }
 
-        $booking->save();
+        if ($tripIdChanged || $restoring) {
+            TripSeatOccupancy::guard(
+                (string) $booking->trip_id,
+                'data.trip_id',
+                static function () use ($booking, $tripIdChanged): void {
+                    $booking->save();
+
+                    // A seat given away on the previous trip is a normal reservation on the new one.
+                    if ($tripIdChanged) {
+                        $booking->bookingTickets()->update(['released_at' => null]);
+                    }
+                },
+            );
+        } else {
+            $booking->save();
+        }
 
         if ($booking->wasChanged()) {
             SendBookingModifiedNotificationAction::run($booking);
@@ -263,41 +271,6 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         if ($booking->cancelled_by_voyage_id !== null) {
             throw ValidationException::withMessages([
                 'booking' => __('This booking was cancelled with the trip and cannot be restored individually.'),
-            ]);
-        }
-    }
-
-    private function assertTripHasCapacityForBookingMove(Booking $booking, string $targetTripId): void
-    {
-        $trip = Trip::query()->whereKey($targetTripId)->with('product')->first();
-
-        if ($trip === null) {
-            throw ValidationException::withMessages([
-                'data.trip_id' => __('The selected trip is not available for this program.'),
-            ]);
-        }
-
-        $product = $trip->product;
-        if ($product === null) {
-            throw ValidationException::withMessages([
-                'data.trip_id' => __('The selected trip is not available for booking.'),
-            ]);
-        }
-
-        $ticketCount = $booking->bookingTickets()->count();
-        if ($ticketCount <= 0) {
-            return;
-        }
-
-        $usedSeats = BookingTicket::query()
-            ->whereHas('booking', static function ($query) use ($targetTripId): void {
-                $query->where('trip_id', $targetTripId);
-            })
-            ->count();
-
-        if ($usedSeats + $ticketCount > (int) $product->capacity) {
-            throw ValidationException::withMessages([
-                'data.trip_id' => __('This trip does not have enough remaining capacity.'),
             ]);
         }
     }

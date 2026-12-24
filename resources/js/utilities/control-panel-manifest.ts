@@ -1,5 +1,7 @@
 import type { ControlPanelTripCardModel } from '../composables/useControlPanelDayBoard';
-import { ticketsWithoutPassenger } from './booking-attendance';
+import { isSeatReleased, ticketsWithoutPassenger } from './booking-attendance';
+
+export const SEAT_RELEASE_MINUTES = 5;
 
 /** Manifest edits allowed only before the trip has departed (not underway / terminal). */
 export function isControlPanelManifestModifiable(
@@ -9,6 +11,15 @@ export function isControlPanelManifestModifiable(
     return (
         status !== 'underway' && status !== 'completed' && status !== 'cancelled'
     );
+}
+
+/** Staff may give away the seats of guests who are not here, from 5 minutes before departure. */
+export function isSeatReleaseOpen(departureAt: Date | string | null, nowMs: number): boolean {
+    if (departureAt == null) {
+        return false;
+    }
+    const departureMs = new Date(departureAt).getTime();
+    return nowMs >= departureMs - SEAT_RELEASE_MINUTES * 60 * 1000;
 }
 
 export type ControlPanelBookingTicketRow = {
@@ -40,9 +51,21 @@ export type ManifestPendingBookingSlot = {
     name: string;
     displayName: string;
     ticketCount: number;
+    tickets: ControlPanelBookingTicketRow[];
     canCheckIn: boolean;
     /** False once part of the group has boarded: removing would cancel their booking too. */
     canRemove: boolean;
+};
+
+/** Tickets of one booking whose seats were given away; they no longer take a seat. */
+export type ManifestReleasedSlot = {
+    kind: 'released';
+    key: string;
+    bookingId: string;
+    name: string;
+    tickets: ControlPanelBookingTicketRow[];
+    /** True while there is a seat left to readmit someone. */
+    canCheckIn: boolean;
 };
 
 /** Tickets of one booking that did not board before departure. */
@@ -52,6 +75,7 @@ export type ManifestAbsentSlot = {
     bookingId: string;
     name: string;
     ticketCount: number;
+    tickets: ControlPanelBookingTicketRow[];
     canCheckIn: boolean;
 };
 
@@ -61,6 +85,7 @@ export type ManifestBookedSlot = {
     name: string;
     ticketId: string;
     bookingId: string;
+    tickets: ControlPanelBookingTicketRow[];
     canCheckIn: boolean;
 };
 
@@ -73,7 +98,8 @@ export type ManifestOccupiedSlot =
     | ManifestPassengerSlot
     | ManifestPendingBookingSlot
     | ManifestBookedSlot
-    | ManifestAbsentSlot;
+    | ManifestAbsentSlot
+    | ManifestReleasedSlot;
 
 export type ManifestSlot = ManifestOccupiedSlot | ManifestEmptySlot;
 
@@ -119,11 +145,41 @@ export function groupTicketsByBookingId(
     return groups;
 }
 
-export function derivePendingBookingGroups(
-    bookingTickets: ControlPanelBookingTicketRow[],
+/** Splits the tickets nobody boarded with: those still holding a seat, and those given away. */
+export function splitUnboardedTickets<
+    T extends { id: string; booking_id: string | null; released_at?: string | null },
+>(
+    tickets: readonly T[],
     passengers: readonly { booking_id: string | null; booking_ticket_id?: string | null }[],
-): ControlPanelPendingBookingGroup[] {
-    return groupTicketsByBookingId(ticketsWithoutPassenger(bookingTickets, passengers));
+): { pending: T[]; released: T[] } {
+    const unboarded = ticketsWithoutPassenger(tickets, passengers);
+    return {
+        pending: unboarded.filter((ticket) => !isSeatReleased(ticket)),
+        released: unboarded.filter(isSeatReleased),
+    };
+}
+
+/**
+ * Whether checking these tickets in would put more people than seats on the boat. Pending tickets
+ * already hold a seat until departure; released tickets and new walk-ins need a free one.
+ */
+export function boardingExceedsCapacity(
+    card: Pick<ControlPanelTripCardModel, 'voyage' | 'passengers' | 'pendingBookingGroups'>,
+    tickets: readonly { id: string }[],
+    capacity: number | null,
+): boolean {
+    if (capacity == null || !Number.isFinite(Number(capacity))) {
+        return false;
+    }
+    const seatedTicketIds = new Set(
+        isControlPanelManifestModifiable(card.voyage)
+            ? card.pendingBookingGroups.flatMap((group) => group.tickets.map((ticket) => ticket.id))
+            : [],
+    );
+    const newSeats = tickets.filter((ticket) => !seatedTicketIds.has(ticket.id)).length;
+    const seatsAfter = card.passengers.length + seatedTicketIds.size + newSeats;
+
+    return seatsAfter > Math.max(0, Math.floor(Number(capacity)));
 }
 
 function occupiedManifestSeats(
@@ -150,7 +206,11 @@ function occupiedManifestSeats(
 export function buildManifestSlots(
     card: Pick<
         ControlPanelTripCardModel,
-        'voyage' | 'passengers' | 'bookingTickets' | 'pendingBookingGroups'
+        | 'voyage'
+        | 'passengers'
+        | 'bookingTickets'
+        | 'pendingBookingGroups'
+        | 'releasedBookingGroups'
     >,
     capacity: number,
     manifestModifiable: boolean,
@@ -159,6 +219,7 @@ export function buildManifestSlots(
     const hasVoyage = card.voyage != null;
     const voyageStatus = String(card.voyage?.status ?? '').trim();
     const tripCancelled = voyageStatus === 'cancelled';
+    const hasDeparted = voyageStatus === 'underway' || voyageStatus === 'completed';
 
     if (hasVoyage) {
         for (const passenger of card.passengers) {
@@ -185,6 +246,7 @@ export function buildManifestSlots(
                     name: group.displayName,
                     displayName: group.displayName,
                     ticketCount: group.ticketCount,
+                    tickets: group.tickets,
                     canCheckIn: true,
                     canRemove: !boardedBookingIds.has(group.bookingId),
                 });
@@ -201,17 +263,24 @@ export function buildManifestSlots(
                     name: group.displayName,
                     ticketId: firstTicket.id,
                     bookingId: group.bookingId,
+                    tickets: group.tickets,
                     canCheckIn: false,
                 });
             }
         } else {
-            for (const group of card.pendingBookingGroups) {
+            // Given away or not, a guest who did not board is absent.
+            const absentTickets = [
+                ...card.pendingBookingGroups,
+                ...card.releasedBookingGroups,
+            ].flatMap((group) => group.tickets);
+            for (const group of groupTicketsByBookingId(absentTickets)) {
                 slots.push({
                     kind: 'absent',
                     key: `absent-${group.bookingId}`,
                     bookingId: group.bookingId,
                     name: group.displayName,
                     ticketCount: group.ticketCount,
+                    tickets: group.tickets,
                     canCheckIn: voyageStatus === 'underway',
                 });
             }
@@ -228,6 +297,7 @@ export function buildManifestSlots(
                 name: group.displayName,
                 ticketId: firstTicket.id,
                 bookingId: group.bookingId,
+                tickets: group.tickets,
                 canCheckIn: manifestModifiable,
             });
         }
@@ -238,6 +308,20 @@ export function buildManifestSlots(
         hasVoyage,
         manifestModifiable,
     );
+
+    if (!hasDeparted) {
+        for (const group of card.releasedBookingGroups) {
+            slots.push({
+                kind: 'released',
+                key: `released-${group.bookingId}`,
+                bookingId: group.bookingId,
+                name: group.displayName,
+                tickets: group.tickets,
+                canCheckIn: manifestModifiable && (capacity <= 0 || occupiedSeats < capacity),
+            });
+        }
+    }
+
     const emptyCount =
         manifestModifiable && capacity > 0
             ? Math.max(0, capacity - occupiedSeats)

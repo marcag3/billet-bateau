@@ -12,7 +12,8 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\TicketType;
-use App\Models\Trip;
+use App\Support\Trips\TripSeatOccupancy;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -100,9 +101,8 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
 
         $program = Program::query()->whereKey($booking->program_id)->first();
         $this->assertCustomQuestionAnswers($program, $resolved->custom_fields);
-        $this->assertTripHasCapacity($booking, $id);
 
-        BookingTicket::query()->updateOrCreate(
+        $write = static fn (): BookingTicket => BookingTicket::query()->updateOrCreate(
             ['id' => $id],
             [
                 'booking_id' => $resolved->booking_id,
@@ -114,6 +114,14 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
                 'waiver_confirmation_id' => $resolved->waiver_confirmation_id,
             ],
         );
+
+        if ($booking->trip_id === null) {
+            $write();
+
+            return;
+        }
+
+        TripSeatOccupancy::guard((string) $booking->trip_id, 'data', $write);
     }
 
     /**
@@ -210,9 +218,25 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
             $bookingTicket->waiver_confirmation_id = $dto->waiver_confirmation_id;
         }
 
-        $bookingTicket->save();
+        $takesSeatBack = false;
 
-        if ($bookingTicket->wasChanged()) {
+        if (! ($dto->released_at instanceof Optional)) {
+            $takesSeatBack = $dto->released_at === null && $bookingTicket->released_at !== null;
+            $bookingTicket->released_at = $dto->released_at;
+        }
+
+        if ($takesSeatBack && $booking->trip_id !== null) {
+            TripSeatOccupancy::guard(
+                (string) $booking->trip_id,
+                'data.released_at',
+                static fn (): bool => $bookingTicket->save(),
+            );
+        } else {
+            $bookingTicket->save();
+        }
+
+        // Giving a seat away happens on the dock: it is not a change to announce to the guest.
+        if (Arr::except($bookingTicket->getChanges(), ['released_at', 'updated_at']) !== []) {
             SendBookingModifiedNotificationAction::run($booking);
         }
     }
@@ -239,42 +263,6 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
                     'data.custom_fields' => __('Answers are required for all configured booking questions.'),
                 ]);
             }
-        }
-    }
-
-    private function assertTripHasCapacity(Booking $booking, string $excludingTicketId): void
-    {
-        $tripId = $booking->trip_id;
-        if ($tripId === null) {
-            return;
-        }
-
-        $trip = Trip::query()->whereKey($tripId)->with('product')->first();
-
-        if ($trip === null) {
-            throw ValidationException::withMessages([
-                'data.booking_id' => __('The selected trip is invalid.'),
-            ]);
-        }
-
-        $product = $trip->product;
-        if ($product === null) {
-            throw ValidationException::withMessages([
-                'data.booking_id' => __('The selected trip is not available for booking.'),
-            ]);
-        }
-
-        $usedSeats = BookingTicket::query()
-            ->whereHas('booking', static function ($query) use ($tripId): void {
-                $query->where('trip_id', $tripId);
-            })
-            ->whereKeyNot($excludingTicketId)
-            ->count();
-
-        if ($usedSeats + 1 > (int) $product->capacity) {
-            throw ValidationException::withMessages([
-                'data' => __('This trip does not have enough remaining capacity.'),
-            ]);
         }
     }
 

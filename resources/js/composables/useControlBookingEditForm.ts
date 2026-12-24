@@ -25,6 +25,7 @@ import {
     formatTripSelectCapacitySuffix,
     tripHasCapacityForBookingMove,
 } from '../utilities/booking-admin-validation';
+import { isSeatReleased } from '../utilities/booking-attendance';
 import {
     customAnswersFromFieldMap,
     parseBookingTicketCustomFields,
@@ -56,6 +57,7 @@ export function useControlBookingEditForm(
         deleteBooking,
         insertBookingTicket,
         updateBookingTicket,
+        clearSeatReleases,
         removeBookingTicket,
     } = useBookingAdminCrud();
     const { undoCheckInForBooking } = useControlPanelUndoCheckIn();
@@ -172,33 +174,45 @@ export function useControlBookingEditForm(
         (qb) => {
             const ticketsCol = powersync.collections.booking_tickets.value;
             const bookingsCol = powersync.collections.bookings.value;
+            const passengersCol = powersync.collections.passengers.value;
             const pid = powersync.activeProgramIdRef.value.trim();
-            if (!ticketsCol || !bookingsCol || pid.length === 0) {
+            if (!ticketsCol || !bookingsCol || !passengersCol || pid.length === 0) {
                 return undefined;
             }
             return qb
                 .from({ bt: ticketsCol })
                 .innerJoin({ b: bookingsCol }, ({ bt, b }) => eq(bt.booking_id, b.id))
+                .leftJoin({ pa: passengersCol }, ({ bt, pa }) => eq(pa.booking_ticket_id, bt.id))
                 .where(({ b }) => eq(b.program_id, pid))
                 .fn.where((row) => {
                     const deletedAt = (row.b as { deleted_at?: string | null }).deleted_at;
                     return deletedAt == null || String(deletedAt).trim() === '';
                 })
-                .select(({ bt, b }) => ({
+                .select(({ bt, b, pa }) => ({
                     trip_id: b.trip_id,
                     ticket_id: bt.id,
+                    released_at: bt.released_at,
+                    passenger_id: pa.id,
                 }));
         },
         [
             powersync.collections.booking_tickets,
             powersync.collections.bookings,
+            powersync.collections.passengers,
             powersync.activeProgramIdRef,
         ],
     );
 
     const activeTicketCountByTripId = computed(() => {
         const map = new Map<string, number>();
-        for (const row of liveQueryRows<{ trip_id: string | null }>(activeTicketsRaw.value)) {
+        for (const row of liveQueryRows<{
+            trip_id: string | null;
+            released_at: string | null;
+            passenger_id?: string | null;
+        }>(activeTicketsRaw.value)) {
+            if (isSeatReleased(row) && row.passenger_id == null) {
+                continue;
+            }
             const tripIdValue = String(row.trip_id ?? '').trim();
             if (tripIdValue.length === 0) {
                 continue;
@@ -251,7 +265,10 @@ export function useControlBookingEditForm(
         return tripHasCapacityForBookingMove({
             tripCapacity: trip.capacity,
             activeBookedTicketCount: activeCount,
-            bookingTicketCount: tickets.value.length,
+            // On its own trip, a restored booking only takes back the seats that were not given away.
+            bookingTicketCount: tripChanged.value
+                ? tickets.value.length
+                : tickets.value.filter((ticket) => !isSeatReleased(ticket)).length,
         });
     });
 
@@ -478,7 +495,8 @@ export function useControlBookingEditForm(
 
         await runWithNotify(
             async () => {
-                const restoreCancelled = isCancelled.value && tripChanged.value;
+                const movesToOtherTrip = tripChanged.value;
+                const restoreCancelled = isCancelled.value && movesToOtherTrip;
 
                 await updateBooking(bookingId.value, {
                     tripId: values.tripId,
@@ -487,6 +505,10 @@ export function useControlBookingEditForm(
                     contactPhone: values.contact_phone,
                     ...(restoreCancelled ? { deletedAt: null } : {}),
                 });
+
+                if (movesToOtherTrip) {
+                    await clearSeatReleases(tickets.value.filter(isSeatReleased).map((ticket) => ticket.id));
+                }
 
                 if (bookingQuestions.value.length > 0) {
                     for (const ticket of tickets.value) {
