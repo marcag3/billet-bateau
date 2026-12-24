@@ -19,6 +19,7 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
+use App\Support\ArrivalDeadline;
 use Carbon\CarbonInterface;
 use Clickbar\Magellan\Data\Geometries\LineString;
 use Clickbar\Magellan\Data\Geometries\Point;
@@ -30,10 +31,22 @@ use RuntimeException;
 
 /**
  * Data to try the app by hand: a staff account, its own program, a full trip leaving in 5 minutes with
- * nobody checked in, a trip in each other state, an overbooked one, and empty trips to book online.
- * Only touches its own records and deletes nothing.
+ * nobody checked in, a trip in each other state, an overbooked one, one of 12 seats with a large group,
+ * and empty trips to book online. Only touches its own records and deletes nothing.
  *
- * @phpstan-type DemoTrip array{minutes: int, status: VoyageStatus|null, boarded: array<string, list<string>>, notBoarded: array<string, list<string>>}
+ * A booking boarded in part is under both `boarded` and `notBoarded`. `unconfirmed` and `cancelledByGuest`
+ * list booking contacts, `released` and `ticketTypes` go by ticket name. A ticket is « Adulte » by default.
+ *
+ * @phpstan-type DemoTrip array{
+ *     minutes: int,
+ *     status: VoyageStatus|null,
+ *     boarded: array<string, list<string>>,
+ *     notBoarded: array<string, list<string>>,
+ *     unconfirmed?: list<string>,
+ *     cancelledByGuest?: list<string>,
+ *     released?: list<string>,
+ *     ticketTypes?: array<string, string>,
+ * }
  */
 class LocalDemoSeeder extends Seeder
 {
@@ -52,7 +65,14 @@ class LocalDemoSeeder extends Seeder
 
     private const int CAPACITY = 4;
 
+    private const int GROUP_CAPACITY = 12;
+
     private const int DURATION_MINUTES = 60;
+
+    private const string DEFAULT_TICKET_TYPE = 'Adulte';
+
+    /** @var list<string> */
+    private const array TICKET_TYPES = [self::DEFAULT_TICKET_TYPE, 'Enfant', 'Aîné'];
 
     /**
      * Trips with bookings, given as ticket names by booking contact. A run recognizes the trips of an earlier
@@ -112,6 +132,40 @@ class LocalDemoSeeder extends Seeder
         ],
     ];
 
+    /**
+     * Boarding on 12 seats, with one left: a group of ten boarded in part, with a seat given away, a booking
+     * that its guest has not confirmed, and a guest who boarded with a booking cancelled online.
+     *
+     * Seats are given away from 5 minutes before the departure and a booking is held until the departure at the
+     * latest, so no other time shows both for longer.
+     *
+     * @var DemoTrip
+     */
+    private const array GROUP_TRIP = [
+        'minutes' => ArrivalDeadline::MINUTES_BEFORE_DEPARTURE,
+        'status' => VoyageStatus::Ready,
+        'boarded' => [
+            'Stéphane Essai' => ['Stéphane Essai', 'Renée Essai', 'Jocelyne Essai', 'Gaby Essai', 'Jo Essai', 'Mika Essai'],
+            'Joël Essai' => ['Joël Essai'],
+        ],
+        'notBoarded' => [
+            'Stéphane Essai' => ['Loïs Essai', 'René Essai', 'Danielle Essai', 'Marie Essai'],
+            'Joël Essai' => ['Aude Essai'],
+            'Ange Essai' => ['Ange Essai'],
+        ],
+        'unconfirmed' => ['Ange Essai'],
+        'cancelledByGuest' => ['Joël Essai'],
+        'released' => ['Marie Essai'],
+        'ticketTypes' => [
+            'Jocelyne Essai' => 'Aîné',
+            'Gaby Essai' => 'Enfant',
+            'Jo Essai' => 'Enfant',
+            'Mika Essai' => 'Enfant',
+            'Loïs Essai' => 'Enfant',
+            'Danielle Essai' => 'Aîné',
+        ],
+    ];
+
     public function run(): void
     {
         if (! app()->environment('local', 'testing')) {
@@ -120,16 +174,22 @@ class LocalDemoSeeder extends Seeder
 
         $program = DB::transaction(function (): Program {
             $program = $this->program();
-            $product = $this->product($program);
-            $ticketType = TicketType::query()->updateOrCreate(
-                ['program_id' => $program->getKey(), 'title' => 'Adulte'],
-                ['price_cents' => 0, 'is_pay_what_you_can' => false, 'min_per_purchase' => 0, 'max_per_purchase' => null],
-            );
+            $product = $this->product($program, 'Rabaska', self::CAPACITY);
+            $groupProduct = $this->product($program, 'Grand rabaska', self::GROUP_CAPACITY);
+            Guide::query()->updateOrCreate(['program_id' => $program->getKey(), 'name' => 'Guide Essai']);
 
-            foreach (self::TRIPS as $demoTrip) {
-                $this->tripWithBookings($product, $ticketType, $demoTrip);
+            foreach (self::TICKET_TYPES as $title) {
+                TicketType::query()->updateOrCreate(
+                    ['program_id' => $program->getKey(), 'title' => $title],
+                    ['price_cents' => 0, 'is_pay_what_you_can' => false, 'min_per_purchase' => 0, 'max_per_purchase' => null],
+                );
             }
 
+            foreach (self::TRIPS as $demoTrip) {
+                $this->tripWithBookings($product, $demoTrip);
+            }
+
+            $this->tripWithBookings($groupProduct, self::GROUP_TRIP);
             $this->emptyTrips($product);
 
             return $program;
@@ -143,6 +203,7 @@ class LocalDemoSeeder extends Seeder
         $this->command?->info('Account: '.self::EMAIL);
         $this->command?->info('Password: LocalDemoSeeder::PASSWORD');
         $this->command?->info("Program: /programs/{$program->slug} (public), /app/programs/{$program->getKey()}/edit-context/edit (staff)");
+        $this->command?->info("Control panel: /app/programs/{$program->getKey()}/control-context/control");
     }
 
     private function program(): Program
@@ -168,11 +229,11 @@ class LocalDemoSeeder extends Seeder
         return $program;
     }
 
-    private function product(Program $program): Product
+    private function product(Program $program, string $boatTypeName, int $capacity): Product
     {
         $ownedByProgram = ['program_id' => $program->getKey()];
 
-        $boatType = BoatType::query()->updateOrCreate([...$ownedByProgram, 'name' => 'Rabaska']);
+        $boatType = BoatType::query()->updateOrCreate([...$ownedByProgram, 'name' => $boatTypeName]);
         $waterRoute = WaterRoute::query()->updateOrCreate(
             [...$ownedByProgram, 'name' => 'Boucle'],
             [
@@ -184,17 +245,16 @@ class LocalDemoSeeder extends Seeder
             ],
         );
         Boat::query()->updateOrCreate(
-            [...$ownedByProgram, 'name' => 'Rabaska 1'],
-            ['boat_type_id' => $boatType->getKey(), 'capacity' => self::CAPACITY],
+            [...$ownedByProgram, 'name' => "{$boatTypeName} 1"],
+            ['boat_type_id' => $boatType->getKey(), 'capacity' => $capacity],
         );
-        Guide::query()->updateOrCreate([...$ownedByProgram, 'name' => 'Guide Essai']);
 
         return Product::query()->updateOrCreate(
-            [...$ownedByProgram, 'name' => 'Rabaska · Boucle'],
+            [...$ownedByProgram, 'name' => "{$boatTypeName} · Boucle"],
             [
                 'boat_type_id' => $boatType->getKey(),
                 'water_route_id' => $waterRoute->getKey(),
-                'capacity' => self::CAPACITY,
+                'capacity' => $capacity,
             ],
         );
     }
@@ -204,7 +264,7 @@ class LocalDemoSeeder extends Seeder
      *
      * @param  DemoTrip  $demoTrip
      */
-    private function tripWithBookings(Product $product, TicketType $ticketType, array $demoTrip): void
+    private function tripWithBookings(Product $product, array $demoTrip): void
     {
         $status = $demoTrip['status'];
         $departure = now()->addMinutes($demoTrip['minutes']);
@@ -212,6 +272,11 @@ class LocalDemoSeeder extends Seeder
 
         if ($trip !== null) {
             $trip->update(['scheduled_departure_at' => $departure]);
+            $trip->bookings()->whereNotNull('confirmation_expires_at')->update(['confirmation_expires_at' => $departure]);
+            BookingTicket::query()
+                ->whereRelation('booking', 'trip_id', $trip->getKey())
+                ->whereNotNull('released_at')
+                ->update(['released_at' => ArrivalDeadline::forDeparture($departure)]);
 
             if ($status !== null) {
                 $trip->currentVoyage()?->update($this->voyageTimes($status, $departure));
@@ -223,15 +288,20 @@ class LocalDemoSeeder extends Seeder
         $trip = $this->createTrip($product, $departure);
         $voyage = $status === null ? null : $this->createVoyage($trip, $product, $status, $departure);
 
-        foreach ([...$demoTrip['boarded'], ...$demoTrip['notBoarded']] as $contactName => $ticketNames) {
-            $booking = $this->createBooking($trip, $ticketType, $contactName, $ticketNames);
+        foreach ($this->ticketNamesByContact($demoTrip) as $contactName => $ticketNames) {
+            $booking = $this->createBooking($trip, $demoTrip, $contactName, $ticketNames);
 
             if ($voyage === null) {
                 continue;
             }
 
             if (isset($demoTrip['boarded'][$contactName])) {
-                $this->board($booking, $voyage);
+                $this->board($booking, $voyage, $demoTrip['boarded'][$contactName]);
+            }
+
+            if (in_array($contactName, $demoTrip['cancelledByGuest'] ?? [], true)) {
+                $booking->update(['cancelled_by' => BookingCancelledBy::Customer]);
+                $booking->delete();
             }
 
             if ($status === VoyageStatus::Cancelled) {
@@ -278,24 +348,49 @@ class LocalDemoSeeder extends Seeder
     private function untouchedTrip(Product $product, array $demoTrip): ?Trip
     {
         $status = $demoTrip['status'];
-        $contactNames = array_keys([...$demoTrip['boarded'], ...$demoTrip['notBoarded']]);
+        $ticketNamesByContact = $this->ticketNamesByContact($demoTrip);
         $passengersCount = count(array_merge(...array_values($demoTrip['boarded'])));
+        $trips = Trip::query();
 
-        return Trip::query()
-            ->whereBelongsTo($product)
-            ->whereHas('bookings', static fn (Builder $bookings): Builder => $bookings->withTrashed(), '=', count($contactNames))
-            ->whereDoesntHave('bookings', static fn (Builder $bookings): Builder => $bookings
+        foreach ($ticketNamesByContact as $contactName => $ticketNames) {
+            $isCancelled = $status === VoyageStatus::Cancelled || in_array($contactName, $demoTrip['cancelledByGuest'] ?? [], true);
+            $isUnconfirmed = in_array($contactName, $demoTrip['unconfirmed'] ?? [], true);
+            $releasedCount = count(array_intersect($ticketNames, $demoTrip['released'] ?? []));
+
+            $trips->whereHas('bookings', static fn (Builder $bookings): Builder => $bookings
                 ->withTrashed()
-                ->where(static fn (Builder $used): Builder => $used
-                    ->whereNotIn('contact_name', $contactNames)
-                    ->orWhere('deleted_at', $status === VoyageStatus::Cancelled ? '=' : '!=', null)
-                    ->orWhereHas('bookingTickets', static fn (Builder $tickets): Builder => $tickets->whereNotNull('released_at'))))
+                ->where('contact_name', $contactName)
+                ->where('deleted_at', $isCancelled ? '!=' : '=', null)
+                ->where('confirmation_expires_at', $isUnconfirmed ? '!=' : '=', null)
+                ->has('passengers', '=', count($demoTrip['boarded'][$contactName] ?? []))
+                ->has('bookingTickets', '=', count($ticketNames))
+                ->whereHas('bookingTickets', static fn (Builder $tickets): Builder => $tickets->whereNotNull('released_at'), '=', $releasedCount));
+        }
+
+        return $trips
+            ->whereBelongsTo($product)
+            ->whereHas('bookings', static fn (Builder $bookings): Builder => $bookings->withTrashed(), '=', count($ticketNamesByContact))
             ->has('voyages', '=', $status === null ? 0 : 1)
             ->when($status !== null, static fn (Builder $trips): Builder => $trips
                 ->whereHas('voyages', static fn (Builder $voyages): Builder => $voyages
                     ->where('status', $status)
                     ->has('passengers', '=', $passengersCount)))
             ->first();
+    }
+
+    /**
+     * @param  DemoTrip  $demoTrip
+     * @return array<string, list<string>>
+     */
+    private function ticketNamesByContact(array $demoTrip): array
+    {
+        $ticketNamesByContact = $demoTrip['boarded'];
+
+        foreach ($demoTrip['notBoarded'] as $contactName => $ticketNames) {
+            $ticketNamesByContact[$contactName] = [...$ticketNamesByContact[$contactName] ?? [], ...$ticketNames];
+        }
+
+        return $ticketNamesByContact;
     }
 
     private function createTrip(Product $product, CarbonInterface $departure): Trip
@@ -323,7 +418,7 @@ class LocalDemoSeeder extends Seeder
         ]);
 
         if ($voyage->started_at !== null) {
-            $boat = Boat::query()->where('program_id', $trip->program_id)->oldest('id')->firstOrFail();
+            $boat = Boat::query()->where('boat_type_id', $product->boat_type_id)->oldest('id')->firstOrFail();
             $guide = Guide::query()->where('program_id', $trip->program_id)->oldest('id')->firstOrFail();
             $voyage->boats()->attach($boat, ['id' => (string) Str::ulid()]);
             $voyage->guides()->attach($guide, ['id' => (string) Str::ulid()]);
@@ -347,23 +442,28 @@ class LocalDemoSeeder extends Seeder
     }
 
     /**
+     * @param  DemoTrip  $demoTrip
      * @param  list<string>  $ticketNames
      */
-    private function createBooking(Trip $trip, TicketType $ticketType, string $contactName, array $ticketNames): Booking
+    private function createBooking(Trip $trip, array $demoTrip, string $contactName, array $ticketNames): Booking
     {
+        $departure = $trip->scheduled_departure_at;
+        $ticketTypeIds = TicketType::query()->where('program_id', $trip->program_id)->pluck('id', 'title');
         $booking = Booking::query()->create([
             'program_id' => $trip->program_id,
             'trip_id' => $trip->getKey(),
             'contact_name' => $contactName,
+            'confirmation_expires_at' => in_array($contactName, $demoTrip['unconfirmed'] ?? [], true) ? $departure : null,
         ]);
 
         foreach ($ticketNames as $ticketName) {
             BookingTicket::query()->create([
                 'booking_id' => $booking->getKey(),
-                'ticket_type_id' => $ticketType->getKey(),
+                'ticket_type_id' => $ticketTypeIds[$demoTrip['ticketTypes'][$ticketName] ?? self::DEFAULT_TICKET_TYPE],
                 'name' => $ticketName,
                 'country' => 'CA',
                 'custom_fields' => [],
+                'released_at' => in_array($ticketName, $demoTrip['released'] ?? [], true) ? ArrivalDeadline::forDeparture($departure) : null,
             ]);
         }
 
@@ -371,9 +471,11 @@ class LocalDemoSeeder extends Seeder
     }
 
     /**
-     * Checks in the whole booking. The check-in has the id of the booking, like the ones that devices create.
+     * Checks in these tickets of the booking. The check-in has the id of the booking, like the ones that devices create.
+     *
+     * @param  list<string>  $ticketNames
      */
-    private function board(Booking $booking, Voyage $voyage): void
+    private function board(Booking $booking, Voyage $voyage, array $ticketNames): void
     {
         $checkIn = CheckIn::query()->create([
             'id' => $booking->getKey(),
@@ -381,7 +483,7 @@ class LocalDemoSeeder extends Seeder
             'voyage_id' => $voyage->getKey(),
         ]);
 
-        foreach ($booking->bookingTickets as $ticket) {
+        foreach ($booking->bookingTickets->whereIn('name', $ticketNames) as $ticket) {
             Passenger::query()->create([
                 'voyage_id' => $voyage->getKey(),
                 'name' => $ticket->name,

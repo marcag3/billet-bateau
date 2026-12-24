@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
@@ -49,7 +50,8 @@ class LocalDemoSeederTest extends TestCase
             ->with('trip')
             ->withCount(['boats', 'guides', 'passengers'])
             ->get()
-            ->sortBy('trip.scheduled_departure_at');
+            ->sortBy('trip.scheduled_departure_at')
+            ->values();
         $this->assertSame($voyages->modelKeys(), $voyages->pluck('trip_id')->all(), 'A departure has the id of its trip.');
         $this->assertSame($expectedSeats, $voyages->map(fn (Voyage $voyage): int => TripSeatOccupancy::forTrip($voyage->trip_id))->values()->all());
         $this->assertSame($passengers, $voyages->sum('passengers_count'));
@@ -63,11 +65,44 @@ class LocalDemoSeederTest extends TestCase
     public static function statesOfTheOtherTrips(): array
     {
         return [
-            'boarding, then overbooked on a boat of 4' => [VoyageStatus::Ready, 0, [3, 5], 7],
+            'boarding with a group on 12 seats, boarding, then overbooked on 4' => [VoyageStatus::Ready, 0, [11, 3, 5], 14],
             'on the water, with an absent guest' => [VoyageStatus::Underway, 1, [4], 3],
             'completed' => [VoyageStatus::Completed, 1, [3], 3],
             'cancelled' => [VoyageStatus::Cancelled, 0, [0], 0],
         ];
+    }
+
+    public function test_seeds_a_group_of_ten_with_a_seat_given_away_an_unconfirmed_booking_and_a_cancelled_one_that_boarded(): void
+    {
+        $this->freezeSecond();
+
+        $this->seed(LocalDemoSeeder::class);
+
+        $trip = $this->groupTrips()->with('product')->sole();
+        $this->assertSame(12, $trip->product->capacity);
+        $bookings = $trip->bookings()->withTrashed()->withCount(['bookingTickets', 'passengers'])->get();
+
+        $group = $bookings->where('booking_tickets_count', 10)->sole();
+        $this->assertSame(6, $group->passengers_count);
+        $this->assertSame(3, $group->bookingTickets()->distinct()->count('ticket_type_id'));
+        $released = $group->bookingTickets()->whereNotNull('released_at')->sole();
+        $this->assertEquals(now(), $released->released_at);
+        $this->assertNull($released->passenger);
+
+        $unconfirmed = $bookings->whereNotNull('confirmation_expires_at')->sole();
+        $this->assertEquals(now()->addMinutes(5), $unconfirmed->confirmation_expires_at);
+        $this->assertSame(0, $unconfirmed->passengers_count);
+
+        $cancelled = $bookings->whereNotNull('deleted_at')->sole();
+        $this->assertSame(BookingCancelledBy::Customer, $cancelled->cancelled_by);
+        $this->assertSame([2, 1], [$cancelled->booking_tickets_count, $cancelled->passengers_count]);
+    }
+
+    public function test_shows_the_address_of_the_control_panel(): void
+    {
+        $this->artisan('db:seed', ['--class' => LocalDemoSeeder::class])
+            ->expectsOutputToContain('/control-context/control')
+            ->assertSuccessful();
     }
 
     public function test_sends_no_email(): void
@@ -115,7 +150,7 @@ class LocalDemoSeederTest extends TestCase
         $this->assertSame($passwordHash, User::query()->sole()->password, 'A new hash signs the account out.');
         $this->assertEquals(
             [
-                now()->subHours(3), now()->subMinutes(20), now()->addMinutes(5), now()->addMinutes(20),
+                now()->subHours(3), now()->subMinutes(20), now()->addMinutes(5), now()->addMinutes(5), now()->addMinutes(20),
                 now()->addMinutes(40), now()->addHour(), now()->addHours(3), now()->addHours(24),
             ],
             Trip::query()->oldest('scheduled_departure_at')->pluck('scheduled_departure_at')->all(),
@@ -123,6 +158,23 @@ class LocalDemoSeederTest extends TestCase
         $completed = Voyage::query()->where('status', VoyageStatus::Completed)->sole();
         $this->assertEquals([now()->subHours(3), now()->subHours(2)], [$completed->started_at, $completed->arrived_at]);
         $this->assertEquals(now()->subMinutes(20), Voyage::query()->where('status', VoyageStatus::Underway)->sole()->started_at);
+        $this->assertEquals(now()->addMinutes(5), Booking::query()->whereNotNull('confirmation_expires_at')->sole()->confirmation_expires_at);
+        $this->assertEquals(now(), BookingTicket::query()->whereNotNull('released_at')->sole()->released_at);
+    }
+
+    public function test_running_again_after_staff_confirmed_the_booking_of_the_group_trip_adds_a_fresh_one(): void
+    {
+        $this->freezeSecond();
+        $this->seed(LocalDemoSeeder::class);
+        $used = $this->groupTrips()->sole();
+        $used->bookings()->whereNotNull('confirmation_expires_at')->sole()->update(['confirmation_expires_at' => null]);
+        $usedDeparture = $used->scheduled_departure_at;
+
+        $this->travel(1)->hours();
+        $this->seed(LocalDemoSeeder::class);
+
+        $this->assertEquals($usedDeparture, $used->refresh()->scheduled_departure_at);
+        $this->assertSame(2, $this->groupTrips()->count());
     }
 
     public function test_running_again_after_a_trial_adds_a_fresh_trip_and_keeps_the_used_one(): void
@@ -154,8 +206,8 @@ class LocalDemoSeederTest extends TestCase
 
         $this->assertSame(1, $undone->passengers()->count());
         $this->assertSame(VoyageStatus::Completed, $arrived->refresh()->status);
-        $this->assertDatabaseCount('voyages', 7);
-        $this->assertDatabaseCount('trips', 10);
+        $this->assertDatabaseCount('voyages', 8);
+        $this->assertDatabaseCount('trips', 11);
     }
 
     public function test_running_again_replaces_an_empty_trip_that_got_a_booking_even_a_cancelled_one(): void
@@ -171,7 +223,7 @@ class LocalDemoSeederTest extends TestCase
 
         $this->assertTrue($booked->refresh()->scheduled_departure_at->equalTo($bookedDeparture));
         $this->assertTrue($stillEmpty->refresh()->scheduled_departure_at->equalTo(now()->addHours(3)));
-        $this->assertDatabaseCount('trips', 9);
+        $this->assertDatabaseCount('trips', 10);
     }
 
     #[DataProvider('forbiddenEnvironments')]
@@ -203,5 +255,13 @@ class LocalDemoSeederTest extends TestCase
     private function fullTrips(): Builder
     {
         return Trip::query()->has('bookings')->doesntHave('voyages');
+    }
+
+    /**
+     * @return Builder<Trip>
+     */
+    private function groupTrips(): Builder
+    {
+        return Trip::query()->whereRelation('product', 'capacity', 12);
     }
 }
