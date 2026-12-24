@@ -62,6 +62,7 @@ export function ticketsWithoutPassenger<T extends AttendanceTicket>(
 export const LATE_CANCELLATION_HOURS = 24;
 
 export type AttendanceCounts = {
+    /** Everyone on the manifest, with or without a ticket. */
     present: number;
     absent: number;
     cancelledByCustomer: number;
@@ -100,8 +101,9 @@ function isLateCancellation(deletedAt: string, departureAt: string | null): bool
 }
 
 /**
- * Counts are in tickets (seats), not bookings. Nobody expected a booking that was never confirmed:
- * whoever boarded with it is present, and the rest counts neither as absent nor as cancelled.
+ * Counts are in seats, not bookings. Whoever boarded is present, whatever became of their booking: the
+ * other counts only cover the tickets nobody boarded with. Nobody expected a booking that was never
+ * confirmed: its other tickets count neither as absent nor as cancelled.
  */
 export function computeTripAttendance(input: {
     departureAt: string | null;
@@ -112,21 +114,21 @@ export function computeTripAttendance(input: {
 }): AttendanceCounts {
     const counts = emptyAttendanceCounts();
     const bookingsById = new Map(input.bookings.map((booking) => [booking.id, booking]));
-    const activeTickets: AttendanceTicket[] = [];
-    const unconfirmedTickets: AttendanceTicket[] = [];
+    const unboardedTickets = input.hasDeparted
+        ? ticketsWithoutPassenger(input.tickets, input.passengers)
+        : input.tickets;
 
-    for (const ticket of input.tickets) {
+    for (const ticket of unboardedTickets) {
         const booking = bookingsById.get(normalizeId(ticket.booking_id));
         if (booking == null) {
             continue;
         }
         const deletedAt = normalizeId(booking.deleted_at);
         if (normalizeId(booking.confirmation_expires_at).length > 0) {
-            if (deletedAt.length === 0) {
-                unconfirmedTickets.push(ticket);
-            }
-        } else if (deletedAt.length === 0) {
-            activeTickets.push(ticket);
+            continue;
+        }
+        if (deletedAt.length === 0) {
+            counts.absent += input.hasDeparted ? 1 : 0;
         } else if (booking.cancelled_by === 'customer') {
             counts.cancelledByCustomer += 1;
             if (isLateCancellation(deletedAt, input.departureAt)) {
@@ -142,14 +144,7 @@ export function computeTripAttendance(input: {
         }
     }
 
-    if (input.hasDeparted) {
-        counts.absent = ticketsWithoutPassenger(activeTickets, input.passengers).length;
-        counts.present =
-            activeTickets.length -
-            counts.absent +
-            unconfirmedTickets.length -
-            ticketsWithoutPassenger(unconfirmedTickets, input.passengers).length;
-    }
+    counts.present = input.hasDeparted ? input.passengers.length : 0;
 
     return counts;
 }

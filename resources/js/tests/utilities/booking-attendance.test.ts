@@ -103,6 +103,40 @@ describe('computeTripAttendance', () => {
     });
 });
 
+it('counts whoever boarded as present, whatever became of their booking', () => {
+    const input = {
+        departureAt: DEPARTURE,
+        bookings: [
+            booking('cancelled', { deleted_at: '2026-07-10T17:50:00Z', cancelled_by: 'customer' }),
+            booking('reduced'),
+        ],
+        tickets: [
+            { id: 't1', booking_id: 'cancelled' },
+            { id: 't2', booking_id: 'cancelled' },
+            { id: 't3', booking_id: 'reduced' },
+        ],
+        passengers: [
+            { booking_id: 'cancelled', booking_ticket_id: 't1' },
+            { booking_id: 'reduced', booking_ticket_id: 't3' },
+            // Their ticket was removed, or their booking moved to another trip.
+            { booking_id: 'reduced', booking_ticket_id: null },
+            { booking_id: null, booking_ticket_id: null },
+        ],
+    };
+
+    expect(computeTripAttendance({ ...input, hasDeparted: true })).toEqual({
+        ...emptyAttendanceCounts(),
+        present: 4,
+        cancelledByCustomer: 1,
+        cancelledLate: 1,
+    });
+    expect(computeTripAttendance({ ...input, hasDeparted: false })).toEqual({
+        ...emptyAttendanceCounts(),
+        cancelledByCustomer: 2,
+        cancelledLate: 2,
+    });
+});
+
 it('counts a booking that was never confirmed only for whoever boarded', () => {
     const unconfirmed = { confirmation_expires_at: '2026-07-10T17:30:00Z' };
 

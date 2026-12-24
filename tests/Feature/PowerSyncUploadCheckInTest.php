@@ -109,7 +109,7 @@ class PowerSyncUploadCheckInTest extends TestCase
         $this->assertDatabaseMissing('check_ins', ['id' => $checkIn->getKey()]);
     }
 
-    public function test_put_check_in_rejects_wrong_trip(): void
+    public function test_put_check_in_of_a_booking_moved_to_another_trip_saves_nothing(): void
     {
         $user = User::factory()->create();
         $program = Program::factory()->withOwner($user)->create();
@@ -133,7 +133,7 @@ class PowerSyncUploadCheckInTest extends TestCase
                     ],
                 ],
             ],
-        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
 
         $this->assertDatabaseMissing('check_ins', ['id' => $checkInId]);
     }

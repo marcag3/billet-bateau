@@ -12,6 +12,8 @@ use App\Models\Booking;
 use App\Models\Trip;
 use App\Models\Voyage;
 use App\PowerSync\ModifiedBookings;
+use App\PowerSync\UploadWarnings;
+use App\Support\Bookings\BoardedBooking;
 use App\Support\Trips\TripSeatOccupancy;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
@@ -25,7 +27,10 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
 {
-    public function __construct(private readonly ModifiedBookings $modifiedBookings) {}
+    public function __construct(
+        private readonly ModifiedBookings $modifiedBookings,
+        private readonly UploadWarnings $uploadWarnings,
+    ) {}
 
     protected function tableName(): string
     {
@@ -122,6 +127,10 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
                 $existing->restore();
             } else {
                 $existing->save();
+            }
+
+            if ($existing->wasChanged('trip_id')) {
+                $this->leavePreviousTrips($existing);
             }
 
             if ($existing->wasChanged()) {
@@ -246,12 +255,13 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             TripSeatOccupancy::guard(
                 (string) $booking->trip_id,
                 'data.trip_id',
-                static function () use ($booking, $tripIdChanged): void {
+                function () use ($booking, $tripIdChanged): void {
                     $booking->save();
 
                     // A seat given away on the previous trip is a normal reservation on the new one.
                     if ($tripIdChanged) {
                         $booking->bookingTickets()->update(['released_at' => null]);
+                        $this->leavePreviousTrips($booking);
                     }
                 },
             );
@@ -264,6 +274,10 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             }
 
             $booking->save();
+        }
+
+        if ($booking->trashed() && ! ($patch->deleted_at instanceof Optional) && $booking->passengers()->exists()) {
+            $this->uploadWarnings->add(__('Someone had already boarded with this booking. They stay on the manifest.'));
         }
 
         if (! $booking->wasChanged() || $booking->trashed()) {
@@ -279,6 +293,15 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->modifiedBookings->add($booking);
+    }
+
+    private function leavePreviousTrips(Booking $booking): void
+    {
+        if (BoardedBooking::leavePreviousTrips($booking)) {
+            $this->uploadWarnings->add(
+                __('Someone had already boarded with this booking on its previous trip. They stay on that manifest, without the booking.'),
+            );
+        }
     }
 
     private function resolveTripForBooking(string $tripId, string $programId): Trip

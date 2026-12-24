@@ -33,7 +33,7 @@ final class PassengerPutData extends Data
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'booking_id' => ['sometimes', 'nullable', 'ulid', 'exists:bookings,id'],
             'booking_ticket_id' => ['sometimes', 'nullable', 'ulid'],
-            'check_in_id' => ['sometimes', 'nullable', 'ulid', 'exists:check_ins,id'],
+            'check_in_id' => ['sometimes', 'nullable', 'ulid'],
             'notes' => ['sometimes', 'nullable', 'string'],
         ];
     }

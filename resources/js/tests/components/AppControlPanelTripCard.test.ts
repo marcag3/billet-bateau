@@ -40,7 +40,6 @@ function mountCard(
         trip: { id: 'trip-1', scheduled_departure_at: DEPARTURE, capacity },
         voyage: null,
         passengers: [],
-        activePassengers: [],
         bookedCount: 1,
         activeBookedCount: 1,
         bookingTickets: [bookedTicket],

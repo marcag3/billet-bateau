@@ -5,9 +5,9 @@ namespace App\Actions\PowerSync;
 use App\Data\PowerSync\CheckIns\CheckInPatchData;
 use App\Data\PowerSync\CheckIns\CheckInPutData;
 use App\Enums\VoyageStatus;
-use App\Models\Booking;
 use App\Models\CheckIn;
 use App\Models\Voyage;
+use App\Support\Bookings\BoardedBooking;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -80,7 +80,12 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
             $this->assertVoyageAllowsCheckInEdits($this->existingVoyageOrFail($existing->voyage_id), $userId);
         }
 
-        $this->assertBookingBelongsToVoyage($bookingId, $voyage);
+        // The booking moved to another trip while the device was offline. Its check-in is for that trip:
+        // the passengers are kept without one.
+        if (BoardedBooking::lock($bookingId, $voyage)->trip_id !== $voyage->trip_id) {
+            return;
+        }
+
         $this->assertUniqueBookingCheckIn($bookingId, $id);
 
         $notes = $dto->notes instanceof Optional
@@ -133,7 +138,12 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
-            $this->assertBookingBelongsToVoyage($patch->booking_id, $voyage);
+            if (BoardedBooking::lock($patch->booking_id, $voyage)->trip_id !== $voyage->trip_id) {
+                throw ValidationException::withMessages([
+                    'booking_id' => __('The booking must belong to the same trip as this departure.'),
+                ]);
+            }
+
             $this->assertUniqueBookingCheckIn($patch->booking_id, $id);
             $checkIn->booking_id = $patch->booking_id;
         }
@@ -152,41 +162,6 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
         if ($voyage->status === VoyageStatus::Completed) {
             throw ValidationException::withMessages([
                 'voyage' => __('Check-ins cannot be changed after the departure has arrived.'),
-            ]);
-        }
-    }
-
-    private function assertBookingBelongsToVoyage(string $bookingId, Voyage $voyage): void
-    {
-        $booking = Booking::query()->whereKey($bookingId)->first();
-
-        if ($booking === null) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('The selected booking is invalid.'),
-            ]);
-        }
-
-        if ($booking->trashed()) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('This booking has been cancelled and cannot be checked in.'),
-            ]);
-        }
-
-        if ((string) $booking->program_id !== (string) $voyage->program_id) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('The booking must belong to the same program as this departure.'),
-            ]);
-        }
-
-        if ($voyage->trip_id === null) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('Bookings can only be linked on departures tied to a trip.'),
-            ]);
-        }
-
-        if ((string) $booking->trip_id !== (string) $voyage->trip_id) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('The booking must belong to the same trip as this departure.'),
             ]);
         }
     }

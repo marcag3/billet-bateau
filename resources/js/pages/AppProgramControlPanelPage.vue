@@ -48,7 +48,7 @@
             :guide-options="guideOptions" :initial-boat-ids="departCard?.initialBoatIds ?? []"
             :initial-guide-ids="departCard?.initialGuideIds ?? []"
             :boarded-count="departCard?.passengers.length ?? 0"
-            :booked-count="departCard?.activeBookedCount ?? 0"
+            :booked-count="departCard ? controlPanelCardOccupiedCount(departCard) : 0"
             :submitting="departSubmitting" @confirm="onConfirmDepart" />
     </q-page>
 </template>

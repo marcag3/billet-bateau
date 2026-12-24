@@ -24,7 +24,7 @@ use Spatie\LaravelData\Optional;
  * Applies PowerSync CRUD for {@see BookingTicket} rows (booking_tickets upload type).
  *
  * Idempotent semantics: {@see PowerSyncCrudEntryData::OP_DELETE} is a no-op when the target row does not exist.
- * So are both it and {@see PowerSyncCrudEntryData::OP_PATCH} when the {@see Booking} of the ticket is cancelled.
+ * So is it when the {@see Booking} of the ticket is cancelled: the cancelled seat is still counted.
  *
  * @extends PowerSyncCrudAction<BookingTicketPutData, BookingTicketPatchData>
  */
@@ -79,7 +79,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         $merged = BookingTicketPutPayloadResolver::resolve($dto, $existing);
         $resolved = BookingTicketResolvedPutData::validateAndCreate($merged);
 
-        $booking = Booking::query()->whereKey($resolved->booking_id)->first();
+        $booking = Booking::withTrashed()->whereKey($resolved->booking_id)->first();
         if ($booking === null) {
             throw ValidationException::withMessages([
                 'data.booking_id' => __('Booking not found.'),
@@ -134,12 +134,15 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
     {
         $bookingTicket = BookingTicket::query()->whereKey($id)->firstOrFail();
 
-        $booking = Booking::query()->whereKey($bookingTicket->booking_id)->first();
-        if ($booking === null) {
+        $booking = Booking::withTrashed()->whereKey($bookingTicket->booking_id)->firstOrFail();
+
+        $this->assertProgramManaged((string) $booking->program_id, $userId);
+
+        // Giving away the seat of a guest who had cancelled: it is free already.
+        if ($booking->trashed() && Arr::except($dto->toArray(), 'released_at') === []) {
             return;
         }
 
-        $this->assertProgramManaged((string) $booking->program_id, $userId);
         $this->assertBookingNotCancelled($booking);
 
         if (! ($dto->booking_id instanceof Optional)) {
@@ -149,7 +152,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
-            $nextBooking = Booking::query()->whereKey($dto->booking_id)->first();
+            $nextBooking = Booking::withTrashed()->whereKey($dto->booking_id)->first();
             if ($nextBooking === null) {
                 throw ValidationException::withMessages([
                     'data.booking_id' => __('Booking not found.'),

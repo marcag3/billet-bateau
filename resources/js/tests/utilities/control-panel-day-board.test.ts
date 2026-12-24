@@ -64,7 +64,7 @@ describe('control-panel-day-board', () => {
                 [
                     {
                         activeBookedCount: 2,
-                        activePassengers: [{}, {}],
+                        passengers: [{}, {}],
                         activePendingBookingGroups: [],
                         trip: { capacity: 12 },
                         voyage: {
@@ -76,7 +76,7 @@ describe('control-panel-day-board', () => {
                     },
                     {
                         activeBookedCount: 1,
-                        activePassengers: [{}],
+                        passengers: [{}],
                         activePendingBookingGroups: [],
                         trip: { capacity: 8 },
                         voyage: {
@@ -105,7 +105,7 @@ describe('control-panel-day-board', () => {
                 [
                     {
                         activeBookedCount: 1,
-                        activePassengers: [{}, {}],
+                        passengers: [{}, {}],
                         activePendingBookingGroups: [],
                         trip: { capacity: 10 },
                         voyage: {
@@ -134,7 +134,7 @@ describe('control-panel-day-board', () => {
                 [
                     {
                         activeBookedCount: 4,
-                        activePassengers: [],
+                        passengers: [],
                         activePendingBookingGroups: [],
                         trip: { capacity: 20 },
                         voyage: null,
@@ -158,7 +158,7 @@ describe('control-panel-day-board', () => {
                 [
                     {
                         activeBookedCount: 3,
-                        activePassengers: [{}, {}],
+                        passengers: [{}, {}],
                         activePendingBookingGroups: [{ ticketCount: 1 }],
                         trip: { capacity: 10 },
                         voyage: {
@@ -187,7 +187,7 @@ describe('control-panel-day-board', () => {
                 [
                     {
                         activeBookedCount: 0,
-                        activePassengers: [{}],
+                        passengers: [{}],
                         activePendingBookingGroups: [],
                         trip: { capacity: 10 },
                         voyage: {
@@ -216,7 +216,7 @@ describe('control-panel-day-board', () => {
                 [
                     {
                         activeBookedCount: 3,
-                        activePassengers: [],
+                        passengers: [],
                         activePendingBookingGroups: [],
                         trip: { capacity: 10 },
                         voyage: {
@@ -245,14 +245,14 @@ describe('control-panel-day-board', () => {
                 [
                     {
                         activeBookedCount: 0,
-                        activePassengers: [],
+                        passengers: [],
                         activePendingBookingGroups: [],
                         trip: { capacity: null },
                         voyage: null,
                     },
                     {
                         activeBookedCount: 0,
-                        activePassengers: [],
+                        passengers: [],
                         activePendingBookingGroups: [],
                         trip: { capacity: 6.9 },
                         voyage: null,

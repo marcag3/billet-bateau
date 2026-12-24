@@ -6,8 +6,10 @@ use App\Actions\CancelPublicBookingAction;
 use App\Actions\CancelVoyageAction;
 use App\Actions\ChangeCustomerBookingTripAction;
 use App\Actions\CreatePublicBookingAction;
+use App\Actions\PowerSync\ApplyPowerSyncUploadBatchAction;
 use App\Data\Programs\PublicBookingStoreData;
 use App\Enums\BookingCancelledBy;
+use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
@@ -17,6 +19,8 @@ use App\Models\User;
 use App\Models\Voyage;
 use App\Support\Trips\TripSeatOccupancy;
 use Closure;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\RunsSimultaneousRequests;
 use Tests\TestCase;
 
@@ -114,6 +118,28 @@ class CustomerBookingConcurrencyTest extends TestCase
         }
     }
 
+    public function test_guest_cancelling_while_staff_board_them_is_refused_or_reported(): void
+    {
+        $trip = $this->trip(capacity: 10);
+        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Draft]);
+        $bookings = array_map(fn (): Booking => $this->booking($trip), range(1, 4));
+
+        $succeeded = $this->race([
+            ...array_map(static fn (Booking $booking): Closure => self::cancel($booking), $bookings),
+            ...array_map(fn (Booking $booking): Closure => self::boardWithWarning($booking, $voyage, $this->staff), $bookings),
+        ]);
+
+        foreach ($bookings as $index => $booking) {
+            [$wasCancelled, $wasReported] = [$succeeded[$index], $succeeded[$index + 4]];
+
+            $this->assertSame($wasCancelled, $booking->fresh()->trashed());
+            $this->assertSame($wasCancelled, $wasReported);
+            $this->assertSame(1, $booking->passengers()->count());
+        }
+
+        $this->assertSame(4, TripSeatOccupancy::forTrip($trip->getKey()));
+    }
+
     private static function move(Booking $booking, Trip $trip): Closure
     {
         // Every request read the booking before the others changed it.
@@ -128,6 +154,26 @@ class CustomerBookingConcurrencyTest extends TestCase
         $booking = $booking->withoutRelations();
 
         return static fn () => app(CancelPublicBookingAction::class)->cancelBooking($booking, 'booking');
+    }
+
+    /**
+     * Counts as refused when the upload is accepted without a warning.
+     */
+    private static function boardWithWarning(Booking $booking, Voyage $voyage, User $staff): Closure
+    {
+        $staffId = $staff->getKey();
+        $entry = [
+            'op' => 'PUT',
+            'type' => 'passengers',
+            'id' => (string) Str::ulid(),
+            'data' => ['voyage_id' => $voyage->getKey(), 'name' => 'Guest', 'booking_id' => $booking->getKey()],
+        ];
+
+        return static function () use ($entry, $staffId): void {
+            if (ApplyPowerSyncUploadBatchAction::run(['crud' => [$entry]], $staffId)->results[0]->warnings === null) {
+                throw ValidationException::withMessages(['warnings' => 'None.']);
+            }
+        };
     }
 
     private static function cancelVoyage(Voyage $voyage, User $staff): Closure

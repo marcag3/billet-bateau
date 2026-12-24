@@ -34,7 +34,7 @@
             "seats": 1
         },
         {
-            "name": "a cancelled booking holds no seat, even for its passengers",
+            "name": "a cancelled booking holds a seat only for whoever boarded",
             "bookings": [
                 { "id": "b1", "tickets": [{ "id": "t1" }] },
                 {
@@ -47,7 +47,7 @@
                 { "booking_id": "b2", "booking_ticket_id": "t2" },
                 { "booking_id": "b2" }
             ],
-            "seats": 1
+            "seats": 3
         },
         {
             "name": "a passenger without a ticket or a booking takes a seat",
@@ -124,10 +124,28 @@
             "seats": 2
         },
         {
-            "name": "a cancelled booking without tickets holds no seat for its passengers",
+            "name": "one guest of a cancelled group boarded, the others give up their seats",
+            "bookings": [
+                {
+                    "id": "b1",
+                    "deleted_at": "2026-07-10T17:50:00Z",
+                    "tickets": [{ "id": "t1" }, { "id": "t2" }, { "id": "t3" }]
+                }
+            ],
+            "passengers": [{ "booking_id": "b1", "booking_ticket_id": "t2" }],
+            "seats": 1
+        },
+        {
+            "name": "a guest who boarded with a ticket removed from their booking takes a seat of their own",
+            "bookings": [{ "id": "b1", "tickets": [{ "id": "t1" }] }],
+            "passengers": [{ "booking_id": "b1", "booking_ticket_id": "t1" }, { "booking_id": "b1" }],
+            "seats": 2
+        },
+        {
+            "name": "whoever boarded with a cancelled booking without tickets takes a seat",
             "bookings": [{ "id": "b1", "deleted_at": "2026-07-09T12:00:00Z", "tickets": [] }],
             "passengers": [{ "booking_id": "b1" }],
-            "seats": 0
+            "seats": 1
         }
     ]
 }

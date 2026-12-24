@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
  *
  * A ticket of an active booking holds a seat until staff release it (`released_at`) or until the guest
  * lets the confirmation delay of the booking pass. Someone on the manifest always holds a seat, whether
- * their ticket still holds one or never made it to the server.
+ * their ticket still holds one, never made it to the server, or belongs to a cancelled booking.
  */
 final class TripSeatOccupancy
 {
@@ -36,7 +36,6 @@ final class TripSeatOccupancy
         $seatsByTripId = BookingTicket::query()
             ->join('bookings', 'bookings.id', '=', 'booking_tickets.booking_id')
             ->leftJoin('passengers', 'passengers.booking_ticket_id', '=', 'booking_tickets.id')
-            ->whereNull('bookings.deleted_at')
             ->whereIn('bookings.trip_id', $tripIds)
             ->where(static function (Builder $query): void {
                 $query->whereNotNull('passengers.id')->orWhere(self::reserved(...));
@@ -87,6 +86,13 @@ final class TripSeatOccupancy
         }
     }
 
+    public static function isOverCapacity(string $tripId): bool
+    {
+        $capacity = Trip::query()->whereKey($tripId)->with('product')->first()?->product?->capacity;
+
+        return $capacity !== null && self::forTrip($tripId) > (int) $capacity;
+    }
+
     /**
      * Tickets that hold a seat even if nobody boarded with them.
      *
@@ -95,6 +101,7 @@ final class TripSeatOccupancy
     private static function reserved(Builder $query): void
     {
         $query
+            ->whereNull('bookings.deleted_at')
             ->whereNull('booking_tickets.released_at')
             ->where(static function (Builder $query): void {
                 $query
@@ -117,7 +124,6 @@ final class TripSeatOccupancy
             ->leftJoin('bookings', 'bookings.id', '=', 'passengers.booking_id')
             ->whereIn('voyages.trip_id', $tripIds)
             ->whereNull('passengers.booking_ticket_id')
-            ->whereNull('bookings.deleted_at')
             ->selectRaw('voyages.trip_id as trip_id, passengers.booking_id as booking_id, count(*) as passengers_count')
             ->groupBy('voyages.trip_id', 'passengers.booking_id')
             ->toBase()

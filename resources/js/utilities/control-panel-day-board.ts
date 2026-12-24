@@ -227,7 +227,7 @@ export function voyageArrivedOnDateYmd(
 
 type ControlPanelDayStatsCardInput = {
     activeBookedCount: number;
-    activePassengers: readonly unknown[];
+    passengers: readonly unknown[];
     activePendingBookingGroups: readonly { ticketCount: number }[];
     voyage: (ControlPanelStatsVoyage & { status?: string | null }) | null;
     trip: { capacity: number | null };
@@ -298,7 +298,7 @@ export function controlPanelCardCheckedInStatCount(
         return 0;
     }
 
-    return card.activePassengers.length;
+    return card.passengers.length;
 }
 
 function tripCapacitySeats(capacity: number | null): number {
@@ -327,9 +327,9 @@ export function computeControlPanelDayStatsFromCards(
         }
         const displayStatus = resolveControlPanelTripDisplayStatus(card.voyage);
         if (displayStatus === 'on_water') {
-            onWater += card.activePassengers.length;
+            onWater += card.passengers.length;
         } else if (displayStatus === 'returned') {
-            returned += card.activePassengers.length;
+            returned += card.passengers.length;
         }
     }
     return {

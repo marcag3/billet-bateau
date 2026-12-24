@@ -455,7 +455,7 @@ describe('control-panel-queries', () => {
         ]);
     });
 
-    it('mapControlPanelTripCardRow excludes passengers from soft-deleted bookings', () => {
+    it('mapControlPanelTripCardRow keeps whoever boarded with a soft-deleted booking, without its other tickets', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',
             program_id: 'prog-1',
@@ -468,7 +468,6 @@ describe('control-panel-queries', () => {
                         voyage_id: 'v1',
                         name: 'Ada',
                         booking_id: 'b1',
-                        booking_deleted_at: '2026-07-03T12:00:00.000Z',
                         check_in_id: 'ci-1',
                         notes: null,
                     },
@@ -493,6 +492,13 @@ describe('control-panel-queries', () => {
                     booking_deleted_at: '2026-07-03T12:00:00.000Z',
                 },
                 {
+                    id: 'bt-1b',
+                    booking_id: 'b1',
+                    name: 'Ada',
+                    email: null,
+                    booking_deleted_at: '2026-07-03T12:00:00.000Z',
+                },
+                {
                     id: 'bt-2',
                     booking_id: 'b2',
                     name: 'Bob',
@@ -502,9 +508,9 @@ describe('control-panel-queries', () => {
             ],
         } as never, NOW_MS);
 
-        expect(mapped.passengers).toHaveLength(1);
-        expect(mapped.activePassengers).toHaveLength(1);
-        expect(mapped.passengers[0]?.booking_id).toBe('b2');
+        expect(mapped.passengers.map(({ name }) => name)).toEqual(['Ada', 'Bob']);
+        expect(mapped.pendingBookingGroups).toEqual([]);
+        expect(controlPanelCardOccupiedCount(mapped)).toBe(2);
     });
 
     it('mapControlPanelTripCardRow includes passengers from soft-deleted bookings on cancelled trips', () => {
@@ -520,7 +526,6 @@ describe('control-panel-queries', () => {
                         voyage_id: 'v1',
                         name: 'Ada',
                         booking_id: 'b1',
-                        booking_deleted_at: '2026-07-03T12:00:00.000Z',
                         check_in_id: 'ci-1',
                         notes: null,
                     },
@@ -540,7 +545,6 @@ describe('control-panel-queries', () => {
         } as never, NOW_MS);
 
         expect(mapped.passengers).toHaveLength(1);
-        expect(mapped.activePassengers).toHaveLength(0);
         expect(mapped.bookedCount).toBe(1);
         expect(mapped.activeBookedCount).toBe(0);
     });
