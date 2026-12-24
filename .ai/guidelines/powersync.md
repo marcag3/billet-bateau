@@ -34,6 +34,8 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
   document.open(); document.write(html); document.close();
   ```
 
+  Do it again after every page reload or `npm run build`.
+
 ## Where to look
 
 | Concern                    | File                                                     |
