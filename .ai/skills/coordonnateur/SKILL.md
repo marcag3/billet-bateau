@@ -1,0 +1,68 @@
+---
+name: coordonnateur
+description: Corriger les tickets un par un, chacun par un nouveau sous-agent, avec rétro, validation et fermeture.
+disable-model-invocation: true
+---
+
+# Coordinator
+
+You decide, brief and verify. One fresh subagent at a time writes the code, because they all share this working tree. The arguments name the tickets; without any, take every open one.
+
+Running this skill is the user's go-ahead to spawn the subagents, push to `staging`, and comment on and close the tickets of the batch.
+
+## 1. Fix the batch
+
+Read every ticket in full, comments and blockers included (`docs/agents/issue-tracker.md`). The batch is fixed now: a ticket opened later is reported at the end, not started. A `needs-triage`, `needs-info`, `ready-for-human` or `wontfix` ticket joins only if the user named it.
+
+Order it: blockers first, then small and clear tickets, then the ones waiting for a decision.
+
+Done when each ticket is in the batch with a place, or left out with a reason.
+
+## 2. Settle the decisions
+
+Read enough code to see where each ticket is ambiguous, risky, or marked as to be discussed. Ask the user everything at once, within the number of questions their instructions allow, each with your recommendation and what it changes for a guest or for staff. Settle the rest yourself and say so in the final report.
+
+Start the tickets that wait for no answer.
+
+## 3. Run each ticket
+
+Finish a ticket before the next one starts.
+
+### Brief
+
+Spawn a new subagent. Its prompt has:
+
+- "Read `.ai/skills/coordonnateur/BRIEF.md` first and follow it."
+- the ticket word for word, with its number;
+- the user's decisions, marked as such, apart from your own suggestions;
+- the files you already found, and related closed tickets;
+- the expected behaviour, with the cases a hurried reader would miss: offline devices, old queued uploads, existing rows, staff against guests, keyboard and phone;
+- what done looks like, and the attribution line for its commits.
+
+If it stops on a product question, take it to the user and continue the same subagent with the answer.
+
+### Verify
+
+A report is a claim. Check it yourself:
+
+- `git log origin/staging..` lists only this ticket's commits, and the tree holds nothing else of it. Files changed by another session stay as they are.
+- Read the diff of the code, leaving out `resources/js/actions`, `resources/js/routes` and the tests, then skim the tests for the behaviour they claim.
+- Run `composer check` and the PHP suite (`php artisan test --compact --no-ansi | tail -4`) side by side in one call. Without a PHP change, `composer check` is enough.
+- Try whatever the report says was not tried and that a user would see: the phone size is the usual gap.
+- The retro was done, and its commits are justified by something that happened.
+
+Send a defect back to the same subagent, which still has the context.
+
+### Close
+
+Push `staging`. Comment on the ticket in the user's language: what changed for people, the commit, what to do when deploying, what was not tried. Then close it, and tell the user in two or three lines.
+
+Done when the ticket is closed and `git status` shows `staging` level with `origin/staging`.
+
+## 4. Report
+
+- Wait for the CI of the last push and give its result.
+- One line per ticket, then the steps for deploying gathered from all of them, the decisions you or a subagent took, and what nobody tried.
+- Name the follow-ups and the tickets opened meanwhile, and ask whether to go on.
+
+If you are cut short, stop the running subagent, and commit or describe what it left in the tree. Say which tickets are closed and which have not started.
