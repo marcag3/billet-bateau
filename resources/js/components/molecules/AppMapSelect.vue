@@ -1,5 +1,6 @@
 <template>
     <q-select
+        ref="selectRef"
         :model-value="modelValue"
         :options="resolvedOptions"
         :label="label"
@@ -15,9 +16,6 @@
         @update:model-value="$emit('update:modelValue', $event)"
         @filter="onFilter"
     >
-        <template v-if="$slots.option" #option="slotProps">
-            <slot name="option" v-bind="slotProps" />
-        </template>
         <template v-if="$slots.after" #after>
             <slot name="after" />
         </template>
@@ -31,7 +29,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useAttrs, watch } from 'vue';
+import { computed, ref, useAttrs, useTemplateRef, watch } from 'vue';
+import type { QSelect } from 'quasar';
 
 defineOptions({
     inheritAttrs: false,
@@ -65,6 +64,9 @@ defineEmits<{
 }>();
 
 const attrs = useAttrs();
+
+const selectRef = useTemplateRef<QSelect>('selectRef');
+defineExpose({ focus: () => selectRef.value?.focus() });
 
 const filteredOptions = ref<Record<string, unknown>[]>([]);
 

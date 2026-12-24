@@ -63,6 +63,11 @@ const withClassOrVariant = (name) => `(?=.*(?<![\\w!-])${name}(?![\\w-]))`;
 const withoutClass = (name) => `(?!.*(?<![\\w:-])${name}(?![\\w-]))`;
 const verticalMargin = '(?<![\\w!-])-?m[ytb]?-(?!\\S*!)';
 
+const withAttribute = (pattern) =>
+    `:has(> VAttribute[directive=false][key.name=${pattern}], > VAttribute[directive=true][key.name.name="bind"][key.argument.name=${pattern}])`;
+// These children of a button add nothing to its name.
+const withContent = ':has(> VText[value=/\\S/], > VExpressionContainer, > VElement:not([name=/^q-(badge|menu|popup-proxy|tooltip)$/]))';
+
 const restrictedTemplateSyntax = [
     {
         selector: inTemplateAttribute('/#[0-9a-f]{6}|\\b(rgb|hsl)a?\\(/i'),
@@ -105,6 +110,10 @@ const restrictedTemplateSyntax = [
             'VAttribute[directive=true][key.name.name="bind"][key.argument.name=/^aria-label(ledby)?$/]',
         ].join(', > ')}))`,
         message: 'A screen reader announces a dialog by its name. Give its title an `id` for `aria-labelledby`, or add an `aria-label`.',
+    },
+    {
+        selector: `VElement[name="q-btn"]:not(${withContent}) > VStartTag${withAttribute('"icon"')}:not(${withAttribute('/^(label|aria-label)$/')})`,
+        message: 'A screen reader announces this button without a name. Add an `aria-label`, such as `common.actionNamed` for a button of a row.',
     },
     {
         // `@click.stop` without a handler does nothing by itself, so it passes.

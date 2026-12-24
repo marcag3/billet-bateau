@@ -1,5 +1,6 @@
 <template>
     <AppMapSelect
+        ref="selectRef"
         :model-value="modelValue"
         :options="optionItems"
         :label="label"
@@ -8,37 +9,35 @@
         v-bind="$attrs"
         @update:model-value="onModelValueUpdate"
     >
-        <template #option="{ itemProps, opt }">
-            <q-item v-bind="itemProps">
-                <q-item-section>
-                    <q-item-label>{{ opt.label }}</q-item-label>
-                </q-item-section>
-                <q-item-section side>
-                    <q-btn
-                        flat
-                        round
-                        dense
-                        icon="edit"
-                        @click.stop="() => onRename(opt)"
-                    />
-                    <q-btn
-                        v-if="opt.unused"
-                        flat
-                        round
-                        dense
-                        icon="delete"
-                        color="negative"
-                        @click.stop="() => onDelete(opt)"
-                    />
-                </q-item-section>
-            </q-item>
-        </template>
         <template #after>
+            <template v-if="selectedOption">
+                <q-btn
+                    flat
+                    round
+                    dense
+                    icon="edit"
+                    :aria-label="t('common.actionNamed', { action: t('common.edit'), name: selectedOption.label })"
+                    :disable="disable"
+                    @click="onEdit(selectedOption)"
+                />
+                <q-btn
+                    v-if="selectedOption.unused"
+                    flat
+                    round
+                    dense
+                    icon="delete"
+                    color="negative"
+                    :aria-label="t('common.actionNamed', { action: t('common.delete'), name: selectedOption.label })"
+                    :disable="disable"
+                    @click="onDelete(selectedOption)"
+                />
+            </template>
             <q-btn
                 flat
                 round
                 dense
                 icon="add"
+                :aria-label="t('waterRoutesList.addNew')"
                 @click="openWaterRouteFormCreate"
             />
         </template>
@@ -62,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from "vue";
+import { computed, nextTick, ref, toRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
 import { eq } from "@tanstack/db";
@@ -138,10 +137,12 @@ const optionItems = computed(() =>
         label: String(wr.name ?? ""),
         value: String(wr.id),
         unused: !usedWaterRouteIds.value.has(String(wr.id)),
-        id: String(wr.id),
-        name: String(wr.name ?? ""),
     })),
 );
+const selectedOption = computed(() =>
+    optionItems.value.find((option) => option.value === props.modelValue),
+);
+const selectRef = useTemplateRef("selectRef");
 
 const waterRouteFormDialogOpen = ref(false);
 const waterRouteFormWaterRouteId = ref<string | null>(null);
@@ -179,15 +180,15 @@ function onWaterRouteFormSuccess(payload: {
     }
 }
 
-function onRename(opt: { id: string; name: string }): void {
-    waterRouteFormWaterRouteId.value = opt.id;
+function onEdit(option: { value: string }): void {
+    waterRouteFormWaterRouteId.value = option.value;
     waterRouteFormDialogOpen.value = true;
 }
 
-function onDelete(opt: { id: string; name: string }): void {
+function onDelete(option: { value: string; label: string }): void {
     confirm({
         title: t("waterRoutesList.deleteConfirmTitle"),
-        message: t("waterRoutesList.deleteConfirmMessage", { name: opt.name }),
+        message: t("waterRoutesList.deleteConfirmMessage", { name: option.label }),
         okLabel: t("common.delete"),
         cancelLabel: t("common.keep"),
         isDestructive: true,
@@ -197,11 +198,11 @@ function onDelete(opt: { id: string; name: string }): void {
                 if (!col) {
                     return;
                 }
-                col.delete(String(opt.id));
+                col.delete(option.value);
                 void powersync.refreshOutboxSnapshot();
-                if (props.modelValue === opt.id) {
-                    emit("update:modelValue", null);
-                }
+                emit("update:modelValue", null);
+                // The button that had the focus is gone.
+                void nextTick(() => selectRef.value?.focus());
                 $q.notify({
                     type: "positive",
                     message: t("waterRoutesList.deleted"),
