@@ -3,6 +3,8 @@ import type { MaybeRefOrGetter } from 'vue';
 
 /**
  * Bind vee-validate `defineField` to Quasar input props (`error`, `errorMessage`).
+ * The error shows once the focus has left the field. In a test, call `focus()` and `blur()` on the input
+ * element, then wait: Quasar ignores a `blur` event on its own, and reports the real one a tick later.
  */
 export function createQuasarFieldBinder<
     TValues extends GenericObject = GenericObject,

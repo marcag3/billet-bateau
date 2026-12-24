@@ -49,6 +49,8 @@ While the pane is hidden, only a screenshot draws a frame. Before you measure a 
 
 To check where the focus returns, open the dialog with `computer`: a `click()` from a script does not focus the button.
 
+A form field shows its error once the focus has left it. Type and press Tab with `computer`: `focus()` and `input` events from a script do not show the error.
+
 In the phone size, `innerWidth` grows with a page that overflows. Compare `scrollWidth` to the width you asked for, not to `innerWidth`.
 
 ## Simulate a failure
