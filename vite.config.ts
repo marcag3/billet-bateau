@@ -131,6 +131,8 @@ export default defineConfig(({ mode }) => {
         test: {
             // enable jest-like global test APIs
             globals: true,
+            // show the logs of failing tests only
+            silent: 'passed-only',
             // simulate DOM with happy-dom
             // (requires installing happy-dom as a peer dependency)
             environment: 'happy-dom',
