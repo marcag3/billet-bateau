@@ -102,7 +102,7 @@ export interface TripWithRelationsRow {
  * return joinTripsWithRelationsFrom(qb, col, pCol, btCol, wrCol)
  *   .where(({ trip }) => eq(trip.program_id, pid))
  *   .select(selectTripWithRelationsProjection)
- *   .orderBy(({ scheduled_departure_at }) => scheduled_departure_at, "desc")
+ *   .orderBy(({ trip }) => queryRef(trip).scheduled_departure_at, "asc")
  * ```
  */
 export function selectTripWithRelationsProjection({

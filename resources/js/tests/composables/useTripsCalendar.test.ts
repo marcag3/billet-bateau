@@ -28,7 +28,14 @@ function collectionOf(rows: Record<string, unknown>[]) {
     return shallowRef(localCollection(rows));
 }
 
-async function mountCalendar({ endDate }: { endDate: string }) {
+const TRIP = {
+    id: 'trip-1',
+    program_id: 'program-1',
+    product_id: 'product-1',
+    scheduled_departure_at: new Date('2026-06-15T23:30:00.000Z'),
+};
+
+async function mountCalendar({ endDate, trips = [TRIP] }: { endDate: string; trips?: (typeof TRIP)[] }) {
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
         collections: {
@@ -40,14 +47,7 @@ async function mountCalendar({ endDate }: { endDate: string }) {
                     end_date: endDate,
                 },
             ]),
-            trips: collectionOf([
-                {
-                    id: 'trip-1',
-                    program_id: 'program-1',
-                    product_id: 'product-1',
-                    scheduled_departure_at: new Date('2026-06-15T23:30:00.000Z'),
-                },
-            ]),
+            trips: collectionOf(trips),
             products: collectionOf([{ id: 'product-1', program_id: 'program-1', name: 'Tour', capacity: 12 }]),
             boat_types: collectionOf([]),
             water_routes: collectionOf([]),
@@ -90,6 +90,19 @@ describe('useTripsCalendar on a device in Tokyo', () => {
         expect(calendar.selectedDateStr.value).toBe('2026-06-15');
         expect(calendar.eventsForDay('2026-06-15')).toMatchObject([{ id: 'trip-1', time: '19:30' }]);
         expect(calendar.eventsForDay('2026-06-15')[0].title).toContain('7:30');
+    });
+
+    it('lists the trips by departure date', async () => {
+        const calendar = await mountCalendar({
+            endDate: '2026-12-31',
+            trips: [
+                { ...TRIP, id: 'second', scheduled_departure_at: new Date('2026-06-16T02:21:00Z') },
+                { ...TRIP, id: 'third', scheduled_departure_at: new Date('2026-10-01T10:00:00Z') },
+                { ...TRIP, id: 'first', scheduled_departure_at: new Date('2026-06-15T23:59:00Z') },
+            ],
+        });
+
+        expect(calendar.trips.value.map((trip) => trip.id)).toEqual(['first', 'second', 'third']);
     });
 
     it('offers a template day without a name under a translated text', async () => {

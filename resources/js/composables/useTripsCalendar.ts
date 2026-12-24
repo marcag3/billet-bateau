@@ -208,12 +208,8 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
                     waterRouteDurationMinutes: queryRef(waterRoute).duration_minutes,
                     productBannerObjectKey: queryRef(product).banner_object_key,
                 }))
-                .orderBy(
-                    ({ scheduled_departure_at }: Record<string, unknown>) =>
-                        scheduled_departure_at,
-                    "desc",
-                )
-                .orderBy(({ id }: Record<string, unknown>) => id, "desc");
+                .orderBy(({ trip }) => queryRef(trip).scheduled_departure_at, "asc")
+                .orderBy(({ trip }) => queryRef(trip).id, "asc");
         },
         [
             tripsCollection,
