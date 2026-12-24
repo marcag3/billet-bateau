@@ -4,9 +4,10 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
 
 ## Open the app
 
-1. Without `public/hot`, the page serves the last build: run `npm run build` first if the frontend changed.
-2. Sign in on `http://127.0.0.1/app/login` with the account of `LocalDemoSeeder`.
-3. Open `/robots.txt` and run this in the page:
+1. Pick the window size before you run the script, and run it again after a switch to `mobile`: otherwise the page stays laid out at desktop width.
+2. Without `public/hot`, the page serves the last build: run `npm run build` first if the frontend changed.
+3. Sign in on `http://127.0.0.1/app/login` with the account of `LocalDemoSeeder`.
+4. Open `/robots.txt` and run this in the page:
 
    ```js
    const path = '/app/programs';
