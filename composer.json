@@ -78,7 +78,7 @@
         ],
         "check": [
             "Composer\\Config::disableProcessTimeout",
-            "npx concurrently --group --timings --names=pint,phpstan,typecheck,lint,vitest \"vendor/bin/pint --test\" \"vendor/bin/phpstan analyse --memory-limit=2G --no-progress\" \"npm run typecheck\" \"npm run lint\" \"npx vitest run\""
+            "npx concurrently --group --timings --names=pint,phpstan,typecheck,lint,vitest \"vendor/bin/pint --test --format agent\" \"vendor/bin/phpstan analyse --memory-limit=2G --no-progress\" \"npm run typecheck\" \"npm run lint\" \"npx vitest run --reporter=minimal --silent=passed-only\""
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
