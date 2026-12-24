@@ -167,35 +167,6 @@ class PowerSyncUploadCheckInTest extends TestCase
         $this->assertDatabaseMissing('check_ins', ['id' => $checkInId]);
     }
 
-    public function test_put_check_in_rejects_completed_voyage(): void
-    {
-        $user = User::factory()->create();
-        $program = Program::factory()->withOwner($user)->create();
-        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
-        $booking = Booking::factory()->forTrip($trip)->create();
-        $voyage = Voyage::factory()->forTrip($trip)->create([
-            'status' => VoyageStatus::Completed,
-            'arrived_at' => now(),
-        ]);
-        $checkInId = (string) Str::ulid();
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'PUT',
-                    'type' => 'check_ins',
-                    'id' => $checkInId,
-                    'data' => [
-                        'booking_id' => $booking->getKey(),
-                        'voyage_id' => $voyage->getKey(),
-                    ],
-                ],
-            ],
-        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
-
-        $this->assertDatabaseMissing('check_ins', ['id' => $checkInId]);
-    }
-
     public function test_put_check_in_rejects_duplicate_booking(): void
     {
         $user = User::factory()->create();

@@ -12,6 +12,7 @@ use App\Models\Voyage;
 use App\PowerSync\UploadWarnings;
 use App\Support\Bookings\BoardedBooking;
 use App\Support\Trips\TripSeatOccupancy;
+use App\Support\Voyages\ArrivedManifest;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -47,7 +48,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->assertVoyageAllowsManifestEdits($this->existingVoyageOrFail($passenger->voyage_id), $userId);
+        $this->assertCanChange($passenger, $this->existingVoyageOrFail($passenger->voyage_id), $userId);
         $passenger->delete();
     }
 
@@ -73,11 +74,11 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
-        $this->assertVoyageAllowsManifestEdits($voyage, $userId);
+        VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
         $existing = Passenger::query()->whereKey($id)->first();
         if ($existing !== null) {
-            $this->assertVoyageAllowsManifestEdits($this->existingVoyageOrFail($existing->voyage_id), $userId);
+            VoyageProgramResolver::assertProgramManaged($this->existingVoyageOrFail($existing->voyage_id), $userId);
         }
 
         $bookingId = $dto->booking_id instanceof Optional ? null : $dto->booking_id;
@@ -95,19 +96,23 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             $voyage,
         );
 
-        Passenger::query()->updateOrCreate(
-            ['id' => $id],
-            [
-                'voyage_id' => $voyageId,
-                'name' => trim($name),
-                'booking_id' => $keptBookingId,
-                'booking_ticket_id' => $bookingTicketId,
-                'check_in_id' => $checkInId,
-                'notes' => $dto->notes instanceof Optional ? null : $dto->notes,
-            ],
-        );
+        $passenger = Passenger::query()->firstOrNew(['id' => $id])->fill([
+            'voyage_id' => $voyageId,
+            'name' => trim($name),
+            'booking_id' => $keptBookingId,
+            'booking_ticket_id' => $bookingTicketId,
+            'check_in_id' => $checkInId,
+            'notes' => $dto->notes instanceof Optional ? null : $dto->notes,
+        ]);
 
-        $this->warnAboutDeparture($voyage);
+        if ($passenger->exists && $passenger->isDirty()) {
+            $this->assertCanChange($passenger, $this->existingVoyageOrFail($passenger->getOriginal('voyage_id')), $userId);
+            $this->assertCanChange($passenger, $voyage, $userId);
+        }
+
+        $passenger->save();
+
+        $this->warnAboutDeparture($voyage, $passenger);
     }
 
     /**
@@ -123,7 +128,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->assertVoyageAllowsManifestEdits($voyage, $userId);
+        $this->assertCanChange($passenger, $voyage, $userId);
 
         if (! ($patch->voyage_id instanceof Optional) && $patch->voyage_id !== null) {
             $nextVoyage = Voyage::query()->whereKey($patch->voyage_id)->first();
@@ -134,7 +139,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
-            $this->assertVoyageAllowsManifestEdits($nextVoyage, $userId);
+            $this->assertCanChange($passenger, $nextVoyage, $userId);
             $passenger->voyage_id = $patch->voyage_id;
             $voyage = $nextVoyage;
         }
@@ -168,11 +173,11 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
         $passenger->save();
     }
 
-    private function assertVoyageAllowsManifestEdits(Voyage $voyage, string $userId): void
+    private function assertCanChange(Passenger $passenger, Voyage $voyage, string $userId): void
     {
         VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
-        if ($voyage->status === VoyageStatus::Completed) {
+        if (ArrivedManifest::isClosedFor($voyage, $passenger)) {
             throw ValidationException::withMessages([
                 'voyage' => __('Passengers cannot be changed after the departure has arrived.'),
             ]);
@@ -266,10 +271,10 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
-     * A departure cancelled by staff keeps whoever a device offline boarded on it, rather than losing
-     * track of them.
+     * A departure that was cancelled or has arrived keeps whoever a device offline boarded on it, rather
+     * than losing track of them.
      */
-    private function warnAboutDeparture(Voyage $voyage): void
+    private function warnAboutDeparture(Voyage $voyage, Passenger $passenger): void
     {
         if ($voyage->status === VoyageStatus::Cancelled) {
             $this->uploadWarnings->add(
@@ -284,6 +289,12 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             && $voyage->trip_id !== null
             && TripSeatOccupancy::isOverCapacity((string) $voyage->trip_id)) {
             $this->uploadWarnings->add(__('This trip now has more people than seats.'));
+        }
+
+        if (ArrivedManifest::wasAddedLate($voyage, $passenger)) {
+            $this->uploadWarnings->add(
+                __('This departure had already arrived. This guest was added to its manifest: check that they were on board.'),
+            );
         }
     }
 }

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CancelVoyageAction;
 use App\Enums\VoyageStatus;
+use App\Models\Boat;
 use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
@@ -200,6 +202,50 @@ class PowerSyncUploadVoyageCancelTest extends TestCase
         ])->assertOk();
 
         $this->assertDatabaseHas('bookings', ['id' => $booking->getKey()]);
+        Notification::assertNothingSent();
+    }
+
+    public function test_late_changes_from_a_device_offline_leave_the_departure_cancelled(): void
+    {
+        [$user, $trip, $booking] = $this->tripWithBooking();
+        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
+        $voyage->boats()->attach(
+            Boat::factory()->create(['program_id' => $trip->program_id]),
+            ['id' => (string) Str::ulid()],
+        );
+        CancelVoyageAction::run($voyage, $user->getKey());
+        Notification::fake();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PUT',
+                    'type' => 'voyages',
+                    'id' => $voyage->getKey(),
+                    'data' => [
+                        'trip_id' => $trip->getKey(),
+                        'water_route_id' => $voyage->water_route_id,
+                        'status' => 'ready',
+                    ],
+                ],
+                [
+                    'op' => 'PATCH',
+                    'type' => 'voyages',
+                    'id' => $voyage->getKey(),
+                    'data' => [
+                        'status' => 'underway',
+                        'started_at' => '2026-07-01T14:00:00.000Z',
+                    ],
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('results.*.status', ['applied', 'rejected'])
+            ->assertJsonPath('results.1.errors.voyage', ['This departure was cancelled and cannot start. Restore it first.']);
+
+        $voyage->refresh();
+        $this->assertSame(VoyageStatus::Cancelled, $voyage->status);
+        $this->assertNull($voyage->started_at);
+        $this->assertSoftDeleted($booking);
         Notification::assertNothingSent();
     }
 }

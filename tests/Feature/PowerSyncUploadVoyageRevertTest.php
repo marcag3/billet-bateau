@@ -134,6 +134,7 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
         $user = User::factory()->create();
         $program = Program::factory()->withOwner($user)->create();
         $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
+        $otherTrip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
         $voyage = Voyage::factory()->forTrip($trip)->create([
             'status' => VoyageStatus::Completed,
             'started_at' => now()->subHour(),
@@ -147,10 +148,12 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
                     'type' => 'voyages',
                     'id' => $voyage->getKey(),
                     'data' => [
-                        'trip_id' => $trip->getKey(),
+                        'trip_id' => $otherTrip->getKey(),
                     ],
                 ],
             ],
         ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertSame($trip->getKey(), $voyage->fresh()->trip_id);
     }
 }

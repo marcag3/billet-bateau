@@ -41,6 +41,20 @@ describe('ticketsWithoutPassenger', () => {
 });
 
 describe('computeTripAttendance', () => {
+    it('counts an absent guest as present once a device that was offline adds them after the arrival', () => {
+        const trip = {
+            departureAt: DEPARTURE,
+            hasDeparted: true,
+            bookings: [booking('b1')],
+            tickets: ['t1', 't2'].map((id) => ({ id, booking_id: 'b1' })),
+        };
+
+        expect(computeTripAttendance({ ...trip, passengers: [] })).toMatchObject({ present: 0, absent: 2 });
+        expect(
+            computeTripAttendance({ ...trip, passengers: [{ booking_id: 'b1', booking_ticket_id: 't1' }] }),
+        ).toMatchObject({ present: 1, absent: 1 });
+    });
+
     it('counts a released seat as absent, unless its guest was readmitted', () => {
         const releasedAt = '2026-07-10T17:55:00Z';
 

@@ -138,6 +138,8 @@
     "This booking had been cancelled. This guest stays on the manifest, and the booking stays cancelled.": "Cette réservation avait été annulée. La personne reste au manifeste et la réservation reste annulée.",
     "This booking had been moved to another trip. This guest stays on the manifest without it: change or cancel the booking if they no longer need it.": "Cette réservation avait été déplacée à une autre sortie. La personne reste au manifeste, sans la réservation : modifiez ou annulez celle-ci si elle ne sert plus.",
     "This departure had been cancelled. This guest is on its manifest: check where they are.": "Ce départ avait été annulé. La personne est à son manifeste : vérifiez où elle se trouve.",
+    "This departure had already arrived. This guest was added to its manifest: check that they were on board.": "Ce départ était déjà arrivé. La personne a été ajoutée à son manifeste : vérifiez qu'elle était à bord.",
+    "This departure was cancelled and cannot start. Restore it first.": "Ce départ a été annulé et ne peut pas commencer. Rétablissez-le d'abord.",
     "This trip now has more people than seats.": "Cette sortie compte maintenant plus de personnes que de places.",
     "The ticket of this guest is no longer on the booking. They stay on the manifest without it.": "Le billet de cette personne n'est plus dans la réservation. Elle reste au manifeste sans ce billet.",
     "Someone had already boarded with this booking. They stay on the manifest.": "Quelqu'un avait déjà embarqué avec cette réservation et reste au manifeste.",

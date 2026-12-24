@@ -4,10 +4,10 @@ namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\CheckIns\CheckInPatchData;
 use App\Data\PowerSync\CheckIns\CheckInPutData;
-use App\Enums\VoyageStatus;
 use App\Models\CheckIn;
 use App\Models\Voyage;
 use App\Support\Bookings\BoardedBooking;
+use App\Support\Voyages\ArrivedManifest;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -41,7 +41,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->assertVoyageAllowsCheckInEdits($this->existingVoyageOrFail($checkIn->voyage_id), $userId);
+        $this->assertCanChange($checkIn, $this->existingVoyageOrFail($checkIn->voyage_id), $userId);
 
         $checkIn->delete();
     }
@@ -74,10 +74,10 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
-        $this->assertVoyageAllowsCheckInEdits($voyage, $userId);
+        VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
         if ($existing !== null) {
-            $this->assertVoyageAllowsCheckInEdits($this->existingVoyageOrFail($existing->voyage_id), $userId);
+            VoyageProgramResolver::assertProgramManaged($this->existingVoyageOrFail($existing->voyage_id), $userId);
         }
 
         // The booking moved to another trip while the device was offline. Its check-in is for that trip:
@@ -88,18 +88,20 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertUniqueBookingCheckIn($bookingId, $id);
 
-        $notes = $dto->notes instanceof Optional
-            ? ($existing->notes ?? null)
-            : $dto->notes;
+        // Read under the lock: another device may be boarding the rest of the group.
+        $checkIn = CheckIn::query()->firstOrNew(['id' => $id]);
+        $checkIn->fill([
+            'booking_id' => $bookingId,
+            'voyage_id' => $voyageId,
+            'notes' => $dto->notes instanceof Optional ? $checkIn->notes : $dto->notes,
+        ]);
 
-        CheckIn::query()->updateOrCreate(
-            ['id' => $id],
-            [
-                'booking_id' => $bookingId,
-                'voyage_id' => $voyageId,
-                'notes' => $notes,
-            ],
-        );
+        if ($checkIn->exists && $checkIn->isDirty()) {
+            $this->assertCanChange($checkIn, $this->existingVoyageOrFail($checkIn->getOriginal('voyage_id')), $userId);
+            $this->assertCanChange($checkIn, $voyage, $userId);
+        }
+
+        $checkIn->save();
     }
 
     /**
@@ -115,7 +117,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->assertVoyageAllowsCheckInEdits($voyage, $userId);
+        $this->assertCanChange($checkIn, $voyage, $userId);
 
         if (! ($patch->voyage_id instanceof Optional) && $patch->voyage_id !== null) {
             $nextVoyage = Voyage::query()->whereKey($patch->voyage_id)->first();
@@ -126,7 +128,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
-            $this->assertVoyageAllowsCheckInEdits($nextVoyage, $userId);
+            $this->assertCanChange($checkIn, $nextVoyage, $userId);
             $checkIn->voyage_id = $patch->voyage_id;
             $voyage = $nextVoyage;
         }
@@ -155,11 +157,11 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
         $checkIn->save();
     }
 
-    private function assertVoyageAllowsCheckInEdits(Voyage $voyage, string $userId): void
+    private function assertCanChange(CheckIn $checkIn, Voyage $voyage, string $userId): void
     {
         VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
-        if ($voyage->status === VoyageStatus::Completed) {
+        if (ArrivedManifest::isClosedFor($voyage, $checkIn)) {
             throw ValidationException::withMessages([
                 'voyage' => __('Check-ins cannot be changed after the departure has arrived.'),
             ]);

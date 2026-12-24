@@ -36,9 +36,11 @@ final class ApplyVoyageGuidePowerSyncCrudAction extends PowerSyncCrudAction
     {
         $row = DB::table('voyage_guide')->where('id', $id)->first();
 
-        if ($row !== null) {
-            VoyageProgramResolver::assertProgramManaged($this->existingVoyageOrFail((string) $row->voyage_id), $userId);
+        if ($row === null) {
+            return;
         }
+
+        $this->assertCanChange($this->existingVoyageOrFail((string) $row->voyage_id), $userId);
 
         DB::table('voyage_guide')->where('id', $id)->delete();
     }
@@ -65,13 +67,16 @@ final class ApplyVoyageGuidePowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
-        VoyageProgramResolver::assertProgramManaged($voyage, $userId);
+        $existing = DB::table('voyage_guide')->where('id', $id)->first();
 
-        if ($voyage->status === VoyageStatus::Completed) {
-            throw ValidationException::withMessages([
-                'voyage' => __('Guide assignments cannot change after arrival.'),
-            ]);
+        // Sent again: a device started the departure, which has arrived since.
+        if ($existing !== null && $existing->voyage_id === $voyageId && $existing->guide_id === $guideId) {
+            VoyageProgramResolver::assertProgramManaged($voyage, $userId);
+
+            return;
         }
+
+        $this->assertCanChange($voyage, $userId);
 
         if (Guide::query()->whereKey($guideId)->where('program_id', $voyage->program_id)->doesntExist()) {
             throw ValidationException::withMessages([
@@ -79,10 +84,8 @@ final class ApplyVoyageGuidePowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
-        $existing = DB::table('voyage_guide')->where('id', $id)->first();
-
         if ($existing !== null) {
-            VoyageProgramResolver::assertProgramManaged($this->existingVoyageOrFail((string) $existing->voyage_id), $userId);
+            $this->assertCanChange($this->existingVoyageOrFail((string) $existing->voyage_id), $userId);
         }
 
         if ($existing === null) {
@@ -98,6 +101,17 @@ final class ApplyVoyageGuidePowerSyncCrudAction extends PowerSyncCrudAction
                 'voyage_id' => $voyageId,
                 'guide_id' => $guideId,
                 'updated_at' => now(),
+            ]);
+        }
+    }
+
+    private function assertCanChange(Voyage $voyage, string $userId): void
+    {
+        VoyageProgramResolver::assertProgramManaged($voyage, $userId);
+
+        if ($voyage->status === VoyageStatus::Completed) {
+            throw ValidationException::withMessages([
+                'voyage' => __('Guide assignments cannot change after arrival.'),
             ]);
         }
     }

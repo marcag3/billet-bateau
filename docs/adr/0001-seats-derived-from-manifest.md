@@ -1,6 +1,6 @@
 # Seats are derived from tickets and the manifest
 
-Devices check people in and give seats away offline, then upload in any order. We store no seat count and no "seat taken" state: both the server and the client derive the seats taken on a trip from its tickets, its passengers and the time. Four rules follow.
+Devices check people in and give seats away offline, then upload in any order. We store no seat count and no "seat taken" state: both the server and the client derive the seats taken on a trip from its tickets, its passengers and the time. Five rules follow.
 
 **Someone who boarded never disappears from the manifest, even over capacity.** The server accepts a passenger without checking capacity, and checks capacity only when a ticket takes a seat (`TripSeatOccupancy::guard()`). Two offline devices can fill the same last seat. By the time the second one syncs, that person is on the boat, and rejecting the row would only erase them from the list of who is on the water. An over-full trip is shown as it is, for staff to sort out.
 
@@ -10,11 +10,14 @@ Devices check people in and give seats away offline, then upload in any order. W
 
 **Boarding does not bring a cancelled or moved booking back.** A guest can cancel or change their booking online while a device offline boards them. The person stays on the manifest and takes a seat, and the device shows a warning to staff. A cancelled booking stays cancelled: only the tickets someone boarded with count as present, the rest of the group stays cancelled. A booking moved to another trip keeps its seats there, and the person stays on the first trip without it. The result is the same whichever upload arrives first. A departure cancelled by staff also keeps whoever a device boarded on it afterwards.
 
+**A departure that has arrived still accepts whoever a device boarded offline.** The upload does not say when the person boarded, so the server accepts every addition and the device asks staff to check. It never removes or changes anyone who was on the manifest at the arrival. Only a late addition can be undone, because the device may have undone the check-in itself before it synced (`app/Support/Voyages/ArrivedManifest.php`). A late start does not bring back a departure that has arrived or was cancelled: only staff reverting the arrival or restoring the departure do.
+
 ## Considered options
 
 - **Reject a passenger over capacity**, as for tickets: loses a person who is really on board.
 - **Cancel expired bookings with a scheduled command**: seats stay taken until it runs and each device syncs, and expired bookings look like cancellations in the attendance counts.
 - **Restore a cancelled booking when someone boards with it**: the rest of the group takes seats again, maybe sold since, then counts as absent, and the guest sees a booking they cancelled come back.
+- **Accept a late boarding only if its ULID is older than `arrived_at`**: both come from the clocks of devices, and a wrong clock would erase someone who was on board. Sending the time of the check-in has the same problem, and changes the upload payload.
 - **Clear `released_at` on readmission**: the result depends on which device syncs last, and a late release would free the seat of someone on board.
 
 ## Where the calculation lives
@@ -32,6 +35,7 @@ A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupanc
 | Server | `app/Actions/PowerSync/ApplyBooking{,Ticket}PowerSyncCrudAction.php` | Staff bookings and tickets, guarded, except a confirmation                                     |
 | Server | `app/Actions/PowerSync/ApplyPassengerPowerSyncCrudAction.php`        | Boarding, unguarded on purpose                                                                 |
 | Server | `app/Support/Bookings/BoardedBooking.php`                            | Booking of whoever boarded, cancelled or moved meanwhile                                       |
+| Server | `app/Support/Voyages/ArrivedManifest.php`                            | What can still change on a manifest after the arrival                                          |
 | Client | `resources/js/utilities/booking-confirmation.ts`                     | Confirmed, pending or expired                                                                  |
 | Client | `resources/js/utilities/booking-attendance.ts`                       | Which tickets nobody boarded with, and the attendance counts                                   |
 | Client | `resources/js/utilities/control-panel-manifest.ts`                   | Pending and released tickets, manifest slots, capacity check at boarding                       |

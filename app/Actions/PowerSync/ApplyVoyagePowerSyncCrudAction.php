@@ -19,6 +19,7 @@ use App\Models\WaterRoute;
 use App\Support\Voyages\VoyageProgramResolver;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -88,7 +89,12 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($existing !== null) {
             VoyageProgramResolver::assertProgramManaged($existing, $userId);
-            $this->guardImmutableLifecycleFields($existing, $status);
+
+            // Sent again: a device only creates a departure once. It has started, arrived or been
+            // cancelled since, and must not go back.
+            if ($this->isLifecycleTransitionStatus($existing->status)) {
+                return;
+            }
         }
 
         $persistedStatus = $this->persistedStatusBeforeTransition($status, $existing?->status);
@@ -117,21 +123,12 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         $voyage->save();
 
         if ($status !== $persistedStatus) {
-            $currentStatus = $existing === null
-                ? $persistedStatus
-                : $existing->status;
-            $createdForTripCancellation = $existing === null && $status === VoyageStatus::Cancelled;
-
-            if ($this->isRevertTransition($currentStatus, $status)) {
-                $this->applyRevertTransition($voyage->fresh() ?? $voyage, $status, $userId);
-            } else {
-                $this->applyStatusTransition(
-                    $voyage->fresh() ?? $voyage,
-                    $status,
-                    $userId,
-                    $createdForTripCancellation,
-                );
-            }
+            $this->applyStatusTransition(
+                $voyage->fresh() ?? $voyage,
+                $status,
+                $userId,
+                createdForTripCancellation: $existing === null && $status === VoyageStatus::Cancelled,
+            );
         }
     }
 
@@ -144,16 +141,11 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 
         VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
-        $targetStatusForGuard = $voyage->status;
+        if ($voyage->status === VoyageStatus::Completed && ! $this->revertsArrival($patch)) {
+            if ($this->isAlreadyApplied($patch, $voyage)) {
+                return;
+            }
 
-        if (! ($patch->status instanceof Optional) && $patch->status !== null) {
-            $targetStatusForGuard = VoyageStatus::from($patch->status);
-        }
-
-        if (
-            $voyage->status === VoyageStatus::Completed
-            && ! $this->isRevertArrivalTransition($voyage->status, $targetStatusForGuard)
-        ) {
             throw ValidationException::withMessages([
                 'voyage' => __('A completed departure cannot be modified.'),
             ]);
@@ -217,6 +209,31 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
                 $voyage->save();
             }
         }
+    }
+
+    /**
+     * Staff who revert an arrival clear its time. A device offline that starts the departure late does not.
+     */
+    private function revertsArrival(VoyagePatchData $patch): bool
+    {
+        return $patch->status === VoyageStatus::Underway->value && $patch->arrived_at === null;
+    }
+
+    /**
+     * Whether a departure that has arrived went through this change already: it is sent again.
+     */
+    private function isAlreadyApplied(VoyagePatchData $patch, Voyage $voyage): bool
+    {
+        $isPastStatus = match ($patch->status) {
+            VoyageStatus::Completed->value => true,
+            VoyageStatus::Underway->value => ! ($patch->started_at instanceof Optional),
+            default => $patch->status instanceof Optional,
+        };
+
+        return $isPastStatus && $voyage->replicate()
+            ->syncOriginal()
+            ->fill(Arr::except($patch->toArray(), 'status'))
+            ->isClean();
     }
 
     private function persistedStatusBeforeTransition(

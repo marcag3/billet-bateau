@@ -146,6 +146,11 @@ final class ApplyPowerSyncUploadBatchAction
             );
         }
 
+        // The device takes the row back itself, such as a check-in it undid: nothing is left to check.
+        if ($this->isRowDeletedLater($entry, $laterEntries)) {
+            $warnings = [];
+        }
+
         if ($warnings !== []) {
             Log::info('PowerSync upload entry applied with a warning.', [
                 'user_id' => $userId,
@@ -175,12 +180,21 @@ final class ApplyPowerSyncUploadBatchAction
     {
         $parentTypes = array_column($entry->type->cascadeParents(), 'value');
 
+        return $this->isRowDeletedLater($entry, $laterEntries)
+            || array_any($laterEntries, static fn (mixed $later): bool => is_array($later)
+                && ($later['op'] ?? null) === PowerSyncCrudEntryData::OP_DELETE
+                && in_array($later['type'] ?? null, $parentTypes, true));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $laterEntries
+     */
+    private function isRowDeletedLater(PowerSyncCrudEntryData $entry, array $laterEntries): bool
+    {
         return array_any($laterEntries, static fn (mixed $later): bool => is_array($later)
             && ($later['op'] ?? null) === PowerSyncCrudEntryData::OP_DELETE
-            && (
-                in_array($later['type'] ?? null, $parentTypes, true)
-                || (($later['type'] ?? null) === $entry->type->value && ($later['id'] ?? null) === $entry->id)
-            ));
+            && ($later['type'] ?? null) === $entry->type->value
+            && ($later['id'] ?? null) === $entry->id);
     }
 
     /**
