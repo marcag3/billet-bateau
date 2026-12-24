@@ -74,6 +74,34 @@ class PowerSyncUploadFailureTest extends TestCase
         $this->assertDatabaseCount('voyage_boat', 1);
     }
 
+    public function test_rejects_a_date_in_an_unexpected_format_and_applies_the_rest_of_the_batch(): void
+    {
+        [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
+
+        $response = $this->upload(
+            $user,
+            [
+                'op' => 'PATCH',
+                'type' => 'voyages',
+                'id' => $voyage->getKey(),
+                'data' => ['status' => 'underway', 'started_at' => '2026-12-24T08:10:25+00:00'],
+            ],
+            [
+                'op' => 'PATCH',
+                'type' => 'bookings',
+                'id' => $booking->getKey(),
+                'data' => ['contact_name' => 'New name'],
+            ],
+        );
+
+        $response->assertOk()
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['date' => ['A date in this change is not in the expected format.']])
+            ->assertJsonPath('results.1.status', 'applied');
+        $this->assertDatabaseHas('voyages', ['id' => $voyage->getKey(), 'status' => 'ready', 'started_at' => null]);
+        $this->assertDatabaseHas('bookings', ['id' => $booking->getKey(), 'contact_name' => 'New name']);
+    }
+
     public function test_booking_emails_are_queued_instead_of_sent_during_the_upload(): void
     {
         Queue::fake([SendQueuedNotifications::class]);
@@ -116,10 +144,10 @@ class PowerSyncUploadFailureTest extends TestCase
     }
 
     /**
-     * @param  array<string, mixed>  $entry
+     * @param  array<string, mixed>  ...$entries
      */
-    private function upload(User $user, array $entry): TestResponse
+    private function upload(User $user, array ...$entries): TestResponse
     {
-        return $this->actingAs($user)->postJson('/api/powersync/upload', ['crud' => [$entry]]);
+        return $this->actingAs($user)->postJson('/api/powersync/upload', ['crud' => $entries]);
     }
 }

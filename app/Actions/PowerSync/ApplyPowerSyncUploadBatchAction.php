@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Lorisleiva\Actions\Concerns\AsAction;
+use Spatie\LaravelData\Exceptions\CannotCastDate;
 
 final class ApplyPowerSyncUploadBatchAction
 {
@@ -118,7 +119,7 @@ final class ApplyPowerSyncUploadBatchAction
 
                 return $this->uploadWarnings->pull();
             });
-        } catch (ValidationException|AuthorizationException|ModelNotFoundException|QueryException $exception) {
+        } catch (ValidationException|AuthorizationException|ModelNotFoundException|QueryException|CannotCastDate $exception) {
             if ($exception instanceof QueryException && ! $this->isRefusedByDatabase($exception)) {
                 throw $exception;
             }
@@ -229,7 +230,7 @@ final class ApplyPowerSyncUploadBatchAction
      * @return array<string, list<string>>
      */
     private function errorsFromException(
-        ValidationException|AuthorizationException|ModelNotFoundException|QueryException $exception,
+        ValidationException|AuthorizationException|ModelNotFoundException|QueryException|CannotCastDate $exception,
     ): array {
         if ($exception instanceof ValidationException) {
             return $exception->errors();
@@ -244,6 +245,13 @@ final class ApplyPowerSyncUploadBatchAction
         if ($exception instanceof ModelNotFoundException) {
             return [
                 'row' => [__('This item was not found on the server. It may have been deleted.')],
+            ];
+        }
+
+        // The `date` rule accepts more formats than the cast, which only takes the one of `config/data.php`.
+        if ($exception instanceof CannotCastDate) {
+            return [
+                'date' => [__('A date in this change is not in the expected format.')],
             ];
         }
 
