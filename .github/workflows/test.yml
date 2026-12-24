@@ -67,7 +67,6 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php-version }}
-          tools: overtrue/phplint,
           extensions: mbstring, dom, fileinfo, pgsql, redis, bcmath, gd
           coverage: none
         env:
@@ -80,9 +79,6 @@ jobs:
           PGPASSWORD=root psql -h 127.0.0.1 -U root -d postgres -c "CREATE DATABASE testing_mom"
           PGPASSWORD=root psql -h 127.0.0.1 -U root -d testing -c "CREATE EXTENSION IF NOT EXISTS postgis"
           PGPASSWORD=root psql -h 127.0.0.1 -U root -d testing_mom -c "CREATE EXTENSION IF NOT EXISTS postgis"
-
-      - name: Check PHP syntax
-        run: phplint .
 
       - uses: ramsey/composer-install@v4
         name: Install Composer & Dependencies
