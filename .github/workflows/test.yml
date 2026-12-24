@@ -40,12 +40,6 @@ jobs:
   laravel-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    container: ubuntu:24.04
-    env:
-      # Unset in the container, but shivammathur/cache-extensions needs it.
-      USER: root
-      extensions: mbstring, dom, fileinfo, pgsql, redis, bcmath, gd
-      extension-cache-key: php-extensions-v1
     services:
       postgres:
         image: postgis/postgis:18-3.6
@@ -53,11 +47,13 @@ jobs:
           POSTGRES_USER: root
           POSTGRES_PASSWORD: root
           POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
         options: --health-cmd="pg_isready -U root -d postgres" --health-interval=10s --health-timeout=5s --health-retries=5
       redis:
         image: redis:alpine
         ports:
-          - 6379/tcp
+          - 6379:6379
         options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
 
     strategy:
@@ -67,39 +63,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup extension cache environment
-        id: extcache
-        uses: shivammathur/cache-extensions@v1
-        with:
-          php-version: ${{ matrix.php-version }}
-          extensions: ${{ env.extensions }}
-          key: ${{ env.extension-cache-key }}
-
-      - name: Cache PHP extensions
-        uses: actions/cache@v6
-        with:
-          path: ${{ steps.extcache.outputs.dir }}
-          key: ${{ steps.extcache.outputs.key }}
-          restore-keys: ${{ steps.extcache.outputs.key }}
-
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php-version }}
           tools: overtrue/phplint,
-          extensions: ${{ env.extensions }}
+          extensions: mbstring, dom, fileinfo, pgsql, redis, bcmath, gd
+          coverage: none
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify PostgreSQL and create test databases
         run: |
-          apt-get update
-          apt-get install -y postgresql-client
-          PGPASSWORD=root psql -h postgres -U root -d postgres -c "SELECT datname FROM pg_database"
-          PGPASSWORD=root psql -h postgres -U root -d postgres -c "CREATE DATABASE testing"
-          PGPASSWORD=root psql -h postgres -U root -d postgres -c "CREATE DATABASE testing_mom"
-          PGPASSWORD=root psql -h postgres -U root -d testing -c "CREATE EXTENSION IF NOT EXISTS postgis"
-          PGPASSWORD=root psql -h postgres -U root -d testing_mom -c "CREATE EXTENSION IF NOT EXISTS postgis"
+          PGPASSWORD=root psql -h 127.0.0.1 -U root -d postgres -c "SELECT datname FROM pg_database"
+          PGPASSWORD=root psql -h 127.0.0.1 -U root -d postgres -c "CREATE DATABASE testing"
+          PGPASSWORD=root psql -h 127.0.0.1 -U root -d postgres -c "CREATE DATABASE testing_mom"
+          PGPASSWORD=root psql -h 127.0.0.1 -U root -d testing -c "CREATE EXTENSION IF NOT EXISTS postgis"
+          PGPASSWORD=root psql -h 127.0.0.1 -U root -d testing_mom -c "CREATE EXTENSION IF NOT EXISTS postgis"
 
       - name: Check PHP syntax
         run: phplint .
@@ -136,7 +116,7 @@ jobs:
         run: php -r "file_exists('.env') || copy('.env.example', '.env');"
 
       - name: Check code style
-        run: ./vendor/bin/pint --test
+        run: ./vendor/bin/pint --test --parallel
 
       - name: Phpstan static analysis
         run: ./vendor/bin/phpstan analyse --memory-limit=512M
@@ -153,7 +133,7 @@ jobs:
       - name: Execute tests (Unit and Feature tests) via PHPUnit
         env:
           DB_CONNECTION: pgsql
-          DB_HOST: postgres
+          DB_HOST: 127.0.0.1
           DB_PORT: "5432"
           DB_DATABASE: testing
           DB_USERNAME: root
@@ -165,7 +145,7 @@ jobs:
         env:
           APP_ENV: local # Boost registers its route only here.
           DB_CONNECTION: pgsql
-          DB_HOST: postgres
+          DB_HOST: 127.0.0.1
           DB_PORT: "5432"
           DB_DATABASE: testing
           DB_USERNAME: root
