@@ -39,8 +39,10 @@ class TranslationFilesTest extends TestCase
     {
         $keys = [];
 
-        foreach ([...File::allFiles(app_path()), ...File::allFiles(resource_path('views'))] as $file) {
-            preg_match_all('/\b__\(\s*([\'"])((?:\\\\.|(?!\1).)+)\1\s*[,)]/s', $file->getContents(), $matches);
+        $files = [...File::allFiles(app_path()), ...File::allFiles(resource_path('views')), base_path('bootstrap/app.php')];
+
+        foreach ($files as $file) {
+            preg_match_all('/\b__\(\s*([\'"])((?:\\\\.|(?!\1).)+)\1\s*[,)]/s', File::get((string) $file), $matches);
             array_push($keys, ...array_map(stripslashes(...), $matches[2]));
         }
 

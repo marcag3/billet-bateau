@@ -4,6 +4,7 @@ includes:
 
 rules:
     - Tests\PhpStan\NoMutableStaticPropertyRule
+    - Tests\PhpStan\NoUntranslatedErrorMessageRule
 
 parameters:
     paths:

@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\ProgramInvitationAcceptController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Middleware\EnsureApplicationIsInstalled;
+use App\Http\Middleware\SetRequestLocale;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', EnsureApplicationIsInstalled::class])->group(function (): void {
@@ -33,7 +34,9 @@ Route::middleware('guest')->group(function (): void {
     })->name('app.setup');
 
     Route::get('/setup/status', [InstallController::class, 'status'])->name('setup.status');
-    Route::post('/setup', [InstallController::class, 'store'])->name('setup.store');
+    Route::post('/setup', [InstallController::class, 'store'])
+        ->middleware(SetRequestLocale::class)
+        ->name('setup.store');
 
     Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void {
         Route::get('/app/login', function () {

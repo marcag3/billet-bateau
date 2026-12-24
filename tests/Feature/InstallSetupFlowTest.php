@@ -67,12 +67,12 @@ class InstallSetupFlowTest extends TestCase
             'email' => 'admin@example.com',
             'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
-        ]);
+        ], ['Accept-Language' => 'fr']);
 
         $response
             ->assertStatus(409)
             ->assertJson([
-                'message' => 'Application is already installed.',
+                'message' => "L'application est déjà installée.",
             ]);
     }
 

@@ -33,7 +33,7 @@ class InstallController extends Controller
     {
         if (! $this->isInstallRequired()) {
             return response()->json([
-                'message' => 'Application is already installed.',
+                'message' => __('Application is already installed.'),
             ], 409);
         }
 

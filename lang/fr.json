@@ -145,6 +145,7 @@
     "This invitation cannot be revoked.": "Cette invitation ne peut pas être révoquée.",
     "This trip cannot be cancelled after departure.": "Cette sortie ne peut plus être annulée après le départ.",
     "This trip cannot be uncancelled after departure.": "Cette sortie ne peut plus être rétablie après le départ.",
+    "Application is already installed.": "L'application est déjà installée.",
     "Your password has been changed.": "Votre mot de passe a été modifié.",
     "Your password has been reset.": "Votre mot de passe a été réinitialisé."
 }
