@@ -173,6 +173,17 @@ function withFreshCsrfHeaders(init: RequestInit): RequestInit {
     return { ...init, headers: { ...headers, ...getCsrfHeaders() } };
 }
 
+/** The server answered, with an error. A device that is offline gets a `TypeError` from `fetch` instead. */
+export class JsonRequestError extends Error {
+    readonly status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = 'JsonRequestError';
+        this.status = status;
+    }
+}
+
 export async function requestJson(url: string, options: JsonRequestOptions = {}) {
     const { withCsrf, ...fetchOptions } = options;
 
@@ -194,7 +205,7 @@ export async function requestJson(url: string, options: JsonRequestOptions = {})
         const message = String(
             (payload as { message?: unknown })?.message ?? `Request to ${url} failed with ${response.status}`,
         );
-        throw new Error(message);
+        throw new JsonRequestError(message, response.status);
     }
 
     return payload;

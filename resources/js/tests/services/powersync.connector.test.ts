@@ -1,138 +1,211 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { MAX_UPLOAD_NOTICES } from "../../powersync/upload-notices";
 import { createAppPowerSyncConnector } from "../../services/powersync.connector";
-import { outboxCommitError } from "../../powersync/powersync-runtime-state";
+import { JsonRequestError } from "../../services/http.client";
+import { createTestDatabase } from "../mocks/powersync-database";
 
-const requestJson = vi.fn();
-const parseUploadResults = vi.fn();
-const publishUploadRejections = vi.fn();
+const requestJson = vi.hoisted(() => vi.fn());
 
-vi.mock("../../services/http.client", () => ({
-    requestJson: (...args: unknown[]) => requestJson(...args),
+vi.mock("../../services/http.client", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    requestJson,
 }));
 
-vi.mock("../../routes/api/powersync", () => ({
-    credentials: { url: () => "/api/powersync/credentials" },
-    upload: { url: () => "/api/powersync/upload" },
+vi.mock("quasar", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    Notify: { create: vi.fn() },
 }));
 
-vi.mock("../../powersync/upload-results", () => ({
-    parseUploadResults: (...args: unknown[]) => parseUploadResults(...args),
-    publishUploadRejections: (...args: unknown[]) =>
-        publishUploadRejections(...args),
-}));
+type TestDatabase = ReturnType<typeof createTestDatabase>;
 
-type MockBatch = {
-    crud: Array<{ toJSON: () => Record<string, unknown> }>;
-    complete: ReturnType<typeof vi.fn>;
-};
+const applied = { status: "applied" };
+const rejected = (...messages: string[]) => ({
+    status: "rejected",
+    errors: { field: messages },
+});
 
-function createMockBatch(
-    entries: Array<Record<string, unknown>>,
-): MockBatch {
-    return {
-        crud: entries.map((entry) => ({
-            toJSON: () => entry,
-        })),
-        complete: vi.fn().mockResolvedValue(undefined),
-    };
+const upload = ({ db }: TestDatabase) =>
+    createAppPowerSyncConnector().uploadData(db as never);
+
+const notices = ({ all }: TestDatabase) =>
+    all("SELECT * FROM upload_notices ORDER BY id");
+
+function insertDeparture({ insert }: TestDatabase): void {
+    insert("programs", { id: "program", name: "Tours", timezone: "America/Toronto" });
+    insert("products", { id: "product", program_id: "program", name: "Lake tour" });
+    insert("trips", {
+        id: "trip",
+        program_id: "program",
+        product_id: "product",
+        scheduled_departure_at: "2026-07-01T14:00:00Z",
+    });
+    insert("bookings", {
+        id: "booking",
+        program_id: "program",
+        trip_id: "trip",
+        contact_name: "Julie Roy",
+        contact_email: "julie@example.com",
+        contact_phone: "555-0100",
+    });
+    insert("voyages", {
+        id: "voyage",
+        program_id: "program",
+        trip_id: "trip",
+        scheduled_departure_at: "2026-07-01T14:15:00Z",
+    });
 }
 
-describe("createAppPowerSyncConnector uploadData", () => {
-    beforeEach(() => {
-        outboxCommitError.value = "";
-        requestJson.mockReset();
-        parseUploadResults.mockReset();
-        publishUploadRejections.mockReset();
-    });
+beforeEach(() => {
+    requestJson.mockReset();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
 
-    test("completes batch and publishes rejections on successful upload response", async () => {
-        const batch = createMockBatch([
+describe("refused writes", () => {
+    test("are kept with the booking, the departure and the reason, and leave the queue", async () => {
+        const database = createTestDatabase([
+            { op: "PATCH", type: "bookings", id: "booking", data: { contact_name: "Julie Roy" } },
+            { op: "PUT", type: "passengers", id: "passenger", data: { name: "Sam", booking_id: "booking", voyage_id: "voyage" } },
+            { op: "PUT", type: "check_ins", id: "check-in", data: { booking_id: "booking", voyage_id: "voyage" } },
+        ]);
+        insertDeparture(database);
+        requestJson.mockResolvedValue({
+            results: [rejected("Trip is full."), rejected("Already arrived."), applied],
+        });
+
+        await upload(database);
+
+        expect(notices(database)).toMatchObject([
             {
+                entity_type: "bookings",
+                op: "PATCH",
+                name: "Julie Roy",
+                booking_name: "",
+                trip_name: "Lake tour",
+                departure_at: "2026-07-01T14:00:00Z",
+                timezone: "America/Toronto",
+                details: "julie@example.com · 555-0100",
+                reasons: '["Trip is full."]',
+            },
+            {
+                entity_type: "passengers",
                 op: "PUT",
-                type: "voyage_guide",
-                id: "01H2",
+                name: "Sam",
+                booking_name: "Julie Roy",
+                departure_at: "2026-07-01T14:15:00Z",
+                reasons: '["Already arrived."]',
             },
         ]);
-        const getCrudBatch = vi
-            .fn()
-            .mockResolvedValueOnce(batch)
-            .mockResolvedValueOnce(null);
-        const database = { getCrudBatch };
-        const payload = {
-            ok: true,
-            results: [
-                {
-                    id: "01H2",
-                    type: "voyage_guide",
-                    op: "PUT",
-                    status: "rejected",
-                    errors: {
-                        guide_id: ["The selected guide id is invalid."],
-                    },
-                },
-            ],
-        };
-        const parsedResults = [
-            {
-                id: "01H2",
-                type: "voyage_guide",
-                op: "PUT",
-                status: "rejected" as const,
-                errors: {
-                    guide_id: ["The selected guide id is invalid."],
-                },
-            },
-        ];
-
-        requestJson.mockResolvedValue(payload);
-        parseUploadResults.mockReturnValue(parsedResults);
-
-        const connector = createAppPowerSyncConnector();
-        await connector.uploadData(database as never);
-
-        expect(batch.complete).toHaveBeenCalledTimes(1);
-        expect(parseUploadResults).toHaveBeenCalledWith(payload);
-        expect(publishUploadRejections).toHaveBeenCalledWith(parsedResults);
+        expect(database.complete).toHaveBeenCalledOnce();
+        expect(requestJson.mock.calls[0]![1].headers).toMatchObject({ "Accept-Language": "en" });
     });
 
-    test("keeps the batch queued when a 200 response has no result per entry", async () => {
-        const batch = createMockBatch([
-            { op: "PUT", type: "check_ins", id: "01H1" },
+    test("name a deleted row from its previous values, which are not sent", async () => {
+        const database = createTestDatabase([
+            { op: "DELETE", type: "check_ins", id: "check-in", old: { booking_id: "booking", voyage_id: "voyage" } },
         ]);
-        const database = { getCrudBatch: vi.fn().mockResolvedValue(batch) };
+        insertDeparture(database);
+        requestJson.mockResolvedValue({ results: [rejected("Already arrived.")] });
 
+        await upload(database);
+
+        expect(notices(database)).toMatchObject([{ op: "DELETE", name: "Julie Roy" }]);
+        expect(JSON.parse(requestJson.mock.calls[0]![1].body)).toEqual({
+            crud: [{ op: "DELETE", type: "check_ins", id: "check-in" }],
+        });
+    });
+
+    test("to the same row share one notice", async () => {
+        const database = createTestDatabase([
+            { op: "PUT", type: "guides", id: "guide", data: { name: "Alex" } },
+            { op: "PATCH", type: "guides", id: "guide", data: { name: "Alexe" } },
+        ]);
+        requestJson.mockResolvedValue({
+            results: [rejected("No program."), rejected("Not found.", "No program.")],
+        });
+
+        await upload(database);
+
+        expect(notices(database)).toMatchObject([
+            { op: "PUT", name: "Alexe", reasons: '["No program.","Not found."]' },
+        ]);
+    });
+
+    test("push out the oldest notices past the limit", async () => {
+        const database = createTestDatabase([{ op: "PATCH", type: "guides", id: "new" }]);
+        for (let index = 0; index < MAX_UPLOAD_NOTICES; index++) {
+            database.insert("upload_notices", {
+                id: `old-${index}`,
+                recorded_at: new Date(index).toISOString(),
+            });
+        }
+        requestJson.mockResolvedValue({ results: [rejected("Not found.")] });
+
+        await upload(database);
+
+        const ids = notices(database).map(({ id }) => id);
+        expect(ids).toHaveLength(MAX_UPLOAD_NOTICES);
+        expect(ids).toContain("rejected:guides:new");
+        expect(ids).not.toContain("old-0");
+    });
+});
+
+describe("failed uploads", () => {
+    const write = { op: "PATCH", type: "guides", id: "guide" } as const;
+    const block = ({ all }: TestDatabase) => all("SELECT * FROM upload_blocks");
+
+    test("keep the queue and remember since when the server fails", async () => {
+        const database = createTestDatabase([write]);
+        database.insert("upload_blocks", { id: "current", since: "2026-07-01T14:00:00Z" });
+        requestJson.mockRejectedValue(new JsonRequestError("Server Error", 500));
+
+        await expect(upload(database)).rejects.toThrow("Server Error");
+
+        expect(database.complete).not.toHaveBeenCalled();
+        expect(block(database)).toMatchObject([{ since: "2026-07-01T14:00:00Z", server_answered: 1 }]);
+    });
+
+    test("are forgotten once the server accepts the queue", async () => {
+        const database = createTestDatabase([write]);
+        requestJson.mockRejectedValueOnce(new JsonRequestError("Server Error", 500));
+        await expect(upload(database)).rejects.toThrow();
+        expect(block(database)).toHaveLength(1);
+
+        requestJson.mockResolvedValue({ results: [applied] });
+        await upload(database);
+
+        expect(block(database)).toEqual([]);
+    });
+
+    test.each([
+        ["the device is offline", new TypeError("Failed to fetch")],
+        ["the session expired", new JsonRequestError("Unauthenticated.", 401)],
+    ])("do not count as a blocked queue when %s", async (_reason, error) => {
+        const database = createTestDatabase([write]);
+        requestJson.mockRejectedValue(error);
+
+        await expect(upload(database)).rejects.toThrow(error);
+
+        expect(block(database)).toEqual([]);
+    });
+
+    test("mark a blocked queue as offline when the network is lost", async () => {
+        const database = createTestDatabase([write]);
+        database.insert("upload_blocks", { id: "current", since: "2026-07-01T14:00:00Z" });
+        requestJson.mockRejectedValue(new TypeError("Failed to fetch"));
+
+        await expect(upload(database)).rejects.toThrow();
+
+        expect(block(database)).toMatchObject([{ since: "2026-07-01T14:00:00Z", server_answered: 0 }]);
+    });
+
+    test("keep the queue when a 200 response has no result per entry", async () => {
+        const database = createTestDatabase([write]);
         requestJson.mockResolvedValue({});
-        parseUploadResults.mockReturnValue([]);
 
-        const connector = createAppPowerSyncConnector();
-
-        await expect(connector.uploadData(database as never)).rejects.toThrow(
+        await expect(upload(database)).rejects.toThrow(
             "Upload response does not match the entries sent.",
         );
-        expect(batch.complete).not.toHaveBeenCalled();
-    });
 
-    test("does not complete batch when upload request fails", async () => {
-        const batch = createMockBatch([
-            {
-                op: "PUT",
-                type: "programs",
-                id: "01H1",
-            },
-        ]);
-        const database = {
-            getCrudBatch: vi.fn().mockResolvedValue(batch),
-        };
-
-        requestJson.mockRejectedValue(new Error("Request failed with 500"));
-
-        const connector = createAppPowerSyncConnector();
-
-        await expect(connector.uploadData(database as never)).rejects.toThrow(
-            "Request failed with 500",
-        );
-
-        expect(batch.complete).not.toHaveBeenCalled();
-        expect(publishUploadRejections).not.toHaveBeenCalled();
+        expect(database.complete).not.toHaveBeenCalled();
     });
 });

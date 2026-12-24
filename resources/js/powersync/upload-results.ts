@@ -1,5 +1,6 @@
 import { Notify } from "quasar";
-import { outboxCommitError } from "./powersync-runtime-state";
+import { i18n } from "../utilities/i18n";
+import { isUploadNoticesDialogOpen } from "./upload-notices";
 
 export type PowerSyncUploadEntryStatus = "applied" | "rejected";
 
@@ -51,61 +52,31 @@ export function rejectedUploadResults(
 }
 
 /**
+ * Says at once that writes were refused. The list of notices keeps the details.
+ *
  * @param results
  */
-export function formatUploadRejectionMessage(
-    results: PowerSyncUploadEntryResult[],
-): string {
-    const rejected = rejectedUploadResults(results);
-
-    if (rejected.length === 0) {
-        return "";
-    }
-
-    const firstError = rejected[0]?.errors;
-    if (firstError != null) {
-        for (const messages of Object.values(firstError)) {
-            const message = messages.find(
-                (value) => typeof value === "string" && value.trim().length > 0,
-            );
-            if (message != null) {
-                return message;
-            }
-        }
-    }
-
-    const first = rejected[0];
-    const type = first?.type ?? "change";
-    const id = first?.id ?? "";
-
-    if (id.length > 0) {
-        return `Upload rejected for ${type} ${id}.`;
-    }
-
-    return `Upload rejected for ${type}.`;
-}
-
-/**
- * @param results
- */
-export function publishUploadRejections(
+export function announceUploadRejections(
     results: PowerSyncUploadEntryResult[],
 ): void {
-    const message = formatUploadRejectionMessage(results);
+    const count = rejectedUploadResults(results).length;
 
-    if (message.length === 0) {
-        return;
-    }
-
-    outboxCommitError.value = message;
-
-    if (typeof window === "undefined") {
+    if (count === 0) {
         return;
     }
 
     Notify.create({
         type: "negative",
-        message,
+        message: i18n.global.t("sync.notices.rejected", { count }, count),
+        actions: [
+            {
+                label: i18n.global.t("sync.notices.view"),
+                color: "white",
+                handler: () => {
+                    isUploadNoticesDialogOpen.value = true;
+                },
+            },
+        ],
     });
 }
 

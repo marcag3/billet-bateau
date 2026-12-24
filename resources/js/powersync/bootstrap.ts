@@ -27,8 +27,12 @@ import {
 } from "./sync-health-state";
 import { logSyncStatusErrors } from "./powersync-sync-error-logger";
 import { createPowerSyncLogger } from "./powersync-logger";
+import { watchUploadNotices } from "./upload-notices";
+import { watchUploadQueueBlock } from "./upload-queue-block";
 
 const LOCAL_DATA_OWNER_STORAGE_KEY = "billbateau.powersync.owner";
+
+let uploadWatchers: AbortController | null = null;
 
 function readLocalDataOwner(): string | null {
     try {
@@ -139,6 +143,9 @@ export async function teardownAppPowerSync(
     runtimeState.powerSyncStatusUnsubscribe?.();
     runtimeState.setPowerSyncStatusUnsubscribe(null);
 
+    uploadWatchers?.abort();
+    uploadWatchers = null;
+
     const dbToClose = runtimeState.powerSyncDbRef.value;
     runtimeState.powerSyncDbRef.value = null;
     if (dbToClose) {
@@ -223,6 +230,10 @@ export async function bootstrapAppPowerSync(): Promise<void> {
             );
 
             wirePowerSyncCollections(db);
+
+            uploadWatchers = new AbortController();
+            watchUploadNotices(db, uploadWatchers.signal);
+            watchUploadQueueBlock(db, uploadWatchers.signal);
 
             const connector = createAppPowerSyncConnector();
 

@@ -301,6 +301,54 @@ export default {
         diagnosticsScopeSynced: "Synced",
         diagnosticsScopePending: "Pending",
         diagnosticsUploadError: "Upload error",
+        notices: {
+            title: "Refused changes",
+            intro:
+                "The server refused these changes, so they are not saved. Make them again if needed, then dismiss them.",
+            empty: "No refused changes.",
+            rejected:
+                "No changes refused | 1 change was refused | {count} changes were refused",
+            view: "View",
+            close: "Close the list",
+            dismissAll: "Dismiss all",
+            dismissOne: "Dismiss: {subject}",
+            dismissAllConfirm:
+                "The list is the only trace of these changes on this device.",
+            booking: "Booking: {name}",
+            recordedAt: "Refused on {time}",
+            noReason: "The server gave no reason.",
+            operations: {
+                PUT: "Creation refused",
+                PATCH: "Change refused",
+                DELETE: "Deletion refused",
+            },
+            types: {
+                programs: "Program",
+                products: "Product",
+                boats: "Boat",
+                boat_types: "Boat type",
+                trips: "Trip",
+                water_routes: "Water route",
+                template_days: "Template day",
+                template_day_slots: "Template day departure",
+                template_day_dates: "Template day date",
+                ticket_types: "Ticket type",
+                bookings: "Booking",
+                booking_tickets: "Ticket",
+                voyages: "Departure",
+                passengers: "Passenger",
+                voyage_boat: "Boat of a departure",
+                voyage_guide: "Guide of a departure",
+                guides: "Guide",
+                check_ins: "Check-in",
+            },
+        },
+        queueBlocked: {
+            title:
+                "The server cannot save your changes",
+            body:
+                "Since {time}, 1 change is waiting on this device. The app keeps retrying: leave it open, and do not sign out. | Since {time}, {count} changes are waiting on this device. The app keeps retrying: leave it open, and do not sign out.",
+        },
     },
     publicHome: {
         description: "Browse programs and find your next adventure.",

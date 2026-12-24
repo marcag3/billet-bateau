@@ -37,7 +37,7 @@ function collectionColumns(): Record<string, string[]> {
 
 function clientColumns(): Record<string, string[]> {
     return Object.fromEntries(
-        Object.entries(appPowerSyncSchema.props).map(([table, definition]) => [
+        Object.entries(appPowerSyncSchema.props).filter(([, definition]) => !definition.localOnly).map(([table, definition]) => [
             table,
             [...new Set(['id', ...definition.columns.map((column) => column.name)])].sort(),
         ]),

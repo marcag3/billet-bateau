@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
-    formatUploadRejectionMessage,
+    announceUploadRejections,
     parseUploadResults,
-    publishUploadRejections,
     rejectedUploadResults,
 } from "../../powersync/upload-results";
-import { outboxCommitError } from "../../powersync/powersync-runtime-state";
+import { isUploadNoticesDialogOpen } from "../../powersync/upload-notices";
 
-vi.mock("quasar", () => ({
+vi.mock("quasar", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     Notify: {
         create: vi.fn(),
     },
@@ -51,43 +51,6 @@ describe("parseUploadResults", () => {
     });
 });
 
-describe("formatUploadRejectionMessage", () => {
-    test("returns first validation message from rejected entries", () => {
-        const message = formatUploadRejectionMessage([
-            {
-                id: "01H1",
-                type: "programs",
-                op: "PUT",
-                status: "applied",
-            },
-            {
-                id: "01H2",
-                type: "voyage_guide",
-                op: "PUT",
-                status: "rejected",
-                errors: {
-                    guide_id: ["The selected guide id is invalid."],
-                },
-            },
-        ]);
-
-        expect(message).toBe("The selected guide id is invalid.");
-    });
-
-    test("returns empty string when no rejections exist", () => {
-        expect(
-            formatUploadRejectionMessage([
-                {
-                    id: "01H1",
-                    type: "programs",
-                    op: "PUT",
-                    status: "applied",
-                },
-            ]),
-        ).toBe("");
-    });
-});
-
 describe("rejectedUploadResults", () => {
     test("filters rejected entries only", () => {
         const results = rejectedUploadResults([
@@ -111,36 +74,38 @@ describe("rejectedUploadResults", () => {
     });
 });
 
-describe("publishUploadRejections", () => {
+describe("announceUploadRejections", () => {
     beforeEach(() => {
-        outboxCommitError.value = "";
         vi.clearAllMocks();
+        isUploadNoticesDialogOpen.value = false;
     });
 
-    test("sets outbox error and notifies when rejections exist", () => {
-        publishUploadRejections([
-            {
-                id: "01H2",
-                type: "voyage_guide",
-                op: "PUT",
-                status: "rejected",
-                errors: {
-                    guide_id: ["The selected guide id is invalid."],
-                },
-            },
+    test("counts the refused writes and opens their list", () => {
+        const rejected = {
+            id: "01H2",
+            type: "voyage_guide",
+            op: "PUT",
+            status: "rejected" as const,
+        };
+
+        announceUploadRejections([
+            rejected,
+            { ...rejected, status: "applied" },
+            { ...rejected, id: "01H3" },
         ]);
 
-        expect(outboxCommitError.value).toBe(
-            "The selected guide id is invalid.",
+        expect(Notify.create).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ message: "2 changes were refused" }),
         );
-        expect(Notify.create).toHaveBeenCalledWith({
-            type: "negative",
-            message: "The selected guide id is invalid.",
-        });
+        const [{ actions }] = vi.mocked(Notify.create).mock.calls[0] as [
+            { actions: { handler: () => void }[] },
+        ];
+        actions[0]?.handler();
+        expect(isUploadNoticesDialogOpen.value).toBe(true);
     });
 
     test("does nothing when all entries were applied", () => {
-        publishUploadRejections([
+        announceUploadRejections([
             {
                 id: "01H1",
                 type: "programs",
@@ -149,7 +114,6 @@ describe("publishUploadRejections", () => {
             },
         ]);
 
-        expect(outboxCommitError.value).toBe("");
         expect(Notify.create).not.toHaveBeenCalled();
     });
 });

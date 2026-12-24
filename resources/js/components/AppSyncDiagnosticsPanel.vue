@@ -34,7 +34,7 @@
                     {{ syncHealth.downloadError }}
                 </q-item-label>
                 <q-item-label
-                    v-if="syncHealth.uploadError.length > 0"
+                    v-if="syncHealth.uploadError.length > 0 && visibleBlock === null"
                     caption
                     class="text-negative"
                 >
@@ -78,7 +78,49 @@
             </q-item-section>
         </q-item>
 
-        <template v-if="hasOutboxCommitError">
+        <template v-if="notices.length > 0">
+            <q-separator />
+            <q-item
+                v-close-popup
+                clickable
+                role="button"
+                class="bg-red-1 text-negative"
+                @click="openList"
+            >
+                <q-item-section avatar>
+                    <q-icon name="error_outline" color="negative" />
+                </q-item-section>
+                <q-item-section class="text-weight-medium">
+                    {{
+                        t(
+                            "sync.notices.rejected",
+                            { count: notices.length },
+                            notices.length,
+                        )
+                    }}
+                </q-item-section>
+                <q-item-section side class="text-negative">
+                    {{ t("sync.notices.view") }}
+                </q-item-section>
+            </q-item>
+        </template>
+
+        <template v-if="visibleBlock !== null">
+            <q-separator />
+            <q-item class="bg-amber-1" role="status">
+                <q-item-section avatar>
+                    <q-icon name="sync_problem" color="amber-9" />
+                </q-item-section>
+                <q-item-section>
+                    <q-item-label class="text-weight-medium">{{
+                        t("sync.queueBlocked.title")
+                    }}</q-item-label>
+                    <q-item-label caption>{{ blockLabel }}</q-item-label>
+                </q-item-section>
+            </q-item>
+        </template>
+
+        <template v-else-if="hasOutboxCommitError">
             <q-separator />
             <q-item class="bg-red-1 text-negative">
                 <q-item-section avatar>
@@ -104,7 +146,7 @@
             </q-item>
         </template>
 
-        <template v-if="outboxPendingCount > 0">
+        <template v-if="outboxPendingCount > 0 && visibleBlock === null">
             <q-separator />
             <q-item class="bg-amber-1">
                 <q-item-section avatar>
@@ -146,7 +188,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { useSyncHealth } from "../composables/useSyncHealth";
+import { formatLastSyncedAt, useSyncHealth } from "../composables/useSyncHealth";
+import { useUploadNotices } from "../composables/useUploadNotices";
 
 const props = defineProps<{
     outboxPendingCount: number;
@@ -159,8 +202,23 @@ const emit = defineEmits<{
     dismissOutboxCommitError: [];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const syncHealth = useSyncHealth();
+const { notices, visibleBlock, openList } = useUploadNotices();
+
+const blockLabel = computed(() =>
+    t(
+        "sync.queueBlocked.body",
+        {
+            count: props.outboxPendingCount,
+            time: formatLastSyncedAt(
+                new Date(visibleBlock.value?.since ?? ""),
+                locale.value,
+            ),
+        },
+        props.outboxPendingCount,
+    ),
+);
 
 type ActiveOperation = {
     key: string;

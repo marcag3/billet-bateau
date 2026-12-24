@@ -1,5 +1,13 @@
 import { column, Schema, Table } from '@powersync/web';
 
+/**
+ * Old values kept with each queued write. They name what a refused deletion was about, since its row
+ * is already gone from the device. The connector does not send them.
+ */
+function keepPrevious(...columns: string[]) {
+    return { trackPrevious: { columns } };
+}
+
 const programsTable = new Table({
     id: column.text,
     name: column.text,
@@ -22,7 +30,7 @@ const programsTable = new Table({
     banner_size_bytes: column.integer,
     banner_etag: column.text,
     banner_uploaded_at: column.text,
-});
+}, keepPrevious('name', 'timezone'));
 
 const programUserTable = new Table({
     id: column.text,
@@ -40,7 +48,7 @@ const boatTypesTable = new Table({
     banner_size_bytes: column.integer,
     banner_etag: column.text,
     banner_uploaded_at: column.text,
-});
+}, keepPrevious('program_id', 'name'));
 
 const boatsTable = new Table({
     id: column.text,
@@ -49,7 +57,7 @@ const boatsTable = new Table({
     name: column.text,
     capacity: column.integer,
     notes: column.text,
-});
+}, keepPrevious('program_id', 'name'));
 
 const productsTable = new Table({
     id: column.text,
@@ -64,14 +72,14 @@ const productsTable = new Table({
     banner_size_bytes: column.integer,
     banner_etag: column.text,
     banner_uploaded_at: column.text,
-});
+}, keepPrevious('program_id', 'name'));
 
 const tripsTable = new Table({
     id: column.text,
     program_id: column.text,
     product_id: column.text,
     scheduled_departure_at: column.text,
-});
+}, keepPrevious('program_id', 'product_id', 'scheduled_departure_at'));
 
 const ticketTypesTable = new Table({
     id: column.text,
@@ -83,7 +91,7 @@ const ticketTypesTable = new Table({
     max_per_purchase: column.integer,
     depends_on_ticket_type_id: column.text,
     max_per_reference_ticket: column.integer,
-});
+}, keepPrevious('program_id', 'title'));
 
 const bookingTicketsTable = new Table({
     id: column.text,
@@ -95,7 +103,7 @@ const bookingTicketsTable = new Table({
     custom_fields: column.text,
     waiver_confirmation_id: column.text,
     released_at: column.text,
-});
+}, keepPrevious('booking_id', 'name', 'email'));
 
 const bookingsTable = new Table({
     id: column.text,
@@ -109,7 +117,7 @@ const bookingsTable = new Table({
     cancelled_by_voyage_id: column.text,
     attendance_confirmed_at: column.text,
     confirmation_expires_at: column.text,
-});
+}, keepPrevious('program_id', 'trip_id', 'contact_name', 'contact_email', 'contact_phone'));
 
 const waterRoutesTable = new Table({
     id: column.text,
@@ -117,13 +125,13 @@ const waterRoutesTable = new Table({
     name: column.text,
     trace: column.text,
     duration_minutes: column.integer,
-});
+}, keepPrevious('program_id', 'name'));
 
 const templateDaysTable = new Table({
     id: column.text,
     program_id: column.text,
     name: column.text,
-});
+}, keepPrevious('program_id', 'name'));
 
 const templateDaySlotsTable = new Table({
     id: column.text,
@@ -135,21 +143,21 @@ const templateDaySlotsTable = new Table({
     water_route_id: column.text,
     internal_notes: column.text,
     ticket_setup: column.text,
-});
+}, keepPrevious('template_day_id', 'departure_time'));
 
 const templateDayDatesTable = new Table({
     id: column.text,
     program_id: column.text,
     template_day_id: column.text,
     service_date: column.text,
-});
+}, keepPrevious('program_id', 'template_day_id', 'service_date'));
 
 const guidesTable = new Table({
     id: column.text,
     program_id: column.text,
     name: column.text,
     staff_user_id: column.text,
-});
+}, keepPrevious('program_id', 'name'));
 
 const voyagesTable = new Table({
     id: column.text,
@@ -162,7 +170,7 @@ const voyagesTable = new Table({
     arrived_at: column.text,
     status: column.text,
     cancelled_from_status: column.text,
-});
+}, keepPrevious('program_id', 'trip_id', 'water_route_id', 'scheduled_departure_at'));
 
 const passengersTable = new Table({
     id: column.text,
@@ -172,26 +180,51 @@ const passengersTable = new Table({
     booking_ticket_id: column.text,
     check_in_id: column.text,
     notes: column.text,
-});
+}, keepPrevious('voyage_id', 'name', 'booking_id', 'notes'));
 
 const checkInsTable = new Table({
     id: column.text,
     booking_id: column.text,
     voyage_id: column.text,
     notes: column.text,
-});
+}, keepPrevious('booking_id', 'voyage_id', 'notes'));
 
 const voyageBoatTable = new Table({
     id: column.text,
     voyage_id: column.text,
     boat_id: column.text,
-});
+}, keepPrevious('voyage_id', 'boat_id'));
 
 const voyageGuideTable = new Table({
     id: column.text,
     voyage_id: column.text,
     guide_id: column.text,
-});
+}, keepPrevious('voyage_id', 'guide_id'));
+
+/**
+ * What staff must know about the writes they sent, until they dismiss it. Never leaves the device, and
+ * goes with the other local data on logout. `outcome` is `rejected` for now: a write that is applied
+ * with a warning can use the same rows.
+ */
+const uploadNoticesTable = new Table({
+    outcome: column.text,
+    entity_type: column.text,
+    op: column.text,
+    name: column.text,
+    booking_name: column.text,
+    trip_name: column.text,
+    departure_at: column.text,
+    timezone: column.text,
+    details: column.text,
+    reasons: column.text,
+    recorded_at: column.text,
+}, { localOnly: true });
+
+/** At most one row: the server keeps failing on the first writes of the queue, so all of them wait. */
+const uploadBlocksTable = new Table({
+    since: column.text,
+    server_answered: column.integer,
+}, { localOnly: true });
 
 export const appPowerSyncSchema = new Schema({
     programs: programsTable,
@@ -213,6 +246,8 @@ export const appPowerSyncSchema = new Schema({
     check_ins: checkInsTable,
     voyage_boat: voyageBoatTable,
     voyage_guide: voyageGuideTable,
+    upload_notices: uploadNoticesTable,
+    upload_blocks: uploadBlocksTable,
 });
 
 /** @type {import('@powersync/web').Table} */

@@ -314,6 +314,54 @@ export default {
         diagnosticsScopeSynced: "Synchronise",
         diagnosticsScopePending: "En attente",
         diagnosticsUploadError: "Erreur d'envoi",
+        notices: {
+            title: "Changements refusés",
+            intro:
+                "Le serveur a refusé ces changements : ils ne sont pas enregistrés. Refaites-les au besoin, puis fermez-les.",
+            empty: "Aucun changement refusé.",
+            rejected:
+                "Aucun changement refusé | 1 changement a été refusé | {count} changements ont été refusés",
+            view: "Voir",
+            close: "Fermer la liste",
+            dismissAll: "Tout fermer",
+            dismissOne: "Fermer : {subject}",
+            dismissAllConfirm:
+                "Cette liste est la seule trace de ces changements sur cet appareil.",
+            booking: "Réservation : {name}",
+            recordedAt: "Refusé le {time}",
+            noReason: "Le serveur n'a donné aucune raison.",
+            operations: {
+                PUT: "Création refusée",
+                PATCH: "Modification refusée",
+                DELETE: "Suppression refusée",
+            },
+            types: {
+                programs: "Programme",
+                products: "Produit",
+                boats: "Bateau",
+                boat_types: "Type de bateau",
+                trips: "Sortie",
+                water_routes: "Parcours",
+                template_days: "Journée type",
+                template_day_slots: "Départ de journée type",
+                template_day_dates: "Date de journée type",
+                ticket_types: "Type de billet",
+                bookings: "Réservation",
+                booking_tickets: "Billet",
+                voyages: "Départ",
+                passengers: "Passager",
+                voyage_boat: "Bateau d'un départ",
+                voyage_guide: "Guide d'un départ",
+                guides: "Guide",
+                check_ins: "Enregistrement",
+            },
+        },
+        queueBlocked: {
+            title:
+                "Le serveur n'arrive pas à enregistrer vos changements",
+            body:
+                "Depuis le {time}, 1 changement attend sur cet appareil. L'application réessaie sans arrêt : laissez-la ouverte et ne vous déconnectez pas. | Depuis le {time}, {count} changements attendent sur cet appareil. L'application réessaie sans arrêt : laissez-la ouverte et ne vous déconnectez pas.",
+        },
     },
     publicHome: {
         description: "Parcourez les programmes et trouvez votre prochaine aventure.",

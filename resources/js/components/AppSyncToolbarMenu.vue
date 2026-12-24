@@ -5,7 +5,7 @@
         dense
         round
         :icon="syncHealth.toolbarIcon"
-        :aria-label="t('sync.toolbarTitle')"
+        :aria-label="toolbarLabel"
     >
         <q-badge
             v-if="showErrorBadge"
@@ -59,6 +59,7 @@
             />
         </q-menu>
     </q-btn>
+    <AppUploadNoticesDialog />
 </template>
 
 <script setup lang="ts">
@@ -67,11 +68,14 @@ import { useI18n } from "vue-i18n";
 import { useAuthStore } from "../store/auth.store";
 import { useSyncHealth } from "../composables/useSyncHealth";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { useUploadNotices } from "../composables/useUploadNotices";
 import AppSyncDiagnosticsPanel from "./AppSyncDiagnosticsPanel.vue";
+import AppUploadNoticesDialog from "./organisms/AppUploadNoticesDialog.vue";
 
 const authStore = useAuthStore();
 const { t } = useI18n();
 const syncHealth = useSyncHealth();
+const { notices, visibleBlock } = useUploadNotices();
 
 const {
     outboxPendingCount,
@@ -83,11 +87,29 @@ const {
 
 const showErrorBadge = computed(
     () =>
+        notices.value.length > 0 ||
+        visibleBlock.value !== null ||
         hasOutboxCommitError.value ||
         syncHealth.toolbarSeverity === "error" ||
         (syncHealth.hasToolbarHealthAlert &&
             (syncHealth.downloadError.length > 0 ||
                 syncHealth.uploadError.length > 0)),
+);
+
+const toolbarLabel = computed(() =>
+    [
+        t("sync.toolbarTitle"),
+        ...(notices.value.length > 0
+            ? [
+                  t(
+                      "sync.notices.rejected",
+                      { count: notices.value.length },
+                      notices.value.length,
+                  ),
+              ]
+            : []),
+        ...(visibleBlock.value !== null ? [t("sync.queueBlocked.title")] : []),
+    ].join(". "),
 );
 
 const connectionIconColor = computed(() => {

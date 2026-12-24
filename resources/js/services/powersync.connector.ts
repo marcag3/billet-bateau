@@ -1,13 +1,25 @@
 import type {
     CommonPowerSyncDatabase,
+    CrudEntry,
     PowerSyncBackendConnector,
 } from "@powersync/common";
 import { credentials, upload } from "../routes/api/powersync";
+import { i18n } from "../utilities/i18n";
 import { requestJson } from "./http.client";
+import { recordUploadNotices } from "../powersync/upload-notices";
 import {
+    clearUploadBlock,
+    recordUploadFailure,
+} from "../powersync/upload-queue-block";
+import {
+    announceUploadRejections,
     parseUploadResults,
-    publishUploadRejections,
 } from "../powersync/upload-results";
+
+/** The previous values name a refused deletion on this device; `undefined` leaves them out of the JSON. */
+function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
+    return { ...(entry.toJSON() as Record<string, unknown>), old: undefined };
+}
 
 export function createAppPowerSyncConnector(): PowerSyncBackendConnector {
     return {
@@ -32,13 +44,21 @@ export function createAppPowerSyncConnector(): PowerSyncBackendConnector {
             let batch = await database.getCrudBatch(100);
 
             while (batch !== null) {
+                const body = JSON.stringify({
+                    crud: batch.crud.map(toUploadPayload),
+                });
                 const payload = await requestJson(upload.url(), {
                     method: "POST",
                     withCsrf: true,
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        crud: batch.crud.map((entry) => entry.toJSON()),
-                    }),
+                    headers: {
+                        "Content-Type": "application/json",
+                        // Staff read the refusals in the language of the app.
+                        "Accept-Language": i18n.global.locale.value,
+                    },
+                    body,
+                }).catch(async (error: unknown) => {
+                    await recordUploadFailure(database, error);
+                    throw error;
                 });
 
                 // A captive portal can answer 200 with its login page. Keep the queue
@@ -50,8 +70,12 @@ export function createAppPowerSyncConnector(): PowerSyncBackendConnector {
                     );
                 }
 
+                // Before the queue moves on: PowerSync then restores the server state, and a row
+                // created offline disappears with its name.
+                await recordUploadNotices(database, batch.crud, results);
                 await batch.complete();
-                publishUploadRejections(results);
+                await clearUploadBlock(database);
+                announceUploadRejections(results);
                 batch = await database.getCrudBatch(100);
             }
         },
