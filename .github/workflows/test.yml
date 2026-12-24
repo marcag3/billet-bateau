@@ -152,3 +152,12 @@ jobs:
           php artisan wayfinder:generate
           diff -r "$RUNNER_TEMP/wayfinder/actions" resources/js/actions
           diff -r "$RUNNER_TEMP/wayfinder/routes" resources/js/routes
+
+      - name: Check that the committed Boost guidelines and skills are up to date
+        env:
+          APP_ENV: local # Boost registers its commands only here.
+          TELESCOPE_ENABLED: "false" # Its tables are not in the default database.
+        run: |
+          php artisan boost:update --no-discover
+          git add --intent-to-add AGENTS.md .claude/skills
+          git diff --exit-code -- AGENTS.md .claude/skills
