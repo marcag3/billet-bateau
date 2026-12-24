@@ -98,6 +98,18 @@ class LocalDemoSeederTest extends TestCase
         $this->assertSame([2, 1], [$cancelled->booking_tickets_count, $cancelled->passengers_count]);
     }
 
+    public function test_seeds_long_names_that_show_a_text_sticking_out_of_the_card(): void
+    {
+        $this->seed(LocalDemoSeeder::class);
+
+        $bookings = $this->groupTrips()->sole()->bookings();
+        $waiting = (clone $bookings)->doesntHave('passengers')->sole();
+        $this->assertSame('Marie-Christine Tremblay-Desrochers', $waiting->contact_name);
+        $this->assertSame([$waiting->contact_name], $waiting->bookingTickets->pluck('name')->all());
+        $boardedNames = $bookings->has('passengers')->sole()->passengers->pluck('name');
+        $this->assertContains('marieantoinette.desrochers@example.com', $boardedNames, 'A name without a space cannot wrap between words.');
+    }
+
     public function test_shows_the_address_of_the_control_panel(): void
     {
         $this->artisan('db:seed', ['--class' => LocalDemoSeeder::class])

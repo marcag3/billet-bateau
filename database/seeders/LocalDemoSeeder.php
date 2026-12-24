@@ -135,6 +135,7 @@ class LocalDemoSeeder extends Seeder
     /**
      * Boarding on 12 seats, with one left: a group of ten boarded in part, with a seat given away, a booking
      * that its guest has not confirmed, and a guest who boarded with a booking cancelled online.
+     * Two names are long, one of them without a space, to show a text that sticks out of the card.
      *
      * Seats are given away from 5 minutes before the departure and a booking is held until the departure at the
      * latest, so no other time shows both for longer.
@@ -145,15 +146,15 @@ class LocalDemoSeeder extends Seeder
         'minutes' => ArrivalDeadline::MINUTES_BEFORE_DEPARTURE,
         'status' => VoyageStatus::Ready,
         'boarded' => [
-            'Stéphane Essai' => ['Stéphane Essai', 'Renée Essai', 'Jocelyne Essai', 'Gaby Essai', 'Jo Essai', 'Mika Essai'],
+            'Stéphane Essai' => ['Stéphane Essai', 'marieantoinette.desrochers@example.com', 'Jocelyne Essai', 'Gaby Essai', 'Jo Essai', 'Mika Essai'],
             'Joël Essai' => ['Joël Essai'],
         ],
         'notBoarded' => [
             'Stéphane Essai' => ['Loïs Essai', 'René Essai', 'Danielle Essai', 'Marie Essai'],
             'Joël Essai' => ['Aude Essai'],
-            'Ange Essai' => ['Ange Essai'],
+            'Marie-Christine Tremblay-Desrochers' => ['Marie-Christine Tremblay-Desrochers'],
         ],
-        'unconfirmed' => ['Ange Essai'],
+        'unconfirmed' => ['Marie-Christine Tremblay-Desrochers'],
         'cancelledByGuest' => ['Joël Essai'],
         'released' => ['Marie Essai'],
         'ticketTypes' => [
