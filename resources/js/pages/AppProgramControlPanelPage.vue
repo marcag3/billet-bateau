@@ -1,5 +1,5 @@
 <template>
-    <q-page fit class="p-4 column overflow-x-hidden" style="overflow-y: auto">
+    <q-page class="p-4 column overflow-x-hidden" style="overflow-y: auto">
         <AppPageHeader :title="t('programsControl.title')" class="mb-2 shrink-0" />
 
         <AppControlPanelDayToolbar v-model:selected-date-ymd="selectedDateYmd" class="shrink-0"

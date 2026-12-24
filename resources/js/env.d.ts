@@ -17,6 +17,38 @@ declare module "vue-router" {
     }
 }
 
+// `checkUnknownProps` (tsconfig.typecheck.json) refuses a prop that a component does not declare. These are
+// the HTML attributes that our components pass on to their element.
+declare module "vue" {
+    interface ComponentCustomProps {
+        role?: string;
+    }
+}
+
+declare module "quasar" {
+    interface QInputProps {
+        autocomplete?: string;
+        max?: string | number;
+        min?: string | number;
+        placeholder?: string;
+        rows?: string | number;
+        /** Set by `v-model.trim` and `v-model.number`. */
+        modelModifiers?: { trim?: true; number?: true };
+    }
+
+    interface QIconProps {
+        title?: string;
+    }
+
+    interface QCardProps {
+        tabindex?: string | number;
+    }
+
+    interface QCardSectionProps {
+        tabindex?: string | number;
+    }
+}
+
 declare module "*.vue" {
     import type { DefineComponent } from "vue";
     const component: DefineComponent<

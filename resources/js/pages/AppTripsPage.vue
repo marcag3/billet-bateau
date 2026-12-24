@@ -69,7 +69,7 @@
             <QCalendarDay v-if="tripsViewMode !== 'month'" ref="dayCalendarRef" v-model="selectedDateStr" :now="todayYmd"
                 :view="tripsViewMode === 'day' ? 'day' : 'week'" bordered :locale="dateLocale"
                 :weekdays="calendarWeekdays" hour24-format interval-minutes="30" interval-count="48"
-                interval-height="22" date-header="stacked" column-header-after :use-navigation="false"
+                interval-height="22" date-header="stacked" :use-navigation="false"
                 class="rounded overflow-hidden [&_.q-calendar-day__day-interval]:cursor-pointer [&_.q-calendar-day__day-interval--section]:cursor-pointer [&_.q-calendar-month__day]:cursor-pointer [&_.q-calendar-month__day.disabled]:cursor-default" @click-time="onDayCalendarClickTime">
                 <template #column-header-after="{ scope }">
                     <div v-if="isValidServiceDateYmd(scope.timestamp.date)"

@@ -3,6 +3,7 @@
         :model-value="modelValue"
         :options="optionItems"
         :label="label"
+        :hint="hint"
         :disable="disable"
         v-bind="$attrs"
         @update:model-value="onModelValueUpdate"
@@ -78,6 +79,7 @@ const props = defineProps<{
     modelValue: string | null;
     programId: string;
     label: string;
+    hint?: string;
     disable?: boolean;
 }>();
 

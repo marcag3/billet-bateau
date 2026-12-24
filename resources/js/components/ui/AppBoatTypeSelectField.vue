@@ -1,5 +1,5 @@
 <template>
-    <AppMapSelect :model-value="modelValue" :options="optionItems" :label="label" :disable="disable" v-bind="$attrs"
+    <AppMapSelect :model-value="modelValue" :options="optionItems" :label="label" :hint="hint" :disable="disable" v-bind="$attrs"
         @update:model-value="onModelValueUpdate">
         <template #option="{ itemProps, opt }">
             <q-item v-bind="itemProps">
@@ -51,6 +51,7 @@ const props = defineProps<{
     modelValue: string | null;
     programId: string;
     label: string;
+    hint?: string;
     disable?: boolean;
 }>();
 

@@ -3,6 +3,7 @@
         :model-value="modelValue"
         :options="resolvedOptions"
         :label="label"
+        :hint="hint"
         :disable="disable"
         emit-value
         map-options
@@ -41,6 +42,7 @@ const props = withDefaults(
         modelValue: string | number | null;
         options: readonly Record<string, unknown>[];
         label?: string;
+        hint?: string;
         disable?: boolean;
         /** Client-side filter on `option.label` (case-insensitive). */
         filterable?: boolean;
@@ -50,6 +52,7 @@ const props = withDefaults(
     }>(),
     {
         label: undefined,
+        hint: undefined,
         disable: false,
         filterable: false,
         clearable: true,

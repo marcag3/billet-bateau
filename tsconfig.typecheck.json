@@ -3,5 +3,9 @@
     "extends": "./tsconfig.json",
     "compilerOptions": {
         "noEmit": true
+    },
+    "vueCompilerOptions": {
+        "checkUnknownProps": true,
+        "dataAttributes": ["data-*"]
     }
 }

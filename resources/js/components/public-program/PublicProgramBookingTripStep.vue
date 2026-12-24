@@ -16,7 +16,7 @@
                     :label="t('publicBooking.clearAllFilters')" @click="clearAllFilters" />
             </div>
 
-            <q-banner v-if="filteredTripOptions.length === 0 && hasActiveTripFilters" rounded outline
+            <q-banner v-if="filteredTripOptions.length === 0 && hasActiveTripFilters" rounded
                 class="text-grey-9 mb-4">
                 {{ t('publicBooking.noTripsForFilters') }}
             </q-banner>

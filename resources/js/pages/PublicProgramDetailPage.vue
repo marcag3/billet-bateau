@@ -67,7 +67,7 @@
                 </q-card>
             </section>
 
-            <q-stepper v-else-if="hasBookingFlow" v-model="step" color="primary" animated flat bordered
+            <q-stepper v-else-if="hasBookingFlow" v-model="step" animated flat bordered
                 class="public-booking-stepper">
                 <q-step :name="1" :title="t('publicBooking.stepTrip')" :done="step > 1">
                     <PublicProgramBookingTripStep :key="tripStepResetKey" :trip-options="tripOptions"
@@ -101,10 +101,10 @@
             </q-stepper>
 
             <div v-else class="column gap-2">
-                <q-banner v-if="tripOptions.length === 0" rounded outline class="text-grey-9">
+                <q-banner v-if="tripOptions.length === 0" rounded class="text-grey-9">
                     {{ t('publicBooking.noTrips') }}
                 </q-banner>
-                <q-banner v-if="ticketTypeOptions.length === 0" rounded outline class="text-grey-9">
+                <q-banner v-if="ticketTypeOptions.length === 0" rounded class="text-grey-9">
                     {{ t('publicBooking.noTicketTypes') }}
                 </q-banner>
             </div>
