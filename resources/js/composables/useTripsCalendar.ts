@@ -261,7 +261,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
     const templateDayMenuOptions = computed(() => {
         const list = templateDaysList.value.map((td) => ({
             id: String(td.id),
-            name: String(td.name ?? "Untitled"),
+            name: String(td.name ?? t("templateDaysList.untitled")),
         }));
         list.sort((a, b) =>
             a.name.localeCompare(b.name, locale.value, { sensitivity: "base" }),

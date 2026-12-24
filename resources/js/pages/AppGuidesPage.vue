@@ -81,7 +81,7 @@ const guideModalRef = ref<InstanceType<typeof AppGuideUpsertModal> | null>(
 function guideDisplayName(row: GuideOutput): string {
     const n = row.name;
     if (n == null || String(n).trim().length === 0) {
-        return "Untitled";
+        return t("guidesList.untitled");
     }
     return String(n).trim();
 }

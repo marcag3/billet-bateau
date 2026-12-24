@@ -80,7 +80,7 @@ const programId = computed(() => String(route.params.programId ?? "").trim());
 function boatDisplayTitle(b: Record<string, unknown>): string {
     const n = b.name;
     if (n == null || String(n).trim().length === 0) {
-        return "Untitled";
+        return t("boatsList.untitled");
     }
     return String(n).trim();
 }

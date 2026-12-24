@@ -52,7 +52,7 @@ async function mountCalendar({ endDate }: { endDate: string }) {
             boat_types: collectionOf([]),
             water_routes: collectionOf([]),
             bookings: collectionOf([]),
-            template_days: collectionOf([]),
+            template_days: collectionOf([{ id: 'template-day-1', program_id: 'program-1', name: null }]),
             template_day_slots: collectionOf([]),
         },
     };
@@ -90,6 +90,14 @@ describe('useTripsCalendar on a device in Tokyo', () => {
         expect(calendar.selectedDateStr.value).toBe('2026-06-15');
         expect(calendar.eventsForDay('2026-06-15')).toMatchObject([{ id: 'trip-1', time: '19:30' }]);
         expect(calendar.eventsForDay('2026-06-15')[0].title).toContain('7:30');
+    });
+
+    it('offers a template day without a name under a translated text', async () => {
+        const calendar = await mountCalendar({ endDate: '2026-06-15' });
+
+        expect(calendar.templateDayMenuOptions.value).toEqual([
+            { id: 'template-day-1', name: 'templateDaysList.untitled' },
+        ]);
     });
 
     it('sums up a trip without the details that it does not have', async () => {

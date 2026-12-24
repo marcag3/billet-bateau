@@ -16,7 +16,7 @@
             <AppEntityListItem
                 v-for="td in templateDayRows"
                 :key="String(td.id)"
-                :title="td.name ?? 'Untitled'"
+                :title="td.name ?? t('templateDaysList.untitled')"
                 :to="{
                     name: 'template-days.edit',
                     params: { programId, templateDayId: String(td.id) },
@@ -72,7 +72,7 @@ const templateDayRows = computed(() =>
 );
 
 function confirmDeleteTemplateDay(td: TemplateDayOutput) {
-    const name = String(td.name ?? "Untitled");
+    const name = String(td.name ?? t("templateDaysList.untitled"));
     confirm({
         title: t("templateDaysList.deleteConfirmTitle"),
         message: t("templateDaysList.deleteConfirmMessage", { name }),
