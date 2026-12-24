@@ -9,7 +9,7 @@
         row-key="id"
         :loading="loading"
         :no-data-label="noDataLabel"
-        :row-class="resolvedRowClass"
+        :table-row-class-fn="rowClass"
         :binary-state-sort="true"
         hide-pagination
         @row-click="onRowClick"
@@ -98,17 +98,6 @@ const slots = useSlots();
 const forwardedSlotNames = computed(() =>
     Object.keys(slots).filter((name) => name !== 'filters'),
 );
-
-function resolvedRowClass(row: TableRow): string {
-    const classes = ['cursor-pointer'];
-    if (props.rowClass != null) {
-        const extra = props.rowClass(row).trim();
-        if (extra.length > 0) {
-            classes.push(extra);
-        }
-    }
-    return classes.join(' ');
-}
 
 function onRowClick(_event: Event, row: TableRow): void {
     emit('rowClick', row);

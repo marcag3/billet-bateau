@@ -523,7 +523,7 @@ function departureLabel(dep: string | null): string {
 }
 
 function bookingRowClass(row: Record<string, unknown>): string {
-    return row.isCancelled === true || row.confirmation === 'expired' ? 'opacity-60' : '';
+    return row.isCancelled === true || row.confirmation === 'expired' ? 'bg-grey-2 text-grey-9' : '';
 }
 
 function onBookingRowClick(row: Record<string, unknown>): void {
