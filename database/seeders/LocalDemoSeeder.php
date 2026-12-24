@@ -59,7 +59,7 @@ class LocalDemoSeeder extends Seeder
             throw new RuntimeException('LocalDemoSeeder only runs in the local environment.');
         }
 
-        DB::transaction(function (): void {
+        $program = DB::transaction(function (): Program {
             $program = $this->program();
             $product = $this->product($program);
             $ticketType = TicketType::query()->updateOrCreate(
@@ -69,7 +69,18 @@ class LocalDemoSeeder extends Seeder
 
             $this->fullTrip($product, $ticketType);
             $this->emptyTrips($product);
+
+            return $program;
         });
+
+        $this->showAccess($program);
+    }
+
+    private function showAccess(Program $program): void
+    {
+        $this->command?->info('Account: '.self::EMAIL);
+        $this->command?->info('Password: LocalDemoSeeder::PASSWORD');
+        $this->command?->info("Program: /programs/{$program->slug} (public), /app/programs/{$program->getKey()}/edit-context/edit (staff)");
     }
 
     private function program(): Program
