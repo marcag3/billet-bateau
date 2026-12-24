@@ -5,6 +5,8 @@ export type DateTimeFormatOptions = {
     timeStyle?: 'full' | 'long' | 'medium' | 'short';
     hour?: '2-digit' | 'numeric';
     minute?: '2-digit' | 'numeric';
+    day?: 'numeric';
+    month?: 'long' | 'short';
 };
 
 export function resolveProgramTimezone(timezone: string | null | undefined): string {

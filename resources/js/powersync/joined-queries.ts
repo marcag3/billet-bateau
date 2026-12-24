@@ -89,8 +89,10 @@ export interface TripWithRelationsRow {
     boatTypeName: string | null;
     /** Resolved water route name */
     waterRouteName: string | null;
-    /** Resolved water route duration in minutes (null if no route join) */
+    /** Total shown to the public, in minutes (null if no route join) */
     waterRouteDurationMinutes: number | null;
+    /** Part of that total before the boat leaves */
+    waterRoutePreparationMinutes: number | null;
     /** Product banner storage key (null if none) */
     productBannerObjectKey: string | null;
 }
@@ -131,6 +133,7 @@ export function selectTripWithRelationsProjection({
         boatTypeName: queryRef(boatType).name,
         waterRouteName: queryRef(waterRoute).name,
         waterRouteDurationMinutes: queryRef(waterRoute).duration_minutes,
+        waterRoutePreparationMinutes: queryRef(waterRoute).preparation_minutes,
         productBannerObjectKey: queryRef(product).banner_object_key,
     };
 }

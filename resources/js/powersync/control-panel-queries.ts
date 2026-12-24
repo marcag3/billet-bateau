@@ -22,6 +22,7 @@ import { resolveTripDisplayStatus } from '../utilities/trip-display-status';
 import { ticketsWithoutPassenger } from '../utilities/booking-attendance';
 import { currentTripVoyage } from '../utilities/trip-voyage';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
+import { timeOnWaterMinutes } from '../utilities/water-route-times';
 import type { VoyageOutput } from './voyages.collection';
 import type { PassengerOutput } from './passengers.collection';
 import type { BookingTicketOutput } from './booking-tickets.collection';
@@ -52,6 +53,8 @@ type VoyageBoatPivotRow = { id: string; boat_id: string | null };
 type VoyageGuidePivotRow = { id: string; guide_id: string | null };
 
 type VoyageIncludeRow = VoyageOutput & {
+    routeDurationMinutes: number | null | undefined;
+    routePreparationMinutes: number | null | undefined;
     passengers: PassengerOutput[];
     voyageBoatPivotIds: VoyageBoatPivotRow[];
     voyageGuidePivotIds: VoyageGuidePivotRow[];
@@ -111,6 +114,7 @@ export function buildProgramTripsJoinedSubquery(
             boatTypeName: boatType.name,
             waterRouteName: waterRoute.name,
             waterRouteDurationMinutes: waterRoute.duration_minutes,
+            waterRoutePreparationMinutes: waterRoute.preparation_minutes,
             productBannerObjectKey: product.banner_object_key,
         }));
 }
@@ -237,6 +241,7 @@ export function buildControlPanelTripCardsQuery(
             boatTypeName: trip.boatTypeName,
             waterRouteName: trip.waterRouteName,
             waterRouteDurationMinutes: trip.waterRouteDurationMinutes,
+            waterRoutePreparationMinutes: trip.waterRoutePreparationMinutes,
             productBannerObjectKey: trip.productBannerObjectKey,
             bookingTickets: toArray(
                 qb
@@ -263,8 +268,11 @@ export function buildControlPanelTripCardsQuery(
             voyages: toArray(
                 qb
                     .from({ voyage: cols.voyages })
+                    .leftJoin({ voyageRoute: cols.water_routes }, ({ voyage, voyageRoute }) =>
+                        eq(voyage.water_route_id, voyageRoute.id),
+                    )
                     .where(({ voyage }) => eq(voyage.trip_id, trip.id))
-                    .select(({ voyage }) => ({
+                    .select(({ voyage, voyageRoute }) => ({
                         id: voyage.id,
                         program_id: voyage.program_id,
                         user_id: voyage.user_id,
@@ -274,6 +282,8 @@ export function buildControlPanelTripCardsQuery(
                         started_at: voyage.started_at,
                         arrived_at: voyage.arrived_at,
                         status: voyage.status,
+                        routeDurationMinutes: voyageRoute.duration_minutes,
+                        routePreparationMinutes: voyageRoute.preparation_minutes,
                         passengers: toArray(
                             qb
                                 .from({ passenger: cols.passengers })
@@ -483,6 +493,8 @@ function toBookingTicketRow(ticket: BookingTicketIncludeRow): ControlPanelBookin
 
 function stripVoyageInclude(voyageInclude: VoyageIncludeRow): VoyageOutput {
     const {
+        routeDurationMinutes: _routeDurationMinutes,
+        routePreparationMinutes: _routePreparationMinutes,
         passengers: _passengers,
         voyageBoatPivotIds: _voyageBoatPivotIds,
         voyageGuidePivotIds: _voyageGuidePivotIds,
@@ -497,6 +509,8 @@ export function mapControlPanelTripCardRow(
 ): {
     trip: TripWithRelationsRow;
     voyage: VoyageOutput | null;
+    /** On the route of the departure, else the one of the product. */
+    timeOnWaterMinutes: number | null;
     /**
      * Whoever boarded stays here, even if their booking was cancelled meanwhile, or if they are on
      * another departure of the trip.
@@ -535,6 +549,9 @@ export function mapControlPanelTripCardRow(
     return {
         trip: row as unknown as TripWithRelationsRow,
         voyage,
+        timeOnWaterMinutes:
+            timeOnWaterMinutes(voyageInclude?.routeDurationMinutes, voyageInclude?.routePreparationMinutes) ??
+            timeOnWaterMinutes(row.waterRouteDurationMinutes, row.waterRoutePreparationMinutes),
         passengers,
         bookedCount: tickets.length - unboarded.released.length,
         activeBookedCount: activeTickets.length - activeUnboarded.released.length,

@@ -63,7 +63,8 @@ async function loadTripCardRow(
     rows: Pick<
         Record<keyof ControlPanelQueryCollections, Row[]>,
         'voyages' | 'passengers' | 'bookings' | 'booking_tickets'
-    >,
+    > &
+        Partial<Record<'water_routes', Row[]>>,
 ) {
     const allRows: Record<keyof ControlPanelQueryCollections, Row[]> = {
         trips: [
@@ -306,6 +307,24 @@ describe('control-panel-queries', () => {
         expect(mapped.voyage?.status).toBe('underway');
         expect(mapped.passengers).toHaveLength(1);
         expect(mapped.passengers[0]?.name).toBe('Ada');
+    });
+
+    it.each([
+        ['of the product before the departure is prepared', [], 45],
+        ['of the departure, on another route', [{ id: 'v1', trip_id: 'trip-1', water_route_id: 'route-2' }], 100],
+    ])('gives the time on the water %s', async (_case, voyages, expected) => {
+        const row = await loadTripCardRow({
+            voyages,
+            passengers: [],
+            bookings: [],
+            booking_tickets: [],
+            water_routes: [
+                { id: 'route-1', name: 'Loop', duration_minutes: 60, preparation_minutes: 15 },
+                { id: 'route-2', name: 'Long loop', duration_minutes: 120, preparation_minutes: 20 },
+            ],
+        });
+
+        expect(mapControlPanelTripCardRow(row, NOW_MS).timeOnWaterMinutes).toBe(expected);
     });
 
     it('mapControlPanelTripCardRow handles a trip without a voyage', () => {

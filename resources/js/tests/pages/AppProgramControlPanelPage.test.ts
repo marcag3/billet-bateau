@@ -154,6 +154,22 @@ describe('AppProgramControlPanelPage at 14:10', () => {
     });
 
     it.each([
+        ['14:45', ['Sortie : 14 h 30', 'Départ prévu : 14 h 45']],
+        ['14:30', []],
+    ])('names both times in the departure dialog only when they differ (planned at %s)', async (plannedAt, times) => {
+        const boarding = trip('14:30', 'ready');
+        Object.assign(boarding.voyage!, { scheduled_departure_at: `2026-06-15T${plannedAt}:00Z` });
+        const { wrapper } = openPanel([boarding]);
+        await flushPromises();
+
+        await wrapper.findAll('section button').find((button) => button.text() === 'Départ')!.trigger('click');
+        await flushPromises();
+
+        const dialog = document.querySelector('.q-dialog')!;
+        expect([...dialog.querySelectorAll('.text-weight-medium')].map((line) => line.textContent)).toEqual(times);
+    });
+
+    it.each([
         [false, 'smooth'],
         [true, 'instant'],
     ])('goes to any trip from the bar (reduced motion: %s)', async (matches, behavior) => {

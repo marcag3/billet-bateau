@@ -7,6 +7,7 @@ import {
     tripRestorationScope,
     type CancellationScope,
 } from '../utilities/cancellation-scope';
+import { plannedDepartureTimes } from '../utilities/control-panel-day-board';
 import { formatDepartureParts } from '../utilities/program-timezone-datetime';
 import { useConfirmDialog, type ConfirmDialogOptions } from './useConfirmDialog';
 
@@ -27,6 +28,12 @@ export function useCancellationDialogs() {
             String(locale.value),
         );
         return `${date}, ${time} · ${trip.product_name ?? trip.boatTypeName ?? '—'}`;
+    }
+
+    /** Nothing when the departure is planned at the time of the trip. */
+    function plannedDepartureLines(trip: TripWithRelationsRow, voyage: VoyageOutput | null, timezone: string): string[] {
+        const planned = plannedDepartureTimes(trip, voyage, timezone, String(locale.value));
+        return planned === null ? [] : [t('programsControl.plannedDeparture', { time: planned.spoken })];
     }
 
     function scopeInput(trip: TripWithRelationsRow) {
@@ -66,6 +73,7 @@ export function useCancellationDialogs() {
             title: t('programsControl.cancelTripConfirmTitle'),
             message: [
                 tripLabel(input.trip, input.timezone),
+                ...plannedDepartureLines(input.trip, input.voyage, input.timezone),
                 t(
                     'programsControl.cancelTripBookings',
                     { count: scope.bookings, tickets: ticketsLabel(scope.tickets) },
@@ -97,6 +105,7 @@ export function useCancellationDialogs() {
             title: t('programsControl.uncancelTripConfirmTitle'),
             message: [
                 tripLabel(input.trip, input.timezone),
+                ...plannedDepartureLines(input.trip, input.voyage, input.timezone),
                 t(
                     'programsControl.uncancelTripBookings',
                     { count: scope.bookings, tickets: ticketsLabel(scope.tickets) },

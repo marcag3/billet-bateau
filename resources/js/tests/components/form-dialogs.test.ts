@@ -198,6 +198,7 @@ const cases: Case[] = [
             guideOptions: [],
             initialBoatIds: ['boat-1'],
             initialGuideIds: [],
+            departureTimes: [],
             boardedCount: 1,
             bookedCount: 2,
         }),

@@ -9,6 +9,7 @@ import {
     normalizeCalendarYmd,
     isControlPanelTripFinished,
     nextTripDateYmd,
+    plannedDepartureTimes,
     resolveControlPanelDepartedAssignmentLabels,
     voyageArrivedOnDateYmd,
 } from '../../utilities/control-panel-day-board';
@@ -387,4 +388,37 @@ it('finds the next day with a trip', () => {
 
     expect(nextTripDateYmd(days, '2026-08-30')).toBe('2026-09-05');
     expect(nextTripDateYmd(days, '2026-09-06')).toBeNull();
+});
+
+describe('plannedDepartureTimes', () => {
+    const planned = (scheduled_departure_at: Date | string | null, locale = 'fr') =>
+        plannedDepartureTimes(
+            { scheduled_departure_at: '2026-06-15T15:00:00Z' },
+            { scheduled_departure_at },
+            'America/Toronto',
+            locale,
+        );
+
+    it('has a text to read and one to hear for another time', () => {
+        expect(planned('2026-06-15T15:15:00Z')).toEqual({ clock: '11:15', spoken: '11 h 15' });
+        expect(planned(new Date('2026-06-15T15:15:00Z'), 'en')).toEqual({ clock: '11:15 AM', spoken: '11:15 AM' });
+    });
+
+    it('names the day when it is another one in the timezone of the program', () => {
+        expect(planned('2026-06-16T15:00:00Z')).toEqual({ clock: '16 juin 11:00', spoken: '16 juin, 11 h' });
+        expect(planned('2026-12-25T14:00:00Z')).toEqual({ clock: '25 déc. 09:00', spoken: '25 décembre, 9 h' });
+        // 23:30 in Toronto, already the 16th in UTC.
+        expect(planned('2026-06-16T03:30:00Z')?.clock).toBe('23:30');
+    });
+
+    it.each([null, '', '2026-06-15T15:00:00Z', '2026-06-15T15:00:30Z', '2026-06-15T11:00:00-04:00'])(
+        'is absent for %s, which shows no other time',
+        (scheduledDepartureAt) => {
+            expect(planned(scheduledDepartureAt)).toBeNull();
+        },
+    );
+
+    it('is absent without a departure', () => {
+        expect(plannedDepartureTimes({ scheduled_departure_at: '2026-06-15T15:00:00Z' }, null, 'America/Toronto', 'fr')).toBeNull();
+    });
 });

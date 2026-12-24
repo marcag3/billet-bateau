@@ -7,6 +7,7 @@
             </q-card-section>
 
             <q-card-section class="text-body2">
+                <div v-for="time in departureTimes" :key="time" class="text-weight-medium">{{ time }}</div>
                 {{
                     t('programsControl.startDepartBoardedSummary', {
                         boarded: boardedCount,
@@ -71,6 +72,8 @@ const props = defineProps<{
     guideOptions: ControlPanelSelectOption[];
     initialBoatIds: string[];
     initialGuideIds: string[];
+    /** The time of the trip and the planned one, only when they differ. */
+    departureTimes: string[];
     boardedCount: number;
     bookedCount: number;
     submitting?: boolean;

@@ -285,3 +285,53 @@ describe('AppControlPanelTripCard list', () => {
         expect(new Set(names).size).toBe(names.length);
     });
 });
+
+describe('AppControlPanelTripCard times', () => {
+    const mountWith = (overrides: Record<string, unknown>) => {
+        const { card } = mountCard(minutesBeforeDeparture(60)).props();
+        return mount(AppControlPanelTripCard, {
+            props: {
+                card: { ...card, ...overrides } as ControlPanelTripCardModel,
+                names: TRIP_NAMES,
+                programTimezone: 'America/Toronto',
+                nowMs: minutesBeforeDeparture(60),
+            },
+            global: { plugins: [Quasar] },
+        });
+    };
+    const leavingAt = (scheduled_departure_at: string | null) =>
+        mountWith({ voyage: { id: 'v1', status: 'ready', scheduled_departure_at } });
+    const shown = (wrapper: VueWrapper) =>
+        wrapper.findAll('[aria-hidden="true"]').map((text) => text.text()).join('|');
+
+    it('labels the time of the trip and the planned departure when they differ', () => {
+        const wrapper = leavingAt('2026-06-15T14:15:00Z');
+
+        expect(shown(wrapper)).toContain(
+            'programsControlAdmin.trip|10:00 AM|programsControlAdmin.scheduledDeparture|10:15 AM',
+        );
+        expect(wrapper.get('h2 .sr-only').text()).toBe(
+            'programsControl.tripTime 10:00 AM, Rabaska, programsControl.plannedDeparture 10:15 AM, programsControl.tripStatusBoarding',
+        );
+    });
+
+    it.each([null, DEPARTURE])('shows only the time of the trip when the planned departure is %s', (plannedAt) => {
+        const wrapper = leavingAt(plannedAt);
+
+        expect(wrapper.get('h2 [aria-hidden="true"]').text()).toBe('10:00 AM');
+        expect(wrapper.text()).not.toContain('programsControl.plannedDeparture');
+        expect(shown(wrapper)).not.toContain('programsControlAdmin');
+        expect(wrapper.text()).not.toContain('programsControl.tripTime');
+    });
+
+    it('opens the release of seats on the time of the trip, whatever the planned departure', () => {
+        expect(leavingAt('2026-06-15T13:00:00Z').text()).not.toContain('programsControl.releaseSeats');
+    });
+
+    it('shows the time on the water, when it is known', () => {
+        expect(mountWith({ timeOnWaterMinutes: 45 }).text()).toContain(
+            'programsControl.timeOnWater publicBooking.waterRouteDurationMinutes 45',
+        );
+        expect(mountWith({ timeOnWaterMinutes: null }).text()).not.toContain('programsControl.timeOnWater');
+    });
+});

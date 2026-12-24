@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref } from 'vue';
 import { mount, flushPromises } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
+import { useLiveQuery } from '@tanstack/vue-db';
 import { configure } from 'vee-validate';
 import { Quasar } from 'quasar';
 import lang from 'quasar/lang/en-US';
@@ -17,6 +18,8 @@ const tMap = vi.hoisted(
             'waterRoutesList.name': 'Name',
             'waterRoutesList.duration': 'Duration',
             'waterRoutesList.durationHint': '',
+            'waterRoutesList.preparation': 'Preparation',
+            'waterRoutesList.timeOnWater': 'On the water',
             'waterRoutesList.traceOptional': 'Trace',
             'waterRoutesList.traceHint': '',
             'waterRoutesList.traceUndo': 'Undo',
@@ -30,7 +33,8 @@ const tMap = vi.hoisted(
 
 vi.mock('vue-i18n', () => ({
     useI18n: () => ({
-        t: (key: string) => tMap[key] ?? key,
+        t: (key: string, named: Record<string, unknown> = {}) =>
+            [tMap[key] ?? key, ...Object.values(named)].join(' '),
     }),
 }));
 
@@ -141,6 +145,7 @@ describe('AppWaterRouteForm', () => {
                 name: 'Harbour loop',
                 trace: DEFAULT_TRACE,
                 duration_minutes: 60,
+                preparation_minutes: 15,
             }),
         );
         expect(wrapper!.emitted('success')?.[0]).toEqual([
@@ -166,5 +171,81 @@ describe('AppWaterRouteForm', () => {
                 trace: '{"type":"LineString","coordinates":[[1,2],[3,4]]}',
             }),
         );
+    });
+
+    describe('preparation time', () => {
+        const input = (label: string) => wrapper!.get<HTMLInputElement>(`input[aria-label="${label}"]`);
+        const submitButton = () => wrapper!.get('button[type="submit"]');
+
+        /** The error of a field shows once the focus leaves it. */
+        async function typeAndLeave(label: string, value: string): Promise<void> {
+            input(label).element.focus();
+            await input(label).setValue(value);
+            input(label).element.blur();
+        }
+
+        async function openRoute(row: Record<string, unknown>): Promise<void> {
+            vi.mocked(useLiveQuery).mockReturnValueOnce({
+                data: ref([{ id: 'route-1', name: 'Loop', trace: DEFAULT_TRACE, ...row }]),
+            } as never);
+            mountForm({ programId: 'p1', waterRouteId: 'route-1' });
+            await flushPromises();
+        }
+
+        /** What the form writes on the row. */
+        async function save(): Promise<Record<string, unknown>> {
+            await (wrapper!.findComponent({ name: 'QForm' }).vm as unknown as { submit: () => void }).submit();
+            await vi.waitFor(() => expect(mockCollectionRef.value?.update).toHaveBeenCalled());
+            const draft = {};
+            mockCollectionRef.value?.update.mock.calls[0][1](draft);
+            return draft;
+        }
+
+        it('shows the time left on the water while it is typed', async () => {
+            mountForm({ programId: 'p1', waterRouteId: null });
+            await flushPromises();
+            expect(wrapper!.text()).toContain('On the water publicBooking.waterRouteDurationMinutes 45');
+
+            await input('Duration').setValue('50');
+            await input('Preparation').setValue('20');
+            await flushPromises();
+            expect(wrapper!.text()).toContain('On the water publicBooking.waterRouteDurationMinutes 30');
+        });
+
+        it.each(['60', '-1', ''])('refuses « %s » out of 60 minutes', async (preparation) => {
+            await openRoute({ duration_minutes: 60, preparation_minutes: 15 });
+            expect(submitButton().attributes('disabled')).toBeUndefined();
+
+            await typeAndLeave('Preparation', preparation);
+
+            await vi.waitFor(() => expect(wrapper!.text()).toContain('waterRoutesList.preparationInvalid'));
+            expect(wrapper!.text()).not.toContain('On the water');
+            expect(submitButton().attributes('disabled')).toBeDefined();
+        });
+
+        it('points at the preparation time when the total becomes too short', async () => {
+            await openRoute({ duration_minutes: 60, preparation_minutes: 15 });
+
+            await typeAndLeave('Duration', '15');
+
+            await vi.waitFor(() => expect(wrapper!.text()).toContain('waterRoutesList.preparationInvalid'));
+        });
+
+        it('saves the preparation time of an existing route', async () => {
+            await openRoute({ duration_minutes: 60, preparation_minutes: 20 });
+            expect(input('Preparation').element.value).toBe('20');
+
+            await input('Preparation').setValue('0');
+            await flushPromises();
+
+            expect(await save()).toMatchObject({ duration_minutes: 60, preparation_minutes: 0 });
+        });
+
+        it('leaves out the preparation time that this device has not received', async () => {
+            await openRoute({ duration_minutes: 10, preparation_minutes: null });
+            expect(input('Preparation').element.value).toBe('0');
+
+            expect(await save()).not.toHaveProperty('preparation_minutes');
+        });
     });
 });

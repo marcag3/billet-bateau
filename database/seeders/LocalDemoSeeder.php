@@ -272,6 +272,7 @@ class LocalDemoSeeder extends Seeder
                     Point::makeGeodetic(45.6095, -73.6426),
                 ], srid: 4326),
                 'duration_minutes' => self::DURATION_MINUTES,
+                'preparation_minutes' => 15,
             ],
         );
         Boat::query()->updateOrCreate(

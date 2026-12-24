@@ -30,6 +30,7 @@ import type { ControlPanelTripCardModel } from '../../composables/useControlPane
 import { useHorizontalScrollAnchor } from '../../composables/useHorizontalScrollAnchor';
 import {
     controlPanelCardOccupiedCount,
+    plannedDepartureTimes,
     type ControlPanelTripNames,
 } from '../../utilities/control-panel-day-board';
 import { controlPanelTripSectionId } from '../../utilities/control-panel-trip-card-layout';
@@ -65,23 +66,31 @@ const items = computed(() =>
         const taken = controlPanelCardOccupiedCount(card);
         const { capacity } = card.trip;
         const overbooked = overbookedLabel(taken, capacity, t);
+        const planned = plannedDepartureTimes(card.trip, card.voyage, props.programTimezone, String(locale.value));
+        const time = formatIsoInTimezone(
+            String(card.trip.scheduled_departure_at ?? ''),
+            props.programTimezone,
+            String(locale.value),
+            { hour: '2-digit', minute: '2-digit' },
+        );
+        const name = props.names[id]?.name;
 
         return {
             id,
             sectionId,
-            time: formatIsoInTimezone(
-                String(card.trip.scheduled_departure_at ?? ''),
-                props.programTimezone,
-                String(locale.value),
-                { hour: '2-digit', minute: '2-digit' },
-            ),
+            time: planned === null ? time : `${time} → ${planned.clock}`,
             status: TRIP_DISPLAY_STATUS[resolveTripDisplayStatus(card.voyage?.status)],
             seats: seatsTakenShortLabel(taken, capacity),
             isOverbooked: overbooked.length > 0,
             isVisible: props.visibleSectionIds.includes(sectionId),
             isAdded: addedTripIds.value.has(id),
             name: [
-                props.names[id]?.name,
+                ...(planned === null
+                    ? [name]
+                    : [
+                          t('programsControl.tripTime', { time: name }),
+                          t('programsControl.plannedDeparture', { time: planned.spoken }),
+                      ]),
                 tripDisplayStatusLabel(card.voyage?.status, t),
                 seatsTakenLabel(taken, capacity, t),
                 overbooked,

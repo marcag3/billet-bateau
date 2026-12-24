@@ -111,6 +111,8 @@ class PublicBookingApiTest extends TestCase
         $waterRoute = WaterRoute::factory()->create([
             'program_id' => $program->getKey(),
             'name' => 'River Loop',
+            'duration_minutes' => 60,
+            'preparation_minutes' => 15,
         ]);
 
         $trip->product->forceFill([
@@ -124,7 +126,10 @@ class PublicBookingApiTest extends TestCase
             ->assertJsonPath('data.trips.0.boat_type_name', 'Open deck')
             ->assertJsonPath('data.trips.0.boat_type_banner_url', 'https://cdn.example/uploads/boat-banner.png')
             ->assertJsonPath('data.trips.0.water_route_id', $waterRoute->getKey())
-            ->assertJsonPath('data.trips.0.water_route_name', 'River Loop');
+            ->assertJsonPath('data.trips.0.water_route_name', 'River Loop')
+            ->assertJsonPath('data.trips.0.water_route_duration_minutes', 60);
+
+        $this->assertStringNotContainsString('preparation', $response->getContent());
 
         $traceGeoJsonRaw = $response->json('data.trips.0.water_route_trace_geojson');
         $this->assertIsString($traceGeoJsonRaw);

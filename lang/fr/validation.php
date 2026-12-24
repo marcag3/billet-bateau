@@ -205,6 +205,7 @@ return [
         'organization_name' => "nom de l'organisation",
         'password' => 'mot de passe',
         'postal_code' => 'code postal',
+        'preparation_minutes' => 'temps de préparation',
         'price_cents' => 'prix',
         'product_id' => 'produit',
         'program_id' => 'programme',

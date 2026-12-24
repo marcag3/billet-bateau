@@ -3,6 +3,7 @@
 namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\WaterRoutes\WaterRoutePatchData;
+use App\Data\PowerSync\WaterRoutes\WaterRoutePreparation;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePutData;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePutPayloadResolver;
 use App\Data\PowerSync\WaterRoutes\WaterRouteResolvedPutData;
@@ -89,6 +90,11 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
                 'program_id' => $programId,
                 'name' => $resolved->name,
                 'duration_minutes' => $resolved->duration_minutes,
+                'preparation_minutes' => WaterRoutePreparation::resolve(
+                    $dto->preparation_minutes,
+                    $existing?->preparation_minutes,
+                    $resolved->duration_minutes,
+                ),
                 'trace' => $resolved->trace,
             ],
         );
@@ -121,6 +127,12 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($patch->duration_minutes instanceof Optional)) {
             $route->duration_minutes = $patch->duration_minutes;
         }
+
+        $route->preparation_minutes = WaterRoutePreparation::resolve(
+            $patch->preparation_minutes,
+            $route->preparation_minutes,
+            $route->duration_minutes,
+        );
 
         if (! ($patch->trace instanceof Optional)) {
             $route->trace = $patch->trace;

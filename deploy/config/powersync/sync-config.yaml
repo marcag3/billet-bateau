@@ -158,7 +158,8 @@ streams:
           program_id,
           name,
           ST_AsGeoJSON(trace) AS trace,
-          duration_minutes
+          duration_minutes,
+          preparation_minutes
         FROM water_routes
         WHERE water_routes.program_id = subscription.parameter('program_id')
           AND water_routes.program_id IN accessible_program_ids

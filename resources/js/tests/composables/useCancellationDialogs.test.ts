@@ -117,6 +117,19 @@ describe('useCancellationDialogs', () => {
         expect(lines()[0]).toBe('2 personnes enregistrées seront retirées du manifeste.');
     });
 
+    it('gives the planned departure too when it is not the time of the trip', async () => {
+        await open(({ confirmCancelTrip }) =>
+            confirmCancelTrip({
+                trip,
+                voyage: { ...voyage, scheduled_departure_at: new Date('2026-06-15T18:15:00Z') },
+                timezone: 'America/Toronto',
+                onOk,
+            }),
+        );
+
+        expect(lines()[1]).toBe('Départ prévu : 14 h 15');
+    });
+
     it('promises no email for a trip without a booking', async () => {
         await cancelTrip();
 

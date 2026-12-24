@@ -23,6 +23,7 @@ class WaterRoute extends Model
         'name',
         'trace',
         'duration_minutes',
+        'preparation_minutes',
         'created_at',
         'updated_at',
     ];
@@ -32,6 +33,7 @@ class WaterRoute extends Model
         return [
             'trace' => LineString::class,
             'duration_minutes' => 'integer',
+            'preparation_minutes' => 'integer',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];

@@ -22,6 +22,7 @@ final class WaterRoutePatchData extends Data
         #[WithCast(TrimmedStringCast::class)]
         public string|Optional|null $name = new Optional,
         public int|Optional|null $duration_minutes = new Optional,
+        public int|Optional|null $preparation_minutes = new Optional,
         #[WithCast(GeoJsonLineStringCast::class)]
         public LineString|Optional|null $trace = new Optional,
     ) {}
@@ -35,6 +36,7 @@ final class WaterRoutePatchData extends Data
             'program_id' => ['sometimes', 'nullable', 'ulid'],
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'duration_minutes' => ['sometimes', 'integer', 'min:1'],
+            'preparation_minutes' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'trace' => ['sometimes', 'required', 'string', new GeoJsonLineStringRule],
         ];
     }

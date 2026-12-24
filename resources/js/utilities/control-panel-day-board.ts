@@ -1,6 +1,9 @@
 import {
+    formatIsoInTimezone,
     formatSpokenTime,
+    isoToProgramDateAndTime,
     isValidCalendarDateYmd,
+    toIsoOrNull,
     toTimezoneDateYmd,
     utcDateToYmd,
 } from './program-timezone-datetime';
@@ -66,6 +69,35 @@ export function controlPanelTripNames(
             return [key, { name, departure: isAloneAtThatTime ? time : name }];
         }),
     );
+}
+
+/**
+ * When staff plan the departure at another time than the trip: a text to read (« 11:15 ») and one to hear
+ * (« 11 h 15 »), with the day if it is not the one of the trip. Null when both show the same time.
+ * Deadlines, seat release and reminders follow the time of the trip.
+ */
+export function plannedDepartureTimes(
+    trip: { scheduled_departure_at: Date | string | null },
+    voyage: { scheduled_departure_at?: Date | string | null } | null,
+    timezone: string,
+    locale: string,
+): { clock: string; spoken: string } | null {
+    const plannedAt = toIsoOrNull(voyage?.scheduled_departure_at);
+    if (plannedAt === null) {
+        return null;
+    }
+    const planned = isoToProgramDateAndTime(plannedAt, timezone);
+    const ofTrip = isoToProgramDateAndTime(toIsoOrNull(trip.scheduled_departure_at) ?? '', timezone);
+    const clock = formatIsoInTimezone(plannedAt, timezone, locale, { hour: '2-digit', minute: '2-digit' });
+    const spoken = formatSpokenTime(plannedAt, timezone, locale);
+
+    if (planned.date !== ofTrip.date) {
+        const day = (month: 'long' | 'short'): string =>
+            formatIsoInTimezone(plannedAt, timezone, locale, { day: 'numeric', month });
+        return { clock: `${day('short')} ${clock}`, spoken: `${day('long')}, ${spoken}` };
+    }
+
+    return planned.time === ofTrip.time ? null : { clock, spoken };
 }
 
 export function hasControlPanelTripDeparted(

@@ -9,10 +9,20 @@
 
         <div class="shrink-0 mt-14 w-full min-w-0 px-14">
             <div class="text-center min-w-0">
+                <!-- One short text per line: the card is narrow at the top. -->
+                <div v-if="plannedDeparture !== null" class="text-caption leading-none" aria-hidden="true">
+                    {{ t('programsControlAdmin.trip') }}
+                </div>
                 <h2 :id="titleId" class="text-h6 mx-auto my-0 w-fit" tabindex="-1" data-focus-anchor>
                     <span aria-hidden="true">{{ departureTimeLabel }}</span>
-                    <span class="sr-only">{{ names.name }}, {{ statusLabel }}</span>
+                    <span class="sr-only">{{ accessibleTitle }}</span>
                 </h2>
+                <template v-if="plannedDeparture !== null">
+                    <div class="text-caption leading-none" aria-hidden="true">
+                        {{ t('programsControlAdmin.scheduledDeparture') }}
+                    </div>
+                    <div class="text-h6" aria-hidden="true">{{ plannedDeparture.clock }}</div>
+                </template>
                 <div class="text-body2 text-weight-medium">{{ seatsLabel }}</div>
                 <div v-if="overbooked.length > 0" class="text-body2 text-weight-medium text-negative">
                     {{ overbooked }}
@@ -24,6 +34,7 @@
                 <div class="text-body2 ellipsis block max-w-full mx-auto" :title="productTitle" aria-hidden="true">
                     {{ productTitle }}
                 </div>
+                <div v-if="timeOnWaterLabel.length > 0" class="text-body2">{{ timeOnWaterLabel }}</div>
             </div>
         </div>
 
@@ -106,10 +117,12 @@ import {
     controlPanelCardOccupiedCount,
     controlPanelProductTitle,
     hasControlPanelTripDeparted,
+    plannedDepartureTimes,
     resolveControlPanelDepartedAssignmentLabels,
     type ControlPanelTripNames,
 } from '../../utilities/control-panel-day-board';
 import { formatIsoInTimezone } from '../../utilities/program-timezone-datetime';
+import { formatWaterRouteDurationLabel } from '../../utilities/public-booking-trip-display';
 import {
     CONTROL_PANEL_TRIP_CARD_MIN_HEIGHT_PX,
     CONTROL_PANEL_TRIP_CARD_WIDTH_PX,
@@ -167,6 +180,29 @@ const titleId = computed(() => `${sectionId.value}-title`);
 const productTitle = computed(() => controlPanelProductTitle(props.card.trip));
 
 const statusLabel = computed(() => tripDisplayStatusLabel(props.card.voyage?.status, t));
+
+const plannedDeparture = computed(() =>
+    plannedDepartureTimes(props.card.trip, props.card.voyage, props.programTimezone, String(locale.value)),
+);
+
+const accessibleTitle = computed((): string => {
+    const { name } = props.names;
+    const times =
+        plannedDeparture.value === null
+            ? [name]
+            : [
+                  t('programsControl.tripTime', { time: name }),
+                  t('programsControl.plannedDeparture', { time: plannedDeparture.value.spoken }),
+              ];
+    return [...times, statusLabel.value].join(', ');
+});
+
+const timeOnWaterLabel = computed((): string => {
+    const minutes = props.card.timeOnWaterMinutes;
+    return minutes == null
+        ? ''
+        : t('programsControl.timeOnWater', { duration: formatWaterRouteDurationLabel(minutes, t) });
+});
 
 const departureTimeLabel = computed((): string => {
     const raw = props.card.trip.scheduled_departure_at;

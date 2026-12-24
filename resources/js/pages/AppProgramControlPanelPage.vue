@@ -69,7 +69,7 @@
         <AppControlPanelStartVoyageModal v-model:open="departModalOpen" :boat-options="boatOptions"
             :guide-options="guideOptions" :initial-boat-ids="departCard?.initialBoatIds ?? []"
             :initial-guide-ids="departCard?.initialGuideIds ?? []"
-            :boarded-count="departCounts.boarded" :booked-count="departCounts.expected"
+            :departure-times="departTimes" :boarded-count="departCounts.boarded" :booked-count="departCounts.expected"
             :submitting="departSubmitting" @confirm="onConfirmDepart" @hide="restoreAfterDialog" />
     </q-page>
 </template>
@@ -112,7 +112,7 @@ import type { WalkInBookingConfirmPayload } from "../components/control-panel/Ap
 import type { BookingTicketTypeOption } from "../models/public-booking/public-booking.types";
 import { parseTripTicketConstraints } from "../utilities/trip-ticket-constraints";
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
-import { formatYmd } from "../utilities/program-timezone-datetime";
+import { formatSpokenTime, formatYmd } from "../utilities/program-timezone-datetime";
 import { preferredScrollBehavior } from "../utilities/scroll-behavior";
 import {
     isControlPanelManifestModifiable,
@@ -126,6 +126,7 @@ import {
     controlPanelTripNames,
     isControlPanelTripFinished,
     nextTripDateYmd,
+    plannedDepartureTimes,
 } from "../utilities/control-panel-day-board";
 
 const { t, locale } = useI18n();
@@ -322,6 +323,26 @@ const departCounts = computed(() =>
         ? { boarded: 0, expected: 0 }
         : controlPanelDepartureCounts(departCard.value),
 );
+
+const departTimes = computed((): string[] => {
+    const card = departCard.value;
+    const planned =
+        card == null
+            ? null
+            : plannedDepartureTimes(card.trip, card.voyage, programTimezone.value, String(locale.value));
+    if (card == null || planned === null) {
+        return [];
+    }
+    const tripTime = formatSpokenTime(
+        String(card.trip.scheduled_departure_at),
+        programTimezone.value,
+        String(locale.value),
+    );
+    return [
+        t("programsControl.tripTime", { time: tripTime }),
+        t("programsControl.plannedDeparture", { time: planned.spoken }),
+    ];
+});
 
 const walkInDialogOpen = ref(false);
 const walkInTripId = ref("");

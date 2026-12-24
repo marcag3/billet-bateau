@@ -63,6 +63,7 @@
     "This ticket is already checked in.": "Ce billet est déjà enregistré.",
     "The booking must belong to the same trip as this departure.": "La réservation doit appartenir à la même sortie que ce départ.",
     "The check-in must belong to this departure.": "L'enregistrement doit appartenir à ce départ.",
+    "The preparation time must be shorter than the total duration.": "Le temps de préparation doit être plus court que la durée totale.",
     "The program does not match the trip and water route.": "Le programme ne correspond pas à la sortie et au parcours.",
     "The provided password is incorrect.": "Le mot de passe fourni est incorrect.",
     "The selected boat is invalid.": "Le bateau sélectionné est invalide.",

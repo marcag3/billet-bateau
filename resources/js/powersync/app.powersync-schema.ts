@@ -126,6 +126,7 @@ const waterRoutesTable = new Table({
     name: column.text,
     trace: column.text,
     duration_minutes: column.integer,
+    preparation_minutes: column.integer,
 }, keepPrevious('program_id', 'name'));
 
 const templateDaysTable = new Table({

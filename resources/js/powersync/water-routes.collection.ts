@@ -9,6 +9,7 @@ export const waterRoutesSchema = z.object({
     name: z.string().min(1, 'Water route name is required').nullable().default(null),
     trace: z.string().nullable().default(null),
     duration_minutes: z.number().int().min(0, 'Duration cannot be negative').nullable().default(null),
+    preparation_minutes: z.number().int().min(0, 'Preparation cannot be negative').nullable().default(null),
 });
 
 export type WaterRouteInput = z.input<typeof waterRoutesSchema>;
