@@ -1,7 +1,7 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import { configure } from "vee-validate";
-import { Quasar, Notify, Dialog } from "quasar";
+import { Quasar } from "quasar";
 import "@quasar/extras/material-icons/material-icons.css";
 import "@quasar/quasar-ui-qcalendar/index.min.css";
 import { QCalendarDay, QCalendarMonth } from "@quasar/quasar-ui-qcalendar";
@@ -11,6 +11,7 @@ import "../css/tokens.css";
 import "../css/app.css";
 import AppLayout from "./layouts/AppLayout.vue";
 import router from "./router";
+import { quasarOptions } from "./quasar.options";
 import { useAuthStore } from "./store/auth.store";
 import { bootstrapDomainModels } from "./models/model.registry";
 import { i18n, syncQuasarLanguageWithI18n } from "./utilities/i18n";
@@ -39,12 +40,7 @@ const pinia = createPinia();
 
 app.use(pinia);
 app.use(router);
-app.use(Quasar, {
-    plugins: {
-        Notify,
-        Dialog,
-    },
-});
+app.use(Quasar, quasarOptions);
 app.component("QCalendarDay", QCalendarDay);
 app.component("QCalendarMonth", QCalendarMonth);
 app.use(i18n);

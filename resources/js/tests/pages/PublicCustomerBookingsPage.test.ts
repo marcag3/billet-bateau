@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
-import { Dialog, Notify, Quasar } from 'quasar';
+import { Quasar } from 'quasar';
 import PublicCustomerBookingsPage from '../../pages/PublicCustomerBookingsPage.vue';
+import { quasarOptions } from '../../quasar.options';
 import { PublicApiRequestError } from '../../services/publicApi';
 
 const { fetchPublicJsonMock, sendPublicJsonMock, replaceMock } = vi.hoisted(() => ({
@@ -60,7 +61,7 @@ async function mountPage(bookings: unknown[]) {
     }));
     const wrapper = mount(PublicCustomerBookingsPage, {
         global: {
-            plugins: [[Quasar, { plugins: { Dialog, Notify } }]],
+            plugins: [[Quasar, quasarOptions]],
             stubs: {
                 QPage: { template: '<div><slot /></div>' },
                 PublicProgramBookingTripStep: {

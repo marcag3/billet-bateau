@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import PublicBookingConfirmPage from '../../pages/PublicBookingConfirmPage.vue';
+import { quasarOptions } from '../../quasar.options';
 
 const TOKEN = 'a'.repeat(64);
 
@@ -27,7 +28,7 @@ vi.mock('../../services/publicApi', () => ({
 async function mountPage() {
     const wrapper = mount(PublicBookingConfirmPage, {
         global: {
-            plugins: [Quasar],
+            plugins: [[Quasar, quasarOptions]],
             stubs: { QPage: { template: '<div><slot /></div>' } },
         },
     });

@@ -4,6 +4,7 @@ import { Quasar } from 'quasar';
 import lang from 'quasar/lang/en-US';
 import { defineComponent, ref } from 'vue';
 import PublicProgramDetailPage from '../../pages/PublicProgramDetailPage.vue';
+import { quasarOptions } from '../../quasar.options';
 
 const { fetchPublicJsonMock, postPublicJsonMock } = vi.hoisted(() => ({
     fetchPublicJsonMock: vi.fn(),
@@ -104,7 +105,7 @@ describe('PublicProgramDetailPage', () => {
                 identifier: 'program-1',
             },
             global: {
-                plugins: [[Quasar, { lang }]],
+                plugins: [[Quasar, { ...quasarOptions, lang }]],
                 stubs: {
                     QPage: {
                         template: '<div><slot /></div>',
@@ -213,7 +214,7 @@ describe('PublicProgramDetailPage', () => {
                 identifier: 'program-1',
             },
             global: {
-                plugins: [[Quasar, { lang }]],
+                plugins: [[Quasar, { ...quasarOptions, lang }]],
                 stubs: {
                     QPage: {
                         template: '<div><slot /></div>',
@@ -297,7 +298,7 @@ describe('PublicProgramDetailPage', () => {
                 identifier: 'program-1',
             },
             global: {
-                plugins: [[Quasar, { lang }]],
+                plugins: [[Quasar, { ...quasarOptions, lang }]],
                 stubs: {
                     QPage: {
                         template: '<div><slot /></div>',

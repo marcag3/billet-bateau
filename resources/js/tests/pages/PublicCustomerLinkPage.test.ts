@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import PublicCustomerLinkPage from '../../pages/PublicCustomerLinkPage.vue';
+import { quasarOptions } from '../../quasar.options';
 import { useCustomerSession } from '../../composables/useCustomerSession';
 import { PublicApiRequestError } from '../../services/publicApi';
 
@@ -38,7 +39,7 @@ const validPreview = {
 async function mountPage() {
     const wrapper = mount(PublicCustomerLinkPage, {
         global: {
-            plugins: [Quasar],
+            plugins: [[Quasar, quasarOptions]],
             stubs: { QPage: { template: '<div><slot /></div>' } },
         },
     });
