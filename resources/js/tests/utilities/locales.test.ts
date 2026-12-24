@@ -10,11 +10,21 @@ const DYNAMIC_KEY_PREFIXES = [
     'sync.notices.warned', // upload-results.ts
 ];
 
+/** Spellings that are never right in French: the common words of the app without their accents, and « walk-in ». */
+const FRENCH_MISSPELLINGS =
+    /\b(acces|apres|capacite|creer|creneaux?|depart|details|donnees|etat|etre|journees?|modeles?|reessaye[rz]|reservations?|selectionne[rz]|televerser|walk-?ins?)\b/gi;
+
 type Messages = { [key: string]: string | Messages };
 
 function messageKeys(messages: Messages, prefix = ''): string[] {
     return Object.entries(messages).flatMap(([key, value]) =>
         typeof value === 'string' ? [prefix + key] : messageKeys(value, `${prefix}${key}.`),
+    );
+}
+
+function messageTexts(messages: Messages): string[] {
+    return Object.values(messages).flatMap((value) =>
+        typeof value === 'string' ? [value] : messageTexts(value),
     );
 }
 
@@ -43,5 +53,9 @@ describe('locales', () => {
 
     it('has no key that the code never uses', () => {
         expect(messageKeys(en).filter((key) => !isUsed(key))).toEqual([]);
+    });
+
+    it('spells the common French words with their accents', () => {
+        expect(messageTexts(fr).join('\n').match(FRENCH_MISSPELLINGS) ?? []).toEqual([]);
     });
 });
