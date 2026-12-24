@@ -44,6 +44,38 @@ const restrictedSyntax = [
     ].map((selector) => ({ selector, message: deviceTimezoneMessage })),
 ];
 
+const bareStringsInTemplate = [
+    'error',
+    {
+        // A text without a letter (`↕`, `!`, `24`) has nothing to translate.
+        allowlist: ['/\\P{L}+/u'],
+        // The rule does not merge this list with its default one, so the HTML attributes are repeated here.
+        attributes: {
+            '/.+/': [
+                'title',
+                'alt',
+                'placeholder',
+                'aria-label',
+                'aria-placeholder',
+                'aria-roledescription',
+                'aria-valuetext',
+                // Quasar props
+                'label',
+                'subtitle',
+                'caption',
+                'hint',
+                'error-message',
+                'prefix',
+                'suffix',
+                'no-data-label',
+                'no-results-label',
+                'loading-label',
+                'rows-per-page-label',
+            ],
+        },
+    },
+];
+
 export default tseslint.config(
     {
         ignores: ['vendor/**', 'public/build/**', 'node_modules/**'],
@@ -72,6 +104,7 @@ export default tseslint.config(
             'no-restricted-syntax': restrictedSyntax,
             // The core rule does not read Vue templates.
             'vue/no-restricted-syntax': restrictedSyntax,
+            'vue/no-bare-strings-in-template': bareStringsInTemplate,
             '@typescript-eslint/no-unused-vars': [
                 'error',
                 {

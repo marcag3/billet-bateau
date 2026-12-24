@@ -3,7 +3,7 @@
         <q-header elevated reveal class="bg-[linear-gradient(180deg,color-mix(in_srgb,var(--q-primary)_90%,white)_90%,var(--q-secondary))] text-white">
             <q-toolbar class="gap-2 w-full max-w-none m-0 box-border">
                 <q-btn v-if="showSideNav && $q.screen.lt.md" flat dense round icon="menu" class="mr-2"
-                    aria-label="Main menu" @click="leftDrawerOpen = !leftDrawerOpen" />
+                    :aria-label="t('common.mainMenu')" @click="leftDrawerOpen = !leftDrawerOpen" />
                 <q-toolbar-title class="app-toolbar-title flex items-center gap-3 min-w-0">
                     <q-btn-dropdown v-if="showAppNav && hasSelectedProgram" flat dense color="white"
                         :label="currentContextLabel" :aria-label="t('common.switchWorkspaceContext')">

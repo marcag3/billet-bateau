@@ -21,6 +21,7 @@ export default {
         edit: "Edit",
         delete: "Delete",
         backToPrograms: "Back to programs",
+        mainMenu: "Main menu",
         switchWorkspaceContext: "Switch workspace context",
         workspaceContext: {
             edit: "Edit",
