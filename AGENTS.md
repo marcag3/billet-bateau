@@ -28,16 +28,7 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 
 - In dev, `deploy/config/powersync` is bind-mounted. After you edit the sync config, run `docker compose restart powersync`.
 - In production, PowerSync is embedded in the app image (`Dockerfile`, `powersync_vendor` stage → `/opt/powersync`) and runs as the `powersync` compose service (`start -r unified`). Buckets are compacted daily at 03:00 by `powersync:compact`.
-- Claude's built-in browser cannot fetch scripts from a `SharedWorker` or a service worker, so PowerSync fails there with `Failed to fetch dynamically imported module`. To see synced data, open `/robots.txt` and run this in the page. PowerSync then uses a plain worker:
-
-  ```js
-  const html = await (await fetch('/app/programs')).text();
-  delete window.SharedWorker;
-  history.replaceState(null, '', '/app/programs');
-  document.open(); document.write(html); document.close();
-  ```
-
-  Do it again after every page reload or `npm run build`.
+- Before you open the app in Claude's built-in browser, or to simulate offline or a server error there, read `docs/agents/offline-testing.md`: PowerSync does not start in that browser without its script.
 
 ## Where to look
 

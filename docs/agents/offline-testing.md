@@ -1,0 +1,51 @@
+# Testing sync, offline and server errors in Claude's built-in browser
+
+The built-in browser cannot fetch scripts from a `SharedWorker` or a service worker, so PowerSync fails there with `Failed to fetch dynamically imported module`. The script below opens the app with a plain worker instead, and adds `setServer()` to cut the server off for this tab only.
+
+## Open the app
+
+1. Without `public/hot`, the page serves the last build: run `npm run build` first if the frontend changed.
+2. Sign in on `http://127.0.0.1` with the account of `LocalDemoSeeder`.
+3. Open `/robots.txt` and run this in the page:
+
+   ```js
+   const realFetch = window.fetch.bind(window);
+   let mode = 'up';
+   let connections = new AbortController();
+   window.setServer = (next) => {
+     mode = next;
+     Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => mode !== 'offline' });
+     if (mode === 'offline') {
+       connections.abort(new TypeError('Failed to fetch'));
+       connections = new AbortController();
+     }
+     window.dispatchEvent(new Event(mode === 'offline' ? 'offline' : 'online'));
+   };
+   window.fetch = async (input, init) => {
+     const request = new Request(input, init);
+     if (mode === 'offline') throw new TypeError('Failed to fetch');
+     if (mode === 'error' && request.url.endsWith('/api/powersync/upload')) {
+       return Response.json({ message: 'Simulated failure' }, { status: 500 });
+     }
+     return realFetch(request, { signal: AbortSignal.any([request.signal, connections.signal]) });
+   };
+   const html = await (await realFetch('/app/programs')).text();
+   delete window.SharedWorker;
+   history.replaceState(null, '', '/app/programs');
+   document.open(); document.write(html); document.close();
+   ```
+
+Move around by clicking in the app. A page reload or `navigate` loses the script: start again from `/robots.txt`. Writes still in the queue survive it.
+
+## Simulate a failure
+
+| Call                   | Effect                                                            |
+| ---------------------- | ----------------------------------------------------------------- |
+| `setServer('offline')` | Every request fails, open sync stream included.                   |
+| `setServer('error')`   | Uploads answer 500, the rest works. The app shows a blocked queue. |
+| `setServer('up')`      | Back to normal. The queue empties within about 10 seconds.        |
+
+1. Call `setServer('offline')`, then make the change in the app.
+2. Open the sync menu (cloud icon) and wait until it counts the write as pending. Switching earlier can send the write to the wrong server state.
+3. Call `setServer('error')` or `setServer('up')`, wait about 10 seconds, and read the sync menu again.
+4. Finish with `setServer('up')` and an empty queue, then check the row in PostgreSQL.
