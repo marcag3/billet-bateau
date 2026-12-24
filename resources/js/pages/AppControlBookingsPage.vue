@@ -126,7 +126,7 @@ import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { isBookingCancelled, useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useCurrentTime } from '../composables/useCurrentTime';
-import { useConfirmDialog } from '../composables/useConfirmDialog';
+import { useCancellationDialogs } from '../composables/useCancellationDialogs';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
 import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
 import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
@@ -180,7 +180,7 @@ const powersync = getAppPowerSyncContext();
 const { t, locale } = useI18n();
 const $q = useQuasar();
 const route = useRoute();
-const { confirm } = useConfirmDialog();
+const { confirmCancelBooking: openCancelBookingDialog } = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
 const { cancelBooking } = useBookingAdminCrud();
 const showCancelledBookings = ref(false);
@@ -486,9 +486,10 @@ function canCancelBooking(row: BookingTableRow): boolean {
 }
 
 function confirmCancelBooking(row: BookingTableRow): void {
-    confirm({
-        title: t('programsControlAdmin.cancelBookingTitle'),
-        message: t('programsControlAdmin.cancelBookingMessage'),
+    openCancelBookingDialog({
+        name: row.contact_name ?? '—',
+        ticketCount: row.ticketCount,
+        departure: row.departure,
         onOk: async () => {
             try {
                 await cancelBooking(String(row.id));

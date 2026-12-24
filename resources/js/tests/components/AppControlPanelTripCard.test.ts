@@ -19,6 +19,10 @@ vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: ({ onOk }: { onOk: () => void }) => onOk() }),
 }));
 
+vi.mock('../../composables/useCancellationDialogs', () => ({
+    useCancellationDialogs: () => ({ confirmCancelBooking: ({ onOk }: { onOk: () => void }) => onOk() }),
+}));
+
 enableAutoUnmount(afterEach);
 
 /** Opens a « more actions » menu, which is rendered at the end of the page, and returns its actions. */

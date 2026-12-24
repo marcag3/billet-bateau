@@ -278,6 +278,9 @@ function confirmDelete() {
         message: t("boatsList.deleteConfirmMessage", {
             name: String(b.name ?? ""),
         }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             isDeleting.value = true;
             try {

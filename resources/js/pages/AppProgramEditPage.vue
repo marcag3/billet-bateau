@@ -214,6 +214,9 @@ function confirmDelete(): void {
         message: t("programsEdit.deleteConfirmMessage", {
             name: String(program.name ?? ""),
         }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             const id = programId.value;
             if (id.length === 0) {

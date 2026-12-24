@@ -40,7 +40,8 @@ function onDismissAll(): void {
         title: t('sync.notices.dismissAll'),
         message: t('sync.notices.dismissAllConfirm'),
         okLabel: t('sync.notices.dismissAll'),
-        cancelLabel: t('common.cancel'),
+        cancelLabel: t('sync.notices.keepAll'),
+        isDestructive: true,
         onOk: dismissAll,
     });
 }

@@ -169,7 +169,7 @@
                             color="negative"
                             icon="person_remove"
                             :aria-label="t('programsControl.removePassenger')"
-                            @click="() => onRemovePassenger(String(passenger.id))"
+                            @click="() => onRemovePassenger(passenger)"
                         />
                     </q-item-section>
                 </q-item>
@@ -200,6 +200,7 @@ import type { VoyageOutput } from '../../powersync/voyages.collection';
 import type { PassengerOutput } from '../../powersync/passengers.collection';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
 import { useProgramTripSelectOptions } from '../../composables/useProgramTripSelectOptions';
+import { useCancellationDialogs } from '../../composables/useCancellationDialogs';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useNotifyAsyncAction } from '../../composables/useNotifyAsyncAction';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
@@ -221,6 +222,7 @@ const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
 const $q = useQuasar();
 const { confirm } = useConfirmDialog();
+const { confirmCancelTrip, confirmUncancelTrip, confirmDeleteVoyage } = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
 const { runWithNotify } = useNotifyAsyncAction();
 const {
@@ -510,9 +512,8 @@ const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
 });
 
 function confirmDelete(): void {
-    confirm({
-        title: t('programsControlAdmin.deleteVoyageTitle'),
-        message: t('programsControlAdmin.deleteVoyageMessage'),
+    confirmDeleteVoyage({
+        passengerCount: passengers.value.length,
         onOk: async () => {
             isDeleting.value = true;
             try {
@@ -555,6 +556,9 @@ function onRevertDepart(): void {
     confirm({
         title: t('programsControlAdmin.revertDepartTitle'),
         message: t('programsControlAdmin.revertDepartMessage'),
+        okLabel: t('programsControlAdmin.revertDepart'),
+        cancelLabel: t('programsControlAdmin.keepDepart'),
+        isDestructive: true,
         onOk: () => revertDeparture(voyageId.value),
     });
 }
@@ -563,18 +567,23 @@ function onRevertArrive(): void {
     confirm({
         title: t('programsControlAdmin.revertArriveTitle'),
         message: t('programsControlAdmin.revertArriveMessage'),
+        okLabel: t('programsControlAdmin.revertArrive'),
+        cancelLabel: t('programsControlAdmin.keepArrive'),
+        isDestructive: true,
         onOk: () => revertArrival(voyageId.value),
     });
 }
 
 function onCancel(): void {
-    const trip = selectedTrip.value;
+    // The saved trip, whose bookings are cancelled: another one may be selected in the form.
+    const trip = tripRows.value.find((row) => row.id === currentVoyage.value?.trip_id);
     if (trip == null) {
         return;
     }
-    confirm({
-        title: t('programsControl.cancelTripConfirmTitle'),
-        message: t('programsControl.cancelTripConfirmMessage'),
+    confirmCancelTrip({
+        trip,
+        voyage: currentVoyage.value,
+        timezone: programTimezone.value,
         onOk: () => cancelTrip({ trip, existingVoyage: currentVoyage.value }),
     });
 }
@@ -585,9 +594,10 @@ function onUncancel(): void {
     if (trip == null || voyage == null) {
         return;
     }
-    confirm({
-        title: t('programsControl.uncancelTripConfirmTitle'),
-        message: t('programsControl.uncancelTripConfirmMessage'),
+    confirmUncancelTrip({
+        trip,
+        voyage,
+        timezone: programTimezone.value,
         onOk: () => uncancelTrip({ trip, existingVoyage: voyage }),
     });
 }
@@ -600,11 +610,14 @@ function onViewBooking(bookingId: string): void {
     emit('open-booking', id);
 }
 
-function onRemovePassenger(passengerId: string): void {
+function onRemovePassenger(passenger: PassengerOutput): void {
     confirm({
-        title: t('programsControl.removePassenger'),
-        message: t('programsControl.removePassengerConfirm', { name: '' }),
-        onOk: () => removePassenger(passengerId),
+        title: t('programsControl.removePassengerTitle'),
+        message: t('programsControl.removePassengerConfirm', { name: passenger.name ?? '—' }),
+        okLabel: t('programsControl.removePassenger'),
+        cancelLabel: t('common.keep'),
+        isDestructive: true,
+        onOk: () => removePassenger(String(passenger.id)),
     });
 }
 </script>

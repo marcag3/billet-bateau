@@ -11,10 +11,12 @@ const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
     programTimezone: { value: '' },
     updateVoyage: vi.fn(),
+    removePassenger: vi.fn(),
+    confirm: vi.fn(),
 }));
 
 vi.mock('vue-i18n', () => ({
-    useI18n: () => ({ locale: { value: 'fr-CA' }, t: (key: string) => key }),
+    useI18n: () => ({ locale: { value: 'fr-CA' }, t: (key: string, named?: { name?: string }) => [key, named?.name].join(' ').trim() }),
 }));
 vi.mock('quasar', async (importOriginal) => ({
     ...(await importOriginal<typeof import('quasar')>()),
@@ -31,10 +33,10 @@ vi.mock('../../composables/useProgramTripSelectOptions', () => ({
     }),
 }));
 vi.mock('../../composables/useControlVoyageAdminOps', () => ({
-    useControlVoyageAdminOps: () => ({ updateVoyage: mocks.updateVoyage }),
+    useControlVoyageAdminOps: () => ({ updateVoyage: mocks.updateVoyage, removePassenger: mocks.removePassenger }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
-    useConfirmDialog: () => ({ confirm: vi.fn() }),
+    useConfirmDialog: () => ({ confirm: mocks.confirm }),
 }));
 
 function collectionOf(rows: Record<string, unknown>[]) {
@@ -48,7 +50,7 @@ function collectionOf(rows: Record<string, unknown>[]) {
     );
 }
 
-async function mountForm(times: Record<string, Date | null>) {
+async function mountForm(times: Record<string, Date | null>, passengers: Record<string, unknown>[] = []) {
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
         collections: {
@@ -67,7 +69,7 @@ async function mountForm(times: Record<string, Date | null>) {
             ]),
             voyage_boat: collectionOf([]),
             voyage_guide: collectionOf([]),
-            passengers: collectionOf([]),
+            passengers: collectionOf(passengers),
             water_routes: collectionOf([]),
             boats: collectionOf([]),
             guides: collectionOf([]),
@@ -184,4 +186,17 @@ describe('AppControlVoyageEditForm on a device in Tokyo', () => {
         expect(saved.startedAt).toBeUndefined();
         expect(saved.arrivedAt).toBeNull();
     });
+});
+
+it('names the passenger to take off the manifest', async () => {
+    mocks.programTimezone = ref('America/Toronto');
+    const form = await mountForm({}, [{ id: 'passenger-1', voyage_id: 'voyage-1', name: 'Julie Roy', booking_id: null }]);
+
+    await form.get('button[aria-label="programsControl.removePassenger"]').trigger('click');
+    const [{ message, isDestructive, onOk }] = mocks.confirm.mock.lastCall ?? [];
+
+    expect(message).toBe('programsControl.removePassengerConfirm Julie Roy');
+    expect(isDestructive).toBe(true);
+    onOk();
+    expect(mocks.removePassenger).toHaveBeenCalledWith('passenger-1');
 });

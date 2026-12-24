@@ -826,6 +826,9 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             message: t("tripsCalendar.clearUnbookedConfirmMessage", {
                 date: dateStr,
             }),
+            okLabel: t("tripsCalendar.clearUnbookedTripsForDay"),
+            cancelLabel: t("common.keep"),
+            isDestructive: true,
             onOk: async () => {
                 const col = tripsCollection.value;
                 if (!col) {

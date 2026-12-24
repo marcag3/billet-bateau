@@ -156,6 +156,9 @@ function confirmDelete(row: ProductListRow): void {
         message: t("productsList.deleteConfirmMessage", {
             name: productTitle(row),
         }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             try {
                 const col = productsCollection.value;

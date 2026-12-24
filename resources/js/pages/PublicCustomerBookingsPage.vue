@@ -199,8 +199,9 @@ function onCancel(booking: CustomerBooking): void {
     confirm({
         title: t('publicCustomerBookings.cancel'),
         message: t('publicCustomerBookings.cancelConfirm', { departure: departureLabel(booking).replace('\n', ', ') }),
-        okLabel: t('publicBookingCancel.confirmButton'),
+        okLabel: t('publicCustomerBookings.cancel'),
         cancelLabel: t('publicBookingCancel.keepBooking'),
+        isDestructive: true,
         onOk: () => save(() => cancel(booking.summary.id), t('publicCustomerBookings.cancelDone')),
     });
 }

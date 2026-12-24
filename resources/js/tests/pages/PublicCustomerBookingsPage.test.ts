@@ -143,9 +143,13 @@ describe('PublicCustomerBookingsPage', () => {
         const wrapper = await mountPage([booking('open')]);
         await wrapper.get('[data-testid="cancel"]').trigger('click');
         await flushPromises();
-        await clickInDialog('.q-dialog-plugin .q-btn:last-child');
+        // The red button does nothing until the dialog is open.
+        await vi.waitFor(async () => {
+            await clickInDialog('.q-dialog-plugin .q-btn:last-child');
+            expect(sendPublicJsonMock).toHaveBeenCalledWith('DELETE', `${BOOKINGS_URL}/open`);
+        });
+        await flushPromises();
 
-        expect(sendPublicJsonMock).toHaveBeenCalledWith('DELETE', `${BOOKINGS_URL}/open`);
         expect(replaceMock).toHaveBeenCalledWith({ name: 'public.customer.login' });
     });
 });

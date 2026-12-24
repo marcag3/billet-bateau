@@ -42,6 +42,7 @@ import { useLiveQuery } from '@tanstack/vue-db';
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 
 const powersync = getAppPowerSyncContext();
+import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import { useProgramBoatTypes } from '../../composables/useProgramBoatTypes';
 import AppMapSelect from '../molecules/AppMapSelect.vue';
@@ -71,6 +72,7 @@ function onModelValueUpdate(
 
 const { t } = useI18n();
 const $q = useQuasar();
+const { confirm } = useConfirmDialog();
 const { notifyError } = useNotifyErrorFromCatch();
 
 const boatTypesCollection = powersync.collections.boat_types;
@@ -155,13 +157,13 @@ function onRename(opt: { id: string; name: string }) {
 
 // --- Delete ---
 function onDelete(opt: { id: string; name: string }) {
-    $q.dialog({
+    confirm({
         title: t('boatTypesList.deleteConfirmTitle'),
         message: t('boatTypesList.deleteConfirmMessage', { name: opt.name }),
-        cancel: true,
-        persistent: true,
-    }).onOk(() => {
-        void (async () => {
+        okLabel: t('common.delete'),
+        cancelLabel: t('common.keep'),
+        isDestructive: true,
+        onOk: async () => {
             try {
                 const col = boatTypesCollection.value;
                 if (!col) return;
@@ -177,7 +179,7 @@ function onDelete(opt: { id: string; name: string }) {
             } catch (e) {
                 notifyError(e, t('boatTypesList.errorGeneric'));
             }
-        })();
+        },
     });
 }
 </script>

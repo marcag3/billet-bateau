@@ -554,6 +554,9 @@ function confirmDeleteSlotFromDialog(): void {
     confirm({
         title: t("templateDaysList.deleteSlotConfirmTitle"),
         message: t("templateDaysList.deleteSlotConfirmMessage", { time }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             isDeletingSlot.value = true;
             try {

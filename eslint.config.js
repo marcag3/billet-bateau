@@ -168,6 +168,13 @@ export default tseslint.config(
             // The core rule does not read Vue templates.
             'vue/no-restricted-syntax': [...restrictedSyntax, ...restrictedTemplateSyntax],
             'vue/no-bare-strings-in-template': bareStringsInTemplate,
+            'no-restricted-properties': [
+                'error',
+                ...[{ object: '$q', property: 'dialog' }, { object: 'Dialog', property: 'create' }].map((access) => ({
+                    ...access,
+                    message: 'Its buttons say OK and Cancel. Use `useConfirmDialog()`, which asks for precise labels.',
+                })),
+            ],
             '@typescript-eslint/no-unused-vars': [
                 'error',
                 {

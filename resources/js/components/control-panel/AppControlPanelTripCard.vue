@@ -90,6 +90,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useCancellationDialogs } from '../../composables/useCancellationDialogs';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import {
@@ -155,6 +156,7 @@ const emit = defineEmits<{
 }>();
 const { t, locale } = useI18n();
 const { confirm } = useConfirmDialog();
+const { confirmCancelBooking } = useCancellationDialogs();
 
 const cardHeightPx = ref(CONTROL_PANEL_TRIP_CARD_MIN_HEIGHT_PX);
 const hull = computed(() => tripCardHull(cardHeightPx.value));
@@ -310,12 +312,10 @@ function onRemoveBooking(entry: ManifestEntry): void {
     if (bookingId == null) {
         return;
     }
-    const count = entry.people.length;
-    confirm({
-        title: t('programsControl.removeWalkIn'),
-        message: t('programsControl.removeWalkInConfirm', {
-            name: count > 1 ? `${entry.name} (${count})` : entry.name,
-        }),
+    confirmCancelBooking({
+        name: entry.name,
+        ticketCount: entry.people.length,
+        departure: props.names.departure,
         onOk: () => emit('remove-booking', bookingId),
     });
 }
@@ -328,14 +328,20 @@ function onRemovePerson(entry: ManifestEntry, person: ManifestPerson): void {
     if (entry.bookingId != null) {
         confirm({
             title: t('programsControl.undoCheckIn'),
-            message: t('programsControl.undoCheckInConfirm', { name: person.name }),
+            message: t('programsControl.undoCheckInConfirm', { name: person.name, count: 1 }, 1),
+            okLabel: t('programsControl.undoCheckIn'),
+            cancelLabel: t('programsControl.keepCheckIn'),
+            isDestructive: true,
             onOk: () => emit('undo-check-in-passenger', passengerId),
         });
         return;
     }
     confirm({
-        title: t('programsControl.removePassenger'),
+        title: t('programsControl.removePassengerTitle'),
         message: t('programsControl.removePassengerConfirm', { name: person.name }),
+        okLabel: t('programsControl.removePassenger'),
+        cancelLabel: t('common.keep'),
+        isDestructive: true,
         onOk: () => emit('remove-passenger', passengerId),
     });
 }

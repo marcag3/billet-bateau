@@ -355,6 +355,9 @@ function confirmRevokeInvite(invitation: ProgramPendingInvitation): void {
         message: t("programsMembers.revokeInviteConfirmMessage", {
             email: invitation.email,
         }),
+        okLabel: t("programsMembers.revokeInvite"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             const id = programId.value;
             if (id.length === 0) {
@@ -380,6 +383,9 @@ function confirmRemove(member: ProgramMember): void {
         message: t("programsMembers.removeConfirmMessage", {
             name: member.name,
         }),
+        okLabel: t("programsMembers.removeAccess"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             const id = programId.value;
             if (id.length === 0) {
@@ -410,6 +416,9 @@ function confirmTransfer(member: ProgramMember): void {
         message: t("programsMembers.transferConfirmMessage", {
             name: member.name,
         }),
+        okLabel: t("programsMembers.transferOwnership"),
+        cancelLabel: t("programsMembers.stayOwner"),
+        isDestructive: true,
         onOk: async () => {
             const id = programId.value;
             if (id.length === 0) {

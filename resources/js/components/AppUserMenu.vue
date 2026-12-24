@@ -112,6 +112,9 @@ function disconnect(): void {
     confirm({
         title: t("common.disconnect"),
         message: t("common.disconnectUnsentChanges", { count: pendingCount }, pendingCount),
+        okLabel: t("common.disconnect"),
+        cancelLabel: t("common.stayConnected"),
+        isDestructive: true,
         onOk: signOut,
     });
 }

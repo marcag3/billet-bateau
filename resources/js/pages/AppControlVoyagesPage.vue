@@ -102,7 +102,7 @@ import {
     filterRowsByVoyageStatus,
 } from '../utilities/control-admin-table-filters';
 import { useControlVoyageAdminOps } from '../composables/useControlVoyageAdminOps';
-import { useConfirmDialog } from '../composables/useConfirmDialog';
+import { useCancellationDialogs } from '../composables/useCancellationDialogs';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
 import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
@@ -132,7 +132,7 @@ const powersync = getAppPowerSyncContext();
 const { t, locale } = useI18n();
 const $q = useQuasar();
 const route = useRoute();
-const { confirm } = useConfirmDialog();
+const { confirmDeleteVoyage } = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
 const { deleteVoyage } = useControlVoyageAdminOps();
 const searchText = ref('');
@@ -349,9 +349,8 @@ function onOpenBookingFromVoyage(bookingId: string): void {
 }
 
 function confirmDelete(row: VoyageTableRow): void {
-    confirm({
-        title: t('programsControlAdmin.deleteVoyageTitle'),
-        message: t('programsControlAdmin.deleteVoyageMessage'),
+    confirmDeleteVoyage({
+        passengerCount: row.passengerCount,
         onOk: async () => {
             try {
                 await deleteVoyage(String(row.id));

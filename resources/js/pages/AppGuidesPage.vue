@@ -107,6 +107,9 @@ function confirmDelete(row: GuideOutput): void {
         message: t("guidesList.deleteConfirmMessage", {
             name: guideDisplayName(row),
         }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             try {
                 const col = guidesCollection.value;

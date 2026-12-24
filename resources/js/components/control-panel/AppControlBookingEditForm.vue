@@ -137,7 +137,7 @@
                                 dense
                                 color="negative"
                                 icon="delete"
-                                :disable="hasCheckIn"
+                                :disable="hasCheckIn || isCancelled"
                                 @click="() => confirmDeleteTicket(ticket)"
                             />
                         </div>

@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
     updateBooking: vi.fn(),
     confirmBooking: vi.fn(),
     notify: vi.fn(),
+    confirm: vi.fn(),
+    removeBookingTicket: vi.fn(),
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -34,13 +36,14 @@ vi.mock('../../composables/useBookingAdminCrud', () => ({
         updateBooking: mocks.updateBooking,
         confirmBooking: mocks.confirmBooking,
         clearSeatReleases: vi.fn(),
+        removeBookingTicket: mocks.removeBookingTicket,
     }),
 }));
 vi.mock('../../composables/useControlPanelUndoCheckIn', () => ({
     useControlPanelUndoCheckIn: () => ({ undoCheckInForBooking: vi.fn() }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
-    useConfirmDialog: () => ({ confirm: vi.fn() }),
+    useConfirmDialog: () => ({ confirm: mocks.confirm }),
 }));
 
 function collectionOf(rows: Record<string, unknown>[]) {
@@ -182,5 +185,24 @@ describe('useControlBookingEditForm', () => {
         await form.onConfirmBooking();
 
         expect(mocks.confirmBooking).toHaveBeenCalledTimes(confirms ? 1 : 0);
+    });
+
+    it('says that removing the last ticket cancels the whole booking', async () => {
+        const form = await mountForm();
+        const [ticketRow] = form.tickets.value;
+
+        form.confirmDeleteTicket(ticketRow);
+        expect(mocks.confirm.mock.lastCall?.[0].okLabel).toBe('programsControlAdmin.removeTicket');
+
+        const { booking_tickets } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
+        booking_tickets.value.delete('ticket-2');
+        await flushPromises();
+        form.confirmDeleteTicket(ticketRow);
+        const [{ okLabel, message, onOk }] = mocks.confirm.mock.lastCall ?? [];
+
+        expect(okLabel).toBe('programsControlAdmin.cancelBooking');
+        expect(message).toContain('programsControl.cancelsWholeBooking');
+        await onOk();
+        expect(mocks.removeBookingTicket).toHaveBeenCalledWith('ticket-1', 'booking-1', 1);
     });
 });

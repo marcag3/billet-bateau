@@ -402,6 +402,9 @@ export function useTripModalUpsert(
         confirm({
             title: t("tripsList.deleteConfirmTitle"),
             message: t("tripsList.deleteConfirmMessage"),
+            okLabel: t("common.delete"),
+            cancelLabel: t("common.keep"),
+            isDestructive: true,
             onOk: async () => {
                 isDeleting.value = true;
                 try {

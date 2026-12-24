@@ -21,6 +21,7 @@ import type { PassengerOutput } from '../powersync/passengers.collection';
 import { useBookingAdminCrud, isBookingCancelled } from './useBookingAdminCrud';
 import { useProgramTripSelectOptions } from './useProgramTripSelectOptions';
 import { useControlPanelUndoCheckIn } from './useControlPanelUndoCheckIn';
+import { useCancellationDialogs, type BookingScope } from './useCancellationDialogs';
 import { useConfirmDialog } from './useConfirmDialog';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
@@ -51,6 +52,7 @@ export function useControlBookingEditForm(
     const { t, locale } = useI18n();
     const $q = useQuasar();
     const { confirm } = useConfirmDialog();
+    const { bookingLabel, confirmCancelBooking: openCancelBookingDialog } = useCancellationDialogs();
     const { notifyError } = useNotifyErrorFromCatch();
     const { runWithNotify } = useNotifyAsyncAction();
     const {
@@ -523,10 +525,32 @@ export function useControlBookingEditForm(
         }
     }
 
+    /** The booking as it is saved: the form may hold changes, such as another trip. */
+    function bookingScope(): BookingScope {
+        const trip = tripRows.value.find(
+            (row) => String(row.id) === String(currentBooking.value?.trip_id ?? ''),
+        );
+        return {
+            name: String(currentBooking.value?.contact_name ?? '—'),
+            ticketCount: tickets.value.length,
+            departure: trip == null ? '—' : formatTripSelectLabel(trip),
+        };
+    }
+
     function confirmRestoreBooking(): void {
         confirm({
             title: t('programsControlAdmin.restoreBookingConfirmTitle'),
-            message: t('programsControlAdmin.restoreBookingConfirmMessage'),
+            message: [
+                bookingLabel(bookingScope()),
+                t(
+                    String(currentBooking.value?.contact_email ?? '').trim() === ''
+                        ? 'programsControl.noEmailToGuest'
+                        : 'programsControlAdmin.restoreBookingEmail',
+                ),
+            ],
+            okLabel: t('programsControlAdmin.restoreBooking'),
+            cancelLabel: t('programsControl.keepCancelled'),
+            isDestructive: false,
             onOk: async () => {
                 isRestoring.value = true;
                 try {
@@ -547,9 +571,8 @@ export function useControlBookingEditForm(
     }
 
     function confirmCancelBooking(): void {
-        confirm({
-            title: t('programsControlAdmin.cancelBookingTitle'),
-            message: t('programsControlAdmin.cancelBookingMessage'),
+        openCancelBookingDialog({
+            ...bookingScope(),
             onOk: async () => {
                 isCancelling.value = true;
                 try {
@@ -572,7 +595,15 @@ export function useControlBookingEditForm(
     function confirmDeleteBooking(): void {
         confirm({
             title: t('programsControlAdmin.deleteBookingTitle'),
-            message: t('programsControlAdmin.deleteBookingMessage'),
+            message: [
+                t('programsControlAdmin.deleteBookingMessage', {
+                    name: String(currentBooking.value?.contact_name ?? '—'),
+                }),
+                t('programsControl.noEmailToGuest'),
+            ],
+            okLabel: t('common.delete'),
+            cancelLabel: t('common.keep'),
+            isDestructive: true,
             onOk: async () => {
                 isDeleting.value = true;
                 try {
@@ -644,26 +675,43 @@ export function useControlBookingEditForm(
     }
 
     function confirmDeleteTicket(ticket: BookingTicketOutput): void {
+        const remaining = tickets.value.length - 1;
+        const onOk = (): Promise<void> =>
+            removeBookingTicket(String(ticket.id), bookingId.value, remaining + 1);
+
+        if (remaining === 0) {
+            openCancelBookingDialog({ ...bookingScope(), onOk });
+            return;
+        }
+
         confirm({
-            title: t('programsControl.removeWalkIn'),
-            message: t('programsControl.removeWalkInConfirm', {
-                name: String(ticket.name ?? ''),
-            }),
-            onOk: () =>
-                removeBookingTicket(
-                    String(ticket.id),
-                    bookingId.value,
-                    tickets.value.length,
+            title: t('programsControlAdmin.removeTicketTitle'),
+            message: [
+                t(
+                    'programsControlAdmin.removeTicketMessage',
+                    { name: String(ticket.name ?? '—'), count: remaining },
+                    remaining,
                 ),
+                t('programsControl.noEmailToGuest'),
+            ],
+            okLabel: t('programsControlAdmin.removeTicket'),
+            cancelLabel: t('programsControlAdmin.keepTicket'),
+            isDestructive: true,
+            onOk,
         });
     }
 
     function onUndoCheckIn(): void {
         confirm({
             title: t('programsControl.undoCheckIn'),
-            message: t('programsControl.undoCheckInConfirm', {
-                name: String(contactName.value ?? ''),
-            }),
+            message: t(
+                'programsControl.undoCheckInConfirm',
+                { name: String(currentBooking.value?.contact_name ?? '—'), count: passengers.value.length },
+                passengers.value.length,
+            ),
+            okLabel: t('programsControl.undoCheckIn'),
+            cancelLabel: t('programsControl.keepCheckIn'),
+            isDestructive: true,
             onOk: () => undoCheckInForBooking(bookingId.value, passengers.value),
         });
     }

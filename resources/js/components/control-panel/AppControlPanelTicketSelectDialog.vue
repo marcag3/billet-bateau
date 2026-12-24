@@ -1,8 +1,8 @@
 <template>
-    <q-dialog v-model="open">
+    <q-dialog v-model="open" aria-labelledby="ticket-select-title">
         <q-card style="min-width: 320px; max-width: 480px">
-            <q-card-section class="text-h6">
-                {{ title }}
+            <q-card-section>
+                <h2 id="ticket-select-title" class="text-h6 m-0">{{ title }}</h2>
             </q-card-section>
 
             <q-card-section v-if="message" class="text-body2 q-pt-none">
@@ -18,11 +18,12 @@
             </q-card-section>
 
             <q-card-actions align="right">
-                <q-btn v-close-popup flat no-caps :label="t('common.cancel')" />
+                <q-btn v-close-popup flat no-caps class="min-h-11!" :label="cancelLabel" />
                 <q-btn
                     v-close-popup
                     color="primary"
                     no-caps
+                    class="min-h-11!"
                     :disable="selectedTicketIds.length === 0"
                     :label="confirmLabel(selectedTicketIds.length)"
                     @click="emit('confirm', selectedTicketIds)"
@@ -34,13 +35,13 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { useI18n } from 'vue-i18n';
 import type { ControlPanelBookingTicketRow } from '../../utilities/control-panel-manifest';
 
 const props = defineProps<{
     title: string;
     message?: string;
     confirmLabel: (count: number) => string;
+    cancelLabel: string;
     tickets: ControlPanelBookingTicketRow[];
     ticketTypeTitlesById: Readonly<Record<string, string>>;
 }>();
@@ -50,8 +51,6 @@ const emit = defineEmits<{
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
-
-const { t } = useI18n();
 
 const selectedTicketIds = ref<string[]>([]);
 

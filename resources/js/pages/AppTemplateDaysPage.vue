@@ -93,6 +93,9 @@ function confirmDeleteTemplateDay(td: TemplateDayOutput) {
     confirm({
         title: t("templateDaysList.deleteConfirmTitle"),
         message: t("templateDaysList.deleteConfirmMessage", { name }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             const col = templateDaysCollection.value;
             if (!col) return;

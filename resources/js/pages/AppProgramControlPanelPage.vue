@@ -54,13 +54,14 @@
 
         <AppControlPanelTicketSelectDialog v-model:open="checkInDialogOpen" :tickets="checkInTickets"
             :title="t('programsControl.checkInWhoIsHere')"
-            :confirm-label="(count) => t('programsControl.checkInCount', { count })"
+            :confirm-label="(count) => t('programsControl.checkInCount', { count })" :cancel-label="t('common.cancel')"
             :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmCheckIn"
             @hide="restoreAfterDialog" />
 
         <AppControlPanelTicketSelectDialog v-model:open="releaseDialogOpen" :tickets="releaseTickets"
             :title="t('programsControl.releaseSeatsTitle')" :message="t('programsControl.releaseSeatsMessage')"
             :confirm-label="(count) => t('programsControl.releaseSeats', { count })"
+            :cancel-label="t('programsControl.keepSeats')"
             :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="releaseSeats"
             @hide="restoreAfterDialog" />
 
@@ -93,6 +94,7 @@ import { useControlPanelCheckIn } from "../composables/useControlPanelCheckIn";
 import { useControlPanelUndoCheckIn } from "../composables/useControlPanelUndoCheckIn";
 import { useControlPanelSeatRelease } from "../composables/useControlPanelSeatRelease";
 import { useCurrentTime } from "../composables/useCurrentTime";
+import { useCancellationDialogs } from "../composables/useCancellationDialogs";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
@@ -125,6 +127,7 @@ const { t, locale } = useI18n();
 const route = useRoute();
 const $q = useQuasar();
 const { confirm } = useConfirmDialog();
+const { confirmCancelTrip, confirmUncancelTrip } = useCancellationDialogs();
 const powersync = getAppPowerSyncContext();
 
 usePageLayout({ documentTitleKey: "programsControl.title" });
@@ -440,14 +443,18 @@ function confirmArrive(card: ControlPanelTripCardModel): void {
     confirm({
         title: t("programsControl.arriveConfirmTitle"),
         message: t("programsControl.arriveConfirmMessage"),
+        okLabel: t("programsControl.arriveConfirmButton"),
+        cancelLabel: t("programsControl.notArrived"),
+        isDestructive: false,
         onOk: () => markArrival(voyageId),
     });
 }
 
 function confirmCancel(card: ControlPanelTripCardModel): void {
-    confirm({
-        title: t("programsControl.cancelTripConfirmTitle"),
-        message: t("programsControl.cancelTripConfirmMessage"),
+    confirmCancelTrip({
+        trip: card.trip,
+        voyage: card.voyage,
+        timezone: programTimezone.value,
         onOk: () =>
             cancelTrip({
                 trip: card.trip,
@@ -457,17 +464,15 @@ function confirmCancel(card: ControlPanelTripCardModel): void {
 }
 
 function confirmUncancel(card: ControlPanelTripCardModel): void {
-    if (card.voyage == null) {
+    const { trip, voyage } = card;
+    if (voyage == null) {
         return;
     }
-    confirm({
-        title: t("programsControl.uncancelTripConfirmTitle"),
-        message: t("programsControl.uncancelTripConfirmMessage"),
-        onOk: () =>
-            uncancelTrip({
-                trip: card.trip,
-                existingVoyage: card.voyage,
-            }),
+    confirmUncancelTrip({
+        trip,
+        voyage,
+        timezone: programTimezone.value,
+        onOk: () => uncancelTrip({ trip, existingVoyage: voyage }),
     });
 }
 

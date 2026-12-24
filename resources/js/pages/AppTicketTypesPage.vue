@@ -161,6 +161,9 @@ function confirmDelete(row: TicketTypeOutput): void {
         message: t("ticketTypesList.deleteConfirmMessage", {
             title: String(row.title ?? ""),
         }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             try {
                 const col = ticketTypesCollection.value;
