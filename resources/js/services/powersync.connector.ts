@@ -41,8 +41,17 @@ export function createAppPowerSyncConnector(): PowerSyncBackendConnector {
                     }),
                 });
 
+                // A captive portal can answer 200 with its login page. Keep the queue
+                // unless the server accounted for every entry we sent.
+                const results = parseUploadResults(payload);
+                if (results.length !== batch.crud.length) {
+                    throw new Error(
+                        "Upload response does not match the entries sent.",
+                    );
+                }
+
                 await batch.complete();
-                publishUploadRejections(parseUploadResults(payload));
+                publishUploadRejections(results);
                 batch = await database.getCrudBatch(100);
             }
         },

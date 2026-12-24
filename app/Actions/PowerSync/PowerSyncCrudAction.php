@@ -47,7 +47,9 @@ abstract class PowerSyncCrudAction
             $patchDataClass = $this->patchDataClass();
 
             if ($patchDataClass === null) {
-                throw new \RuntimeException('PATCH is not supported for '.$this->tableName().'.');
+                throw ValidationException::withMessages([
+                    'op' => 'PATCH is not supported for '.$this->tableName().'.',
+                ]);
             }
 
             $this->applyPatch($id, $patchDataClass::validateAndCreate($raw), $userId);
@@ -55,7 +57,9 @@ abstract class PowerSyncCrudAction
             return;
         }
 
-        throw new \RuntimeException('Unsupported PowerSync CRUD op for '.$this->tableName().': '.$op);
+        throw ValidationException::withMessages([
+            'op' => 'Unsupported PowerSync CRUD op for '.$this->tableName().': '.$op,
+        ]);
     }
 
     /**

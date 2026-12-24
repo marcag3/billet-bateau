@@ -95,6 +95,23 @@ describe("createAppPowerSyncConnector uploadData", () => {
         expect(publishUploadRejections).toHaveBeenCalledWith(parsedResults);
     });
 
+    test("keeps the batch queued when a 200 response has no result per entry", async () => {
+        const batch = createMockBatch([
+            { op: "PUT", type: "check_ins", id: "01H1" },
+        ]);
+        const database = { getCrudBatch: vi.fn().mockResolvedValue(batch) };
+
+        requestJson.mockResolvedValue({});
+        parseUploadResults.mockReturnValue([]);
+
+        const connector = createAppPowerSyncConnector();
+
+        await expect(connector.uploadData(database as never)).rejects.toThrow(
+            "Upload response does not match the entries sent.",
+        );
+        expect(batch.complete).not.toHaveBeenCalled();
+    });
+
     test("does not complete batch when upload request fails", async () => {
         const batch = createMockBatch([
             {

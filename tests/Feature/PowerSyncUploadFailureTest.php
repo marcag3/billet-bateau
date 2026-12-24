@@ -1,0 +1,125 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\VoyageStatus;
+use App\Models\Boat;
+use App\Models\Booking;
+use App\Models\CheckIn;
+use App\Models\Program;
+use App\Models\Trip;
+use App\Models\User;
+use App\Models\Voyage;
+use App\Notifications\BookingCancellationNotification;
+use App\Notifications\BookingModifiedNotification;
+use App\Notifications\BookingReactivationNotification;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\SendQueuedNotifications;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PDOException;
+use Tests\TestCase;
+
+class PowerSyncUploadFailureTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_returns_500_on_a_transient_database_error_so_the_client_retries(): void
+    {
+        Exceptions::fake();
+        [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
+        $deadlock = new class('deadlock detected') extends PDOException
+        {
+            protected $code = '40P01';
+        };
+        $attempts = 0;
+        CheckIn::creating(function () use (&$attempts, $deadlock): void {
+            if (++$attempts === 1) {
+                throw new QueryException('pgsql', 'insert into check_ins', [], $deadlock);
+            }
+        });
+        $entry = [
+            'op' => 'PUT',
+            'type' => 'check_ins',
+            'id' => $booking->getKey(),
+            'data' => ['booking_id' => $booking->getKey(), 'voyage_id' => $voyage->getKey()],
+        ];
+
+        $this->upload($user, $entry)->assertInternalServerError();
+        $this->assertDatabaseCount('check_ins', 0);
+
+        $this->upload($user, $entry)->assertOk()->assertJsonPath('results.0.status', 'applied');
+        $this->assertDatabaseHas('check_ins', ['id' => $booking->getKey()]);
+    }
+
+    public function test_rejects_a_constraint_violation_without_exposing_sql(): void
+    {
+        [$user, $voyage] = $this->readyVoyageWithBooking();
+        $boat = Boat::factory()->create(['program_id' => $voyage->program_id]);
+        $voyage->boats()->attach($boat, ['id' => (string) Str::ulid()]);
+
+        $response = $this->upload($user, [
+            'op' => 'PUT',
+            'type' => 'voyage_boat',
+            'id' => (string) Str::ulid(),
+            'data' => ['voyage_id' => $voyage->getKey(), 'boat_id' => $boat->getKey()],
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['error' => ['This change could not be saved.']]);
+        $this->assertDatabaseCount('voyage_boat', 1);
+    }
+
+    public function test_booking_emails_are_queued_instead_of_sent_during_the_upload(): void
+    {
+        Queue::fake([SendQueuedNotifications::class]);
+        [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
+        $patches = [
+            ['bookings', $booking->getKey(), ['contact_name' => 'New name']],
+            ['voyages', $voyage->getKey(), ['status' => 'cancelled']],
+            ['voyages', $voyage->getKey(), ['status' => 'ready']],
+        ];
+
+        foreach ($patches as [$type, $id, $data]) {
+            $this->upload($user, ['op' => 'PATCH', 'type' => $type, 'id' => $id, 'data' => $data])
+                ->assertOk()
+                ->assertJsonPath('results.0.status', 'applied');
+        }
+
+        $this->assertSame([
+            BookingModifiedNotification::class,
+            BookingCancellationNotification::class,
+            BookingReactivationNotification::class,
+        ], Queue::pushed(SendQueuedNotifications::class)
+            ->map(fn (SendQueuedNotifications $job): string => $job->notification::class)
+            ->all());
+    }
+
+    /**
+     * @return array{0: User, 1: Voyage, 2: Booking}
+     */
+    private function readyVoyageWithBooking(): array
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create([
+            'scheduled_departure_at' => now()->addWeek(),
+        ]);
+        $booking = Booking::factory()->forTrip($trip)->create(['contact_email' => 'guest@example.com']);
+        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
+
+        return [$user, $voyage, $booking];
+    }
+
+    /**
+     * @param  array<string, mixed>  $entry
+     */
+    private function upload(User $user, array $entry): TestResponse
+    {
+        return $this->actingAs($user)->postJson('/api/powersync/upload', ['crud' => [$entry]]);
+    }
+}

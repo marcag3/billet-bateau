@@ -29,6 +29,7 @@
     "The boat must belong to the same program as the departure.": "Le bateau doit appartenir au même programme que le départ.",
     "The booking must belong to the same program as this departure.": "La réservation doit appartenir au même programme que ce départ.",
     "The ticket must belong to the same booking as this passenger.": "Le billet doit appartenir à la même réservation que ce passager.",
+    "This change could not be saved.": "Cette modification n'a pas pu être enregistrée.",
     "This ticket is already checked in.": "Ce billet est déjà enregistré.",
     "The booking must belong to the same trip as this departure.": "La réservation doit appartenir à la même sortie que ce départ.",
     "The check-in must belong to this departure.": "L'enregistrement doit appartenir à ce départ.",

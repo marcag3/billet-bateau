@@ -1,0 +1,202 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\VoyageStatus;
+use App\Models\Boat;
+use App\Models\Booking;
+use App\Models\BookingTicket;
+use App\Models\Passenger;
+use App\Models\Program;
+use App\Models\TicketType;
+use App\Models\Trip;
+use App\Models\User;
+use App\Models\Voyage;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
+
+/**
+ * Uploads as an offline device sends them once it reconnects: a whole day at once, sometimes twice.
+ */
+class PowerSyncUploadOfflineReplayTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_replayed_day_after_a_lost_response_applies_without_duplicates(): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $boat = Boat::factory()->create(['program_id' => $trip->program_id]);
+        $ticketType = TicketType::factory()->create(['program_id' => $trip->program_id]);
+        $voyageId = (string) Str::ulid();
+        $bookingId = (string) Str::ulid();
+        $ticketId = (string) Str::ulid();
+        $crud = [
+            $this->entry('PUT', 'bookings', $bookingId, [
+                'program_id' => $trip->program_id,
+                'trip_id' => $trip->getKey(),
+                'contact_name' => 'Walk-in',
+            ]),
+            $this->ticketPut($ticketId, $bookingId, $ticketType),
+            $this->entry('PUT', 'voyages', $voyageId, [
+                'program_id' => $trip->program_id,
+                'trip_id' => $trip->getKey(),
+                'water_route_id' => $trip->product->water_route_id,
+                'status' => 'ready',
+            ]),
+            $this->entry('PUT', 'voyage_boat', (string) Str::ulid(), [
+                'voyage_id' => $voyageId,
+                'boat_id' => $boat->getKey(),
+            ]),
+            $this->entry('PUT', 'check_ins', $bookingId, [
+                'booking_id' => $bookingId,
+                'voyage_id' => $voyageId,
+            ]),
+            $this->passengerPut($voyageId, $bookingId, $ticketId),
+            $this->entry('PATCH', 'voyages', $voyageId, [
+                'status' => 'underway',
+                'started_at' => '2026-07-01T14:00:00.000Z',
+            ]),
+        ];
+
+        $this->upload($user, $crud)->assertJsonMissing(['status' => 'rejected']);
+        $this->upload($user, $crud)->assertJsonMissing(['status' => 'rejected']);
+
+        $this->assertDatabaseCount('bookings', 1);
+        $this->assertDatabaseCount('booking_tickets', 1);
+        $this->assertDatabaseCount('voyage_boat', 1);
+        $this->assertDatabaseCount('check_ins', 1);
+        $this->assertDatabaseCount('passengers', 1);
+        $this->assertSame(VoyageStatus::Underway, Voyage::query()->findOrFail($voyageId)->status);
+    }
+
+    public function test_walk_in_who_boarded_stays_on_manifest_when_the_trip_sold_out_online(): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $trip->product->update(['capacity' => 1]);
+        $ticketType = TicketType::factory()->create(['program_id' => $trip->program_id]);
+        BookingTicket::factory()->create([
+            'booking_id' => Booking::factory()->forTrip($trip)->create()->getKey(),
+            'ticket_type_id' => $ticketType->getKey(),
+        ]);
+        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
+        $bookingId = (string) Str::ulid();
+        $ticketId = (string) Str::ulid();
+
+        $response = $this->upload($user, [
+            $this->entry('PUT', 'bookings', $bookingId, [
+                'program_id' => $trip->program_id,
+                'trip_id' => $trip->getKey(),
+                'contact_name' => 'Walk-in',
+            ]),
+            $this->ticketPut($ticketId, $bookingId, $ticketType),
+            $this->passengerPut($voyage->getKey(), $bookingId, $ticketId),
+        ]);
+
+        $response->assertJsonPath('results.0.status', 'applied')
+            ->assertJsonPath('results.1.status', 'rejected')
+            ->assertJsonPath('results.2.status', 'applied');
+        $this->assertDatabaseMissing('booking_tickets', ['id' => $ticketId]);
+        $this->assertDatabaseHas('passengers', [
+            'voyage_id' => $voyage->getKey(),
+            'booking_id' => $bookingId,
+            'booking_ticket_id' => null,
+        ]);
+    }
+
+    public function test_departure_without_a_boat_is_rejected_and_stays_ready(): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
+
+        $response = $this->upload($user, [
+            $this->entry('PATCH', 'voyages', $voyage->getKey(), [
+                'status' => 'underway',
+                'started_at' => '2026-07-01T14:00:00.000Z',
+            ]),
+        ]);
+
+        $response->assertJsonPath('results.0.status', 'rejected');
+        $voyage->refresh();
+        $this->assertSame(VoyageStatus::Ready, $voyage->status);
+        $this->assertNull($voyage->started_at);
+    }
+
+    public function test_deleting_an_underway_departure_is_rejected_and_keeps_its_manifest(): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $voyage = Voyage::factory()->forTrip($trip)->create([
+            'status' => VoyageStatus::Underway,
+            'started_at' => now(),
+        ]);
+        $passenger = Passenger::factory()->forVoyage($voyage)->create();
+
+        $response = $this->upload($user, [
+            ['op' => 'DELETE', 'type' => 'voyages', 'id' => $voyage->getKey()],
+        ]);
+
+        $response->assertJsonPath('results.0.status', 'rejected');
+        $this->assertModelExists($voyage);
+        $this->assertModelExists($passenger);
+    }
+
+    /**
+     * @return array{0: User, 1: Trip}
+     */
+    private function managedTrip(): array
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
+
+        return [$user, $trip];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $crud
+     */
+    private function upload(User $user, array $crud): TestResponse
+    {
+        return $this->actingAs($user)
+            ->postJson('/api/powersync/upload', ['crud' => $crud])
+            ->assertOk()
+            ->assertJsonCount(count($crud), 'results');
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function entry(string $op, string $type, string $id, array $data): array
+    {
+        return ['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function ticketPut(string $ticketId, string $bookingId, TicketType $ticketType): array
+    {
+        return $this->entry('PUT', 'booking_tickets', $ticketId, [
+            'booking_id' => $bookingId,
+            'ticket_type_id' => $ticketType->getKey(),
+            'name' => 'Walk-in',
+            'country' => 'CA',
+            'custom_fields' => [],
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function passengerPut(string $voyageId, string $bookingId, string $ticketId): array
+    {
+        return $this->entry('PUT', 'passengers', (string) Str::ulid(), [
+            'voyage_id' => $voyageId,
+            'name' => 'Walk-in',
+            'booking_id' => $bookingId,
+            'booking_ticket_id' => $ticketId,
+        ]);
+    }
+}

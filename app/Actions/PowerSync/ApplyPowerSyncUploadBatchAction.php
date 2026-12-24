@@ -7,11 +7,12 @@ use App\Data\PowerSync\PowerSyncUploadBatchResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryResultData;
 use App\PowerSync\PowerSyncUploadRouter;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Lorisleiva\Actions\Concerns\AsAction;
-use RuntimeException;
 
 final class ApplyPowerSyncUploadBatchAction
 {
@@ -22,6 +23,10 @@ final class ApplyPowerSyncUploadBatchAction
     ) {}
 
     /**
+     * Only a write that can never succeed is rejected, because the client then drops it. Any other
+     * failure (database down, deadlock, ...) escapes as a 5xx, so the client keeps its queue and
+     * retries the whole batch; entries that were already applied are safe to replay.
+     *
      * @param  array<string, mixed>  $payload
      */
     public function handle(array $payload, string $userId): PowerSyncUploadBatchResultData
@@ -80,7 +85,11 @@ final class ApplyPowerSyncUploadBatchAction
             DB::transaction(function () use ($entry, $userId): void {
                 $this->router->apply($entry, $userId);
             });
-        } catch (ValidationException|AuthorizationException|RuntimeException $exception) {
+        } catch (ValidationException|AuthorizationException|ModelNotFoundException|QueryException $exception) {
+            if ($exception instanceof QueryException && ! $this->isRefusedByDatabase($exception)) {
+                throw $exception;
+            }
+
             return $this->reject(
                 entryPayload: $entryPayload,
                 userId: $userId,
@@ -130,7 +139,7 @@ final class ApplyPowerSyncUploadBatchAction
      * @return array<string, list<string>>
      */
     private function errorsFromException(
-        ValidationException|AuthorizationException|RuntimeException $exception,
+        ValidationException|AuthorizationException|ModelNotFoundException|QueryException $exception,
     ): array {
         if ($exception instanceof ValidationException) {
             return $exception->errors();
@@ -142,9 +151,19 @@ final class ApplyPowerSyncUploadBatchAction
             ];
         }
 
+        report($exception);
+
         return [
-            'error' => [$exception->getMessage()],
+            'error' => [__('This change could not be saved.')],
         ];
+    }
+
+    /**
+     * SQLSTATE classes 22 (invalid data) and 23 (constraint violation): retrying gives the same result.
+     */
+    private function isRefusedByDatabase(QueryException $exception): bool
+    {
+        return in_array(substr((string) $exception->getCode(), 0, 2), ['22', '23'], true);
     }
 
     /**

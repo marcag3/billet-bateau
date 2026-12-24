@@ -7,12 +7,18 @@ use App\Support\AppLocale;
 use App\Support\BookingMailFormatter;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class BookingReactivationNotification extends Notification
+class BookingReactivationNotification extends Notification implements ShouldQueueAfterCommit
 {
     use Queueable;
+
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [60, 300, 900, 3600];
 
     public function __construct(
         public Booking $booking,
