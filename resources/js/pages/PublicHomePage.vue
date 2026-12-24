@@ -2,7 +2,7 @@
     <q-page class="p-4">
 
         <h1 class="text-h3 mb-2 text-weight-bold">{{ t('common.welcome') }}</h1>
-        <p class="text-body1 text-grey-9 mb-6">{{ t('publicHome.description') }}</p>
+        <p class="text-body1 text-grey-9">{{ t('publicHome.description') }}</p>
 
 
         <div v-if="isLoading" class="row justify-center p-4">
@@ -10,7 +10,7 @@
         </div>
 
         <div v-else>
-            <p v-if="items.length === 0" class="text-body1 text-center mb-4">
+            <p v-if="items.length === 0" class="text-body1 text-center">
                 {{ t('publicHome.noPrograms') }}
             </p>
             <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">

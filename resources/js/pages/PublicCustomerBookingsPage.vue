@@ -18,7 +18,7 @@
             <PublicCustomerBookingCard v-for="booking in upcoming" :key="booking.summary.id" :booking="booking"
                 @change-trip="openTrips(booking)" @reduce="openSeats(booking)" @cancel="onCancel(booking)" />
             <div v-if="upcoming.length === 0" class="column items-start gap-2">
-                <p class="mb-0">{{ t('publicCustomerBookings.noUpcoming') }}</p>
+                <p class="mb-0!">{{ t('publicCustomerBookings.noUpcoming') }}</p>
                 <q-btn color="primary" no-caps :label="t('publicCustomerBookings.seePrograms')"
                     :to="{ name: 'public.home' }" />
             </div>

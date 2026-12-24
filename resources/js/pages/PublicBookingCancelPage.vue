@@ -8,7 +8,7 @@
             <q-card-section class="column items-center text-center gap-3 py-8">
                 <q-icon name="check_circle" color="positive" size="52px" />
                 <div class="text-h5 text-weight-bold text-dark">{{ t('publicBookingCancel.successTitle') }}</div>
-                <p class="text-body1 text-dark mb-0">
+                <p class="text-body1 text-dark mb-0!">
                     {{ t('publicBookingCancel.successBody', { id: cancelled.id }) }}
                 </p>
             </q-card-section>

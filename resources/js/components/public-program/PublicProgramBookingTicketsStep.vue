@@ -5,8 +5,7 @@
                 fit="cover" />
             <q-card-section v-if="productName != null || productDescription != null">
                 <div v-if="productName != null" class="text-subtitle1 text-weight-medium">{{ productName }}</div>
-                <p v-if="productDescription != null" class="text-body2 text-grey-9 mb-0"
-                    :class="{ 'mt-2': productName != null }">
+                <p v-if="productDescription != null" class="text-body2 text-grey-9 mb-0!">
                     {{ productDescription }}
                 </p>
             </q-card-section>

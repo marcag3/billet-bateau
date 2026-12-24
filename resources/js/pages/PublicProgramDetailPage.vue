@@ -45,7 +45,7 @@
                                 })
                             }}
                         </AppAlertBanner>
-                        <p class="text-body1 text-grey-9 mb-2">
+                        <p class="text-body1 text-grey-9">
                             {{
                                 t('publicBooking.successBody', {
                                     id: createdBooking.id,

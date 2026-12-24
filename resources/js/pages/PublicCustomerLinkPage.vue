@@ -20,7 +20,7 @@
                     <AppAlertBanner v-if="errorMessage" variant="error" class="mb-0">
                         {{ errorMessage }}
                     </AppAlertBanner>
-                    <p class="text-body1 mb-0">
+                    <p class="text-body1 mb-0!">
                         {{ t(isDone ? 'publicCustomerLink.signedInAs' : 'publicCustomerLink.willSignIn', { email: link.email }) }}
                     </p>
                     <AppArrivalNotice v-if="isDone && link.booking !== null" :departure-at="link.booking.departureAt"
@@ -36,7 +36,7 @@
             <q-card-section v-else class="column items-center text-center gap-3 py-8">
                 <q-icon :name="reason === 'already_confirmed' ? 'check_circle' : 'error_outline'"
                     :color="reason === 'already_confirmed' ? 'positive' : 'negative'" size="48px" />
-                <p class="text-body1 mb-0">{{ errorMessage }}</p>
+                <p class="text-body1 mb-0!">{{ errorMessage }}</p>
                 <q-btn color="primary" no-caps
                     :label="t(offersNewLink ? 'publicCustomerLink.askNewLink' : 'publicCustomerLink.seePrograms')"
                     :to="{ name: offersNewLink ? 'public.customer.login' : 'public.home' }" />

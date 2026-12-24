@@ -13,8 +13,7 @@
         </div>
         <p
             v-if="booking.productDescription"
-            class="text-body2 text-dark mb-0"
-            :class="{ 'mt-2': booking.productName.length > 0 }"
+            class="text-body2 text-dark mb-0!"
         >
             {{ booking.productDescription }}
         </p>

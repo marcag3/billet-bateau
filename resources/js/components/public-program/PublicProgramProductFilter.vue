@@ -46,10 +46,10 @@
                                     ratio="16/9"
                                 >
                                     <div class="absolute-bottom">
-                                        <p class="text-body1 mt-2 text-weight-medium">
+                                        <p class="text-body1 text-weight-medium">
                                             {{ opt.name }}
                                         </p>
-                                        <p v-if="hasDescription(opt)" class="text-body2 mt-1 mb-0">
+                                        <p v-if="hasDescription(opt)" class="text-body2 mb-0!">
                                             {{ opt.description }}
                                         </p>
                                     </div>
@@ -60,10 +60,10 @@
                                 >
                                     <div class="text-center p-4">
                                         <q-icon name="image_not_supported" size="32px" color="grey-7" />
-                                        <p class="text-body1 mt-2 text-weight-medium">
+                                        <p class="text-body1 mt-2! text-weight-medium">
                                             {{ opt.name }}
                                         </p>
-                                        <p v-if="hasDescription(opt)" class="text-body2 mt-1 mb-0 text-grey-9">
+                                        <p v-if="hasDescription(opt)" class="text-body2 mb-0! text-grey-9">
                                             {{ opt.description }}
                                         </p>
                                     </div>

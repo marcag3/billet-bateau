@@ -61,6 +61,7 @@ const inTemplateAttribute = (pattern, name) => {
 const withClass = (name) => `(?=.*(?<![\\w:-])${name}(?![\\w-]))`;
 const withClassOrVariant = (name) => `(?=.*(?<![\\w!-])${name}(?![\\w-]))`;
 const withoutClass = (name) => `(?!.*(?<![\\w:-])${name}(?![\\w-]))`;
+const verticalMargin = '(?<![\\w!-])-?m[ytb]?-(?!\\S*!)';
 
 const restrictedTemplateSyntax = [
     {
@@ -86,6 +87,10 @@ const restrictedTemplateSyntax = [
     {
         selector: inTemplateAttribute(`/^${withClass('(flex|row|column)')}${withClassOrVariant('flex-nowrap')}/s`, 'class'),
         message: '`flex-nowrap` does nothing here: the `flex-wrap` of Quasar wins. Use `no-wrap` from Quasar.',
+    },
+    {
+        selector: `VElement[name="p"] > VStartTag :matches(${inTemplateAttribute(`/${verticalMargin}/`, 'class')})`,
+        message: 'This margin does nothing: the `p { margin: 0 0 16px }` of Quasar wins. Add `!` (`mb-2!`), or remove the class.',
     },
     {
         selector: `VElement[name="q-icon"] > VStartTag > :matches(${[
