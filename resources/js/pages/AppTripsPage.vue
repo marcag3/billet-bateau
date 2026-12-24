@@ -60,13 +60,9 @@
                     <div v-for="ev in eventsForDay(scope.timestamp.date)" :key="ev.id"
                         class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
                         :title="ev.title" :style="eventPositionStyle(scope, ev)">
-                        <q-btn dense no-caps padding="xs" align="left" outline color="primary" :aria-label="ev.title"
-                            class="flex-1 min-h-0 w-full items-start *:min-w-0"
-                            @click.stop="onTripClick(ev.id)">
-                            <span class="line-clamp-2 text-xs leading-tight text-left">
-                                {{ tripsViewMode === 'week' ? ev.shortTitle : ev.title }}
-                            </span>
-                        </q-btn>
+                        <AppTripsCalendarEvent :event="ev" :is-narrow="tripsViewMode === 'week'"
+                            :height-px="parseFloat(eventPositionStyle(scope, ev).height)"
+                            @click.stop="onTripClick(ev.id)" />
                     </div>
                 </template>
             </AppDayCalendar>
@@ -102,6 +98,7 @@ import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
 import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
 import AppProgramTimezoneNotice from "../components/molecules/AppProgramTimezoneNotice.vue";
 import AppTripUpsertModal from "../components/organisms/AppTripUpsertModal.vue";
+import AppTripsCalendarEvent from "../components/molecules/AppTripsCalendarEvent.vue";
 import AppTripsCalendarDayHeaderActions from "../components/molecules/AppTripsCalendarDayHeaderActions.vue";
 import { useTripsCalendar } from "../composables/useTripsCalendar";
 

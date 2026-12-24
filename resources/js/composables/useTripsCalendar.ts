@@ -69,9 +69,13 @@ export interface ProductLookupRow {
 
 export interface TripCalendarEventBase {
     id: string;
+    /** The time, then the description. */
     title: string;
-    /** Only the time and the product, on as many lines as needed: a column of the week is narrow. */
-    shortTitle: string;
+    /** The time in the language of the page. */
+    timeLabel: string;
+    productName: string;
+    /** The product and its details. */
+    description: string;
     /** Calendar date `YYYY-MM-DD` in the program's timezone. */
     date: string;
     /** `HH:mm` (24h) in the program's timezone, for QCalendar interval positioning. */
@@ -587,13 +591,14 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             if (start == null) {
                 continue;
             }
+            const [timeLabel, ...details] = eventTitleParts(tr, start);
+            const description = details.join(" · ");
             out.push({
                 id: String(tr.id),
-                title: eventTitleParts(tr, start).join(" · "),
-                shortTitle: eventTitleParts(tr, start)
-                    .slice(0, 2)
-                    .join(" · ")
-                    .replace(/[\u00a0\u202f]/g, " "),
+                title: `${timeLabel} · ${description}`,
+                timeLabel,
+                productName: productDisplayName(tr),
+                description,
                 ...isoToProgramDateAndTime(start.toISOString(), programTimezone.value),
                 startMs: start.getTime(),
                 durationMinutes: normalizeCalendarEventDurationMinutes(
@@ -835,7 +840,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         });
     }
 
-    /** The time and the product come first. */
+    /** The time comes first. */
     function eventTitleParts(tr: TripCalendarRow, departure: Date): string[] {
         const timeFmt = formatIsoInTimezone(
             departure.toISOString(),
