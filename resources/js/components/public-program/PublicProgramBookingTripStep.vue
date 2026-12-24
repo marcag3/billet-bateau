@@ -30,7 +30,9 @@
                 <template v-slot:before>
                     <thead class="thead-sticky text-left ">
                         <tr class="bg-accent">
-                            <th class="text-center w-10 sm:w-14" />
+                            <th class="text-center w-10 sm:w-14">
+                                <span class="sr-only">{{ t('publicBooking.tripImageColumn') }}</span>
+                            </th>
                             <th style="width: 1%">{{ t('publicBooking.departure') }}</th>
                             <th>{{ t('publicBooking.tripColumn') }}</th>
                             <th style="width: 1%">{{ t('publicBooking.tripSeatsColumn') }}</th>

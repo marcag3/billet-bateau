@@ -335,6 +335,7 @@ export default {
         stepTickets: "Tickets",
         stepContact: "Contact",
         departure: "Departure",
+        tripImageColumn: "Image",
         tripColumn: "Trip",
         tripSeatsColumn: "Seats",
         waterRouteDurationMinutes: "{minutes} min",
