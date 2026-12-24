@@ -12,7 +12,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <AppEmptyListRow class="col-span-full" :show="boats.length === 0" :message="t('boatsList.empty')" />
             <div v-for="b in boats" :key="String(b.id)">
-                <q-card class="group cursor-pointer full-height column relative-position focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2" role="button" tabindex="0"
+                <q-card class="boat-card group cursor-pointer full-height column relative-position" role="button" tabindex="0"
                     :aria-label="`${t('common.edit')}: ${boatDisplayTitle(b)}`" @click="goEdit(b)"
                     @keydown.enter.prevent="goEdit(b)" @keydown.space.prevent="goEdit(b)">
                     <q-img :src="boatTypeBannerUrl(b)" :style="boatBannerPlaceholderStyle(b)" fit="cover" ratio="1"
@@ -119,3 +119,11 @@ function goEdit(b: Record<string, unknown>): void {
     });
 }
 </script>
+
+<style scoped>
+/* Same outline as in AppControlPanelTripCard.vue. */
+.boat-card:focus-visible {
+    outline: 2px solid var(--q-primary);
+    outline-offset: 2px;
+}
+</style>

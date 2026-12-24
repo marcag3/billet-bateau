@@ -52,7 +52,7 @@
                 <q-item-label class="text-caption text-weight-medium text-grey-9">
                     {{ t('publicBookingSummary.referenceLabel') }}
                 </q-item-label>
-                <q-item-label class="text-body2 text-dark text-break-all">{{ booking.id }}</q-item-label>
+                <q-item-label class="text-body2 text-dark break-all">{{ booking.id }}</q-item-label>
             </q-item-section>
         </q-item>
     </q-list>
