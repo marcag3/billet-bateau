@@ -13,6 +13,13 @@ export function resolveProgramTimezone(timezone: string | null | undefined): str
     return trimmed.length > 0 ? trimmed : DEFAULT_PROGRAM_TIMEZONE;
 }
 
+/** The collections yield `Date` objects. In a table, ISO strings sort by date, and their text does not. */
+export function toIsoOrNull(value: Date | string | null | undefined): string | null {
+    const date = new Date(value ?? '');
+
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 export function formatIsoInTimezone(
     iso: string,
     timezone: string,

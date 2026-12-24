@@ -92,7 +92,7 @@ import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
-import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
+import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { tripDisplayStatusLabel } from '../utilities/trip-display-status';
@@ -116,9 +116,10 @@ type VoyageTableRow = {
     id: string;
     status: string | null;
     trip_id: string | null;
-    scheduled_departure_at: string | null;
+    scheduled_departure_at: Date | string | null;
     productName: string | null;
-    tripDepartureAt: string | null;
+    tripDepartureAt: Date | string | null;
+    departureAt: string | null;
     departure: string;
     passengerCount: number;
 };
@@ -244,12 +245,13 @@ const passengerCountByVoyageId = computed(() => {
 });
 
 const voyages = computed((): VoyageTableRow[] =>
-    liveQueryRows<Omit<VoyageTableRow, 'passengerCount' | 'departure'>>(voyagesRaw.value).map(
+    liveQueryRows<Omit<VoyageTableRow, 'passengerCount' | 'departureAt' | 'departure'>>(voyagesRaw.value).map(
         (row) => {
-            const dep = row.tripDepartureAt ?? row.scheduled_departure_at;
+            const departureAt = toIsoOrNull(row.tripDepartureAt ?? row.scheduled_departure_at);
             return {
                 ...row,
-                departure: departureLabel(dep),
+                departureAt,
+                departure: departureLabel(departureAt),
                 passengerCount: passengerCountByVoyageId.value.get(String(row.id)) ?? 0,
             };
         },
@@ -262,10 +264,7 @@ const dateFilteredVoyages = computed(() => {
     }
     const ymd = selectedDateYmd.value.trim();
     const tz = programTimezone.value;
-    return voyages.value.filter((row) => {
-        const dep = row.tripDepartureAt ?? row.scheduled_departure_at;
-        return tripDepartureMatchesLocalDateYmd(dep, ymd, tz);
-    });
+    return voyages.value.filter((row) => tripDepartureMatchesLocalDateYmd(row.departureAt, ymd, tz));
 });
 
 const statusFilteredVoyages = computed(() =>
@@ -284,9 +283,10 @@ const tableColumns = computed((): TableColumn[] => [
     {
         name: 'departure',
         label: t('programsControlAdmin.columnDeparture'),
-        field: 'departure',
+        field: 'departureAt',
         align: 'left',
         sortable: true,
+        format: departureLabel,
     },
     {
         name: 'productName',
@@ -318,7 +318,7 @@ const tableColumns = computed((): TableColumn[] => [
 ]);
 
 function departureLabel(dep: string | null): string {
-    return formatIsoInTimezone(String(dep ?? ''), programTimezone.value, String(locale.value), {
+    return formatIsoInTimezone(dep ?? '', programTimezone.value, String(locale.value), {
         dateStyle: 'medium',
         timeStyle: 'short',
     });

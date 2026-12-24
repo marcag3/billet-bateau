@@ -123,7 +123,7 @@ import { useCurrentTime } from '../composables/useCurrentTime';
 import { useCancellationDialogs } from '../composables/useCancellationDialogs';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
 import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
-import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
+import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { bookingConfirmationState, type BookingConfirmationState } from '../utilities/booking-confirmation';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
@@ -149,7 +149,8 @@ type BookingTableRow = {
     contact_email: string | null;
     contact_phone: string | null;
     trip_id: string | null;
-    tripDepartureAt: string | null;
+    tripDepartureAt: Date | string | null;
+    departureAt: string | null;
     departure: string;
     deleted_at: string | null;
     isCancelled: boolean;
@@ -354,10 +355,11 @@ const checkedInBookingIds = computed(() => {
 });
 
 const bookings = computed((): BookingTableRow[] =>
-    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'boardedCount' | 'confirmation' | 'customAnswers' | 'departure'>>(bookingsRaw.value)
+    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'boardedCount' | 'confirmation' | 'customAnswers' | 'departureAt' | 'departure'>>(bookingsRaw.value)
         .map((row) => ({
             ...row,
-            departure: departureLabel(row.tripDepartureAt),
+            departureAt: toIsoOrNull(row.tripDepartureAt),
+            departure: departureLabel(toIsoOrNull(row.tripDepartureAt)),
             isCancelled: isBookingCancelled(row.deleted_at),
             ticketCount: ticketCountByBookingId.value.get(String(row.id)) ?? 0,
             isCheckedIn: checkedInBookingIds.value.has(String(row.id)),
@@ -378,7 +380,7 @@ const dateFilteredBookings = computed(() => {
     const ymd = selectedDateYmd.value.trim();
     const tz = programTimezone.value;
     return rows.filter((row) =>
-        tripDepartureMatchesLocalDateYmd(row.tripDepartureAt, ymd, tz),
+        tripDepartureMatchesLocalDateYmd(row.departureAt, ymd, tz),
     );
 });
 
@@ -408,9 +410,10 @@ const tableColumns = computed((): TableColumn[] => {
     const questionColumns: TableColumn[] = bookingQuestions.value.map((question) => ({
         name: questionColumnName(question),
         label: question,
-        field: (row: BookingTableRow) => customAnswerLabel(row, question),
+        field: (row: BookingTableRow) => row.customAnswers[question] || null,
         align: 'left',
         sortable: true,
+        sort: (a: string, b: string) => a.localeCompare(b, String(locale.value), { numeric: true }),
         headerClasses: 'whitespace-normal!',
         headerStyle: 'min-width: 10rem',
     }));
@@ -440,9 +443,10 @@ const tableColumns = computed((): TableColumn[] => {
         {
             name: 'departure',
             label: t('programsControlAdmin.columnDeparture'),
-            field: 'departure',
+            field: 'departureAt',
             align: 'left',
             sortable: true,
+            format: departureLabel,
         },
         {
             name: 'ticketCount',
@@ -513,7 +517,7 @@ function customAnswerLabel(row: BookingTableRow, question: string): string {
 }
 
 function departureLabel(dep: string | null): string {
-    return formatIsoInTimezone(String(dep ?? ''), programTimezone.value, String(locale.value), {
+    return formatIsoInTimezone(dep ?? '', programTimezone.value, String(locale.value), {
         dateStyle: 'medium',
         timeStyle: 'short',
     });
