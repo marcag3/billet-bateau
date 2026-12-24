@@ -51,6 +51,7 @@ function booking(id: string, overrides: Record<string, unknown> = {}) {
         },
         ticket_types: [ticketType('adult', 'Adult'), ticketType('child', 'Child')],
         ticket_quantities: { adult: 2, child: 1 },
+        min_tickets: 1,
         ...overrides,
     };
 }
@@ -123,6 +124,16 @@ describe('PublicCustomerBookingsPage', () => {
         expect(sendPublicJsonMock).toHaveBeenCalledExactlyOnceWith('PATCH', `${BOOKINGS_URL}/open/tickets`, {
             ticket_quantities: { adult: 1, child: 1 },
         });
+    });
+
+    it('explains the minimum of the trip instead of removing too many seats', async () => {
+        const wrapper = await mountPage([booking('open', { min_tickets: 3 })]);
+        await wrapper.get('[data-testid="reduce"]').trigger('click');
+        await flushPromises();
+        await clickInDialog('[aria-label="publicBooking.removeTicket"]');
+
+        expect(document.querySelector('.q-dialog')?.textContent).toContain('publicCustomerBookings.keepMinimum');
+        expect(document.querySelector<HTMLButtonElement>('[data-testid="confirm-reduce"]')?.disabled).toBe(true);
     });
 
     it('keeps the booking and offers the trips again when the new one is full', async () => {

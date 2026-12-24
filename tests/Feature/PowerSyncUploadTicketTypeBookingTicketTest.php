@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\TicketType;
+use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -113,6 +114,34 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
             'country' => 'CA',
             'waiver_confirmation_id' => $waiverConfirmationId,
         ]);
+    }
+
+    public function test_staff_may_book_outside_the_constraints_of_a_trip(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        [$allowed, $other] = TicketType::factory()->count(2)->create(['program_id' => $program->getKey()]);
+        $trip = Trip::factory()->forProgram($program)->withTicketConstraints([$allowed->getKey()], min: 5)->create();
+        $bookingId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PUT',
+                    'type' => 'bookings',
+                    'id' => $bookingId,
+                    'data' => ['program_id' => $program->getKey(), 'trip_id' => $trip->getKey(), 'contact_name' => 'Alice'],
+                ],
+                [
+                    'op' => 'PUT',
+                    'type' => 'booking_tickets',
+                    'id' => (string) Str::ulid(),
+                    'data' => ['booking_id' => $bookingId, 'ticket_type_id' => $other->getKey(), 'name' => 'Alice', 'country' => 'CA'],
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied')->assertJsonPath('results.1.status', 'applied');
+
+        $this->assertDatabaseHas('booking_tickets', ['booking_id' => $bookingId, 'ticket_type_id' => $other->getKey()]);
     }
 
     public function test_put_booking_ticket_rejects_ticket_type_outside_booking_program(): void

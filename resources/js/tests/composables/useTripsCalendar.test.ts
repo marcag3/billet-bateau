@@ -35,8 +35,17 @@ const TRIP = {
     scheduled_departure_at: new Date('2026-06-15T23:30:00.000Z'),
 };
 
-async function mountCalendar({ endDate, trips = [TRIP] }: { endDate: string; trips?: (typeof TRIP)[] }) {
+async function mountCalendar({
+    endDate,
+    trips = [TRIP],
+    slots = [],
+}: {
+    endDate: string;
+    trips?: (typeof TRIP)[];
+    slots?: Record<string, unknown>[];
+}) {
     mocks.context = {
+        refreshOutboxSnapshot: vi.fn(),
         activeProgramIdRef: ref('program-1'),
         collections: {
             programs: collectionOf([
@@ -54,7 +63,7 @@ async function mountCalendar({ endDate, trips = [TRIP] }: { endDate: string; tri
             bookings: collectionOf([]),
             voyages: collectionOf([]),
             template_days: collectionOf([{ id: 'template-day-1', program_id: 'program-1', name: null }]),
-            template_day_slots: collectionOf([]),
+            template_day_slots: collectionOf(slots),
         },
     };
     let calendar!: ReturnType<typeof useTripsCalendar>;
@@ -112,6 +121,30 @@ describe('useTripsCalendar on a device in Tokyo', () => {
         expect(calendar.templateDayMenuOptions.value).toEqual([
             { id: 'template-day-1', name: 'templateDaysList.untitled' },
         ]);
+    });
+
+    it('copies the constraints of each slot onto the trip that it creates', async () => {
+        const slot = {
+            template_day_id: 'template-day-1',
+            capacity: 12,
+            boat_type_id: null,
+            water_route_id: null,
+        };
+        const constraints = JSON.stringify({ policy: 'custom', allowed_ticket_type_ids: ['adult'], min_per_booking: 2 });
+        const calendar = await mountCalendar({
+            endDate: '2026-12-31',
+            trips: [],
+            slots: [
+                { ...slot, id: 'slot-1', sort_order: 0, departure_time: '10:00:00', ticket_setup: constraints },
+                { ...slot, id: 'slot-2', sort_order: 1, departure_time: '11:00:00', ticket_setup: null },
+            ],
+        });
+
+        calendar.onApplyTemplateDay('template-day-1', '2026-07-01');
+        await vi.waitFor(() => expect(calendar.trips.value).toHaveLength(2));
+
+        const { trips } = mocks.context.collections as { trips: ReturnType<typeof collectionOf> };
+        expect(trips.value.toArray.map((trip) => trip.ticket_setup)).toEqual([constraints, null]);
     });
 
     it('sums up a trip without the details that it does not have', async () => {

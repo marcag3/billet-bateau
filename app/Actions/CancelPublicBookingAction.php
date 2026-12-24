@@ -24,7 +24,7 @@ final class CancelPublicBookingAction
      */
     public const array PREVIEW_RELATIONS = [
         'program:id,name,email_signature,timezone',
-        'trip:id,scheduled_departure_at,product_id',
+        'trip:id,scheduled_departure_at,product_id,ticket_setup',
         'trip.product:id,name,description,banner_object_key,boat_type_id',
         'trip.product.boatType:id,banner_object_key',
         'trip.voyages:id,trip_id,status',

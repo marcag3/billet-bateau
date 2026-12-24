@@ -3,6 +3,7 @@
 namespace App\Data\Programs;
 
 use App\Models\Trip;
+use App\Support\Bookings\TripTicketConstraints;
 use Clickbar\Magellan\Facades\GeojsonGenerator;
 use Spatie\LaravelData\Data;
 
@@ -24,6 +25,7 @@ final class PublicBookingTripOptionData extends Data
         public ?int $water_route_duration_minutes,
         public ?string $water_route_trace_geojson,
         public ?string $product_banner_url,
+        public ?TripTicketConstraints $ticket_constraints,
     ) {}
 
     public static function fromTrip(Trip $trip, int $usedSeatCount): self
@@ -73,6 +75,7 @@ final class PublicBookingTripOptionData extends Data
             water_route_duration_minutes: $waterRouteDurationMinutes,
             water_route_trace_geojson: $waterRouteTraceGeoJson,
             product_banner_url: $bannerUrl,
+            ticket_constraints: TripTicketConstraints::forTrip($trip),
         );
     }
 }

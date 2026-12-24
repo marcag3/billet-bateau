@@ -38,7 +38,7 @@ class CustomerBookingController extends Controller
     }
 
     /**
-     * The other trips the booking can move to: those with enough seats left for all of its tickets.
+     * The other trips the booking can move to: those that accept all of its tickets.
      */
     public function trips(string $bookingId): JsonResponse
     {
@@ -47,6 +47,7 @@ class CustomerBookingController extends Controller
 
         $program = $booking->program()->firstOrFail();
         $seats = $booking->bookingTickets->count();
+        $quantities = $booking->bookingTickets->countBy('ticket_type_id')->all();
 
         $trips = PublicTripOptions::isOpen($program) ? PublicTripOptions::forProgram($program) : [];
 
@@ -54,7 +55,8 @@ class CustomerBookingController extends Controller
             'data' => array_values(array_filter(
                 $trips,
                 static fn (PublicBookingTripOptionData $trip): bool => $trip->id !== $booking->trip_id
-                    && $trip->remaining_capacity >= $seats,
+                    && $trip->remaining_capacity >= $seats
+                    && ($trip->ticket_constraints === null || $trip->ticket_constraints->accepts($quantities)),
             )),
         ]);
     }

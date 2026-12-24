@@ -79,6 +79,7 @@ const tripsTable = new Table({
     program_id: column.text,
     product_id: column.text,
     scheduled_departure_at: column.text,
+    ticket_setup: column.text,
 }, keepPrevious('program_id', 'product_id', 'scheduled_departure_at'));
 
 const ticketTypesTable = new Table({

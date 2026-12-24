@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class PublicBookingApiTest extends TestCase
@@ -1028,6 +1029,69 @@ class PublicBookingApiTest extends TestCase
             'contact_email' => 'a@example.com',
             'country' => 'CA',
         ])->assertCreated()->assertJsonPath('data.total_tickets', 6);
+    }
+
+    public function test_booking_options_explain_the_constraints_of_a_trip_without_the_internal_note(): void
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'constrained']);
+        $adult = TicketType::factory()->forProgram($program)->create();
+        Trip::factory()->forProgram($program)->withTicketConstraints([$adult->getKey()], min: 2, max: 6)
+            ->create(['scheduled_departure_at' => now()->addWeek()]);
+        Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeeks(2)]);
+
+        $this->getJson('/api/public/programs/constrained/booking-options')
+            ->assertOk()
+            ->assertJsonPath('data.trips.0.ticket_constraints', [
+                'allowed_ticket_type_ids' => [$adult->getKey()],
+                'min_per_booking' => 2,
+                'max_per_booking' => 6,
+            ])
+            ->assertJsonPath('data.trips.1.ticket_constraints', null)
+            ->assertDontSee('Internal note');
+    }
+
+    #[DataProvider('bookingsOnAConstrainedTrip')]
+    public function test_store_enforces_the_constraints_of_the_trip(int $adults, int $children, ?string $refusal): void
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'constrained']);
+        [$adult, $student, $child] = TicketType::factory()->forProgram($program)
+            ->forEachSequence(['title' => 'Adult'], ['title' => 'Student'], ['title' => 'Child'])
+            ->create(['min_per_purchase' => 0, 'max_per_purchase' => null]);
+        $deletedTypeId = strtolower((string) Str::ulid());
+        $trip = Trip::factory()->forProgram($program)
+            ->withTicketConstraints([$adult->getKey(), $student->getKey(), $deletedTypeId], min: 3, max: 4)
+            ->create(['scheduled_departure_at' => now()->addWeek()]);
+        $trip->product->update(['capacity' => 20]);
+
+        $response = $this->postJson('/api/public/programs/constrained/bookings', [
+            'trip_id' => $trip->getKey(),
+            // The total counts, whatever the types.
+            'ticket_quantities' => [$adult->getKey() => $adults, $student->getKey() => 1, $child->getKey() => $children],
+            'contact_name' => 'A',
+            'contact_email' => 'a@example.com',
+            'country' => 'CA',
+        ]);
+
+        if ($refusal === null) {
+            $response->assertCreated();
+        } else {
+            $response->assertUnprocessable()->assertJsonPath('errors.ticket_quantities.0', $refusal);
+        }
+        $this->assertDatabaseCount('bookings', $refusal === null ? 1 : 0);
+    }
+
+    /**
+     * @return array<string, array{int, int, ?string}>
+     */
+    public static function bookingsOnAConstrainedTrip(): array
+    {
+        return [
+            'at the minimum' => [2, 0, null],
+            'at the maximum' => [3, 0, null],
+            'below the minimum' => [1, 0, 'Tickets per booking on this trip: at least 3.'],
+            'above the maximum' => [4, 0, 'Tickets per booking on this trip: at most 4.'],
+            'a type that is not allowed' => [2, 1, 'This trip does not accept Child tickets.'],
+        ];
     }
 
     public function test_store_validates_country(): void

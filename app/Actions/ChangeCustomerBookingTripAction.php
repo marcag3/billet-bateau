@@ -3,9 +3,12 @@
 namespace App\Actions;
 
 use App\Models\Booking;
+use App\Models\BookingTicket;
 use App\Models\Program;
+use App\Models\TicketType;
 use App\Models\Trip;
 use App\Support\Bookings\GuestBookingLock;
+use App\Support\Bookings\TripTicketConstraints;
 use App\Support\Trips\PublicTripOptions;
 use App\Support\Trips\TripSeatOccupancy;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +18,8 @@ use Illuminate\Validation\ValidationException;
  * Moves a booking to another trip of its program at the request of its guest. The seats of the first
  * trip are given up only if the other trip has enough: otherwise nothing changes.
  *
- * Ticket types and their prices belong to the program, so the tickets are valid on any of its trips.
+ * Ticket types and their prices belong to the program, so the tickets are valid on any of its trips,
+ * unless the constraints of the other trip refuse them.
  * The limit of active bookings is not checked: the guest does not get one more.
  */
 final class ChangeCustomerBookingTripAction
@@ -60,5 +64,11 @@ final class ChangeCustomerBookingTripAction
                 'trip_id' => [__('This trip is no longer available for booking.')],
             ]);
         }
+
+        TripTicketConstraints::forTrip($trip)?->assertAccepts(
+            $booking->bookingTickets->countBy('ticket_type_id')->all(),
+            $booking->bookingTickets->map(static fn (BookingTicket $ticket): TicketType => $ticket->ticketType)->keyBy('id'),
+            'trip_id',
+        );
     }
 }

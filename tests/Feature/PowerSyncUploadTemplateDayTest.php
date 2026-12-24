@@ -198,6 +198,38 @@ class PowerSyncUploadTemplateDayTest extends TestCase
         $this->assertDatabaseMissing('template_day_slots', ['id' => $slotId]);
     }
 
+    public function test_put_template_day_slot_accepts_constraints_without_a_maximum(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $templateDay = TemplateDay::factory()->forProgram($program)->create();
+        $slotId = (string) Str::ulid();
+        $constraints = [
+            'policy' => 'custom',
+            'allowed_ticket_type_ids' => [(string) Str::ulid()],
+            'min_per_booking' => 2,
+            'max_per_booking' => null,
+            'notes' => null,
+        ];
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [[
+                'op' => 'PUT',
+                'type' => 'template_day_slots',
+                'id' => $slotId,
+                'data' => [
+                    'template_day_id' => $templateDay->getKey(),
+                    'sort_order' => 1,
+                    'departure_time' => '10:15:00',
+                    'capacity' => 20,
+                    'ticket_setup' => json_encode($constraints),
+                ],
+            ]],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertEquals($constraints, TemplateDaySlot::query()->findOrFail($slotId)->ticket_setup);
+    }
+
     public function test_put_template_day_slot_rejects_overlong_internal_notes(): void
     {
         $user = User::factory()->create();

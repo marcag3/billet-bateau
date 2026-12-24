@@ -6,6 +6,7 @@ use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotPatchData;
 use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotPutData;
 use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotPutPayloadResolver;
 use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotResolvedPutData;
+use App\Data\PowerSync\Values\TicketSetupParser;
 use App\Models\TemplateDay;
 use App\Models\TemplateDaySlot;
 use App\Models\WaterRoute;
@@ -145,8 +146,7 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($patch->ticket_setup instanceof Optional)) {
-            $normalized = $this->normalizeTicketSetupForPatch($patch->ticket_setup);
-            $slot->ticket_setup = $normalized;
+            $slot->ticket_setup = TicketSetupParser::parse($patch->ticket_setup);
         }
 
         $slot->save();
@@ -182,34 +182,5 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
                 'data.water_route_id' => __('Water route must belong to the same program.'),
             ]);
         }
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private function normalizeTicketSetupForPatch(mixed $value): ?array
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        if (is_string($value)) {
-            $decoded = json_decode($value, true);
-            if (! is_array($decoded)) {
-                throw ValidationException::withMessages([
-                    'data.ticket_setup' => __('ticket_setup must be a valid JSON object.'),
-                ]);
-            }
-
-            return $decoded;
-        }
-
-        if (is_array($value)) {
-            return $value;
-        }
-
-        throw ValidationException::withMessages([
-            'data.ticket_setup' => __('ticket_setup must be an object or JSON string.'),
-        ]);
     }
 }

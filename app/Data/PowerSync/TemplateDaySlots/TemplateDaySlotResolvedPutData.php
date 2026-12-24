@@ -2,7 +2,6 @@
 
 namespace App\Data\PowerSync\TemplateDaySlots;
 
-use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Data;
@@ -26,7 +25,7 @@ final class TemplateDaySlotResolvedPutData extends Data
     ) {}
 
     /**
-     * @return array<string, list<string|ValidationRule|Enum|Closure>>
+     * @return array<string, list<string|ValidationRule|Enum>>
      */
     public static function rules(): array
     {
@@ -37,54 +36,7 @@ final class TemplateDaySlotResolvedPutData extends Data
             'boat_type_id' => ['nullable', 'ulid', 'exists:boat_types,id'],
             'water_route_id' => ['nullable', 'ulid', 'exists:water_routes,id'],
             'internal_notes' => ['nullable', 'string', 'max:2000'],
-            'ticket_setup' => [
-                'nullable',
-                'array',
-                static function (string $attribute, mixed $value, Closure $fail): void {
-                    if ($value === null || ! is_array($value)) {
-                        return;
-                    }
-
-                    foreach (self::ticketSetupErrors($value) as $message) {
-                        $fail($message);
-                    }
-                },
-            ],
+            'ticket_setup' => ['nullable', 'array'],
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $ticketSetup
-     * @return list<string>
-     */
-    private static function ticketSetupErrors(array $ticketSetup): array
-    {
-        $errors = [];
-
-        if (! array_key_exists('policy', $ticketSetup) || ! in_array($ticketSetup['policy'] ?? null, ['defaults', 'custom'], true)) {
-            $errors[] = __('ticket_setup.policy must be "defaults" or "custom".');
-        }
-
-        if (($ticketSetup['policy'] ?? null) === 'custom') {
-            if (empty($ticketSetup['allowed_ticket_type_ids']) || ! is_array($ticketSetup['allowed_ticket_type_ids'])) {
-                $errors[] = __('ticket_setup.allowed_ticket_type_ids is required when policy is "custom".');
-            }
-        }
-
-        if (array_key_exists('min_per_booking', $ticketSetup)) {
-            $min = $ticketSetup['min_per_booking'];
-            if (! is_int($min) || $min < 0) {
-                $errors[] = __('ticket_setup.min_per_booking must be a non-negative integer.');
-            }
-        }
-
-        if (array_key_exists('max_per_booking', $ticketSetup)) {
-            $max = $ticketSetup['max_per_booking'];
-            if (! is_int($max) || $max < 0) {
-                $errors[] = __('ticket_setup.max_per_booking must be a non-negative integer.');
-            }
-        }
-
-        return $errors;
     }
 }

@@ -80,6 +80,8 @@ export interface TripWithRelationsRow {
     product_id: string | null;
     product_name: string | null;
     scheduled_departure_at: string | null;
+    /** JSON: see `parseTripTicketConstraints()` */
+    ticket_setup: string | null;
     boat_type_id: string | null;
     water_route_id: string | null;
     capacity: number | null;
@@ -122,6 +124,7 @@ export function selectTripWithRelationsProjection({
         product_id: queryRef(trip).product_id,
         product_name: queryRef(product).name,
         scheduled_departure_at: queryRef(trip).scheduled_departure_at,
+        ticket_setup: queryRef(trip).ticket_setup,
         boat_type_id: queryRef(product).boat_type_id,
         water_route_id: queryRef(product).water_route_id,
         capacity: queryRef(product).capacity,

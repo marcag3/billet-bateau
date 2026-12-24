@@ -69,6 +69,64 @@ class PowerSyncUploadTripWaterRouteTest extends TestCase
         ]);
     }
 
+    public function test_put_trip_keeps_its_booking_constraints_when_sent_again_without_them(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $product = Product::factory()->create(['program_id' => $program->getKey()]);
+        // A type deleted since the template was saved must not lose the trip.
+        $constraints = [
+            'policy' => 'custom',
+            'allowed_ticket_type_ids' => [(string) Str::ulid()],
+            'min_per_booking' => 2,
+            'max_per_booking' => null,
+            'notes' => 'School groups',
+        ];
+        $entry = [
+            'op' => 'PUT',
+            'type' => 'trips',
+            'id' => (string) Str::ulid(),
+            'data' => [
+                'program_id' => $program->getKey(),
+                'scheduled_departure_at' => '2026-08-10T15:30:00.000Z',
+                'product_id' => $product->getKey(),
+            ],
+        ];
+        $constrained = $entry;
+        $constrained['data']['ticket_setup'] = json_encode($constraints);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', ['crud' => [$constrained, $entry]])
+            ->assertOk()
+            ->assertJsonPath('results.0.status', 'applied')
+            ->assertJsonPath('results.1.status', 'applied');
+
+        $this->assertEquals($constraints, Trip::query()->findOrFail($entry['id'])->ticket_setup);
+    }
+
+    public function test_put_trip_rejects_malformed_booking_constraints(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $product = Product::factory()->create(['program_id' => $program->getKey()]);
+        $tripId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [[
+                'op' => 'PUT',
+                'type' => 'trips',
+                'id' => $tripId,
+                'data' => [
+                    'program_id' => $program->getKey(),
+                    'scheduled_departure_at' => '2026-08-10T15:30:00.000Z',
+                    'product_id' => $product->getKey(),
+                    'ticket_setup' => json_encode(['policy' => 'custom']),
+                ],
+            ]],
+        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertDatabaseMissing('trips', ['id' => $tripId]);
+    }
+
     public function test_put_new_trip_without_product_id_is_unprocessable(): void
     {
         $user = User::factory()->create();

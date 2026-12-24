@@ -90,7 +90,7 @@ class CustomerBookingApiTest extends TestCase
 
         $data = $this->getJson('/api/customer/bookings')->assertOk()->json('data.0');
 
-        $this->assertSame(['status', 'block_reason', 'summary', 'ticket_types', 'ticket_quantities'], array_keys($data));
+        $this->assertSame(['status', 'block_reason', 'summary', 'ticket_types', 'ticket_quantities', 'min_tickets'], array_keys($data));
         $this->assertSame([
             'id', 'program_name', 'contact_name', 'departure_at', 'timezone', 'ticket_summary', 'product_name',
             'product_description', 'product_banner_url', 'boat_type_banner_url', 'attendance_confirmed',
@@ -376,6 +376,94 @@ class CustomerBookingApiTest extends TestCase
                 return $test->trip($program);
             }],
         ];
+    }
+
+    public function test_only_offers_trips_whose_constraints_the_booking_meets(): void
+    {
+        Notification::fake();
+        $program = $this->program();
+        $booking = $this->booking($this->trip($program));
+        $typeId = $this->ticketTypeId($booking);
+        $offered = $this->constrainedTrip($program, [$typeId], min: 2, max: 2);
+        $refused = [
+            'Tickets per booking on this trip: at least 3.' => $this->constrainedTrip($program, [$typeId], min: 3),
+            'Tickets per booking on this trip: at most 1.' => $this->constrainedTrip($program, [$typeId], max: 1),
+            'This trip does not accept Adult tickets.' => $this->constrainedTrip($program, [strtolower((string) Str::ulid())]),
+        ];
+        $booking->bookingTickets()->first()->ticketType->update(['title' => 'Adult']);
+        $this->signIn();
+
+        $this->getJson("/api/customer/bookings/{$booking->getKey()}/trips")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $offered->getKey());
+
+        $url = "/api/customer/bookings/{$booking->getKey()}/trip";
+        foreach ($refused as $message => $trip) {
+            $this->patchJson($url, ['trip_id' => $trip->getKey()])->assertJsonPath('errors.trip_id.0', $message);
+        }
+        $this->assertUnchanged($booking);
+
+        $this->patchJson($url, ['trip_id' => $offered->getKey()])->assertNoContent();
+    }
+
+    public function test_seats_cannot_be_removed_below_the_minimum_of_the_trip_but_the_booking_can_be_cancelled(): void
+    {
+        Notification::fake();
+        $program = $this->program();
+        $type = $this->ticketType($program);
+        $booking = $this->booking($this->constrainedTrip($program, [$type->getKey()], min: 2), type: $type);
+        $this->signIn();
+
+        $this->getJson('/api/customer/bookings')->assertJsonPath('data.0.min_tickets', 2);
+        $this->patchJson("/api/customer/bookings/{$booking->getKey()}/tickets", ['ticket_quantities' => [$type->getKey() => 1]])
+            ->assertJsonPath('errors.ticket_quantities.0', 'Tickets per booking on this trip: at least 2.');
+        $this->assertUnchanged($booking);
+
+        $this->deleteJson("/api/customer/bookings/{$booking->getKey()}")->assertNoContent();
+        $this->assertSoftDeleted($booking);
+    }
+
+    #[DataProvider('constraintsAlreadyBroken')]
+    public function test_a_booking_that_staff_made_outside_the_constraints_can_still_lose_seats(int $min, ?int $max, bool $isTypeAllowed): void
+    {
+        Notification::fake();
+        $program = $this->program();
+        $type = $this->ticketType($program);
+        $allowed = $isTypeAllowed ? $type : $this->ticketType($program);
+        $booking = $this->booking($this->constrainedTrip($program, [$allowed->getKey()], $min, $max), type: $type);
+        $this->ticket($booking, $type);
+        $this->signIn();
+
+        $this->getJson('/api/customer/bookings')->assertJsonPath('data.0.min_tickets', $min > 3 ? 1 : $min);
+        $this->patchJson("/api/customer/bookings/{$booking->getKey()}/tickets", ['ticket_quantities' => [$type->getKey() => 2]])
+            ->assertNoContent();
+
+        $this->assertSame(2, $booking->bookingTickets()->count());
+    }
+
+    /**
+     * @return array<string, array{int, ?int, bool}>
+     */
+    public static function constraintsAlreadyBroken(): array
+    {
+        return [
+            'below the minimum' => [4, null, true],
+            'above the maximum, even after' => [1, 1, true],
+            'of a type that is not allowed' => [1, null, false],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $allowedTicketTypeIds
+     */
+    private function constrainedTrip(Program $program, array $allowedTicketTypeIds, int $min = 1, ?int $max = null): Trip
+    {
+        $trip = Trip::factory()->forProgram($program)->withTicketConstraints($allowedTicketTypeIds, $min, $max)
+            ->create(['scheduled_departure_at' => now()->addWeek()]);
+        $trip->product->update(['capacity' => 10]);
+
+        return $trip;
     }
 
     private function signIn(string $email = self::EMAIL): Customer

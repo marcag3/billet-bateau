@@ -48,7 +48,7 @@
             :format-ticket-type-price="formatTicketTypePrice" :booking-questions="bookingQuestions"
             :departure="tripNames[walkInTripId]?.departure ?? ''" :unavailable-reason="walkInUnavailableReason"
             :booked-count="walkInOccupiedCount"
-            :trip-capacity="walkInTripCapacity" @confirm="onConfirmWalkIn" @hide="restoreAfterDialog" />
+            :trip-capacity="walkInTripCapacity" :ticket-constraints="walkInTicketConstraints" @confirm="onConfirmWalkIn" @hide="restoreAfterDialog" />
 
         <AppControlBookingEditDialog v-model:open="bookingEditDialogOpen" :booking-id="bookingEditId"
             @hide="restoreAfterDialog" />
@@ -110,6 +110,7 @@ import AppControlBookingEditDialog from "../components/control-panel/AppControlB
 import type { ControlPanelSelectOption } from "../components/control-panel/AppControlPanelStartVoyageModal.vue";
 import type { WalkInBookingConfirmPayload } from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import type { BookingTicketTypeOption } from "../models/public-booking/public-booking.types";
+import { parseTripTicketConstraints } from "../utilities/trip-ticket-constraints";
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
 import { formatYmd } from "../utilities/program-timezone-datetime";
 import { preferredScrollBehavior } from "../utilities/scroll-behavior";
@@ -412,6 +413,10 @@ function openBookingModal(bookingId: string): void {
     bookingEditId.value = String(bookingId).trim();
     bookingEditDialogOpen.value = true;
 }
+
+const walkInTicketConstraints = computed(() =>
+    parseTripTicketConstraints(walkInCard.value?.trip.ticket_setup),
+);
 
 const walkInTripCapacity = computed((): number | null => {
     const cap = walkInCard.value?.trip.capacity;

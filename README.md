@@ -119,7 +119,7 @@ Context layouts set shell behavior (nav, program switch policy) via Pinia `appLa
 
 - **Program** — season/event container; `slug` for public URLs; `booking_questions` JSON for checkout.
 - **Product** — sellable offering: links `boat_type_id` + `water_route_id` (+ banner). **Trip** references `product_id` (not boat type directly).
-- **Trip** (_Sortie_) — concrete departure: `scheduled_departure_at`, capacity; optional `template_day_slot_id` (provenance only).
+- **Trip** (_Sortie_) — concrete departure: `scheduled_departure_at`, capacity; optional `ticket_setup`, copied from the template day slot when the trip is created from one: it blocks online bookings and only warns staff.
 - **WaterRoute** (_Parcours_) — reusable PostGIS `LineString` + `duration_minutes`.
 - **Voyage** (_Départ_) — on-water execution, one per trip and sharing its id; optional `trip_id`; required `water_route_id` (may differ from trip’s planned route).
 - **Booking** / **booking_tickets** — reservation + line items; ticket dependency rules on `ticket_types`.

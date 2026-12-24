@@ -93,6 +93,7 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
                 'program_id' => $programId,
                 'product_id' => $resolved->product_id,
                 'scheduled_departure_at' => $resolved->scheduled_departure_at,
+                'ticket_setup' => $resolved->ticket_setup,
             ],
         );
 

@@ -23,6 +23,7 @@ class Trip extends Model
         'program_id',
         'product_id',
         'scheduled_departure_at',
+        'ticket_setup',
         'created_at',
         'updated_at',
     ];
@@ -31,6 +32,7 @@ class Trip extends Model
     {
         return [
             'scheduled_departure_at' => 'datetime',
+            'ticket_setup' => 'array',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];

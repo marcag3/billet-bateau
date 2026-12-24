@@ -43,6 +43,7 @@ function baseTrip(overrides: Partial<BookingTripOption> = {}): BookingTripOption
         water_route_name: null,
         water_route_duration_minutes: null,
         water_route_trace_geojson: null,
+        ticket_constraints: null,
         ...overrides,
     };
 }

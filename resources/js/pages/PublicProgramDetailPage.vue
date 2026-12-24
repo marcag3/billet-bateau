@@ -81,7 +81,7 @@
                     :header-nav="canAccessStep2">
                     <PublicProgramBookingTicketsStep v-model:ticket-quantities="ticketQuantities"
                         :ticket-errors="step2TicketErrors" :can-continue="canAccessStep3"
-                        :ticket-type-options="ticketTypeOptions" :format-ticket-type-price="formatTicketTypePrice"
+                        :ticket-type-options="tripTicketTypeOptions" :format-ticket-type-price="formatTicketTypePrice"
                         :selected-trip="selectedTrip" @back="step = 1" @continue="goToContactStep" />
                 </q-step>
 
@@ -132,6 +132,7 @@ import { useCustomerSession } from '../composables/useCustomerSession';
 import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { validatePublicBookingTickets } from '../utilities/public-booking-validation';
+import { offeredTicketTypes } from '../utilities/trip-ticket-constraints';
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from '../utilities/ticket-type-display';
 import {
     createPublicBookingContactFormSchema,
@@ -215,6 +216,11 @@ const selectedTrip = computed((): BookingTripOption | undefined =>
     tripOptions.value.find((x) => String(x.id) === selectedTripId.value),
 );
 
+/** Quantities chosen for another trip stay in the form: only those of these types count. */
+const tripTicketTypeOptions = computed((): BookingTicketTypeOption[] =>
+    offeredTicketTypes(ticketTypeOptions.value, selectedTrip.value?.ticket_constraints),
+);
+
 /** Local time until which the seats are held, empty once the booking is confirmed. */
 const holdDeadline = computed((): string => {
     const expiresAt = createdBooking.value?.confirmation_expires_at;
@@ -230,7 +236,7 @@ const holdDeadline = computed((): string => {
 
 const ticketValidationState = computed(() =>
     validatePublicBookingTickets({
-        ticketTypeOptions: ticketTypeOptions.value,
+        ticketTypeOptions: tripTicketTypeOptions.value,
         ticketQuantities: ticketQuantities.value,
         selectedTrip: selectedTrip.value,
         t,
@@ -363,7 +369,7 @@ const onContactSubmit = handleSubmit(async (values) => {
     }
 
     const quantities: Record<string, number> = {};
-    for (const tt of ticketTypeOptions.value) {
+    for (const tt of tripTicketTypeOptions.value) {
         const raw = ticketQuantities.value[String(tt.id)];
         const q = typeof raw === 'number' && !Number.isNaN(raw) ? Math.max(0, Math.floor(raw)) : 0;
         quantities[String(tt.id)] = q;

@@ -18,6 +18,8 @@ export type CustomerBooking = {
     /** Types this booking has tickets of. */
     ticketTypes: BookingTicketTypeOption[];
     ticketQuantities: Record<string, number>;
+    /** The fewest tickets the customer can keep without cancelling. */
+    minTickets: number;
 };
 
 type CustomerBookingPayload = {
@@ -26,6 +28,7 @@ type CustomerBookingPayload = {
     summary: Record<string, unknown>;
     ticket_types: BookingTicketTypeOption[];
     ticket_quantities: Record<string, number>;
+    min_tickets: number;
 };
 
 /** Bookings of the signed-in customer. Requests throw: see `publicApiErrorStatus()`. */
@@ -40,6 +43,7 @@ export function useCustomerBookings() {
             summary: toPublicBookingPreview(booking.summary),
             ticketTypes: booking.ticket_types,
             ticketQuantities: booking.ticket_quantities,
+            minTickets: booking.min_tickets,
         }));
     }
 

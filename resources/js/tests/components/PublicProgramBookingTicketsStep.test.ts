@@ -69,6 +69,7 @@ describe('PublicProgramBookingTicketsStep', () => {
                     water_route_name: null,
                     water_route_duration_minutes: null,
                     water_route_trace_geojson: null,
+                    ticket_constraints: null,
                 },
             },
             global: {
@@ -101,6 +102,31 @@ describe('PublicProgramBookingTicketsStep', () => {
         await secondWrapper.get('[aria-label="publicBooking.addTicket"]').trigger('click');
 
         expect(secondWrapper.text()).toContain(errorText);
+    });
+
+    it('explains the limits of the trip, and stops adding tickets at its maximum', async () => {
+        const wrapper = mountStep({
+            ticketTypeOptions: [ticketTypeOptions[0], { ...ticketTypeOptions[0], id: 'child', title: 'Child' }],
+            ticketQuantities: { adult: 2, child: 1 },
+            ticketErrors: {},
+            selectedTrip: {
+                remaining_capacity: 5,
+                ticket_constraints: { allowed_ticket_type_ids: ['adult', 'child'], min_per_booking: 2, max_per_booking: 3 },
+            },
+        });
+        const addButton = wrapper.get('[aria-label="publicBooking.addTicket"]');
+
+        expect(wrapper.get('[data-testid="booking-limits"]').text()).toBe(
+            'publicBooking.minPerBooking publicBooking.maxPerBooking',
+        );
+        expect(addButton.attributes('aria-disabled')).toBe('true');
+        expect(wrapper.get(`[id="${addButton.attributes('aria-describedby')}"]`).text()).toBe(
+            'publicBooking.maxPerBooking',
+        );
+    });
+
+    it('says when the trip has no type left to book online', () => {
+        expect(mountStep({ ticketTypeOptions: [] }).text()).toContain('publicBooking.noTicketTypesForTrip');
     });
 
     it('stops adding tickets at the maximum of the type, and says why', async () => {

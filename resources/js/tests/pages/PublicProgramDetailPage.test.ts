@@ -194,6 +194,72 @@ describe('PublicProgramDetailPage', () => {
         );
     });
 
+    it('neither offers nor sends a type that the trip does not allow', async () => {
+        const { data } = await fetchPublicJsonMock('/booking-options');
+        const [trip] = data.trips;
+        const adult = { ...data.ticket_types[0], depends_on_ticket_type_id: null, max_per_reference_ticket: null };
+        const constraints = { allowed_ticket_type_ids: ['adult', 'deleted'], min_per_booking: 1, max_per_booking: null };
+        fetchPublicJsonMock.mockImplementation(async (path: string) => ({
+            data: path.endsWith('/booking-options')
+                ? {
+                      trips: [
+                          { ...trip, ticket_constraints: null },
+                          { ...trip, id: 'trip-2', ticket_constraints: constraints },
+                      ],
+                      ticket_types: [adult, { ...adult, id: 'child', title: 'Child' }],
+                  }
+                : { id: 'program-1', name: 'Program One' },
+        }));
+        const passthrough = { template: '<div><slot /></div>' };
+        const stub = (name: string, props: string[]) =>
+            defineComponent({
+                name,
+                props,
+                emits: ['continue', 'update:ticketQuantities', 'update:contactName', 'update:contactEmail', 'submit'],
+                template: '<div />',
+            });
+        const wrapper = mount(PublicProgramDetailPage, {
+            props: { identifier: 'program-1' },
+            global: {
+                plugins: [[Quasar, { ...quasarOptions, lang }]],
+                stubs: {
+                    QPage: passthrough,
+                    QStepper: passthrough,
+                    QStep: passthrough,
+                    PublicProgramBookingTripStep: stub('TripStep', []),
+                    PublicProgramBookingTicketsStep: stub('TicketsStep', ['ticketTypeOptions', 'canContinue']),
+                    PublicProgramBookingContactStep: stub('ContactStep', []),
+                },
+            },
+        });
+        await flushPromises();
+        const tripStep = wrapper.getComponent({ name: 'TripStep' });
+        const ticketsStep = wrapper.getComponent({ name: 'TicketsStep' });
+        const offeredIds = () => (ticketsStep.props('ticketTypeOptions') as { id: string }[]).map(({ id }) => id);
+
+        // Chosen on a trip that allows both, before going back for the other trip.
+        tripStep.vm.$emit('continue', 'trip-1');
+        ticketsStep.vm.$emit('update:ticketQuantities', { adult: 1, child: 2 });
+        await flushPromises();
+        expect(offeredIds()).toEqual(['adult', 'child']);
+
+        tripStep.vm.$emit('continue', 'trip-2');
+        await flushPromises();
+        expect(offeredIds()).toEqual(['adult']);
+        expect(ticketsStep.props('canContinue')).toBe(true);
+
+        const contactStep = wrapper.getComponent({ name: 'ContactStep' });
+        contactStep.vm.$emit('update:contactName', 'Jane');
+        contactStep.vm.$emit('update:contactEmail', 'jane@example.com');
+        contactStep.vm.$emit('submit');
+        await vi.waitFor(() =>
+            expect(postPublicJsonMock).toHaveBeenCalledWith(
+                expect.any(String),
+                expect.objectContaining({ trip_id: 'trip-2', ticket_quantities: { adult: 1 } }),
+            ),
+        );
+    });
+
     it('reloads booking options when booking another trip', async () => {
         let bookingOptionsFetchCount = 0;
 

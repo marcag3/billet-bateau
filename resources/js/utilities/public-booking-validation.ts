@@ -18,7 +18,9 @@ export function normalizePublicBookingTicketQuantity(value: unknown): number {
 export function validatePublicBookingTickets(input: {
     ticketTypeOptions: BookingTicketTypeOption[];
     ticketQuantities: Record<string, number>;
-    selectedTrip: Pick<BookingTripOption, 'remaining_capacity'> | undefined;
+    selectedTrip:
+        | (Pick<BookingTripOption, 'remaining_capacity'> & Partial<Pick<BookingTripOption, 'ticket_constraints'>>)
+        | undefined;
     t: (key: string, params?: Record<string, string>) => string;
 }): PublicBookingTicketValidationResult {
     const { ticketTypeOptions, ticketQuantities, selectedTrip, t } = input;
@@ -124,6 +126,26 @@ export function validatePublicBookingTickets(input: {
     if (selectedTrip === undefined) {
         return {
             errors,
+            totalSelected,
+            canContinue: false,
+        };
+    }
+
+    const constraints = selectedTrip.ticket_constraints ?? null;
+    const limitMessage =
+        constraints === null
+            ? ''
+            : totalSelected < constraints.min_per_booking
+              ? t('publicBooking.minPerBooking', { min: String(constraints.min_per_booking) })
+              : constraints.max_per_booking !== null && totalSelected > constraints.max_per_booking
+                ? t('publicBooking.maxPerBooking', { max: String(constraints.max_per_booking) })
+                : '';
+
+    if (limitMessage !== '') {
+        const chosenTypeId = [...quantityByTicketTypeId.keys()].find((id) => quantityByTicketTypeId.get(id) !== 0);
+
+        return {
+            errors: chosenTypeId === undefined ? {} : { [chosenTypeId]: limitMessage },
             totalSelected,
             canContinue: false,
         };

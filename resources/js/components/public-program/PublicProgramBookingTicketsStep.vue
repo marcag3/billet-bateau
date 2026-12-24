@@ -11,13 +11,19 @@
             </q-card-section>
         </q-card>
 
+        <p v-if="limitsHint" data-testid="booking-limits" class="text-body2 md:px-6">{{ limitsHint }}</p>
+        <p v-if="ticketTypeOptions.length === 0" class="text-body1 text-grey-9">
+            {{ t('publicBooking.noTicketTypesForTrip') }}
+        </p>
         <AppTicketQuantityPicker
+            v-else
             v-model:ticket-quantities="ticketQuantities"
             :ticket-type-options="ticketTypeOptions"
             :format-ticket-type-price="formatTicketTypePrice"
             :ticket-errors="ticketErrors"
             :maximum-reasons="maximumReasons"
             :free-seats="selectedTrip?.remaining_capacity"
+            :max-per-booking="selectedTrip?.ticket_constraints?.max_per_booking"
         />
         <div class="row gap-2 mt-4 justify-between">
             <q-btn flat no-caps color="primary" :label="t('publicBooking.back')" @click="emit('back')" />
@@ -37,6 +43,7 @@ import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 
 const props = withDefaults(
     defineProps<{
+        /** Those that the selected trip offers. */
         ticketTypeOptions: BookingTicketTypeOption[];
         formatTicketTypePrice: (tt: BookingTicketTypeOption) => string;
         canContinue: boolean;
@@ -79,6 +86,20 @@ const emit = defineEmits<{
 const ticketQuantities = defineModel<Record<string, number>>('ticketQuantities', { required: true });
 
 const { t } = useI18n();
+
+/** What the trip accepts in one booking, empty without a limit. */
+const limitsHint = computed((): string => {
+    const constraints = props.selectedTrip?.ticket_constraints;
+    if (constraints == null || props.ticketTypeOptions.length === 0) {
+        return '';
+    }
+    const { min_per_booking: min, max_per_booking: max } = constraints;
+
+    return [
+        ...(min > 1 ? [t('publicBooking.minPerBooking', { min: String(min) })] : []),
+        ...(max !== null ? [t('publicBooking.maxPerBooking', { max: String(max) })] : []),
+    ].join(' ');
+});
 
 const maximumReasons = computed(() =>
     ticketTypeMaximumReasons({

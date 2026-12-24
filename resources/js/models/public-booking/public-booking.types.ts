@@ -1,3 +1,11 @@
+/** What a trip accepts in one booking, all the ticket types together for the minimum and the maximum. */
+export type TripTicketConstraints = {
+    /** Some may have been deleted since. */
+    allowed_ticket_type_ids: string[];
+    min_per_booking: number;
+    max_per_booking: number | null;
+};
+
 export type BookingTripOption = {
     id: string;
     scheduled_departure_at: string;
@@ -14,6 +22,7 @@ export type BookingTripOption = {
     water_route_name: string | null;
     water_route_duration_minutes: number | null;
     water_route_trace_geojson: string | null;
+    ticket_constraints: TripTicketConstraints | null;
 };
 
 export type BookingTicketTypeOption = {

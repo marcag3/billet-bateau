@@ -26,6 +26,11 @@
                         :maximum-reasons="maximumReasons"
                         :free-seats="freeSeats"
                     />
+                    <AppTicketConstraintNotice
+                        :constraints="ticketConstraints"
+                        :quantities="ticketQuantities"
+                        :ticket-type-titles-by-id="ticketTypeTitlesById"
+                    />
 
                     <q-input
                         v-model="contactName"
@@ -96,9 +101,11 @@ import {
     ticketTypeMaximumReasons,
     validateWalkInBookingTickets,
 } from '../../utilities/public-booking-validation';
+import { offeredTicketTypes, type StaffTripTicketConstraints } from '../../utilities/trip-ticket-constraints';
 import { freeSeatCount, seatsFreeLabel } from '../../utilities/seat-labels';
 import AppCountrySelect from '../molecules/AppCountrySelect.vue';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
+import AppTicketConstraintNotice from '../molecules/AppTicketConstraintNotice.vue';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
 
@@ -122,6 +129,8 @@ const props = defineProps<{
     unavailableReason: string;
     bookedCount: number;
     tripCapacity: number | null;
+    /** What the trip accepts online: staff are only warned. */
+    ticketConstraints: StaffTripTicketConstraints | null;
 }>();
 
 const emit = defineEmits<{
@@ -139,6 +148,9 @@ const openModel = computed({
 const ticketQuantities = ref<Record<string, number>>({});
 const { customAnswers, answerValidation, resetCustomAnswers } = useBookingCustomAnswers(
     () => props.bookingQuestions,
+);
+const ticketTypeTitlesById = computed(() =>
+    Object.fromEntries(props.ticketTypeOptions.map(({ id, title }) => [id, title])),
 );
 const formRef = useTemplateRef<QForm>('formRef');
 
@@ -199,7 +211,13 @@ const [country, countryProps] = quasarField('country');
 function resetDialogState(): void {
     wasSubmitted.value = false;
     isSent.value = false;
-    ticketQuantities.value = defaultTicketQuantities(props.ticketTypeOptions, freeSeats.value);
+    ticketQuantities.value = {
+        ...Object.fromEntries(props.ticketTypeOptions.map(({ id }) => [id, 0])),
+        ...defaultTicketQuantities(
+            offeredTicketTypes(props.ticketTypeOptions, props.ticketConstraints),
+            freeSeats.value,
+        ),
+    };
     resetCustomAnswers();
     resetForm({
         values: {

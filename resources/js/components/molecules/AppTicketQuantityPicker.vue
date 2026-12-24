@@ -68,8 +68,8 @@
                 {{ getTicketMessage(tt.id) }}
             </div>
         </div>
-        <div :id="seatsMessageId" role="status" class="text-caption text-right text-grey-9 md:px-6">
-            {{ seatsMessage }}
+        <div :id="totalLimitMessageId" role="status" class="text-caption text-right text-grey-9 md:px-6">
+            {{ totalLimitMessage }}
         </div>
     </div>
 </template>
@@ -95,6 +95,8 @@ const props = withDefaults(
         maximumReasons?: Record<string, string>;
         /** Seats free on the trip, for all the types together. No limit without it. */
         freeSeats?: number | null;
+        /** Most tickets that the trip accepts in one booking, for all the types together. No limit without it. */
+        maxPerBooking?: number | null;
     }>(),
     {
         ticketErrors: () => ({}),
@@ -102,6 +104,7 @@ const props = withDefaults(
         maxQuantities: undefined,
         maximumReasons: () => ({}),
         freeSeats: null,
+        maxPerBooking: null,
     },
 );
 
@@ -111,7 +114,7 @@ const touchedTicketTypes = ref<Record<string, boolean>>({});
 const { t } = useI18n();
 
 const pickerId = useId();
-const seatsMessageId = `${pickerId}-seats`;
+const totalLimitMessageId = `${pickerId}-total`;
 
 const messageId = (ticketTypeId: TicketTypeId): string => `${pickerId}-${ticketTypeId}`;
 
@@ -138,20 +141,20 @@ const getTicketQuantity = (ticketTypeId: TicketTypeId): number =>
 const getMaxQuantity = (ticketTypeId: TicketTypeId): number =>
     props.maxQuantities?.[String(ticketTypeId)] ?? Infinity;
 
-const hasNoSeatLeft = computed((): boolean => {
+/** Why no ticket of any type can be added, empty while one can. */
+const totalLimitMessage = computed((): string => {
     const total = props.ticketTypeOptions.reduce((sum, { id }) => sum + getTicketQuantity(id), 0);
-    return props.freeSeats !== null && total >= props.freeSeats;
-});
-
-const seatsMessage = computed((): string => {
-    if (!hasNoSeatLeft.value) {
-        return '';
+    if (props.freeSeats !== null && total >= props.freeSeats) {
+        return t(props.freeSeats === 0 ? 'programsControl.capacityFull' : 'publicBooking.noMoreSeats');
     }
-    return t(props.freeSeats === 0 ? 'programsControl.capacityFull' : 'publicBooking.noMoreSeats');
+    if (props.maxPerBooking !== null && total >= props.maxPerBooking) {
+        return t('publicBooking.maxPerBooking', { max: String(props.maxPerBooking) });
+    }
+    return '';
 });
 
 const isIncreaseBlocked = (ticketTypeId: TicketTypeId): boolean =>
-    hasNoSeatLeft.value ||
+    totalLimitMessage.value !== '' ||
     props.maximumReasons[ticketTypeId] !== undefined ||
     getTicketQuantity(ticketTypeId) >= getMaxQuantity(ticketTypeId);
 
@@ -160,7 +163,7 @@ const increaseBlockId = (ticketTypeId: TicketTypeId): string | undefined => {
     if (props.maximumReasons[ticketTypeId] !== undefined) {
         return messageId(ticketTypeId);
     }
-    return hasNoSeatLeft.value ? seatsMessageId : undefined;
+    return totalLimitMessage.value !== '' ? totalLimitMessageId : undefined;
 };
 
 const incrementTicketQuantity = (ticketTypeId: TicketTypeId): void => {

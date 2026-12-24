@@ -64,6 +64,11 @@
                     <component :is="headingTag" id="booking-details-title" class="text-subtitle1 m-0 mb-3" tabindex="-1" data-focus-anchor>
                         {{ t('programsControlAdmin.bookingDetails') }}
                     </component>
+                    <AppTicketConstraintNotice
+                        :constraints="ticketConstraints"
+                        :quantities="ticketQuantities"
+                        :ticket-type-titles-by-id="ticketTypeTitlesById"
+                    />
                     <q-form ref="formRef" @submit="onSaveSubmit">
                         <!-- Quasar keeps room for an error under each field: a small gap is enough, and a text about the field goes up into that room. -->
                         <div class="column no-wrap gap-1">
@@ -207,7 +212,16 @@
             :ticket-type-options="ticketTypeOptions"
             @submit="onSubmitTicket"
             @hide="restoreAfterDialog"
-        />
+        >
+            <template #notice="{ ticketTypeId }">
+                <AppTicketConstraintNotice
+                    v-if="ticketTypeId"
+                    :constraints="ticketConstraints"
+                    :quantities="ticketQuantitiesWith(ticketTypeId)"
+                    :ticket-type-titles-by-id="ticketTypeTitlesById"
+                />
+            </template>
+        </AppBookingTicketDialog>
 
         <AppControlPanelTicketSelectDialog
             v-model:open="checkInDialogOpen"
@@ -231,6 +245,7 @@ import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
 import AppBookingTicketDialog from '../molecules/AppBookingTicketDialog.vue';
+import AppTicketConstraintNotice from '../molecules/AppTicketConstraintNotice.vue';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppControlBookingSummary from './AppControlBookingSummary.vue';
 import AppControlBookingTicketRow from './AppControlBookingTicketRow.vue';
@@ -293,6 +308,9 @@ const {
     confirmCancelBooking,
     confirmDeleteBooking,
     ticketLines,
+    ticketConstraints,
+    ticketQuantities,
+    ticketQuantitiesWith,
     ticketsLockReason,
     areTicketsReadOnly,
     openAddTicket,

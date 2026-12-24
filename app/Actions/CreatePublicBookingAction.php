@@ -12,6 +12,7 @@ use App\Models\TicketType;
 use App\Models\Trip;
 use App\Support\AppLocale;
 use App\Support\Bookings\TicketTypeDependencies;
+use App\Support\Bookings\TripTicketConstraints;
 use App\Support\Trips\TripSeatOccupancy;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -123,6 +124,8 @@ final class CreatePublicBookingAction
                     ]);
                 }
             }
+
+            TripTicketConstraints::forTrip($trip)?->assertAccepts($nonZeroQuantities, $ticketTypes, 'ticket_quantities');
 
             TicketTypeDependencies::assertSatisfied($normalizedQuantities, $ticketTypes);
 

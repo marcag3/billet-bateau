@@ -45,6 +45,7 @@ import {
 import { formatDepartureParts, formatSpokenTime } from '../utilities/program-timezone-datetime';
 import { seatsFreeLabel } from '../utilities/seat-labels';
 import { formatTicketTypePrice } from '../utilities/ticket-type-display';
+import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 
 const FIELDS = ['tripId', 'contact_name', 'contact_email', 'contact_phone'] as const;
@@ -56,6 +57,16 @@ export type BookingTicketLine = {
     typeTitle: string;
     mark: ManifestMark | null;
 };
+
+function countByType(ticketTypeIds: (string | null)[]): Record<string, number> {
+    const counts: Record<string, number> = {};
+    for (const id of ticketTypeIds) {
+        if (id) {
+            counts[id] = (counts[id] ?? 0) + 1;
+        }
+    }
+    return counts;
+}
 
 /**
  * Control-panel booking edit state: booking/ticket/check-in live queries, vee-validate
@@ -288,6 +299,17 @@ export function useControlBookingEditForm(
                 (trip) => String(trip.id) === String(tripId.value ?? '').trim(),
             ) ?? null,
     );
+
+    /** Of the trip in the form, which may not be saved yet. */
+    const ticketConstraints = computed(() => parseTripTicketConstraints(selectedTrip.value?.ticket_setup));
+
+    const ticketQuantities = computed(() => countByType(tickets.value.map(({ ticket_type_id }) => ticket_type_id)));
+
+    /** With the ticket of the open dialog, as it is there. */
+    function ticketQuantitiesWith(ticketTypeId: string): Record<string, number> {
+        const others = tickets.value.filter(({ id }) => id !== editedTicketId.value);
+        return countByType([...others.map(({ ticket_type_id }) => ticket_type_id), ticketTypeId]);
+    }
 
     const hasCapacityForSelectedTrip = computed(() => {
         const trip = selectedTrip.value;
@@ -853,6 +875,9 @@ export function useControlBookingEditForm(
         confirmCancelBooking,
         confirmDeleteBooking,
         ticketLines,
+        ticketConstraints,
+        ticketQuantities,
+        ticketQuantitiesWith,
         ticketsLockReason,
         areTicketsReadOnly,
         openAddTicket,

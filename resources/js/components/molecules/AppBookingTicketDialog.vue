@@ -17,6 +17,7 @@
                         :options="ticketTypeOptions"
                         :label="t('programsControl.ticketType')"
                     />
+                    <slot name="notice" :ticket-type-id="ticketTypeId" />
                     <q-input
                         v-model="name"
                         v-bind="{ ...nameProps, autocapitalize: 'words' }"
@@ -66,6 +67,11 @@ const props = defineProps<{
     /** Read when the dialog opens. */
     initialValues: BookingTicketRowValues;
     ticketTypeOptions: { value: string; label: string }[];
+}>();
+
+defineSlots<{
+    /** About the chosen type, empty until there is one. */
+    notice?: (props: { ticketTypeId: string }) => unknown;
 }>();
 
 const emit = defineEmits<{

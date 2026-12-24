@@ -7,6 +7,7 @@ use App\Models\BookingTicket;
 use App\Models\TicketType;
 use App\Support\Bookings\GuestBookingLock;
 use App\Support\Bookings\TicketTypeDependencies;
+use App\Support\Bookings\TripTicketConstraints;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -36,6 +37,9 @@ final class ReduceCustomerBookingAction
                 ->all());
 
             $quantities = $this->resolveQuantities($quantitiesToKeep, $ticketsByTypeId->map->count()->all(), $ticketTypes);
+
+            // Only the minimum: fewer seats cannot break the other constraints of the trip.
+            TripTicketConstraints::forTrip($locked->trip)?->assertCanKeep(array_sum($quantities), $locked->bookingTickets->count());
 
             $ticketIds = $ticketsByTypeId->flatMap(
                 fn (Collection $tickets, string $typeId): array => $this->ticketsToRemove($tickets, $quantities[$typeId]),

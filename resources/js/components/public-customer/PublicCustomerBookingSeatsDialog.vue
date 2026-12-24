@@ -53,8 +53,12 @@ const validationMessage = computed((): string => {
     if (!isReduced.value) {
         return '';
     }
-    if (Object.values(quantities.value).every((quantity) => quantity === 0)) {
+    const total = Object.values(quantities.value).reduce((sum, quantity) => sum + quantity, 0);
+    if (total === 0) {
         return t('publicCustomerBookings.keepOneSeat');
+    }
+    if (total < props.booking.minTickets) {
+        return t('publicCustomerBookings.keepMinimum', { min: String(props.booking.minTickets) });
     }
 
     // Staff may have booked outside the limits: only what the customer changes has to respect them.

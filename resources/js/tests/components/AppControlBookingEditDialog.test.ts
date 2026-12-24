@@ -383,6 +383,46 @@ describe('AppControlBookingEditDialog', () => {
         expect(text(sheet())).toContain('Billets (4)');
     });
 
+    it('warns outside the constraints of the chosen trip or with another ticket, and saves anyway', async () => {
+        const trip = { program_id: 'program-1', product_id: 'product-1' };
+        const constraints = { policy: 'custom', allowed_ticket_type_ids: ['adult'], min_per_booking: 1, max_per_booking: 2 };
+        useData({
+            trips: [
+                { ...trip, id: 'trip-1', scheduled_departure_at: '2026-06-15T15:00:00Z', ticket_setup: null },
+                {
+                    ...trip,
+                    id: 'trip-2',
+                    scheduled_departure_at: '2026-06-15T18:00:00Z',
+                    ticket_setup: JSON.stringify(constraints),
+                },
+            ],
+            booking_tickets: [ticket('t1', 'Marie'), ticket('t2', 'Marie')],
+        });
+        await openSheet();
+        field('Sortie').click();
+        await settle();
+        document.querySelectorAll<HTMLElement>('[role="option"]')[1].click();
+        await settle();
+        expect(text(sheet())).not.toContain('Hors des contraintes');
+
+        await press('Ajouter un billet');
+        const dialog = () => document.querySelector('[aria-labelledby="booking-ticket-title"]') as HTMLElement;
+        field('Type de billet', dialog()).click();
+        await settle();
+        document.querySelector<HTMLElement>('[role="option"]')?.click();
+        await settle();
+        expect(text(dialog())).toContain('Maximum de billets par réservation : 2.');
+        dialog().querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await settle();
+
+        expect(collections().booking_tickets.value.size).toBe(3);
+        expect(text(sheet())).toContain('Hors des contraintes de cette sortie. Vous pouvez continuer quand même.');
+
+        sheet().querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await settle();
+        expect(collections().bookings.value.get('booking-1')).toMatchObject({ trip_id: 'trip-2' });
+    });
+
     it('edits and removes a ticket that has no email address', async () => {
         await openSheet();
         await press('Modifier le billet de Luc');

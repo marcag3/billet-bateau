@@ -41,6 +41,7 @@ const trip: BookingTripOption = {
     water_route_name: null,
     water_route_duration_minutes: null,
     water_route_trace_geojson: null,
+    ticket_constraints: null,
 };
 
 function t(key: string, params?: Record<string, string>): string {
@@ -216,5 +217,36 @@ describe('validatePublicBookingTickets', () => {
 
         expect(result.canContinue).toBe(true);
         expect(result.errors).toEqual({});
+    });
+});
+
+describe('validatePublicBookingTickets on a trip with constraints', () => {
+    const [adult] = ticketTypes;
+    const student = { ...adult, id: 'student', title: 'Student', min_per_purchase: 0 };
+    const validate = (ticketQuantities: Record<string, number>) =>
+        validatePublicBookingTickets({
+            ticketTypeOptions: [adult, student],
+            ticketQuantities,
+            selectedTrip: {
+                remaining_capacity: 10,
+                ticket_constraints: { allowed_ticket_type_ids: ['adult', 'student'], min_per_booking: 3, max_per_booking: 4 },
+            },
+            t,
+        });
+
+    it('counts all the types together', () => {
+        expect(validate({ adult: 2, student: 1 }).canContinue).toBe(true);
+        expect(validate({ adult: 2, student: 2 }).canContinue).toBe(true);
+    });
+
+    it('blocks a booking outside the limits, next to a type that was chosen', () => {
+        expect(validate({ adult: 0, student: 2 })).toMatchObject({
+            canContinue: false,
+            errors: { student: 'publicBooking.minPerBooking:{"min":"3"}' },
+        });
+        expect(validate({ adult: 2, student: 3 })).toMatchObject({
+            canContinue: false,
+            errors: { adult: 'publicBooking.maxPerBooking:{"max":"4"}' },
+        });
     });
 });

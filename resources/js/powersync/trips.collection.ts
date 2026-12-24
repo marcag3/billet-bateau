@@ -8,6 +8,8 @@ export const tripsSchema = z.object({
     program_id: z.string().nullable().default(null),
     product_id: z.string().nullable().default(null),
     scheduled_departure_at: z.string().transform((v) => new Date(v)).nullable().default(null),
+    /** Copied from the slot of the template day, as JSON: see `parseTripTicketConstraints()`. */
+    ticket_setup: z.string().nullable().default(null),
 });
 
 export type TripInput = z.input<typeof tripsSchema>;

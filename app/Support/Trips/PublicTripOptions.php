@@ -43,7 +43,7 @@ final class PublicTripOptions
                 'product.boatType:id,name,banner_object_key',
                 'product.waterRoute:id,name,duration_minutes,trace',
             ])
-            ->get(['id', 'program_id', 'product_id', 'scheduled_departure_at']);
+            ->get(['id', 'program_id', 'product_id', 'scheduled_departure_at', 'ticket_setup']);
 
         $usageByTripId = TripSeatOccupancy::forTrips(
             $trips->map(static fn (Trip $trip): string => (string) $trip->getKey())->values()->all(),

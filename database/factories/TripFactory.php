@@ -61,6 +61,22 @@ class TripFactory extends Factory
         ]);
     }
 
+    /**
+     * @param  list<string>  $allowedTicketTypeIds
+     */
+    public function withTicketConstraints(array $allowedTicketTypeIds, int $min = 1, ?int $max = null): static
+    {
+        return $this->state(fn (): array => [
+            'ticket_setup' => [
+                'policy' => 'custom',
+                'allowed_ticket_type_ids' => $allowedTicketTypeIds,
+                'min_per_booking' => $min,
+                'max_per_booking' => $max,
+                'notes' => 'Internal note',
+            ],
+        ]);
+    }
+
     public function withWaterRoute(?WaterRoute $waterRoute = null): static
     {
         return $this->afterCreating(function (Trip $trip) use ($waterRoute): void {

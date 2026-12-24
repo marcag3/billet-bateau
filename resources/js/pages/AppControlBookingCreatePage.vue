@@ -62,14 +62,20 @@
                         :label="t('programsControl.ticketType')"
                         :disable="isSubmitting"
                     />
-                    <q-btn
-                        color="primary"
-                        type="submit"
-                        :label="t('programsControlAdmin.createBooking')"
-                        :loading="isSubmitting"
-                        :disable="!canCreateBooking"
-                        class="self-start"
-                    />
+                    <div>
+                        <AppTicketConstraintNotice
+                            :constraints="ticketConstraints"
+                            :quantities="ticketTypeId === '' ? {} : { [ticketTypeId]: 1 }"
+                            :ticket-type-titles-by-id="ticketTypeTitlesById"
+                        />
+                        <q-btn
+                            color="primary"
+                            type="submit"
+                            :label="t('programsControlAdmin.createBooking')"
+                            :loading="isSubmitting"
+                            :disable="!canCreateBooking"
+                        />
+                    </div>
                 </div>
             </q-form>
         </AppCardSection>
@@ -97,9 +103,11 @@ import { useProgramTripSelectOptions } from '../composables/useProgramTripSelect
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
+import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
 import AppCountrySelect from '../components/molecules/AppCountrySelect.vue';
+import AppTicketConstraintNotice from '../components/molecules/AppTicketConstraintNotice.vue';
 import AppBookingCustomQuestionsFields from '../components/molecules/AppBookingCustomQuestionsFields.vue';
 
 const powersync = getAppPowerSyncContext();
@@ -135,9 +143,13 @@ const [contactEmail, contactEmailProps] = quasarField('contact_email');
 const [contactPhone, contactPhoneProps] = quasarField('contact_phone');
 const [country, countryProps] = quasarField('country');
 
-const { tripOptions } = useProgramTripSelectOptions({
+const { tripOptions, tripRows } = useProgramTripSelectOptions({
     onlyScheduledOrBoardingTrips: true,
 });
+
+const ticketConstraints = computed(() =>
+    parseTripTicketConstraints(tripRows.value.find((trip) => String(trip.id) === tripId.value)?.ticket_setup),
+);
 
 const { data: programRaw } = useLiveQuery(
     (qb) => {
@@ -188,6 +200,10 @@ const ticketTypeOptions = computed(() =>
         value: String(tt.id),
         label: String(tt.title ?? '—'),
     })),
+);
+
+const ticketTypeTitlesById = computed(() =>
+    Object.fromEntries(ticketTypeOptions.value.map(({ value, label }) => [value, label])),
 );
 
 const onCreateSubmit = handleSubmit(async (values: BookingAdminFormValues) => {

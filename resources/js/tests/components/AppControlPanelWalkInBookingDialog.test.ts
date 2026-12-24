@@ -22,7 +22,7 @@ function ticketType(id: string, title: string): BookingTicketTypeOption {
     };
 }
 
-async function openDialog() {
+async function openDialog(props = {}) {
     const wrapper = mount(AppControlPanelWalkInBookingDialog, {
         attachTo: document.body,
         props: {
@@ -34,6 +34,8 @@ async function openDialog() {
             unavailableReason: '',
             bookedCount: 2,
             tripCapacity: 10,
+            ticketConstraints: null,
+            ...props,
         },
         global: {
             plugins: [
@@ -95,6 +97,34 @@ describe('AppControlPanelWalkInBookingDialog', () => {
 
         await vi.waitFor(() => expect(document.activeElement).toBe(field('Nom du contact')));
         expect(wrapper.emitted('confirm')).toBeUndefined();
+    });
+
+    it('starts with a type that the trip allows, and only warns outside its constraints', async () => {
+        const wrapper = await openDialog({
+            bookingQuestions: [],
+            ticketConstraints: {
+                allowed_ticket_type_ids: ['child'],
+                min_per_booking: 1,
+                max_per_booking: 1,
+                notes: 'Groupe scolaire',
+            },
+        });
+        expect(field('Quantité, Enfant').value).toBe('1');
+        expect(text()).not.toContain('Hors des contraintes');
+
+        button('Ajouter un billet Adulte').click();
+        await flushPromises();
+
+        expect(text()).toContain('Hors des contraintes de cette sortie. Vous pouvez continuer quand même.');
+        expect(text()).toContain('Type de billet non permis : Adulte.');
+        expect(text()).toContain('Maximum de billets par réservation : 1.');
+        expect(text()).toContain('Note : Groupe scolaire');
+
+        await type('Nom du contact', 'Sam');
+        submit();
+
+        await vi.waitFor(() => expect(wrapper.emitted('confirm')).toBeDefined());
+        expect(wrapper.emitted('confirm')?.[0]).toMatchObject([{ ticketQuantities: { adult: 1, child: 1 } }]);
     });
 
     it('sends one booking for a double tap', async () => {

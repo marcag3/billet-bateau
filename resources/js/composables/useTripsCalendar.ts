@@ -795,6 +795,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
                         program_id: pid,
                         product_id: productId,
                         scheduled_departure_at: iso,
+                        ticket_setup: slot.ticket_setup,
                     })
                     .isPersisted.promise;
                 createdCount += 1;
