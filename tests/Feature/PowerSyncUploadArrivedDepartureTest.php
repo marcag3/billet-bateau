@@ -227,7 +227,8 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
 
     public function test_whole_trip_sent_again_after_its_arrival_changes_nothing(): void
     {
-        $voyageId = (string) Str::ulid();
+        $this->voyage->delete();
+        $voyageId = $this->trip->getKey();
         $crud = [
             $this->entry('PUT', 'voyages', $voyageId, [
                 'program_id' => $this->program->getKey(),

@@ -61,6 +61,19 @@ class Trip extends Model
     }
 
     /**
+     * The departure of this trip. A trip has one, but some created offline before departures shared the
+     * id of their trip have more.
+     */
+    public function currentVoyage(): ?Voyage
+    {
+        return $this->voyages()
+            ->orderBy('id')
+            ->get()
+            ->sortBy(static fn (Voyage $voyage): int => $voyage->status->precedence())
+            ->first();
+    }
+
+    /**
      * Bookings that reserve this concrete trip (see `bookings.trip_id`).
      *
      * @return HasMany<Booking, $this>

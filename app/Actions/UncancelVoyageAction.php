@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
+use App\Models\Trip;
 use App\Models\Voyage;
 use App\Notifications\BookingReactivationNotification;
 use App\Support\AppLocale;
@@ -56,7 +57,9 @@ final class UncancelVoyageAction
 
         $createdForTripCancellation = $voyage->cancelled_from_status === null;
 
-        DB::transaction(function () use ($voyage, $bookingsToRestore, $createdForTripCancellation, $userId): void {
+        DB::transaction(function () use ($voyage, $trip, $bookingsToRestore, $createdForTripCancellation, $userId): void {
+            Trip::query()->whereKey($trip->getKey())->lockForUpdate()->first(['id']);
+
             foreach ($bookingsToRestore as $booking) {
                 $booking->cancelled_by = null;
                 $booking->cancelled_by_voyage_id = null;
@@ -64,7 +67,8 @@ final class UncancelVoyageAction
                 $booking->restore();
             }
 
-            if ($createdForTripCancellation) {
+            // Another device may have boarded someone on it since: they stay on the manifest.
+            if ($createdForTripCancellation && $voyage->passengers()->doesntExist()) {
                 $voyage->delete();
 
                 return;

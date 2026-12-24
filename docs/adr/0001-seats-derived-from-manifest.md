@@ -1,6 +1,6 @@
 # Seats are derived from tickets and the manifest
 
-Devices check people in and give seats away offline, then upload in any order. We store no seat count and no "seat taken" state: both the server and the client derive the seats taken on a trip from its tickets, its passengers and the time. Five rules follow.
+Devices check people in and give seats away offline, then upload in any order. We store no seat count and no "seat taken" state: both the server and the client derive the seats taken on a trip from its tickets, its passengers and the time. Six rules follow.
 
 **Someone who boarded never disappears from the manifest, even over capacity.** The server accepts a passenger without checking capacity, and checks capacity only when a ticket takes a seat (`TripSeatOccupancy::guard()`). Two offline devices can fill the same last seat. By the time the second one syncs, that person is on the boat, and rejecting the row would only erase them from the list of who is on the water. An over-full trip is shown as it is, for staff to sort out.
 
@@ -12,7 +12,11 @@ Devices check people in and give seats away offline, then upload in any order. W
 
 **A departure that has arrived still accepts whoever a device boarded offline.** The upload does not say when the person boarded, so the server accepts every addition and the device asks staff to check. It never removes or changes anyone who was on the manifest at the arrival. Only a late addition can be undone, because the device may have undone the check-in itself before it synced (`app/Support/Voyages/ArrivedManifest.php`). A late start does not bring back a departure that has arrived or was cancelled: only staff reverting the arrival or restoring the departure do.
 
+**A trip has one departure, whoever creates it.** The first check-in creates it, so two offline devices each create theirs. A device gives it the id of its trip, and both then upload the same row. A departure that arrives under another id, from a device not updated yet, joins the one of the trip: its id becomes an alias (`app/Support/Voyages/VoyageAlias.php`). A device that cancels the trip without knowing that someone boarded keeps them on the manifest. Duplicates from before this rule are left as they are, listed by `voyages:duplicates`: the trip card shows the departure that is the furthest along, with the passengers of all of them.
+
 ## Considered options
+
+- **Make `voyages.trip_id` unique**: the migration fails wherever a duplicate exists, and merging departures on its own could move people to the wrong one.
 
 - **Reject a passenger over capacity**, as for tickets: loses a person who is really on board.
 - **Cancel expired bookings with a scheduled command**: seats stay taken until it runs and each device syncs, and expired bookings look like cancellations in the attendance counts.
@@ -36,6 +40,7 @@ A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupanc
 | Server | `app/Actions/PowerSync/ApplyPassengerPowerSyncCrudAction.php`        | Boarding, unguarded on purpose                                                                 |
 | Server | `app/Support/Bookings/BoardedBooking.php`                            | Booking of whoever boarded, cancelled or moved meanwhile                                       |
 | Server | `app/Support/Voyages/ArrivedManifest.php`                            | What can still change on a manifest after the arrival                                          |
+| Client | `resources/js/utilities/trip-voyage.ts`                            | The departure of a trip, and the id a new one gets                                             |
 | Client | `resources/js/utilities/booking-confirmation.ts`                     | Confirmed, pending or expired                                                                  |
 | Client | `resources/js/utilities/booking-attendance.ts`                       | Which tickets nobody boarded with, and the attendance counts                                   |
 | Client | `resources/js/utilities/control-panel-manifest.ts`                   | Pending and released tickets, manifest slots, capacity check at boarding                       |

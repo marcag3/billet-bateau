@@ -97,7 +97,8 @@ final class ApplyVoyageBoatPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if ($existing === null) {
-            DB::table('voyage_boat')->insert([
+            // Another device may have assigned the same boat to this departure.
+            DB::table('voyage_boat')->insertOrIgnore([
                 'id' => $id,
                 'voyage_id' => $voyageId,
                 'boat_id' => $boatId,

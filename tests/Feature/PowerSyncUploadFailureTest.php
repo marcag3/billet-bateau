@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\VoyageStatus;
-use App\Models\Boat;
 use App\Models\Booking;
 use App\Models\CheckIn;
 use App\Models\Program;
@@ -18,7 +17,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PDOException;
 use Tests\TestCase;
@@ -57,21 +55,15 @@ class PowerSyncUploadFailureTest extends TestCase
 
     public function test_rejects_a_constraint_violation_without_exposing_sql(): void
     {
-        [$user, $voyage] = $this->readyVoyageWithBooking();
-        $boat = Boat::factory()->create(['program_id' => $voyage->program_id]);
-        $voyage->boats()->attach($boat, ['id' => (string) Str::ulid()]);
+        [$user, , $booking] = $this->readyVoyageWithBooking();
+        $booking->delete(); // Cancelled, its row still refers to the trip.
 
-        $response = $this->upload($user, [
-            'op' => 'PUT',
-            'type' => 'voyage_boat',
-            'id' => (string) Str::ulid(),
-            'data' => ['voyage_id' => $voyage->getKey(), 'boat_id' => $boat->getKey()],
-        ]);
+        $response = $this->upload($user, ['op' => 'DELETE', 'type' => 'trips', 'id' => $booking->trip_id]);
 
         $response->assertOk()
             ->assertJsonPath('results.0.status', 'rejected')
             ->assertJsonPath('results.0.errors', ['error' => ['This change could not be saved.']]);
-        $this->assertDatabaseCount('voyage_boat', 1);
+        $this->assertDatabaseHas('trips', ['id' => $booking->trip_id]);
     }
 
     public function test_rejects_a_date_in_an_unexpected_format_and_applies_the_rest_of_the_batch(): void

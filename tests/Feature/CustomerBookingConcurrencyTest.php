@@ -24,6 +24,7 @@ use App\Support\Trips\TripSeatOccupancy;
 use Closure;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\RunsSimultaneousRequests;
 use Tests\TestCase;
 
@@ -167,6 +168,43 @@ class CustomerBookingConcurrencyTest extends TestCase
         $this->assertDatabaseCount('passengers', 2);
     }
 
+    #[DataProvider('idsOfTheSecondDeparture')]
+    public function test_two_devices_creating_the_departure_of_a_trip_at_once_share_one(bool $sharesTheTripId): void
+    {
+        $trip = Trip::factory()->withWaterRoute()->forProgram($this->program)->create();
+        $tickets = array_map(fn (): BookingTicket => $this->booking($trip)->bookingTickets()->sole(), range(1, 2));
+        $voyageIds = [$trip->getKey(), $sharesTheTripId ? $trip->getKey() : (string) Str::ulid()];
+
+        $applied = $this->race(array_map(fn (BookingTicket $ticket, string $voyageId): Closure => self::uploadAll([
+            [
+                'op' => 'PUT',
+                'type' => 'voyages',
+                'id' => $voyageId,
+                'data' => [
+                    'program_id' => $trip->program_id,
+                    'trip_id' => $trip->getKey(),
+                    'water_route_id' => $trip->product->water_route_id,
+                    'status' => 'ready',
+                ],
+            ],
+            ...self::boarding($ticket, $voyageId),
+        ], $this->staff), $tickets, $voyageIds));
+
+        $this->assertSame([true, true], $applied);
+        $this->assertSame(2, Voyage::query()->sole()->passengers()->count());
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function idsOfTheSecondDeparture(): array
+    {
+        return [
+            'both up to date' => [true],
+            'one not updated yet' => [false],
+        ];
+    }
+
     private static function move(Booking $booking, Trip $trip): Closure
     {
         // Every request read the booking before the others changed it.
@@ -204,12 +242,21 @@ class CustomerBookingConcurrencyTest extends TestCase
     }
 
     /**
-     * The upload of a device that boards one guest of a group. Counts as refused when any entry is.
+     * The upload of a device that boards one guest of a group.
      */
     private static function checkInAndBoard(BookingTicket $ticket, Voyage $voyage, User $staff): Closure
     {
-        [$staffId, $bookingId, $voyageId] = [$staff->getKey(), $ticket->booking_id, $voyage->getKey()];
-        $crud = [
+        return self::uploadAll(self::boarding($ticket, $voyage->getKey()), $staff);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function boarding(BookingTicket $ticket, string $voyageId): array
+    {
+        $bookingId = $ticket->booking_id;
+
+        return [
             [
                 'op' => 'PUT',
                 'type' => 'check_ins',
@@ -229,6 +276,16 @@ class CustomerBookingConcurrencyTest extends TestCase
                 ],
             ],
         ];
+    }
+
+    /**
+     * Counts as refused when any entry is.
+     *
+     * @param  list<array<string, mixed>>  $crud
+     */
+    private static function uploadAll(array $crud, User $staff): Closure
+    {
+        $staffId = $staff->getKey();
 
         return static function () use ($crud, $staffId): void {
             foreach (ApplyPowerSyncUploadBatchAction::run(['crud' => $crud], $staffId)->results as $result) {

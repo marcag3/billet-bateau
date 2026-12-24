@@ -16,6 +16,8 @@ use App\Enums\VoyageStatus;
 use App\Models\Trip;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
+use App\PowerSync\UploadWarnings;
+use App\Support\Voyages\VoyageAlias;
 use App\Support\Voyages\VoyageProgramResolver;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -29,6 +31,8 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 {
+    public function __construct(private readonly UploadWarnings $uploadWarnings) {}
+
     protected function tableName(): string
     {
         return 'voyages';
@@ -86,30 +90,26 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         VoyageProgramResolver::assertProgramManagedById($resolved->program_id, $userId);
 
         $status = VoyageStatus::from($resolved->status);
+        $departure = $this->existingDeparture($id, $resolved->trip_id);
 
-        if ($existing !== null) {
-            VoyageProgramResolver::assertProgramManaged($existing, $userId);
+        if ($departure !== null) {
+            VoyageProgramResolver::assertProgramManaged($departure, $userId);
+            $this->joinExistingDeparture($departure, $status, $userId);
 
-            // Sent again: a device only creates a departure once. It has started, arrived or been
-            // cancelled since, and must not go back.
-            if ($this->isLifecycleTransitionStatus($existing->status)) {
-                return;
-            }
+            return;
         }
 
-        $persistedStatus = $this->persistedStatusBeforeTransition($status, $existing?->status);
+        $persistedStatus = $this->isLifecycleTransitionStatus($status) ? VoyageStatus::Draft : $status;
 
-        $voyage = Voyage::query()->updateOrCreate(
-            ['id' => $id],
-            [
-                'program_id' => $resolved->program_id,
-                'user_id' => $userId,
-                'trip_id' => $resolved->trip_id,
-                'water_route_id' => $resolved->water_route_id,
-                'scheduled_departure_at' => $resolved->scheduled_departure_at,
-                'status' => $persistedStatus,
-            ],
-        );
+        $voyage = new Voyage([
+            'id' => $id,
+            'program_id' => $resolved->program_id,
+            'user_id' => $userId,
+            'trip_id' => $resolved->trip_id,
+            'water_route_id' => $resolved->water_route_id,
+            'scheduled_departure_at' => $resolved->scheduled_departure_at,
+            'status' => $persistedStatus,
+        ]);
 
         if (! ($dto->started_at instanceof Optional)) {
             $voyage->started_at = $this->patchTimestamp($dto->started_at);
@@ -127,7 +127,61 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
                 $voyage->fresh() ?? $voyage,
                 $status,
                 $userId,
-                createdForTripCancellation: $existing === null && $status === VoyageStatus::Cancelled,
+                createdForTripCancellation: $status === VoyageStatus::Cancelled,
+            );
+        }
+    }
+
+    /**
+     * The departure a device creates may exist already: it is sent again, or another device created it.
+     * The trip stays locked, so that two devices syncing at once do not both create it.
+     *
+     * @throws ValidationException
+     */
+    private function existingDeparture(string $id, ?string $tripId): ?Voyage
+    {
+        $trip = $tripId === null ? null : Trip::query()->whereKey($tripId)->lockForUpdate()->first();
+        $voyage = Voyage::query()->whereKey($id)->first();
+
+        if ($voyage !== null) {
+            return $voyage;
+        }
+
+        // Devices give a departure the id of its trip. Taken by another one, that trip could not depart.
+        if ($id !== $tripId && Trip::query()->whereKey($id)->exists()) {
+            throw ValidationException::withMessages([
+                'trip_id' => __('The selected departure is invalid.'),
+            ]);
+        }
+
+        $departure = $trip?->currentVoyage();
+
+        if ($departure !== null) {
+            VoyageAlias::remember($id, $departure);
+        }
+
+        return $departure;
+    }
+
+    /**
+     * The device did not know what happened to the departure since, so it never sets it back. Only a
+     * cancellation applies, and keeps whoever boarded meanwhile.
+     */
+    private function joinExistingDeparture(Voyage $departure, VoyageStatus $status, string $userId): void
+    {
+        if ($status === VoyageStatus::Ready && $departure->status === VoyageStatus::Draft) {
+            $departure->update(['status' => VoyageStatus::Ready]);
+        }
+
+        if ($status !== VoyageStatus::Cancelled) {
+            return;
+        }
+
+        CancelVoyageAction::run($departure, $userId, keepsManifest: true);
+
+        if ($departure->passengers()->exists()) {
+            $this->uploadWarnings->add(
+                __('Guests had boarded this departure from another device. They stay on its manifest: check where they are.'),
             );
         }
     }
@@ -234,17 +288,6 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             ->syncOriginal()
             ->fill(Arr::except($patch->toArray(), 'status'))
             ->isClean();
-    }
-
-    private function persistedStatusBeforeTransition(
-        VoyageStatus $targetStatus,
-        ?VoyageStatus $existingStatus,
-    ): VoyageStatus {
-        if (! $this->isLifecycleTransitionStatus($targetStatus)) {
-            return $targetStatus;
-        }
-
-        return $existingStatus ?? VoyageStatus::Draft;
     }
 
     private function patchTimestamp(?CarbonInterface $value): ?CarbonImmutable

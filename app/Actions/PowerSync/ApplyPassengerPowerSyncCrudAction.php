@@ -85,6 +85,10 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
         $keptBookingId = $this->resolveBookingId($bookingId, $voyage);
         $hasLostBooking = $bookingId !== null && $keptBookingId === null;
 
+        if ($existing === null && $keptBookingId !== null && $this->isOnManifest($dto, trim($name), $voyage)) {
+            return;
+        }
+
         $bookingTicketId = $this->resolveBookingTicketId(
             $hasLostBooking || $dto->booking_ticket_id instanceof Optional ? null : $dto->booking_ticket_id,
             $keptBookingId,
@@ -182,6 +186,19 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
                 'voyage' => __('Passengers cannot be changed after the departure has arrived.'),
             ]);
         }
+    }
+
+    /**
+     * Two devices offline boarded the same guest: the first to sync put them on the manifest. Read under
+     * the lock that `BoardedBooking` takes.
+     */
+    private function isOnManifest(PassengerPutData $dto, string $name, Voyage $voyage): bool
+    {
+        return is_string($dto->booking_ticket_id) && Passenger::query()
+            ->where('booking_ticket_id', $dto->booking_ticket_id)
+            ->where('name', $name)
+            ->whereRelation('voyage', 'trip_id', $voyage->trip_id)
+            ->exists();
     }
 
     /**

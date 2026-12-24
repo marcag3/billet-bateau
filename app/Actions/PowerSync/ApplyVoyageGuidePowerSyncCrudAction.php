@@ -89,7 +89,8 @@ final class ApplyVoyageGuidePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if ($existing === null) {
-            DB::table('voyage_guide')->insert([
+            // Another device may have assigned the same guide to this departure.
+            DB::table('voyage_guide')->insertOrIgnore([
                 'id' => $id,
                 'voyage_id' => $voyageId,
                 'guide_id' => $guideId,
