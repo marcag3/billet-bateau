@@ -28,6 +28,16 @@ const routes = [
                 name: 'public.booking.confirm',
                 component: () => import('../pages/PublicBookingConfirmPage.vue'),
             },
+            {
+                path: 'customer/link',
+                name: 'public.customer.link',
+                component: () => import('../pages/PublicCustomerLinkPage.vue'),
+            },
+            {
+                path: 'customer/login',
+                name: 'public.customer.login',
+                component: () => import('../pages/PublicCustomerLoginPage.vue'),
+            },
         ],
     },
 ];

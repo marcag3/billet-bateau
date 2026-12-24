@@ -140,9 +140,20 @@ describe('PublicProgramDetailPage', () => {
         };
         await wrapper.vm.$nextTick();
 
+        expect(wrapper.text()).toContain('publicBooking.successTitle');
         expect(wrapper.text()).toContain('Booking booking-1 for 2 ticket(s).');
         expect(wrapper.text()).toContain('Confirmation sent to jane@example.com.');
         expect(wrapper.text()).toContain('Book another trip');
+
+        (wrapper.vm as unknown as { createdBooking: Record<string, unknown> }).createdBooking = {
+            id: 'booking-1',
+            total_tickets: 2,
+            contact_email: 'jane@example.com',
+            confirmation_expires_at: '2026-02-01T09:30:00Z',
+        };
+        await wrapper.vm.$nextTick();
+        expect(wrapper.text()).toContain('publicBooking.pendingTitle');
+        expect(wrapper.text()).not.toContain('Confirmation sent to');
         expect(wrapper.text()).toContain('arrivalNotice.instruction');
     });
 

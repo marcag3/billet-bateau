@@ -16,6 +16,21 @@ export type PublicBookingPreview = {
 
 export const PUBLIC_BOOKING_TOKEN_LENGTH = 64;
 
+export function toPublicBookingPreview(data: Record<string, unknown>): PublicBookingPreview {
+    return {
+        id: String(data.id ?? ''),
+        programName: String(data.program_name ?? ''),
+        productName: String(data.product_name ?? ''),
+        productDescription: String(data.product_description ?? ''),
+        productBannerUrl: data.product_banner_url != null ? String(data.product_banner_url) : null,
+        boatTypeBannerUrl: data.boat_type_banner_url != null ? String(data.boat_type_banner_url) : null,
+        departureAt: String(data.departure_at ?? ''),
+        timezone: String(data.timezone ?? 'America/Toronto'),
+        ticketSummary: String(data.ticket_summary ?? ''),
+        attendanceConfirmed: data.attendance_confirmed === true,
+    };
+}
+
 /**
  * Loads the booking behind an email link. Only reads: mail filters open these links on their own.
  */
@@ -53,19 +68,7 @@ export function usePublicBookingPreview(options: {
                 return;
             }
 
-            const data = payload.data ?? {};
-            preview.value = {
-                id: String(data.id ?? ''),
-                programName: String(data.program_name ?? ''),
-                productName: String(data.product_name ?? ''),
-                productDescription: String(data.product_description ?? ''),
-                productBannerUrl: data.product_banner_url != null ? String(data.product_banner_url) : null,
-                boatTypeBannerUrl: data.boat_type_banner_url != null ? String(data.boat_type_banner_url) : null,
-                departureAt: String(data.departure_at ?? ''),
-                timezone: String(data.timezone ?? 'America/Toronto'),
-                ticketSummary: String(data.ticket_summary ?? ''),
-                attendanceConfirmed: data.attendance_confirmed === true,
-            };
+            preview.value = toPublicBookingPreview(payload.data ?? {});
         } catch {
             errorMessage.value = options.loadFailedMessage();
         } finally {

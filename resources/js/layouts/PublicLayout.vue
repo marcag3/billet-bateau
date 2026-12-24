@@ -3,6 +3,7 @@
         <q-header elevated class="bg-[linear-gradient(180deg,color-mix(in_srgb,var(--q-primary)_90%,white)_90%,var(--q-secondary))] text-white">
             <q-toolbar>
                 <q-space />
+                <PublicCustomerMenu />
                 <AppLanguageSwitcher on-dark-header />
             </q-toolbar>
         </q-header>
@@ -14,4 +15,5 @@
 
 <script setup lang="ts">
 import AppLanguageSwitcher from '../components/AppLanguageSwitcher.vue';
+import PublicCustomerMenu from '../components/PublicCustomerMenu.vue';
 </script>

@@ -39,6 +39,8 @@ export type CreatedBookingPayload = {
     total_tickets: number;
     contact_name: string;
     contact_email: string;
+    /** End of the hold while the guest confirms their email address; null once confirmed. */
+    confirmation_expires_at: string | null;
 };
 
 export type PublicBookingProductFilterOption = {

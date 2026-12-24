@@ -32,8 +32,19 @@
             <section v-if="createdBooking" class="row justify-center py-12">
                 <q-card class="full-width" style="max-width: 560px;" flat bordered>
                     <q-card-section class="column items-center text-center gap-2">
-                        <q-icon name="check_circle" color="positive" size="52px" />
-                        <div class="text-h5 text-weight-bold">{{ t('publicBooking.successTitle') }}</div>
+                        <q-icon :name="holdDeadline ? 'mark_email_unread' : 'check_circle'"
+                            :color="holdDeadline ? 'primary' : 'positive'" size="52px" />
+                        <div class="text-h5 text-weight-bold">
+                            {{ t(holdDeadline ? 'publicBooking.pendingTitle' : 'publicBooking.successTitle') }}
+                        </div>
+                        <AppAlertBanner v-if="holdDeadline" variant="warning" class="mb-2">
+                            {{
+                                t('publicBooking.pendingBody', {
+                                    email: createdBooking.contact_email,
+                                    time: holdDeadline,
+                                })
+                            }}
+                        </AppAlertBanner>
                         <p class="text-body1 text-grey-8 mb-2">
                             {{
                                 t('publicBooking.successBody', {
@@ -42,7 +53,7 @@
                                 })
                             }}
                         </p>
-                        <p v-if="createdBooking.contact_email" class="text-body2 text-grey-7">
+                        <p v-if="!holdDeadline && createdBooking.contact_email" class="text-body2 text-grey-7">
                             {{
                                 t('publicBooking.successEmailSent', {
                                     email: createdBooking.contact_email,
@@ -108,6 +119,7 @@ import { useI18n } from 'vue-i18n';
 import { bookingOptions, store } from '../actions/App/Http/Controllers/Api/PublicBookingController';
 import { show } from '../routes/api/public/programs';
 import AppArrivalNotice from '../components/molecules/AppArrivalNotice.vue';
+import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import PublicProgramBookingContactStep from '../components/public-program/PublicProgramBookingContactStep.vue';
 import PublicProgramBookingTicketsStep from '../components/public-program/PublicProgramBookingTicketsStep.vue';
 import PublicProgramBookingTripStep from '../components/public-program/PublicProgramBookingTripStep.vue';
@@ -116,6 +128,8 @@ import {
     fetchPublicJson,
     postPublicJson,
 } from '../services/publicApi';
+import { useCustomerSession } from '../composables/useCustomerSession';
+import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { validatePublicBookingTickets } from '../utilities/public-booking-validation';
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from '../utilities/ticket-type-display';
@@ -147,6 +161,7 @@ type PublicProgram = {
 };
 
 const { t, locale } = useI18n();
+const { customer } = useCustomerSession();
 
 const isLoading = ref(true);
 const errorMessage = ref('');
@@ -199,6 +214,19 @@ const hasBookingFlow = computed(
 const selectedTrip = computed((): BookingTripOption | undefined =>
     tripOptions.value.find((x) => String(x.id) === selectedTripId.value),
 );
+
+/** Local time until which the seats are held, empty once the booking is confirmed. */
+const holdDeadline = computed((): string => {
+    const expiresAt = createdBooking.value?.confirmation_expires_at;
+    return expiresAt == null
+        ? ''
+        : formatIsoInTimezone(
+              expiresAt,
+              programTimezone.value,
+              String(locale.value) === 'fr' ? 'fr-CA' : String(locale.value),
+              { timeStyle: 'short' },
+          );
+});
 
 const ticketValidationState = computed(() =>
     validatePublicBookingTickets({
@@ -322,6 +350,7 @@ function goToContactStep(): void {
         return;
     }
 
+    prefillContact();
     step.value = 3;
 }
 
@@ -383,6 +412,14 @@ const onContactSubmit = handleSubmit(async (values) => {
         }
     }
 });
+
+/** Booking with the address of the account skips the confirmation email. */
+function prefillContact(): void {
+    if (customer.value !== null && !contactEmail.value && !contactName.value) {
+        contactName.value = customer.value.name;
+        contactEmail.value = customer.value.email;
+    }
+}
 
 function onBookAnother(): void {
     createdBooking.value = null;
