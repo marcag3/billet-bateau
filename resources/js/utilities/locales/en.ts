@@ -338,6 +338,9 @@ export default {
                 "Since {time}, 1 change is waiting on this device. The app keeps retrying: leave it open, and do not sign out. | Since {time}, {count} changes are waiting on this device. The app keeps retrying: leave it open, and do not sign out.",
         },
     },
+    publicLayout: {
+        home: "Home",
+    },
     publicHome: {
         description: "Browse programs and find your next adventure.",
         noPrograms: "No programs are published yet.",
@@ -346,6 +349,7 @@ export default {
     },
     publicProgram: {
         notFound: "This program was not found.",
+        loadFailed: "Unable to load this program. Please try again later.",
     },
     publicBooking: {
         loadOptionsError: "Unable to load booking options. Please try again later.",
@@ -471,7 +475,6 @@ export default {
         willSignIn: "You will be signed in as {email}.",
         signedInAs: "You are signed in as {email}.",
         seeBookings: "See my bookings",
-        seePrograms: "See the programs",
         askNewLink: "Request a new link",
         alreadyConfirmed: "Your booking is already confirmed.",
         bookingExpired: "The delay has passed and your seats were released. You can book again.",

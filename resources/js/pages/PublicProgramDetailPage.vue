@@ -1,10 +1,5 @@
 <template>
     <q-page class="max-w-[600px] mx-auto">
-
-        <q-banner v-if="errorMessage" class="bg-red-1 text-negative mb-4" rounded>
-            {{ errorMessage }}
-        </q-banner>
-
         <div v-if="isLoading" class="row justify-center p-4">
             <q-spinner color="primary" size="48px" />
         </div>
@@ -109,6 +104,8 @@
                 </q-banner>
             </div>
         </template>
+
+        <PublicErrorCard v-else class="m-4" :message="errorMessage" :can-retry="isLoadFailed" @retry="load" />
     </q-page>
 </template>
 
@@ -119,6 +116,7 @@ import { useI18n } from 'vue-i18n';
 import { bookingOptions, store } from '../actions/App/Http/Controllers/Api/PublicBookingController';
 import { show } from '../routes/api/public/programs';
 import AppArrivalNotice from '../components/molecules/AppArrivalNotice.vue';
+import PublicErrorCard from '../components/molecules/PublicErrorCard.vue';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import PublicProgramBookingContactStep from '../components/public-program/PublicProgramBookingContactStep.vue';
 import PublicProgramBookingTicketsStep from '../components/public-program/PublicProgramBookingTicketsStep.vue';
@@ -127,6 +125,7 @@ import {
     PublicApiRequestError,
     fetchPublicJson,
     postPublicJson,
+    publicApiErrorStatus,
 } from '../services/publicApi';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
@@ -166,6 +165,7 @@ const { customer } = useCustomerSession();
 
 const isLoading = ref(true);
 const errorMessage = ref('');
+const isLoadFailed = ref(false);
 const program = ref<PublicProgram | null>(null);
 
 const bookingOptionsData = ref<BookingOptionsPayload | null>(null);
@@ -296,6 +296,7 @@ async function loadBookingOptionsOnly(): Promise<void> {
 async function load(): Promise<void> {
     isLoading.value = true;
     errorMessage.value = '';
+    isLoadFailed.value = false;
     program.value = null;
     bookingOptionsData.value = null;
     createdBooking.value = null;
@@ -322,7 +323,8 @@ async function load(): Promise<void> {
         }
     } else {
         program.value = null;
-        errorMessage.value = t('publicProgram.notFound');
+        isLoadFailed.value = publicApiErrorStatus(pRes.reason) !== 404;
+        errorMessage.value = t(isLoadFailed.value ? 'publicProgram.loadFailed' : 'publicProgram.notFound');
     }
 
     if (oRes.status === 'fulfilled') {

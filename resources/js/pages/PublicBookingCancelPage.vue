@@ -54,14 +54,7 @@
             </q-card-section>
         </q-card>
 
-        <q-card v-else flat bordered class="bg-white">
-            <q-card-section class="column items-center text-center gap-3 py-8">
-                <q-icon name="error_outline" color="negative" size="48px" />
-                <AppAlertBanner variant="error" class="mb-0 full-width">
-                    {{ errorMessage || t('publicBookingCancel.loadFailed') }}
-                </AppAlertBanner>
-            </q-card-section>
-        </q-card>
+        <PublicErrorCard v-else :message="errorMessage" :can-retry="isLoadFailed" show-bookings @retry="loadPreview" />
     </q-page>
 </template>
 
@@ -70,6 +63,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import PublicBookingSummary from '../components/molecules/PublicBookingSummary.vue';
+import PublicErrorCard from '../components/molecules/PublicErrorCard.vue';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import {
     cancel as cancelBooking,
@@ -87,7 +81,7 @@ const cancelled = ref<{ id: string } | null>(null);
 
 const token = computed(() => String(route.params.token ?? '').trim());
 
-const { loading, errorMessage, preview } = usePublicBookingPreview({
+const { loading, isLoadFailed, errorMessage, preview, loadPreview } = usePublicBookingPreview({
     token,
     previewUrl: (tkn) => cancelPreview.url(tkn),
     reasonToMessage,

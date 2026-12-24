@@ -9,6 +9,13 @@
             <q-spinner color="primary" size="48px" />
         </div>
 
+        <AppAlertBanner v-else-if="errorMessage" variant="error">
+            {{ errorMessage }}
+            <template #action>
+                <q-btn flat no-caps class="min-h-11!" :label="t('publicCustomerBookings.retry')" @click="load" />
+            </template>
+        </AppAlertBanner>
+
         <div v-else>
             <p v-if="items.length === 0" class="text-body1 text-center">
                 {{ t('publicHome.noPrograms') }}
@@ -51,6 +58,7 @@
 <script setup lang="ts">
 import { onMounted, ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import { fetchPublicJson } from '../services/publicApi';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 
@@ -106,7 +114,7 @@ function addressDisplayLines(p: PublicProgramCard): string[] {
     return lines;
 }
 
-onMounted(() => {
+function load(): void {
     isLoading.value = true;
     errorMessage.value = '';
     fetchPublicJson('/api/public/programs')
@@ -119,7 +127,9 @@ onMounted(() => {
         .finally(() => {
             isLoading.value = false;
         });
-});
+}
+
+onMounted(load);
 </script>
 
 <style scoped>

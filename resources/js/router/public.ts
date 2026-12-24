@@ -18,13 +18,13 @@ const routes = [
                 props: true,
             },
             {
-                path: 'bookings/cancel/:token',
+                path: 'bookings/cancel/:token?',
                 name: 'public.booking.cancel',
                 component: () => import('../pages/PublicBookingCancelPage.vue'),
                 props: true,
             },
             {
-                path: 'bookings/confirm/:token',
+                path: 'bookings/confirm/:token?',
                 name: 'public.booking.confirm',
                 component: () => import('../pages/PublicBookingConfirmPage.vue'),
             },
@@ -42,6 +42,11 @@ const routes = [
                 path: 'customer/bookings',
                 name: 'public.customer.bookings',
                 component: () => import('../pages/PublicCustomerBookingsPage.vue'),
+            },
+            {
+                path: ':pathMatch(.*)*',
+                name: 'public.not-found',
+                component: () => import('../pages/PublicNotFoundPage.vue'),
             },
         ],
     },

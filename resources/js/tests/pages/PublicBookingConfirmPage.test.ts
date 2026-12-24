@@ -76,6 +76,6 @@ describe('PublicBookingConfirmPage', () => {
         const wrapper = await mountPage();
 
         expect(wrapper.text()).toContain('publicBookingConfirm.pastDeadline');
-        expect(wrapper.find('button').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('publicBookingConfirm.confirmButton');
     });
 });

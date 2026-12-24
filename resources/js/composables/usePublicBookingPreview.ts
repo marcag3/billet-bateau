@@ -1,5 +1,5 @@
 import { onMounted, ref, watch, type Ref } from 'vue';
-import { fetchPublicJson } from '../services/publicApi';
+import { fetchPublicJson, publicApiErrorStatus } from '../services/publicApi';
 
 export type PublicBookingPreview = {
     id: string;
@@ -41,11 +41,14 @@ export function usePublicBookingPreview(options: {
     loadFailedMessage: () => string;
 }) {
     const loading = ref(true);
+    /** The booking may load on another try, unlike one that the server refuses. */
+    const isLoadFailed = ref(false);
     const errorMessage = ref('');
     const preview = ref<PublicBookingPreview | null>(null);
 
     async function loadPreview(): Promise<void> {
         loading.value = true;
+        isLoadFailed.value = false;
         errorMessage.value = '';
         preview.value = null;
 
@@ -69,8 +72,11 @@ export function usePublicBookingPreview(options: {
             }
 
             preview.value = toPublicBookingPreview(payload.data ?? {});
-        } catch {
-            errorMessage.value = options.loadFailedMessage();
+        } catch (error) {
+            isLoadFailed.value = publicApiErrorStatus(error) !== 404;
+            errorMessage.value = isLoadFailed.value
+                ? options.loadFailedMessage()
+                : options.reasonToMessage('invalid');
         } finally {
             loading.value = false;
         }
@@ -84,5 +90,5 @@ export function usePublicBookingPreview(options: {
         void loadPreview();
     });
 
-    return { loading, errorMessage, preview };
+    return { loading, isLoadFailed, errorMessage, preview, loadPreview };
 }

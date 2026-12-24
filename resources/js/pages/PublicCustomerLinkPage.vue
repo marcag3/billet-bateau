@@ -4,44 +4,42 @@
             <q-spinner color="primary" size="48px" />
         </div>
 
-        <q-card v-else flat bordered class="bg-white">
-            <template v-if="link !== null">
-                <q-card-section class="row items-center gap-3 pb-2">
-                    <q-icon :name="isDone ? 'check_circle' : 'mark_email_read'"
-                        :color="isDone ? 'positive' : 'primary'" size="32px" />
-                    <h1 class="text-h5 text-weight-bold text-dark mb-0">{{ title }}</h1>
-                </q-card-section>
+        <q-card v-else-if="link !== null" flat bordered class="bg-white">
+            <q-card-section class="row items-center gap-3 pb-2">
+                <q-icon :name="isDone ? 'check_circle' : 'mark_email_read'"
+                    :color="isDone ? 'positive' : 'primary'" size="32px" />
+                <h1 class="text-h5 text-weight-bold text-dark mb-0">{{ title }}</h1>
+            </q-card-section>
 
-                <q-separator />
+            <q-separator />
 
-                <PublicBookingSummary v-if="link.booking !== null" :booking="link.booking" />
+            <PublicBookingSummary v-if="link.booking !== null" :booking="link.booking" />
 
-                <q-card-section class="column gap-3">
-                    <AppAlertBanner v-if="errorMessage" variant="error" class="mb-0">
-                        {{ errorMessage }}
-                    </AppAlertBanner>
-                    <p class="text-body1 mb-0!">
-                        {{ t(isDone ? 'publicCustomerLink.signedInAs' : 'publicCustomerLink.willSignIn', { email: link.email }) }}
-                    </p>
-                    <AppArrivalNotice v-if="isDone && link.booking !== null" :departure-at="link.booking.departureAt"
-                        :timezone="link.booking.timezone" />
-                    <q-btn v-if="!isDone" color="positive" no-caps class="full-width" data-testid="use-link"
-                        :label="t(link.booking !== null ? 'publicCustomerLink.confirmButton' : 'publicCustomerLink.signInButton')"
-                        :loading="isSubmitting" @click="onUse" />
-                    <q-btn v-else color="primary" no-caps class="full-width"
-                        :label="t('publicCustomerLink.seeBookings')" :to="{ name: 'public.customer.bookings' }" />
-                </q-card-section>
-            </template>
-
-            <q-card-section v-else class="column items-center text-center gap-3 py-8">
-                <q-icon :name="reason === 'already_confirmed' ? 'check_circle' : 'error_outline'"
-                    :color="reason === 'already_confirmed' ? 'positive' : 'negative'" size="48px" />
-                <p class="text-body1 mb-0!">{{ errorMessage }}</p>
-                <q-btn color="primary" no-caps
-                    :label="t(offersNewLink ? 'publicCustomerLink.askNewLink' : 'publicCustomerLink.seePrograms')"
-                    :to="{ name: offersNewLink ? 'public.customer.login' : 'public.home' }" />
+            <q-card-section class="column gap-3">
+                <AppAlertBanner v-if="errorMessage" variant="error" class="mb-0">
+                    {{ errorMessage }}
+                </AppAlertBanner>
+                <p class="text-body1 mb-0!">
+                    {{ t(isDone ? 'publicCustomerLink.signedInAs' : 'publicCustomerLink.willSignIn', { email: link.email }) }}
+                </p>
+                <AppArrivalNotice v-if="isDone && link.booking !== null" :departure-at="link.booking.departureAt"
+                    :timezone="link.booking.timezone" />
+                <q-btn v-if="!isDone" color="positive" no-caps class="full-width" data-testid="use-link"
+                    :label="t(link.booking !== null ? 'publicCustomerLink.confirmButton' : 'publicCustomerLink.signInButton')"
+                    :loading="isSubmitting" @click="onUse" />
+                <q-btn v-else color="primary" no-caps class="full-width"
+                    :label="t('publicCustomerLink.seeBookings')" :to="{ name: 'public.customer.bookings' }" />
             </q-card-section>
         </q-card>
+
+        <PublicErrorCard v-else :message="errorMessage" :can-retry="isLoadFailed" :show-bookings="!offersNewLink"
+            :icon="reason === 'already_confirmed' ? 'check_circle' : undefined"
+            :icon-color="reason === 'already_confirmed' ? 'positive' : undefined" @retry="load">
+            <template v-if="offersNewLink" #default>
+                <q-btn color="primary" no-caps class="min-h-11!" :label="t('publicCustomerLink.askNewLink')"
+                    :to="{ name: 'public.customer.login' }" />
+            </template>
+        </PublicErrorCard>
     </q-page>
 </template>
 
@@ -55,6 +53,7 @@ import {
 } from '../actions/App/Http/Controllers/Api/CustomerLinkController';
 import AppArrivalNotice from '../components/molecules/AppArrivalNotice.vue';
 import PublicBookingSummary from '../components/molecules/PublicBookingSummary.vue';
+import PublicErrorCard from '../components/molecules/PublicErrorCard.vue';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { toPublicBookingPreview, type PublicBookingPreview } from '../composables/usePublicBookingPreview';
@@ -81,6 +80,7 @@ const { setFromPayload } = useCustomerSession();
 const isLoading = ref(true);
 const isSubmitting = ref(false);
 const isDone = ref(false);
+const isLoadFailed = ref(false);
 const link = ref<LinkPreview | null>(null);
 const reason = ref('');
 const errorMessage = ref('');
@@ -106,6 +106,8 @@ function refuse(refusal: string): void {
 async function load(): Promise<void> {
     isLoading.value = true;
     isDone.value = false;
+    isLoadFailed.value = false;
+    reason.value = '';
     errorMessage.value = '';
 
     try {
@@ -129,6 +131,7 @@ async function load(): Promise<void> {
         link.value = { email, booking: booking === null ? null : toPublicBookingPreview(booking) };
     } catch {
         link.value = null;
+        isLoadFailed.value = true;
         errorMessage.value = t('publicCustomerLink.loadFailed');
     } finally {
         isLoading.value = false;

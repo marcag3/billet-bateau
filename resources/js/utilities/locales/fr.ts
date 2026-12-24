@@ -348,6 +348,9 @@ export default {
                 "Depuis le {time}, 1 changement attend sur cet appareil. L'application réessaie sans arrêt : laissez-la ouverte et ne vous déconnectez pas. | Depuis le {time}, {count} changements attendent sur cet appareil. L'application réessaie sans arrêt : laissez-la ouverte et ne vous déconnectez pas.",
         },
     },
+    publicLayout: {
+        home: "Accueil",
+    },
     publicHome: {
         description: "Parcourez les programmes et trouvez votre prochaine aventure.",
         noPrograms: "Aucun programme n'est publié pour le moment.",
@@ -356,6 +359,7 @@ export default {
     },
     publicProgram: {
         notFound: "Programme introuvable.",
+        loadFailed: "Impossible de charger ce programme. Réessayez plus tard.",
     },
     publicBooking: {
         loadOptionsError:
@@ -483,7 +487,6 @@ export default {
         willSignIn: "Vous serez connecté avec {email}.",
         signedInAs: "Vous êtes connecté avec {email}.",
         seeBookings: "Voir mes réservations",
-        seePrograms: "Voir les programmes",
         askNewLink: "Demander un nouveau lien",
         alreadyConfirmed: "Votre réservation est déjà confirmée.",
         bookingExpired: "Le délai est passé et vos places ont été libérées. Vous pouvez réserver de nouveau.",
