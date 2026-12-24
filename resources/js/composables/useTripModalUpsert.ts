@@ -5,6 +5,7 @@ import { onBeforeRouteUpdate, useRoute, useRouter, type LocationQuery } from "vu
 import { ulid } from "ulid";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
+import { parseTicketSetup, serializeTicketSetup } from "../models/template-day-slots/template-day-slot-form";
 import type { TripUpsertFormValues } from "../models/trips/trips.validation";
 import { parseTripCreateDepartureQuery } from "../utilities/trip-departure-query";
 import {
@@ -204,6 +205,7 @@ export function useTripModalUpsert(
                     product_id: queryRef(trip).product_id,
                     product_name: queryRef(product).name,
                     scheduled_departure_at: queryRef(trip).scheduled_departure_at,
+                    ticket_setup: queryRef(trip).ticket_setup,
                     boat_type_id: queryRef(product).boat_type_id,
                     water_route_id: queryRef(product).water_route_id,
                     capacity: queryRef(product).capacity,
@@ -288,6 +290,7 @@ export function useTripModalUpsert(
                 tr.product_id == null || String(tr.product_id).length === 0
                     ? ""
                     : String(tr.product_id),
+            ticketSetup: parseTicketSetup(tr.ticket_setup),
         };
     });
 
@@ -364,6 +367,7 @@ export function useTripModalUpsert(
                         program_id: pid,
                         product_id: productId,
                         scheduled_departure_at: iso,
+                        ticket_setup: serializeTicketSetup(values.ticketSetup),
                     })
                     .isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
@@ -402,9 +406,16 @@ export function useTripModalUpsert(
                 if (!col) {
                     throw new Error("Trips collection not ready.");
                 }
+                const ticketSetup = serializeTicketSetup(values.ticketSetup);
+                // The server writes the same JSON in another order: that is not a change to upload.
+                const isTicketSetupChanged =
+                    ticketSetup !== serializeTicketSetup(parseTicketSetup(tr.ticket_setup));
                 col.update(id, (draft) => {
                     draft.scheduled_departure_at = iso;
                     draft.product_id = nextProductId;
+                    if (isTicketSetupChanged) {
+                        draft.ticket_setup = ticketSetup;
+                    }
                 });
                 void powersync.refreshOutboxSnapshot();
             },

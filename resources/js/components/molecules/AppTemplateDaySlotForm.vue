@@ -54,94 +54,11 @@
                 @update:model-value="patchModel({ waterRouteId: $event })"
             />
 
-            <q-card
-                flat
-                bordered
-                class="p-4"
-            >
-                <div class="text-subtitle2 mb-2">
-                    {{ t("templateDaysList.ticketSetup") }}
-                </div>
-
-                <q-option-group
-                    :model-value="modelValue.ticketPolicy"
-                    :options="ticketPolicyOptions"
-                    dense
-                    inline
-                    @update:model-value="patchModel({ ticketPolicy: $event })"
-                />
-
-                <template v-if="modelValue.ticketPolicy === 'custom'">
-                    <q-select
-                        :model-value="modelValue.allowedTicketTypeIds"
-                        outlined
-                        multiple
-                        use-chips
-                        emit-value
-                        map-options
-                        :options="ticketTypeOptions"
-                        :label="t('templateDaysList.allowedTicketTypes')"
-                        :rules="[
-                            (val: string[]) =>
-                                val.length >= 1 ||
-                                t('templateDaysList.allowedTicketTypesRequired'),
-                        ]"
-                        class="mt-4"
-                        @update:model-value="
-                            patchModel({ allowedTicketTypeIds: $event })
-                        "
-                    />
-
-                    <q-input
-                        :model-value="modelValue.minPerBooking"
-                        outlined
-                        type="number"
-                        min="1"
-                        :label="t('templateDaysList.minPerBooking')"
-                        class="mt-2"
-                        @update:model-value="
-                            patchModel({
-                                minPerBooking:
-                                    $event === '' || $event === null
-                                        ? null
-                                        : Number($event),
-                            })
-                        "
-                    />
-
-                    <q-input
-                        :model-value="modelValue.maxPerBooking"
-                        outlined
-                        type="number"
-                        min="0"
-                        :label="t('templateDaysList.maxPerBooking')"
-                        class="mt-2"
-                        :hint="t('templateDaysList.maxPerBookingHint')"
-                        @update:model-value="
-                            patchModel({
-                                maxPerBooking:
-                                    $event === '' || $event === null
-                                        ? null
-                                        : Number($event),
-                            })
-                        "
-                    />
-
-                    <q-input
-                        :model-value="modelValue.constraintNotes"
-                        outlined
-                        type="textarea"
-                        rows="2"
-                        :label="t('templateDaysList.constraintNotes')"
-                        class="mt-2"
-                        @update:model-value="
-                            patchModel({
-                                constraintNotes: String($event ?? ''),
-                            })
-                        "
-                    />
-                </template>
-            </q-card>
+            <AppTicketSetupFields
+                :model-value="modelValue"
+                :program-id="programId"
+                @update:model-value="patchModel($event)"
+            />
 
             <q-input
                 :model-value="modelValue.internalNotes"
@@ -202,17 +119,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SlotFormState } from "../../models/template-day-slots/template-day-slot-form";
 import AppBoatTypeSelectField from "../ui/AppBoatTypeSelectField.vue";
+import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 import AppWaterRouteSelectField from "../organisms/AppWaterRouteSelectField.vue";
 
 const props = defineProps<{
     modelValue: SlotFormState;
     programId: string;
     editingSlotId: string | null;
-    ticketTypeOptions: { label: string; value: string }[];
     isSavingSlot: boolean;
     isDeletingSlot: boolean;
 }>();
@@ -224,17 +141,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-
-const ticketPolicyOptions = computed(() => [
-    {
-        label: t("templateDaysList.ticketPolicyDefaults"),
-        value: "defaults" as const,
-    },
-    {
-        label: t("templateDaysList.ticketPolicyCustom"),
-        value: "custom" as const,
-    },
-]);
 
 function patchModel(partial: Partial<SlotFormState>): void {
     emit("update:modelValue", { ...props.modelValue, ...partial });

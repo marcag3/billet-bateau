@@ -1,14 +1,28 @@
-export interface SlotFormState {
-    departureTime: string;
-    capacity: number | null;
-    boatTypeId: string | null;
-    waterRouteId: string | null;
+/** The `ticket_setup` column that template day slots and trips share, as their forms edit it. */
+export interface TicketSetupFormState {
     ticketPolicy: "defaults" | "custom";
     allowedTicketTypeIds: string[];
     minPerBooking: number | null;
     maxPerBooking: number | null;
     constraintNotes: string;
+}
+
+export interface SlotFormState extends TicketSetupFormState {
+    departureTime: string;
+    capacity: number | null;
+    boatTypeId: string | null;
+    waterRouteId: string | null;
     internalNotes: string;
+}
+
+export function createEmptyTicketSetup(): TicketSetupFormState {
+    return {
+        ticketPolicy: "defaults",
+        allowedTicketTypeIds: [],
+        minPerBooking: 1,
+        maxPerBooking: null,
+        constraintNotes: "",
+    };
 }
 
 export function createEmptySlotForm(): SlotFormState {
@@ -17,33 +31,16 @@ export function createEmptySlotForm(): SlotFormState {
         capacity: null,
         boatTypeId: null,
         waterRouteId: null,
-        ticketPolicy: "defaults",
-        allowedTicketTypeIds: [],
-        minPerBooking: 1,
-        maxPerBooking: null,
-        constraintNotes: "",
+        ...createEmptyTicketSetup(),
         internalNotes: "",
     };
 }
 
 export function parseTicketSetup(
     raw: string | null | undefined,
-): Pick<
-    SlotFormState,
-    | "ticketPolicy"
-    | "allowedTicketTypeIds"
-    | "minPerBooking"
-    | "maxPerBooking"
-    | "constraintNotes"
-> {
+): TicketSetupFormState {
     if (raw == null) {
-        return {
-            ticketPolicy: "defaults",
-            allowedTicketTypeIds: [],
-            minPerBooking: 1,
-            maxPerBooking: null,
-            constraintNotes: "",
-        };
+        return createEmptyTicketSetup();
     }
     try {
         const parsed = JSON.parse(raw) as {
@@ -65,16 +62,34 @@ export function parseTicketSetup(
     } catch {
         // ignore parse errors, fall back to defaults
     }
+    return createEmptyTicketSetup();
+}
+
+/** The translation keys of what is wrong, by field. The server refuses most of it, and drops the write. */
+export function ticketSetupErrors(
+    form: TicketSetupFormState,
+): Partial<Record<"allowedTicketTypeIds" | "minPerBooking" | "maxPerBooking", string>> {
+    if (form.ticketPolicy !== "custom") {
+        return {};
+    }
+    const min = form.minPerBooking ?? 1;
+    const max = form.maxPerBooking;
+    const isCount = (value: number): boolean => Number.isInteger(value) && value >= 1;
+
     return {
-        ticketPolicy: "defaults",
-        allowedTicketTypeIds: [],
-        minPerBooking: 1,
-        maxPerBooking: null,
-        constraintNotes: "",
+        ...(form.allowedTicketTypeIds.length === 0
+            ? { allowedTicketTypeIds: "templateDaysList.allowedTicketTypesRequired" }
+            : {}),
+        ...(!isCount(min) ? { minPerBooking: "templateDaysList.perBookingInvalid" } : {}),
+        ...(max !== null && !isCount(max)
+            ? { maxPerBooking: "templateDaysList.perBookingInvalid" }
+            : max !== null && max < min
+              ? { maxPerBooking: "templateDaysList.maxGteMin" }
+              : {}),
     };
 }
 
-export function serializeTicketSetup(form: SlotFormState): string | null {
+export function serializeTicketSetup(form: TicketSetupFormState): string | null {
     if (form.ticketPolicy !== "custom") {
         return null;
     }

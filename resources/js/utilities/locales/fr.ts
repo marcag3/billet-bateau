@@ -599,7 +599,7 @@ export default {
             "Créez une sortie en choisissant un départ et un produit existant.",
         editModalTitle: "Modifier la sortie",
         editModalDescription:
-            "Modifiez le départ et l'association de produit. Utilisez le sélecteur pour passer d'une sortie à l'autre.",
+            "Modifiez le départ, le produit et la configuration des billets, qui vaut pour les prochaines réservations. Utilisez le sélecteur pour passer d'une sortie à l'autre.",
         scheduledDeparture: "Départ planifié",
         scheduledDepartureDate: "Date du départ",
         scheduledDepartureTime: "Heure du départ",
@@ -1166,6 +1166,7 @@ export default {
         minPerBooking: "Minimum par réservation",
         maxPerBooking: "Maximum par réservation",
         maxPerBookingHint: "Laisser vide pour illimité.",
+        perBookingInvalid: "Entrez un nombre entier d'au moins 1.",
         maxGteMin:
             "Le maximum doit être supérieur ou égal au minimum.",
         constraintNotes:

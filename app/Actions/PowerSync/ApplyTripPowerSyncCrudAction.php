@@ -6,6 +6,7 @@ use App\Data\PowerSync\Trips\TripPatchData;
 use App\Data\PowerSync\Trips\TripPutData;
 use App\Data\PowerSync\Trips\TripPutPayloadResolver;
 use App\Data\PowerSync\Trips\TripResolvedPutData;
+use App\Data\PowerSync\Values\TicketSetupParser;
 use App\Models\Product;
 use App\Models\Trip;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -123,6 +124,10 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($patch->product_id instanceof Optional)) {
             $this->assertProductBelongsToProgram($patch->product_id, (string) $trip->program_id);
             $trip->product_id = $patch->product_id;
+        }
+
+        if (! ($patch->ticket_setup instanceof Optional)) {
+            $trip->ticket_setup = TicketSetupParser::parse($patch->ticket_setup);
         }
 
         $trip->save();

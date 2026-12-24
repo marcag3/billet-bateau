@@ -24,6 +24,11 @@
                 :label="t('tripsList.product')"
                 :disable="fieldsDisabled"
             />
+            <AppTicketSetupFields
+                v-model="ticketSetup"
+                :program-id="programId"
+                :disable="fieldsDisabled"
+            />
 
             <slot
                 name="actions"
@@ -39,11 +44,13 @@
 import { useForm } from "vee-validate";
 import { computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { createEmptyTicketSetup } from "../../models/template-day-slots/template-day-slot-form";
 import {
     createTripUpsertFormSchema,
     type TripUpsertFormValues,
 } from "../../models/trips/trips.validation";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
+import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 import AppProductSelectField from "../organisms/AppProductSelectField.vue";
 
 const props = defineProps<{
@@ -65,6 +72,7 @@ const emptyValues = (): TripUpsertFormValues =>
         scheduledDepartureDate: "",
         scheduledDepartureTime: "",
         productId: "",
+        ticketSetup: createEmptyTicketSetup(),
     }) as unknown as TripUpsertFormValues;
 
 const tripSchema = createTripUpsertFormSchema(t);
@@ -83,6 +91,7 @@ const [scheduledDepartureTime, scheduledDepartureTimeProps] = quasarField(
     "scheduledDepartureTime",
 );
 const [productId, productIdProps] = quasarField("productId");
+const [ticketSetup] = defineField("ticketSetup");
 
 const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,

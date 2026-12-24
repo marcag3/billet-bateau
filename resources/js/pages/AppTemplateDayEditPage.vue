@@ -59,7 +59,7 @@
 
             <q-card-section>
                 <AppTemplateDaySlotForm ref="templateDaySlotFormRef" v-model="slotForm" :program-id="programId"
-                    :editing-slot-id="editingSlotId" :ticket-type-options="ticketTypeOptions"
+                    :editing-slot-id="editingSlotId"
                     :is-saving-slot="isSavingSlot" :is-deleting-slot="isDeletingSlot" @submit="submitSlotDialog"
                     @delete-request="confirmDeleteSlotFromDialog" />
             </q-card-section>
@@ -81,6 +81,7 @@ import {
     createEmptySlotForm,
     parseTicketSetup,
     serializeTicketSetup,
+    ticketSetupErrors,
     type SlotFormState,
 } from "../models/template-day-slots/template-day-slot-form";
 import {
@@ -126,7 +127,6 @@ const { notifyError } = useNotifyErrorFromCatch();
 
 const templateDaysCollection = powersync.collections.template_days;
 const templateDaySlotsCollection = powersync.collections.template_day_slots;
-const ticketTypesCollection = powersync.collections.ticket_types;
 
 // --- Route params ---
 
@@ -246,27 +246,6 @@ const waterRouteDurationById = computed(() => {
     }
     return map;
 });
-
-// --- Ticket types ---
-
-const { data: ticketTypes } = useLiveQuery(
-    (queryBuilder) => {
-        const col = ticketTypesCollection.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) return undefined;
-        return queryBuilder
-            .from({ tt: col })
-            .where(({ tt }) => eq(tt.program_id, pid));
-    },
-    [ticketTypesCollection, powersync.activeProgramIdRef],
-);
-
-const ticketTypeOptions = computed(() =>
-    (ticketTypes.value ?? []).map((tt) => ({
-        label: String(tt.title ?? ""),
-        value: String(tt.id),
-    })),
-);
 
 // --- Slots query ---
 
@@ -622,26 +601,10 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
         return;
     }
 
-    // Validate custom ticket setup
-    if (form.ticketPolicy === "custom") {
-        if (form.allowedTicketTypeIds.length === 0) {
-            $q.notify({
-                type: "negative",
-                message: t("templateDaysList.allowedTicketTypesRequired"),
-            });
-            return;
-        }
-        if (
-            form.maxPerBooking != null &&
-            form.minPerBooking != null &&
-            form.maxPerBooking < form.minPerBooking
-        ) {
-            $q.notify({
-                type: "negative",
-                message: t("templateDaysList.maxGteMin"),
-            });
-            return;
-        }
+    const [ticketSetupError] = Object.values(ticketSetupErrors(form));
+    if (ticketSetupError !== undefined) {
+        $q.notify({ type: "negative", message: t(ticketSetupError) });
+        return;
     }
 
     const ticketSetupJson = serializeTicketSetup(form);

@@ -584,7 +584,7 @@ export default {
             "Create a trip by choosing a departure and an existing product.",
         editModalTitle: "Edit trip",
         editModalDescription:
-            "Update departure and product assignment. Use the switcher to move between trips.",
+            "Update the departure, the product and the ticket setup, which applies to future bookings. Use the switcher to move between trips.",
         scheduledDeparture: "Scheduled departure",
         scheduledDepartureDate: "Departure date",
         scheduledDepartureTime: "Departure time",
@@ -1140,6 +1140,7 @@ export default {
         minPerBooking: "Min per booking",
         maxPerBooking: "Max per booking",
         maxPerBookingHint: "Leave empty for unlimited.",
+        perBookingInvalid: "Enter a whole number of at least 1.",
         maxGteMin: "Maximum must be greater than or equal to minimum.",
         constraintNotes: "Notes for constraints (optional)",
         internalNotes: "Internal notes",
