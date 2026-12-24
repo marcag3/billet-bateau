@@ -12,7 +12,7 @@
             floating
             rounded
             class="pointer-events-none"
-            color="red"
+            color="negative"
             text-color="white"
             label="!"
         />

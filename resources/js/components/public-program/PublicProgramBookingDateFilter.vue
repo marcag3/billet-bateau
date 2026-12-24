@@ -1,6 +1,6 @@
 <template>
     <div>
-        <q-btn no-caps outline :color="isActive ? 'secondary' : 'primary'"
+        <q-btn no-caps outline color="primary"
             :class="{ 'text-weight-bold': isActive, 'bg-blue-1': isActive }" :label="triggerLabel"
             @click="dialogOpen = true" icon="event" :disable="!hasSelectableDates" />
 
@@ -26,15 +26,15 @@
 
                     <div class="row gap-4 text-caption text-grey-8 mt-4">
                         <div class="row items-center gap-1">
-                            <span class="size-2.5 rounded-full inline-flex bg-[#d32f2f]" />
+                            <span class="size-2.5 rounded-full inline-flex bg-grey-6" />
                             <span>{{ t('publicBooking.availabilityLegendFull') }}</span>
                         </div>
                         <div class="row items-center gap-1">
-                            <span class="size-2.5 rounded-full inline-flex bg-[#f9a825]" />
+                            <span class="size-2.5 rounded-full inline-flex bg-amber-8" />
                             <span>{{ t('publicBooking.availabilityLegendLow') }}</span>
                         </div>
                         <div class="row items-center gap-1">
-                            <span class="size-2.5 rounded-full inline-flex bg-[#2e7d32]" />
+                            <span class="size-2.5 rounded-full inline-flex bg-positive" />
                             <span>{{ t('publicBooking.availabilityLegendGood') }}</span>
                         </div>
                     </div>
@@ -166,16 +166,13 @@ function hasAvailabilityEvent(dayHash: string): boolean {
 function availabilityEventColor(dayHash: string): string {
     const ymd = qDateDayHashToIsoYmd(dayHash);
     const dot = props.dailyAvailabilityByDate[ymd]?.dotColor;
-    if (dot === 'red') {
-        return 'negative';
-    }
     if (dot === 'yellow') {
-        return 'warning';
+        return 'amber-8';
     }
     if (dot === 'green') {
         return 'positive';
     }
-    return 'grey';
+    return 'grey-6';
 }
 
 function onDatePicked(value: string | null): void {

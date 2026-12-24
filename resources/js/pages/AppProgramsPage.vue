@@ -2,7 +2,7 @@
     <q-page class="p-4">
         <AppPageHeader :title="t('programsList.title')">
             <template #actions>
-                <q-btn color="secondary" icon="add" :label="t('programsList.addProgram')"
+                <q-btn color="primary" icon="add" :label="t('programsList.addProgram')"
                     :to="{ name: 'programs.create' }" />
             </template>
         </AppPageHeader>
@@ -70,17 +70,17 @@
                             </q-card-section>
                             <q-separator />
                             <q-card-actions align="evenly">
-                                <q-btn icon="edit" color="secondary" flat no-caps :label="t('programsList.editProgram')"
+                                <q-btn icon="edit" color="primary" flat no-caps :label="t('programsList.editProgram')"
                                     :to="{
                                         name: 'programs.edit',
                                         params: { programId: String(program.id) },
                                     }" />
-                                <q-btn icon="dashboard" color="secondary" flat no-caps
+                                <q-btn icon="dashboard" color="primary" flat no-caps
                                     :label="t('programsList.controlPanel')" :to="{
                                         name: 'programs.control',
                                         params: { programId: String(program.id) },
                                     }" />
-                                <q-btn icon="confirmation_number" color="secondary" flat no-caps
+                                <q-btn icon="confirmation_number" color="primary" flat no-caps
                                     :label="t('programsList.checkinManager')" :to="{
                                         name: 'programs.checkin',
                                         params: { programId: String(program.id) },

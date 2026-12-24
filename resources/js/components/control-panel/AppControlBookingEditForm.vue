@@ -4,7 +4,7 @@
     </q-banner>
 
     <template v-else-if="currentBooking">
-        <q-banner v-if="isCancelled" class="bg-negative text-white mb-4" rounded>
+        <q-banner v-if="isCancelled" class="bg-grey-8 text-white mb-4" rounded>
             {{
                 isCancelledByTrip
                     ? t('programsControlAdmin.bookingCancelledByTripBanner')

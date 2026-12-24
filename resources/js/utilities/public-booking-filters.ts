@@ -8,7 +8,7 @@ export type PublicBookingTripFilterInput = {
     product_id: string;
 };
 
-export type PublicBookingAvailabilityDotColor = 'red' | 'yellow' | 'green';
+export type PublicBookingAvailabilityDotColor = 'grey' | 'yellow' | 'green';
 
 export type PublicBookingDailyAvailability = {
     dateYmd: string;
@@ -97,7 +97,7 @@ export function buildDailyAvailabilityMap(
 
         let dotColor: PublicBookingAvailabilityDotColor = 'green';
         if (totalRemaining <= 0) {
-            dotColor = 'red';
+            dotColor = 'grey';
         } else if (remainingRatio < 0.4) {
             dotColor = 'yellow';
         }

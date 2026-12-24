@@ -16,7 +16,7 @@
             <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                 <div v-for="program in items" :key="program.id">
                     <q-card v-ripple
-                        class="cursor-pointer transition-[transform,box-shadow,border-color] duration-[180ms] hover:-translate-y-[3px] hover:shadow-[0_16px_30px_hsla(226,97%,12%,0.15)] hover:border-[hsla(358,84%,52%,0.36)]"
+                        class="cursor-pointer transition-[transform,box-shadow,border-color] duration-[180ms] hover:-translate-y-[3px] hover:shadow-[0_16px_30px_hsla(226,97%,12%,0.15)] hover:border-[hsla(226,97%,12%,0.36)]"
                         @click="goProgram(program)">
                         <q-img :src="programBannerUrlFromUrl(program.image_url)" :alt="program.name" :ratio="16 / 9">
 

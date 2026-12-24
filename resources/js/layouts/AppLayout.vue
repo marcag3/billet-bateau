@@ -36,8 +36,8 @@
                     margin-top: 150px;
                     border-right: 1px solid #ddd;
                 ">
-                <q-list padding class="[&_.app-nav-item--active]:bg-[hsla(358,84%,52%,0.1)] [&_.app-nav-item--active]:text-secondary [&_.app-nav-item--active]:font-semibold [&_.app-nav-item--active]:border-l-[3px] [&_.app-nav-item--active]:border-l-primary">
-                    <q-item v-ripple clickable class="font-semibold text-secondary" @click="backToPrograms">
+                <q-list padding class="[&_.app-nav-item--active]:bg-[color-mix(in_srgb,var(--q-primary)_10%,transparent)] [&_.app-nav-item--active]:text-primary [&_.app-nav-item--active]:font-semibold [&_.app-nav-item--active]:border-l-[3px] [&_.app-nav-item--active]:border-l-primary">
+                    <q-item v-ripple clickable class="font-semibold text-primary" @click="backToPrograms">
                         <q-item-section avatar>
                             <q-icon name="arrow_back" />
                         </q-item-section>

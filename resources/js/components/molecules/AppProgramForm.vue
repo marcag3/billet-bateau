@@ -6,7 +6,7 @@
                     <q-input v-model="name" v-bind="nameProps" outlined label-slot :disable="fieldsDisabled">
                         <template #label>
                             {{ t("programsCreate.name") }}
-                            <span class="text-negative" aria-hidden="true">*</span>
+                            <span aria-hidden="true">*</span>
                         </template>
                     </q-input>
                 </div>
@@ -15,7 +15,7 @@
                         :disable="fieldsDisabled">
                         <template #label>
                             {{ t("programsCreate.themeColor") }}
-                            <span class="text-negative" aria-hidden="true">*</span>
+                            <span aria-hidden="true">*</span>
                         </template>
                         <template #append>
                             <q-icon name="colorize" class="cursor-pointer">
@@ -40,7 +40,7 @@
                         :disable="fieldsDisabled">
                         <template #label>
                             {{ t("programsCreate.startDate") }}
-                            <span class="text-negative" aria-hidden="true">*</span>
+                            <span aria-hidden="true">*</span>
                         </template>
                     </q-input>
                 </div>
@@ -49,7 +49,7 @@
                         :disable="fieldsDisabled">
                         <template #label>
                             {{ t("programsCreate.endDate") }}
-                            <span class="text-negative" aria-hidden="true">*</span>
+                            <span aria-hidden="true">*</span>
                         </template>
                     </q-input>
                 </div>

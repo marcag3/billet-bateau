@@ -3,7 +3,7 @@
         <q-btn
             no-caps
             outline
-            :color="isActive ? 'secondary' : 'primary'"
+            color="primary"
             :class="{ 'text-weight-bold': isActive, 'bg-blue-1': isActive }"
             :label="triggerLabel"
             @click="dialogOpen = true"
