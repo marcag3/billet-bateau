@@ -272,6 +272,11 @@ export function useControlBookingEditForm(
         });
     });
 
+    /** On an unchanged trip the booking already holds its seats, so saving takes none. */
+    const moveExceedsCapacity = computed(
+        () => tripChanged.value && !hasCapacityForSelectedTrip.value,
+    );
+
     const canRestoreBooking = computed(
         () =>
             isCancelled.value &&
@@ -292,7 +297,7 @@ export function useControlBookingEditForm(
             return tripChanged.value && hasCapacityForSelectedTrip.value;
         }
 
-        if (tripChanged.value && !hasCapacityForSelectedTrip.value) {
+        if (moveExceedsCapacity.value) {
             return false;
         }
 
@@ -488,7 +493,7 @@ export function useControlBookingEditForm(
             return;
         }
 
-        if (!hasCapacityForSelectedTrip.value) {
+        if (moveExceedsCapacity.value) {
             $q.notify({ type: 'negative', message: t('programsControl.capacityFull') });
             return;
         }
