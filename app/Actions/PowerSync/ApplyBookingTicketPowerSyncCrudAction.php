@@ -293,16 +293,16 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
-     * @param  array<string, mixed>|string  $rawFields
+     * @param  array<string, mixed>|string|null  $rawFields
      * @return array<string, mixed>
      */
-    private function normalizeCustomFields(array|string $rawFields): array
+    private function normalizeCustomFields(array|string|null $rawFields): array
     {
         if (is_array($rawFields)) {
             return $rawFields;
         }
 
-        if ($rawFields === '') {
+        if ($rawFields === null || $rawFields === '') {
             return [];
         }
 

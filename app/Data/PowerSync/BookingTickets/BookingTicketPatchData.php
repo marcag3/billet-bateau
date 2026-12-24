@@ -16,7 +16,7 @@ use Spatie\LaravelData\Optional;
 final class BookingTicketPatchData extends Data
 {
     /**
-     * @param  array<string, mixed>|string|Optional  $custom_fields
+     * @param  array<string, mixed>|string|Optional|null  $custom_fields
      */
     public function __construct(
         public string|Optional|null $booking_id = new Optional,
@@ -27,7 +27,7 @@ final class BookingTicketPatchData extends Data
         public string|Optional|null $email = new Optional,
         #[WithCast(TrimmedStringCast::class)]
         public string|Optional|null $country = new Optional,
-        public array|string|Optional $custom_fields = new Optional,
+        public array|string|Optional|null $custom_fields = new Optional,
         #[WithCast(TrimmedNullableStringCast::class)]
         public string|Optional|null $waiver_confirmation_id = new Optional,
         public string|Optional|null $released_at = new Optional,
@@ -44,7 +44,7 @@ final class BookingTicketPatchData extends Data
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'email' => ['sometimes', 'nullable', 'email:rfc', 'max:255'],
             'country' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'custom_fields' => ['sometimes'],
+            'custom_fields' => ['sometimes', 'nullable'],
             'waiver_confirmation_id' => ['sometimes', 'nullable', 'ulid'],
             'released_at' => ['sometimes', 'nullable', 'date'],
         ];

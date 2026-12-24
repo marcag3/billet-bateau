@@ -8,6 +8,7 @@ use App\Data\PowerSync\BoatTypes\BoatTypePutData;
 use App\Data\PowerSync\BoatTypes\BoatTypeResolvedPutData;
 use App\Models\BoatType;
 use Carbon\CarbonImmutable;
+use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -96,7 +97,12 @@ final class ApplyBoatTypePowerSyncCrudAction extends PowerSyncCrudAction
 
         $previousBannerKey = $boatType->banner_object_key;
 
-        if (! ($data->name instanceof Optional) && $data->name !== '') {
+        if (! ($data->name instanceof Optional)) {
+            if ($data->name === null || $data->name === '') {
+                throw ValidationException::withMessages([
+                    'data.name' => __('Name is required.'),
+                ]);
+            }
             $boatType->name = $data->name;
         }
 

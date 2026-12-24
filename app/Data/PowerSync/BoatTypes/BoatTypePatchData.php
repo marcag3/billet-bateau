@@ -18,7 +18,7 @@ final class BoatTypePatchData extends Data
 {
     public function __construct(
         #[WithCast(TrimmedStringCast::class)]
-        public string|Optional $name = new Optional,
+        public string|Optional|null $name = new Optional,
         #[WithCast(TrimmedNullableStringCast::class)]
         public string|Optional|null $banner_object_key = new Optional,
         public string|Optional|null $banner_mime_type = new Optional,

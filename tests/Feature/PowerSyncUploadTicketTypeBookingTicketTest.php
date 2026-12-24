@@ -809,6 +809,58 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
         $this->assertSame(['size' => 'L'], $row->custom_fields);
     }
 
+    public function test_put_booking_ticket_without_custom_fields_saves_no_answers(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $booking = Booking::factory()->forProgram($program)->create();
+        $ticketType = TicketType::factory()->create(['program_id' => $program->getKey()]);
+        $bookingTicketId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PUT',
+                    'type' => 'booking_tickets',
+                    'id' => $bookingTicketId,
+                    'data' => [
+                        'booking_id' => $booking->getKey(),
+                        'ticket_type_id' => $ticketType->getKey(),
+                        'name' => 'Sam',
+                        'country' => 'CA',
+                        'custom_fields' => null,
+                    ],
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertSame([], BookingTicket::query()->findOrFail($bookingTicketId)->custom_fields);
+    }
+
+    public function test_patch_booking_ticket_without_custom_fields_clears_its_answers(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $bookingTicket = BookingTicket::factory()->create([
+            'booking_id' => Booking::factory()->forProgram($program)->create()->getKey(),
+            'ticket_type_id' => TicketType::factory()->create(['program_id' => $program->getKey()])->getKey(),
+            'custom_fields' => ['size' => 'L'],
+        ]);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PATCH',
+                    'type' => 'booking_tickets',
+                    'id' => $bookingTicket->getKey(),
+                    'data' => ['custom_fields' => null],
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertSame([], $bookingTicket->refresh()->custom_fields);
+    }
+
     public function test_put_booking_ticket_rejects_invalid_custom_fields_json_returns_unprocessable(): void
     {
         $user = User::factory()->create();
