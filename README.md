@@ -174,10 +174,11 @@ Copy `deploy/.env.example` → `deploy/.env`, set `PRODUCTION_IMAGE`, R2 credent
 
 ```bash
 docker compose pull && docker compose up -d
-docker compose exec production php artisan migrate --force
 ```
 
-**Later deploys:** pull the new image and restart — no config copy unless you are reprovisioning Postgres.
+The `production` container runs the migrations each time it starts (`AUTORUN_ENABLED`), and `powersync` waits until it is healthy.
+
+**Later deploys:** run the same command — no config copy unless you are reprovisioning Postgres.
 
 **Disaster recovery:** [`docs/disaster-recovery.md`](docs/disaster-recovery.md) — backups, PostgreSQL restore, full server rebuild, PostGIS + PowerSync pitfalls.
 

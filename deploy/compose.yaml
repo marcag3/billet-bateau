@@ -108,6 +108,9 @@ services:
         depends_on:
             pgsql:
                 condition: service_healthy
+            # Healthy once its migrations have run: the sync config may read a new column.
+            production:
+                condition: service_healthy
         networks:
             - app
         healthcheck:
