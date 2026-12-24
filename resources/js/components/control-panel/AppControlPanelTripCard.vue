@@ -1,6 +1,13 @@
 <template>
-    <div class="relative snap-start shrink-0 overflow-hidden flex flex-col"
+    <div class="relative isolate snap-start shrink-0 overflow-hidden flex flex-col"
         :style="tripCardSizeStyle">
+        <svg class="absolute inset-0 -z-10 pointer-events-none" :style="tripDisplayStatusStyle" viewBox="0 0 200 480"
+            xmlns="http://www.w3.org/2000/svg">
+            <path
+                d="M 100 12 C 55 35, 16 130, 16 250 C 16 350, 40 430, 60 455 C 70 462, 85 466, 100 466 C 115 466, 130 462, 140 455 C 160 430, 184 350, 184 250 C 184 130, 145 35, 100 12 Z"
+                fill="white" stroke="currentColor" stroke-width="3" />
+        </svg>
+
         <div class="shrink-0 mt-14 w-full min-w-0 px-14">
             <div class="text-center min-w-0">
                 <div class="text-h6">{{ departureTimeLabel }}</div>
@@ -26,7 +33,7 @@
         </q-card-actions>
 
         <div v-if="showReleaseSeats" class="shrink-0 mx-22 mb-2">
-            <q-btn class="full-width" outline dense no-caps color="warning" text-color="orange-10"
+            <q-btn class="full-width" outline dense no-caps color="primary"
                 :label="t('programsControl.releaseSeats', { count: pendingTickets.length })"
                 @click="emit('release-seats')" />
         </div>
@@ -98,13 +105,6 @@
             <q-btn v-if="showUncancel" flat dense no-caps size="sm" color="primary"
                 :label="t('programsControl.uncancelTrip')" @click="emit('uncancel')" />
         </div>
-
-        <svg class="absolute inset-0 pointer-events-none" :style="tripDisplayStatusStyle" viewBox="0 0 200 480"
-            xmlns="http://www.w3.org/2000/svg">
-            <path
-                d="M 100 12 C 55 35, 16 130, 16 250 C 16 350, 40 430, 60 455 C 70 462, 85 466, 100 466 C 115 466, 130 462, 140 455 C 160 430, 184 350, 184 250 C 184 130, 145 35, 100 12 Z"
-                fill="none" stroke="currentColor" stroke-width="3" />
-        </svg>
     </div>
 </template>
 
