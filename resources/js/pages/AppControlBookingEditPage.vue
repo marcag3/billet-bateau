@@ -14,6 +14,7 @@
         <AppControlBookingEditForm
             v-else-if="bookingId.length > 0"
             :booking-id="bookingId"
+            heading-tag="h2"
             @deleted="onBookingDeleted"
         />
     </AppEntityEditPageLayout>

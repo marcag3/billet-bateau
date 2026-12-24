@@ -6,6 +6,7 @@
 
         <div v-else-if="currentBooking" class="column no-wrap gap-4">
             <AppControlBookingSummary
+                :heading-tag="headingTag"
                 :name="contactNameSaved"
                 :departure="departureLabel"
                 :voyage-status="tripCard?.voyage?.status"
@@ -60,9 +61,9 @@
 
             <AppCardSection>
                 <section aria-labelledby="booking-details-title">
-                    <h3 id="booking-details-title" class="text-subtitle1 m-0 mb-3" tabindex="-1" data-focus-anchor>
+                    <component :is="headingTag" id="booking-details-title" class="text-subtitle1 m-0 mb-3" tabindex="-1" data-focus-anchor>
                         {{ t('programsControlAdmin.bookingDetails') }}
-                    </h3>
+                    </component>
                     <q-form ref="formRef" @submit="onSaveSubmit">
                         <!-- Quasar keeps room for an error under each field: a small gap is enough, and a text about the field goes up into that room. -->
                         <div class="column no-wrap gap-1">
@@ -161,9 +162,9 @@
 
             <AppCardSection>
                 <section aria-labelledby="booking-tickets-title">
-                    <h3 id="booking-tickets-title" class="text-subtitle1 m-0 mb-1" tabindex="-1" data-focus-anchor>
+                    <component :is="headingTag" id="booking-tickets-title" class="text-subtitle1 m-0 mb-1" tabindex="-1" data-focus-anchor>
                         {{ t('programsControlAdmin.ticketsSection', { count: ticketLines.length }) }}
-                    </h3>
+                    </component>
                     <p v-if="ticketsLockReason" id="booking-tickets-lock" class="text-body2 mb-2!">
                         {{ ticketsLockReason }}
                     </p>
@@ -235,9 +236,14 @@ import AppControlBookingSummary from './AppControlBookingSummary.vue';
 import AppControlBookingTicketRow from './AppControlBookingTicketRow.vue';
 import AppControlPanelTicketSelectDialog from './AppControlPanelTicketSelectDialog.vue';
 
-const props = defineProps<{
-    bookingId: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        bookingId: string;
+        /** One level below the title of the page or of the dialog around the form. */
+        headingTag?: 'h2' | 'h3';
+    }>(),
+    { headingTag: 'h3' },
+);
 
 const emit = defineEmits<{
     deleted: [];

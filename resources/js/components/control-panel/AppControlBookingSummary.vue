@@ -1,8 +1,8 @@
 <template>
     <section aria-labelledby="booking-summary-name" class="column no-wrap gap-1">
-        <h3 id="booking-summary-name" class="text-h6 m-0 wrap-break-word" tabindex="-1" data-focus-anchor>
+        <component :is="headingTag" id="booking-summary-name" class="text-h6 m-0 wrap-break-word" tabindex="-1" data-focus-anchor>
             {{ name }}
-        </h3>
+        </component>
         <div class="row items-center gap-x-2">
             <span class="text-body1">{{ departure }}</span>
             <AppTripStatusChip :voyage-status="voyageStatus" class="m-0" />
@@ -25,6 +25,7 @@ import { BOOKING_DISPLAY_STATUS, type BookingDisplayStatus } from '../../utiliti
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 
 const props = defineProps<{
+    headingTag: 'h2' | 'h3';
     name: string;
     departure: string;
     /** Status of the departure, or null when the trip has none yet. */
