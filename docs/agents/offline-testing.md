@@ -41,6 +41,8 @@ Move around by clicking in the app. A page reload or `navigate` loses the script
 
 Each run of the JavaScript tool has its own scope: put a helper that a later run needs on `window`.
 
+Only one tab syncs at a time. If the app stays on « Préparation des données locales… », look for another tab on `127.0.0.1` with `tabs_context`, often left by an earlier agent: once its sync menu shows an empty queue, run the script in that tab and close yours.
+
 To test a reload or a direct link, run the script again with that address in `path`. Stay within the history entries created since then: going back further reloads the page and loses the script.
 
 While the pane is hidden, only a screenshot draws a frame. Before you measure a window or a position, take a screenshot, wait one second, and take another one.
