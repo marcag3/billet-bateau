@@ -39,6 +39,8 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
 
 Move around by clicking in the app. A page reload or `navigate` loses the script: start again from `/robots.txt`. Writes still in the queue survive it.
 
+Each run of the JavaScript tool has its own scope: put a helper that a later run needs on `window`.
+
 To test a reload or a direct link, run the script again with that address in `path`. Stay within the history entries created since then: going back further reloads the page and loses the script.
 
 While the pane is hidden, only a screenshot draws a frame. Before you measure a window or a position, take a screenshot, wait one second, and take another one.
