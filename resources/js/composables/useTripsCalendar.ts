@@ -220,9 +220,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             const pid = powersync.activeProgramIdRef.value.trim();
             if (!col || !pCol || !btCol || !wrCol || pid.length === 0) return undefined;
             return joinTripsWithRelationsFrom(queryBuilder, col, pCol, btCol, wrCol)
-                .where(({ trip }: Record<string, Record<string, unknown>>) =>
-                    eq(trip.program_id, pid),
-                )
+                .where(({ trip }) => eq(trip.program_id, pid))
                 .select(({ trip, product, boatType, waterRoute }) => ({
                     id: queryRef(trip).id,
                     program_id: queryRef(trip).program_id,
@@ -237,8 +235,8 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
                     waterRouteDurationMinutes: queryRef(waterRoute).duration_minutes,
                     productBannerObjectKey: queryRef(product).banner_object_key,
                 }))
-                .orderBy(({ trip }) => queryRef(trip).scheduled_departure_at, "asc")
-                .orderBy(({ trip }) => queryRef(trip).id, "asc");
+                .orderBy(({ trip }) => trip.scheduled_departure_at, "asc")
+                .orderBy(({ trip }) => trip.id, "asc");
         },
         [
             tripsCollection,

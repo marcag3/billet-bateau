@@ -42,6 +42,11 @@ const restrictedSyntax = [
         `CallExpression[callee.property.name="toLocaleString"]:matches([callee.object.callee.name="Date"], ${hasOption(dateOptions)})${withoutTimeZone}`,
         'ImportDeclaration[source.value="@timestamp-js/core"] > ImportSpecifier[imported.name="today"]',
     ].map((selector) => ({ selector, message: deviceTimezoneMessage })),
+    {
+        selector:
+            'CallExpression[callee.property.name=/^(where|orderBy|select|groupBy|having|join|(left|right|inner|full)Join)$/] > ArrowFunctionExpression > ObjectPattern[typeAnnotation]',
+        message: 'This type hides the real one, so TypeScript misses a wrong alias or column. Remove it: the query gives the type.',
+    },
 ];
 
 // `Literal` and `TemplateElement` are the texts inside a bound attribute, such as `:class="isDark && '…'"`.
