@@ -35,7 +35,7 @@ jobs:
         php-version: ["8.5"]
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Setup extension cache environment
         id: extcache
@@ -46,7 +46,7 @@ jobs:
           key: ${{ env.extension-cache-key }}
 
       - name: Cache PHP extensions
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ steps.extcache.outputs.dir }}
           key: ${{ steps.extcache.outputs.key }}
@@ -79,14 +79,14 @@ jobs:
         with:
           composer-options: "--no-scripts --prefer-dist"
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
 
       - name: Cache node modules
         id: node-modules-cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}

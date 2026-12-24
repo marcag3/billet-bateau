@@ -1,7 +1,8 @@
 ############################################
 # PowerSync service runtime (vendor)
 ############################################
-ARG POWERSYNC_VERSION=1.27.1
+# 1.28+ ships an Alpine (musl) node binary and native modules, which cannot run in the Debian base image.
+ARG POWERSYNC_VERSION=1.27.2
 FROM journeyapps/powersync-service:${POWERSYNC_VERSION} AS powersync_vendor
 
 ############################################

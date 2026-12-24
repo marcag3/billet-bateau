@@ -136,7 +136,7 @@ services:
             timeout: 5s
 
     rustfs:
-        image: "rustfs/rustfs:1.0.0-beta.8"
+        image: "rustfs/rustfs:1.1.0"
         restart: unless-stopped
         environment:
             RUSTFS_ACCESS_KEY: "${AWS_ACCESS_KEY_ID:-rustfsadmin}"
