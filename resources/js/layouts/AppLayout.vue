@@ -61,7 +61,7 @@
                 style="height: 150px"
             >
                 <div
-                    class="absolute-bottom bg-gradient-to-t from-black/70 to-transparent text-white px-3 pb-3 pt-8"
+                    class="absolute-bottom text-white px-3 pb-3 pt-8"
                 >
                     <div class="text-weight-bold text-base leading-tight">
                         {{ workspaceProgramName }}
