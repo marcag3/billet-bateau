@@ -17,7 +17,7 @@ declare module "vue-router" {
     }
 }
 
-// `checkUnknownProps` (tsconfig.typecheck.json) refuses a prop that a component does not declare. These are
+// `checkUnknownProps` (tsconfig.json) refuses a prop that a component does not declare. These are
 // the HTML attributes that our components pass on to their element.
 declare module "vue" {
     interface ComponentCustomProps {
