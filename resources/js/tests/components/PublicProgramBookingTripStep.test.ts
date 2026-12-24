@@ -48,10 +48,11 @@ function baseTrip(overrides: Partial<BookingTripOption> = {}): BookingTripOption
 }
 
 describe('PublicProgramBookingTripStep', () => {
-    function mountStep(tripOptions: BookingTripOption[]) {
+    function mountStep(tripOptions: BookingTripOption[], selectedTripId = '') {
         return mount(PublicProgramBookingTripStep, {
             props: {
                 tripOptions,
+                selectedTripId,
                 programTimezone: 'America/Toronto',
                 selectedProductId: '',
                 selectedDateYmd: '',
@@ -117,5 +118,25 @@ describe('PublicProgramBookingTripStep', () => {
         const img = wrapper.findComponent({ name: 'QImg' });
         expect(img.exists()).toBe(true);
         expect(img.props('src')).toBe('https://cdn.example/boat.jpg');
+    });
+
+    it('offers a button named after the departure, the product and the seats', () => {
+        const button = mountStep([baseTrip()]).get('tbody button');
+
+        expect(button.text()).toMatch(/2026.*10:00.*Sunset cruise.*seats\.free/s);
+    });
+
+    it.each(['tbody button', 'tbody tr:last-child td:last-child'])('chooses the trip once on a click on %s', async (selector) => {
+        const wrapper = mountStep([baseTrip()]);
+
+        await wrapper.get(selector).trigger('click');
+
+        expect(wrapper.emitted('continue')).toEqual([['trip-1']]);
+    });
+
+    it('announces only the trip already chosen', () => {
+        const wrapper = mountStep([baseTrip(), baseTrip({ id: 'trip-2' })], 'trip-2');
+
+        expect(wrapper.findAll('tbody button').map((button) => button.attributes('aria-current'))).toEqual([undefined, 'true']);
     });
 });

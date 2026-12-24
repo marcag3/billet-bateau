@@ -94,6 +94,15 @@ const restrictedTemplateSyntax = [
         ].join(', ')})`,
         message: 'Quasar hides every icon from screen readers, so this is never read. Add a `sr-only` text next to the icon.',
     },
+    {
+        // `@click.stop` without a handler does nothing by itself, so it passes.
+        selector: [
+            'VElement[name=/^(div|span|li|p|td|tr|img|q-img|q-card|q-card-section|q-item-section|q-item-label)$/]',
+            'VStartTag:not(:has(> VAttribute[key.name="role"]))',
+            'VAttribute[directive=true][key.name.name="on"][key.argument.name="click"][value!=null]',
+        ].join(' > '),
+        message: 'A keyboard cannot reach this click. Use a button or a link, or add `role="button"`, `tabindex="0"` and the Enter and Space keys.',
+    },
 ];
 
 const bareStringsInTemplate = [

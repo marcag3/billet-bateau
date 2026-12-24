@@ -71,7 +71,7 @@
                 class="public-booking-stepper">
                 <q-step :name="1" :title="t('publicBooking.stepTrip')" :done="step > 1">
                     <PublicProgramBookingTripStep :key="tripStepResetKey" :trip-options="tripOptions"
-                        :program-timezone="programTimezone"
+                        :program-timezone="programTimezone" :selected-trip-id="selectedTripId"
                         v-model:selected-product-id="selectedTripProductId"
                         v-model:selected-date-ymd="selectedTripDateYmd" :program-start-date-ymd="program?.start_date"
                         :program-end-date-ymd="program?.end_date" @continue="goToTicketsStep" />

@@ -43,9 +43,10 @@
                         <td colspan="4" class="text-weight-medium" style="height: 80px">{{ row.dateLabel }}</td>
                     </tr>
                     <PublicProgramBookingTripListRow v-else :key="`trip-${row.id}`" :trip="row.trip"
-                        :departure-date-label="showDaySeparators ? null : formatDeparturePartsForTrip(row.trip.scheduled_departure_at).date"
+                        :departure-date-label="formatDeparturePartsForTrip(row.trip.scheduled_departure_at).date"
+                        :show-departure-date="!showDaySeparators"
                         :departure-time-label="formatDeparturePartsForTrip(row.trip.scheduled_departure_at).time"
-                        :availability-label="tripSeatsLabel(row.trip)"
+                        :availability-label="tripSeatsLabel(row.trip)" :is-selected="row.trip.id === selectedTripId"
                         @select="emit('continue', row.trip.id)" />
                 </template>
             </q-virtual-scroll>
@@ -87,6 +88,8 @@ type TripListItem = TripListDayItem | TripListTripItem;
 const props = defineProps<{
     tripOptions: BookingTripOption[];
     programTimezone: string;
+    /** The trip chosen earlier, when the visitor comes back to this step. */
+    selectedTripId?: string;
     /** Inclusive program bounds (`YYYY-MM-DD`) for the date filter. */
     programStartDateYmd?: string;
     programEndDateYmd?: string;

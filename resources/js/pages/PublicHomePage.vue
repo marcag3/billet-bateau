@@ -15,9 +15,7 @@
             </p>
             <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                 <div v-for="program in items" :key="program.id">
-                    <q-card v-ripple
-                        class="cursor-pointer transition-[transform,box-shadow,border-color] duration-[180ms] hover:-translate-y-[3px] hover:shadow-[0_16px_30px_color-mix(in_srgb,var(--q-primary)_15%,transparent)] hover:border-[color-mix(in_srgb,var(--q-primary)_36%,transparent)]"
-                        @click="goProgram(program)">
+                    <q-card>
                         <q-img :src="programBannerUrlFromUrl(program.image_url)" :alt="program.name" :ratio="16 / 9">
 
                         </q-img>
@@ -51,7 +49,6 @@
 <script setup lang="ts">
 import { onMounted, ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 import { fetchPublicJson } from '../services/publicApi';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 
@@ -70,7 +67,6 @@ type PublicProgramCard = {
 };
 
 const { t } = useI18n();
-const router = useRouter();
 
 const isLoading = ref(true);
 const errorMessage = ref('');
@@ -106,12 +102,6 @@ function addressDisplayLines(p: PublicProgramCard): string[] {
     }
 
     return lines;
-}
-
-function goProgram(p: PublicProgramCard) {
-    if (typeof p.path_segment === 'string' && p.path_segment.length > 0) {
-        void router.push({ name: 'public.program', params: { identifier: p.path_segment } });
-    }
 }
 
 onMounted(() => {
