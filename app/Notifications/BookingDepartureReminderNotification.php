@@ -4,7 +4,6 @@ namespace App\Notifications;
 
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
-use App\Support\AppLocale;
 use App\Support\ArrivalDeadline;
 use App\Support\BookingMailFormatter;
 use App\Support\ProgramTimezone;
@@ -19,7 +18,6 @@ class BookingDepartureReminderNotification extends Notification
     public function __construct(
         public Booking $booking,
         public DepartureReminder $reminder,
-        public ?string $mailLocale = null,
     ) {}
 
     /**
@@ -32,19 +30,7 @@ class BookingDepartureReminderNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $locale = AppLocale::normalize($this->mailLocale);
-        $previousLocale = app()->getLocale();
-        app()->setLocale($locale);
-
-        try {
-            return $this->buildMailMessage($locale);
-        } finally {
-            app()->setLocale($previousLocale);
-        }
-    }
-
-    private function buildMailMessage(string $locale): MailMessage
-    {
+        $locale = app()->getLocale();
         $programName = $this->booking->program->name ?? __('Program');
         $departure = $this->booking->trip?->scheduled_departure_at;
         $departureLabel = ProgramTimezone::formatDeparture(
@@ -85,12 +71,8 @@ class BookingDepartureReminderNotification extends Notification
         $plainCancelToken = $this->booking->plainCancelToken();
         $hasToken = $plainCancelToken !== null && $plainCancelToken !== '';
 
-        // Translated here: the view is rendered after toMail() has restored the previous locale.
         return $message
             ->markdown('mail.booking-departure-reminder', [
-                'answerPrompt' => __('Dites-nous si vous venez toujours :'),
-                'confirmLabel' => __('Je viens'),
-                'cancelLabel' => __("J'annule"),
                 'confirmUrl' => $hasToken ? url('/bookings/confirm/'.$plainCancelToken) : null,
                 'cancelUrl' => $hasToken ? url('/bookings/cancel/'.$plainCancelToken) : null,
             ])

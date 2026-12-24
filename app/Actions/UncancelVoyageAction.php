@@ -96,7 +96,7 @@ final class UncancelVoyageAction
             $locale = AppLocale::normalize($booking->contact_locale);
 
             Notification::route('mail', $contactEmail)
-                ->notify(new BookingReactivationNotification($booking, mailLocale: $locale));
+                ->notify((new BookingReactivationNotification($booking))->locale($locale));
         }
 
         return $voyage->fresh() ?? $voyage;

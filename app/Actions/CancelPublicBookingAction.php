@@ -79,7 +79,7 @@ final class CancelPublicBookingAction
         });
 
         Notification::route('mail', $contactEmail)
-            ->notify(new BookingCancellationNotification($booking, mailLocale: $locale));
+            ->notify((new BookingCancellationNotification($booking))->locale($locale));
 
         return $preview;
     }

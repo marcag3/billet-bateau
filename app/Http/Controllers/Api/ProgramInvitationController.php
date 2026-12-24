@@ -60,7 +60,7 @@ class ProgramInvitationController extends Controller
         $mailLocale = AppLocale::normalize($request->validated('locale'));
 
         Notification::route('mail', $email)->notify(
-            new ProgramInvitationNotification($invitation, $plainToken, mailLocale: $mailLocale),
+            (new ProgramInvitationNotification($invitation, $plainToken))->locale($mailLocale),
         );
 
         return response()->json([

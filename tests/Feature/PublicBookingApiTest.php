@@ -515,9 +515,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $plainToken = Str::random(64);
-        $mail = (new BookingConfirmationNotification($booking, mailLocale: 'fr', plainCancelToken: $plainToken))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingConfirmationNotification($booking, plainCancelToken: $plainToken))->locale('fr'));
 
         $this->assertStringContainsString('Harbor Tours', (string) $mail->subject);
         $this->assertTrue(
@@ -569,9 +567,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $plainToken = Str::random(64);
-        $mail = (new BookingConfirmationNotification($booking, mailLocale: 'en', plainCancelToken: $plainToken))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingConfirmationNotification($booking, plainCancelToken: $plainToken))->locale('en'));
 
         $this->assertStringContainsString('Booking confirmation', (string) $mail->subject);
         $this->assertStringContainsString('Hello Alex River', (string) $mail->greeting);
@@ -599,9 +595,7 @@ class PublicBookingApiTest extends TestCase
             'contact_email' => 'alex@example.com',
         ]);
 
-        $mail = (new BookingConfirmationNotification($booking, mailLocale: 'en'))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingConfirmationNotification($booking))->locale('en'));
 
         $this->assertTrue(
             collect($mail->introLines)->contains(
@@ -638,9 +632,7 @@ class PublicBookingApiTest extends TestCase
             'contact_email' => 'alex@example.com',
         ]);
 
-        $mail = (new BookingConfirmationNotification($booking, mailLocale: 'fr'))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingConfirmationNotification($booking))->locale('fr'));
 
         $this->assertStringContainsString('Confirmation de réservation', (string) $mail->subject);
         $this->assertStringContainsString('Bonjour Alex River', (string) $mail->greeting);

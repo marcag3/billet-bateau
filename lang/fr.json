@@ -69,5 +69,9 @@
     "The arrival deadline has passed. Please see the staff at the dock.": "L'heure limite d'arrivée est passée. Adressez-vous au personnel au quai.",
     "You are already checked in for this trip.": "Vous êtes déjà enregistré pour cette sortie.",
     "This trip has already started. Please see the staff at the dock.": "Cette sortie a déjà commencé. Adressez-vous au personnel au quai.",
-    "This link is invalid, or the booking was cancelled.": "Ce lien est invalide ou la réservation a été annulée."
+    "This link is invalid, or the booking was cancelled.": "Ce lien est invalide ou la réservation a été annulée.",
+    "All rights reserved.": "Tous droits réservés.",
+    "Hello!": "Bonjour !",
+    "Regards,": "Cordialement,",
+    "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:": "Si le bouton « :actionText » ne fonctionne pas, copiez et collez l'adresse ci-dessous\ndans votre navigateur :"
 }

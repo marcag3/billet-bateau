@@ -54,7 +54,7 @@ final class SendBookingModifiedNotificationAction
             }
 
             Notification::route('mail', $contactEmail)
-                ->notify(new BookingModifiedNotification($booking, mailLocale: $locale));
+                ->notify((new BookingModifiedNotification($booking))->locale($locale));
         });
     }
 }

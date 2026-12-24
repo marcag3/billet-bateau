@@ -202,9 +202,7 @@ class PublicBookingCancelApiTest extends TestCase
             'bookingTickets.ticketType:id,title',
         ]);
 
-        $mail = (new BookingCancellationNotification($booking, mailLocale: 'en'))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingCancellationNotification($booking))->locale('en'));
 
         $this->assertStringContainsString('Cancellation confirmed — Harbor Tours', (string) $mail->subject);
         $this->assertTrue(

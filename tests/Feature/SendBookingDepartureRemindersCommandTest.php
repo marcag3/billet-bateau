@@ -250,8 +250,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
     {
         [$booking, $plainToken] = $this->createPublicBooking();
 
-        $mail = (new BookingDepartureReminderNotification($booking, DepartureReminder::Early, mailLocale: 'en'))
-            ->toMail(Notification::route('mail', 'alex@example.com'));
+        $mail = $this->toMail((new BookingDepartureReminderNotification($booking, DepartureReminder::Early))->locale('en'));
         $html = html_entity_decode((string) $mail->render(), ENT_QUOTES);
 
         $this->assertSame('Reminder — your booking with Harbor Tours', $mail->subject);
@@ -268,8 +267,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
     {
         [$booking] = $this->createPublicBooking();
 
-        $mail = (new BookingDepartureReminderNotification($booking, DepartureReminder::Morning, mailLocale: 'fr'))
-            ->toMail(Notification::route('mail', 'alex@example.com'));
+        $mail = $this->toMail((new BookingDepartureReminderNotification($booking, DepartureReminder::Morning))->locale('fr'));
         $html = html_entity_decode((string) $mail->render(), ENT_QUOTES);
 
         $this->assertSame("C'est aujourd'hui — votre sortie avec Harbor Tours", $mail->subject);
@@ -309,9 +307,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
 
         Notification::assertSentOnDemand(BookingDepartureReminderNotification::class);
 
-        $mail = (new BookingDepartureReminderNotification($booking->fresh(), DepartureReminder::Early, mailLocale: 'en'))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingDepartureReminderNotification($booking->fresh(), DepartureReminder::Early))->locale('en'));
 
         $html = (string) $mail->render();
         $this->assertStringNotContainsString('/bookings/confirm/', $html);

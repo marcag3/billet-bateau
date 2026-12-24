@@ -209,11 +209,9 @@ final class CreatePublicBookingAction
         $locale = AppLocale::normalize($data->locale);
 
         Notification::route('mail', $created->contact_email)
-            ->notify(new BookingConfirmationNotification(
-                $booking,
-                mailLocale: $locale,
-                plainCancelToken: $created->cancel_token,
-            ));
+            ->notify(
+                (new BookingConfirmationNotification($booking, $created->cancel_token))->locale($locale),
+            );
 
         return $created;
     }

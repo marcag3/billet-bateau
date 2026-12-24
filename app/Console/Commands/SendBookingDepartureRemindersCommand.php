@@ -77,11 +77,10 @@ class SendBookingDepartureRemindersCommand extends Command
 
         try {
             Notification::route('mail', $booking->contact_email)
-                ->notify(new BookingDepartureReminderNotification(
-                    $booking,
-                    $reminder,
-                    mailLocale: AppLocale::normalize($booking->contact_locale),
-                ));
+                ->notify(
+                    (new BookingDepartureReminderNotification($booking, $reminder))
+                        ->locale(AppLocale::normalize($booking->contact_locale)),
+                );
 
             return true;
         } catch (Throwable $exception) {

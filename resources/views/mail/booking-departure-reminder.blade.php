@@ -6,14 +6,14 @@
 
 @endforeach
 @if ($confirmUrl !== null && $cancelUrl !== null)
-{{ $answerPrompt }}
+{{ __('Dites-nous si vous venez toujours :') }}
 
 <x-mail::button :url="$confirmUrl" color="success">
-{{ $confirmLabel }}
+{{ __('Je viens') }}
 </x-mail::button>
 
 <x-mail::button :url="$cancelUrl" color="error">
-{{ $cancelLabel }}
+{{ __("J'annule") }}
 </x-mail::button>
 
 @endif

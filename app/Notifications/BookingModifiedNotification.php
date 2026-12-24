@@ -3,7 +3,6 @@
 namespace App\Notifications;
 
 use App\Models\Booking;
-use App\Support\AppLocale;
 use App\Support\BookingMailFormatter;
 use App\Support\Calendar\BookingIcsGenerator;
 use App\Support\ProgramTimezone;
@@ -23,7 +22,6 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
 
     public function __construct(
         public Booking $booking,
-        public ?string $mailLocale = null,
     ) {}
 
     /**
@@ -36,19 +34,7 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
 
     public function toMail(object $notifiable): MailMessage
     {
-        $locale = AppLocale::normalize($this->mailLocale);
-        $previousLocale = app()->getLocale();
-        app()->setLocale($locale);
-
-        try {
-            return $this->buildMailMessage($locale);
-        } finally {
-            app()->setLocale($previousLocale);
-        }
-    }
-
-    private function buildMailMessage(string $locale): MailMessage
-    {
+        $locale = app()->getLocale();
         $programName = $this->booking->program->name ?? __('Program');
         $departure = $this->booking->trip?->scheduled_departure_at;
         $departureLabel = ProgramTimezone::formatDeparture(

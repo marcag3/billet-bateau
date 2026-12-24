@@ -71,7 +71,7 @@ final class CancelVoyageAction
                 $booking->delete();
 
                 Notification::route('mail', $contactEmail)
-                    ->notify(new BookingCancellationNotification($booking, mailLocale: $locale));
+                    ->notify((new BookingCancellationNotification($booking))->locale($locale));
             }
 
             $voyage->passengers()->delete();
