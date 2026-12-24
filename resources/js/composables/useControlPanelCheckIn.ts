@@ -1,8 +1,6 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import { liveQueryRows } from '../powersync/live-query-casts';
-import type { VoyageOutput } from '../powersync/voyages.collection';
 import { useBookingAdminCrud } from './useBookingAdminCrud';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import { findTripVoyage, newTripVoyageId } from '../utilities/trip-voyage';
@@ -51,7 +49,7 @@ export function useControlPanelCheckIn() {
                 const trip = input.card.trip;
                 const tripId = String(trip.id);
                 // Another device may have created it while the dialog was open.
-                const voyages = liveQueryRows<VoyageOutput>(voyagesCol.toArray);
+                const voyages = voyagesCol.toArray;
                 const voyage = findTripVoyage(voyages, tripId) ?? input.card.voyage;
 
                 // It may have arrived while the dialog was open. The server would accept the guests, for
