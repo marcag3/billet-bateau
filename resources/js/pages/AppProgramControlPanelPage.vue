@@ -47,8 +47,7 @@
         <AppControlPanelStartVoyageModal v-model:open="departModalOpen" :boat-options="boatOptions"
             :guide-options="guideOptions" :initial-boat-ids="departCard?.initialBoatIds ?? []"
             :initial-guide-ids="departCard?.initialGuideIds ?? []"
-            :boarded-count="departCard?.passengers.length ?? 0"
-            :booked-count="departCard ? controlPanelCardOccupiedCount(departCard) : 0"
+            :boarded-count="departCounts.boarded" :booked-count="departCounts.expected"
             :submitting="departSubmitting" @confirm="onConfirmDepart" />
     </q-page>
 </template>
@@ -88,6 +87,7 @@ import type { ControlPanelBookingTicketRow } from "../utilities/control-panel-ma
 import {
     computeControlPanelDayStatsFromCards,
     controlPanelCardOccupiedCount,
+    controlPanelDepartureCounts,
     isControlPanelTripFinished,
 } from "../utilities/control-panel-day-board";
 
@@ -247,6 +247,11 @@ function formatTicketTypePrice(tt: BookingTicketTypeOption): string {
 const departModalOpen = ref(false);
 const departSubmitting = ref(false);
 const departCard = ref<ControlPanelTripCardModel | null>(null);
+const departCounts = computed(() =>
+    departCard.value == null
+        ? { boarded: 0, expected: 0 }
+        : controlPanelDepartureCounts(departCard.value),
+);
 
 const walkInDialogOpen = ref(false);
 const walkInTripId = ref("");

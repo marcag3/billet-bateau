@@ -3,6 +3,7 @@ import {
     addDaysToYmd,
     computeControlPanelDayStatsFromCards,
     CONTROL_PANEL_STATUS_COLOR,
+    controlPanelDepartureCounts,
     controlPanelStatChipStyle,
     controlPanelTripDisplayStatusColor,
     hasControlPanelTripDeparted,
@@ -268,6 +269,18 @@ describe('control-panel-day-board', () => {
             totalPassengers: 0,
             places: 6,
         });
+    });
+
+    it('controlPanelDepartureCounts expects a boarded passenger whose booking was cancelled', () => {
+        const card = {
+            voyage: { status: 'ready' },
+            bookedCount: 0,
+            activeBookedCount: 0,
+            passengers: [{ id: 'p1', booking_id: 'cancelled-booking' }],
+            pendingBookingGroups: [],
+        };
+
+        expect(controlPanelDepartureCounts(card)).toEqual({ boarded: 1, expected: 1 });
     });
 
     it('controlPanelTripDisplayStatusColor matches boat outline and stat chips', () => {

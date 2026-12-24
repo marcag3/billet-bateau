@@ -259,6 +259,16 @@ export function controlPanelCardOccupiedCount(card: {
     return card.passengers.length + pending;
 }
 
+/** Boarded and expected passengers shown in the departure dialog. */
+export function controlPanelDepartureCounts(
+    card: Parameters<typeof controlPanelCardOccupiedCount>[0],
+): { boarded: number; expected: number } {
+    return {
+        boarded: card.passengers.length,
+        expected: controlPanelCardOccupiedCount(card),
+    };
+}
+
 /** Booked-stat bucket: reservations not yet checked in. */
 export function controlPanelCardBookedStatCount(
     card: ControlPanelDayStatsCardInput,
