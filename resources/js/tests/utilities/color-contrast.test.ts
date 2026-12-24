@@ -64,6 +64,12 @@ const pageBackgrounds = [...appCss.matchAll(/color-mix\(in srgb, var\(--q-([a-z]
     ([, name, share]): [string, Color] => [name, mix(token(name), Number(share) / 100, white)],
 );
 
+const [mutedSelectors, mutedOpacityToken] = find(
+    appCss,
+    /([^{}]*) \{\s*color: color-mix\(in srgb, currentColor var\(--([a-z-]+)\), transparent\);/,
+);
+const mutedOpacity = Number(find(tokensCss, new RegExp(`--${mutedOpacityToken}: (\\d+)%;`))[0]) / 100;
+
 describe('colors stay readable', () => {
     it.each(['primary', 'secondary', 'positive', 'negative', 'info'])('%s and white, either way', (name) => {
         expect(contrast(token(name), white)).toBeGreaterThanOrEqual(TEXT);
@@ -94,26 +100,29 @@ describe('colors stay readable', () => {
     it.each([['white', white] as [string, Color], ...pageBackgrounds])(
         'titles, secondary texts and captions on the %s background',
         (_name, background) => {
-            const opacity = Number(find(tokensCss, /--app-muted-text-opacity: (\d+)%;/)[0]) / 100;
-
             expect(contrast(token('primary'), background)).toBeGreaterThanOrEqual(TEXT);
             expect(contrast(palette('grey-9'), background)).toBeGreaterThanOrEqual(TEXT);
-            expect(contrast(mix(token('primary'), opacity, background), background)).toBeGreaterThanOrEqual(TEXT);
+            expect(contrast(mix(token('primary'), mutedOpacity, background), background)).toBeGreaterThanOrEqual(TEXT);
         },
     );
 
+    it.each(['caption', 'header'])('the %s of a list, that Quasar draws too pale', (label) => {
+        const [selector, quasarOpacity] = find(
+            quasarCss,
+            new RegExp(`(\\.q-item__label--${label}) \\{\\s*color: color-mix\\(in srgb, currentColor (\\d+)%, transparent\\);`),
+        );
+
+        expect(contrast(mix(token('primary'), Number(quasarOpacity) / 100, white), white)).toBeLessThan(TEXT);
+        expect(mutedSelectors).toContain(`${selector},`);
+    });
+
     it('the title of a step that is neither open, done nor in error', () => {
         const [selector] = find(quasarCss, /(\.q-stepper__tab) \{[^}]*color: #9e9e9e;/);
-        const [mutedSelectors, opacityToken] = find(
-            appCss,
-            /([^{}]*) \{\s*color: color-mix\(in srgb, currentColor var\(--([a-z-]+)\), transparent\);/,
-        );
-        const opacity = Number(find(tokensCss, new RegExp(`--${opacityToken}: (\\d+)%;`))[0]) / 100;
 
         expect(mutedSelectors).toContain(
             `${selector}:not(.q-stepper__tab--active, .q-stepper__tab--done, .q-stepper__tab--error)`,
         );
-        expect(contrast(mix(token('primary'), opacity, white), white)).toBeGreaterThanOrEqual(TEXT);
+        expect(contrast(mix(token('primary'), mutedOpacity, white), white)).toBeGreaterThanOrEqual(TEXT);
     });
 
     // A program chooses its theme color freely. It only shows behind the name of the program, under the overlay.
