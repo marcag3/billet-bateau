@@ -29,14 +29,10 @@ class PowerSyncUploadFailureTest extends TestCase
     {
         Exceptions::fake();
         [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
-        $deadlock = new class('deadlock detected') extends PDOException
-        {
-            protected $code = '40P01';
-        };
         $attempts = 0;
-        CheckIn::creating(function () use (&$attempts, $deadlock): void {
+        CheckIn::creating(function () use (&$attempts): void {
             if (++$attempts === 1) {
-                throw new QueryException('pgsql', 'insert into check_ins', [], $deadlock);
+                throw $this->databaseError('40P01', 'deadlock detected');
             }
         });
         $entry = [
@@ -55,15 +51,24 @@ class PowerSyncUploadFailureTest extends TestCase
 
     public function test_rejects_a_constraint_violation_without_exposing_sql(): void
     {
-        [$user, , $booking] = $this->readyVoyageWithBooking();
-        $booking->delete(); // Cancelled, its row still refers to the trip.
+        Exceptions::fake();
+        [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
+        CheckIn::creating(function (): void {
+            throw $this->databaseError('23505', 'duplicate key value violates unique constraint');
+        });
 
-        $response = $this->upload($user, ['op' => 'DELETE', 'type' => 'trips', 'id' => $booking->trip_id]);
+        $response = $this->upload($user, [
+            'op' => 'PUT',
+            'type' => 'check_ins',
+            'id' => $booking->getKey(),
+            'data' => ['booking_id' => $booking->getKey(), 'voyage_id' => $voyage->getKey()],
+        ]);
 
         $response->assertOk()
             ->assertJsonPath('results.0.status', 'rejected')
             ->assertJsonPath('results.0.errors', ['error' => ['This change could not be saved.']]);
-        $this->assertDatabaseHas('trips', ['id' => $booking->trip_id]);
+        $this->assertDatabaseCount('check_ins', 0);
+        Exceptions::assertReported(QueryException::class);
     }
 
     public function test_rejects_a_date_in_an_unexpected_format_and_applies_the_rest_of_the_batch(): void
@@ -133,6 +138,20 @@ class PowerSyncUploadFailureTest extends TestCase
         $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
 
         return [$user, $voyage, $booking];
+    }
+
+    private function databaseError(string $sqlState, string $message): QueryException
+    {
+        $error = new class($message, $sqlState) extends PDOException
+        {
+            public function __construct(string $message, string $sqlState)
+            {
+                parent::__construct($message);
+                $this->code = $sqlState;
+            }
+        };
+
+        return new QueryException('pgsql', 'insert into check_ins', [], $error);
     }
 
     /**

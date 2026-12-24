@@ -157,6 +157,28 @@ class PowerSyncUploadTripWaterRouteTest extends TestCase
         $this->assertDatabaseHas('trips', ['id' => $trip->getKey()]);
     }
 
+    public function test_delete_trip_is_rejected_with_its_reason_when_its_only_booking_is_cancelled(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->forProgram($program)->create();
+        Booking::factory()->forTrip($trip)->create()->delete();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'DELETE',
+                    'type' => 'trips',
+                    'id' => $trip->getKey(),
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['trip' => ['This trip has bookings and cannot be deleted.']]);
+
+        $this->assertDatabaseHas('trips', ['id' => $trip->getKey()]);
+    }
+
     public function test_delete_trip_forbids_non_member(): void
     {
         $owner = User::factory()->create();

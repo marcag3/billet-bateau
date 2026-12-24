@@ -45,7 +45,8 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertProgramManaged($trip->program_id, $userId);
 
-        if ($trip->bookings()->exists()) {
+        // A cancelled booking still refers to its trip.
+        if ($trip->bookings()->withTrashed()->exists()) {
             throw ValidationException::withMessages([
                 'trip' => __('This trip has bookings and cannot be deleted.'),
             ]);
