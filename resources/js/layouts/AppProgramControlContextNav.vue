@@ -5,55 +5,31 @@
         :key="teleportTargetKey"
     >
         <template v-if="programId.length > 0">
-            <q-item
+            <AppProgramNavItem
                 key="control-home"
-                v-ripple
-                clickable
+                icon="dashboard"
+                :label="t('programsList.controlPanel')"
                 :to="controlContextNamedRoute(route, 'programs.control')"
                 exact
-                active-class="app-nav-item--active"
-            >
-                <q-item-section avatar>
-                    <q-icon name="dashboard" />
-                </q-item-section>
-                <q-item-section>{{ t("programsList.controlPanel") }}</q-item-section>
-            </q-item>
-            <q-item
+            />
+            <AppProgramNavItem
                 key="control-voyages"
-                v-ripple
-                clickable
+                icon="sailing"
+                :label="t('programsControlAdmin.voyagesNav')"
                 :to="controlContextNamedRoute(route, 'control.voyages.list')"
-                active-class="app-nav-item--active"
-            >
-                <q-item-section avatar>
-                    <q-icon name="sailing" />
-                </q-item-section>
-                <q-item-section>{{ t("programsControlAdmin.voyagesNav") }}</q-item-section>
-            </q-item>
-            <q-item
+            />
+            <AppProgramNavItem
                 key="control-bookings"
-                v-ripple
-                clickable
+                icon="confirmation_number"
+                :label="t('programsControlAdmin.bookingsNav')"
                 :to="controlContextNamedRoute(route, 'control.bookings.list')"
-                active-class="app-nav-item--active"
-            >
-                <q-item-section avatar>
-                    <q-icon name="confirmation_number" />
-                </q-item-section>
-                <q-item-section>{{ t("programsControlAdmin.bookingsNav") }}</q-item-section>
-            </q-item>
-            <q-item
+            />
+            <AppProgramNavItem
                 key="control-attendance"
-                v-ripple
-                clickable
+                icon="how_to_reg"
+                :label="t('programsAttendance.nav')"
                 :to="controlContextNamedRoute(route, 'control.attendance')"
-                active-class="app-nav-item--active"
-            >
-                <q-item-section avatar>
-                    <q-icon name="how_to_reg" />
-                </q-item-section>
-                <q-item-section>{{ t("programsAttendance.nav") }}</q-item-section>
-            </q-item>
+            />
         </template>
     </Teleport>
 </template>
@@ -62,6 +38,7 @@
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
+import AppProgramNavItem from "../components/molecules/AppProgramNavItem.vue";
 import { useAppProgramMainNavTeleport } from "../utilities/app-layout-nav";
 import { controlContextNamedRoute } from "../utilities/control-context-route";
 

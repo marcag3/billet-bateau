@@ -11,26 +11,14 @@
 
         <AppEntityList>
             <AppEmptyListRow :show="ticketTypeRows.length === 0" :message="t('ticketTypesList.empty')" />
-            <q-item
+            <AppEntityListItem
                 v-for="row in ticketTypeRows"
                 :key="String(row.id)"
-                clickable
-                class="p-4"
-                @click="ticketTypeModalRef?.openEditModal(row)"
-            >
-                <q-item-section>
-                    <q-item-label class="text-h6">{{
-                        row.title
-                        }}</q-item-label>
-                    <q-item-label caption>
-                        {{ summaryLine(row) }}
-                    </q-item-label>
-                </q-item-section>
-                <q-item-section side @click.stop>
-                    <q-btn flat dense color="negative" icon="delete" :label="t('ticketTypesList.delete')"
-                        @click="() => confirmDelete(row)" />
-                </q-item-section>
-            </q-item>
+                :title="String(row.title ?? '')"
+                :caption="summaryLine(row)"
+                @open="ticketTypeModalRef?.openEditModal(row)"
+                @delete="confirmDelete(row)"
+            />
         </AppEntityList>
 
         <AppTicketTypeUpsertModal ref="ticketTypeModalRef" />
@@ -53,6 +41,7 @@ import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch"
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
+import AppEntityListItem from "../components/ui/AppEntityListItem.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
 import AppTicketTypeUpsertModal from "../components/organisms/AppTicketTypeUpsertModal.vue";
 

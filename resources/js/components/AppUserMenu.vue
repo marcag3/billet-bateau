@@ -20,7 +20,8 @@
                     :text-color="onDarkHeader ? 'primary' : 'white'"
                     font-size="12px"
                 >
-                    {{ userInitials }}
+                    <!-- Drawn by the style: as a text, the initials would belong to the visible label, which the name must repeat. -->
+                    <span class="before:content-[attr(data-initials)]" :data-initials="userInitials" />
                 </q-avatar>
                 <span v-if="!isPhone" class="truncate max-w-32 md:max-w-48">{{ displayName }}</span>
             </div>

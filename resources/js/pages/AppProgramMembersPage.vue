@@ -85,6 +85,12 @@
                                     color="negative"
                                     class="w-full shrink-0 sm:w-auto"
                                     :label="t('programsMembers.revokeInvite')"
+                                    :aria-label="
+                                        t('common.actionNamed', {
+                                            action: t('programsMembers.revokeInvite'),
+                                            name: invitation.email,
+                                        })
+                                    "
                                     :disable="
                                         loading || actionUserId.length > 0
                                     "
@@ -147,6 +153,12 @@
                                                     'programsMembers.transferOwnership',
                                                 )
                                             "
+                                            :aria-label="
+                                                t('common.actionNamed', {
+                                                    action: t('programsMembers.transferOwnership'),
+                                                    name: member.name,
+                                                })
+                                            "
                                             :loading="
                                                 actionUserId ===
                                                     member.user_id &&
@@ -171,6 +183,12 @@
                                                 t(
                                                     'programsMembers.removeAccess',
                                                 )
+                                            "
+                                            :aria-label="
+                                                t('common.actionNamed', {
+                                                    action: t('programsMembers.removeAccess'),
+                                                    name: member.name,
+                                                })
                                             "
                                             :loading="
                                                 actionUserId ===

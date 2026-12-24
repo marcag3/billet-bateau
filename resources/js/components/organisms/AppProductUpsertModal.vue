@@ -1,17 +1,17 @@
 <template>
-    <q-dialog v-model="dialogModel" persistent @hide="onDialogHide">
+    <q-dialog v-model="dialogModel" persistent aria-labelledby="product-form-title" @hide="onDialogHide">
         <q-card
             class="p-0"
             style="width: min(680px, 94vw); max-width: 100%"
         >
             <q-card-section class="row items-center pb-0">
-                <div class="text-h6">
+                <h2 id="product-form-title" class="text-h6 m-0">
                     {{
                         modalMode === "edit"
                             ? t("productsList.editTitle")
                             : t("productsList.createTitle")
                     }}
-                </div>
+                </h2>
                 <q-space />
                 <q-btn
                     flat

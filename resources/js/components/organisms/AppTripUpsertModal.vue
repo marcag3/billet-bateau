@@ -5,11 +5,12 @@
         maximized
         transition-show="slide-up"
         transition-hide="slide-down"
+        aria-labelledby="trip-form-title"
     >
         <q-card class="column" style="max-width: 42rem; width: 100%; max-height: 100vh">
             <q-card-section class="row items-start pb-0">
                 <div class="col">
-                    <div class="text-h6">{{ modalTitle }}</div>
+                    <h2 id="trip-form-title" class="text-h6 m-0">{{ modalTitle }}</h2>
                     <div
                         v-if="modalDescription.length > 0"
                         class="text-body2 text-grey-9 mt-1"

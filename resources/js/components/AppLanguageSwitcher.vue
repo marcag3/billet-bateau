@@ -17,7 +17,8 @@
             transition-show="jump-down"
             transition-hide="jump-up"
         >
-            <q-list dense>
+            <!-- The languages are buttons, which a list may not hold directly. -->
+            <q-list dense role="none">
                 <q-item
                     v-for="opt in langOptions"
                     :key="opt.value"

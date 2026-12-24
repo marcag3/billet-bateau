@@ -14,10 +14,11 @@
             position="right"
             transition-show="slide-left"
             transition-hide="slide-right"
+            aria-labelledby="product-filter-title"
         >
             <q-card class="full-height" style="width: 100vw; max-width: 450px">
                 <q-card-section class="row items-center pb-0">
-                    <div class="col text-h6">{{ t('publicBooking.productFilterModalTitle') }}</div>
+                    <h2 id="product-filter-title" class="text-h6 m-0 col">{{ t('publicBooking.productFilterModalTitle') }}</h2>
                     <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.dismiss')" />
                 </q-card-section>
 
@@ -26,7 +27,8 @@
                 </q-card-section>
 
                 <q-card-section v-else>
-                    <q-list separator bordered>
+                    <!-- The products are buttons, which a list may not hold directly. -->
+                    <q-list separator bordered role="none">
                         <q-item
                             v-for="opt in productFilterOptions"
                             :key="opt.id"
@@ -34,6 +36,7 @@
                             clickable
                             :active="selectedProductId === opt.id"
                             active-class="bg-blue-1"
+                            :aria-current="selectedProductId === opt.id ? 'true' : undefined"
                             @click="onPick(opt.id)"
                         >
                             <q-item-section>

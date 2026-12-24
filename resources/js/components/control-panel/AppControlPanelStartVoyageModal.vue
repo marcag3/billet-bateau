@@ -1,8 +1,9 @@
 <template>
-    <q-dialog :model-value="open" persistent @update:model-value="onDialogUpdate">
+    <q-dialog :model-value="open" persistent aria-labelledby="start-voyage-title"
+        @update:model-value="onDialogUpdate">
         <q-card style="min-width: 320px; max-width: 480px">
-            <q-card-section class="text-h6">
-                {{ t('programsControl.startDepartTitle') }}
+            <q-card-section>
+                <h2 id="start-voyage-title" class="text-h6 m-0">{{ t('programsControl.startDepartTitle') }}</h2>
             </q-card-section>
 
             <q-card-section class="text-body2">

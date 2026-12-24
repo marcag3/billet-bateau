@@ -1,4 +1,4 @@
-import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { Quasar, Screen } from 'quasar';
 import { afterEach, describe, expect, it } from 'vitest';
 import { h, nextTick } from 'vue';
@@ -17,10 +17,15 @@ afterEach(() => {
     Screen.lt.sm = false;
 });
 
-function mountTable({ isPhone = false, props = {} } = {}) {
+function mountTable({
+    isPhone = false,
+    props = {},
+    attachTo,
+}: { isPhone?: boolean; props?: Record<string, unknown>; attachTo?: HTMLElement } = {}) {
     Screen.lt.sm = isPhone;
 
     return mount(AppControlAdminTable, {
+        attachTo,
         props: {
             rows,
             columns: [
@@ -63,6 +68,30 @@ describe('AppControlAdminTable', () => {
         await julie.trigger('click');
         expect(wrapper.emitted('rowClick')).toEqual([[rows[1]]]);
     });
+
+    it('opens a row once from the button in its first cell, for the keyboard', async () => {
+        const wrapper = mountTable();
+        const button = wrapper.get('tbody td:first-child button');
+
+        expect(button.text()).toBe('Julie');
+        expect(button.attributes('aria-label')).toBe('Ouvrir : Julie');
+
+        await button.trigger('click');
+        expect(wrapper.emitted('rowClick')).toEqual([[rows[1]]]);
+    });
+
+    it.each([{ isPhone: false }, { isPhone: true }])(
+        'moves the focus of a removed row to the next one (phone: $isPhone)',
+        async ({ isPhone }) => {
+            const wrapper = mountTable({ isPhone, attachTo: document.body });
+            wrapper.get<HTMLElement>('.cancel').element.focus();
+
+            await wrapper.setProps({ rows: [rows[0]] });
+            await flushPromises();
+
+            expect(document.activeElement?.closest(isPhone ? 'article' : 'tr')?.textContent).toContain('Sam');
+        },
+    );
 
     it('shows a card per row on a phone, with the label of each value and the actions', async () => {
         const wrapper = mountTable({ isPhone: true });

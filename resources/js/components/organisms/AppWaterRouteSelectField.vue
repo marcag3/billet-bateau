@@ -44,10 +44,10 @@
         </template>
     </AppMapSelect>
 
-    <q-dialog v-model="waterRouteFormDialogOpen" persistent>
+    <q-dialog v-model="waterRouteFormDialogOpen" persistent aria-labelledby="water-route-form-title">
         <q-card v-if="waterRouteFormDialogOpen" style="min-width: 320px">
             <q-card-section>
-                <div class="text-h6">{{ waterRouteFormDialogTitle }}</div>
+                <h2 id="water-route-form-title" class="text-h6 m-0">{{ waterRouteFormDialogTitle }}</h2>
             </q-card-section>
             <q-card-section>
                 <AppWaterRouteForm

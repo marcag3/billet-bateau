@@ -39,7 +39,7 @@
                 :disable="showAllDates"
                 @click="dateDialogOpen = true"
             />
-            <q-dialog v-model="dateDialogOpen">
+            <q-dialog v-model="dateDialogOpen" :aria-label="t('common.chooseDate')">
                 <q-card>
                     <q-card-section>
                         <q-date

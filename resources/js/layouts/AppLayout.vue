@@ -55,12 +55,13 @@
                     <q-separator />
                 </template>
 
-                <q-list padding class="[&_.app-nav-item--active]:bg-[color-mix(in_srgb,var(--q-primary)_10%,transparent)] [&_.app-nav-item--active]:font-semibold [&_.app-nav-item--active]:border-l-[3px]">
-                    <div
+                <nav :aria-label="t('common.programPages')">
+                    <ul
                         :id="APP_PROGRAM_MAIN_NAV_TELEPORT_ID"
                         ref="programMainNavTarget"
+                        class="py-2 [&_.app-nav-item--active]:bg-[color-mix(in_srgb,var(--q-primary)_10%,transparent)] [&_.app-nav-item--active]:font-semibold [&_.app-nav-item--active]:border-l-[3px]"
                     />
-                </q-list>
+                </nav>
             </q-scroll-area>
             <q-img
                 class="absolute-top"

@@ -5,12 +5,13 @@
             @click="dialogOpen = true" icon="event" :disable="!hasSelectableDates" />
 
         <q-dialog v-model="dialogOpen" :position="isDesktopSidePanel ? 'right' : 'standard'"
-            transition-show="slide-left" transition-hide="slide-right">
+            transition-show="slide-left" transition-hide="slide-right"
+            aria-labelledby="date-filter-title">
             <q-card class="column no-wrap" :class="isDesktopSidePanel
                 ? 'w-[min(440px,100vw)] max-w-screen h-screen max-h-screen'
                 : 'w-[min(420px,100vw)]'">
                 <q-card-section class="row items-center pb-0">
-                    <div class="col text-h6">{{ t('publicBooking.dateFilterModalTitle') }}</div>
+                    <h2 id="date-filter-title" class="text-h6 m-0 col">{{ t('publicBooking.dateFilterModalTitle') }}</h2>
                     <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.dismiss')" />
                 </q-card-section>
 

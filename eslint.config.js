@@ -100,6 +100,13 @@ const restrictedTemplateSyntax = [
         message: 'Quasar hides every icon from screen readers, so this is never read. Add a `sr-only` text next to the icon.',
     },
     {
+        selector: `VElement[name=/^q-?dialog$/] > VStartTag:not(:has(> ${[
+            'VAttribute[directive=false][key.name=/^aria-label(ledby)?$/]',
+            'VAttribute[directive=true][key.name.name="bind"][key.argument.name=/^aria-label(ledby)?$/]',
+        ].join(', > ')}))`,
+        message: 'A screen reader announces a dialog by its name. Give its title an `id` for `aria-labelledby`, or add an `aria-label`.',
+    },
+    {
         // `@click.stop` without a handler does nothing by itself, so it passes.
         selector: [
             'VElement[name=/^(div|span|li|p|td|tr|img|q-img|q-card|q-card-section|q-item-section|q-item-label)$/]',

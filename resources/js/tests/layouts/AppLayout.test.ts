@@ -103,7 +103,7 @@ describe('AppLayout contexts', () => {
         const wrapper = await mountLayout(false);
 
         expect(wrapper.find('.q-drawer').exists()).toBe(true);
-        expect(wrapper.find('.q-drawer nav').exists()).toBe(false);
+        expect(wrapper.findAll('.q-drawer nav').map((nav) => nav.attributes('aria-label'))).toEqual(['Program pages']);
         wrapper.unmount();
     });
 

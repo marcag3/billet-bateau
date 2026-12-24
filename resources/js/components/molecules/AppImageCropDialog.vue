@@ -1,8 +1,8 @@
 <template>
-    <q-dialog v-model="dialogOpen" persistent @show="onDialogShow" @hide="onDialogHide">
+    <q-dialog v-model="dialogOpen" persistent @show="onDialogShow" @hide="onDialogHide" aria-labelledby="image-crop-title">
         <q-card class="w-[min(920px,96vw)] max-w-full">
             <q-card-section class="row items-center pb-0">
-                <div class="text-h6">{{ t('imageUploadField.cropTitle') }}</div>
+                <h2 id="image-crop-title" class="text-h6 m-0">{{ t('imageUploadField.cropTitle') }}</h2>
                 <q-space />
                 <q-btn
                     flat

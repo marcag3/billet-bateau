@@ -50,16 +50,16 @@
         </template>
     </AppEntityEditPageLayout>
 
-    <q-dialog v-model="slotDialogOpen" persistent @show="onSlotDialogShow">
+    <q-dialog v-model="slotDialogOpen" persistent aria-labelledby="template-day-slot-title" @show="onSlotDialogShow">
         <q-card style="min-width: 480px; max-width: 600px">
             <q-card-section class="pb-0">
-                <div class="text-h6">
+                <h2 id="template-day-slot-title" class="text-h6 m-0">
                     {{
                         editingSlotId
                             ? t('templateDaysList.editSlotTitle')
                             : t('templateDaysList.addSlotTitle')
                     }}
-                </div>
+                </h2>
             </q-card-section>
 
             <q-card-section>

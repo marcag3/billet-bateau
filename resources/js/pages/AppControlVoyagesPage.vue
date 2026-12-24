@@ -63,6 +63,7 @@
                     color="negative"
                     icon="delete"
                     :label="t('common.delete')"
+                    :aria-label="t('common.actionNamed', { action: t('common.delete'), name: voyageRowName(row) })"
                     @click="() => confirmDelete(row)"
                 />
             </template>

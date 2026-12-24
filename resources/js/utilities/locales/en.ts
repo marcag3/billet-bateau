@@ -23,6 +23,9 @@ export default {
         delete: "Delete",
         open: "Open",
         openNamed: "Open: {name}",
+        actionNamed: "{action}: {name}",
+        chooseDate: "Choose a date",
+        programPages: "Program pages",
         sortBy: "Sort by",
         sortDescending: "Descending order",
         keep: "Keep",
@@ -550,7 +553,6 @@ export default {
         nameRequired: "Name is required.",
         create: "Create guide",
         saveChanges: "Save",
-        delete: "Delete",
         empty: "No guides yet. Use Add guide to create one.",
         created: "Guide saved.",
         changesSaved: "Guide updated.",
@@ -655,7 +657,6 @@ export default {
         created: "Product saved.",
         changesSaved: "Product updated.",
         deleted: "Product removed.",
-        delete: "Delete",
         deleteConfirmTitle: "Delete product?",
         deleteConfirmMessage:
             'Remove "{name}"? Not possible while trips still use it.',
@@ -708,7 +709,6 @@ export default {
         created: "Ticket type saved.",
         changesSaved: "Ticket type updated.",
         deleted: "Ticket type removed.",
-        delete: "Delete",
         deleteConfirmTitle: "Delete ticket type?",
         deleteConfirmMessage:
             'Remove "{title}"? This cannot be undone if no booking lines use it.',
@@ -1071,7 +1071,6 @@ export default {
         empty: "No template days yet. Use Add template day to create one.",
         created: "Template day saved.",
         changesSaved: "Template day updated.",
-        delete: "Delete",
         deleteConfirmTitle: "Delete template day?",
         deleteConfirmMessage: 'Remove "{name}"? This cannot be undone.',
         notFound:

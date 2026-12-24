@@ -19,10 +19,10 @@
         </template>
     </AppMapSelect>
 
-    <q-dialog v-model="boatTypeFormDialogOpen" persistent>
+    <q-dialog v-model="boatTypeFormDialogOpen" persistent aria-labelledby="boat-type-form-title">
         <q-card v-if="boatTypeFormDialogOpen" class="w-full md:w-[560px]">
             <q-card-section>
-                <div class="text-h6">{{ boatTypeFormDialogTitle }}</div>
+                <h2 id="boat-type-form-title" class="text-h6 m-0">{{ boatTypeFormDialogTitle }}</h2>
             </q-card-section>
             <q-card-section>
                 <AppBoatTypeForm :program-id="programId" :boat-type-id="boatTypeFormBoatTypeId"

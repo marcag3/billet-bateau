@@ -1,7 +1,9 @@
 <template>
-    <q-dialog v-model="isOpen" persistent>
+    <q-dialog v-model="isOpen" persistent aria-labelledby="reduce-seats-title">
         <q-card class="full-width" style="max-width: 480px">
-            <q-card-section class="text-h6 pb-0">{{ t('publicCustomerBookings.reduceSeats') }}</q-card-section>
+            <q-card-section class="pb-0">
+                <h2 id="reduce-seats-title" class="text-h6 m-0">{{ t('publicCustomerBookings.reduceSeats') }}</h2>
+            </q-card-section>
             <q-card-section class="column gap-4">
                 <p class="mb-0!">{{ t('publicCustomerBookings.reduceHint') }}</p>
                 <AppTicketQuantityPicker v-model:ticket-quantities="quantities"

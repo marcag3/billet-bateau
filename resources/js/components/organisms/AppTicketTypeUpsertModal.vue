@@ -2,6 +2,7 @@
     <q-dialog
         v-model="dialogModel"
         persistent
+        aria-labelledby="ticket-type-form-title"
         @hide="onDialogHide"
     >
         <q-card
@@ -9,13 +10,13 @@
             style="width: min(560px, 92vw); max-width: 100%"
         >
             <q-card-section class="row items-center pb-0">
-                <div class="text-h6">
+                <h2 id="ticket-type-form-title" class="text-h6 m-0">
                     {{
                         modalMode === "edit"
                             ? t("ticketTypesList.editTitle")
                             : t("ticketTypesList.createTitle")
                     }}
-                </div>
+                </h2>
                 <q-space />
                 <q-btn
                     flat

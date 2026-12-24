@@ -11,31 +11,20 @@
 
         <AppEntityList>
             <AppEmptyListRow :show="products.length === 0" :message="t('productsList.empty')" />
-            <q-item
+            <AppEntityListItem
                 v-for="row in products"
                 :key="String(row.id)"
-                clickable
-                class="p-4"
-                @click="productModalRef?.openEditModal(row)"
+                :title="productTitle(row)"
+                :caption="productSummary(row)"
+                @open="productModalRef?.openEditModal(row)"
+                @delete="confirmDelete(row)"
             >
-                <q-item-section v-if="productImageUrl(row).length > 0" avatar>
+                <template v-if="productImageUrl(row).length > 0" #avatar>
                     <q-avatar rounded size="48px">
                         <q-img :src="productImageUrl(row)" ratio="1" fit="cover" :alt="t('productsList.image')" />
                     </q-avatar>
-                </q-item-section>
-                <q-item-section>
-                    <q-item-label class="text-h6">{{
-                        productTitle(row)
-                        }}</q-item-label>
-                    <q-item-label caption>
-                        {{ productSummary(row) }}
-                    </q-item-label>
-                </q-item-section>
-                <q-item-section side @click.stop>
-                    <q-btn flat dense color="negative" icon="delete" :label="t('productsList.delete')"
-                        @click="() => confirmDelete(row)" />
-                </q-item-section>
-            </q-item>
+                </template>
+            </AppEntityListItem>
         </AppEntityList>
 
         <AppProductUpsertModal ref="productModalRef" />
@@ -57,6 +46,7 @@ import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch"
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
+import AppEntityListItem from "../components/ui/AppEntityListItem.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
 import AppProductUpsertModal from "../components/organisms/AppProductUpsertModal.vue";
 

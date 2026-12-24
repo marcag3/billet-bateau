@@ -1,9 +1,9 @@
 <template>
-    <q-dialog :model-value="open" persistent @update:model-value="onDialogUpdate">
+    <q-dialog :model-value="open" persistent @update:model-value="onDialogUpdate" aria-labelledby="voyage-edit-title">
         <q-card style="min-width: 320px; max-width: 720px; width: 100%">
             <q-card-section class="row items-center q-pb-none">
-                <div class="text-h6 col">{{ t('programsControlAdmin.editVoyageTitle') }}</div>
-                <q-btn v-close-popup flat round dense icon="close" />
+                <h2 id="voyage-edit-title" class="text-h6 m-0 col">{{ t('programsControlAdmin.editVoyageTitle') }}</h2>
+                <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.close')" />
             </q-card-section>
 
             <q-card-section class="scroll" style="max-height: 75vh">

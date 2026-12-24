@@ -39,7 +39,7 @@ describe('AppUserMenu', () => {
     it('shows only the avatar on a phone, and the name in its menu', async () => {
         const { wrapper, button, menu } = await openMenu(true);
 
-        expect(button.text()).toContain('MT');
+        expect(button.get('.q-avatar [data-initials]').attributes('data-initials')).toBe('MT');
         expect(button.text()).not.toContain('Marie-Christine');
         expect(button.attributes('aria-label')).toBe('Marie-Christine Tremblay: user menu');
         expect(menu?.textContent).toContain('Marie-Christine Tremblay');

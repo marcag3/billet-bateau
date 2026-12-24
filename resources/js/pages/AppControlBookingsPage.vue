@@ -95,6 +95,7 @@
                     color="negative"
                     icon="cancel"
                     :label="t('common.cancel')"
+                    :aria-label="t('common.actionNamed', { action: t('common.cancel'), name: bookingRowName(row) })"
                     @click="() => confirmCancelBooking(row)"
                 />
             </template>

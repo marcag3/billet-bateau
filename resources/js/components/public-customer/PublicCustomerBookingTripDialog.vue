@@ -1,8 +1,8 @@
 <template>
-    <q-dialog v-model="isOpen" persistent :maximized="$q.screen.lt.sm">
+    <q-dialog v-model="isOpen" persistent :maximized="$q.screen.lt.sm" aria-labelledby="change-trip-title">
         <q-card class="full-width" style="max-width: 600px">
             <q-card-section class="row items-center no-wrap pb-0">
-                <div class="text-h6">{{ t('publicCustomerBookings.changeTrip') }}</div>
+                <h2 id="change-trip-title" class="text-h6 m-0">{{ t('publicCustomerBookings.changeTrip') }}</h2>
                 <q-space />
                 <q-btn v-close-popup flat round dense icon="close" :aria-label="t('publicCustomerBookings.close')"
                     :disable="isSaving" />

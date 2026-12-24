@@ -18,29 +18,13 @@
                 :show="guides.length === 0"
                 :message="t('guidesList.empty')"
             />
-            <q-item
+            <AppEntityListItem
                 v-for="row in guides"
                 :key="String(row.id)"
-                clickable
-                class="p-4"
-                @click="guideModalRef?.openEditModal(row)"
-            >
-                <q-item-section>
-                    <q-item-label class="text-h6">{{
-                        guideDisplayName(row)
-                    }}</q-item-label>
-                </q-item-section>
-                <q-item-section side @click.stop>
-                    <q-btn
-                        flat
-                        dense
-                        color="negative"
-                        icon="delete"
-                        :label="t('guidesList.delete')"
-                        @click="() => confirmDelete(row)"
-                    />
-                </q-item-section>
-            </q-item>
+                :title="guideDisplayName(row)"
+                @open="guideModalRef?.openEditModal(row)"
+                @delete="confirmDelete(row)"
+            />
         </AppEntityList>
 
         <AppGuideUpsertModal ref="guideModalRef" />
@@ -61,6 +45,7 @@ import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch"
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
+import AppEntityListItem from "../components/ui/AppEntityListItem.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
 import AppGuideUpsertModal from "../components/organisms/AppGuideUpsertModal.vue";
 

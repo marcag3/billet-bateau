@@ -23,6 +23,9 @@ export default {
         delete: "Supprimer",
         open: "Ouvrir",
         openNamed: "Ouvrir : {name}",
+        actionNamed: "{action} : {name}",
+        chooseDate: "Choisir une date",
+        programPages: "Pages du programme",
         sortBy: "Trier par",
         sortDescending: "Ordre décroissant",
         keep: "Garder",
@@ -564,7 +567,6 @@ export default {
         nameRequired: "Le nom est obligatoire.",
         create: "Créer le guide",
         saveChanges: "Enregistrer",
-        delete: "Supprimer",
         empty: "Aucun guide. Utilisez Ajouter un guide pour en créer un.",
         created: "Guide enregistré.",
         changesSaved: "Guide mis à jour.",
@@ -677,7 +679,6 @@ export default {
         created: "Produit enregistré.",
         changesSaved: "Produit mis à jour.",
         deleted: "Produit supprimé.",
-        delete: "Supprimer",
         deleteConfirmTitle: "Supprimer le produit ?",
         deleteConfirmMessage:
             "Supprimer « {name} » ? Impossible si des sorties l'utilisent encore.",
@@ -731,7 +732,6 @@ export default {
         created: "Type de billet enregistré.",
         changesSaved: "Type de billet mis à jour.",
         deleted: "Type de billet supprimé.",
-        delete: "Supprimer",
         deleteConfirmTitle: "Supprimer le type de billet ?",
         deleteConfirmMessage:
             "Supprimer « {title} » ? Impossible si des lignes de réservation l'utilisent encore.",
@@ -1097,7 +1097,6 @@ export default {
         empty: "Aucun modèle de journée pour le moment. Utilisez Ajouter un modèle pour en créer un.",
         created: "Modèle de journée enregistré.",
         changesSaved: "Modèle de journée mis à jour.",
-        delete: "Supprimer",
         deleteConfirmTitle: "Supprimer le modèle de journée ?",
         deleteConfirmMessage:
             'Supprimer « {name} » ? Cette action est définitive.',

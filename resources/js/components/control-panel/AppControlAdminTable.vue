@@ -61,10 +61,20 @@
             </div>
         </template>
 
-        <template v-for="column in columnsWithSlot" :key="column.name" #[`body-cell-${column.name}`]="cell">
+        <template v-for="column in customColumns" :key="column.name" #[`body-cell-${column.name}`]="cell">
             <!-- A click on an action must not open the row too. -->
             <q-td v-if="column.name === ACTIONS_COLUMN" :props="cell" @click.stop>
                 <slot :name="`cell-${column.name}`" :row="cell.row" />
+            </q-td>
+            <q-td v-else-if="rowName && column === columns[0]" :props="cell" @vue:before-unmount="onRowRemoved">
+                <button
+                    type="button"
+                    class="row-open"
+                    :aria-label="t('common.openNamed', { name: rowName(cell.row) })"
+                    @click.stop="emit('rowClick', cell.row)"
+                >
+                    <slot :name="`cell-${column.name}`" :row="cell.row">{{ cell.value ?? '—' }}</slot>
+                </button>
             </q-td>
             <q-td v-else :props="cell">
                 <slot :name="`cell-${column.name}`" :row="cell.row" />
@@ -72,7 +82,7 @@
         </template>
 
         <template #item="card">
-            <div class="col-12 pb-3">
+            <div class="col-12 pb-3" @vue:before-unmount="onRowRemoved">
                 <q-card tag="article" flat bordered class="relative-position" :class="rowClass?.(card.row)">
                     <dl class="grid grid-cols-[2fr_3fr] items-baseline gap-x-3 gap-y-1 m-0 p-3">
                         <template v-for="column in card.cols.filter(isValueColumn)" :key="column.name">
@@ -98,9 +108,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useSlots, watch } from 'vue';
+import { computed, ref, useSlots, watch, type VNode } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar, type QTableProps } from 'quasar';
+import { moveFocusFromRow } from '../../utilities/focus-after-removal';
 import AppOpenRecordButton from '../ui/AppOpenRecordButton.vue';
 
 type TableColumn = NonNullable<QTableProps['columns']>[number];
@@ -172,8 +183,12 @@ const sortOptions = computed(() =>
         .map((column) => ({ label: column.label, value: column.name })),
 );
 
-const columnsWithSlot = computed(() =>
-    props.columns.filter((column) => slots[`cell-${column.name}`] != null),
+/** The first column also holds the button that opens the row, for the keyboard. */
+const customColumns = computed(() =>
+    props.columns.filter(
+        (column, index) =>
+            slots[`cell-${column.name}`] != null || (index === 0 && props.rowName != null),
+    ),
 );
 
 function isValueColumn(column: TableColumn): boolean {
@@ -182,6 +197,11 @@ function isValueColumn(column: TableColumn): boolean {
 
 function onRowClick(_event: Event, row: TableRow): void {
     emit('rowClick', row);
+}
+
+function onRowRemoved({ el }: VNode): void {
+    const element = el as HTMLElement;
+    moveFocusFromRow(element.closest('tr') ?? element);
 }
 
 function onSearchInput(value: string | number | null): void {
@@ -231,6 +251,19 @@ function onSearchInput(value: string | number | null): void {
     background-color: var(--frame);
 }
 
+.row-open {
+    min-height: 24px;
+    text-align: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.row-open:focus-visible {
+    outline: 2px solid var(--q-primary);
+    outline-offset: 2px;
+}
+
 .app-control-admin-table.q-table--grid :deep(.q-table__top) {
     padding: 0 0 12px;
 }
@@ -249,6 +282,7 @@ function onSearchInput(value: string | number | null): void {
 .card-actions :deep(.card-open) {
     position: static;
     z-index: auto;
+    outline: none !important;
 }
 
 .card-actions :deep(.card-open::after) {
