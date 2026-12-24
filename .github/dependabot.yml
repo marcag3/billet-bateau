@@ -1,0 +1,56 @@
+version: 2
+
+updates:
+  - package-ecosystem: composer
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      composer-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+    ignore:
+      # 1.28+ is Alpine-based and cannot run in the Debian base image (see Dockerfile).
+      - dependency-name: journeyapps/powersync-service
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /deploy
+    target-branch: staging
+    schedule:
+      interval: weekly
+    ignore:
+      # A PostgreSQL major upgrade needs a manual data migration.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
