@@ -536,6 +536,23 @@ describe('control-panel-queries', () => {
         expect(mapped.activeBookedCount).toBe(0);
     });
 
+    it('counts everyone who had boarded a cancelled trip once, with or without a booking', async () => {
+        const row = await loadTripCardRow({
+            voyages: [{ id: 'v1', trip_id: 'trip-1', status: 'cancelled' }],
+            bookings: [{ id: 'b1', trip_id: 'trip-1', deleted_at: '2026-07-04T15:50:00Z' }],
+            booking_tickets: [
+                { id: 'bt-1', booking_id: 'b1', name: 'Ada' },
+                { id: 'bt-2', booking_id: 'b1', name: 'Bob' },
+            ],
+            passengers: [
+                { id: 'p1', voyage_id: 'v1', name: 'Ada', booking_id: 'b1', booking_ticket_id: 'bt-1' },
+                { id: 'p2', voyage_id: 'v1', name: 'Walk-in', booking_id: null, booking_ticket_id: null },
+            ],
+        });
+
+        expect(seatsTakenByTripId([row], NOW_MS).get('trip-1')).toBe(3);
+    });
+
     it('mapControlPanelTripCardRow excludes soft-deleted bookings on active trips', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',

@@ -52,13 +52,6 @@ export function useCancellationDialogs() {
         ];
     }
 
-    /** Cancelling or deleting a departure takes everyone off its manifest. */
-    function manifestLines(boardedCount: number): string[] {
-        return boardedCount > 0
-            ? [t('programsControl.leavesManifest', { count: boardedCount }, boardedCount)]
-            : [];
-    }
-
     function confirmCancelTrip(input: {
         trip: TripWithRelationsRow;
         voyage: VoyageOutput | null;
@@ -78,7 +71,9 @@ export function useCancellationDialogs() {
                     { count: scope.bookings, tickets: ticketsLabel(scope.tickets) },
                     scope.bookings,
                 ),
-                ...manifestLines(boardedCount),
+                ...(boardedCount > 0
+                    ? [t('programsControl.staysOnManifest', { count: boardedCount }, boardedCount)]
+                    : []),
                 ...emailLines(scope),
             ],
             okLabel: t('programsControl.cancelTrip'),
@@ -141,7 +136,9 @@ export function useCancellationDialogs() {
         confirm({
             title: t('programsControlAdmin.deleteVoyageTitle'),
             message: [
-                ...manifestLines(input.passengerCount),
+                ...(input.passengerCount > 0
+                    ? [t('programsControl.leavesManifest', { count: input.passengerCount }, input.passengerCount)]
+                    : []),
                 t('programsControlAdmin.deleteVoyageMessage'),
             ],
             okLabel: t('common.delete'),

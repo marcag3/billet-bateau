@@ -242,6 +242,15 @@ describe('AppControlPanelTripCard list', () => {
         expect(mountGroup(groupCard('completed', 1, [])).findAll(menus)).toHaveLength(0);
     });
 
+    it('says how many people were on board a cancelled trip, and who', () => {
+        const wrapper = mountGroup(groupCard('cancelled', 1, [lateTicket]));
+
+        expect(wrapper.text()).toContain('programsControl.wasOnBoardCount 1');
+        expect(wrapper.text()).not.toContain('programsControl.presentCount');
+        expect(spokenMarks(wrapper).match(/programsControl\.wasOnBoard/g)).toHaveLength(1);
+        expect(spokenMarks(wrapper)).not.toContain('programsControl.present');
+    });
+
     it('has a title with the time, the product and the status, and a section that can be reached by id', () => {
         const wrapper = mountGroup(groupCard('ready', 1, []));
         const title = wrapper.get('h2');

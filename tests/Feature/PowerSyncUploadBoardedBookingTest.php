@@ -25,7 +25,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
- * A device offline boards someone whose booking was cancelled or changed meanwhile.
+ * Someone boards, and their booking or their departure is cancelled or changed, in any order.
  */
 class PowerSyncUploadBoardedBookingTest extends TestCase
 {
@@ -159,6 +159,48 @@ class PowerSyncUploadBoardedBookingTest extends TestCase
             'booking_id' => $this->booking->getKey(),
             'booking_ticket_id' => null,
         ]);
+    }
+
+    public function test_cancelling_a_departure_keeps_whoever_had_boarded_with_their_check_in(): void
+    {
+        $walkIn = Passenger::factory()->forVoyage($this->voyage)->create();
+        $this->upload($this->boarding($this->booking->bookingTickets->first()));
+
+        $this->upload([$this->entry('PATCH', 'voyages', $this->voyage->getKey(), ['status' => 'cancelled'])])
+            ->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertSame(VoyageStatus::Cancelled, $this->voyage->fresh()->status);
+        $this->assertSoftDeleted($this->booking);
+        $this->assertModelExists($walkIn);
+        $this->assertDatabaseHas('passengers', [
+            'voyage_id' => $this->voyage->getKey(),
+            'booking_id' => $this->booking->getKey(),
+            'check_in_id' => $this->booking->getKey(),
+        ]);
+        $this->assertDatabaseHas('check_ins', ['id' => $this->booking->getKey(), 'voyage_id' => $this->voyage->getKey()]);
+        // The guest of the booking who had not boarded gives up their seat.
+        $this->assertSame(2, TripSeatOccupancy::forTrip($this->trip->getKey()));
+    }
+
+    public function test_restoring_a_departure_leaves_boarded_guests_on_board_and_counts_each_seat_once(): void
+    {
+        $this->upload($this->boarding($this->booking->bookingTickets->first()));
+        $passengerId = Passenger::query()->sole()->getKey();
+
+        foreach (['cancelled', 'draft'] as $status) {
+            $this->upload([$this->entry('PATCH', 'voyages', $this->voyage->getKey(), ['status' => $status])])
+                ->assertJsonPath('results.0.status', 'applied');
+        }
+        // Another device boarded the same guest before it heard of the cancellation.
+        $this->upload($this->boarding($this->booking->bookingTickets->first()))
+            ->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+        $this->assertSame(VoyageStatus::Draft, $this->voyage->fresh()->status);
+        $this->assertNotSoftDeleted($this->booking);
+        $passenger = Passenger::query()->sole();
+        $this->assertSame($passengerId, $passenger->getKey());
+        $this->assertSame($this->booking->getKey(), $passenger->check_in_id);
+        $this->assertSame(2, TripSeatOccupancy::forTrip($this->trip->getKey()));
     }
 
     public function test_guest_boarded_on_a_departure_cancelled_by_staff_stays_on_its_manifest(): void

@@ -48,12 +48,19 @@ export function useControlBookingCheckIn(booking: {
 
     const hasBoarded = computed(() => booking.passengers.value.length > 0);
 
-    /** « 2 présents sur 4 », then the states that the numbers do not tell: « 1 place cédée ». */
+    /**
+     * « 2 présents sur 4 », then the states that the numbers do not tell: « 1 place cédée ». Nobody is
+     * present on a cancelled trip: « 1 était à bord · 2 billets ».
+     */
     const attendanceLabel = computed((): string => {
+        const people = manifestEntry.value?.people ?? [];
+        if (people.some(({ state }) => state === 'wasOnBoard')) {
+            return manifestStateCounts(people, t).join(' · ');
+        }
         const count = booking.passengers.value.length;
         const total =
             count + ticketsWithoutPassenger(booking.tickets.value, booking.passengers.value).length;
-        const others = (manifestEntry.value?.people ?? []).filter(
+        const others = people.filter(
             ({ state }) => state === 'absent' || state === 'released',
         );
         return [

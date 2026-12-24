@@ -232,7 +232,7 @@ const manifestEntries = computed((): ManifestEntry[] =>
     buildManifestEntries(props.card, tripCapacity.value),
 );
 
-/** Present, expected and absent. Seats given away and cancelled bookings are only in the list. */
+/** Present (or on board when the trip was cancelled), expected and absent. Seats given away and cancelled bookings are only in the list. */
 const attendanceCounts = computed((): string[] =>
     manifestStateCounts(
         manifestEntries.value

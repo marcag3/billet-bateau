@@ -165,7 +165,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 
     /**
      * The device did not know what happened to the departure since, so it never sets it back. Only a
-     * cancellation applies, and keeps whoever boarded meanwhile.
+     * cancellation applies, and warns about whoever boarded meanwhile: its dialog could not count them.
      */
     private function joinExistingDeparture(Voyage $departure, VoyageStatus $status, string $userId): void
     {
@@ -177,7 +177,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        CancelVoyageAction::run($departure, $userId, keepsManifest: true);
+        CancelVoyageAction::run($departure, $userId);
 
         if ($departure->passengers()->exists()) {
             $this->uploadWarnings->add(

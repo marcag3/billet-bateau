@@ -221,6 +221,17 @@ describe('AppControlBookingEditDialog', () => {
         expect(text(sheet())).toContain("annulez d'abord son arrivée dans « Voyages »");
     });
 
+    it('says who was on board when the trip was cancelled, instead of who is present', async () => {
+        useData({
+            passengers: [passenger('t1', 'Marie')],
+            voyages: [{ id: 'voyage-1', program_id: 'program-1', trip_id: 'trip-1', status: 'cancelled' }],
+        });
+        await openSheet();
+
+        expect(text(sheet())).toContain('1 était à bord · 2 billets');
+        expect(text(sheet())).not.toMatch(/présents? sur/);
+    });
+
     it('locks a booking cancelled with its trip: the server refuses to change it', async () => {
         useData({
             bookings: [

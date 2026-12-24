@@ -8,6 +8,7 @@ import {
     isSeatReleaseOpen,
     manifestEntryBoarding,
     manifestGroupMark,
+    manifestPersonMark,
     manifestStateCounts,
     splitUnboardedTickets,
     type ControlPanelBookingTicketRow,
@@ -248,6 +249,19 @@ describe('control-panel-manifest', () => {
                 ['Ada', 'pending'],
                 ['Legacy', 'present'],
             ]);
+        });
+
+        it('tells who had boarded a cancelled departure from who was only expected', () => {
+            const [group] = manifest('cancelled', [passenger('t1', 'Ada')], [ticket('t2', 'Bob')]);
+
+            expect(group.people.map((person) => [person.name, manifestPersonMark(person)])).toEqual([
+                ['Ada', 'wasOnBoard'],
+                ['Bob', null],
+            ]);
+            expect(manifestStateCounts(group.people, countLabel)).toEqual(['1 wasOnBoardCount', '1 ticketCount']);
+
+            const [restored] = manifest('ready', [passenger('t1', 'Ada')], [ticket('t2', 'Bob')]);
+            expect(restored.people.map(({ state }) => state)).toEqual(['present', 'pending']);
         });
 
         it.each([

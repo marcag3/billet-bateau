@@ -20,13 +20,12 @@ final class CancelVoyageAction
     use AsAction;
 
     /**
-     * @param  bool  $keepsManifest  For staff who did not know that someone had boarded.
+     * Whoever had boarded stays on the manifest.
      */
     public function handle(
         Voyage $voyage,
         string $userId,
         bool $createdForTripCancellation = false,
-        bool $keepsManifest = false,
     ): Voyage {
         $voyage = Voyage::query()->whereKey($voyage->getKey())->firstOrFail();
 
@@ -53,7 +52,7 @@ final class CancelVoyageAction
             ]);
         }
 
-        DB::transaction(function () use ($voyage, $tripId, $userId, $createdForTripCancellation, $keepsManifest): void {
+        DB::transaction(function () use ($voyage, $tripId, $userId, $createdForTripCancellation): void {
             // Guests book, move and cancel under this lock: none can join or leave the trip meanwhile.
             Trip::query()->whereKey($tripId)->lockForUpdate()->first();
 
@@ -87,10 +86,6 @@ final class CancelVoyageAction
 
                 Notification::route('mail', $contactEmail)
                     ->notify((new BookingCancellationNotification($booking))->locale($locale));
-            }
-
-            if (! $keepsManifest) {
-                $voyage->passengers()->delete();
             }
 
             $voyage->status = VoyageStatus::Cancelled;

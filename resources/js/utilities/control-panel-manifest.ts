@@ -43,8 +43,11 @@ export type ControlPanelPendingBookingGroup = {
     ticketCount: number;
 };
 
-/** `pending` is expected before departure, `cancelled` was expected on a departure that staff cancelled. */
-export type ManifestPersonState = 'present' | 'pending' | 'absent' | 'released' | 'cancelled';
+/**
+ * `pending` is expected before departure. On a departure that staff cancelled, `wasOnBoard` had boarded
+ * and `cancelled` was only expected.
+ */
+export type ManifestPersonState = 'present' | 'wasOnBoard' | 'pending' | 'absent' | 'released' | 'cancelled';
 
 /** Someone on board, or a ticket nobody boarded with. */
 export type ManifestPerson = {
@@ -75,10 +78,17 @@ export type ManifestEntry = {
     canRemoveBooking: boolean;
 };
 
-export type ManifestMark = 'present' | 'absent' | 'released' | 'awaitingConfirmation' | 'attendanceConfirmed';
+export type ManifestMark =
+    | 'present'
+    | 'wasOnBoard'
+    | 'absent'
+    | 'released'
+    | 'awaitingConfirmation'
+    | 'attendanceConfirmed';
 
 export const MANIFEST_MARKS: Readonly<Record<ManifestMark, { icon: string; color: string; labelKey: string }>> = {
     present: { icon: 'check', color: 'positive', labelKey: 'programsControl.present' },
+    wasOnBoard: { icon: 'directions_boat', color: 'primary', labelKey: 'programsControl.wasOnBoard' },
     absent: { icon: 'person_off', color: 'grey-8', labelKey: 'programsControl.absent' },
     released: { icon: 'event_seat', color: 'grey-7', labelKey: 'programsControl.seatReleased' },
     awaitingConfirmation: {
@@ -203,6 +213,7 @@ export function buildManifestEntries(
     const voyageStatus = String(card.voyage?.status ?? '').trim();
     const underway = voyageStatus === 'underway';
     const departed = underway || voyageStatus === 'completed';
+    const cancelled = voyageStatus === 'cancelled';
     const modifiable = isControlPanelManifestModifiable(card.voyage);
     const seatsTaken = card.pendingBookingGroups.reduce(
         (sum, group) => sum + group.ticketCount,
@@ -248,7 +259,7 @@ export function buildManifestEntries(
             // « ~ » sorts after every id.
             orderKey: ticketId ?? `~${passengerId}`,
             name: personDisplayName(passenger.name),
-            state: 'present',
+            state: cancelled ? 'wasOnBoard' : 'present',
             ticketTypeId: ticketId == null ? null : (card.ticketTypeIdsByTicketId[ticketId] ?? null),
             passengerId,
             ticket: null,
@@ -263,7 +274,7 @@ export function buildManifestEntries(
         addTickets(card.pendingBookingGroups, 'absent', underway);
         addTickets(card.releasedBookingGroups, 'absent', underway);
     } else {
-        addTickets(card.pendingBookingGroups, modifiable ? 'pending' : 'cancelled', modifiable);
+        addTickets(card.pendingBookingGroups, cancelled ? 'cancelled' : 'pending', modifiable);
         addTickets(card.releasedBookingGroups, 'released', modifiable && hasFreeSeat);
     }
 
@@ -334,7 +345,7 @@ export function manifestEntryBoardLabel(entry: ManifestEntry, t: TranslateName):
 }
 
 export function manifestPersonMark(person: ManifestPerson): ManifestMark | null {
-    if (person.state === 'present' || person.state === 'absent' || person.state === 'released') {
+    if (person.state !== 'pending' && person.state !== 'cancelled') {
         return person.state;
     }
     if (person.ticket?.awaiting_confirmation) {
@@ -354,6 +365,7 @@ export function manifestGroupMark(people: readonly ManifestPerson[]): ManifestMa
 
 const STATE_COUNT_KEYS: Readonly<Record<ManifestPersonState, string>> = {
     present: 'programsControl.presentCount',
+    wasOnBoard: 'programsControl.wasOnBoardCount',
     pending: 'programsControl.pendingCount',
     absent: 'programsControl.absentCount',
     released: 'programsControl.releasedCount',

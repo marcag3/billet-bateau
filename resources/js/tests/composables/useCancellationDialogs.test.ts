@@ -103,12 +103,18 @@ describe('useCancellationDialogs', () => {
         expect(lines()).toEqual([
             expect.stringMatching(/^15 juin 2026, 14\D+00 · Rabaska$/),
             '3 réservations seront annulées (8 billets).',
-            '2 personnes enregistrées seront retirées du manifeste.',
+            '2 personnes déjà à bord resteront sur le manifeste.',
             '2 courriels partiront aux clients dès que cet appareil sera synchronisé.',
             "1 réservation n'a pas d'adresse courriel : avertissez ce client.",
         ]);
         expect(buttons().map((button) => button.textContent)).toEqual(['Garder la sortie', 'Annuler la sortie']);
         expect(buttons()[1].className).toContain('bg-negative');
+    });
+
+    it('warns that deleting the departure takes everyone off its manifest', async () => {
+        await open(({ confirmDeleteVoyage }) => confirmDeleteVoyage({ passengerCount: 2, onOk }));
+
+        expect(lines()[0]).toBe('2 personnes enregistrées seront retirées du manifeste.');
     });
 
     it('promises no email for a trip without a booking', async () => {

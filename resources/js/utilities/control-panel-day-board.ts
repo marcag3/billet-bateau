@@ -4,7 +4,7 @@ import {
     toTimezoneDateYmd,
     utcDateToYmd,
 } from './program-timezone-datetime';
-import { distinctNames, isControlPanelManifestModifiable } from './control-panel-manifest';
+import { distinctNames } from './control-panel-manifest';
 import { resolveTripDisplayStatus } from './trip-display-status';
 
 export type ControlPanelDayStats = {
@@ -180,11 +180,8 @@ export function controlPanelCardOccupiedCount(card: {
         return card.bookedCount;
     }
 
-    if (!isControlPanelManifestModifiable(card.voyage)) {
-        if (String(card.voyage.status ?? '').trim() === 'cancelled') {
-            return card.bookedCount;
-        }
-
+    const displayStatus = resolveTripDisplayStatus(card.voyage.status);
+    if (displayStatus === 'on_water' || displayStatus === 'returned') {
         return card.passengers.length;
     }
 
