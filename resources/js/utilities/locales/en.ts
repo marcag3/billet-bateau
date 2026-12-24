@@ -648,7 +648,7 @@ export default {
         clearTripsError: "Could not delete the trips. Please try again.",
         applyTemplateDay: "Apply template day",
         applyTemplateDayNoTemplates: "No template days yet.",
-        applyTemplateDayEmptySlots: "This template has no usable slots.",
+        applyTemplateDayEmptySlots: "This template day has no usable slots.",
         applyTemplateDaySuccess: "Created {created} trip(s).",
         applyTemplateDayPartialSkipped:
             "Created {created} trip(s); skipped {skipped} (invalid data or error).",
