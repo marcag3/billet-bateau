@@ -4,7 +4,7 @@
             <q-btn
                 flat
                 round
-                dense
+                class="min-h-11! min-w-11!"
                 icon="chevron_left"
                 :aria-label="t('programsControl.prevDay')"
                 :disable="showAllDates"
@@ -12,8 +12,8 @@
             />
             <q-btn
                 flat
-                dense
                 no-caps
+                class="min-h-11!"
                 :label="t('programsControl.today')"
                 :disable="showAllDates"
                 @click="emit('go-today')"
@@ -21,7 +21,7 @@
             <q-btn
                 flat
                 round
-                dense
+                class="min-h-11! min-w-11!"
                 icon="chevron_right"
                 :aria-label="t('programsControl.nextDay')"
                 :disable="showAllDates"
@@ -33,6 +33,7 @@
             <q-btn
                 outline
                 no-caps
+                class="min-h-11!"
                 icon="event"
                 :label="dateLabel"
                 :disable="showAllDates"
@@ -54,6 +55,7 @@
             <q-toggle
                 v-model="showAllDates"
                 dense
+                class="min-h-11"
                 :label="t('programsControlAdmin.showAllDates')"
             />
         </div>

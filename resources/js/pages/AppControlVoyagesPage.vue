@@ -6,6 +6,7 @@
                     <q-btn
                         color="primary"
                         icon="add"
+                        class="min-h-11!"
                         :label="t('programsControlAdmin.addVoyage')"
                         :to="controlContextNamedRoute(route, 'control.voyages.create')"
                     />
@@ -30,12 +31,13 @@
             :no-data-label="t('programsControlAdmin.voyagesEmpty')"
             :search-placeholder="t('programsControlAdmin.searchVoyagesPlaceholder')"
             default-sort-column="departure"
+            :row-name="voyageRowName"
             @row-click="onVoyageRowClick"
         >
             <template #filters>
                 <q-select
                     :model-value="selectedStatuses"
-                    dense
+                    :dense="$q.screen.gt.xs"
                     outlined
                     multiple
                     clearable
@@ -48,24 +50,21 @@
                 />
             </template>
 
-            <template #body-cell-status="props">
-                <q-td :props="props">
-                    <AppTripStatusChip :voyage-status="props.row.status" />
-                </q-td>
+            <template #cell-status="{ row }">
+                <AppTripStatusChip :voyage-status="row.status" />
             </template>
 
-            <template #body-cell-actions="props">
-                <q-td :props="props" class="text-right" @click.stop>
-                    <q-btn
-                        v-if="canDeleteVoyage(props.row.status)"
-                        flat
-                        dense
-                        color="negative"
-                        icon="delete"
-                        :label="t('common.delete')"
-                        @click="() => confirmDelete(props.row)"
-                    />
-                </q-td>
+            <template #cell-actions="{ row }">
+                <q-btn
+                    v-if="canDeleteVoyage(row.status)"
+                    flat
+                    dense
+                    no-wrap
+                    color="negative"
+                    icon="delete"
+                    :label="t('common.delete')"
+                    @click="() => confirmDelete(row)"
+                />
             </template>
         </AppControlAdminTable>
 
@@ -328,6 +327,10 @@ function departureLabel(dep: string | null): string {
 function canDeleteVoyage(status: string | null): boolean {
     const s = String(status ?? '').trim();
     return s !== 'underway' && s !== 'completed';
+}
+
+function voyageRowName(row: Record<string, unknown>): string {
+    return [row.productName, row.departure].filter(Boolean).join(', ');
 }
 
 function onVoyageRowClick(row: Record<string, unknown>): void {

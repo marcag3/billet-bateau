@@ -5,9 +5,9 @@
         </template>
 
         <div class="row q-gutter-sm q-mb-md">
-            <q-input v-model="startYmd" type="date" dense outlined stack-label
+            <q-input v-model="startYmd" type="date" :dense="$q.screen.gt.xs" outlined stack-label
                 :label="t('programsAttendance.from')" />
-            <q-input v-model="endYmd" type="date" dense outlined stack-label
+            <q-input v-model="endYmd" type="date" :dense="$q.screen.gt.xs" outlined stack-label
                 :label="t('programsAttendance.to')" />
         </div>
 
@@ -17,12 +17,9 @@
             </q-chip>
         </div>
 
-        <q-table
-            flat
-            bordered
+        <AppControlAdminTable
             :rows="rows"
             :columns="columns"
-            row-key="id"
             :rows-per-page-options="[25, 50, 100, 0]"
             :no-data-label="t('programsAttendance.empty')"
         />
@@ -37,6 +34,7 @@ import { useI18n } from 'vue-i18n';
 import type { QTableProps } from 'quasar';
 import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
+import AppControlAdminTable from '../components/control-panel/AppControlAdminTable.vue';
 import { usePageLayout } from '../composables/usePageLayout';
 import { useProgramAttendance, type TripAttendanceRow } from '../composables/useProgramAttendance';
 import { absenceRate } from '../utilities/booking-attendance';
@@ -100,6 +98,7 @@ function countColumn(
         field: name,
         align: 'right' as const,
         sortable: true,
+        headerClasses: 'whitespace-normal!',
     };
 }
 

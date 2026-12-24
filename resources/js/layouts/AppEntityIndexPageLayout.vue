@@ -1,6 +1,6 @@
 <template>
     <q-page :class="pageClass">
-        <div class="column gap-4">
+        <div class="column no-wrap gap-4">
             <slot name="header" />
             <div v-if="$slots.filters">
                 <slot name="filters" />

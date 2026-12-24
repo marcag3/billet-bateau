@@ -6,6 +6,7 @@
                     <q-btn
                         color="primary"
                         icon="add"
+                        class="min-h-11!"
                         :label="t('programsControlAdmin.addBooking')"
                         :to="controlContextNamedRoute(route, 'control.bookings.create')"
                     />
@@ -24,6 +25,7 @@
                 <q-toggle
                     v-model="showCancelledBookings"
                     dense
+                    class="min-h-11"
                     :label="t('programsControlAdmin.showCancelledBookings')"
                 />
                 <q-chip outline>
@@ -41,13 +43,14 @@
             :no-data-label="t('programsControlAdmin.bookingsEmpty')"
             :search-placeholder="t('programsControlAdmin.searchBookingsPlaceholder')"
             default-sort-column="departure"
+            :row-name="bookingRowName"
             :row-class="bookingRowClass"
             @row-click="onBookingRowClick"
         >
             <template #filters>
                 <q-select
                     :model-value="selectedCheckInStates"
-                    dense
+                    :dense="$q.screen.gt.xs"
                     outlined
                     multiple
                     clearable
@@ -60,49 +63,40 @@
                 />
             </template>
 
-            <template #body-cell-contact_name="props">
-                <q-td :props="props">
-                    {{ props.row.contact_name ?? '—' }}
-                </q-td>
+            <template #cell-contact_name="{ row }">
+                {{ row.contact_name ?? '—' }}
             </template>
 
-            <template #body-cell-contact_phone="props">
-                <q-td :props="props">
-                    {{ props.row.contact_phone ?? '—' }}
-                </q-td>
+            <template #cell-contact_phone="{ row }">
+                {{ row.contact_phone ?? '—' }}
             </template>
 
-            <template #body-cell-checkIn="props">
-                <q-td :props="props">
-                    {{ checkInFilterLabel(props.row.isCheckedIn ? 'checked_in' : 'not_checked_in') }}
-                    <template v-if="props.row.isCheckedIn && props.row.boardedCount < props.row.ticketCount">
-                        ({{ props.row.boardedCount }}/{{ props.row.ticketCount }})
-                    </template>
-                </q-td>
+            <template #cell-checkIn="{ row }">
+                {{ checkInFilterLabel(row.isCheckedIn ? 'checked_in' : 'not_checked_in') }}
+                <template v-if="row.isCheckedIn && row.boardedCount < row.ticketCount">
+                    ({{ row.boardedCount }}/{{ row.ticketCount }})
+                </template>
             </template>
 
             <template
                 v-for="question in bookingQuestions"
                 :key="question"
-                #[`body-cell-${questionColumnName(question)}`]="props"
+                #[`cell-${questionColumnName(question)}`]="{ row }"
             >
-                <q-td :props="props">
-                    {{ customAnswerLabel(props.row, question) }}
-                </q-td>
+                {{ customAnswerLabel(row, question) }}
             </template>
 
-            <template #body-cell-actions="props">
-                <q-td :props="props" class="text-right" @click.stop>
-                    <q-btn
-                        v-if="canCancelBooking(props.row)"
-                        flat
-                        dense
-                        color="negative"
-                        icon="cancel"
-                        :label="t('common.cancel')"
-                        @click="() => confirmCancelBooking(props.row)"
-                    />
-                </q-td>
+            <template #cell-actions="{ row }">
+                <q-btn
+                    v-if="canCancelBooking(row)"
+                    flat
+                    dense
+                    no-wrap
+                    color="negative"
+                    icon="cancel"
+                    :label="t('common.cancel')"
+                    @click="() => confirmCancelBooking(row)"
+                />
             </template>
 
         </AppControlAdminTable>
@@ -417,6 +411,8 @@ const tableColumns = computed((): TableColumn[] => {
         field: (row: BookingTableRow) => customAnswerLabel(row, question),
         align: 'left',
         sortable: true,
+        headerClasses: 'whitespace-normal!',
+        headerStyle: 'min-width: 10rem',
     }));
 
     return [
@@ -525,6 +521,10 @@ function departureLabel(dep: string | null): string {
 
 function bookingRowClass(row: Record<string, unknown>): string {
     return row.isCancelled === true || row.confirmation === 'expired' ? 'bg-grey-2 text-grey-9' : '';
+}
+
+function bookingRowName(row: Record<string, unknown>): string {
+    return [row.contact_name ?? row.contact_email, row.departure].filter(Boolean).join(', ');
 }
 
 function onBookingRowClick(row: Record<string, unknown>): void {

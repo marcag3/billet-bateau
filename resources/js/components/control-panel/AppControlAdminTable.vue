@@ -2,8 +2,9 @@
     <q-table
         v-model:pagination="pagination"
         flat
-        bordered
+        :bordered="!isPhone"
         class="app-control-admin-table"
+        :grid="isPhone"
         :rows="rows"
         :columns="columns"
         row-key="id"
@@ -11,18 +12,20 @@
         :no-data-label="noDataLabel"
         :table-row-class-fn="rowClass"
         :binary-state-sort="true"
-        hide-pagination
-        @row-click="onRowClick"
+        :rows-per-page-options="rowsPerPageOptions"
+        :hide-pagination="rowsPerPageOptions.length === 0"
+        v-on="rowName ? { rowClick: onRowClick } : {}"
     >
-        <template #top>
-            <div class="row q-col-gutter-sm items-center full-width q-pb-sm">
-                <div class="col-grow">
+        <template v-if="hasSearch || isPhone" #top>
+            <div class="row items-center gap-2 full-width">
+                <div v-if="hasSearch" class="col-12 col-sm">
                     <q-input
                         :model-value="searchInput"
-                        dense
+                        :dense="!isPhone"
                         outlined
                         clearable
                         :placeholder="searchPlaceholder"
+                        :aria-label="searchPlaceholder"
                         @update:model-value="onSearchInput"
                     >
                         <template #prepend>
@@ -30,44 +33,107 @@
                         </template>
                     </q-input>
                 </div>
-                <div v-if="$slots.filters" class="col-auto row q-gutter-sm items-center">
+                <div v-if="$slots.filters" class="col-12 col-sm-auto">
                     <slot name="filters" />
+                </div>
+                <!-- The cards have no column header to sort with. -->
+                <div v-if="isPhone" class="col-12 row no-wrap items-center gap-2">
+                    <q-select
+                        v-model="pagination.sortBy"
+                        class="col"
+                        outlined
+                        emit-value
+                        map-options
+                        :label="t('common.sortBy')"
+                        :options="sortOptions"
+                    />
+                    <q-btn
+                        flat
+                        round
+                        color="primary"
+                        class="min-h-11! min-w-11!"
+                        :icon="pagination.descending ? 'arrow_downward' : 'arrow_upward'"
+                        :aria-label="t('common.sortDescending')"
+                        :aria-pressed="pagination.descending"
+                        @click="pagination.descending = !pagination.descending"
+                    />
                 </div>
             </div>
         </template>
 
-        <template
-            v-for="slotName in forwardedSlotNames"
-            :key="slotName"
-            #[slotName]="slotProps"
-        >
-            <slot :name="slotName" v-bind="slotProps ?? {}" />
+        <template v-for="column in columnsWithSlot" :key="column.name" #[`body-cell-${column.name}`]="cell">
+            <!-- A click on an action must not open the row too. -->
+            <q-td v-if="column.name === ACTIONS_COLUMN" :props="cell" @click.stop>
+                <slot :name="`cell-${column.name}`" :row="cell.row" />
+            </q-td>
+            <q-td v-else :props="cell">
+                <slot :name="`cell-${column.name}`" :row="cell.row" />
+            </q-td>
+        </template>
+
+        <template #item="card">
+            <div class="col-12 pb-3">
+                <q-card tag="article" flat bordered class="relative-position" :class="rowClass?.(card.row)">
+                    <dl class="grid grid-cols-[2fr_3fr] items-baseline gap-x-3 gap-y-1 m-0 p-3">
+                        <template v-for="column in card.cols.filter(isValueColumn)" :key="column.name">
+                            <dt class="text-grey-9 wrap-anywhere">{{ column.label }}</dt>
+                            <dd class="m-0 wrap-anywhere">
+                                <slot :name="`cell-${column.name}`" :row="card.row">{{ column.value ?? '—' }}</slot>
+                            </dd>
+                        </template>
+                    </dl>
+                    <div v-if="rowName || $slots[`cell-${ACTIONS_COLUMN}`]" class="card-actions row justify-end gap-2 px-3 pb-3">
+                        <slot :name="`cell-${ACTIONS_COLUMN}`" :row="card.row" />
+                        <AppOpenRecordButton
+                            v-if="rowName"
+                            class="card-open"
+                            :name="rowName(card.row)"
+                            @click="emit('rowClick', card.row)"
+                        />
+                    </div>
+                </q-card>
+            </div>
         </template>
     </q-table>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, useSlots, watch } from 'vue';
-import type { QTableProps } from 'quasar';
+import { useI18n } from 'vue-i18n';
+import { useQuasar, type QTableProps } from 'quasar';
+import AppOpenRecordButton from '../ui/AppOpenRecordButton.vue';
 
 type TableColumn = NonNullable<QTableProps['columns']>[number];
 type TableRow = Record<string, unknown>;
 
+/** This column has no value to show or to sort: only the buttons of its slot. */
+const ACTIONS_COLUMN = 'actions';
+
+/**
+ * A table, and one card per row on a phone. A page fills a cell of the column `x` with the slot `cell-x`, in
+ * both. Without a slot, the cell shows the value of the column.
+ */
 const props = withDefaults(
     defineProps<{
         rows: TableRow[];
         columns: TableColumn[];
         loading?: boolean;
         noDataLabel?: string;
+        /** Without it, there is no search. */
         searchPlaceholder?: string;
         defaultSortColumn?: string;
         rowClass?: (row: TableRow) => string;
+        /** Names a row that opens with `rowClick`. Without it, the rows do not open. */
+        rowName?: (row: TableRow) => string;
+        /** Without it, every row shows at once. */
+        rowsPerPageOptions?: number[];
     }>(),
     {
         loading: false,
         noDataLabel: '',
         searchPlaceholder: '',
         defaultSortColumn: 'departure',
+        rowsPerPageOptions: () => [],
     },
 );
 
@@ -76,6 +142,13 @@ const emit = defineEmits<{
 }>();
 
 const search = defineModel<string>('search', { default: '' });
+
+const { t } = useI18n();
+const $q = useQuasar();
+const slots = useSlots();
+
+const isPhone = computed(() => $q.screen.lt.sm);
+const hasSearch = computed(() => props.searchPlaceholder.length > 0);
 
 const searchInput = ref(search.value);
 let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -90,14 +163,22 @@ const pagination = ref({
     sortBy: props.defaultSortColumn,
     descending: false,
     page: 1,
-    rowsPerPage: 0,
+    rowsPerPage: props.rowsPerPageOptions[0] ?? 0,
 });
 
-const slots = useSlots();
-
-const forwardedSlotNames = computed(() =>
-    Object.keys(slots).filter((name) => name !== 'filters'),
+const sortOptions = computed(() =>
+    props.columns
+        .filter((column) => column.sortable)
+        .map((column) => ({ label: column.label, value: column.name })),
 );
+
+const columnsWithSlot = computed(() =>
+    props.columns.filter((column) => slots[`cell-${column.name}`] != null),
+);
+
+function isValueColumn(column: TableColumn): boolean {
+    return column.name !== ACTIONS_COLUMN;
+}
 
 function onRowClick(_event: Event, row: TableRow): void {
     emit('rowClick', row);
@@ -116,3 +197,73 @@ function onSearchInput(value: string | number | null): void {
     }, 200);
 }
 </script>
+
+<style scoped>
+.app-control-admin-table {
+    --frame: white;
+}
+
+/* The shadow shows that columns are left to see. A white cover, which scrolls along, hides it at the end. */
+.app-control-admin-table :deep(.q-table__middle.scroll) {
+    background:
+        linear-gradient(to left, var(--frame) 40%, transparent) right / 40px 100% no-repeat local,
+        linear-gradient(to left, rgba(0, 0, 0, 0.3), transparent) right / 16px 100% no-repeat scroll;
+}
+
+/* Some pages let a long label wrap. */
+.app-control-admin-table :deep(th) {
+    vertical-align: bottom;
+}
+
+/* The first column says which row it is, so it stays in view. */
+.app-control-admin-table :deep(:is(th, td):first-child) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 9.5rem;
+    max-width: 16rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border-right: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.app-control-admin-table :deep(tr:not([class*='bg-']) > :first-child) {
+    background-color: var(--frame);
+}
+
+.app-control-admin-table.q-table--grid :deep(.q-table__top) {
+    padding: 0 0 12px;
+}
+
+.q-table--grid :deep(.q-table__bottom :is(.q-btn, .q-field__control)) {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.card-actions :deep(.q-btn) {
+    min-height: 44px;
+    z-index: 1;
+}
+
+/* The whole card opens the row, like a click on a row of the table. The other buttons stay above it. */
+.card-actions :deep(.card-open) {
+    position: static;
+    z-index: auto;
+}
+
+.card-actions :deep(.card-open::after) {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 4px;
+}
+
+.card-actions :deep(.card-open:focus-visible::after) {
+    outline: 2px solid var(--q-primary);
+    outline-offset: 2px;
+}
+
+.card-actions :deep(.card-open .q-focus-helper) {
+    display: none;
+}
+</style>
