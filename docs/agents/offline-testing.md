@@ -37,6 +37,8 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
    document.open(); document.write(html); document.close();
    ```
 
+To open a page of a program directly, set `path` to its full address: `/app/programs/<id>/edit-context/trips`, or `/control-context/` for the control pages. The router lists them.
+
 Move around by clicking in the app. A page reload or `navigate` loses the script: start again from `/robots.txt`. Writes still in the queue survive it.
 
 Each run of the JavaScript tool has its own scope: put a helper that a later run needs on `window`.
