@@ -16,7 +16,7 @@ Devices check people in and give seats away offline, then upload in any order. W
 
 ## Where the calculation lives
 
-A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupancy-cases.json` holds the shared cases: PHPUnit (`TripSeatOccupancyTest`) and Vitest (`control-panel-queries.test.ts`) both run them, so add the new case there first.
+A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupancy-cases.json` holds the shared cases: PHPUnit (`TripSeatOccupancyTest`) and Vitest (`control-panel-queries.test.ts`) both run them, so add the new case there first. Every writer takes its locks in the order given in `app/Support/Bookings/GuestBookingLock.php`: the trips by id, the booking, then the voyages.
 
 | Side   | File                                                                 | Role                                                                                           |
 | ------ | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -24,6 +24,8 @@ A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupanc
 | Server | `app/Actions/CreatePublicBookingAction.php`                          | Public booking, checks capacity and starts the hold                                            |
 | Server | `app/Actions/UseCustomerLinkAction.php`                              | Guest confirming, refused once the hold expired                                                |
 | Server | `app/Actions/ChangeCustomerBookingTripAction.php`                    | Guest moving their booking, guarded, with both trips locked                                    |
+| Server | `app/Support/Bookings/GuestBookingLock.php`                          | Locks taken before a guest changes or cancels their booking                                    |
+| Server | `app/Actions/CancelVoyageAction.php`                                 | Staff cancelling a trip and its bookings, with the trip locked                                 |
 | Server | `app/Actions/PowerSync/ApplyBooking{,Ticket}PowerSyncCrudAction.php` | Staff bookings and tickets, guarded, except a confirmation                                     |
 | Server | `app/Actions/PowerSync/ApplyPassengerPowerSyncCrudAction.php`        | Boarding, unguarded on purpose                                                                 |
 | Client | `resources/js/utilities/booking-confirmation.ts`                     | Confirmed, pending or expired                                                                  |
