@@ -41,11 +41,12 @@ describe('control-panel-day-board', () => {
         ).toBe(false);
     });
 
-    it('normalizeCalendarYmd accepts ISO and Quasar day hashes', () => {
+    it('normalizeCalendarYmd accepts ISO and Quasar day hashes of real dates only', () => {
         expect(normalizeCalendarYmd('2026-06-28')).toBe('2026-06-28');
         expect(normalizeCalendarYmd('2026/06/28')).toBe('2026-06-28');
         expect(normalizeCalendarYmd('')).toBeNull();
         expect(normalizeCalendarYmd('not-a-date')).toBeNull();
+        expect(normalizeCalendarYmd('2026-02-31')).toBeNull();
     });
 
     it('computeControlPanelDayStatsFromCards aggregates booked, on-water, returned, and places without double-counting', () => {

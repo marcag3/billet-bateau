@@ -2,10 +2,8 @@ import { isValid } from 'ulid';
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
 import { composeLocalDatetimeFromParts } from '../../utilities/datetime-input';
-import {
-    isValidCalendarDateYmd,
-    isValidTimeHm,
-} from '../../utilities/trip-departure-query';
+import { isValidCalendarDateYmd } from '../../utilities/program-timezone-datetime';
+import { isValidTimeHm } from '../../utilities/trip-departure-query';
 
 export type Translator = (key: string) => string;
 

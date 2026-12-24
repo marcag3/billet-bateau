@@ -4,6 +4,7 @@ import {
     formatDepartureLabel,
     formatYmd,
     isoToProgramDateAndTime,
+    isValidCalendarDateYmd,
     programTodayYmd,
     programWallClockToIso,
     toTimezoneDateYmd,
@@ -29,6 +30,11 @@ describe('program-timezone-datetime', () => {
         expect(
             toTimezoneDateYmd('2026-06-15T03:30:00.000Z', 'America/Toronto'),
         ).toBe('2026-06-14');
+    });
+
+    it('isValidCalendarDateYmd rejects invalid calendar dates', () => {
+        expect(isValidCalendarDateYmd('2026-02-29')).toBe(false);
+        expect(isValidCalendarDateYmd('2026-05-10')).toBe(true);
     });
 
     it('formatDepartureLabel uses program timezone', () => {

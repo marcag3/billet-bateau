@@ -1,25 +1,7 @@
 import type { LocationQueryValue } from "vue-router";
-import { utcDateToYmd } from "./program-timezone-datetime";
+import { isValidCalendarDateYmd, utcDateToYmd } from "./program-timezone-datetime";
 
-const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HM_RE = /^\d{2}:\d{2}$/;
-
-/**
- * True when `s` is a valid calendar date in `YYYY-MM-DD`.
- */
-export function isValidCalendarDateYmd(s: string): boolean {
-    const v = s.trim();
-    if (!YMD_RE.test(v)) {
-        return false;
-    }
-    const [y, m, d] = v.split("-").map((x) => Number(x));
-    const dt = new Date(Date.UTC(y, m - 1, d));
-    return (
-        dt.getUTCFullYear() === y &&
-        dt.getUTCMonth() === m - 1 &&
-        dt.getUTCDate() === d
-    );
-}
 
 /**
  * True when `s` is a valid 24h clock time `HH:mm`.

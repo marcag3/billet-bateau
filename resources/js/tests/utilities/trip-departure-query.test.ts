@@ -1,17 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-    isValidCalendarDateYmd,
     isValidTimeHm,
     parseTripCreateDepartureQuery,
     roundDepartureToNearestMinutes,
 } from "../../utilities/trip-departure-query";
 
 describe("trip-departure-query", () => {
-    it("isValidCalendarDateYmd rejects invalid calendar dates", () => {
-        expect(isValidCalendarDateYmd("2026-02-29")).toBe(false);
-        expect(isValidCalendarDateYmd("2026-05-10")).toBe(true);
-    });
-
     it("isValidTimeHm accepts HH:mm in range", () => {
         expect(isValidTimeHm("00:00")).toBe(true);
         expect(isValidTimeHm("23:59")).toBe(true);

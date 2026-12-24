@@ -24,13 +24,13 @@ import {
     formatIsoInTimezone,
     formatYmd,
     isoToProgramDateAndTime,
+    isValidCalendarDateYmd,
     programWallClockToIso,
     resolveProgramTimezone,
     toTimezoneDateYmd,
     utcDateToYmd,
 } from "../utilities/program-timezone-datetime";
 import {
-    isValidCalendarDateYmd,
     isValidTimeHm,
     roundDepartureToNearestMinutes,
 } from "../utilities/trip-departure-query";

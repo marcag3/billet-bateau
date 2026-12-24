@@ -63,6 +63,17 @@ export function utcDateToYmd(date: Date): string {
     return `${year}-${month}-${day}`;
 }
 
+/** Whether `value` is a real calendar date in `YYYY-MM-DD`. */
+export function isValidCalendarDateYmd(value: string): boolean {
+    const ymd = value.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
+        return false;
+    }
+    const [year, month, day] = ymd.split('-').map((part) => Number(part));
+
+    return utcDateToYmd(new Date(Date.UTC(year, month - 1, day))) === ymd;
+}
+
 export function toTimezoneDateYmd(isoDatetime: string, timezone: string): string | null {
     const trimmed = String(isoDatetime).trim();
     if (trimmed.length === 0) {

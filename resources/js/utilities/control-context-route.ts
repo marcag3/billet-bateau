@@ -1,5 +1,5 @@
 import type { LocationQuery, LocationQueryRaw, RouteLocationNormalizedLoaded } from 'vue-router';
-import { isValidCalendarDateYmd } from './trip-departure-query';
+import { isValidCalendarDateYmd } from './program-timezone-datetime';
 
 /** The day and filters shared by the control, voyages and bookings pages. They live in the URL only. */
 export type ControlDayView = {

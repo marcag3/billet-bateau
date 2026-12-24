@@ -1,4 +1,4 @@
-import { toTimezoneDateYmd, utcDateToYmd } from './program-timezone-datetime';
+import { isValidCalendarDateYmd, toTimezoneDateYmd, utcDateToYmd } from './program-timezone-datetime';
 import { isControlPanelManifestModifiable } from './control-panel-manifest';
 
 export type ControlPanelDayStats = {
@@ -148,20 +148,11 @@ export function resolveControlPanelTripDisplayStatus(
     return 'scheduled';
 }
 
-/** Normalize Quasar QDate output (`YYYY/MM/DD` or `YYYY-MM-DD`) to `YYYY-MM-DD`. */
-export function normalizeCalendarYmd(raw: unknown): string | null {
-    const value = Array.isArray(raw) ? raw[0] : raw;
-    const s = String(value ?? '').trim();
-    if (s.length === 0) {
-        return null;
-    }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-        return s;
-    }
-    if (/^\d{4}\/\d{2}\/\d{2}$/.test(s)) {
-        return s.replaceAll('/', '-');
-    }
-    return null;
+/** Normalize Quasar QDate output (`YYYY/MM/DD` or `YYYY-MM-DD`) to `YYYY-MM-DD`, or `null` when it is not a real date. */
+export function normalizeCalendarYmd(raw: string | null): string | null {
+    const ymd = (raw ?? '').trim().replaceAll('/', '-');
+
+    return isValidCalendarDateYmd(ymd) ? ymd : null;
 }
 
 export function addDaysToYmd(ymd: string, deltaDays: number): string {

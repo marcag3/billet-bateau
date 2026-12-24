@@ -95,7 +95,7 @@ import {
     patchTemplateDaySlotRow,
 } from "../models/template-day-slots/template-day-slots.model";
 import { normalizeTime } from "../utilities/datetime-input";
-import { formatIsoInTimezone } from "../utilities/program-timezone-datetime";
+import { formatIsoInTimezone, isValidCalendarDateYmd } from "../utilities/program-timezone-datetime";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
@@ -105,7 +105,6 @@ import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppTemplateDaySlotForm from "../components/molecules/AppTemplateDaySlotForm.vue";
 import {
-    isValidCalendarDateYmd,
     isValidTimeHm,
     roundDepartureToNearestMinutes,
 } from "../utilities/trip-departure-query";
