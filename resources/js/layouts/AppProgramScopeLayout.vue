@@ -1,9 +1,11 @@
 <template>
     <AppBootstrapGate
+        :class="sync.hasStartFailed && 'p-4'"
         :ready="!sync.isBootstrapping"
         :loading-title="t('sync.preparingLocal')"
         :loading-subcopy="t('sync.preparingLocalHint')"
-        :error-message="sync.errorMessage"
+        :failed="sync.hasStartFailed"
+        @retry="sync.retryStart"
     >
         <q-page v-if="sync.isContentPending" class="p-4">
             <AppSyncLoadingBanner

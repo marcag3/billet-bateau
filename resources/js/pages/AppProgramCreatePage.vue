@@ -89,7 +89,7 @@ async function onCreateProgram({
 
         const col = powersync.collections.programs.value;
         if (!col) {
-            throw new Error("Programs collection is not ready.");
+            throw new Error(t("sync.startFailed.title"));
         }
 
         const formValues = values as ProgramCreateFormValues;

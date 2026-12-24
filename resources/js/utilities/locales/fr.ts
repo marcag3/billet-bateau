@@ -1,6 +1,7 @@
 export default {
     common: {
         newProgram: "Nouveau programme",
+        program: "Programme",
         programs: "Programmes",
         boats: "Bateaux",
         guides: "Guides",
@@ -252,6 +253,16 @@ export default {
         preparingLocal: "Preparation des donnees locales…",
         preparingLocalHint:
             "Configuration du stockage hors ligne et de la synchronisation. Un court instant seulement au premier lancement.",
+        startFailed: {
+            title: "L'application n'a pas pu ouvrir les données de cet appareil.",
+            retryHint: "Appuyez sur « Réessayer ».",
+            reloadHint:
+                "L'erreur persiste. Vérifiez que le navigateur permet le stockage de données, puis rechargez l'application avec une connexion Internet.",
+            keepDataHint:
+                "N'effacez pas les données du navigateur : des changements pas encore envoyés peuvent s'y trouver.",
+            retry: "Réessayer",
+            reload: "Recharger",
+        },
         syncingUserScope: "Synchronisation de vos programmes…",
         syncingUserScopeHint:
             "Recuperation de votre espace depuis le serveur.",

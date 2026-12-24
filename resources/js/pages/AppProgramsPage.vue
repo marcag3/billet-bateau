@@ -11,7 +11,8 @@
             :ready="!sync.isBootstrapping"
             :loading-title="t('sync.preparingLocal')"
             :loading-subcopy="t('sync.preparingLocalHint')"
-            :error-message="sync.errorMessage"
+            :failed="sync.hasStartFailed"
+            @retry="sync.retryStart"
         >
             <q-tabs v-model="programTab" class="mb-4" active-color="primary" align="left" dense no-caps>
                 <q-tab name="active" :label="t('programsList.tabActive')" />

@@ -1,0 +1,236 @@
+import type { PowerSyncLogger } from "@powersync/common";
+import { flushPromises } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    bootstrapAppPowerSync,
+    teardownAppPowerSync,
+} from "../../powersync/bootstrap";
+import { OPEN_TIMEOUT_MS } from "../../powersync/open-database";
+import {
+    currentUserIdRef,
+    hasBootstrappedCollection,
+    persistenceUnavailable,
+    powerSyncDbRef,
+} from "../../powersync/powersync-runtime-state";
+import { useAuthStore } from "../../store/auth.store";
+
+const OWNER_KEY = "billbateau.powersync.owner";
+
+const { databases, setUp } = vi.hoisted(() => ({
+    databases: [] as FakeDatabase[],
+    /** Changes the next database before the app uses it. */
+    setUp: { next: null as null | ((db: FakeDatabase) => void) },
+}));
+
+type FakeDatabase = ReturnType<typeof createFakeDatabase>;
+
+/** Like the real one, `close()` waits for `init()` and rejects with it. */
+function createFakeDatabase(logger: PowerSyncLogger) {
+    const db = {
+        logger,
+        signals: [] as AbortSignal[],
+        listeners: 0,
+        init: vi.fn(async () => undefined),
+        close: vi.fn(async () => db.init()),
+        disconnectAndClear: vi.fn(async () => undefined),
+        connect: vi.fn(async () => undefined),
+        database: { close: vi.fn(async () => undefined) },
+        triggers: { dispose: vi.fn() },
+        currentStatus: { statusForPriority: () => ({ hasSynced: false }) },
+        registerListener: () => {
+            db.listeners++;
+            return () => db.listeners--;
+        },
+        watch: (
+            _sql: string,
+            _parameters: unknown[],
+            _handler: unknown,
+            options: { signal: AbortSignal },
+        ) => db.signals.push(options.signal),
+        syncStream: () => ({ subscribe: async () => ({ unsubscribe: vi.fn() }) }),
+        getUploadQueueStats: async () => ({ count: 0 }),
+    };
+
+    return db;
+}
+
+vi.mock("@powersync/web", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@powersync/web")>()),
+    PowerSyncDatabase: function (options: { logger: PowerSyncLogger }) {
+        const db = createFakeDatabase(options.logger);
+        setUp.next?.(db);
+        setUp.next = null;
+        databases.push(db);
+
+        return db;
+    },
+}));
+
+vi.mock("../../powersync/collections.registry", () => ({
+    wirePowerSyncCollections: vi.fn(),
+}));
+
+vi.mock("../../models/auth.api", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../models/auth.api")>()),
+    logout: vi.fn(),
+}));
+
+function signIn(id: string): void {
+    useAuthStore().$patch({ user: { id } as never, isAuthenticated: true });
+}
+
+beforeEach(() => {
+    setActivePinia(createPinia());
+    signIn("user-a");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
+afterEach(async () => {
+    vi.useRealTimers();
+    await teardownAppPowerSync();
+    databases.length = 0;
+    setUp.next = null;
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+});
+
+describe("a start that fails", () => {
+    it("reports the failure when the database does not open, and erases nothing", async () => {
+        window.localStorage.setItem(OWNER_KEY, "user-a");
+        setUp.next = (db) => db.init.mockRejectedValue(new Error("blocked"));
+
+        await bootstrapAppPowerSync();
+        await flushPromises();
+
+        expect(persistenceUnavailable.value).toBe(true);
+        expect(hasBootstrappedCollection.value).toBe(false);
+        expect(databases[0].disconnectAndClear).not.toHaveBeenCalled();
+        expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-a");
+        expect(databases[0].database.close).toHaveBeenCalledOnce();
+        expect(databases[0].triggers.dispose).toHaveBeenCalledOnce();
+    });
+
+    it("does not wait for a worker whose script is missing", async () => {
+        setUp.next = (db) =>
+            db.init.mockImplementation(() => {
+                db.logger.log({
+                    level: 50,
+                    message:
+                        "Error in database or sync worker, this likely disrupts PowerSync.",
+                } as never);
+                return new Promise(() => undefined);
+            });
+
+        await bootstrapAppPowerSync();
+
+        expect(persistenceUnavailable.value).toBe(true);
+    });
+
+    it("gives up on a database that never answers, and closes it if it opens later", async () => {
+        vi.useFakeTimers();
+        let open: () => void = () => undefined;
+        const opening = new Promise<undefined>((resolve) => {
+            open = () => resolve(undefined);
+        });
+        const closed = vi.fn();
+        setUp.next = (db) => {
+            db.init.mockReturnValue(opening);
+            db.close.mockImplementation(() => opening.then(closed));
+        };
+
+        const start = bootstrapAppPowerSync();
+        await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS);
+        await start;
+
+        expect(persistenceUnavailable.value).toBe(true);
+        expect(closed).not.toHaveBeenCalled();
+
+        open();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(closed).toHaveBeenCalledOnce();
+        expect(powerSyncDbRef.value).toBeNull();
+    });
+
+    it("leaves nothing running when the connection fails", async () => {
+        setUp.next = (db) => db.connect.mockRejectedValue(new Error("no worker"));
+
+        await bootstrapAppPowerSync();
+
+        const [db] = databases;
+        expect(persistenceUnavailable.value).toBe(true);
+        expect(db.signals.map((signal) => signal.aborted)).toEqual([true, true]);
+        expect(db.listeners).toBe(0);
+        expect(db.close).toHaveBeenCalledOnce();
+        expect(db.disconnectAndClear).not.toHaveBeenCalled();
+    });
+
+    it("starts once more when it is retried twice at once", async () => {
+        setUp.next = (db) => db.init.mockRejectedValue(new Error("blocked"));
+        await bootstrapAppPowerSync();
+
+        await Promise.all([bootstrapAppPowerSync(), bootstrapAppPowerSync()]);
+
+        expect(databases).toHaveLength(2);
+        expect(persistenceUnavailable.value).toBe(false);
+        expect(hasBootstrappedCollection.value).toBe(true);
+        expect(databases[1].listeners).toBe(1);
+        expect(databases[1].signals).toHaveLength(2);
+    });
+
+    it("reports the failure when the user is not known", async () => {
+        useAuthStore().$patch({ user: null });
+        vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+
+        await bootstrapAppPowerSync();
+        vi.unstubAllGlobals();
+
+        expect(persistenceUnavailable.value).toBe(true);
+        expect(databases).toHaveLength(0);
+    });
+});
+
+describe("a change of account during a start", () => {
+    it("closes and clears the database once the start is over on sign-out", async () => {
+        const start = bootstrapAppPowerSync();
+        const signOut = teardownAppPowerSync({ clearLocalData: true });
+        await Promise.all([start, signOut]);
+
+        expect(databases).toHaveLength(1);
+        expect(databases[0].disconnectAndClear).toHaveBeenCalledOnce();
+        expect(databases[0].close).toHaveBeenCalledOnce();
+        expect(powerSyncDbRef.value).toBeNull();
+        expect(hasBootstrappedCollection.value).toBe(false);
+    });
+
+    it("signs the user out before it clears the local data", async () => {
+        await bootstrapAppPowerSync();
+        const auth = useAuthStore();
+        let userDuringClear: unknown = "not cleared";
+        databases[0].disconnectAndClear.mockImplementation(async () => {
+            userDuringClear = auth.user;
+        });
+
+        await auth.logout();
+
+        expect(userDuringClear).toBeNull();
+    });
+
+    it("starts again for the account that signed in meanwhile", async () => {
+        let second: Promise<void> | undefined;
+        setUp.next = (db) =>
+            db.init.mockImplementationOnce(async () => {
+                signIn("user-b");
+                second = bootstrapAppPowerSync();
+            });
+
+        await bootstrapAppPowerSync();
+        await second;
+
+        expect(currentUserIdRef.value).toBe("user-b");
+        expect(databases).toHaveLength(2);
+        expect(databases[0].close).toHaveBeenCalledOnce();
+        expect(databases[1].disconnectAndClear).toHaveBeenCalledOnce();
+        expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-b");
+    });
+});

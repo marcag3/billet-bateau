@@ -121,6 +121,7 @@ export const collectionRefs: PowerSyncCollectionRefs = {
 };
 
 export const isLoading = ref(true);
+/** Technical detail, not worded for the screen. */
 export const errorMessage = ref("");
 export const programsDeserializationError = ref<unknown>(null);
 export const hasBootstrappedCollection = ref(false);
@@ -134,14 +135,10 @@ export const initialUserScopeSyncComplete = ref(false);
  * Reset when `activeProgramIdRef` changes so a new program subscription can resync.
  */
 export const initialProgramScopeSyncComplete = ref(false);
+/** True when the last start failed: the local data cannot be read or written. */
 export const persistenceUnavailable = ref(false);
 export const outboxPendingCount = ref(0);
 export const outboxCommitError = ref("");
-export let bootstrapPromise: Promise<void> | null = null;
-
-export function setBootstrapPromise(value: Promise<void> | null): void {
-    bootstrapPromise = value;
-}
 
 export const powerSyncDbRef = shallowRef<PowerSyncDatabase | null>(null);
 

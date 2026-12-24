@@ -183,9 +183,7 @@ export const useAuthStore = defineStore("auth", {
         async logout() {
             await logoutRequest();
 
-            setActiveProgramId("");
-            await teardownAppPowerSync({ clearLocalData: true });
-
+            // Before the teardown: changing page meanwhile must not open the local data again.
             this.isAuthenticated = false;
             this.user = null;
             this.hasAuthenticatedBefore = false;
@@ -193,6 +191,9 @@ export const useAuthStore = defineStore("auth", {
             this.authErrorMessage = "";
 
             persistAuthMarker(false);
+
+            setActiveProgramId("");
+            await teardownAppPowerSync({ clearLocalData: true });
         },
         async revalidateAfterReconnect() {
             if (!this.hasAuthenticatedBefore) {

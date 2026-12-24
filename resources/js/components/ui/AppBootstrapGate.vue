@@ -1,12 +1,33 @@
 <template>
     <div class="relative-position" :class="!ready && 'min-h-[50vh]'">
-        <q-banner
-            v-if="!ready && hasErrorMessage"
-            rounded
-            class="bg-red-1 text-negative mb-4"
-        >
-            {{ resolvedErrorMessage }}
-        </q-banner>
+        <AppAlertBanner v-if="!ready && failed" variant="error" role="alert">
+            <div class="text-weight-medium">
+                {{ t("sync.startFailed.title") }}
+            </div>
+            <div>
+                {{
+                    hasRetried
+                        ? t("sync.startFailed.reloadHint")
+                        : t("sync.startFailed.retryHint")
+                }}
+            </div>
+            <div>{{ t("sync.startFailed.keepDataHint") }}</div>
+            <template #action>
+                <q-btn
+                    v-if="hasRetried"
+                    flat
+                    color="negative"
+                    :label="t('sync.startFailed.reload')"
+                    @click="reloadApp"
+                />
+                <q-btn
+                    flat
+                    color="negative"
+                    :label="t('sync.startFailed.retry')"
+                    @click="onRetry"
+                />
+            </template>
+        </AppAlertBanner>
         <q-inner-loading
             v-else-if="!ready && hasLoadingCopy"
             :showing="true"
@@ -33,34 +54,47 @@
 </template>
 
 <script setup lang="ts">
-import { computed, toValue, type MaybeRefOrGetter } from "vue";
+import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import AppAlertBanner from "./AppAlertBanner.vue";
 
 const props = withDefaults(
     defineProps<{
         ready?: boolean;
         loadingTitle?: string;
         loadingSubcopy?: string;
-        errorMessage?: MaybeRefOrGetter<string>;
+        /** The start failed: shows what to do instead of the loading. */
+        failed?: boolean;
     }>(),
     {
         ready: false,
         loadingTitle: "",
         loadingSubcopy: "",
-        errorMessage: "",
+        failed: false,
     },
 );
+
+const emit = defineEmits<{
+    retry: [];
+}>();
+
+const { t } = useI18n();
+
+/** A failure that survives a retry may need a reload, which an installed app has no button for. */
+const hasRetried = ref(false);
 
 const hasLoadingCopy = computed(
     () =>
         (props.loadingTitle != null && props.loadingTitle !== "") ||
         (props.loadingSubcopy != null && props.loadingSubcopy !== ""),
 );
-const resolvedErrorMessage = computed(() => {
-    const message = toValue(props.errorMessage);
-    return typeof message === "string" ? message : "";
-});
 
-const hasErrorMessage = computed(
-    () => resolvedErrorMessage.value.trim().length > 0,
-);
+function onRetry(): void {
+    hasRetried.value = true;
+    emit("retry");
+}
+
+function reloadApp(): void {
+    window.location.reload();
+}
 </script>

@@ -227,7 +227,7 @@ function getBoatTypeLabel(id: string | null | undefined): string {
     const found = (boatTypes.value ?? []).find(
         (bt) => String(bt.id) === id,
     );
-    return found ? String(found.name ?? "") : id;
+    return String(found?.name ?? "");
 }
 
 // --- Water routes ---
@@ -239,7 +239,7 @@ function getWaterRouteLabel(id: string | null | undefined): string {
     const found = (waterRoutes.value ?? []).find(
         (wr) => String(wr.id) === id,
     );
-    return found ? String(found.name ?? "") : id;
+    return String(found?.name ?? "");
 }
 
 const waterRouteDurationById = computed(() => {

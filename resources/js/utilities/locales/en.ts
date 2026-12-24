@@ -1,6 +1,7 @@
 export default {
     common: {
         newProgram: "New program",
+        program: "Program",
         programs: "Programs",
         boats: "Boats",
         guides: "Guides",
@@ -241,6 +242,16 @@ export default {
         preparingLocal: "Preparing local data…",
         preparingLocalHint:
             "Setting up offline storage and sync. This only takes a moment on first launch.",
+        startFailed: {
+            title: "The app could not open the data on this device.",
+            retryHint: "Tap “Try again”.",
+            reloadHint:
+                "The error is still there. Check that the browser allows data storage, then reload the app with an internet connection.",
+            keepDataHint:
+                "Do not clear the browser data: it may hold changes that are not sent yet.",
+            retry: "Try again",
+            reload: "Reload",
+        },
         syncingUserScope: "Syncing your programs…",
         syncingUserScopeHint: "Fetching your workspace from the server.",
         syncingProgramScope: "Loading program data…",

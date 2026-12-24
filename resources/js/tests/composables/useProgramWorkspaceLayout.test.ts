@@ -283,4 +283,17 @@ describe("useProgramWorkspaceLayout context switcher", () => {
         const { currentContext } = callComposable();
         expect(currentContext.value).toBe("control");
     });
+
+    test("never shows the program id while the program is loading", () => {
+        mockRoute.matched = [
+            { meta: { requiresSelectedProgram: true } },
+        ] as MockMatchedRecord[];
+        const { workspaceProgramName, currentContextLabel } = callComposable();
+        expect(workspaceProgramName.value).toBe("common.program");
+        expect(currentContextLabel.value).toBe("common.program");
+
+        mockProgramsData.value = [{ id: "test-program-123", name: "My Program" }];
+        expect(workspaceProgramName.value).toBe("My Program");
+        expect(currentContextLabel.value).toBe("My Program");
+    });
 });
