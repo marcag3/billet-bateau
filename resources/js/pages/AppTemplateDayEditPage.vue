@@ -21,7 +21,7 @@
             </AppCardSection>
 
             <AppCardSection :label="t('templateDaysList.slotCalendarSection')">
-                <div class="text-caption text-grey-7 mb-2">
+                <div class="text-caption text-grey-9 mb-2">
                     {{ t("templateDaysList.slotCalendarHint") }}
                 </div>
                 <div class="min-h-[32rem]">

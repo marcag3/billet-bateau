@@ -9,7 +9,7 @@
 
         <AppProgramTimezoneNotice :timezone="programTimezone" class="shrink-0" />
 
-        <p v-if="visibleTripCards.length === 0" class="text-body1 text-grey-7">
+        <p v-if="visibleTripCards.length === 0" class="text-body1 text-grey-9">
             {{ emptyDayMessage }}
         </p>
 

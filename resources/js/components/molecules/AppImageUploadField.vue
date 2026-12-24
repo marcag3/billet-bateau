@@ -1,6 +1,6 @@
 <template>
     <div class="column gap-1">
-        <div v-if="label.length > 0" class="text-caption text-grey-7">
+        <div v-if="label.length > 0" class="text-caption text-grey-9">
             {{ label }}
         </div>
 
@@ -44,9 +44,9 @@
                     :class="!compactPreview && 'w-full'"
                     :style="emptyStateStyle"
                 >
-                    <q-icon name="image" size="md" color="grey-6" />
+                    <q-icon name="image" size="md" color="grey-7" />
                     <div class="text-body2 mt-2">{{ t('imageUploadField.emptyHint') }}</div>
-                    <div v-if="hint.length > 0" class="text-caption text-grey-7 mt-1">
+                    <div v-if="hint.length > 0" class="text-caption text-grey-9 mt-1">
                         {{ hint }}
                     </div>
                 </div>

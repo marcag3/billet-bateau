@@ -4,8 +4,8 @@
 body {
     @apply m-0;
         background: linear-gradient(280deg,
-    color-mix(in lch, var(--q-accent) 30%, white) 0%,
-    color-mix(in lch, var(--q-info) 40%, white) 40%
+    color-mix(in srgb, var(--q-accent) 30%, white) 0%,
+    color-mix(in srgb, var(--q-info) 40%, white) 40%
       );
     color: var(--q-primary);
     font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -13,4 +13,24 @@ body {
 
 #app-root {
     min-height: 100vh;
+}
+
+/* Quasar and its calendar draw these too pale to be read. */
+.q-item__label--caption,
+.q-stepper__tab--disabled {
+    color: color-mix(in srgb, currentColor var(--app-muted-text-opacity), transparent);
+}
+
+.q-stepper__tab--disabled .q-stepper__label {
+    color: inherit;
+}
+
+.q-calendar {
+    --calendar-active-date-color: var(--q-primary);
+    --calendar-current-color: var(--q-primary);
+}
+
+/* A text on a picture must be readable on any banner and on any program theme, white included. */
+.q-img__content > div {
+    background: var(--app-image-overlay);
 }

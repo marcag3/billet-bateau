@@ -4,7 +4,7 @@
             {{ title }}
         </h1>
         <slot v-else name="title" />
-        <p v-if="hasDefaultSlot" class="text-body1 text-grey-8 mb-2">
+        <p v-if="hasDefaultSlot" class="text-body1 text-grey-9 mb-2">
             <slot />
         </p>
         <div v-if="$slots.actions" class="mt-2 row justify-end">

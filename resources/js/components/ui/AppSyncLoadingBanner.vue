@@ -6,7 +6,7 @@
         <div class="text-weight-medium">
             {{ title }}
         </div>
-        <div v-if="hint != null && hint !== ''" class="text-caption text-grey-8">
+        <div v-if="hint != null && hint !== ''" class="text-caption text-grey-9">
             {{ hint }}
         </div>
     </q-banner>

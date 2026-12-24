@@ -14,7 +14,7 @@
                     <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.dismiss')" />
                 </q-card-section>
 
-                <q-card-section v-if="!hasSelectableDates" class="text-body2 text-grey-7">
+                <q-card-section v-if="!hasSelectableDates" class="text-body2 text-grey-9">
                     {{ t('publicBooking.noDatesWithTrips') }}
                 </q-card-section>
 
@@ -24,7 +24,7 @@
                         :navigation-min-year-month="navigationMinYearMonth"
                         :navigation-max-year-month="navigationMaxYearMonth" @update:model-value="onDatePicked" />
 
-                    <div class="row gap-4 text-caption text-grey-8 mt-4">
+                    <div class="row gap-4 text-caption text-grey-9 mt-4">
                         <div class="row items-center gap-1">
                             <span class="size-2.5 rounded-full inline-flex bg-grey-6" />
                             <span>{{ t('publicBooking.availabilityLegendFull') }}</span>

@@ -1,5 +1,5 @@
 <template>
-    <div v-if="ticketTypeOptions.length === 0" class="text-body1 text-grey-8">
+    <div v-if="ticketTypeOptions.length === 0" class="text-body1 text-grey-9">
         {{ t('publicBooking.noTicketTypes') }}
     </div>
     <div v-else class="column gap-4">
@@ -10,7 +10,7 @@
         >
             <div>
                 <div class="text-subtitle1 text-weight-medium">{{ tt.title }}</div>
-                <div class="text-caption text-grey-7">{{ formatTicketTypePrice(tt) }}</div>
+                <div class="text-caption text-grey-9">{{ formatTicketTypePrice(tt) }}</div>
             </div>
             <div>
                 <div class="row items-start no-wrap justify-end">

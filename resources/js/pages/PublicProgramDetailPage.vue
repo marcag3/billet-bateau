@@ -45,7 +45,7 @@
                                 })
                             }}
                         </AppAlertBanner>
-                        <p class="text-body1 text-grey-8 mb-2">
+                        <p class="text-body1 text-grey-9 mb-2">
                             {{
                                 t('publicBooking.successBody', {
                                     id: createdBooking.id,
@@ -53,7 +53,7 @@
                                 })
                             }}
                         </p>
-                        <p v-if="!holdDeadline && createdBooking.contact_email" class="text-body2 text-grey-7">
+                        <p v-if="!holdDeadline && createdBooking.contact_email" class="text-body2 text-grey-9">
                             {{
                                 t('publicBooking.successEmailSent', {
                                     email: createdBooking.contact_email,
@@ -101,10 +101,10 @@
             </q-stepper>
 
             <div v-else class="column gap-2">
-                <q-banner v-if="tripOptions.length === 0" rounded outline class="text-grey-8">
+                <q-banner v-if="tripOptions.length === 0" rounded outline class="text-grey-9">
                     {{ t('publicBooking.noTrips') }}
                 </q-banner>
-                <q-banner v-if="ticketTypeOptions.length === 0" rounded outline class="text-grey-8">
+                <q-banner v-if="ticketTypeOptions.length === 0" rounded outline class="text-grey-9">
                     {{ t('publicBooking.noTicketTypes') }}
                 </q-banner>
             </div>

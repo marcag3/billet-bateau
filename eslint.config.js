@@ -65,6 +65,10 @@ const restrictedTemplateSyntax = [
         selector: inTemplateAttribute('/^(secondary|red)/', 'color'),
         message: 'Red is kept for destructive actions and errors: use `color="negative"` for them, another color for the rest.',
     },
+    {
+        selector: inTemplateAttribute('/\\btext-grey(-[1-8])?(?![\\w-])/', 'class'),
+        message: 'This grey is too pale to be read on the page background. Use `text-grey-9`.',
+    },
 ];
 
 const bareStringsInTemplate = [

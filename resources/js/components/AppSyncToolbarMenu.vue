@@ -117,7 +117,7 @@ const connectionIconColor = computed(() => {
         return "negative";
     }
     if (syncHealth.toolbarSeverity === "warning") {
-        return "warning";
+        return "orange-10";
     }
     if (syncHealth.phase === "live") {
         return "positive";

@@ -42,7 +42,7 @@
                 </div>
                 <div
                     v-if="loadingSubcopy != null && loadingSubcopy !== ''"
-                    class="text-caption text-grey-7 text-center"
+                    class="text-caption text-grey-9 text-center"
                 >
                     {{ loadingSubcopy }}
                 </div>

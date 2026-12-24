@@ -27,7 +27,7 @@
             :no-data-label="t('programsAttendance.empty')"
         />
 
-        <p class="text-caption text-grey-7 q-mt-sm">{{ t('programsAttendance.help') }}</p>
+        <p class="text-caption text-grey-9 q-mt-sm">{{ t('programsAttendance.help') }}</p>
     </AppEntityIndexPageLayout>
 </template>
 

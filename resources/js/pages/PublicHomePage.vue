@@ -2,7 +2,7 @@
     <q-page class="p-4">
 
         <h1 class="text-h3 mb-2 text-weight-bold">{{ t('common.welcome') }}</h1>
-        <p class="text-body1 text-grey-8 mb-6">{{ t('publicHome.description') }}</p>
+        <p class="text-body1 text-grey-9 mb-6">{{ t('publicHome.description') }}</p>
 
 
         <div v-if="isLoading" class="row justify-center p-4">
@@ -27,7 +27,7 @@
                                 {{ program.description }}
                             </p>
                             <div v-if="addressDisplayLines(program).length"
-                                class="row no-wrap items-start text-body2 text-grey-7 gap-2">
+                                class="row no-wrap items-start text-body2 text-grey-9 gap-2">
                                 <q-icon name="place" size="sm" class="pt-1" />
                                 <div>
                                     <div v-for="(line, i) in addressDisplayLines(

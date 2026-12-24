@@ -22,7 +22,7 @@
                 @click="signInWithGoogle"
             />
 
-            <div class="text-center text-grey-7 my-4">
+            <div class="text-center text-grey-9 my-4">
                 {{ t('auth.orContinueWithEmail') }}
             </div>
         </template>

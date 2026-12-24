@@ -1,5 +1,5 @@
 <template>
-    <div v-if="isShown" class="row items-center no-wrap gap-1 mb-2 text-caption text-grey-8">
+    <div v-if="isShown" class="row items-center no-wrap gap-1 mb-2 text-caption text-grey-9">
         <q-icon name="schedule" size="xs" />
         <span>{{ t('programsControl.timezoneNotice', { timezone }) }}</span>
     </div>

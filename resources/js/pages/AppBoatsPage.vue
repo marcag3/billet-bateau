@@ -24,7 +24,7 @@
                             </div>
                         </div>
                     </q-img>
-                    <div class="absolute-full flex flex-center text-white text-body1 text-weight-medium text-center px-4 opacity-0 transition-opacity duration-200 bg-black/45 pointer-events-none z-[600] group-hover:opacity-100 group-focus-visible:opacity-100"
+                    <div class="absolute-full flex flex-center text-white text-body1 text-weight-medium text-center px-4 opacity-0 transition-opacity duration-200 bg-[var(--app-image-overlay)] pointer-events-none z-[600] group-hover:opacity-100 group-focus-visible:opacity-100"
                         aria-hidden="true">
                         {{ t("common.edit") }}
                     </div>

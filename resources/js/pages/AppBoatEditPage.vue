@@ -15,7 +15,7 @@
                         <q-btn flat round dense icon="chevron_right" :aria-label="t('boatsList.nextBoat')"
                             :disable="!neighbors.next" @click="goNext" />
                     </div>
-                    <div v-if="neighbors.total > 0 && neighbors.index >= 0" class="col-12 text-caption text-grey-8">
+                    <div v-if="neighbors.total > 0 && neighbors.index >= 0" class="col-12 text-caption text-grey-9">
                         {{
                             t("boatsList.positionInList", {
                                 index: neighbors.index + 1,

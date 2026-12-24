@@ -7,13 +7,13 @@
         </td>
         <td class="align-top whitespace-nowrap !whitespace-nowrap" style="width: 1%">
             <div v-if="departureDateLabel != null && departureDateLabel.length > 0">{{ departureDateLabel }}</div>
-            <div :class="departureDateLabel != null && departureDateLabel.length > 0 ? 'text-body2 text-grey-7' : undefined">
+            <div :class="departureDateLabel != null && departureDateLabel.length > 0 ? 'text-body2 text-grey-9' : undefined">
                 {{ departureTimeLabel }}
             </div>
         </td>
         <td class="align-top min-w-0 !whitespace-normal break-words">
             <div class="text-weight-medium">{{ trip.product_name }}</div>
-            <div v-if="waterRouteLine != null" class="text-body2 text-grey-7">
+            <div v-if="waterRouteLine != null" class="text-body2 text-grey-9">
                 {{ waterRouteLine }}
             </div>
         </td>

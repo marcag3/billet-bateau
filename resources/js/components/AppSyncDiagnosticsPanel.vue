@@ -109,7 +109,7 @@
             <q-separator />
             <q-item class="bg-amber-1" role="status">
                 <q-item-section avatar>
-                    <q-icon name="sync_problem" color="amber-9" />
+                    <q-icon name="sync_problem" color="orange-10" />
                 </q-item-section>
                 <q-item-section>
                     <q-item-label class="text-weight-medium">{{
@@ -150,7 +150,7 @@
             <q-separator />
             <q-item class="bg-amber-1">
                 <q-item-section avatar>
-                    <q-icon name="cloud_upload" color="amber-9" />
+                    <q-icon name="cloud_upload" color="orange-10" />
                 </q-item-section>
                 <q-item-section>
                     <q-item-label class="text-weight-medium">{{
@@ -170,7 +170,7 @@
                 expand-separator
                 icon="tune"
                 :label="t('sync.diagnosticsDetailsLabel')"
-                header-class="text-caption text-grey-8"
+                header-class="text-caption text-grey-9"
             >
                 <q-item v-for="row in technicalRows" :key="row.label">
                     <q-item-section>

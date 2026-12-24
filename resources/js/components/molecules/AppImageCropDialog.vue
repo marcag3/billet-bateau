@@ -21,7 +21,7 @@
                 />
 
                 <div class="mt-4">
-                    <div class="text-caption text-grey-7 mb-1">
+                    <div class="text-caption text-grey-9 mb-1">
                         {{ t('imageUploadField.cropZoom') }}
                     </div>
                     <q-slider

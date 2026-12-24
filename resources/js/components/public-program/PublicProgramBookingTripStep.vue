@@ -1,6 +1,6 @@
 <template>
     <div class="min-w-0 overflow-x-hidden">
-        <div v-if="bookableTripOptions.length === 0" class="text-body1 text-grey-8">
+        <div v-if="bookableTripOptions.length === 0" class="text-body1 text-grey-9">
             {{ t('publicBooking.noTrips') }}
         </div>
         <template v-else>
@@ -17,7 +17,7 @@
             </div>
 
             <q-banner v-if="filteredTripOptions.length === 0 && hasActiveTripFilters" rounded outline
-                class="text-grey-8 mb-4">
+                class="text-grey-9 mb-4">
                 {{ t('publicBooking.noTripsForFilters') }}
             </q-banner>
 

@@ -18,7 +18,7 @@
                 :label="t('programsMembers.inviteSectionTitle')"
                 class="mt-4"
             >
-                <p class="text-body2 text-grey-8">
+                <p class="text-body2 text-grey-9">
                     {{ t("programsMembers.inviteSectionSubtitle") }}
                 </p>
                 <q-form class="column gap-4" @submit.prevent="onInviteSubmit">

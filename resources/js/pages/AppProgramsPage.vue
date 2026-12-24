@@ -54,7 +54,7 @@
 
                             <q-card-section class="col-grow">
                                 <div v-if="addressDisplayLines(program).length"
-                                    class="row no-wrap items-start text-body2 text-grey-7 gap-2">
+                                    class="row no-wrap items-start text-body2 text-grey-9 gap-2">
                                     <q-icon name="place" size="sm" class="pt-1" />
                                     <div>
                                         <div v-for="(line, i) in addressDisplayLines(
@@ -64,7 +64,7 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div v-else class="text-caption text-grey-6">
+                                <div v-else class="text-caption text-grey-9">
                                     {{ t("programsList.noAddress") }}
                                 </div>
                             </q-card-section>

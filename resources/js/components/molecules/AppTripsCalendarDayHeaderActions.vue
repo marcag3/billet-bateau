@@ -27,7 +27,7 @@
                     <q-item-section>{{ td.name }}</q-item-section>
                 </q-item>
                 <q-item v-if="templateDays.length === 0">
-                    <q-item-section class="text-grey text-caption">
+                    <q-item-section class="text-grey-9 text-caption">
                         {{ t("tripsCalendar.applyTemplateDayNoTemplates") }}
                     </q-item-section>
                 </q-item>

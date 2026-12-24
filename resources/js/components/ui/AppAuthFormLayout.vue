@@ -10,13 +10,13 @@
                 </div>
                 <div
                     v-if="subtitle"
-                    class="text-body2 text-grey-7"
+                    class="text-body2 text-grey-9"
                 >
                     {{ subtitle }}
                 </div>
                 <div
                     v-else-if="$slots.subtitle"
-                    class="text-body2 text-grey-7"
+                    class="text-body2 text-grey-9"
                 >
                     <slot name="subtitle" />
                 </div>

@@ -12,7 +12,7 @@
                     <div class="text-h6">{{ modalTitle }}</div>
                     <div
                         v-if="modalDescription.length > 0"
-                        class="text-body2 text-grey-8 mt-1"
+                        class="text-body2 text-grey-9 mt-1"
                     >
                         {{ modalDescription }}
                     </div>
@@ -81,7 +81,7 @@
                             </div>
                             <div
                                 v-if="neighbors.total > 0 && neighbors.index >= 0"
-                                class="col-12 text-caption text-grey-8"
+                                class="col-12 text-caption text-grey-9"
                             >
                                 {{
                                     t("tripsList.positionInList", {

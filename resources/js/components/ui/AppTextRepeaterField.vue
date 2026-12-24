@@ -1,7 +1,7 @@
 <template>
     <div class="column gap-2">
         <div class="text-subtitle2">{{ label }}</div>
-        <div v-if="hint.length > 0" class="text-caption text-grey-7">
+        <div v-if="hint.length > 0" class="text-caption text-grey-9">
             {{ hint }}
         </div>
         <div

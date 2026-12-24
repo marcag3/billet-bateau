@@ -38,7 +38,7 @@
         >
             {{ errorMessage }}
         </div>
-        <div v-else-if="hint.length > 0" class="text-caption text-grey-7 mt-1">
+        <div v-else-if="hint.length > 0" class="text-caption text-grey-9 mt-1">
             {{ hint }}
         </div>
     </div>
