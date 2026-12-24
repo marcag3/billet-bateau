@@ -88,6 +88,7 @@ import { useI18n } from 'vue-i18n';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
 import { createWalkInBookingContactFormSchema } from '../../models/public-booking/public-booking.validation';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
+import { useBookingCustomAnswers } from '../../composables/useBookingCustomAnswers';
 import { DEFAULT_COUNTRY_CODE } from '../../composables/useCountryOptions';
 import {
     defaultTicketQuantities,
@@ -95,7 +96,6 @@ import {
     validateWalkInBookingTickets,
 } from '../../utilities/public-booking-validation';
 import { freeSeatCount, seatsFreeLabel } from '../../utilities/seat-labels';
-import { validateBookingCustomAnswers } from '../../utilities/program-booking-questions';
 import AppCountrySelect from '../molecules/AppCountrySelect.vue';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
@@ -136,7 +136,9 @@ const openModel = computed({
 });
 
 const ticketQuantities = ref<Record<string, number>>({});
-const customAnswers = ref<string[]>([]);
+const { customAnswers, answerValidation, resetCustomAnswers } = useBookingCustomAnswers(
+    () => props.bookingQuestions,
+);
 const formRef = useTemplateRef<QForm>('formRef');
 
 const wasSubmitted = ref(false);
@@ -176,14 +178,6 @@ const maximumReasons = computed(() =>
     }),
 );
 
-const answerValidation = computed(() =>
-    validateBookingCustomAnswers({
-        questions: props.bookingQuestions,
-        answers: customAnswers.value,
-        t,
-    }),
-);
-
 const contactSchema = createWalkInBookingContactFormSchema(t);
 const { handleSubmit, defineField, resetForm } = useForm({
     validationSchema: contactSchema,
@@ -205,7 +199,7 @@ function resetDialogState(): void {
     wasSubmitted.value = false;
     isSent.value = false;
     ticketQuantities.value = defaultTicketQuantities(props.ticketTypeOptions, freeSeats.value);
-    customAnswers.value = props.bookingQuestions.map(() => '');
+    resetCustomAnswers();
     resetForm({
         values: {
             contact_name: '',
@@ -222,15 +216,6 @@ watch(
         if (isOpen) {
             resetDialogState();
         }
-    },
-);
-
-/** Any sync of the program gives a new list: the answers already typed stay with their question. */
-watch(
-    () => props.bookingQuestions,
-    (questions, previousQuestions) => {
-        const answers = customAnswers.value;
-        customAnswers.value = questions.map((question) => answers[previousQuestions.indexOf(question)] ?? '');
     },
 );
 

@@ -50,7 +50,7 @@
                         v-if="bookingQuestions.length > 0"
                         v-model:answers="customAnswers"
                         :questions="bookingQuestions"
-                        :errors="customAnswerErrors"
+                        :errors="showAnswerErrors ? answerValidation.errors : {}"
                         :disabled="isSubmitting"
                     />
                     <q-select
@@ -78,7 +78,7 @@
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { useLiveQuery } from '@tanstack/vue-db';
@@ -88,6 +88,7 @@ import {
     type BookingAdminFormValues,
 } from '../models/bookings/bookings.validation';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
+import { useBookingCustomAnswers } from '../composables/useBookingCustomAnswers';
 import { DEFAULT_COUNTRY_CODE } from '../composables/useCountryOptions';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
@@ -95,10 +96,7 @@ import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useProgramTripSelectOptions } from '../composables/useProgramTripSelectOptions';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
-import {
-    parseProgramBookingQuestions,
-    validateBookingCustomAnswers,
-} from '../utilities/program-booking-questions';
+import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
 import AppCountrySelect from '../components/molecules/AppCountrySelect.vue';
@@ -112,8 +110,7 @@ const { addWalkInBooking } = useBookingAdminCrud();
 const { runWithNotify } = useNotifyAsyncAction();
 
 const ticketTypeId = ref('');
-const customAnswers = ref<string[]>([]);
-const customAnswerErrors = ref<Record<number, string>>({});
+const showAnswerErrors = ref(false);
 
 const programId = computed(() => String(route.params.programId ?? '').trim());
 
@@ -163,28 +160,7 @@ const bookingQuestions = computed(() =>
     ),
 );
 
-watch(
-    bookingQuestions,
-    (questions) => {
-        customAnswers.value = questions.map(() => '');
-        customAnswerErrors.value = {};
-    },
-    { immediate: true },
-);
-
-const customAnswersValid = computed(() => {
-    if (bookingQuestions.value.length === 0) {
-        return true;
-    }
-
-    return (
-        validateBookingCustomAnswers({
-            questions: bookingQuestions.value,
-            answers: customAnswers.value,
-            t,
-        }).customFieldMap !== null
-    );
-});
+const { customAnswers, answerValidation } = useBookingCustomAnswers(bookingQuestions);
 
 const canCreateBooking = computed(
     () =>
@@ -192,7 +168,7 @@ const canCreateBooking = computed(
         !isSubmitting.value &&
         programId.value.length > 0 &&
         ticketTypeId.value.trim().length > 0 &&
-        customAnswersValid.value,
+        answerValidation.value.customFieldMap !== null,
 );
 
 const { data: ticketTypesRaw } = useLiveQuery(
@@ -215,14 +191,10 @@ const ticketTypeOptions = computed(() =>
 );
 
 const onCreateSubmit = handleSubmit(async (values: BookingAdminFormValues) => {
-    const customValidation = validateBookingCustomAnswers({
-        questions: bookingQuestions.value,
-        answers: customAnswers.value,
-        t,
-    });
+    const { customFieldMap } = answerValidation.value;
 
-    if (customValidation.customFieldMap === null) {
-        customAnswerErrors.value = customValidation.errors;
+    if (customFieldMap === null) {
+        showAnswerErrors.value = true;
         return;
     }
 
@@ -236,7 +208,7 @@ const onCreateSubmit = handleSubmit(async (values: BookingAdminFormValues) => {
                 contactEmail: values.contact_email,
                 contactPhone: values.contact_phone,
                 country: values.country,
-                customFieldMap: customValidation.customFieldMap ?? {},
+                customFieldMap,
             });
             if (result == null) {
                 return;
