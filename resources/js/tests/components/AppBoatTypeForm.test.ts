@@ -151,6 +151,9 @@ describe('AppBoatTypeForm', () => {
         await textInput.setValue('Day cruiser');
         await flushPromises();
         await submitViaQForm();
+        await vi.waitFor(() => {
+            expect(mockCollectionRef.value?.insert).toHaveBeenCalled();
+        });
         expect(mockCollectionRef.value?.insert).toHaveBeenCalledWith(
             expect.objectContaining({
                 id: 'test-ulid-new',
@@ -173,6 +176,9 @@ describe('AppBoatTypeForm', () => {
         mountForm({ programId: 'p1', boatTypeId: null });
         await flushPromises();
         await submitViaQForm();
+        await vi.waitFor(() => {
+            expect(wrapper!.text()).toContain('Name is required');
+        });
         expect(mockCollectionRef.value?.insert).not.toHaveBeenCalled();
     });
 });
