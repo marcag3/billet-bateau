@@ -28,6 +28,13 @@ async function openMenu(wrapper: VueWrapper, name: string): Promise<HTMLElement[
     return [...document.querySelectorAll<HTMLElement>('.q-menu .q-item')];
 }
 
+/** What a screen reader says of the state of the guests. The text of a hidden icon does not count. */
+const spokenMarks = (wrapper: VueWrapper): string =>
+    wrapper
+        .findAll('.q-list .sr-only')
+        .map((text) => text.text())
+        .join(' ');
+
 const DEPARTURE = '2026-06-15T14:00:00Z';
 const TRIP_NAMES = { name: '10:00 AM, Rabaska', departure: '10:00 AM' };
 /** The accessible name of an action, with the departure it is for. */
@@ -107,18 +114,18 @@ describe('AppControlPanelTripCard seat release', () => {
 
 describe('AppControlPanelTripCard attendance answers', () => {
     it('marks the guests who answered that they are coming', () => {
-        const label = '[aria-label="programsControl.attendanceConfirmed"]';
+        const label = 'programsControl.attendanceConfirmed';
 
-        expect(mountCard(minutesBeforeDeparture(60), 2, true).findAll(label)).toHaveLength(1);
-        expect(mountCard(minutesBeforeDeparture(60)).findAll(label)).toHaveLength(0);
+        expect(spokenMarks(mountCard(minutesBeforeDeparture(60), 2, true))).toContain(label);
+        expect(spokenMarks(mountCard(minutesBeforeDeparture(60)))).not.toContain(label);
     });
 });
 
 it('marks a guest who has not confirmed their email address', () => {
-    const label = '[aria-label="programsControl.awaitingConfirmation"]';
+    const label = 'programsControl.awaitingConfirmation';
 
-    expect(mountCard(minutesBeforeDeparture(60)).find(label).exists()).toBe(false);
-    expect(mountCard(minutesBeforeDeparture(60), 2, false, true).find(label).exists()).toBe(true);
+    expect(spokenMarks(mountCard(minutesBeforeDeparture(60)))).not.toContain(label);
+    expect(spokenMarks(mountCard(minutesBeforeDeparture(60), 2, false, true))).toContain(label);
 });
 
 describe('AppControlPanelTripCard list', () => {
@@ -245,7 +252,7 @@ describe('AppControlPanelTripCard list', () => {
         const wrapper = mountGroup(groupCard('ready', 1, []));
         const nameButton = wrapper.get('.q-list button[type="button"]:not(.q-btn)');
 
-        expect(nameButton.get('[role="img"]').attributes('aria-label')).toBe('programsControl.present');
+        expect(spokenMarks(wrapper)).toContain('programsControl.present');
         expect(nameButton.text()).toContain('asd2');
         expect(nameButton.text()).toContain(forDeparture('programsControl.openBooking'));
         await nameButton.trigger('click');

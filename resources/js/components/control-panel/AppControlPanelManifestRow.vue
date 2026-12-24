@@ -7,10 +7,14 @@
                     v-on="opensBooking ? { click: () => emit('open-booking') } : {}">
                     <span class="block text-body1">
                         <q-icon v-if="mark != null" :name="MARKS[mark].icon" :color="MARKS[mark].color" size="xs"
-                            role="img" :title="t(MARKS[mark].label)" :aria-label="t(MARKS[mark].label)" />
+                            :title="t(MARKS[mark].label)" />
                         <span :class="{ 'text-primary': opensBooking, 'text-strike': struck }">{{ name }}</span>
+                        <!-- Quasar hides its icons from screen readers, whatever their label. -->
+                        <span v-if="mark != null" class="sr-only">, {{ t(MARKS[mark].label) }}</span>
                     </span>
-                    <span v-if="ticketType" class="block text-caption text-grey-9">{{ ticketType }}</span>
+                    <span v-if="ticketType" class="block text-caption text-grey-9">
+                        <span class="sr-only">, </span>{{ ticketType }}
+                    </span>
                     <span v-if="opensBooking" class="sr-only">
                         , {{ forDeparture(t('programsControl.openBooking')) }}
                     </span>
