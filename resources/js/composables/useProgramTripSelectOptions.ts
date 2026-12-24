@@ -2,6 +2,7 @@ import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useLiveQuery } from '@tanstack/vue-db';
 import { eq } from '@tanstack/db';
+import { currentTripVoyage } from '../utilities/trip-voyage';
 import { isTripSelectableForBooking } from '../utilities/booking-admin-validation';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import {
@@ -110,6 +111,7 @@ export function useProgramTripSelectOptions(options?: {
                 .from({ v: voyagesCol })
                 .where(({ v }) => eq(v.program_id, pid))
                 .select(({ v }) => ({
+                    id: v.id,
                     trip_id: v.trip_id,
                     status: v.status,
                 }));
@@ -117,16 +119,12 @@ export function useProgramTripSelectOptions(options?: {
         [powersync.collections.voyages, activeProgramIdRef],
     );
 
-    const voyageStatusByTripId = computed(() => {
-        const map = new Map<string, string | null>();
-        for (const row of liveQueryRows<{ trip_id: string | null; status: string | null }>(
-            voyagesRaw.value,
-        )) {
+    const voyagesByTripId = computed(() => {
+        type VoyageRow = { id: string; trip_id: string | null; status: string | null };
+        const map = new Map<string, VoyageRow[]>();
+        for (const row of liveQueryRows<VoyageRow>(voyagesRaw.value)) {
             const tripId = String(row.trip_id ?? '').trim();
-            if (tripId.length === 0 || map.has(tripId)) {
-                continue;
-            }
-            map.set(tripId, row.status);
+            map.set(tripId, [...(map.get(tripId) ?? []), row]);
         }
         return map;
     });
@@ -150,10 +148,9 @@ export function useProgramTripSelectOptions(options?: {
                 return true;
             }
 
-            const status = voyageStatusByTripId.value.get(tripId);
-            const voyage = status === undefined ? null : { status };
-
-            return isTripSelectableForBooking(voyage);
+            return isTripSelectableForBooking(
+                currentTripVoyage(voyagesByTripId.value.get(tripId) ?? []),
+            );
         });
     });
 

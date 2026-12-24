@@ -22,6 +22,7 @@ import {
     resolveControlPanelTripDisplayStatus,
 } from '../utilities/control-panel-day-board';
 import { ticketsWithoutPassenger } from '../utilities/booking-attendance';
+import { currentTripVoyage } from '../utilities/trip-voyage';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
 import type { VoyageOutput } from './voyages.collection';
 import type { PassengerOutput } from './passengers.collection';
@@ -210,7 +211,7 @@ export function reduceDayStatsRows(
 }
 
 /**
- * Day trips with nested includes: booking tickets and voyage (passengers + pivots).
+ * Day trips with nested includes: booking tickets and voyages (passengers + pivots).
  * The booking include starts from `booking_tickets`: rows are keyed by the `from` source, and starting
  * from `bookings` makes the whole query fail as soon as one booking has several tickets.
  */
@@ -259,12 +260,10 @@ export function buildControlPanelTripCardsQuery(
                         booking_confirmation_expires_at: booking.confirmation_expires_at,
                     })),
             ),
-            voyage: toArray(
+            voyages: toArray(
                 qb
                     .from({ voyage: cols.voyages })
                     .where(({ voyage }) => eq(voyage.trip_id, trip.id))
-                    .orderBy(({ voyage }) => voyage.id, 'asc')
-                    .limit(1)
                     .select(({ voyage }) => ({
                         id: voyage.id,
                         program_id: voyage.program_id,
@@ -310,20 +309,6 @@ export function buildControlPanelTripCardsQuery(
                     })),
             ),
         }));
-}
-
-function firstRowOrValue<T>(value: T | T[] | { toArray: T[] } | null | undefined): T | null {
-    if (value == null) {
-        return null;
-    }
-    if (Array.isArray(value)) {
-        return value[0] ?? null;
-    }
-    if (typeof value === 'object' && 'toArray' in value) {
-        const rows = (value as { toArray: T[] }).toArray;
-        return rows[0] ?? null;
-    }
-    return value;
 }
 
 function asArray<T>(value: T[] | { toArray?: T[] | (() => T[]) } | null | undefined): T[] {
@@ -495,17 +480,6 @@ function toBookingTicketRow(ticket: BookingTicketIncludeRow): ControlPanelBookin
     };
 }
 
-function extractVoyageInclude(voyage: ControlPanelTripCardQueryRow['voyage']): VoyageIncludeRow | null {
-    return firstRowOrValue(
-        voyage as unknown as
-            | VoyageIncludeRow
-            | VoyageIncludeRow[]
-            | { toArray: VoyageIncludeRow[] }
-            | null
-            | undefined,
-    );
-}
-
 function stripVoyageInclude(voyageInclude: VoyageIncludeRow): VoyageOutput {
     const {
         passengers: _passengers,
@@ -522,7 +496,10 @@ export function mapControlPanelTripCardRow(
 ): {
     trip: TripWithRelationsRow;
     voyage: VoyageOutput | null;
-    /** Whoever boarded stays here, even if their booking was cancelled meanwhile. */
+    /**
+     * Whoever boarded stays here, even if their booking was cancelled meanwhile, or if they are on
+     * another departure of the trip.
+     */
     passengers: PassengerOutput[];
     bookedTicketNames: string[];
     bookedCount: number;
@@ -537,11 +514,12 @@ export function mapControlPanelTripCardRow(
     initialBoatIds: string[];
     initialGuideIds: string[];
 } {
-    const voyageInclude = extractVoyageInclude(row.voyage);
+    const voyageIncludes = asArray(row.voyages) as unknown as VoyageIncludeRow[];
+    const voyageInclude = currentTripVoyage(voyageIncludes);
     const voyage: VoyageOutput | null = voyageInclude
         ? stripVoyageInclude(voyageInclude)
         : null;
-    const passengers = asArray(voyageInclude?.passengers);
+    const passengers = voyageIncludes.flatMap((include) => asArray(include.passengers));
     const allTickets = withoutExpiredTickets(
         asArray(row.bookingTickets).map(normalizeBookingTicketRow),
         passengers,

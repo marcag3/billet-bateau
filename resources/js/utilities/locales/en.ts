@@ -1014,6 +1014,7 @@ export default {
         bookingSaved: "Booking saved.",
         bookingDeleted: "Booking deleted.",
         voyageNotFound: "Voyage not found.",
+        tripAlreadyHasVoyage: "This trip already has a voyage.",
         bookingNotFound: "Booking not found.",
         deleteVoyageTitle: "Delete voyage?",
         deleteVoyageMessage: "Delete this voyage? This cannot be undone.",

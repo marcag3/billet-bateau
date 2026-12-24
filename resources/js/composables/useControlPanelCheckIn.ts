@@ -1,8 +1,11 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { liveQueryRows } from '../powersync/live-query-casts';
+import type { VoyageOutput } from '../powersync/voyages.collection';
 import { useBookingAdminCrud } from './useBookingAdminCrud';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
+import { findTripVoyage, newTripVoyageId } from '../utilities/trip-voyage';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
 import { isControlPanelTripFinished } from '../utilities/control-panel-day-board';
 import {
@@ -45,13 +48,18 @@ export function useControlPanelCheckIn() {
                     throw new Error('Collections not ready.');
                 }
 
+                const trip = input.card.trip;
+                const tripId = String(trip.id);
+                // Another device may have created it while the dialog was open.
+                const voyages = liveQueryRows<VoyageOutput>(voyagesCol.toArray);
+                const voyage = findTripVoyage(voyages, tripId) ?? input.card.voyage;
+
                 // It may have arrived while the dialog was open. The server would accept the guests, for
                 // devices that boarded them offline.
-                if (isControlPanelTripFinished(input.card.voyage)) {
+                if (isControlPanelTripFinished(voyage)) {
                     throw new Error(t('programsControl.departureFinished'));
                 }
 
-                const trip = input.card.trip;
                 const waterRouteId = String(trip.water_route_id ?? '').trim();
                 if (waterRouteId.length === 0) {
                     throw new Error(t('programsControl.missingWaterRoute'));
@@ -66,17 +74,16 @@ export function useControlPanelCheckIn() {
                     throw new Error(t('programsControl.capacityFull'));
                 }
 
-                let voyageId =
-                    input.card.voyage?.id != null ? String(input.card.voyage.id) : '';
+                let voyageId = voyage?.id != null ? String(voyage.id) : '';
 
                 if (voyageId.length === 0) {
-                    voyageId = ulid();
+                    voyageId = newTripVoyageId(voyages, tripId);
                     await voyagesCol
                         .insert({
                             id: voyageId,
                             program_id: programId,
                             user_id: null,
-                            trip_id: String(trip.id),
+                            trip_id: tripId,
                             water_route_id: waterRouteId,
                             scheduled_departure_at: null,
                             started_at: null,

@@ -245,11 +245,10 @@ describe('control-panel-queries', () => {
         expect(topSelect).toEqual(expect.any(Function));
         const topProjection = topSelect!({ trip: { id: 'trip-1' } });
         expect(topProjection).toHaveProperty('bookingTickets');
-        expect(topProjection).toHaveProperty('voyage');
+        expect(topProjection).toHaveProperty('voyages');
         expect(topProjection).not.toHaveProperty('passengers');
         expect(topProjection).not.toHaveProperty('voyageBoatPivotIds');
         expect(topProjection).not.toHaveProperty('voyageGuidePivotIds');
-        expect(qb.limit).toHaveBeenCalledWith(1);
         expect(qb.findOne).not.toHaveBeenCalled();
     });
 
@@ -257,7 +256,7 @@ describe('control-panel-queries', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',
             program_id: 'prog-1',
-            voyage: {
+            voyages: [{
                 id: 'v1',
                 program_id: 'prog-1',
                 user_id: null,
@@ -273,7 +272,7 @@ describe('control-panel-queries', () => {
                     { id: 'vb-2', boat_id: 'boat-b' },
                 ],
                 voyageGuidePivotIds: [{ id: 'vg-1', guide_id: 'guide-x' }],
-            },
+            }],
             bookingTickets: [],
         } as never, NOW_MS);
 
@@ -284,11 +283,11 @@ describe('control-panel-queries', () => {
         expect(mapped.initialGuideIds).toEqual(['guide-x']);
     });
 
-    it('mapControlPanelTripCardRow maps voyage from one-element array after depart', () => {
+    it('mapControlPanelTripCardRow maps the voyage and its passengers after depart', () => {
         const mapped = mapControlPanelTripCardRow({
             id: '01kswq5ryy30ymzwwrmt7hzwfj',
             program_id: 'prog-1',
-            voyage: [
+            voyages: [
                 {
                     id: 'v1',
                     program_id: 'prog-1',
@@ -321,11 +320,11 @@ describe('control-panel-queries', () => {
         expect(mapped.passengers[0]?.name).toBe('Ada');
     });
 
-    it('mapControlPanelTripCardRow handles null voyage', () => {
+    it('mapControlPanelTripCardRow handles a trip without a voyage', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',
             program_id: 'prog-1',
-            voyage: null,
+            voyages: [],
             bookingTickets: [],
         } as never, NOW_MS);
 
@@ -341,7 +340,7 @@ describe('control-panel-queries', () => {
         const mapped = mapControlPanelTripCardRow({
             id: '01kswq5ryy30ymzwwrmt7hzwfj',
             program_id: 'prog-1',
-            voyage: null,
+            voyages: [],
             bookingTickets: [
                 {
                     id: 'bt-1',
@@ -378,7 +377,7 @@ describe('control-panel-queries', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',
             program_id: 'prog-1',
-            voyage: {
+            voyages: [{
                 id: 'v1',
                 program_id: 'prog-1',
                 user_id: null,
@@ -391,7 +390,7 @@ describe('control-panel-queries', () => {
                 passengers: [{ id: 'p1', name: 'Ada', booking_id: 'b1', booking_ticket_id: 'bt-1' }],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
-            },
+            }],
             bookingTickets: [
                 {
                     id: 'bt-1',
@@ -430,13 +429,13 @@ describe('control-panel-queries', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',
             program_id: 'prog-1',
-            voyage: {
+            voyages: [{
                 id: 'v1',
                 status: 'cancelled',
                 passengers: [],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
-            },
+            }],
             bookingTickets: [
                 {
                     id: 'bt-1',
@@ -459,7 +458,7 @@ describe('control-panel-queries', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',
             program_id: 'prog-1',
-            voyage: {
+            voyages: [{
                 id: 'v1',
                 status: 'underway',
                 passengers: [
@@ -482,7 +481,7 @@ describe('control-panel-queries', () => {
                 ],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
-            },
+            }],
             bookingTickets: [
                 {
                     id: 'bt-1',
@@ -517,7 +516,7 @@ describe('control-panel-queries', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',
             program_id: 'prog-1',
-            voyage: {
+            voyages: [{
                 id: 'v1',
                 status: 'cancelled',
                 passengers: [
@@ -532,7 +531,7 @@ describe('control-panel-queries', () => {
                 ],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
-            },
+            }],
             bookingTickets: [
                 {
                     id: 'bt-1',
@@ -553,13 +552,13 @@ describe('control-panel-queries', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',
             program_id: 'prog-1',
-            voyage: {
+            voyages: [{
                 id: 'v1',
                 status: 'ready',
                 passengers: [],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
-            },
+            }],
             bookingTickets: [
                 {
                     id: 'bt-1',
@@ -595,7 +594,7 @@ describe('control-panel-queries', () => {
         const row = {
             id: 'trip-1',
             program_id: 'prog-1',
-            voyage: null,
+            voyages: [],
             bookingTickets: [
                 ticket('bt-1', null),
                 ticket('bt-2', '2026-07-04T15:55:00Z'),
@@ -613,13 +612,13 @@ describe('control-panel-queries', () => {
 
         const readmitted = mapControlPanelTripCardRow({
             ...row,
-            voyage: {
+            voyages: [{
                 id: 'v1',
                 status: 'ready',
                 passengers: [{ id: 'p1', name: 'bt-2', booking_id: 'b1', booking_ticket_id: 'bt-2' }],
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
-            },
+            }],
         } as never, NOW_MS);
         expect(controlPanelCardOccupiedCount(readmitted)).toBe(2);
         expect(readmitted.releasedBookingGroups[0]?.tickets.map(({ id }) => id)).toEqual(['bt-3']);
@@ -651,11 +650,32 @@ describe('control-panel-queries', () => {
         ]);
     });
 
+    it.each([
+        [['ready', 'underway'], 'v2'],
+        [['cancelled', 'completed'], 'v2'],
+        [['ready', 'ready'], 'v1'],
+    ])('shows everyone when the trip has two departures (%j)', async (statuses, shownVoyageId) => {
+        const row = await loadTripCardRow({
+            voyages: statuses.map((status, index) => ({ id: `v${index + 1}`, trip_id: 'trip-1', status })),
+            bookings: [],
+            booking_tickets: [],
+            passengers: [
+                { id: 'p1', voyage_id: 'v1', name: 'Alex' },
+                { id: 'p2', voyage_id: 'v2', name: 'Sam' },
+            ],
+        });
+
+        const card = mapControlPanelTripCardRow(row, NOW_MS);
+
+        expect(card.voyage?.id).toBe(shownVoyageId);
+        expect(card.passengers.map((passenger) => passenger.name).sort()).toEqual(['Alex', 'Sam']);
+    });
+
     it.each(seatOccupancy.cases)(
         'counts the same seats as the server: $name',
         async ({ bookings, passengers, seats }) => {
             const row = await loadTripCardRow({
-                voyages: [{ id: 'v1', trip_id: 'trip-1', status: 'ready' }],
+                voyages: ['v1', 'v2'].map((id) => ({ id, trip_id: 'trip-1', status: 'ready' })),
                 bookings: bookings.map(({ id, tickets: _tickets, ...booking }) => ({
                     id,
                     trip_id: 'trip-1',

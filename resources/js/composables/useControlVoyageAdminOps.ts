@@ -1,7 +1,9 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { liveQueryRows } from '../powersync/live-query-casts';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
+import { findTripVoyage, newTripVoyageId } from '../utilities/trip-voyage';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
 
@@ -73,7 +75,12 @@ export function useControlVoyageAdminOps() {
             throw new Error('Collections not ready.');
         }
 
-        const voyageId = ulid();
+        const voyages = liveQueryRows<VoyageOutput>(voyagesCol.toArray);
+        if (findTripVoyage(voyages, input.tripId) != null) {
+            throw new Error(t('programsControlAdmin.tripAlreadyHasVoyage'));
+        }
+
+        const voyageId = newTripVoyageId(voyages, input.tripId);
         await voyagesCol
             .insert({
                 id: voyageId,

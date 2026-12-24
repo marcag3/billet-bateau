@@ -1,0 +1,38 @@
+import { ulid } from 'ulid';
+
+type TripVoyage = { id: string; status?: string | null };
+
+/** Same order as `VoyageStatus::precedence()` on the server. */
+const STATUS_PRECEDENCE = ['underway', 'completed', 'cancelled', 'ready', 'draft'];
+
+function precedence(voyage: TripVoyage): number {
+    const index = STATUS_PRECEDENCE.indexOf(String(voyage.status ?? '').trim());
+    return index === -1 ? STATUS_PRECEDENCE.length : index;
+}
+
+/**
+ * The departure of a trip, given all of its departures. A trip has one, but some created offline before
+ * departures shared the id of their trip have more.
+ */
+export function currentTripVoyage<T extends TripVoyage>(voyages: readonly T[]): T | null {
+    const [first] = [...voyages].sort(
+        (a, b) => precedence(a) - precedence(b) || (a.id < b.id ? -1 : 1),
+    );
+    return first ?? null;
+}
+
+/** The departure of a trip, among those of the whole program. */
+export function findTripVoyage<T extends TripVoyage & { trip_id: string | null }>(
+    voyages: readonly T[],
+    tripId: string,
+): T | null {
+    return currentTripVoyage(voyages.filter((voyage) => voyage.trip_id === tripId));
+}
+
+/**
+ * A departure shares the id of its trip: two offline devices that each create it then upload the same
+ * row. The id is only taken when staff moved that departure to another trip.
+ */
+export function newTripVoyageId(voyages: readonly TripVoyage[], tripId: string): string {
+    return voyages.some((voyage) => voyage.id === tripId) ? ulid() : tripId;
+}

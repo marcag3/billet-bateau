@@ -1041,6 +1041,7 @@ export default {
         bookingSaved: "Réservation enregistrée.",
         bookingDeleted: "Réservation supprimée.",
         voyageNotFound: "Voyage introuvable.",
+        tripAlreadyHasVoyage: "Un voyage existe déjà pour cette sortie.",
         bookingNotFound: "Réservation introuvable.",
         deleteVoyageTitle: "Supprimer le voyage ?",
         deleteVoyageMessage: "Supprimer ce voyage ? Cette action est irréversible.",

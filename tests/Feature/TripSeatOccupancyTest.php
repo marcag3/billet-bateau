@@ -31,7 +31,7 @@ class TripSeatOccupancyTest extends TestCase
         $program = Program::factory()->create();
         $trip = Trip::factory()->forProgram($program)->create();
         $ticketType = TicketType::factory()->forProgram($program)->create();
-        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
+        $voyages = [];
         $bookingIds = [];
         $ticketIds = [];
 
@@ -50,6 +50,8 @@ class TripSeatOccupancyTest extends TestCase
         }
 
         foreach ($passengers as $passenger) {
+            $voyage = $voyages[$passenger['voyage_id'] ?? 'v1'] ??= Voyage::factory()->forTrip($trip)
+                ->create(['status' => VoyageStatus::Ready]);
             Passenger::factory()->forVoyage($voyage)->create([
                 'booking_id' => isset($passenger['booking_id']) ? $bookingIds[$passenger['booking_id']] : null,
                 'booking_ticket_id' => isset($passenger['booking_ticket_id']) ? $ticketIds[$passenger['booking_ticket_id']] : null,

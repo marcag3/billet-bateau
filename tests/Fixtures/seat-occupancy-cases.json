@@ -1,5 +1,5 @@
 {
-    "description": "Seats taken on a trip whose voyage is boarding. PHPUnit and Vitest both run every case. A booking, ticket or passenger lists its database columns; a column left out is null. The current time is `now`.",
+    "description": "Seats taken on a trip whose voyage is boarding. PHPUnit and Vitest both run every case. A booking, ticket or passenger lists its database columns; a column left out is null, except `voyage_id`: a passenger without one is on the first voyage. The current time is `now`.",
     "now": "2026-07-10T17:58:00Z",
     "cases": [
         {
@@ -146,6 +146,16 @@
             "bookings": [{ "id": "b1", "deleted_at": "2026-07-09T12:00:00Z", "tickets": [] }],
             "passengers": [{ "booking_id": "b1" }],
             "seats": 1
+        },
+        {
+            "name": "passengers of a second departure of the trip take a seat too",
+            "bookings": [{ "id": "b1", "tickets": [{ "id": "t1" }, { "id": "t2" }, { "id": "t3" }] }],
+            "passengers": [
+                { "booking_id": "b1", "booking_ticket_id": "t1" },
+                { "booking_id": "b1", "booking_ticket_id": "t2", "voyage_id": "v2" },
+                { "voyage_id": "v2" }
+            ],
+            "seats": 4
         }
     ]
 }
