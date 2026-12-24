@@ -22,6 +22,11 @@ const restrictedDataCollection = {
     graphQL: { document: false, variables: false },
 } satisfies NonNullable<Parameters<typeof Sentry.init>[0]>["dataCollection"];
 
+/** Links sent by email carry their token after the `#`: it must not leave the browser. */
+function withoutFragment(url: unknown): unknown {
+    return typeof url === "string" ? url.replace(/#.*$/, "") : url;
+}
+
 export function initSentry(app: App): void {
     const dsn = import.meta.env.VITE_SENTRY_DSN;
 
@@ -37,6 +42,20 @@ export function initSentry(app: App): void {
             ? { dataCollection: restrictedDataCollection }
             : {}),
         environment: import.meta.env.MODE,
+        beforeSend(event) {
+            if (event.request?.url != null) {
+                event.request.url = String(withoutFragment(event.request.url));
+            }
+            return event;
+        },
+        beforeBreadcrumb(breadcrumb) {
+            for (const key of ["from", "to", "url"]) {
+                if (breadcrumb.data?.[key] != null) {
+                    breadcrumb.data[key] = withoutFragment(breadcrumb.data[key]);
+                }
+            }
+            return breadcrumb;
+        },
         ignoreErrors: [
             // Facebook/Meta in-app browser injects scripts (e.g. sendDataToNative) that
             // assume window.webkit.messageHandlers exists outside a native WKWebView bridge.
