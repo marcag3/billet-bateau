@@ -80,11 +80,6 @@
                                         name: 'programs.control',
                                         params: { programId: String(program.id) },
                                     }" />
-                                <q-btn icon="confirmation_number" color="primary" flat no-caps
-                                    :label="t('programsList.checkinManager')" :to="{
-                                        name: 'programs.checkin',
-                                        params: { programId: String(program.id) },
-                                    }" />
                             </q-card-actions>
                         </q-card>
                     </div>

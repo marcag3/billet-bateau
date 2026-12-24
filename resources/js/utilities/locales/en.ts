@@ -34,7 +34,6 @@ export default {
         workspaceContext: {
             edit: "Edit",
             control: "Control",
-            checkin: "Check-in",
         },
     },
     auth: {
@@ -1022,9 +1021,6 @@ export default {
         ticketAdded: "Ticket added.",
         ticketSaved: "Ticket saved.",
     },
-    programsCheckin: {
-        title: "Check-in manager",
-    },
     profile: {
         title: "Profile",
         userMenuNamed: "{name}: user menu",
@@ -1056,7 +1052,6 @@ export default {
         tabArchived: "Archived",
         editProgram: "Edit program",
         controlPanel: "Control panel",
-        checkinManager: "Check-in manager",
         isActive: "List on public site",
         slug: "URL slug",
         slugHint:

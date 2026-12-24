@@ -19,7 +19,6 @@ import {
 const WORKSPACE_CONTEXT_LABEL_KEYS: Record<ProgramWorkspaceContext, string> = {
     edit: "common.workspaceContext.edit",
     control: "common.workspaceContext.control",
-    checkin: "common.workspaceContext.checkin",
 };
 
 type UseProgramWorkspaceLayoutOptions = {

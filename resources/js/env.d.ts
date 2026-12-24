@@ -12,8 +12,8 @@ declare module "vue-router" {
         requiresSelectedProgram?: boolean;
         /** PowerSync streams that must finish before page content is shown. */
         syncStreams?: Array<"user_scope" | "program_scope">;
-        /** Edit / Control / Check-in shell under a program. */
-        programContext?: "edit" | "control" | "checkin";
+        /** Edit / Control shell under a program. */
+        programContext?: "edit" | "control";
     }
 }
 

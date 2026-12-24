@@ -61,7 +61,7 @@ Priority order for **staging → production** next week:
 | 3   | **Control: manual check-in** — pick booking on trip card → create `check_ins` + manifest `passengers` from `booking_tickets`            | Frontend   |
 | 4   | **Control: QR check-in** — booking reference in confirmation (email/UI); scanner on control board resolves booking → same check-in path | Full stack |
 | 5   | ~~**Guides CRUD**~~ — edit-context list/create/edit, uplink `guides`, EN/FR copy                                                        | Full stack |
-| 6   | **Hide check-in context** — remove/hide `checkin-context` nav; document two-context v1                                                  | Frontend   |
+| 6   | ~~**Hide check-in context**~~ — removed; old `checkin-context` links open the control panel                                             | Frontend   |
 | 7   | **i18n sweep** — control, guides, check-in: add keys to `en.ts` / `fr.ts` for any new screens                                         | Frontend   |
 | 8   | **E2E dry run** — public book → control board → QR or manual check-in → _Départ_ → arrive; offline replay                               | QA         |
 
@@ -130,7 +130,7 @@ After selecting a program, staff use **two** contexts:
 | **Edit**    | `/programs/:id/edit-context/` | Catalog & schedule: program, boats, products, **guides**, ticket types, template days, trips |
 | **Control** | `…/control-context/control`   | Day ops: board, _Départs_, **check-in** (QR + manual), manifest, walk-ins                    |
 
-`checkin-context` routes exist in code but are **not part of v1** — check-in ships only inside Control.
+Check-in happens only inside Control. Old `checkin-context` links redirect to the control panel.
 
 Context layouts set shell behavior (nav, program switch policy) via Pinia `appLayout` while mounted.
 

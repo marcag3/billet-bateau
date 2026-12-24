@@ -34,7 +34,6 @@ export default {
         workspaceContext: {
             edit: "Édition",
             control: "Contrôle",
-            checkin: "Billets",
         },
     },
     auth: {
@@ -1045,9 +1044,6 @@ export default {
         ticketAdded: "Billet ajouté.",
         ticketSaved: "Billet enregistré.",
     },
-    programsCheckin: {
-        title: "Gestion des enregistrements",
-    },
     profile: {
         title: "Profil",
         userMenuNamed: "{name} : menu utilisateur",
@@ -1081,7 +1077,6 @@ export default {
         tabArchived: "Archivés",
         editProgram: "Modifier",
         controlPanel: "Contrôle",
-        checkinManager: "Billets",
         isActive: "Publié sur le site public",
         slug: "Identifiant d'URL",
         slugHint:

@@ -8,7 +8,7 @@ let currentRouterPush = vi.fn();
 type MockMatchedRecord = {
     meta: {
         requiresSelectedProgram?: boolean;
-        programContext?: "edit" | "control" | "checkin";
+        programContext?: "edit" | "control";
     };
 };
 
@@ -238,17 +238,15 @@ describe("useProgramWorkspaceLayout context switcher", () => {
         });
     }
 
-    test("exposes three context options in stable order", () => {
+    test("exposes the context options in stable order", () => {
         const { contextSwitcherOptions } = callComposable();
         expect(contextSwitcherOptions.value.map((o) => o.value)).toEqual([
             "edit",
             "control",
-            "checkin",
         ]);
         expect(contextSwitcherOptions.value.map((o) => o.icon)).toEqual([
             "edit",
             "dashboard",
-            "confirmation_number",
         ]);
     });
 

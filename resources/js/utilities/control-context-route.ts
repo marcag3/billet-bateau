@@ -1,4 +1,4 @@
-import type { LocationQuery, LocationQueryRaw, RouteLocationNormalizedLoaded } from 'vue-router';
+import type { LocationQuery, LocationQueryRaw, RouteLocation } from 'vue-router';
 import { isValidCalendarDateYmd } from './program-timezone-datetime';
 
 /** The day and filters shared by the control, voyages and bookings pages. They live in the URL only. */
@@ -34,7 +34,7 @@ export function withControlDayView(query: LocationQuery, view: ControlDayView): 
 
 /** A page of the same program, on the same day and with the same filters. */
 export function controlContextNamedRoute(
-    route: RouteLocationNormalizedLoaded,
+    route: Pick<RouteLocation, 'params' | 'query'>,
     name: string,
     params: Record<string, string> = {},
 ) {
