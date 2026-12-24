@@ -105,15 +105,13 @@ function departureTimeOnPanel(iso: string): string {
         pendingBookingGroups: [],
         activePendingBookingGroups: [],
         releasedBookingGroups: [],
+        ticketTypeIdsByTicketId: {},
         initialBoatIds: [],
         initialGuideIds: [],
     } as unknown as ControlPanelTripCardModel;
     return mount(AppControlPanelTripCard, {
         props: { card, programTimezone: mocks.programTimezone.value, nowMs: 0 },
-        global: {
-            plugins: [Quasar],
-            stubs: { QScrollArea: { template: '<div><slot /></div>' } },
-        },
+        global: { plugins: [Quasar] },
     })
         .find('.text-h6')
         .text();

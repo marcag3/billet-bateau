@@ -507,6 +507,8 @@ export function mapControlPanelTripCardRow(
     /** Not checked in, seat given away: they take no seat unless they are readmitted. */
     releasedBookingGroups: ControlPanelPendingBookingGroup[];
     activePendingBookingGroups: ControlPanelPendingBookingGroup[];
+    /** Covers cancelled bookings too, for whoever boarded with one. */
+    ticketTypeIdsByTicketId: Record<string, string | null>;
     voyageBoatPivotIds: string[];
     voyageGuidePivotIds: string[];
     initialBoatIds: string[];
@@ -518,11 +520,8 @@ export function mapControlPanelTripCardRow(
         ? stripVoyageInclude(voyageInclude)
         : null;
     const passengers = voyageIncludes.flatMap((include) => asArray(include.passengers));
-    const allTickets = withoutExpiredTickets(
-        asArray(row.bookingTickets).map(normalizeBookingTicketRow),
-        passengers,
-        nowMs,
-    );
+    const ticketRows = asArray(row.bookingTickets).map(normalizeBookingTicketRow);
+    const allTickets = withoutExpiredTickets(ticketRows, passengers, nowMs);
     const tickets = bookingTicketsForTripCard(allTickets, voyage);
     const activeTickets = activeBookingTickets(allTickets);
     const names: string[] = [];
@@ -553,6 +552,9 @@ export function mapControlPanelTripCardRow(
         releasedBookingGroups: groupTicketsByBookingId(unboarded.released.map(toBookingTicketRow)),
         activePendingBookingGroups: groupTicketsByBookingId(
             activeUnboarded.pending.map(toBookingTicketRow),
+        ),
+        ticketTypeIdsByTicketId: Object.fromEntries(
+            ticketRows.map((ticket) => [ticket.id, ticket.ticket_type_id]),
         ),
         voyageBoatPivotIds: voyageBoatPivots.map((p) => String(p.id)),
         voyageGuidePivotIds: voyageGuidePivots.map((p) => String(p.id)),

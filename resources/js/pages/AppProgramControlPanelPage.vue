@@ -14,13 +14,13 @@
         </p>
 
         <div v-else class="control-panel-trip-lane min-w-0 w-full overflow-x-auto snap-x snap-mandatory">
-            <div class="flex flex-nowrap w-max"
-                :style="{ height: `${CONTROL_PANEL_TRIP_CARD_HEIGHT_PX}px` }">
+            <div class="flex flex-nowrap items-start w-max">
                 <AppControlPanelTripCard v-for="item in visibleTripCards" :key="String(item.trip.id)" :card="item"
                     :program-timezone="programTimezone" :boat-names-by-id="boatNamesById"
-                    :guide-names-by-id="guideNamesById" :now-ms="nowMs" @open-depart="openDepartModal(item)"
+                    :guide-names-by-id="guideNamesById" :ticket-type-titles-by-id="ticketTypeTitlesById"
+                    :now-ms="nowMs" @open-depart="openDepartModal(item)"
                     @arrive="confirmArrive(item)" @cancel="confirmCancel(item)" @uncancel="confirmUncancel(item)" @open-walk-in="openWalkInModal(item)"
-                    @remove-booked-ticket="(ticketId, bookingId) => onRemoveBookedTicket(item, ticketId, bookingId)"
+                    @remove-booking="cancelBooking"
                     @undo-check-in-passenger="(passengerId) => undoCheckInForPassenger(passengerId, item.passengers)"
                     @remove-passenger="(passengerId) => removePassenger(passengerId)"
                     @check-in-booking="(bookingId, tickets) => onCheckInBooking(item, bookingId, tickets)"
@@ -73,7 +73,6 @@ import { useControlPanelUndoCheckIn } from "../composables/useControlPanelUndoCh
 import { useControlPanelSeatRelease } from "../composables/useControlPanelSeatRelease";
 import { useCurrentTime } from "../composables/useCurrentTime";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
-import { CONTROL_PANEL_TRIP_CARD_HEIGHT_PX } from "../utilities/control-panel-trip-card-layout";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppControlPanelDayToolbar from "../components/control-panel/AppControlPanelDayToolbar.vue";
@@ -401,14 +400,6 @@ async function onConfirmWalkIn(payload: WalkInBookingConfirmPayload): Promise<vo
         bookingId: result.bookingId,
         tickets: result.tickets,
     });
-}
-
-function onRemoveBookedTicket(
-    _card: ControlPanelTripCardModel,
-    _ticketId: string,
-    bookingId: string,
-): void {
-    void cancelBooking(bookingId);
 }
 
 function onCheckInBooking(

@@ -1,11 +1,10 @@
 <template>
     <div class="relative isolate snap-start shrink-0 overflow-hidden flex flex-col"
         :style="tripCardSizeStyle">
-        <svg class="absolute inset-0 -z-10 pointer-events-none" :style="tripDisplayStatusStyle" viewBox="0 0 200 480"
+        <q-resize-observer :debounce="0" @resize="({ height }) => (cardHeightPx = height)" />
+        <svg class="absolute inset-0 -z-10 pointer-events-none" :style="tripDisplayStatusStyle" :viewBox="hull.viewBox"
             xmlns="http://www.w3.org/2000/svg">
-            <path
-                d="M 100 12 C 55 35, 16 130, 16 250 C 16 350, 40 430, 60 455 C 70 462, 85 466, 100 466 C 115 466, 130 462, 140 455 C 160 430, 184 350, 184 250 C 184 130, 145 35, 100 12 Z"
-                fill="white" stroke="currentColor" stroke-width="3" />
+            <path :d="hull.path" fill="white" stroke="currentColor" stroke-width="3" />
         </svg>
 
         <div class="shrink-0 mt-14 w-full min-w-0 px-14">
@@ -15,10 +14,10 @@
                 <div v-if="overbooked.length > 0" class="text-body2 text-weight-medium text-negative">
                     {{ overbooked }}
                 </div>
-                <div v-if="absentCount > 0" class="text-body2">
-                    {{ t('programsControl.absentCount', { count: absentCount }) }}
-                </div>
                 <AppTripStatusChip :voyage-status="card.voyage?.status" />
+                <div v-if="attendanceCounts.length > 0" class="text-body2">
+                    {{ attendanceCounts.join(' · ') }}
+                </div>
                 <div class="text-body2 ellipsis block max-w-full mx-auto" :title="productTitle">
                     {{ productTitle }}
                 </div>
@@ -38,57 +37,24 @@
                 @click="emit('release-seats')" />
         </div>
 
-        <div class="col relative-position min-h-0 mx-10  mb-16">
-            <q-scroll-area class="fit">
-                <q-list separator>
-                    <q-item v-for="item in manifestSlots" :key="item.key">
-                        <q-item-section v-if="item.kind !== 'empty'">
-                            <div class="row items-center no-wrap w-full ">
-                                <q-icon v-if="item.kind === 'passenger'" name="check" color="positive" size="xs" />
-                                <q-icon v-else-if="item.kind === 'absent'" name="person_off" color="grey-8" size="xs"
-                                    :aria-label="t('programsControl.absent')" />
-                                <q-icon v-else-if="item.kind === 'released'" name="event_seat" color="grey-7" size="xs"
-                                    :aria-label="t('programsControl.seatReleased')" />
-                                <q-icon v-else-if="item.tickets.some((ticket) => ticket.awaiting_confirmation)"
-                                    name="mark_email_unread" color="orange-10" size="xs" role="img"
-                                    :title="t('programsControl.awaitingConfirmation')"
-                                    :aria-label="t('programsControl.awaitingConfirmation')" />
-                                <q-icon v-else-if="item.tickets.some((ticket) => ticket.attendance_confirmed)"
-                                    name="thumb_up" color="primary" size="xs" role="img"
-                                    :title="t('programsControl.attendanceConfirmed')"
-                                    :aria-label="t('programsControl.attendanceConfirmed')" />
-                                <div
-                                    class="col text-body1"
-                                    :class="{
-                                        'cursor-pointer text-primary': manifestItemBookingId(item) != null,
-                                        'text-strike': item.kind === 'absent' || item.kind === 'released',
-                                    }"
-                                    @click="onBookingNameClick(item)"
-                                >
-                                    {{ item.name }}
-                                </div>
-                                <div v-if="manifestItemCanCheckIn(item)" class="col-auto">
-                                    <q-btn flat dense round color="primary" icon="how_to_reg" size="sm"
-                                        :aria-label="t(item.kind === 'released' ? 'programsControl.readmit' : 'programsControl.checkIn')"
-                                        @click="emit('check-in-booking', item.bookingId, item.tickets)" />
-                                </div>
-                                <div v-if="canRemoveManifestItem(item)" class="col-auto">
-                                    <q-btn flat dense round color="negative" icon="person_remove" size="sm"
-                                        :aria-label="removeManifestAriaLabel(item)"
-                                        @click="onRemoveManifestItem(item)" />
-                                </div>
-                            </div>
-                        </q-item-section>
-                        <q-item-section v-else :class="{ 'cursor-pointer': canAddWalkIn }"
-                            class="h-8 border-2 border-dashed border-black/24" @click="onEmptySlotClick">
-                            <div class="row items-center justify-center w-full">
-                                <q-btn v-if="canAddWalkIn" flat round color="primary" icon="add" size="sm"
-                                    :aria-label="t('programsControl.addWalkIn')" @click.stop="emit('open-walk-in')" />
-                            </div>
-                        </q-item-section>
-                    </q-item>
-                </q-list>
-            </q-scroll-area>
+        <div class="grow mx-10 mb-16">
+            <q-list separator>
+                <AppControlPanelManifestEntry v-for="entry in manifestEntries" :key="entry.key" :entry="entry"
+                    :ticket-type-titles-by-id="ticketTypeTitlesById ?? {}"
+                    @open-booking="onOpenBooking(entry)"
+                    @check-in="(tickets) => onCheckIn(entry, tickets)"
+                    @remove-booking="onRemoveBooking(entry)"
+                    @remove-person="(person) => onRemovePerson(entry, person)" />
+                <q-item v-if="canAddWalkIn">
+                    <q-item-section>
+                        <q-btn outline no-caps color="primary" icon="add" padding="xs"
+                            :aria-label="t('programsControl.addWalkInSeats', { seats: seatsFree })"
+                            @click="emit('open-walk-in')">
+                            <span class="col">{{ t('programsControl.walkInSeats', { seats: seatsFree }) }}</span>
+                        </q-btn>
+                    </q-item-section>
+                </q-item>
+            </q-list>
         </div>
 
         <div v-if="showDepartedAssignment || showCancel || showUncancel" class="shrink-0 mx-10 mb-8 text-center min-w-0">
@@ -109,17 +75,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import {
-    buildManifestSlots,
+    buildManifestEntries,
     isControlPanelManifestModifiable,
     isSeatReleaseOpen,
+    manifestStateCounts,
     type ControlPanelBookingTicketRow,
-    type ManifestOccupiedSlot,
-    type ManifestSlot,
+    type ManifestEntry,
+    type ManifestPerson,
 } from '../../utilities/control-panel-manifest';
 import {
     controlPanelCardOccupiedCount,
@@ -128,15 +95,17 @@ import {
 } from '../../utilities/control-panel-day-board';
 import { formatIsoInTimezone } from '../../utilities/program-timezone-datetime';
 import {
-    CONTROL_PANEL_TRIP_CARD_HEIGHT_PX,
+    CONTROL_PANEL_TRIP_CARD_MIN_HEIGHT_PX,
     CONTROL_PANEL_TRIP_CARD_WIDTH_PX,
+    tripCardHull,
 } from '../../utilities/control-panel-trip-card-layout';
-import { overbookedLabel, seatsTakenLabel } from '../../utilities/seat-labels';
+import { overbookedLabel, seatsFreeLabel, seatsTakenLabel } from '../../utilities/seat-labels';
 import { resolveTripDisplayStatus, TRIP_DISPLAY_STATUS } from '../../utilities/trip-display-status';
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
+import AppControlPanelManifestEntry from './AppControlPanelManifestEntry.vue';
 
 const tripCardSizeStyle = {
-    height: `${CONTROL_PANEL_TRIP_CARD_HEIGHT_PX}px`,
+    minHeight: `${CONTROL_PANEL_TRIP_CARD_MIN_HEIGHT_PX}px`,
     width: `${CONTROL_PANEL_TRIP_CARD_WIDTH_PX}px`,
 };
 
@@ -146,6 +115,7 @@ const props = defineProps<{
     nowMs: number;
     boatNamesById?: Readonly<Record<string, string>>;
     guideNamesById?: Readonly<Record<string, string>>;
+    ticketTypeTitlesById?: Readonly<Record<string, string>>;
 }>();
 
 const emit = defineEmits<{
@@ -154,7 +124,7 @@ const emit = defineEmits<{
     cancel: [];
     uncancel: [];
     'open-walk-in': [];
-    'remove-booked-ticket': [ticketId: string, bookingId: string];
+    'remove-booking': [bookingId: string];
     'undo-check-in-passenger': [passengerId: string];
     'remove-passenger': [passengerId: string];
     'check-in-booking': [bookingId: string, tickets: ControlPanelBookingTicketRow[]];
@@ -163,6 +133,9 @@ const emit = defineEmits<{
 }>();
 const { t, locale } = useI18n();
 const { confirm } = useConfirmDialog();
+
+const cardHeightPx = ref(CONTROL_PANEL_TRIP_CARD_MIN_HEIGHT_PX);
+const hull = computed(() => tripCardHull(cardHeightPx.value));
 
 const productTitle = computed(() =>
     String(props.card.trip.product_name ?? props.card.trip.boatTypeName ?? '—'),
@@ -217,16 +190,28 @@ const manifestModifiable = computed(() =>
     isControlPanelManifestModifiable(props.card.voyage),
 );
 
-const canAddWalkIn = computed(() => manifestModifiable.value);
-
-const manifestSlots = computed((): ManifestSlot[] =>
-    buildManifestSlots(props.card, tripCapacity.value ?? 0, manifestModifiable.value),
+const canAddWalkIn = computed(
+    () =>
+        manifestModifiable.value &&
+        tripCapacity.value != null &&
+        passengerCount.value < tripCapacity.value,
 );
 
-const absentCount = computed((): number =>
-    manifestSlots.value.reduce(
-        (sum, slot) => (slot.kind === 'absent' ? sum + slot.ticketCount : sum),
-        0,
+const seatsFree = computed((): string =>
+    seatsFreeLabel(passengerCount.value, tripCapacity.value, t),
+);
+
+const manifestEntries = computed((): ManifestEntry[] =>
+    buildManifestEntries(props.card, tripCapacity.value),
+);
+
+/** Present, expected and absent. Seats given away and cancelled bookings are only in the list. */
+const attendanceCounts = computed((): string[] =>
+    manifestStateCounts(
+        manifestEntries.value
+            .flatMap((entry) => entry.people)
+            .filter((person) => person.state !== 'released' && person.state !== 'cancelled'),
+        t,
     ),
 );
 
@@ -275,93 +260,50 @@ const departedGuideLabel = computed(() => departedAssignmentLabels.value.guideLa
 
 const departedBoatLabel = computed(() => departedAssignmentLabels.value.boatLabel);
 
-function manifestItemCanCheckIn(
-    item: ManifestOccupiedSlot,
-): item is Exclude<ManifestOccupiedSlot, { kind: 'passenger' }> {
-    return item.kind !== 'passenger' && item.canCheckIn;
-}
-
-function canRemoveManifestItem(item: ManifestOccupiedSlot): boolean {
-    if (voyageStatus.value === 'underway') {
-        return item.kind === 'passenger' && item.bookingId != null;
-    }
-    if (!manifestModifiable.value || item.kind === 'released') {
-        return false;
-    }
-    return item.kind !== 'pendingBooking' || item.canRemove;
-}
-
-function removeManifestAriaLabel(item: ManifestOccupiedSlot): string {
-    if (item.kind === 'passenger') {
-        return t('programsControl.removePassenger');
-    }
-    return t('programsControl.removeWalkIn');
-}
-
-function onEmptySlotClick(): void {
-    if (canAddWalkIn.value) {
-        emit('open-walk-in');
+function onOpenBooking(entry: ManifestEntry): void {
+    if (entry.bookingId != null) {
+        emit('open-booking', entry.bookingId);
     }
 }
 
-function manifestItemBookingId(item: ManifestOccupiedSlot): string | null {
-    if (item.kind === 'passenger') {
-        const id = item.bookingId;
-        return id != null && String(id).trim().length > 0 ? String(id) : null;
-    }
-
-    return String(item.bookingId).trim().length > 0 ? String(item.bookingId) : null;
-}
-
-function onBookingNameClick(item: ManifestOccupiedSlot): void {
-    const bookingId = manifestItemBookingId(item);
-    if (bookingId != null) {
-        emit('open-booking', bookingId);
+function onCheckIn(entry: ManifestEntry, tickets: ControlPanelBookingTicketRow[]): void {
+    if (entry.bookingId != null) {
+        emit('check-in-booking', entry.bookingId, tickets);
     }
 }
 
-function onRemoveManifestItem(item: ManifestOccupiedSlot): void {
-    if (item.kind === 'booked') {
+function onRemoveBooking(entry: ManifestEntry): void {
+    const { bookingId } = entry;
+    if (bookingId == null) {
+        return;
+    }
+    const count = entry.people.length;
+    confirm({
+        title: t('programsControl.removeWalkIn'),
+        message: t('programsControl.removeWalkInConfirm', {
+            name: count > 1 ? `${entry.name} (${count})` : entry.name,
+        }),
+        onOk: () => emit('remove-booking', bookingId),
+    });
+}
+
+function onRemovePerson(entry: ManifestEntry, person: ManifestPerson): void {
+    const { passengerId } = person;
+    if (passengerId == null) {
+        return;
+    }
+    if (entry.bookingId != null) {
         confirm({
-            title: t('programsControl.removeWalkIn'),
-            message: t('programsControl.removeWalkInConfirm', { name: item.name }),
-            onOk: () => emit('remove-booked-ticket', item.ticketId, item.bookingId),
+            title: t('programsControl.undoCheckIn'),
+            message: t('programsControl.undoCheckInConfirm', { name: person.name }),
+            onOk: () => emit('undo-check-in-passenger', passengerId),
         });
         return;
     }
-
-    if (item.kind === 'pendingBooking') {
-        const group = props.card.pendingBookingGroups.find(
-            (g) => g.bookingId === item.bookingId,
-        );
-        const firstTicket = group?.tickets[0];
-        if (firstTicket == null) {
-            return;
-        }
-        confirm({
-            title: t('programsControl.removeWalkIn'),
-            message: t('programsControl.removeWalkInConfirm', { name: item.name }),
-            onOk: () =>
-                emit('remove-booked-ticket', firstTicket.id, item.bookingId),
-        });
-        return;
-    }
-
-    if (item.kind === 'passenger') {
-        if (item.bookingId != null) {
-            confirm({
-                title: t('programsControl.undoCheckIn'),
-                message: t('programsControl.undoCheckInConfirm', { name: item.name }),
-                onOk: () => emit('undo-check-in-passenger', item.passengerId),
-            });
-            return;
-        }
-
-        confirm({
-            title: t('programsControl.removePassenger'),
-            message: t('programsControl.removePassengerConfirm', { name: item.name }),
-            onOk: () => emit('remove-passenger', item.passengerId),
-        });
-    }
+    confirm({
+        title: t('programsControl.removePassenger'),
+        message: t('programsControl.removePassengerConfirm', { name: person.name }),
+        onOk: () => emit('remove-passenger', passengerId),
+    });
 }
 </script>

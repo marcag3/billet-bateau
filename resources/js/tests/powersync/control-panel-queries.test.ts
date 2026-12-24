@@ -419,7 +419,6 @@ describe('control-panel-queries', () => {
             {
                 bookingId: 'b2',
                 tickets: [{ id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false }],
-                displayName: 'Bob',
                 ticketCount: 1,
             },
         ]);
@@ -486,6 +485,7 @@ describe('control-panel-queries', () => {
                 {
                     id: 'bt-1',
                     booking_id: 'b1',
+                    ticket_type_id: 'adult',
                     name: 'Ada',
                     email: null,
                     booking_deleted_at: '2026-07-03T12:00:00.000Z',
@@ -509,6 +509,7 @@ describe('control-panel-queries', () => {
 
         expect(mapped.passengers.map(({ name }) => name)).toEqual(['Ada', 'Bob']);
         expect(mapped.pendingBookingGroups).toEqual([]);
+        expect(mapped.ticketTypeIdsByTicketId['bt-1']).toBe('adult');
         expect(controlPanelCardOccupiedCount(mapped)).toBe(2);
     });
 

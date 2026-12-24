@@ -1,5 +1,5 @@
 /** `t` of vue-i18n, with the number that picks the plural form. */
-type TranslatePlural = (key: string, named: Record<string, number>, plural: number) => string;
+export type TranslatePlural = (key: string, named: Record<string, number>, plural: number) => string;
 
 function wholeSeats(capacity: number | null | undefined): number | null {
     if (capacity == null || !Number.isFinite(Number(capacity))) {
