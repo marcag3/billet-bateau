@@ -19,8 +19,8 @@
 Client mutations are batched to `POST /api/powersync/upload`. `PowerSyncUploadRouter` dispatches each entry `type` to an `App\Actions\PowerSync\Apply{Entity}PowerSyncCrudAction`. To add a synced table, add a router entry and an applier (not a REST controller). Each entry runs in its own transaction and ends one of three ways:
 
 - **Applied.**
-- **Rejected**, when retrying can never succeed (validation, authorization, constraint violation). The client drops the entry.
-- **Failed**, on any other exception (database down, deadlock, bug). The request returns a 5xx, and the client keeps its queue and replays the whole batch, so appliers must be idempotent.
+- **Rejected**, when retrying can never succeed (validation, authorization, constraint violation, PATCH on a missing row). The client drops the entry and keeps a notice of it on the device, with its name and reason, until staff dismiss it. Word the reason with `__()`: staff read it.
+- **Failed**, on any other exception (database down, deadlock, bug). The request returns a 5xx, and the client keeps its queue and replays the whole batch, so appliers must be idempotent. Staff see since when the queue is blocked.
 
 Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send turns a mail outage into a failed upload.
 
@@ -44,6 +44,7 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 | Concern                    | File                                                     |
 | -------------------------- | -------------------------------------------------------- |
 | Connector (client upload)  | `resources/js/services/powersync.connector.ts`           |
+| Refused writes, blocked queue | `resources/js/powersync/upload-{notices,queue-block}.ts` |
 | Upload controller          | `app/Http/Controllers/Api/PowerSyncUploadController.php` |
 | Per-entity CRUD appliers   | `app/Actions/PowerSync/Apply*PowerSyncCrudAction.php`    |
 | Synced columns             | `deploy/config/powersync/sync-config.yaml`               |
