@@ -67,3 +67,15 @@ In the phone size, `innerWidth` grows with a page that overflows. Compare `scrol
 1. In the `desktop` size, open `/app/programs` without the script. The `SharedWorker` really fails there, and the app shows the error with a retry button.
 2. To see the error on a phone, switch to the `mobile` size now, not before: that size imitates Android, where PowerSync does not use a `SharedWorker`.
 3. Run `window.SharedWorker = undefined`, then click « Réessayer »: the app starts.
+
+## Test a cold start
+
+The script above keeps the page loaded and bypasses the service worker, so it proves nothing about a start without network. This one closes a real Chromium, empties its HTTP cache, and opens the app again with no network, a network that never answers, then a gateway error:
+
+```sh
+npm run build   # in the container
+docker run --rm --init --network host -v "$PWD":/repo:ro mcr.microsoft.com/playwright/python:v1.49.0-noble \
+  sh -c 'pip install -q --break-system-packages playwright==1.49.0 && python3 /repo/docs/agents/offline-cold-start.py'
+```
+
+It needs the account of `LocalDemoSeeder`, takes under a minute, and exits with 1 when a start fails. Extend a copy of it to write offline or bring the network back (`network.mode = "up"`).
