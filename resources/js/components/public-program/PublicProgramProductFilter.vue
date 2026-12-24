@@ -56,7 +56,7 @@
                                 </q-img>
                                 <div
                                     v-else
-                                    class="min-h-80 aspect-video bg-blue-1 rounded-borders flex flex-center"
+                                    class="min-h-80 bg-blue-1 rounded-borders flex flex-center"
                                 >
                                     <div class="text-center p-4">
                                         <q-icon name="image_not_supported" size="32px" color="grey-7" />
