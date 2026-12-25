@@ -28,6 +28,19 @@ export type BookingTicketUpsertInput = {
     customFieldMap: Record<string, string>;
 };
 
+export type WalkInBookingUpsertInput = {
+    programId: string;
+    tripId: string;
+    ticketQuantities: Record<string, number>;
+    contactName: string;
+    contactEmail: string | null;
+    contactPhone: string | null;
+    country: string;
+    customFieldMap: Record<string, string>;
+};
+
+type WalkInBookingIds = { bookingId: string; ticketIds: string[] };
+
 function normalizeOptionalEmail(email: string | null): string | null {
     const trimmed = String(email ?? '').trim();
 
@@ -237,48 +250,39 @@ export function useBookingAdminCrud() {
         void powersync.refreshOutboxSnapshot();
     }
 
-    async function addWalkInBooking(input: {
-        programId: string;
-        tripId: string;
-        ticketQuantities: Record<string, number>;
-        contactName: string;
-        contactEmail: string | null;
-        contactPhone: string | null;
-        country: string;
-        customFieldMap: Record<string, string>;
-    }): Promise<{ bookingId: string; ticketIds: string[] } | undefined> {
-        return runWithNotify(
-            async () => {
-                const bookingId = await createBooking({
-                    programId: input.programId,
-                    tripId: input.tripId,
-                    contactName: input.contactName,
-                    contactEmail: input.contactEmail,
-                    contactPhone: input.contactPhone,
+    /** Without a notice: it throws when the sale fails. */
+    async function createWalkInBooking(input: WalkInBookingUpsertInput): Promise<WalkInBookingIds> {
+        const bookingId = await createBooking({
+            programId: input.programId,
+            tripId: input.tripId,
+            contactName: input.contactName,
+            contactEmail: input.contactEmail,
+            contactPhone: input.contactPhone,
+        });
+
+        const ticketIds: string[] = [];
+        for (const [ticketTypeId, quantityRaw] of Object.entries(input.ticketQuantities)) {
+            const quantity = Math.max(0, Math.floor(Number(quantityRaw)));
+            for (let index = 0; index < quantity; index++) {
+                const ticketId = await insertBookingTicket(bookingId, {
+                    ticketTypeId,
+                    name: input.contactName,
+                    email: input.contactEmail,
+                    country: input.country,
+                    customFieldMap: input.customFieldMap,
                 });
+                ticketIds.push(ticketId);
+            }
+        }
 
-                const ticketIds: string[] = [];
-                for (const [ticketTypeId, quantityRaw] of Object.entries(input.ticketQuantities)) {
-                    const quantity = Math.max(0, Math.floor(Number(quantityRaw)));
-                    for (let index = 0; index < quantity; index++) {
-                        const ticketId = await insertBookingTicket(bookingId, {
-                            ticketTypeId,
-                            name: input.contactName,
-                            email: input.contactEmail,
-                            country: input.country,
-                            customFieldMap: input.customFieldMap,
-                        });
-                        ticketIds.push(ticketId);
-                    }
-                }
+        return { bookingId, ticketIds };
+    }
 
-                return { bookingId, ticketIds };
-            },
-            {
-                successMessage: t('programsControl.walkInAdded'),
-                errorGeneric: t('programsControl.errorGeneric'),
-            },
-        );
+    async function addWalkInBooking(input: WalkInBookingUpsertInput): Promise<WalkInBookingIds | undefined> {
+        return runWithNotify(() => createWalkInBooking(input), {
+            successMessage: t('programsControl.walkInAdded'),
+            errorGeneric: t('programsControl.errorGeneric'),
+        });
     }
 
     async function cancelWalkInBooking(bookingId: string): Promise<void> {
@@ -319,6 +323,7 @@ export function useBookingAdminCrud() {
         updateBookingTicket,
         clearSeatReleases,
         removeBookingTicket,
+        createWalkInBooking,
         addWalkInBooking,
         cancelWalkInBooking,
         removeWalkInBookingTicket,

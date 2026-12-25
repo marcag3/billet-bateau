@@ -77,6 +77,9 @@ describe('locales', () => {
         const checkIns = pairs.filter((pair) => /\bcheck(ed|s|ing)?[- ]?ins?\b/i.test(pair.en));
 
         expect(checkIns.length).toBeGreaterThan(20);
-        expect(checkIns.filter((pair) => /enregistr/i.test(pair.fr))).toEqual([]);
+        /** « Enregistrer et embarquer » saves a sale and boards the guest. */
+        const isBoth = (pair: { fr: string; en: string }): boolean =>
+            /\bsaved?\b/i.test(pair.en) && /embarqu/i.test(pair.fr);
+        expect(checkIns.filter((pair) => /enregistr/i.test(pair.fr) && !isBoth(pair))).toEqual([]);
     });
 });

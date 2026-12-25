@@ -358,6 +358,7 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
 
     afterEach(() => {
         document.body.innerHTML = '';
+        mocks.collections = {};
         vi.useRealTimers();
         vi.restoreAllMocks();
     });
@@ -445,6 +446,29 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
         button('Ajouter un client sans réservation (2 places libres), départ de 14 h 30').click();
         await flushPromises();
         expect(document.querySelector('[aria-labelledby="walk-in-title"]')?.textContent).toContain(DATE);
+    });
+
+    it.each([
+        ['Enregistrer et embarquer', false],
+        ['Enregistrer', true],
+    ])('counts the date shown in the sale as the question only when it boards (%s)', async (action, asksAgain) => {
+        mocks.collections = {
+            ticket_types: shallowRef(
+                localCollection([{ id: 'adult', program_id: 'p1', title: 'Adulte', price_cents: 2500 }]),
+            ),
+        };
+        await openDay();
+        button('Ajouter un client sans réservation (2 places libres), départ de 14 h 30').click();
+        await flushPromises();
+        const name = document.querySelector<HTMLInputElement>('[aria-label="Nom du contact"]')!;
+        name.value = 'Sam';
+        name.dispatchEvent(new Event('input'));
+        await flushPromises();
+        button(action).click();
+        await vi.waitFor(() => expect(document.querySelector('[aria-labelledby="walk-in-title"]')).toBeNull());
+
+        await board('Luc');
+        expect(question() !== null).toBe(asksAgain);
     });
 
     it('boards a guest of today at once', async () => {

@@ -1,7 +1,8 @@
 <template>
     <AppFormDialog v-model="openModel" aria-labelledby="walk-in-title" aria-describedby="walk-in-trip"
         :has-changes="hasChanges" :is-saving="false">
-        <q-card class="full-width" style="max-width: 520px">
+        <!-- The padding keeps the focused field above the total. -->
+        <q-card class="full-width scroll-pb-14" style="max-width: 520px">
             <q-card-section class="pb-0">
                 <h2 id="walk-in-title" class="text-h6 m-0">{{ t('programsControl.addWalkIn') }}</h2>
                 <div id="walk-in-trip" class="text-body1">
@@ -15,7 +16,7 @@
                 </div>
             </q-card-section>
 
-            <q-form ref="formRef" @submit="onSubmit">
+            <q-form ref="formRef" @submit="(event) => onSubmit(boardsByDefault, event)">
                 <!-- Quasar keeps room for an error under each field, so a small gap is enough. -->
                 <q-card-section class="column gap-1">
                     <AppTicketQuantityPicker
@@ -77,10 +78,21 @@
                     </AppAlertBanner>
                 </q-card-section>
 
+                <!-- Stays in view while the form scrolls. -->
+                <div class="sticky bottom-0 z-1 bg-white">
+                    <q-separator />
+                    <div role="status" class="px-4 pt-2 text-subtitle1 text-weight-medium text-right">
+                        {{ t('programsControl.walkInTotal', { total }) }}
+                    </div>
+                </div>
+
                 <q-card-actions align="right" class="gap-y-2">
                     <q-btn v-close-popup flat no-caps class="min-h-11!" :label="t('common.cancel')" />
-                    <q-btn color="primary" no-caps type="submit" class="min-h-11!" :label="t('common.save')"
-                        :disable="isUnavailable" />
+                    <!-- The main one is last, and Enter in a field triggers it. -->
+                    <q-btn v-for="{ boards, isMain } in actions" :key="String(boards)" color="primary" no-caps
+                        class="min-h-11!" :outline="!isMain" :type="isMain ? 'submit' : 'button'"
+                        :label="boards ? t('programsControl.saveAndCheckIn') : t('common.save')"
+                        :disable="isUnavailable" @click="isMain || onSubmit(boards)" />
                 </q-card-actions>
             </q-form>
         </q-card>
@@ -90,7 +102,7 @@
 <script setup lang="ts">
 import type { QForm } from 'quasar';
 import { computed, ref, useTemplateRef, watch } from 'vue';
-import { useForm } from 'vee-validate';
+import { useForm, type GenericObject } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
 import { createWalkInBookingContactFormSchema } from '../../models/public-booking/public-booking.validation';
@@ -106,6 +118,7 @@ import {
 } from '../../utilities/public-booking-validation';
 import { offeredTicketTypes, type StaffTripTicketConstraints } from '../../utilities/trip-ticket-constraints';
 import { freeSeatCount, seatsFreeLabel } from '../../utilities/seat-labels';
+import { formatTicketTotal } from '../../utilities/ticket-type-display';
 import AppCountrySelect from '../molecules/AppCountrySelect.vue';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
@@ -120,6 +133,8 @@ export type WalkInBookingConfirmPayload = {
     contactPhone: string | null;
     country: string;
     customFieldMap: Record<string, string>;
+    /** Whether the guest boards at once. */
+    boards: boolean;
 };
 
 const props = defineProps<{
@@ -129,7 +144,7 @@ const props = defineProps<{
     bookingQuestions: string[];
     /** « 11 h », or the whole name of the trip when another one leaves at the same time. */
     departure: string;
-    /** The date of a trip that is not today, else empty: a sale can board the guest too. */
+    /** The date of a trip that is not today, else empty. Boarding is then not the main action. */
     otherDayNotice: string;
     /** Why the trip takes no more guests, empty while it does. */
     unavailableReason: string;
@@ -144,7 +159,7 @@ const emit = defineEmits<{
     confirm: [payload: WalkInBookingConfirmPayload];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const openModel = computed({
     get: () => props.open,
@@ -161,6 +176,17 @@ const { customAnswers, answerValidation, hasChangedAnswers, resetCustomAnswers }
 const ticketTypeTitlesById = computed(() =>
     Object.fromEntries(props.ticketTypeOptions.map(({ id, title }) => [id, title])),
 );
+const total = computed((): string =>
+    formatTicketTotal(props.ticketTypeOptions, ticketQuantities.value, String(locale.value), t),
+);
+
+/** The guest of a trip of today is at the dock. */
+const boardsByDefault = computed(() => props.otherDayNotice === '');
+const actions = computed(() => [
+    { boards: !boardsByDefault.value, isMain: false },
+    { boards: boardsByDefault.value, isMain: true },
+]);
+
 const formRef = useTemplateRef<QForm>('formRef');
 
 const wasSubmitted = ref(false);
@@ -254,7 +280,7 @@ function focusFirstError(): Promise<void> {
     return focusFirstInvalidField(formRef.value);
 }
 
-const submitValidContact = handleSubmit((values) => {
+function sendSale(values: GenericObject, boards: boolean): void {
     if (isSent.value || isUnavailable.value) {
         return;
     }
@@ -275,13 +301,14 @@ const submitValidContact = handleSubmit((values) => {
         contactPhone: values.contact_phone,
         country: String(values.country).trim().toUpperCase(),
         customFieldMap,
+        boards,
     });
     emit('update:open', false);
-}, focusFirstError);
+}
 
 /** Shows the errors of the tickets, the contact and the questions together. */
-function onSubmit(event?: Event): void {
+function onSubmit(boards: boolean, event?: Event | SubmitEvent): void {
     wasSubmitted.value = true;
-    void submitValidContact(event);
+    void handleSubmit((values) => sendSale(values, boards), focusFirstError)(event);
 }
 </script>

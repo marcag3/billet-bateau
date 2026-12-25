@@ -6,6 +6,7 @@ import AppControlPanelWalkInBookingDialog from '../../components/control-panel/A
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { button as namedButton } from '../mocks/dialogs';
 
 enableAutoUnmount(afterEach);
 
@@ -61,6 +62,20 @@ async function type(label: string, value: string): Promise<void> {
     field(label).dispatchEvent(new Event('input'));
     await flushPromises();
 }
+
+/** The names of the buttons that send, the main one last, in blue and sent by Enter. */
+const actions = () =>
+    [...dialog().querySelectorAll<HTMLButtonElement>('.q-card__actions button')]
+        .map((element) => ({
+            label: element.textContent?.trim(),
+            isMain: element.type === 'submit' && element.classList.contains('bg-primary'),
+        }))
+        .slice(1);
+/** What a screen reader announces about the price. */
+const total = () =>
+    [...dialog().querySelectorAll('[role="status"]')]
+        .map((status) => status.textContent?.replace(/\s+/g, ' ').trim())
+        .find((status) => status?.startsWith('Total'));
 
 /** The form validates later: wait for the result with `vi.waitFor`. */
 function submit(): void {
@@ -153,6 +168,7 @@ describe('AppControlPanelWalkInBookingDialog', () => {
                     contactPhone: null,
                     country: 'CA',
                     customFieldMap: { 'Allergies ?': 'Non' },
+                    boards: true,
                 },
             ],
         ]);
@@ -197,5 +213,46 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('Cette sortie est partie.');
         expect(field('Nom du contact').value).toBe('Sam');
         expect(wrapper.emitted('confirm')).toBeUndefined();
+    });
+
+    it('adds up the tickets at each change, and announces it', async () => {
+        await openDialog({
+            ticketTypeOptions: [ticketType('adult', 'Adulte'), { ...ticketType('child', 'Enfant'), price_cents: 0 }],
+        });
+        expect(total()).toBe('Total à encaisser : 25,00 $');
+
+        button('Ajouter un billet Adulte').click();
+        button('Ajouter un billet Enfant').click();
+        await flushPromises();
+        expect(total()).toBe('Total à encaisser : 50,00 $');
+
+        await type('Quantité, Adulte', '0');
+        expect(total()).toBe('Total à encaisser : Gratuit');
+    });
+
+    it.each([
+        ['today', '', 'Enregistrer et embarquer', 'Enregistrer'],
+        ['another day', "Cette sortie n'est pas aujourd'hui.", 'Enregistrer', 'Enregistrer et embarquer'],
+    ])('has a main action for a trip of %s, and the other one sends what it says', async (_day, otherDayNotice, main, other) => {
+        const wrapper = await openDialog({ otherDayNotice });
+        expect(actions()).toEqual([
+            { label: other, isMain: false },
+            { label: main, isMain: true },
+        ]);
+
+        namedButton(other).click();
+        await vi.waitFor(() => expect(text()).toContain('Le nom du contact est requis.'));
+        expect(text()).toContain('Cette réponse est requise.');
+        expect(wrapper.emitted('confirm')).toBeUndefined();
+
+        await type('Nom du contact', 'Sam');
+        await type('Allergies ?', 'Non');
+        namedButton(other).click();
+        submit();
+        await vi.waitFor(() => expect(wrapper.emitted('confirm')).toBeDefined());
+        await flushPromises();
+
+        expect(wrapper.emitted('confirm')).toHaveLength(1);
+        expect(wrapper.emitted('confirm')?.[0]).toMatchObject([{ boards: other === 'Enregistrer et embarquer' }]);
     });
 });

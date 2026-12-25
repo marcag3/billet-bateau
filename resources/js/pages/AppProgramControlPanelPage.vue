@@ -589,26 +589,11 @@ async function onConfirmWalkIn(payload: WalkInBookingConfirmPayload): Promise<vo
         return;
     }
 
-    const result = await addWalkInBooking({
-        trip: card.trip,
-        programId: programId.value,
-        ticketQuantities: payload.ticketQuantities,
-        contactName: payload.contactName,
-        contactEmail: payload.contactEmail,
-        contactPhone: payload.contactPhone,
-        country: payload.country,
-        customFieldMap: payload.customFieldMap,
-    });
-
-    if (result == null || card.voyage == null) {
-        return;
+    if (payload.boards) {
+        // The dialog showed the date: the next guest boards without the question.
+        confirmedOtherDayYmd.value = otherDayOf(card.trip);
     }
-
-    void checkInBooking({
-        card,
-        bookingId: result.bookingId,
-        tickets: result.tickets,
-    });
+    await addWalkInBooking({ card, programId: programId.value, ...payload });
 }
 
 function onCheckInBooking(

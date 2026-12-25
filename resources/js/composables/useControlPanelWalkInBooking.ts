@@ -1,61 +1,52 @@
-import type { TripWithRelationsRow } from '../powersync/joined-queries';
-import type { ControlPanelBookingTicketRow } from '../utilities/control-panel-manifest';
-import { useBookingAdminCrud, type BookingTicketUpsertInput } from './useBookingAdminCrud';
+import { useI18n } from 'vue-i18n';
+import { useBookingAdminCrud, type WalkInBookingUpsertInput } from './useBookingAdminCrud';
+import { useControlPanelCheckIn } from './useControlPanelCheckIn';
+import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
+import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 
-export type WalkInBookingInput = {
-    trip: TripWithRelationsRow;
-    programId: string;
-    ticketQuantities: Record<string, number>;
-    contactName: string;
-    contactEmail: string | null;
-    contactPhone: string | null;
-    country: string;
-    customFieldMap: Record<string, string>;
+export type WalkInBookingInput = Omit<WalkInBookingUpsertInput, 'tripId'> & {
+    card: ControlPanelTripCardModel;
+    /** Whether the guest boards at once. */
+    boards: boolean;
 };
 
 export function useControlPanelWalkInBooking() {
-    const crud = useBookingAdminCrud();
+    const { t } = useI18n();
+    const { runWithNotify } = useNotifyAsyncAction();
+    const { createWalkInBooking, cancelWalkInBooking } = useBookingAdminCrud();
+    const { boardTickets } = useControlPanelCheckIn();
 
-    async function addWalkInBooking(
-        input: WalkInBookingInput,
-    ): Promise<
-        | {
-              bookingId: string;
-              tickets: ControlPanelBookingTicketRow[];
-          }
-        | undefined
-    > {
-        const result = await crud.addWalkInBooking({
-            programId: input.programId,
-            tripId: String(input.trip.id),
-            ticketQuantities: input.ticketQuantities,
-            contactName: input.contactName,
-            contactEmail: input.contactEmail,
-            contactPhone: input.contactPhone,
-            country: input.country,
-            customFieldMap: input.customFieldMap,
-        });
-
-        if (result == null) {
-            return undefined;
-        }
-
-        return {
-            bookingId: result.bookingId,
-            tickets: result.ticketIds.map((id) => ({
-                id,
-                name: input.contactName.trim(),
-                booking_id: result.bookingId,
-                ticket_type_id: null,
-            })),
-        };
+    /** One notice for the sale and the boarding. */
+    async function addWalkInBooking({ card, boards, ...sale }: WalkInBookingInput): Promise<void> {
+        await runWithNotify(
+            async () => {
+                const { bookingId, ticketIds } = await createWalkInBooking({
+                    ...sale,
+                    tripId: String(card.trip.id),
+                });
+                if (!boards) {
+                    return;
+                }
+                const tickets = ticketIds.map((id) => ({
+                    id,
+                    name: sale.contactName,
+                    booking_id: bookingId,
+                    ticket_type_id: null,
+                }));
+                try {
+                    await boardTickets({ card, bookingId, tickets });
+                } catch (error: unknown) {
+                    // Staff who read only the reason would sell a second time.
+                    const reason = error instanceof Error ? error.message : t('programsControl.errorGeneric');
+                    throw new Error(t('programsControl.walkInNotCheckedIn', { reason }), { cause: error });
+                }
+            },
+            {
+                successMessage: t(boards ? 'programsControl.walkInCheckedIn' : 'programsControl.walkInAdded'),
+                errorGeneric: t('programsControl.errorGeneric'),
+            },
+        );
     }
 
-    return {
-        addWalkInBooking,
-        cancelBooking: crud.cancelWalkInBooking,
-        removeWalkInBookingTicket: crud.removeWalkInBookingTicket,
-    };
+    return { addWalkInBooking, cancelBooking: cancelWalkInBooking };
 }
-
-export type { BookingTicketUpsertInput };
