@@ -79,6 +79,7 @@ import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { useControlVoyageAdminOps } from '../composables/useControlVoyageAdminOps';
 import { useProgramTripSelectOptions } from '../composables/useProgramTripSelectOptions';
+import { useOnWaterVoyages } from '../composables/useOnWaterVoyages';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
@@ -116,7 +117,8 @@ const [waterRouteId, waterRouteIdProps] = quasarField('waterRouteId');
 const [boatIds] = quasarField('boatIds');
 const [guideIds] = quasarField('guideIds');
 
-const { tripOptions } = useProgramTripSelectOptions({ includeWaterRouteId: true });
+const { tripOptions, programTimezone } = useProgramTripSelectOptions({ includeWaterRouteId: true });
+const { onWaterMark } = useOnWaterVoyages(programTimezone);
 
 watch(tripId, (id) => {
     const match = tripOptions.value.find((opt) => opt.value === String(id ?? '').trim());
@@ -159,7 +161,7 @@ const { data: boatsRaw } = useLiveQuery(
 const boatOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value).map((b) => ({
         value: String(b.id),
-        label: String(b.name ?? '—'),
+        label: `${b.name ?? '—'}${onWaterMark(b.id)}`,
     })),
 );
 
@@ -178,7 +180,7 @@ const { data: guidesRaw } = useLiveQuery(
 const guideOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value).map((g) => ({
         value: String(g.id),
-        label: String(g.name ?? '—'),
+        label: `${g.name ?? '—'}${onWaterMark(g.id)}`,
     })),
 );
 

@@ -63,6 +63,16 @@ body {
     opacity: 1;
 }
 
+/* Quasar cuts a long choice, and its end can say that a boat is on the water. */
+.q-select .q-chip {
+    height: auto;
+    min-height: 2em;
+}
+
+.q-select .q-chip .ellipsis {
+    white-space: normal;
+}
+
 /* A text on a picture must be readable on any banner and on any program theme, white included. */
 .q-img__content > div {
     background: var(--app-image-overlay);

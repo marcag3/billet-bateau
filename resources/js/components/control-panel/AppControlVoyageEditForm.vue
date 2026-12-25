@@ -112,6 +112,7 @@
                     color="primary"
                     no-caps
                     :label="t('programsControl.depart')"
+                    :loading="isDeparting"
                     @click="onDepart"
                 />
                 <q-btn
@@ -182,12 +183,14 @@
                 </q-item>
             </q-list>
         </AppCardSection>
+
+        <AppOnWaterConflictDialog ref="conflictDialog" :voyages-on-water="voyagesOnWater" />
     </template>
 </template>
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useLiveQuery } from '@tanstack/vue-db';
@@ -211,12 +214,14 @@ import { useProgramTripSelectOptions } from '../../composables/useProgramTripSel
 import { useCancellationDialogs } from '../../composables/useCancellationDialogs';
 import { useCurrentTime } from '../../composables/useCurrentTime';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
+import { useOnWaterVoyages } from '../../composables/useOnWaterVoyages';
 import { useNotifyAsyncAction } from '../../composables/useNotifyAsyncAction';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 import AppProgramTimezoneNotice from '../molecules/AppProgramTimezoneNotice.vue';
+import AppOnWaterConflictDialog from './AppOnWaterConflictDialog.vue';
 
 const props = defineProps<{
     voyageId: string;
@@ -248,6 +253,7 @@ const {
 
 const nowMs = useCurrentTime();
 const isDeleting = ref(false);
+const isDeparting = ref(false);
 const scheduledDepartureAt = ref('');
 const startedAt = ref('');
 const arrivedAt = ref('');
@@ -255,6 +261,8 @@ const arrivedAt = ref('');
 const voyageId = computed(() => String(props.voyageId ?? '').trim());
 
 const { tripOptions, tripRows, programTimezone } = useProgramTripSelectOptions();
+const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
+const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>('conflictDialog');
 
 const schema = createVoyageAdminFormSchema(t);
 const { handleSubmit, defineField, meta, isSubmitting, resetForm } =
@@ -463,6 +471,11 @@ const waterRouteOptions = computed(() =>
     })),
 );
 
+/** Once the voyage has arrived or is cancelled, what its boats and guides do now says nothing about it. */
+function assignmentLabel({ id, name }: { id: string; name: string | null }): string {
+    return `${name ?? '—'}${pivotsEditable.value ? onWaterMark(id, voyageId.value) : ''}`;
+}
+
 const { data: boatsRaw } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.boats.value;
@@ -478,7 +491,7 @@ const { data: boatsRaw } = useLiveQuery(
 const boatOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value).map((b) => ({
         value: String(b.id),
-        label: String(b.name ?? '—'),
+        label: assignmentLabel(b),
     })),
 );
 
@@ -497,7 +510,7 @@ const { data: guidesRaw } = useLiveQuery(
 const guideOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value).map((g) => ({
         value: String(g.id),
-        label: String(g.name ?? '—'),
+        label: assignmentLabel(g),
     })),
 );
 
@@ -554,19 +567,28 @@ function confirmDelete(): void {
 
 async function onDepart(): Promise<void> {
     const trip = selectedTrip.value;
-    if (trip == null || currentVoyage.value == null) {
+    const voyage = currentVoyage.value;
+    if (trip == null || voyage == null || isDeparting.value) {
         return;
     }
     if (boatIds.value.length === 0) {
         notifyError(new Error(t('programsControl.boatsRequired')), t('programsControl.boatsRequired'));
         return;
     }
-    await startDeparture({
-        trip,
-        existingVoyage: currentVoyage.value,
-        boatIds: [...boatIds.value],
-        guideIds: [...guideIds.value],
-    });
+    const assignments = { boatIds: [...boatIds.value], guideIds: [...guideIds.value] };
+    isDeparting.value = true;
+    try {
+        const isConfirmed = await conflictDialog.value?.confirmDeparture({
+            tripId: trip.id,
+            voyageId: voyage.id,
+            ...assignments,
+        });
+        if (isConfirmed) {
+            await startDeparture({ trip, existingVoyage: voyage, ...assignments });
+        }
+    } finally {
+        isDeparting.value = false;
+    }
 }
 
 async function onArrive(): Promise<void> {

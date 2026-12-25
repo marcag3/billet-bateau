@@ -71,6 +71,8 @@
             :initial-guide-ids="departCard?.initialGuideIds ?? []"
             :departure-times="departTimes" :boarded-count="departCounts.boarded" :booked-count="departCounts.expected"
             :submitting="departSubmitting" @confirm="onConfirmDepart" @hide="restoreAfterDialog" />
+
+        <AppOnWaterConflictDialog ref="conflictDialog" :voyages-on-water="voyagesOnWater" />
     </q-page>
 </template>
 
@@ -97,6 +99,7 @@ import { useControlPanelSeatRelease } from "../composables/useControlPanelSeatRe
 import { useCurrentTime } from "../composables/useCurrentTime";
 import { useCancellationDialogs } from "../composables/useCancellationDialogs";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
+import { useOnWaterVoyages } from "../composables/useOnWaterVoyages";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppControlPanelDayToolbar from "../components/control-panel/AppControlPanelDayToolbar.vue";
@@ -104,6 +107,7 @@ import AppControlPanelTripBar from "../components/control-panel/AppControlPanelT
 import AppProgramTimezoneNotice from "../components/molecules/AppProgramTimezoneNotice.vue";
 import AppControlPanelTripCard from "../components/control-panel/AppControlPanelTripCard.vue";
 import AppControlPanelStartVoyageModal from "../components/control-panel/AppControlPanelStartVoyageModal.vue";
+import AppOnWaterConflictDialog from "../components/control-panel/AppOnWaterConflictDialog.vue";
 import AppControlPanelTicketSelectDialog from "../components/control-panel/AppControlPanelTicketSelectDialog.vue";
 import AppControlPanelWalkInBookingDialog from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import AppControlBookingEditDialog from "../components/control-panel/AppControlBookingEditDialog.vue";
@@ -155,6 +159,9 @@ const {
     shiftSelectedDay,
     goToToday,
 } = useControlPanelDayBoard(programId, nowMs);
+
+const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
+const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>("conflictDialog");
 
 const visibleTripCards = computed(() => {
     if (showFinishedTrips.value) {
@@ -256,7 +263,7 @@ const boatOptions = computed((): ControlPanelSelectOption[] => {
         const cap = b.capacity != null ? ` · ${t("seats.capacity", { cap: Number(b.capacity) })}` : "";
         return {
             value: String(b.id),
-            label: `${String(b.name ?? "")}${cap}`,
+            label: `${String(b.name ?? "")}${onWaterMark(String(b.id))}${cap}`,
         };
     });
 });
@@ -264,7 +271,7 @@ const boatOptions = computed((): ControlPanelSelectOption[] => {
 const guideOptions = computed((): ControlPanelSelectOption[] => {
     return ((guidesRaw.value ?? []) as Record<string, unknown>[]).map((g) => ({
         value: String(g.id),
-        label: String(g.name ?? ""),
+        label: `${String(g.name ?? "")}${onWaterMark(String(g.id))}`,
     }));
 });
 
@@ -460,6 +467,14 @@ async function onConfirmDepart(payload: {
     if (card == null || departSubmitting.value) {
         return;
     }
+    const isConfirmed = await conflictDialog.value?.confirmDeparture({
+        tripId: String(card.trip.id),
+        voyageId: card.voyage?.id ?? null,
+        ...payload,
+    });
+    if (!isConfirmed) {
+        return;
+    }
     departSubmitting.value = true;
     try {
         const isStarted = await startDeparture({
@@ -487,7 +502,7 @@ function confirmArrive(card: ControlPanelTripCardModel): void {
         okLabel: t("programsControl.arriveConfirmButton"),
         cancelLabel: t("programsControl.notArrived"),
         isDestructive: false,
-        onOk: () => markArrival(voyageId),
+        onOk: () => void markArrival(voyageId),
     });
 }
 

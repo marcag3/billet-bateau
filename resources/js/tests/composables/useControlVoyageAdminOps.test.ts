@@ -123,6 +123,37 @@ describe('startDeparture', () => {
     });
 });
 
+describe('markArrival', () => {
+    beforeEach(() => mocks.notify.mockReset());
+
+    it('says that the arrival is saved', async () => {
+        const collections = useCollections({ voyages: [{ id: 'voyage-1', status: 'underway' }] });
+
+        expect(await useControlVoyageAdminOps().markArrival('voyage-1')).toBe(true);
+
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'completed', arrived_at: expect.any(String) }]);
+    });
+
+    it('says that it failed when the device refuses it', async () => {
+        refuseNext(useCollections({ voyages: [{ id: 'voyage-1', status: 'underway' }] }).voyages, 'update');
+
+        expect(await useControlVoyageAdminOps().markArrival('voyage-1')).toBe(false);
+
+        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'disk full' }]]);
+    });
+
+    it.each(['completed', 'ready'])('leaves a voyage that is %s on another device meanwhile', async (status) => {
+        const collections = useCollections({ voyages: [{ id: 'voyage-1', status, arrived_at: 'earlier' }] });
+
+        expect(await useControlVoyageAdminOps().markArrival('voyage-1')).toBe(false);
+
+        expect(collections.voyages.toArray).toMatchObject([{ status, arrived_at: 'earlier' }]);
+        expect(mocks.notify.mock.calls).toEqual([
+            [{ type: 'negative', message: 'programsControl.arrivalNotOnWater' }],
+        ]);
+    });
+});
+
 describe('cancelTrip, then the button of its notice', () => {
     const TIMEZONE = 'America/Toronto';
     const lateTrip = { ...trip, scheduled_departure_at: '2026-06-15T18:00:00Z', product_name: 'Rabaska' } as TripWithRelationsRow;

@@ -8,10 +8,15 @@ import AppControlPanelStartVoyageModal from '../../components/control-panel/AppC
 import AppProgramControlPanelPage from '../../pages/AppProgramControlPanelPage.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
-import { button } from '../mocks/dialogs';
+import { button, question } from '../mocks/dialogs';
 import { mockLaneLayout } from '../mocks/lane-layout';
+import { localCollection } from '../mocks/local-collection';
 
-const mocks = vi.hoisted(() => ({ board: {} as Record<string, unknown>, startDeparture: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+    board: {} as Record<string, unknown>,
+    collections: {} as Record<string, unknown>,
+    startDeparture: vi.fn(),
+}));
 
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
@@ -20,7 +25,7 @@ vi.mock('vue-router', async (importOriginal) => ({
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => ({
-        collections: new Proxy({}, { get: () => ({ value: null }) }),
+        collections: new Proxy(mocks.collections, { get: (target, name: string) => target[name] ?? { value: null } }),
     }),
 }));
 
@@ -111,6 +116,7 @@ describe('AppProgramControlPanelPage at 14:10', () => {
     });
 
     afterEach(() => {
+        mocks.collections = {};
         vi.useRealTimers();
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
@@ -198,6 +204,53 @@ describe('AppProgramControlPanelPage at 14:10', () => {
         expect(dialog.props()).toMatchObject({ open: true, submitting: false });
 
         await confirmDeparture(true);
+        expect(dialog.props('open')).toBe(false);
+    });
+
+    it('asks before a departure with a boat of the plan that is on the water since another day', async () => {
+        Object.assign(mocks.collections, {
+            voyages: shallowRef(
+                localCollection([
+                    { id: 'v-0', trip_id: null, status: 'underway', started_at: new Date('2026-06-14T11:00:00Z') },
+                ]),
+            ),
+            voyage_boat: shallowRef(localCollection([{ id: 'vb-1', voyage_id: 'v-0', boat_id: 'boat-1' }])),
+            voyage_guide: shallowRef(localCollection([{ id: 'vg-1', voyage_id: 'v-0', guide_id: 'guide-1' }])),
+            boats: shallowRef(localCollection([{ id: 'boat-1', program_id: 'p1', name: 'Rabaska 1', capacity: 4 }])),
+            guides: shallowRef(localCollection([{ id: 'guide-1', name: 'Marie' }])),
+            trips: shallowRef(localCollection()),
+            products: shallowRef(localCollection()),
+        });
+        const boarding = trip('14:30', 'ready');
+        Object.assign(boarding, { initialBoatIds: ['boat-1'], initialGuideIds: ['guide-1'] });
+        const { wrapper } = openPanel([boarding]);
+        await flushPromises();
+        await wrapper.findAll('section button').find((button) => button.text() === 'Départ')!.trigger('click');
+        await flushPromises();
+        const dialog = wrapper.getComponent(AppControlPanelStartVoyageModal);
+        const chips = [...document.querySelectorAll('.q-select .q-chip__content')].map((chip) => chip.textContent?.replace(/\s/g, ' '));
+        expect(chips).toEqual([
+            "Rabaska 1 · sur l'eau depuis le 14 juin, 11 h · Capacité : 4",
+            "Marie · sur l'eau depuis le 14 juin, 11 h",
+        ]);
+
+        mocks.startDeparture.mockReset().mockResolvedValue(true);
+        button(fr.programsControl.confirmDepart).click();
+        await flushPromises();
+        expect(question()?.textContent).toContain('Rabaska 1, Marie · ');
+        button(fr.programsControl.onWaterBack).click();
+        await flushPromises();
+        expect(mocks.startDeparture).not.toHaveBeenCalled();
+        expect(dialog.props()).toMatchObject({ open: true, submitting: false });
+
+        await vi.waitFor(() => expect(question()).toBeNull());
+        button(fr.programsControl.confirmDepart).click();
+        await flushPromises();
+        await vi.waitFor(() => {
+            button(fr.programsControl.departAnyway)?.click();
+            expect(question()).toBeNull();
+        });
+        expect(mocks.startDeparture).toHaveBeenCalledOnce();
         expect(dialog.props('open')).toBe(false);
     });
 

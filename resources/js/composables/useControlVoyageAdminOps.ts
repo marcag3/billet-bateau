@@ -248,19 +248,29 @@ export function useControlVoyageAdminOps() {
         return isStarted === true;
     }
 
-    async function markArrival(voyageId: string): Promise<void> {
-        await runWithNotify(
+    /** Returns whether the arrival is saved. If not, staff were told why. */
+    async function markArrival(voyageId: string): Promise<boolean> {
+        const isArrived = await runWithNotify(
             async () => {
+                // Another device may have changed it while the dialog was open.
+                if (powersync.collections.voyages.value?.get(voyageId)?.status !== 'underway') {
+                    throw new Error(t('programsControl.arrivalNotOnWater'));
+                }
+
                 await updateVoyage(voyageId, {
                     status: 'completed',
                     arrivedAt: new Date().toISOString(),
                 });
+
+                return true;
             },
             {
                 successMessage: t('programsControl.arriveSuccess'),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
+
+        return isArrived === true;
     }
 
     async function revertDeparture(voyageId: string): Promise<void> {

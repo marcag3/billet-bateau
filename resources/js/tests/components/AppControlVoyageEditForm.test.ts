@@ -6,6 +6,7 @@ import AppControlPanelTripCard from '../../components/control-panel/AppControlPa
 import AppControlVoyageEditForm from '../../components/control-panel/AppControlVoyageEditForm.vue';
 import AppCardSection from '../../components/ui/AppCardSection.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
+import { button, question } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     tripRows: [] as Record<string, unknown>[],
     updateVoyage: vi.fn(),
     removePassenger: vi.fn(),
+    startDeparture: vi.fn(),
     confirm: vi.fn(),
 }));
 
@@ -35,7 +37,11 @@ vi.mock('../../composables/useProgramTripSelectOptions', () => ({
     }),
 }));
 vi.mock('../../composables/useControlVoyageAdminOps', () => ({
-    useControlVoyageAdminOps: () => ({ updateVoyage: mocks.updateVoyage, removePassenger: mocks.removePassenger }),
+    useControlVoyageAdminOps: () => ({
+        updateVoyage: mocks.updateVoyage,
+        removePassenger: mocks.removePassenger,
+        startDeparture: mocks.startDeparture,
+    }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: mocks.confirm }),
@@ -45,7 +51,11 @@ function collectionOf(rows: Record<string, unknown>[]) {
     return shallowRef(localCollection(rows));
 }
 
-async function mountForm(times: Record<string, Date | string | null>, passengers: Record<string, unknown>[] = []) {
+async function mountForm(
+    times: Record<string, Date | string | null>,
+    passengers: Record<string, unknown>[] = [],
+    collections: Record<string, unknown> = {},
+) {
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
         collections: {
@@ -68,9 +78,13 @@ async function mountForm(times: Record<string, Date | string | null>, passengers
             water_routes: collectionOf([]),
             boats: collectionOf([]),
             guides: collectionOf([]),
+            trips: collectionOf([]),
+            products: collectionOf([]),
+            ...collections,
         },
     };
     const form = mount(AppControlVoyageEditForm, {
+        attachTo: document.body,
         props: { voyageId: 'voyage-1' },
         global: { plugins: [Quasar] },
     });
@@ -288,5 +302,64 @@ describe('the actions on the voyage', () => {
         const form = await mountForm({ status, cancellation_reason: 'Vents trop forts' });
 
         expect(form.text().includes('programsControlAdmin.cancellationReason')).toBe(isShown);
+    });
+
+    describe('the departure', () => {
+        const departButton = (form: VueWrapper) => form.findAll('button').find((item) => item.text() === ACTIONS.depart)!;
+
+        /** The voyage is ready with `boat-1`, which may be on the water with another voyage. */
+        function mountReady(otherStatus: string) {
+            return mountForm({ status: 'ready' }, [], {
+                voyages: collectionOf([
+                    { id: 'voyage-1', trip_id: 'trip-1', water_route_id: 'route-1', status: 'ready' },
+                    { id: 'voyage-0', trip_id: null, status: otherStatus, started_at: new Date('2026-06-15T15:00:00Z') },
+                ]),
+                voyage_boat: collectionOf([
+                    { id: 'vb-1', voyage_id: 'voyage-1', boat_id: 'boat-1' },
+                    { id: 'vb-0', voyage_id: 'voyage-0', boat_id: 'boat-1' },
+                ]),
+                boats: collectionOf([{ id: 'boat-1', program_id: 'program-1', name: 'Rabaska 1' }]),
+            });
+        }
+
+        beforeEach(() => {
+            mocks.startDeparture.mockReset();
+        });
+
+        it('asks first when the boat is on the water', async () => {
+            const form = await mountReady('underway');
+            expect(form.get('.q-select .q-chip__content').text()).toBe('Rabaska 1 · programsControl.onWaterSince');
+
+            await departButton(form).trigger('click');
+            await flushPromises();
+
+            expect(question()?.textContent).toContain('Rabaska 1');
+            expect(mocks.startDeparture).not.toHaveBeenCalled();
+
+            await vi.waitFor(() => {
+                button('programsControl.departAnyway')?.click();
+                expect(question()).toBeNull();
+            });
+            expect(mocks.startDeparture).toHaveBeenCalledOnce();
+            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: ['boat-1'] });
+        });
+
+        it('starts once on a double click', async () => {
+            const form = await mountReady('completed');
+            let finish = () => {};
+            mocks.startDeparture.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+
+            await departButton(form).trigger('click');
+            await flushPromises();
+            await departButton(form).trigger('click');
+            await flushPromises();
+            expect(mocks.startDeparture).toHaveBeenCalledOnce();
+
+            finish();
+            await flushPromises();
+            await departButton(form).trigger('click');
+            await flushPromises();
+            expect(mocks.startDeparture).toHaveBeenCalledTimes(2);
+        });
     });
 });
