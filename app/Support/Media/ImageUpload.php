@@ -16,6 +16,8 @@ final class ImageUpload
         'image/webp',
     ];
 
+    public const MAX_SIZE_BYTES = 12 * 1024 * 1024;
+
     public const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
     public const OBJECT_KEY_REGEX = '/^uploads\/[0-9A-HJKMNP-TV-Z]{26}\.(jpeg|jpg|png|webp)$/i';

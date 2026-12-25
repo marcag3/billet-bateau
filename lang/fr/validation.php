@@ -221,6 +221,7 @@ return [
         'released_at' => 'place cédée',
         'scheduled_departure_at' => 'heure de départ prévue',
         'service_date' => 'date',
+        'size_bytes' => 'taille du fichier',
         'slug' => 'adresse web',
         'sort_order' => 'ordre',
         'staff_user_id' => "membre de l'équipe",

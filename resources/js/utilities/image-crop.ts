@@ -98,7 +98,8 @@ function canvasToFile(
 
                 resolve(
                     new File([blob], fileName, {
-                        type: mimeType,
+                        // A browser without an encoder for the type answers with a PNG.
+                        type: blob.type,
                         lastModified: Date.now(),
                     }),
                 );

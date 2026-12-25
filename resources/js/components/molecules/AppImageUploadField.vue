@@ -93,6 +93,7 @@
             :max-files="1"
             :disable="disabled || isUploading"
             @update:model-value="onFileModelUpdated"
+            @rejected="setFieldError(t('imageUploadField.invalidType'))"
         />
 
         <AppImageCropDialog
@@ -104,6 +105,7 @@
             :mime-type="cropSourceMimeType"
             @apply="onCropApplied"
             @cancel="onCropCancelled"
+            @unreadable="setFieldError(t('imageUploadField.unreadable'))"
             @hidden="onCropDialogHidden"
         />
     </div>
@@ -117,7 +119,7 @@ import { useServerOutOfReach } from '../../composables/useServerOutOfReach';
 import { isServerUnreachable } from '../../services/http.client';
 import { describeError } from '../../utilities/describe-error';
 import { fileMatchesAccept } from '../../utilities/image-accept';
-import { normalizeImageFiles } from '../../utilities/image-files';
+import { IMAGE_MAX_SIZE_BYTES, normalizeImageFiles } from '../../utilities/image-files';
 import type { ImageDirectUploadResult } from '../../utilities/image-uploader';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
 import AppImageCropDialog from './AppImageCropDialog.vue';
@@ -284,6 +286,11 @@ function clearPendingSelection(): void {
 }
 
 function setPendingFile(file: File): void {
+    if (file.size > IMAGE_MAX_SIZE_BYTES) {
+        setFieldError(t('imageUploadField.tooLarge'));
+        return;
+    }
+
     clearPendingSelection();
     pendingUploadFile.value = file;
     pendingPreviewUrl.value = URL.createObjectURL(file);
@@ -320,6 +327,11 @@ function onDragOver(): void {
 function ingestFile(file: File): void {
     if (!fileMatchesAccept(file, props.accept)) {
         setFieldError(t('imageUploadField.invalidType'));
+        return;
+    }
+
+    if (file.size === 0) {
+        setFieldError(t('imageUploadField.unreadable'));
         return;
     }
 

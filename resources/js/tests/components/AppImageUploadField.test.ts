@@ -60,6 +60,16 @@ describe('AppImageUploadField', () => {
         return wrapper;
     }
 
+    /** Only says that it is large: comparing real megabytes takes seconds. */
+    function imageOf(size: number, name: string, type: string): File {
+        return Object.defineProperty(new File([name], name, { type }), 'size', { value: size });
+    }
+
+    async function choose(mounted: ReturnType<typeof mountField>, file: File): Promise<void> {
+        mounted.findComponent({ name: 'QFile' }).vm.$emit('update:modelValue', file);
+        await flushPromises();
+    }
+
     it('uploads the selected file as-is when explicitly requested', async () => {
         const mounted = mountField();
         const selectedFile = new File(['binary'], 'photo.jpg', { type: 'image/jpeg' });
@@ -117,6 +127,61 @@ describe('AppImageUploadField', () => {
         expect(mounted.text()).toContain('imageUploadField.invalidType');
         expect(mounted.emitted('error')?.[0]).toEqual(['imageUploadField.invalidType']);
         expect(uploadImageViaPresignedPut).not.toHaveBeenCalled();
+    });
+
+    it('says which types to choose when the file picker refuses a file', async () => {
+        const mounted = mountField();
+
+        mounted.findComponent({ name: 'QFile' }).vm.$emit('rejected', [{ failedPropValidation: 'accept' }]);
+        await flushPromises();
+
+        expect(mounted.get('[role="alert"]').text()).toBe('imageUploadField.invalidType');
+    });
+
+    it('refuses an empty file', async () => {
+        const mounted = mountField({ croppable: true });
+
+        await choose(mounted, new File([], 'photo.jpg', { type: 'image/jpeg' }));
+
+        expect(mounted.get('[role="alert"]').text()).toBe('imageUploadField.unreadable');
+        expect(mounted.findComponent({ name: 'AppImageCropDialog' }).props('modelValue')).toBe(false);
+    });
+
+    it('says that the image cannot be read when the crop dialog cannot open it', async () => {
+        const mounted = mountField({ croppable: true });
+        await choose(mounted, new File(['x'], 'photo.jpg', { type: 'image/jpeg' }));
+
+        mounted.findComponent({ name: 'AppImageCropDialog' }).vm.$emit('unreadable');
+        await flushPromises();
+
+        expect(mounted.get('[role="alert"]').text()).toBe('imageUploadField.unreadable');
+    });
+
+    it('refuses an image over 12 MB before sending it, and keeps the one chosen before', async () => {
+        const mounted = mountField();
+        const accepted = imageOf(12_582_912, 'limit.png', 'image/png');
+        await choose(mounted, accepted);
+        expect(mounted.find('[role="alert"]').exists()).toBe(false);
+
+        await choose(mounted, imageOf(12_582_913, 'large.png', 'image/png'));
+
+        expect(mounted.get('[role="alert"]').text()).toBe('imageUploadField.tooLarge');
+        await mounted.vm.uploadIfNeeded();
+        expect(uploadImageViaPresignedPut).toHaveBeenCalledOnce();
+        expect(vi.mocked(uploadImageViaPresignedPut).mock.calls[0]?.[0].name).toBe('limit.png');
+    });
+
+    it('accepts a large original that the crop makes smaller', async () => {
+        const mounted = mountField({ croppable: true });
+        await choose(mounted, imageOf(12_582_913, 'large.jpg', 'image/jpeg'));
+        const cropDialog = mounted.findComponent({ name: 'AppImageCropDialog' });
+        expect(cropDialog.props('modelValue')).toBe(true);
+
+        cropDialog.vm.$emit('apply', new File(['small'], 'large.jpg', { type: 'image/jpeg' }));
+        await flushPromises();
+
+        expect(mounted.vm.hasPendingSelection).toBe(true);
+        expect(mounted.find('[role="alert"]').exists()).toBe(false);
     });
 
     it('renders action buttons below the preview image', async () => {

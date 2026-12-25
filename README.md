@@ -182,7 +182,7 @@ The `production` container runs the migrations each time it starts (`AUTORUN_ENA
 
 **Disaster recovery:** [`docs/disaster-recovery.md`](docs/disaster-recovery.md) — backups, PostgreSQL restore, full server rebuild, PostGIS + PowerSync pitfalls.
 
-**Object storage (R2):** create a bucket, enable public access (custom domain or `r2.dev`), set bucket CORS (`GET`, `HEAD`, `PUT`; expose `ETag`; your SPA origin). All object-storage settings live in `deploy/.env`.
+**Object storage (R2):** create a bucket, enable public access (custom domain or `r2.dev`), set bucket CORS (`GET`, `HEAD`, `PUT`; allow the headers `Content-Type` and `Cache-Control`; expose `ETag`; your SPA origin). All object-storage settings live in `deploy/.env`.
 
 ### CI (`.github/workflows/build.yml`)
 

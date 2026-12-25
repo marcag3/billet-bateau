@@ -6,6 +6,7 @@ namespace App\Support\ObjectStorage;
 
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Filesystem\FilesystemManager;
+use Illuminate\Support\Arr;
 
 final class ObjectStorage
 {
@@ -23,11 +24,10 @@ final class ObjectStorage
     }
 
     /**
-     * Presigned PUT URL and headers. Uses the configured disk when the S3 API endpoint matches
-     * the presign endpoint; otherwise builds an on-demand client that targets the browser-reachable
-     * endpoint (see `filesystems.s3_presign_endpoint`).
+     * Presigned PUT URL, and the headers to send with it. The storage refuses an upload whose type, size or
+     * cache lifetime differs from the options.
      *
-     * @param  array<string, mixed>  $putOptions  S3 PutObject options (ContentType, CacheControl, etc.)
+     * @param  array<string, mixed>  $putOptions  S3 PutObject options (ContentType, ContentLength, CacheControl, etc.)
      * @return array{url: string, headers: array<string, string>}
      */
     public function temporaryPutUrl(string $objectKey, array $putOptions = []): array
@@ -41,7 +41,8 @@ final class ObjectStorage
         );
 
         $headers = [];
-        foreach ($signed['headers'] as $name => $value) {
+        // The browser sets these two by itself, and forbids a script to.
+        foreach (Arr::except($signed['headers'], ['Host', 'Content-Length']) as $name => $value) {
             if (is_array($value)) {
                 $headers[$name] = implode(',', $value);
             } else {
@@ -69,24 +70,28 @@ final class ObjectStorage
         $this->disk()->delete($objectKey);
     }
 
+    /**
+     * The configured disk, with the signature of uploads and the endpoint that a browser can reach
+     * (see `filesystems.s3_presign_endpoint`).
+     */
     private function presignDisk(): FilesystemAdapter
     {
         /** @var array<string, mixed> $diskConfig */
         $diskConfig = config('filesystems.disks.'.$this->diskName, []);
 
-        $resolvedPresign = (string) config('filesystems.s3_presign_endpoint', '');
-        $apiEndpoint = (string) ($diskConfig['endpoint'] ?? '');
+        $presignEndpoint = (string) config('filesystems.s3_presign_endpoint', '');
 
-        if ($resolvedPresign === '' || $resolvedPresign === $apiEndpoint) {
-            return $this->disk();
+        if ($presignEndpoint !== '' && $presignEndpoint !== (string) ($diskConfig['endpoint'] ?? '')) {
+            $diskConfig['endpoint'] = $presignEndpoint;
+            $diskConfig['use_path_style_endpoint'] = true;
         }
 
-        $built = $this->filesystem->build(array_merge($diskConfig, [
-            'endpoint' => $resolvedPresign,
-            'use_path_style_endpoint' => true,
-        ]));
-        assert($built instanceof FilesystemAdapter);
+        $disk = $this->filesystem->build([
+            ...$diskConfig,
+            'signature_provider' => static fn (string $version, string $service, string $region): UploadSignature => new UploadSignature($service, $region),
+        ]);
+        assert($disk instanceof FilesystemAdapter);
 
-        return $built;
+        return $disk;
     }
 }

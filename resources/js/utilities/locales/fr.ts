@@ -123,6 +123,8 @@ export default {
         remove: "Retirer",
         clear: "Effacer la sélection",
         invalidType: "Choisissez une image JPEG, PNG ou WebP.",
+        tooLarge: "Cette image est trop lourde : 12 Mo au plus. Choisissez-en une plus légère, ou un JPEG.",
+        unreadable: "Cette image est vide ou abîmée. Choisissez-en une autre.",
         cropTitle: "Recadrer l'image",
         cropZoom: "Zoom",
         cropApply: "Utiliser l'image",

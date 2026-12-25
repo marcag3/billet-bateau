@@ -73,6 +73,7 @@ const emit = defineEmits<{
     apply: [file: File];
     cancel: [];
     hidden: [];
+    unreadable: [];
 }>();
 
 const { t } = useI18n();
@@ -146,7 +147,11 @@ async function onDialogShow(): Promise<void> {
     try {
         await mountCropper(file);
     } catch {
-        close();
+        // Closing the dialog while the image loads also ends up here.
+        if (dialogOpen.value) {
+            close();
+            emit('unreadable');
+        }
     }
 }
 
