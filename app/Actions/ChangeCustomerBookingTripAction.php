@@ -7,6 +7,7 @@ use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
+use App\Support\Bookings\BookingSnapshot;
 use App\Support\Bookings\GuestBookingLock;
 use App\Support\Bookings\TripTicketConstraints;
 use App\Support\Trips\PublicTripOptions;
@@ -36,19 +37,22 @@ final class ChangeCustomerBookingTripAction
             return;
         }
 
-        DB::transaction(function () use ($booking, $tripId): void {
+        $before = DB::transaction(function () use ($booking, $tripId): ?BookingSnapshot {
             $locked = GuestBookingLock::acquire($booking, 'booking', $tripId)->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
             $this->cancelAction->assertGuestCanChange($locked);
             $this->assertOffered($locked, $tripId);
+            $before = BookingSnapshot::of((string) $locked->getKey());
 
             TripSeatOccupancy::guard($tripId, 'trip_id', static function () use ($locked, $tripId): void {
                 $locked->trip_id = $tripId;
                 $locked->restartDepartureFollowUp();
                 $locked->save();
             });
+
+            return $before;
         });
 
-        SendBookingModifiedNotificationAction::run((string) $booking->getKey());
+        SendBookingModifiedNotificationAction::run((string) $booking->getKey(), $before);
     }
 
     /**

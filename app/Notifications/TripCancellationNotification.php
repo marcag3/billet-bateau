@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\Booking;
 use App\Models\Program;
 use App\Support\BookingMailFormatter;
+use App\Support\Calendar\BookingIcsGenerator;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
@@ -74,16 +75,17 @@ class TripCancellationNotification extends Notification implements ShouldQueueAf
             $message->line(__('Sortie : :product', ['product' => $productName]));
         }
 
-        $message
+        app(BookingIcsGenerator::class)->attachTo($message, $this->booking)
             ->line(__('Départ : :departure', ['departure' => ProgramTimezone::formatDeparture($departure, $locale, $program)]))
             ->line(__('Billets : :summary', ['summary' => BookingMailFormatter::formatTicketSummary($this->booking)]))
+            ->line(__('Cette sortie est dans votre agenda ? Ouvrez le fichier joint pour la retirer, ou supprimez-la vous-même.'))
             ->action(__('Voir les autres sorties'), $this->otherTripsUrl($program));
 
         if (trim((string) $program?->email_signature) !== '') {
             $message->line(__("Une question ? Adressez-vous à l'équipe ci-dessous."));
         }
 
-        return $message->salutation(BookingMailFormatter::formatSalutation($program?->email_signature));
+        return $message->salutation(BookingMailFormatter::formatSalutation($program));
     }
 
     /**

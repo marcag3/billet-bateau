@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Actions\PowerSync\ApplyBookingPowerSyncCrudAction;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Models\Booking;
+use App\Models\BookingTicket;
 use App\Models\Program;
+use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
 use App\Notifications\BookingModifiedNotification;
@@ -13,7 +15,9 @@ use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Laravel\Octane\Events\RequestTerminated;
@@ -71,6 +75,65 @@ class PowerSyncUploadBookingModifiedNotificationTest extends TestCase
             BookingModifiedNotification::class,
             fn (BookingModifiedNotification $notification): bool => $notification->booking->trip?->is($newTrip) === true,
         );
+    }
+
+    public function test_the_email_compares_the_first_and_the_last_state_of_the_batch(): void
+    {
+        $this->useKnownTrip();
+        [$first, $second] = $this->addTickets(2);
+        $middleTrip = $this->tripAt('2027-06-02 14:00:00');
+        $lastTrip = $this->tripAt('2027-06-03 14:00:00');
+
+        $this->upload(
+            ['op' => 'DELETE', 'type' => 'booking_tickets', 'id' => $first->getKey(), 'data' => null],
+            $this->bookingPatch(['trip_id' => $middleTrip->getKey()]),
+            $this->bookingPatch(['trip_id' => $lastTrip->getKey()]),
+        )->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $text = $this->sentText();
+        $this->assertStringContainsString('New departure: Thursday, June 3', $text);
+        $this->assertStringContainsString('Previous departure: Tuesday, June 1', $text);
+        $this->assertStringNotContainsString('June 2', $text);
+        $this->assertStringContainsString('New tickets: 1 × ', $text);
+        $this->assertStringContainsString('Previous tickets: 2 × ', $text);
+    }
+
+    public function test_a_change_undone_in_the_batch_shows_no_difference(): void
+    {
+        $this->useKnownTrip();
+        $this->addTickets(1);
+        $otherTrip = $this->tripAt('2027-06-02 14:00:00');
+
+        $this->upload(
+            $this->bookingPatch(['trip_id' => $otherTrip->getKey()]),
+            $this->bookingPatch(['trip_id' => $this->booking->trip_id]),
+        )->assertOk();
+
+        $text = $this->sentText();
+        $this->assertStringContainsString('Departure: Tuesday, June 1', $text);
+        $this->assertDoesNotMatchRegularExpression('/Previous|New /', $text);
+    }
+
+    public function test_a_booking_created_in_the_batch_shows_no_difference(): void
+    {
+        $firstTrip = $this->tripAt('2027-06-01 14:00:00');
+        $lastTrip = $this->tripAt('2027-06-02 14:00:00');
+        $id = (string) Str::ulid();
+
+        $this->upload(
+            ['op' => 'PUT', 'type' => 'bookings', 'id' => $id, 'data' => [
+                'program_id' => $this->program->getKey(),
+                'trip_id' => $firstTrip->getKey(),
+                'contact_name' => 'New guest',
+                'contact_email' => 'new@example.com',
+                'contact_phone' => null,
+            ]],
+            ['op' => 'PATCH', 'type' => 'bookings', 'id' => $id, 'data' => ['trip_id' => $lastTrip->getKey()]],
+        )->assertOk()->assertJsonPath('results.0.status', 'applied')->assertJsonPath('results.1.status', 'applied');
+
+        $text = $this->sentText();
+        $this->assertStringContainsString('Départ : mercredi 2 juin', $text);
+        $this->assertStringNotContainsString('Ancien', $text);
     }
 
     public function test_a_booking_cancelled_later_in_the_batch_sends_no_modified_email(): void
@@ -147,6 +210,32 @@ class PowerSyncUploadBookingModifiedNotificationTest extends TestCase
             ->assertJsonPath('results.0.status', 'applied');
 
         Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Queue down.');
+    }
+
+    private function useKnownTrip(): void
+    {
+        $this->booking->update(['trip_id' => $this->tripAt('2027-06-01 14:00:00')->getKey(), 'contact_locale' => 'en']);
+    }
+
+    private function tripAt(string $departure): Trip
+    {
+        return Trip::factory()->forProgram($this->program)->create(['scheduled_departure_at' => $departure]);
+    }
+
+    /**
+     * @return array<int, BookingTicket>
+     */
+    private function addTickets(int $count): array
+    {
+        return BookingTicket::factory()->count($count)->create([
+            'booking_id' => $this->booking->getKey(),
+            'ticket_type_id' => TicketType::factory()->forProgram($this->program)->create()->getKey(),
+        ])->all();
+    }
+
+    private function sentText(): string
+    {
+        return (string) Mail::mailer()->getSymfonyTransport()->messages()->sole()->getOriginalMessage()->getTextBody();
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Models\Trip;
 use App\Models\Voyage;
 use App\Notifications\BookingReactivationNotification;
 use App\Support\AppLocale;
+use App\Support\BookingMailFormatter;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -53,13 +54,7 @@ final class UncancelVoyageAction
 
             $bookingsToRestore = Booking::onlyTrashed()
                 ->where('cancelled_by_voyage_id', $voyage->getKey())
-                ->with([
-                    'program:id,name,email_signature,line_1,line_2,city,postal_code,country,timezone',
-                    'trip:id,scheduled_departure_at,product_id',
-                    'trip.product:id,name,description,banner_object_key,boat_type_id',
-                    'trip.product.boatType:id,banner_object_key',
-                    'bookingTickets.ticketType:id,title',
-                ])
+                ->with(BookingMailFormatter::RELATIONS)
                 ->get();
 
             foreach ($bookingsToRestore as $booking) {

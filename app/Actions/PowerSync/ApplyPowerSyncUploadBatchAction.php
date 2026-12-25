@@ -134,8 +134,8 @@ final class ApplyPowerSyncUploadBatchAction
      */
     private function notifyModifiedBookings(): void
     {
-        foreach ($this->modifiedBookings->pull() as $bookingId) {
-            rescue(static fn () => SendBookingModifiedNotificationAction::run($bookingId));
+        foreach ($this->modifiedBookings->pull() as $bookingId => $before) {
+            rescue(static fn () => SendBookingModifiedNotificationAction::run($bookingId, $before));
         }
 
         foreach ($this->modifiedBookings->pullCancelledWithTrip() as $bookingId) {

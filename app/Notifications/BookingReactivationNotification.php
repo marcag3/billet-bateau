@@ -3,7 +3,10 @@
 namespace App\Notifications;
 
 use App\Models\Booking;
+use App\Support\ArrivalDeadline;
+use App\Support\BookingMailActions;
 use App\Support\BookingMailFormatter;
+use App\Support\Calendar\BookingIcsGenerator;
 use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
@@ -63,10 +66,19 @@ class BookingReactivationNotification extends Notification implements ShouldQueu
             $message->line(__('Sortie : :product', ['product' => $productName]));
         }
 
-        return $message
-            ->line(__('Départ : :departure', ['departure' => $departureLabel]))
+        $message->line(__('Départ : :departure', ['departure' => $departureLabel]));
+
+        if ($departure !== null) {
+            $message->line(ArrivalDeadline::mailLine($departure, $locale, $this->booking->program));
+        }
+
+        $message
             ->lines(ProgramAddress::mailLines($this->booking->program))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]))
-            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program?->email_signature));
+            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+
+        app(BookingIcsGenerator::class)->attachTo($message, $this->booking);
+
+        return BookingMailActions::addTo($message, $this->booking)
+            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program));
     }
 }

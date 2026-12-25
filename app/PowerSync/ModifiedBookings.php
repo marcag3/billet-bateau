@@ -3,6 +3,7 @@
 namespace App\PowerSync;
 
 use App\Models\Booking;
+use App\Support\Bookings\BookingSnapshot;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,6 +18,20 @@ final class ModifiedBookings
 
     /** @var array<string, true> */
     private array $cancelledWithTripIds = [];
+
+    /** @var array<string, BookingSnapshot|null> */
+    private array $before = [];
+
+    /**
+     * Call it before an entry writes to a booking or its tickets. Only the first call of the batch counts, so
+     * that the guest reads the difference made by the whole batch, and none for a booking it created.
+     */
+    public function rememberBefore(string $bookingId): void
+    {
+        if (! array_key_exists($bookingId, $this->before)) {
+            $this->before[$bookingId] = BookingSnapshot::of($bookingId);
+        }
+    }
 
     /**
      * Keeps the booking only if the transaction of its upload entry is committed.
@@ -58,13 +73,18 @@ final class ModifiedBookings
     }
 
     /**
-     * @return list<string>
+     * @return array<string, BookingSnapshot|null> What each booking was before the batch, null when unknown.
      */
     public function pull(): array
     {
-        $ids = array_keys($this->ids);
-        $this->ids = [];
+        $modified = [];
+        foreach (array_keys($this->ids) as $id) {
+            $modified[$id] = $this->before[$id] ?? null;
+        }
 
-        return $ids;
+        $this->ids = [];
+        $this->before = [];
+
+        return $modified;
     }
 }

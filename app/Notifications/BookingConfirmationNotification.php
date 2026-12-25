@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Booking;
 use App\Support\ArrivalDeadline;
+use App\Support\BookingMailActions;
 use App\Support\BookingMailFormatter;
 use App\Support\Calendar\BookingIcsGenerator;
 use App\Support\ProgramAddress;
@@ -32,6 +33,14 @@ class BookingConfirmationNotification extends Notification implements ShouldQueu
     public function via(object $notifiable): array
     {
         return ['mail'];
+    }
+
+    /**
+     * Read when the email leaves: a late try must not announce a booking that was cancelled since.
+     */
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return $this->booking->fresh()?->trashed() === false;
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -76,25 +85,9 @@ class BookingConfirmationNotification extends Notification implements ShouldQueu
             $message->line($productDescription);
         }
 
-        $ics = app(BookingIcsGenerator::class)->generate($this->booking);
-        if ($ics !== null) {
-            $message->attachData($ics, 'reservation.ics', [
-                'mime' => 'text/calendar',
-                'charset' => 'utf-8',
-            ]);
-        }
+        app(BookingIcsGenerator::class)->attachTo($message, $this->booking);
 
-        $plainCancelToken = $this->booking->plainCancelToken();
-        if ($plainCancelToken !== null && $plainCancelToken !== '') {
-            $message
-                ->line(__('Pour annuler votre réservation, utilisez le bouton ci-dessous.'))
-                ->action(
-                    __('Annuler la réservation'),
-                    url('/bookings/cancel/'.$plainCancelToken),
-                );
-        }
-
-        return $message
-            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program?->email_signature));
+        return BookingMailActions::addTo($message, $this->booking)
+            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program));
     }
 }

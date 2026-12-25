@@ -66,6 +66,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->assertProgramManaged((string) $booking->program_id, $userId);
+        $this->modifiedBookings->rememberBefore((string) $booking->getKey());
         $bookingTicket->delete();
     }
 
@@ -110,6 +111,8 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         $program = Program::query()->whereKey($booking->program_id)->first();
         $this->assertCustomQuestionAnswers($program, $resolved->custom_fields);
 
+        $this->modifiedBookings->rememberBefore((string) $booking->getKey());
+
         $write = static fn (): BookingTicket => BookingTicket::query()->updateOrCreate(
             ['id' => $id],
             [
@@ -152,6 +155,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->assertBookingNotCancelled($booking);
+        $this->modifiedBookings->rememberBefore((string) $booking->getKey());
 
         if (! ($dto->booking_id instanceof Optional)) {
             if ($dto->booking_id === null || $dto->booking_id === '') {
@@ -171,6 +175,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
             $this->assertBookingNotCancelled($nextBooking);
             $bookingTicket->booking_id = $dto->booking_id;
             $booking = $nextBooking;
+            $this->modifiedBookings->rememberBefore((string) $booking->getKey());
         }
 
         if (! ($dto->ticket_type_id instanceof Optional)) {

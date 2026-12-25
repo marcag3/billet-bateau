@@ -3,7 +3,10 @@
 namespace App\Notifications;
 
 use App\Models\Booking;
+use App\Support\ArrivalDeadline;
+use App\Support\BookingMailActions;
 use App\Support\BookingMailFormatter;
+use App\Support\Bookings\BookingSnapshot;
 use App\Support\Calendar\BookingIcsGenerator;
 use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
@@ -11,6 +14,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\HtmlString;
 
 class BookingModifiedNotification extends Notification implements ShouldQueueAfterCommit
 {
@@ -21,9 +25,18 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
     /** @var list<int> */
     public array $backoff = [60, 300, 900, 3600];
 
+    /** Not promoted: a job queued before this property existed leaves it out, and needs the default. */
+    public ?BookingSnapshot $before = null;
+
+    /**
+     * @param  BookingSnapshot|null  $before  Null when unknown: the email then gives the current state only.
+     */
     public function __construct(
         public Booking $booking,
-    ) {}
+        ?BookingSnapshot $before = null,
+    ) {
+        $this->before = $before;
+    }
 
     /**
      * @return array<int, string>
@@ -31,6 +44,14 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
     public function via(object $notifiable): array
     {
         return ['mail'];
+    }
+
+    /**
+     * Read when the email leaves: a late try must not announce a booking that was cancelled since.
+     */
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return $this->booking->fresh()?->trashed() === false;
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -54,37 +75,49 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
             ->line(__('Référence de réservation : :id', ['id' => $this->booking->getKey()]));
 
         if ($productName !== null && $productName !== '') {
-            $message->line(__('Sortie : :product', ['product' => $productName]));
+            $message->lines($this->before?->hasOtherProductThan($this->booking)
+                ? [
+                    $this->highlighted('Nouvelle sortie : :text', $productName),
+                    BookingMailFormatter::literalLine('Ancienne sortie : :text', (string) $this->before->productName),
+                ]
+                : [__('Sortie : :product', ['product' => $productName])]);
+        }
+
+        $message->lines($this->before?->hasOtherDepartureThan($this->booking)
+            ? [
+                $this->highlighted('Nouveau départ : :text', $departureLabel),
+                BookingMailFormatter::literalLine(
+                    'Ancien départ : :text',
+                    ProgramTimezone::formatDeparture($this->before->departure, $locale, $this->booking->program),
+                ),
+            ]
+            : [__('Départ : :departure', ['departure' => $departureLabel])]);
+
+        if ($departure?->isFuture()) {
+            $message->line(ArrivalDeadline::mailLine($departure, $locale, $this->booking->program));
         }
 
         $message
-            ->line(__('Départ : :departure', ['departure' => $departureLabel]))
             ->lines(ProgramAddress::mailLines($this->booking->program))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+            ->lines($this->before?->hasOtherTicketsThan($this->booking)
+                ? [
+                    $this->highlighted('Nouveaux billets : :text', $ticketSummary),
+                    BookingMailFormatter::literalLine('Anciens billets : :text', $this->before->ticketSummary),
+                ]
+                : [__('Billets : :summary', ['summary' => $ticketSummary])]);
 
         if ($productDescription !== '') {
             $message->line($productDescription);
         }
 
-        $ics = app(BookingIcsGenerator::class)->generate($this->booking);
-        if ($ics !== null) {
-            $message->attachData($ics, 'reservation.ics', [
-                'mime' => 'text/calendar',
-                'charset' => 'utf-8',
-            ]);
-        }
+        app(BookingIcsGenerator::class)->attachTo($message, $this->booking);
 
-        $plainCancelToken = $this->booking->plainCancelToken();
-        if ($plainCancelToken !== null && $plainCancelToken !== '') {
-            $message
-                ->line(__('Pour annuler votre réservation, utilisez le bouton ci-dessous.'))
-                ->action(
-                    __('Annuler la réservation'),
-                    url('/bookings/cancel/'.$plainCancelToken),
-                );
-        }
+        return BookingMailActions::addTo($message, $this->booking)
+            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program));
+    }
 
-        return $message
-            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program?->email_signature));
+    private function highlighted(string $key, string $text): HtmlString
+    {
+        return new HtmlString('<strong>'.BookingMailFormatter::literalLine($key, $text).'</strong>');
     }
 }

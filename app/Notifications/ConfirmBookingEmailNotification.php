@@ -58,6 +58,6 @@ class ConfirmBookingEmailNotification extends Notification
 
         return $message
             ->line(__('Si vous n\'avez pas fait cette réservation, ignorez ce courriel.'))
-            ->salutation(BookingMailFormatter::formatSalutation($program?->email_signature));
+            ->salutation(BookingMailFormatter::formatSalutation($program));
     }
 }

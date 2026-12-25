@@ -7,6 +7,7 @@ use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Notifications\BookingDepartureReminderNotification;
 use App\Support\AppLocale;
+use App\Support\BookingMailFormatter;
 use App\Support\DepartureReminderSchedule;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Notification;
@@ -33,15 +34,7 @@ class SendBookingDepartureRemindersCommand extends Command
                     now()->addHours(DepartureReminderSchedule::EARLY_HOURS_BEFORE_DEPARTURE),
                 ]);
             })
-            ->with([
-                'program:id,name,email_signature,line_1,line_2,city,postal_code,country,timezone',
-                'trip:id,scheduled_departure_at,product_id',
-                'trip.product:id,name,description',
-                'trip.voyages:id,trip_id,status',
-                'checkIn:id,booking_id',
-                'passengers:id,booking_id',
-                'bookingTickets.ticketType:id,title',
-            ])
+            ->with(BookingMailFormatter::RELATIONS)
             ->chunkById(100, function ($bookings) use ($cancelAction, &$sentCount): void {
                 foreach ($bookings as $booking) {
                     $reminder = DepartureReminderSchedule::dueReminder($booking, now());

@@ -75,7 +75,11 @@ class NotificationMailLocaleTest extends TestCase
             'login link' => [static fn (Booking $booking) => new CustomerLoginLinkNotification(Customer::factory()->create(), 'https://example.com', 30)],
             'reminder' => [static fn (Booking $booking) => new BookingDepartureReminderNotification($booking, DepartureReminder::Early)],
             'modification' => [static fn (Booking $booking) => new BookingModifiedNotification($booking)],
-            'cancellation' => [static fn (Booking $booking) => new BookingCancellationNotification($booking)],
+            'cancellation' => [static function (Booking $booking): BookingCancellationNotification {
+                $booking->delete();
+
+                return new BookingCancellationNotification($booking);
+            }],
             'trip cancellation' => [static function (Booking $booking): TripCancellationNotification {
                 CancelBookingWithTripAction::run($booking, Voyage::factory()->forTrip($booking->trip)->create());
 

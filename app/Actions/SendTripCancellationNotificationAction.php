@@ -18,9 +18,10 @@ final class SendTripCancellationNotificationAction
 
     /** Load them first when there are many bookings. */
     public const array RELATIONS = [
-        'program:id,name,slug,is_active,end_date,email_signature,timezone',
+        'program:id,name,slug,is_active,end_date,email_signature,line_1,line_2,city,postal_code,country,timezone',
         'trip:id,scheduled_departure_at,product_id',
-        'trip.product:id,name,description,banner_object_key,boat_type_id',
+        'trip.product:id,name,description,banner_object_key,boat_type_id,water_route_id',
+        'trip.product.waterRoute:id,duration_minutes',
         'trip.product.boatType:id,banner_object_key',
         'bookingTickets.ticketType:id,title',
         'cancelledByVoyage:id,cancellation_reason',

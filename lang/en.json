@@ -50,5 +50,16 @@
     "Utilisez ce bouton pour vous connecter et réserver plus vite.": "Use this button to sign in and book faster.",
     "Me connecter": "Sign in",
     "Ce lien fonctionne une seule fois, pendant :minutes minutes.": "This link works once, for :minutes minutes.",
-    "Si vous n'avez pas demandé ce lien, ignorez ce courriel.": "If you did not request this link, ignore this email."
+    "Si vous n'avez pas demandé ce lien, ignorez ce courriel.": "If you did not request this link, ignore this email.",
+    "Changer ou voir ma réservation": "Change or view my booking",
+    "Voir ma réservation": "View my booking",
+    "Un empêchement ? Changez de départ, retirez des places ou annulez :": "Can't make it? Change your departure, remove seats or cancel:",
+    "Nouvelle sortie : :text": "New trip: :text",
+    "Ancienne sortie : :text": "Previous trip: :text",
+    "Nouveau départ : :text": "New departure: :text",
+    "Ancien départ : :text": "Previous departure: :text",
+    "Nouveaux billets : :text": "New tickets: :text",
+    "Anciens billets : :text": "Previous tickets: :text",
+    "annulation": "cancellation",
+    "Cette sortie est dans votre agenda ? Ouvrez le fichier joint pour la retirer, ou supprimez-la vous-même.": "Is this trip in your calendar? Open the attached file to remove it, or delete it yourself."
 }

@@ -108,6 +108,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         $trip = $this->resolveTripForBooking($resolved->trip_id, $programId);
         $existing = $this->lock($id, $existing?->trip_id, (string) $trip->getKey());
         $cancelledVoyage = $trip->cancelledVoyage();
+        $this->modifiedBookings->rememberBefore($id);
 
         $attributes = [
             'program_id' => $programId,
@@ -173,6 +174,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
 
         $targetTripId = $patch->trip_id instanceof Optional ? null : $patch->trip_id;
         $booking = $this->lock($id, $booking->trip_id, $targetTripId) ?? $booking;
+        $this->modifiedBookings->rememberBefore($id);
 
         $wasTrashed = $booking->trashed();
         $tripIdChanged = false;

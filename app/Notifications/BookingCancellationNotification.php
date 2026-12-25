@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Booking;
 use App\Support\BookingMailFormatter;
+use App\Support\Calendar\BookingIcsGenerator;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
@@ -31,6 +32,14 @@ class BookingCancellationNotification extends Notification implements ShouldQueu
         return ['mail'];
     }
 
+    /**
+     * Read when the email leaves: staff may have brought the booking back since.
+     */
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return $this->booking->fresh()?->trashed() === true;
+    }
+
     public function toMail(object $notifiable): MailMessage
     {
         $locale = app()->getLocale();
@@ -54,9 +63,12 @@ class BookingCancellationNotification extends Notification implements ShouldQueu
             $message->line(__('Sortie : :product', ['product' => $productName]));
         }
 
-        return $message
+        $message
             ->line(__('Départ : :departure', ['departure' => $departureLabel]))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]))
-            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program?->email_signature));
+            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+
+        return app(BookingIcsGenerator::class)->attachTo($message, $this->booking)
+            ->line(__('Cette sortie est dans votre agenda ? Ouvrez le fichier joint pour la retirer, ou supprimez-la vous-même.'))
+            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program));
     }
 }

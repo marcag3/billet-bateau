@@ -571,10 +571,9 @@ class PublicBookingApiTest extends TestCase
             ),
         );
         $this->assertSame(
-            url('/bookings/cancel/'.$plainToken),
-            $mail->actionUrl,
+            [['label' => 'Annuler la réservation', 'url' => url('/bookings/cancel/'.$plainToken), 'color' => 'error']],
+            $mail->viewData['actions'],
         );
-        $this->assertStringContainsString('Annuler la réservation', (string) $mail->actionText);
         $this->assertTrue(
             collect($mail->introLines)->contains(
                 static fn (string $line): bool => str_contains($line, 'Arrive 15 minutes before departure at the main dock.'),
@@ -588,7 +587,7 @@ class PublicBookingApiTest extends TestCase
         $this->assertCount(1, $mail->rawAttachments);
         $attachment = $mail->rawAttachments[0];
         $this->assertSame('reservation.ics', $attachment['name']);
-        $this->assertSame('text/calendar', $attachment['options']['mime']);
+        $this->assertStringStartsWith('text/calendar;', $attachment['options']['mime']);
         $ics = $attachment['data'];
         $this->assertStringContainsString('BEGIN:VCALENDAR', $ics);
         $this->assertStringContainsString('BEGIN:VEVENT', $ics);
@@ -620,7 +619,7 @@ class PublicBookingApiTest extends TestCase
 
         $this->assertStringContainsString('Booking confirmation', (string) $mail->subject);
         $this->assertStringContainsString('Hello Alex River', (string) $mail->greeting);
-        $this->assertSame('Cancel booking', (string) $mail->actionText);
+        $this->assertSame('Cancel booking', $mail->viewData['actions'][0]['label']);
         $this->assertStringContainsString('Regards', (string) $mail->salutation);
         $this->assertStringContainsString('The Dock Team', (string) $mail->salutation);
         $this->assertStringNotContainsString('Cordialement', (string) $mail->salutation);
@@ -686,7 +685,7 @@ class PublicBookingApiTest extends TestCase
         $this->assertStringContainsString('Confirmation de réservation', (string) $mail->subject);
         $this->assertStringContainsString('Bonjour Alex River', (string) $mail->greeting);
         $this->assertStringContainsString('Cordialement', (string) $mail->salutation);
-        $this->assertStringContainsString("L'équipe Croisières", (string) $mail->salutation);
+        $this->assertStringContainsString("L'équipe Croisières", html_entity_decode((string) $mail->salutation, ENT_QUOTES));
         $this->assertStringNotContainsString('Regards', (string) $mail->salutation);
         $this->assertStringNotContainsString('Billet Bateau', (string) $mail->salutation);
     }

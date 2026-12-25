@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Support\ArrivalDeadline;
+use App\Support\BookingMailActions;
 use App\Support\BookingMailFormatter;
 use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
@@ -71,14 +72,7 @@ class BookingDepartureReminderNotification extends Notification
             $message->line($productDescription);
         }
 
-        $plainCancelToken = $this->booking->plainCancelToken();
-        $hasToken = $plainCancelToken !== null && $plainCancelToken !== '';
-
-        return $message
-            ->markdown('mail.booking-departure-reminder', [
-                'confirmUrl' => $hasToken ? url('/bookings/confirm/'.$plainCancelToken) : null,
-                'cancelUrl' => $hasToken ? url('/bookings/cancel/'.$plainCancelToken) : null,
-            ])
-            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program?->email_signature));
+        return BookingMailActions::addTo($message, $this->booking, asksAttendance: true)
+            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program));
     }
 }

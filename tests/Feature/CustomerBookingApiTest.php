@@ -227,6 +227,11 @@ class CustomerBookingApiTest extends TestCase
         $this->assertSame(2, $booking->bookingTickets()->whereBelongsTo($adult)->count());
         $this->assertSame([$signed->getKey()], $booking->bookingTickets()->whereBelongsTo($child)->pluck('id')->all());
         Notification::assertSentOnDemandTimes(BookingModifiedNotification::class, 1);
+        Notification::assertSentOnDemand(
+            BookingModifiedNotification::class,
+            static fn (BookingModifiedNotification $notification): bool => $notification->before?->quantities
+                == [$adult->getKey() => 2, $child->getKey() => 2],
+        );
     }
 
     /**
@@ -292,8 +297,9 @@ class CustomerBookingApiTest extends TestCase
         config(['bookings.max_active_per_customer' => 1]);
         $program = $this->program();
         $token = Str::random(64);
-        $booking = $this->booking($this->trip($program), ['cancel_token_hash' => hash('sha256', $token)]);
-        $newTrip = $this->trip($program, capacity: 2);
+        $trip = $this->trip($program);
+        $booking = $this->booking($trip, ['cancel_token_hash' => hash('sha256', $token)]);
+        $newTrip = $this->trip($program, now()->addWeeks(2), capacity: 2);
         $this->signIn();
         $url = "/api/customer/bookings/{$booking->getKey()}/trip";
 
@@ -303,6 +309,11 @@ class CustomerBookingApiTest extends TestCase
 
         $this->assertSame($newTrip->getKey(), $booking->refresh()->trip_id);
         Notification::assertSentOnDemandTimes(BookingModifiedNotification::class, 1);
+        Notification::assertSentOnDemand(
+            BookingModifiedNotification::class,
+            static fn (BookingModifiedNotification $notification): bool => $notification->before?->departure
+                ?->equalTo($trip->refresh()->scheduled_departure_at) === true,
+        );
 
         // The cancellation link of the first email still works.
         $this->postJson("/api/public/bookings/cancel/{$token}")->assertOk();

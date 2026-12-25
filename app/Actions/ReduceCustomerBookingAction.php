@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\TicketType;
+use App\Support\Bookings\BookingSnapshot;
 use App\Support\Bookings\GuestBookingLock;
 use App\Support\Bookings\TicketTypeDependencies;
 use App\Support\Bookings\TripTicketConstraints;
@@ -26,9 +27,12 @@ final class ReduceCustomerBookingAction
      */
     public function handle(Booking $booking, array $quantitiesToKeep): void
     {
-        $removedCount = DB::transaction(function () use ($booking, $quantitiesToKeep): int {
+        $before = null;
+        $removedCount = DB::transaction(function () use ($booking, $quantitiesToKeep, &$before): int {
             $locked = GuestBookingLock::acquire($booking, 'booking')->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
             $this->cancelAction->assertGuestCanChange($locked);
+
+            $before = BookingSnapshot::of((string) $locked->getKey());
 
             $ticketsByTypeId = $locked->bookingTickets
                 ->groupBy(static fn (BookingTicket $ticket): string => (string) $ticket->ticket_type_id);
@@ -49,7 +53,7 @@ final class ReduceCustomerBookingAction
         });
 
         if ($removedCount > 0) {
-            SendBookingModifiedNotificationAction::run((string) $booking->getKey());
+            SendBookingModifiedNotificationAction::run((string) $booking->getKey(), $before);
         }
     }
 

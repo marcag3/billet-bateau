@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CancelPublicBookingAction;
 use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
@@ -197,12 +198,7 @@ class PublicBookingCancelApiTest extends TestCase
             'custom_fields' => [],
         ]);
 
-        $booking->load([
-            'program:id,name,email_signature',
-            'trip:id,scheduled_departure_at,product_id',
-            'trip.product:id,name,description',
-            'bookingTickets.ticketType:id,title',
-        ]);
+        $booking->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
 
         $mail = $this->toMail((new BookingCancellationNotification($booking))->locale('en'));
 
