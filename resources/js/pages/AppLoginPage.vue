@@ -88,6 +88,7 @@ import { computed, onMounted, ref } from 'vue';
 import { createLoginFormSchema, type LoginFormValues } from '../models/auth.validation';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { useAuthStore } from '../store/auth.store';
+import { describeError } from '../utilities/describe-error';
 import { getAppAuthConfig } from '../utilities/auth-config';
 import { redirect as googleRedirect } from '../routes/auth/google';
 import { sanitizeRedirectPath } from '../utilities/safe-redirect-path';
@@ -120,6 +121,12 @@ onMounted(() => {
 });
 
 function signInWithGoogle() {
+    // The app would give way to the error page of the browser.
+    if (!navigator.onLine) {
+        errorMessage.value = t('connection.serverUnreachable');
+        return;
+    }
+
     const redirectTarget =
         typeof route.query.redirect === 'string'
             ? sanitizeRedirectPath(route.query.redirect, '/')
@@ -167,7 +174,7 @@ const submitLogin = handleSubmit(async (values) => {
         );
         await router.replace(redirectTarget);
     } catch (error) {
-        errorMessage.value = error instanceof Error ? error.message : t('auth.unableAuthenticate');
+        errorMessage.value = describeError(error, t('auth.unableAuthenticate'));
     }
 });
 </script>

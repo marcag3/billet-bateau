@@ -69,6 +69,7 @@ import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { createSetupFormSchema, type SetupFormValues } from '../models/auth.validation';
+import { describeError } from '../utilities/describe-error';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { useAuthStore } from '../store/auth.store';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
@@ -109,7 +110,7 @@ const submitSetup = handleSubmit(async (values) => {
         });
         await router.replace({ name: 'login' });
     } catch (error) {
-        errorMessage.value = error instanceof Error ? error.message : t('auth.unableCompleteSetup');
+        errorMessage.value = describeError(error, t('auth.unableCompleteSetup'));
     }
 });
 </script>

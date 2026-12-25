@@ -6,7 +6,8 @@ import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, notify: vi.fn() }));
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({
         t: (key: string, named?: { reason: string }) => (named ? `${key}: ${named.reason}` : key),
     }),

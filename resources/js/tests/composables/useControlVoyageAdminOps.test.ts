@@ -6,7 +6,10 @@ import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, notify: vi.fn() }));
 
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale: { value: 'fr' }, t: (key: string) => key }) }));
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
+    useI18n: () => ({ locale: { value: 'fr' }, t: (key: string) => key }),
+}));
 vi.mock('quasar', () => ({ useQuasar: () => ({ notify: mocks.notify }) }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => mocks.context,

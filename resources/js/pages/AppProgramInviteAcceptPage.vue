@@ -2,9 +2,17 @@
     <AppAuthFormLayout
         :title="t('programsInvite.acceptTitle')"
         :subtitle="t('programsInvite.acceptSubtitle')"
-        :error-message="errorMessage"
+        :error-message="shownError"
     >
-        <div v-if="loading" class="row justify-center p-6">
+        <AppLoadFailureNotice
+            v-if="loadError !== null"
+            :error="loadError"
+            :fallback="t('programsInvite.loadFailed')"
+            :is-retrying="isLoading"
+            @retry="load"
+        />
+
+        <div v-else-if="isLoading" class="row justify-center p-6">
             <q-spinner color="primary" size="40px" />
         </div>
 
@@ -123,16 +131,22 @@ import {
 } from "../actions/App/Http/Controllers/Auth/ProgramInvitationAcceptController";
 import AppAuthFormLayout from "../components/ui/AppAuthFormLayout.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
+import AppLoadFailureNotice from "../components/molecules/AppLoadFailureNotice.vue";
+import { useServerLoad } from "../composables/useServerLoad";
 import { useSignOut } from "../composables/useSignOut";
+import { describeError } from "../utilities/describe-error";
 import { useAuthStore } from "../store/auth.store";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import {
     buildJsonHeaders,
+    ensureCsrfCookie,
     fetchWith419Retry,
     getCsrfHeaders,
+    JsonRequestError,
     parseJsonPayload,
+    requestJson,
+    ServerUnreachableError,
 } from "../services/http.client";
-import { ensureSanctumCsrfCookie } from "../models/programs/program-invitations.api";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -141,7 +155,6 @@ const authStore = useAuthStore();
 const powersync = getAppPowerSyncContext();
 const { isSigningOut, signOut } = useSignOut(loadPreview);
 
-const loading = ref(true);
 const errorMessage = ref("");
 const isSubmitting = ref(false);
 
@@ -155,7 +168,22 @@ type InvitePreview =
     | { valid: true; programName: string; email: string }
     | { valid: false; reason: string };
 
-const preview = ref<InvitePreview | null>(null);
+const {
+    data: preview,
+    error: loadError,
+    isLoading,
+    load,
+    reset,
+} = useServerLoad(fetchPreview);
+
+/** What failed last, else why the link does not work. */
+const shownError = computed(() => {
+    if (errorMessage.value.length === 0 && preview.value?.valid === false) {
+        return reasonToMessage(preview.value.reason);
+    }
+
+    return errorMessage.value;
+});
 
 const wrongAccount = computed(() => {
     if (preview.value === null || !preview.value.valid) {
@@ -183,59 +211,45 @@ function reasonToMessage(reason: string): string {
     return t("programsInvite.invalidInvite");
 }
 
-async function loadPreview() {
-    loading.value = true;
+async function loadPreview(): Promise<void> {
     errorMessage.value = "";
-    preview.value = null;
+    reset();
+    await load();
+}
 
+async function fetchPreview(): Promise<InvitePreview> {
     const tkn = token.value;
     if (tkn.length !== 64) {
-        errorMessage.value = t("programsInvite.invalidInvite");
-        loading.value = false;
-        return;
+        return { valid: false, reason: "invalid" };
     }
 
-    try {
-        const response = await fetch(invitePreview.url(tkn), {
-            method: "GET",
-            credentials: "same-origin",
-            headers: buildJsonHeaders(
-                {
-                    Accept: "application/json",
-                    "Cache-Control": "no-cache",
-                },
-                { includeRequestedWith: true },
-            ),
-        });
+    const payload = (await requestJson(invitePreview.url(tkn), {
+        headers: { "Cache-Control": "no-cache" },
+    })) as {
+        valid?: unknown;
+        reason?: unknown;
+        data?: { program_name?: unknown; email?: unknown };
+    };
 
-        const payload = await parseJsonPayload(response);
-
-        if (!response.ok) {
-            errorMessage.value = t("programsInvite.loadFailed");
-            return;
-        }
-
-        const valid = Boolean((payload as { valid?: unknown }).valid);
-        if (!valid) {
-            const reason = String(
-                (payload as { reason?: unknown }).reason ?? "invalid",
-            );
-            errorMessage.value = reasonToMessage(reason);
-            preview.value = { valid: false, reason };
-            return;
-        }
-
-        const data = (payload as { data?: Record<string, unknown> }).data ?? {};
-        preview.value = {
-            valid: true,
-            programName: String(data.program_name ?? ""),
-            email: String(data.email ?? ""),
-        };
-    } catch {
-        errorMessage.value = t("programsInvite.loadFailed");
-    } finally {
-        loading.value = false;
+    if (payload.valid === undefined) {
+        // The login page of a Wi-Fi network answers 200 to everything.
+        throw new ServerUnreachableError(invitePreview.url(tkn));
     }
+
+    if (authStore.offlineOwnerId !== null) {
+        // The app started without the server: whether to create an account depends on who is signed in.
+        await authStore.revalidateAfterReconnect();
+    }
+
+    if (!payload.valid) {
+        return { valid: false, reason: String(payload.reason ?? "invalid") };
+    }
+
+    return {
+        valid: true,
+        programName: String(payload.data?.program_name ?? ""),
+        email: String(payload.data?.email ?? ""),
+    };
 }
 
 function firstValidationMessage(
@@ -272,7 +286,7 @@ async function acceptAuthenticated() {
     isSubmitting.value = true;
 
     try {
-        await ensureSanctumCsrfCookie();
+        await ensureCsrfCookie();
         const response = await fetchWith419Retry(inviteAccept.url(tkn), {
             method: "POST",
             headers: buildJsonHeaders(
@@ -289,19 +303,16 @@ async function acceptAuthenticated() {
         const payload = await parseJsonPayload(response);
 
         if (!response.ok) {
-            errorMessage.value =
+            throw new JsonRequestError(
                 firstValidationMessage(payload) ??
-                String(
-                    (payload as { message?: unknown }).message ??
-                        t("programsInvite.acceptFailed"),
-                );
-            return;
+                    String(payload.message ?? t("programsInvite.acceptFailed")),
+                response.status,
+            );
         }
 
         await finishInviteAccept();
     } catch (error) {
-        errorMessage.value =
-            error instanceof Error ? error.message : t("programsInvite.acceptFailed");
+        errorMessage.value = describeError(error, t("programsInvite.acceptFailed"));
     } finally {
         isSubmitting.value = false;
     }
@@ -317,7 +328,7 @@ async function acceptAsGuest() {
     isSubmitting.value = true;
 
     try {
-        await ensureSanctumCsrfCookie();
+        await ensureCsrfCookie();
         const response = await fetchWith419Retry(inviteAccept.url(tkn), {
             method: "POST",
             headers: buildJsonHeaders(
@@ -338,19 +349,16 @@ async function acceptAsGuest() {
         const payload = await parseJsonPayload(response);
 
         if (!response.ok) {
-            errorMessage.value =
+            throw new JsonRequestError(
                 firstValidationMessage(payload) ??
-                String(
-                    (payload as { message?: unknown }).message ??
-                        t("programsInvite.acceptFailed"),
-                );
-            return;
+                    String(payload.message ?? t("programsInvite.acceptFailed")),
+                response.status,
+            );
         }
 
         await finishInviteAccept();
     } catch (error) {
-        errorMessage.value =
-            error instanceof Error ? error.message : t("programsInvite.acceptFailed");
+        errorMessage.value = describeError(error, t("programsInvite.acceptFailed"));
     } finally {
         isSubmitting.value = false;
     }

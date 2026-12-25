@@ -9,10 +9,22 @@
             {{ t("programsMembers.notOwner") }}
         </AppAlertBanner>
 
-        <template v-else-if="isOwner">
-            <AppAlertBanner v-if="loadError.length > 0" variant="error">
-                {{ loadError }}
-            </AppAlertBanner>
+        <AppLoadFailureNotice
+            v-if="isOwner && loadError !== null"
+            :error="loadError"
+            :fallback="t('programsMembers.loadFailed')"
+            :stale-message="membership !== null ? t('programsMembers.listMayBeOutdated') : ''"
+            :is-retrying="isLoading"
+            @retry="load"
+        />
+
+        <q-spinner
+            v-else-if="isOwner && membership === null"
+            color="primary"
+            size="42px"
+        />
+
+        <template v-if="isOwner && membership !== null">
 
             <AppCardSection
                 :label="t('programsMembers.inviteSectionTitle')"
@@ -33,7 +45,7 @@
                         type="email"
                         outlined
                         :label="t('programsInvite.emailLabel')"
-                        :disable="inviteSubmitting || loading"
+                        :disable="inviteSubmitting"
                         autocomplete="off"
                     />
                     <q-btn
@@ -41,7 +53,7 @@
                         type="submit"
                         class="self-start"
                         :loading="inviteSubmitting"
-                        :disable="inviteSubmitting || loading"
+                        :disable="inviteSubmitting"
                         :label="t('programsInvite.sendInvite')"
                     />
                 </q-form>
@@ -53,11 +65,11 @@
             >
                 <AppEntityList>
                     <AppEmptyListRow
-                        :show="!loading && pendingInvitations.length === 0"
+                        :show="loadError === null && membership.pending_invitations.length === 0"
                         :message="t('programsMembers.pendingEmpty')"
                     />
                     <q-item
-                        v-for="invitation in pendingInvitations"
+                        v-for="invitation in membership.pending_invitations"
                         :key="invitation.id"
                         class="p-4"
                     >
@@ -92,7 +104,7 @@
                                         })
                                     "
                                     :disable="
-                                        loading || actionUserId.length > 0
+                                        isLoading || actionUserId.length > 0
                                     "
                                     @click="
                                         () => confirmRevokeInvite(invitation)
@@ -110,11 +122,11 @@
             >
                 <AppEntityList>
                     <AppEmptyListRow
-                        :show="!loading && members.length === 0"
+                        :show="loadError === null && membership.members.length === 0"
                         :message="t('programsMembers.membersEmpty')"
                     />
                     <q-item
-                        v-for="member in members"
+                        v-for="member in membership.members"
                         :key="member.user_id"
                         class="p-4"
                     >
@@ -165,7 +177,7 @@
                                                 actionType === 'transfer'
                                             "
                                             :disable="
-                                                loading ||
+                                                isLoading ||
                                                 (actionUserId.length > 0 &&
                                                     actionUserId !==
                                                         member.user_id)
@@ -196,7 +208,7 @@
                                                 actionType === 'remove'
                                             "
                                             :disable="
-                                                loading ||
+                                                isLoading ||
                                                 (actionUserId.length > 0 &&
                                                     actionUserId !==
                                                         member.user_id)
@@ -221,6 +233,7 @@ import { useQuasar } from "quasar";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useCurrentProgramMembershipRole } from "../composables/useCurrentProgramMembershipRole";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import AppLoadFailureNotice from "../components/molecules/AppLoadFailureNotice.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
@@ -237,6 +250,8 @@ import {
 } from "../models/programs/program-membership.api";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
+import { useServerLoad } from "../composables/useServerLoad";
+import { describeError } from "../utilities/describe-error";
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -248,13 +263,15 @@ const powersync = getAppPowerSyncContext();
 const programId = computed(() => String(route.params.programId ?? "").trim());
 const hasBootstrapped = powersync.hasBootstrappedCollection;
 
-const { isOwner, role: membershipRole } =
-    useCurrentProgramMembershipRole(programId);
+const { isOwner } = useCurrentProgramMembershipRole(programId);
 
-const loading = ref(false);
-const loadError = ref("");
-const members = ref<ProgramMember[]>([]);
-const pendingInvitations = ref<ProgramPendingInvitation[]>([]);
+const {
+    data: membership,
+    error: loadError,
+    isLoading,
+    load,
+    reset,
+} = useServerLoad(() => fetchProgramMembership(programId.value));
 
 const inviteEmail = ref("");
 const inviteSubmitting = ref(false);
@@ -276,44 +293,14 @@ function roleLabel(role: string): string {
     return t("programsMembers.roleAdmin");
 }
 
-async function loadMembership(): Promise<void> {
-    const id = programId.value;
-    if (id.length === 0 || !isOwner.value) {
-        return;
-    }
-
-    loading.value = true;
-    loadError.value = "";
-    try {
-        const data = await fetchProgramMembership(id);
-        members.value = data.members;
-        pendingInvitations.value = data.pending_invitations;
-    } catch (error) {
-        loadError.value =
-            error instanceof Error
-                ? error.message
-                : t("programsMembers.loadFailed");
-    } finally {
-        loading.value = false;
-    }
-}
-
-watch(
-    () => membershipRole.value,
-    () => {
-        if (hasBootstrapped.value && isOwner.value) {
-            void loadMembership();
-        }
-    },
-);
-
 watch(
     [programId, isOwner, hasBootstrapped],
     () => {
         inviteSuccess.value = false;
         inviteError.value = "";
-        if (hasBootstrapped.value && isOwner.value) {
-            void loadMembership();
+        reset();
+        if (hasBootstrapped.value && isOwner.value && programId.value.length > 0) {
+            void load();
         }
     },
     { immediate: true },
@@ -322,10 +309,10 @@ watch(
 function onDocumentVisibilityChange(): void {
     if (
         document.visibilityState === "visible" &&
-        hasBootstrapped.value &&
-        isOwner.value
+        membership.value !== null &&
+        !isLoading.value
     ) {
-        void loadMembership();
+        void load();
     }
 }
 
@@ -356,15 +343,28 @@ async function onInviteSubmit(): Promise<void> {
         await sendProgramAdminInvitation(id, email);
         inviteSuccess.value = true;
         inviteEmail.value = "";
-        await loadMembership();
+        await load();
     } catch (error) {
-        inviteError.value =
-            error instanceof Error
-                ? error.message
-                : t("programsInvite.sendFailed");
+        inviteError.value = describeError(error, t("programsInvite.sendFailed"));
     } finally {
         inviteSubmitting.value = false;
     }
+}
+
+/** Right away: the network may drop before the list is loaded again. */
+function forget({ userId = "", invitationId = "" }): void {
+    if (membership.value === null) {
+        return;
+    }
+
+    membership.value = {
+        members: membership.value.members.filter(
+            (member) => member.user_id !== userId,
+        ),
+        pending_invitations: membership.value.pending_invitations.filter(
+            (invitation) => invitation.id !== invitationId,
+        ),
+    };
 }
 
 function confirmRevokeInvite(invitation: ProgramPendingInvitation): void {
@@ -383,11 +383,12 @@ function confirmRevokeInvite(invitation: ProgramPendingInvitation): void {
             }
             try {
                 await revokeProgramInvitation(id, invitation.id);
+                forget({ invitationId: invitation.id });
                 $q.notify({
                     type: "positive",
                     message: t("programsMembers.revokeInviteSuccess"),
                 });
-                await loadMembership();
+                await load();
             } catch (error) {
                 notifyError(error, t("programsMembers.revokeInviteFailed"));
             }
@@ -413,11 +414,12 @@ function confirmRemove(member: ProgramMember): void {
             actionType.value = "remove";
             try {
                 await removeProgramMember(id, member.user_id);
+                forget({ userId: member.user_id });
                 $q.notify({
                     type: "positive",
                     message: t("programsMembers.removeSuccess"),
                 });
-                await loadMembership();
+                await load();
             } catch (error) {
                 notifyError(error, t("programsMembers.removeFailed"));
             } finally {

@@ -1,5 +1,6 @@
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
+import { describeError } from '../utilities/describe-error';
 
 export type NotifyAsyncActionOptions<T = unknown> = {
     successMessage?: string;
@@ -70,7 +71,7 @@ export function useNotifyAsyncAction() {
         } catch (error: unknown) {
             $q.notify({
                 type: 'negative',
-                message: error instanceof Error ? error.message : opts.errorGeneric,
+                message: describeError(error, opts.errorGeneric),
             });
         }
     }

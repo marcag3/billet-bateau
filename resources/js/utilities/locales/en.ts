@@ -94,7 +94,16 @@ export default {
             unableReset: "Unable to reset your password. Please try again.",
         },
     },
+    connection: {
+        serverUnreachable: "The server is out of reach. Try again once the network is back.",
+        pageNeedsIt: "This page needs a connection",
+        pageLoadsOnReturn: "It will load when the network is back.",
+        retry: "Try again",
+    },
     imageUploadField: {
+        needsConnection: "Sending an image needs a connection.",
+        uploadFailed: "The image could not be sent. Try again.",
+        notSent: "The image was not sent: the server is out of reach. The rest is saved. Add the image once the network is back.",
         emptyHint: "Drop an image here or click to upload",
         replace: "Replace",
         remove: "Remove",
@@ -187,6 +196,7 @@ export default {
             "Make {name} the program owner? You will remain on the program as an administrator.",
         transferSuccess: "Ownership transferred.",
         loadFailed: "Could not load program members.",
+        listMayBeOutdated: "This list may be out of date: the server is out of reach.",
         removeFailed: "Could not remove member.",
         revokeInviteFailed: "Could not revoke invitation.",
         transferFailed: "Could not transfer ownership.",
@@ -197,6 +207,7 @@ export default {
     },
     programsCreate: {
         title: "Create program",
+        offlineHint: "You can create the program offline: it will be sent when the network is back. Only the image needs a connection.",
         formSection: "Program details",
         name: "Name",
         description: "Description",

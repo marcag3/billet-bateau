@@ -19,7 +19,8 @@ const mocks = vi.hoisted(() => ({
     confirm: vi.fn(),
 }));
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({ locale: { value: 'fr-CA' }, t: (key: string, named?: { name?: string }) => [key, named?.name].join(' ').trim() }),
 }));
 vi.mock('quasar', async (importOriginal) => ({

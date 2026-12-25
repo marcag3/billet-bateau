@@ -1,0 +1,138 @@
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { h, ref, shallowRef } from 'vue';
+import AppProgramMembersPage from '../../pages/AppProgramMembersPage.vue';
+import { quasarOptions } from '../../quasar.options';
+import { i18n } from '../../utilities/i18n';
+import { localCollection } from '../mocks/local-collection';
+
+const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
+
+vi.mock('vue-router', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-router')>()),
+    useRoute: () => ({ params: { programId: 'program-1' } }),
+    useRouter: () => ({ push: vi.fn() }),
+}));
+vi.mock('../../powersync/app-powersync.runtime', () => ({
+    getAppPowerSyncContext: () => mocks.context,
+}));
+
+const NEEDS_CONNECTION = 'This page needs a connection';
+const NO_MEMBER = 'No members found.';
+
+type Answer = () => Promise<Response>;
+
+const noNetwork: Answer = async () => {
+    throw new TypeError('Failed to fetch');
+};
+const crash: Answer = async () => Response.json({ message: 'Server Error' }, { status: 500 });
+const membersAnswer =
+    (...names: string[]): Answer =>
+    async () =>
+        Response.json({
+            data: {
+                members: names.map((name) => ({ user_id: name, name, email: `${name}@example.com`, role: 'admin' })),
+                pending_invitations: [],
+            },
+        });
+
+let answer: Answer;
+
+async function openPage(first: Answer) {
+    answer = first;
+    const wrapper = mount(
+        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppProgramMembersPage))) },
+        { attachTo: document.body, global: { plugins: [[Quasar, quasarOptions], i18n] } },
+    );
+    await flushPromises();
+
+    return wrapper;
+}
+
+async function networkReturns(next: Answer): Promise<void> {
+    answer = next;
+    window.dispatchEvent(new Event('online'));
+    await flushPromises();
+}
+
+enableAutoUnmount(afterEach);
+
+beforeEach(() => {
+    mocks.context = {
+        hasBootstrappedCollection: ref(true),
+        currentUserIdRef: ref('owner'),
+        collections: {
+            program_user: shallowRef(
+                localCollection([{ id: 'pu-1', program_id: 'program-1', user_id: 'owner', role: 'owner' }]),
+            ),
+        },
+    };
+    vi.stubGlobal('fetch', vi.fn(() => answer()));
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+describe('AppProgramMembersPage', () => {
+    it('says that it needs a connection instead of an empty list, and loads when the network returns', async () => {
+        const page = await openPage(noNetwork);
+
+        expect(page.get('[role="alert"]').text()).toContain(NEEDS_CONNECTION);
+        expect(page.text()).not.toContain('fetch');
+        expect(page.text()).not.toContain(NO_MEMBER);
+        expect(page.find('input').exists()).toBe(false);
+
+        await networkReturns(membersAnswer('Marie'));
+        expect(page.text()).toContain('Marie');
+        expect(page.text()).not.toContain(NEEDS_CONNECTION);
+    });
+
+    it('moves the focus from « Try again » to the title once the page is there', async () => {
+        const page = await openPage(noNetwork);
+        const retry = page.get<HTMLElement>('.q-banner button');
+        retry.element.focus();
+
+        answer = membersAnswer('Marie');
+        await retry.trigger('click');
+        await flushPromises();
+
+        expect(document.activeElement?.tagName).toBe('H1');
+    });
+
+    it('does not blame the network when the server fails', async () => {
+        const page = await openPage(crash);
+
+        expect(page.get('[role="alert"]').text()).toBe('Could not load program members.');
+        expect(page.text()).not.toContain(NO_MEMBER);
+    });
+
+    it('says that the list is empty once the server said so', async () => {
+        const page = await openPage(membersAnswer());
+
+        expect(page.text()).toContain(NO_MEMBER);
+    });
+
+    it('keeps the list and the email being typed when the network drops, and says why an invitation fails', async () => {
+        const page = await openPage(membersAnswer('Marie'));
+        const email = page.get('input');
+        await email.setValue('luc@example.com');
+
+        answer = noNetwork;
+        await page.get('form').trigger('submit');
+        await flushPromises();
+        expect(page.text()).toContain('The server is out of reach. Try again once the network is back.');
+
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flushPromises();
+        expect(page.text()).toContain('This list may be out of date');
+        expect(page.text()).toContain('Marie');
+
+        await networkReturns(membersAnswer('Marie', 'Paul'));
+        expect(page.text()).toContain('Paul');
+        expect(page.text()).not.toContain('This list may be out of date');
+        expect(email.element.isConnected).toBe(true);
+        expect(email.element.value).toBe('luc@example.com');
+    });
+});

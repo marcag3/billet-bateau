@@ -346,6 +346,22 @@ export function isServerOutOfReach(snapshot: SyncHealthSnapshot): boolean {
 }
 
 /**
+ * Like `isServerOutOfReach()`, but only once a request failed: not while the app connects at its start.
+ *
+ * @param snapshot
+ */
+export function isNetworkMissing(snapshot: SyncHealthSnapshot): boolean {
+    const hasFailedRequest =
+        snapshot.downloadError.trim().length > 0 ||
+        snapshot.uploadError.trim().length > 0;
+
+    return (
+        !snapshot.browserOnline ||
+        (hasFailedRequest && isServerOutOfReach(snapshot))
+    );
+}
+
+/**
  * Whether the network has been missing for so long that waiting changes are worth an alert. A browser
  * that knows it is offline already says so.
  *

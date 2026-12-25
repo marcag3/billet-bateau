@@ -1,6 +1,6 @@
 <template>
     <q-btn-dropdown
-        v-if="authStore.isAuthenticated"
+        v-if="authStore.isAuthenticated || authStore.offlineOwnerId !== null"
         flat
         dense
         no-caps

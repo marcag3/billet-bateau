@@ -4,9 +4,12 @@ import type { VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import lang from 'quasar/lang/en-US';
 import AppImageUploadField from '../../components/molecules/AppImageUploadField.vue';
+import { publishSyncHealthSnapshot } from '../../powersync/sync-health-state';
+import { ServerUnreachableError } from '../../services/http.client';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({
         t: (key: string) => key,
     }),
@@ -162,5 +165,32 @@ describe('AppImageUploadField', () => {
         expect(cropDialog.exists()).toBe(true);
         expect(cropDialog.props('imageFile')).toStrictEqual(selectedFile);
         expect(uploadImageViaPresignedPut).not.toHaveBeenCalled();
+    });
+
+    it('says that the image was not sent when the server is out of reach, and keeps it', async () => {
+        const mounted = mountField();
+        mounted.findComponent({ name: 'QFile' }).vm.$emit('update:modelValue', new File(['x'], 'a.jpg', { type: 'image/jpeg' }));
+        await flushPromises();
+        vi.mocked(uploadImageViaPresignedPut).mockRejectedValue(new ServerUnreachableError('/api/presign'));
+
+        await expect(mounted.vm.uploadIfNeeded()).rejects.toThrow('imageUploadField.notSent');
+        await flushPromises();
+
+        expect(mounted.get('[role="alert"]').text()).toBe('imageUploadField.notSent');
+        expect(mounted.vm.hasPendingSelection).toBe(true);
+    });
+
+    it('says before any choice that an image needs a connection, only while the network is missing', async () => {
+        const mounted = mountField();
+        expect(mounted.text()).not.toContain('imageUploadField.needsConnection');
+
+        // A Wi-Fi without Internet: the browser believes that it is online.
+        publishSyncHealthSnapshot({ hasBootstrapped: true, connected: false, downloadError: 'Failed to fetch' });
+        await flushPromises();
+        expect(mounted.text()).toContain('imageUploadField.needsConnection');
+
+        publishSyncHealthSnapshot({ hasBootstrapped: true, connected: true, downloadError: '' });
+        await flushPromises();
+        expect(mounted.text()).not.toContain('imageUploadField.needsConnection');
     });
 });

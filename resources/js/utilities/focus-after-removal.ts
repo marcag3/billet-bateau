@@ -25,3 +25,24 @@ export function moveFocusFromRow(row: HTMLElement): void {
         }
     });
 }
+
+/**
+ * To call before a notice leaves the page. When it has the focus (its « Try again » button), the browser would
+ * drop it: it goes to the title of the page, above what the notice makes room for.
+ */
+export function moveFocusToPageTitle(notice: HTMLElement): void {
+    if (!notice.contains(document.activeElement)) {
+        return;
+    }
+
+    const page = notice.closest<HTMLElement>('.q-page');
+
+    void nextTick(() => {
+        const target = page?.querySelector<HTMLElement>('h1') ?? page;
+        // The person may have left the page meanwhile.
+        if (target?.isConnected) {
+            target.tabIndex = -1;
+            target.focus({ preventScroll: true });
+        }
+    });
+}

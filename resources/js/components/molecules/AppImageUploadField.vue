@@ -81,6 +81,9 @@
         <div v-if="fieldError.length > 0" class="text-negative text-caption" role="alert">
             {{ fieldError }}
         </div>
+        <div v-else-if="isServerOutOfReach" class="text-caption text-grey-9" role="status">
+            {{ t('imageUploadField.needsConnection') }}
+        </div>
 
         <q-file
             ref="fileInputRef"
@@ -110,6 +113,9 @@
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { QFile } from 'quasar';
+import { useServerOutOfReach } from '../../composables/useServerOutOfReach';
+import { isServerUnreachable } from '../../services/http.client';
+import { describeError } from '../../utilities/describe-error';
 import { fileMatchesAccept } from '../../utilities/image-accept';
 import { normalizeImageFiles } from '../../utilities/image-files';
 import type { ImageDirectUploadResult } from '../../utilities/image-uploader';
@@ -158,6 +164,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const isServerOutOfReach = useServerOutOfReach();
 
 const fileInputRef = useTemplateRef<InstanceType<typeof QFile>>('fileInputRef');
 const fileModel = ref<File | File[] | null>(null);
@@ -398,8 +405,13 @@ async function runUpload(presignUrl: string): Promise<ImageDirectUploadResult | 
         clearFieldError();
         return result;
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
-        setFieldError(message);
+        if (isServerUnreachable(error)) {
+            // The form around this field is saved: its own message must say what is left to do.
+            const message = t('imageUploadField.notSent');
+            setFieldError(message);
+            throw new Error(message, { cause: error });
+        }
+        setFieldError(describeError(error, t('imageUploadField.uploadFailed')));
         throw error;
     } finally {
         isUploading.value = false;

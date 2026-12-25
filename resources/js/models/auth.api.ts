@@ -8,9 +8,12 @@ import {
 import { destroy as sessionDestroy, me as sessionMe, store as sessionStore } from '../actions/App/Http/Controllers/Auth/SessionController';
 import {
     buildJsonHeaders,
+    ensureCsrfCookie,
+    fetchFromServer,
     fetchWith419Retry,
     getCsrfHeaders,
     isGatewayError,
+    JsonRequestError,
     parseJsonPayload,
     ServerUnreachableError,
 } from '../services/http.client';
@@ -21,7 +24,7 @@ type LaravelErrorPayload = {
 };
 
 export async function fetchSetupStatus({ signal }: { signal?: AbortSignal } = {}) {
-    const response = await fetch(setupStatus.url(), {
+    const response = await fetchFromServer(setupStatus.url(), {
         signal,
         method: 'GET',
         credentials: 'same-origin',
@@ -41,26 +44,9 @@ export async function fetchSetupStatus({ signal }: { signal?: AbortSignal } = {}
     return payload?.install_required === true;
 }
 
-async function ensureCsrfCookie() {
-    const response = await fetch(csrfCookie.url(), {
-        method: 'GET',
-        credentials: 'same-origin',
-        headers: buildJsonHeaders(
-            {},
-            { includeRequestedWith: true },
-        ),
-    });
-
-    if (!response.ok) {
-        throw new Error(translate('auth.unableInitCsrf'));
-    }
-}
-
 /** Rejects with a `ServerUnreachableError` when the server itself did not answer. */
-async function fetchFromServer(url: string, init: RequestInit): Promise<Response> {
-    const response = await fetch(url, init).catch((cause: unknown) => {
-        throw new ServerUnreachableError(url, { cause });
-    });
+async function fetchPastGateway(url: string, init: RequestInit): Promise<Response> {
+    const response = await fetchFromServer(url, init);
 
     if (isGatewayError(response)) {
         throw new ServerUnreachableError(url);
@@ -74,7 +60,7 @@ async function fetchFromServer(url: string, init: RequestInit): Promise<Response
  * did not answer: that says nothing about the session.
  */
 export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } = {}) {
-    const response = await fetchFromServer(sessionMe.url(), {
+    const response = await fetchPastGateway(sessionMe.url(), {
         signal,
         method: 'GET',
         credentials: 'same-origin',
@@ -136,7 +122,7 @@ export async function login({
     if (!response.ok) {
         const p = payload as LaravelErrorPayload;
         const message = p.message ?? p.errors?.email?.[0] ?? translate('auth.unableSignInCreds');
-        throw new Error(message);
+        throw new JsonRequestError(message, response.status);
     }
 
     return (payload as { user?: unknown }).user ?? null;
@@ -177,7 +163,7 @@ export async function completeSetup({
             p.errors?.email?.[0] ??
             p.errors?.password?.[0] ??
             translate('auth.unableCompleteSetup');
-        throw new Error(message);
+        throw new JsonRequestError(message, response.status);
     }
 
     return (payload as { user?: unknown }).user ?? null;
@@ -188,7 +174,7 @@ export async function completeSetup({
  * when the server did not answer: it may still have closed the session.
  */
 export async function logout({ signal }: { signal?: AbortSignal } = {}) {
-    const csrfResponse = await fetchFromServer(csrfCookie.url(), {
+    const csrfResponse = await fetchPastGateway(csrfCookie.url(), {
         signal,
         method: 'GET',
         credentials: 'same-origin',
@@ -199,7 +185,7 @@ export async function logout({ signal }: { signal?: AbortSignal } = {}) {
         throw new Error(translate('auth.unableInitCsrf'));
     }
 
-    const response = await fetchFromServer(sessionDestroy.url(), {
+    const response = await fetchPastGateway(sessionDestroy.url(), {
         signal,
         method: 'POST',
         credentials: 'same-origin',
@@ -242,7 +228,7 @@ export async function requestPasswordReset({ email }) {
     if (!response.ok) {
         const p = payload as LaravelErrorPayload;
         const message = p.message ?? p.errors?.email?.[0] ?? translate('auth.forgotPassword.unableSend');
-        throw new Error(message);
+        throw new JsonRequestError(message, response.status);
     }
 
     return (payload as { message?: string }).message ?? translate('auth.forgotPassword.success');
@@ -282,7 +268,7 @@ export async function resetPassword({
             p.errors?.email?.[0] ??
             p.errors?.password?.[0] ??
             translate('auth.resetPassword.unableReset');
-        throw new Error(message);
+        throw new JsonRequestError(message, response.status);
     }
 
     return (payload as { message?: string }).message ?? translate('auth.resetPassword.success');

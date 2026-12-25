@@ -1,6 +1,6 @@
 import { readCookieValue } from '../utilities/cookies';
 import { APP_AUTH_EXPIRED_EVENT } from '../utilities/events';
-import { i18n } from '../utilities/i18n';
+import { i18n, translate } from '../utilities/i18n';
 import { csrfCookie } from '../routes/sanctum';
 
 const API_HEADERS = {
@@ -132,6 +132,31 @@ export async function parseJsonPayload(response: Response): Promise<Record<strin
 }
 
 /**
+ * `fetch`, except that a request without an answer rejects with a `ServerUnreachableError`: the error of the
+ * browser has another text in each one, and none for people.
+ */
+export async function fetchFromServer(url: string, init: RequestInit = {}): Promise<Response> {
+    try {
+        return await fetch(url, init);
+    } catch (cause) {
+        throw new ServerUnreachableError(url, { cause });
+    }
+}
+
+/** To call before a request that changes something: the server then accepts it. */
+export async function ensureCsrfCookie(): Promise<void> {
+    const response = await fetchFromServer(csrfCookie.url(), {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: buildJsonHeaders({}, { includeRequestedWith: true }),
+    });
+
+    if (!response.ok) {
+        throw new JsonRequestError(translate('auth.unableInitCsrf'), response.status);
+    }
+}
+
+/**
  * Same-origin fetch with a single 419 CSRF retry (mirrors Sanctum / meta refresh flow).
  *
  * @param {string} url
@@ -140,7 +165,7 @@ export async function parseJsonPayload(response: Response): Promise<Record<strin
  * @returns {Promise<Response>}
  */
 export async function fetchWith419Retry(url: string, init: RequestInit = {}, hasRetried = false) {
-    const response = await fetch(url, {
+    const response = await fetchFromServer(url, {
         credentials: 'same-origin',
         ...init,
     });
@@ -176,7 +201,7 @@ function withFreshCsrfHeaders(init: RequestInit): RequestInit {
     return { ...init, headers: { ...headers, ...getCsrfHeaders() } };
 }
 
-/** The server answered, with an error. A device that is offline gets a `TypeError` from `fetch` instead. */
+/** The server answered, with an error. A device that is offline gets a `ServerUnreachableError` instead. */
 export class JsonRequestError extends Error {
     readonly status: number;
 
@@ -199,6 +224,14 @@ const GATEWAY_STATUSES = [502, 503, 504];
 
 export function isGatewayError(response: Response): boolean {
     return GATEWAY_STATUSES.includes(response.status);
+}
+
+/** Whether the request may succeed as it is once the network is back, or the server behind its gateway. */
+export function isServerUnreachable(error: unknown): boolean {
+    return (
+        error instanceof ServerUnreachableError ||
+        (error instanceof JsonRequestError && GATEWAY_STATUSES.includes(error.status))
+    );
 }
 
 export async function requestJson(url: string, options: JsonRequestOptions = {}) {
@@ -265,7 +298,7 @@ export async function requestFormData(
         const message = String(
             (payload as { message?: unknown })?.message ?? `Request to ${url} failed with ${response.status}`,
         );
-        throw new Error(message);
+        throw new JsonRequestError(message, response.status);
     }
 
     return payload;

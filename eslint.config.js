@@ -49,6 +49,11 @@ const restrictedSyntax = [
     },
 ];
 
+const shownErrorSyntax = {
+    selector: 'ConditionalExpression[test.operator="instanceof"][consequent.property.name="message"]',
+    message: 'Without a network, this shows the text of the browser (« Failed to fetch »). Use `describeError()`.',
+};
+
 // `Literal` and `TemplateElement` are the texts inside a bound attribute, such as `:class="isDark && '…'"`.
 const inTemplateAttribute = (pattern, name) => {
     const plain = name ? `[key.name="${name}"]` : '';
@@ -225,6 +230,26 @@ export default tseslint.config(
                     argsIgnorePattern: '^_',
                     varsIgnorePattern: '^_',
                     caughtErrorsIgnorePattern: '^_',
+                },
+            ],
+        },
+    },
+    {
+        files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
+        rules: {
+            'no-restricted-syntax': [...restrictedSyntax, shownErrorSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, shownErrorSyntax, ...restrictedTemplateSyntax],
+        },
+    },
+    {
+        files: ['resources/js/**/*.{ts,vue}'],
+        ignores: ['resources/js/services/http.client.ts', 'resources/js/service-worker/**', 'resources/js/tests/**'],
+        rules: {
+            'no-restricted-globals': [
+                'error',
+                {
+                    name: 'fetch',
+                    message: 'Use `fetchFromServer()` or `requestJson()`: their errors tell a missing network from the rest.',
                 },
             ],
         },

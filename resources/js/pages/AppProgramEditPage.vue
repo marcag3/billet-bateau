@@ -64,6 +64,7 @@ import {
 import type { ProgramFormSubmitPayload } from "../models/programs/program-form";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import type { ProgramOutput } from "../powersync/programs.collection";
+import { describeError } from "../utilities/describe-error";
 import { programBannerPreviewUrlFromObjectKey } from "../utilities/program-banner-url";
 import { parseProgramBookingQuestions } from "../utilities/program-booking-questions";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
@@ -193,8 +194,7 @@ async function onUpdateProgram({
 
         return id;
     } catch (error) {
-        errorMessage.value =
-            error instanceof Error ? error.message : String(error);
+        errorMessage.value = describeError(error, t("programsEdit.errorGeneric"));
         throw error;
     }
 }

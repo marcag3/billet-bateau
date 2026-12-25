@@ -1,4 +1,4 @@
-import { requestJson } from '../services/http.client';
+import { fetchFromServer, requestJson } from '../services/http.client';
 
 type PresignResponse = {
     url: string;
@@ -63,7 +63,7 @@ export async function uploadImageViaPresignedPut(
         }
     }
 
-    const putResponse = await fetch(data.url, {
+    const putResponse = await fetchFromServer(data.url, {
         method: 'PUT',
         headers: putHeaders,
         body: file,

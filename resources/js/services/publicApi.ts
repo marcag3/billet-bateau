@@ -1,5 +1,6 @@
 import {
     buildJsonHeaders,
+    fetchFromServer,
     fetchWith419Retry,
     getCsrfHeaders,
     parseJsonPayload,
@@ -22,7 +23,7 @@ export function fetchPublicJson(
         return Promise.reject(new Error('[publicApi] path must be under /api/'));
     }
 
-    return fetch(path, {
+    return fetchFromServer(path, {
         method: 'GET',
         credentials: 'same-origin',
         headers: buildPublicHeaders(),

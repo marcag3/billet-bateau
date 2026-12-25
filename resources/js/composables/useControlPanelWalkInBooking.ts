@@ -3,6 +3,7 @@ import { useBookingAdminCrud, type WalkInBookingUpsertInput } from './useBooking
 import { useControlPanelCheckIn } from './useControlPanelCheckIn';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
+import { describeError } from '../utilities/describe-error';
 
 export type WalkInBookingInput = Omit<WalkInBookingUpsertInput, 'tripId'> & {
     card: ControlPanelTripCardModel;
@@ -37,7 +38,7 @@ export function useControlPanelWalkInBooking() {
                     await boardTickets({ card, bookingId, tickets });
                 } catch (error: unknown) {
                     // Staff who read only the reason would sell a second time.
-                    const reason = error instanceof Error ? error.message : t('programsControl.errorGeneric');
+                    const reason = describeError(error, t('programsControl.errorGeneric'));
                     throw new Error(t('programsControl.walkInNotCheckedIn', { reason }), { cause: error });
                 }
             },

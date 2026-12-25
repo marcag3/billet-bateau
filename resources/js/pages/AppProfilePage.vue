@@ -2,113 +2,125 @@
     <q-page class="p-4">
         <AppPageHeader :title="t('profile.title')" />
 
-        <AppCardSection :label="t('profile.profileSection')">
-            <q-form @submit.prevent="onProfileSubmit">
-                <div class="column gap-4">
-                    <q-input
-                        v-model="profileName"
-                        v-bind="profileNameProps"
-                        outlined
-                        dense
-                        autocomplete="name"
-                        :label="t('profile.name')"
-                        :disable="isProfileSubmitting"
-                    />
+        <AppLoadFailureNotice
+            v-if="!isProfileKnown && sessionCheck.error.value !== null"
+            :error="sessionCheck.error.value"
+            :fallback="t('auth.unableVerifySession')"
+            :is-retrying="sessionCheck.isLoading.value"
+            @retry="sessionCheck.load"
+        />
 
-                    <q-input
-                        v-model="profileEmail"
-                        v-bind="profileEmailProps"
-                        outlined
-                        dense
-                        type="email"
-                        autocomplete="email"
-                        :label="t('profile.email')"
-                        :disable="isProfileSubmitting"
-                    />
+        <q-spinner v-else-if="!isProfileKnown && sessionCheck.isLoading.value" color="primary" size="42px" />
 
-                    <q-input
-                        v-if="isChangingEmail"
-                        v-model="profileCurrentPassword"
-                        v-bind="profileCurrentPasswordProps"
-                        outlined
-                        dense
-                        type="password"
-                        autocomplete="current-password"
-                        :label="t('profile.currentPassword')"
-                        :hint="t('profile.currentPasswordForEmailHint')"
-                        :disable="isProfileSubmitting"
-                    />
-
-                    <div>
-                        <q-btn
-                            color="primary"
-                            type="submit"
-                            :label="t('profile.saveProfile')"
-                            :loading="isProfileSubmitting"
-                            :disable="!profileMeta.valid || isProfileSubmitting"
+        <template v-else-if="isProfileKnown">
+            <AppCardSection :label="t('profile.profileSection')">
+                <q-form @submit.prevent="onProfileSubmit">
+                    <div class="column gap-4">
+                        <q-input
+                            v-model="profileName"
+                            v-bind="profileNameProps"
+                            outlined
+                            dense
+                            autocomplete="name"
+                            :label="t('profile.name')"
+                            :disable="isProfileSubmitting"
                         />
-                    </div>
-                </div>
-            </q-form>
-        </AppCardSection>
 
-        <div class="mt-4">
-            <AppCardSection :label="t('profile.passwordSection')">
-            <q-form @submit.prevent="onPasswordSubmit">
-                <div class="column gap-4">
-                    <q-input
-                        v-model="currentPassword"
-                        v-bind="currentPasswordProps"
-                        type="password"
-                        outlined
-                        dense
-                        autocomplete="current-password"
-                        :label="t('profile.currentPassword')"
-                        :disable="isPasswordSubmitting"
-                    />
-
-                    <q-input
-                        v-model="password"
-                        v-bind="passwordProps"
-                        type="password"
-                        outlined
-                        dense
-                        autocomplete="new-password"
-                        :label="t('profile.newPassword')"
-                        :disable="isPasswordSubmitting"
-                    />
-
-                    <q-input
-                        v-model="passwordConfirmation"
-                        v-bind="passwordConfirmationProps"
-                        type="password"
-                        outlined
-                        dense
-                        autocomplete="new-password"
-                        :label="t('profile.confirmPassword')"
-                        :disable="isPasswordSubmitting"
-                    />
-
-                    <div>
-                        <q-btn
-                            color="primary"
-                            type="submit"
-                            :label="t('profile.changePassword')"
-                            :loading="isPasswordSubmitting"
-                            :disable="!passwordMeta.valid || isPasswordSubmitting"
+                        <q-input
+                            v-model="profileEmail"
+                            v-bind="profileEmailProps"
+                            outlined
+                            dense
+                            type="email"
+                            autocomplete="email"
+                            :label="t('profile.email')"
+                            :disable="isProfileSubmitting"
                         />
+
+                        <q-input
+                            v-if="isChangingEmail"
+                            v-model="profileCurrentPassword"
+                            v-bind="profileCurrentPasswordProps"
+                            outlined
+                            dense
+                            type="password"
+                            autocomplete="current-password"
+                            :label="t('profile.currentPassword')"
+                            :hint="t('profile.currentPasswordForEmailHint')"
+                            :disable="isProfileSubmitting"
+                        />
+
+                        <div>
+                            <q-btn
+                                color="primary"
+                                type="submit"
+                                :label="t('profile.saveProfile')"
+                                :loading="isProfileSubmitting"
+                                :disable="!profileMeta.valid || isProfileSubmitting"
+                            />
+                        </div>
                     </div>
-                </div>
-            </q-form>
-        </AppCardSection>
-        </div>
+                </q-form>
+            </AppCardSection>
+
+            <div class="mt-4">
+                <AppCardSection :label="t('profile.passwordSection')">
+                    <q-form @submit.prevent="onPasswordSubmit">
+                        <div class="column gap-4">
+                            <q-input
+                                v-model="currentPassword"
+                                v-bind="currentPasswordProps"
+                                type="password"
+                                outlined
+                                dense
+                                autocomplete="current-password"
+                                :label="t('profile.currentPassword')"
+                                :disable="isPasswordSubmitting"
+                            />
+
+                            <q-input
+                                v-model="password"
+                                v-bind="passwordProps"
+                                type="password"
+                                outlined
+                                dense
+                                autocomplete="new-password"
+                                :label="t('profile.newPassword')"
+                                :disable="isPasswordSubmitting"
+                            />
+
+                            <q-input
+                                v-model="passwordConfirmation"
+                                v-bind="passwordConfirmationProps"
+                                type="password"
+                                outlined
+                                dense
+                                autocomplete="new-password"
+                                :label="t('profile.confirmPassword')"
+                                :disable="isPasswordSubmitting"
+                            />
+
+                            <div>
+                                <q-btn
+                                    color="primary"
+                                    type="submit"
+                                    :label="t('profile.changePassword')"
+                                    :loading="isPasswordSubmitting"
+                                    :disable="!passwordMeta.valid || isPasswordSubmitting"
+                                />
+                            </div>
+                        </div>
+                    </q-form>
+                </AppCardSection>
+            </div>
+        </template>
     </q-page>
 </template>
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useAuthStore } from '../store/auth.store';
 import { changePassword, updateProfile } from '../models/profile.api';
 import {
@@ -119,7 +131,9 @@ import {
 } from '../models/profile.validation';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
+import { useServerLoad } from '../composables/useServerLoad';
 import { usePageLayout } from '../composables/usePageLayout';
+import AppLoadFailureNotice from '../components/molecules/AppLoadFailureNotice.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
 
@@ -155,23 +169,40 @@ const isChangingEmail = computed(
         String(authStore.user?.email ?? '').trim().toLowerCase(),
 );
 
+/** After a start without the server, the app knows whose local data it opened, but neither their name nor their email. */
+const sessionCheck = useServerLoad(() => authStore.verifySession());
+const isProfileKnown = ref(false);
+
+function fillProfileForm(): void {
+    resetProfileForm({
+        values: {
+            name: String(authStore.user?.name ?? ''),
+            email: String(authStore.user?.email ?? ''),
+            currentPassword: '',
+        },
+    });
+}
+
 watch(
     () => authStore.user,
-    (user) => {
+    (user, previousUser) => {
         if (user == null) {
             return;
         }
 
-        resetProfileForm({
-            values: {
-                name: String(user.name ?? ''),
-                email: String(user.email ?? ''),
-                currentPassword: '',
-            },
-        });
+        isProfileKnown.value = true;
+
+        // The app checks the session again each time the network returns: what someone is typing stays.
+        if (previousUser == null || previousUser.id !== user.id || !profileMeta.value.dirty) {
+            fillProfileForm();
+        }
     },
     { immediate: true },
 );
+
+if (!isProfileKnown.value) {
+    void sessionCheck.load();
+}
 
 const passwordValidationSchema = createChangePasswordFormSchema(t);
 const {
@@ -204,6 +235,7 @@ const onProfileSubmit = handleProfileSubmit(async (values) => {
                 currentPassword: isChangingEmail.value ? values.currentPassword : undefined,
             });
             authStore.markAuthenticated(user);
+            fillProfileForm();
         },
         {
             successMessage: t('profile.profileUpdated'),

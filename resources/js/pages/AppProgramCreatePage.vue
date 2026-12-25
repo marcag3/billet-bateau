@@ -2,6 +2,10 @@
     <q-page class="p-4">
         <AppPageHeader :title="t('programsCreate.title')" />
 
+        <AppAlertBanner v-if="isServerOutOfReach" variant="info" role="status">
+            {{ t("programsCreate.offlineHint") }}
+        </AppAlertBanner>
+
         <AppCardSection :label="t('programsCreate.formSection')">
             <AppAlertBanner v-if="errorMessage.length > 0" variant="error">
                 {{ errorMessage }}
@@ -44,7 +48,9 @@ import { ulid } from "ulid";
 import { ref } from "vue";
 import type { ProgramCreateFormValues } from "../models/programs/programs.validation";
 import type { ProgramFormSubmitPayload } from "../models/programs/program-form";
+import { useServerOutOfReach } from "../composables/useServerOutOfReach";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { describeError } from "../utilities/describe-error";
 import {
     normalizeThemeColor,
     buildInitialProgramSlug,
@@ -60,6 +66,7 @@ const router = useRouter();
 const $q = useQuasar();
 const powersync = getAppPowerSyncContext();
 
+const isServerOutOfReach = useServerOutOfReach();
 const errorMessage = ref("");
 const isBootstrapping = ref(false);
 
@@ -130,8 +137,7 @@ async function onCreateProgram({
 
         return id;
     } catch (error) {
-        errorMessage.value =
-            error instanceof Error ? error.message : String(error);
+        errorMessage.value = describeError(error, t("programsEdit.errorGeneric"));
         throw error;
     }
 }

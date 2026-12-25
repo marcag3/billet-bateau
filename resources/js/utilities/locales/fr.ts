@@ -100,7 +100,16 @@ export default {
                 "Impossible de réinitialiser votre mot de passe. Veuillez réessayer.",
         },
     },
+    connection: {
+        serverUnreachable: "Le serveur est hors d'atteinte. Réessayez quand le réseau sera revenu.",
+        pageNeedsIt: "Cette page demande une connexion",
+        pageLoadsOnReturn: "Elle se chargera au retour du réseau.",
+        retry: "Réessayer",
+    },
     imageUploadField: {
+        needsConnection: "L'envoi d'une image demande une connexion.",
+        uploadFailed: "L'image n'a pas pu être envoyée. Réessayez.",
+        notSent: "L'image n'a pas été envoyée : le serveur est hors d'atteinte. Le reste est enregistré. Ajoutez l'image quand le réseau sera revenu.",
         emptyHint: "Déposez une image ici ou cliquez pour téléverser",
         replace: "Remplacer",
         remove: "Retirer",
@@ -195,6 +204,7 @@ export default {
             "Nommer {name} propriétaire du programme ? Vous resterez sur le programme en tant qu'administrateur.",
         transferSuccess: "Propriété transférée.",
         loadFailed: "Impossible de charger les membres du programme.",
+        listMayBeOutdated: "Cette liste n'est peut-être plus à jour : le serveur est hors d'atteinte.",
         removeFailed: "Impossible de retirer le membre.",
         revokeInviteFailed: "Impossible de révoquer l'invitation.",
         transferFailed: "Impossible de transférer la propriété.",
@@ -205,6 +215,7 @@ export default {
     },
     programsCreate: {
         title: "Créer un programme",
+        offlineHint: "Hors ligne, vous pouvez créer le programme : il sera envoyé au retour du réseau. Seule l'image demande une connexion.",
         formSection: "Détails du programme",
         name: "Nom",
         description: "Description",

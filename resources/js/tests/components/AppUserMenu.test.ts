@@ -5,9 +5,10 @@ import AppUserMenu from '../../components/AppUserMenu.vue';
 import { quasarOptions } from '../../quasar.options';
 import { i18n } from '../../utilities/i18n';
 
-vi.mock('../../store/auth.store', () => ({
-    useAuthStore: () => ({ isAuthenticated: true, user: { name: 'Marie-Christine Tremblay' } }),
-}));
+const signedIn = { isAuthenticated: true, offlineOwnerId: null, user: { name: 'Marie-Christine Tremblay' } };
+const auth = vi.hoisted(() => ({ store: {} as Record<string, unknown> }));
+
+vi.mock('../../store/auth.store', () => ({ useAuthStore: () => auth.store }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => ({ outboxPendingCount: { value: 0 } }),
 }));
@@ -16,7 +17,8 @@ vi.mock('vue-router', async (importOriginal) => ({
     useRouter: () => ({ replace: vi.fn() }),
 }));
 
-async function openMenu(isPhone: boolean) {
+async function openMenu(isPhone: boolean, store: Record<string, unknown> = signedIn) {
+    auth.store = store;
     const wrapper = mount(AppUserMenu, {
         attachTo: document.body,
         global: { plugins: [[Quasar, quasarOptions], i18n] },
@@ -51,6 +53,18 @@ describe('AppUserMenu', () => {
         expect(button.text()).toContain('Marie-Christine Tremblay');
         expect(button.attributes('aria-label')).toBe('Marie-Christine Tremblay: user menu');
         expect(menu?.textContent).not.toContain('Marie-Christine Tremblay');
+        wrapper.unmount();
+    });
+
+    it('stays after a start without the server, when nobody can tell the name', async () => {
+        const { wrapper, button, menu } = await openMenu(false, {
+            isAuthenticated: false,
+            offlineOwnerId: 'user-1',
+            user: null,
+        });
+
+        expect(button.attributes('aria-label')).toBe('Profile: user menu');
+        expect(menu?.textContent).toContain('Disconnect');
         wrapper.unmount();
     });
 });

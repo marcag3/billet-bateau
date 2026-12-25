@@ -6,12 +6,13 @@ import {
 } from "../../actions/App/Http/Controllers/Api/ProgramMembershipController";
 import {
     buildJsonHeaders,
+    ensureCsrfCookie,
     fetchWith419Retry,
     getCsrfHeaders,
+    JsonRequestError,
     parseJsonPayload,
 } from "../../services/http.client";
 import { translate } from "../../utilities/i18n";
-import { ensureSanctumCsrfCookie } from "./program-invitations.api";
 
 export type ProgramMember = {
     user_id: string;
@@ -62,7 +63,7 @@ function parseApiError(
 export async function fetchProgramMembership(
     programId: string,
 ): Promise<ProgramMembership> {
-    await ensureSanctumCsrfCookie();
+    await ensureCsrfCookie();
 
     const response = await fetchWith419Retry(index.url(programId), {
         method: "GET",
@@ -72,8 +73,9 @@ export async function fetchProgramMembership(
     const payload = await parseJsonPayload(response);
 
     if (!response.ok) {
-        throw new Error(
+        throw new JsonRequestError(
             parseApiError(payload, "programsMembers.loadFailed"),
+            response.status,
         );
     }
 
@@ -89,7 +91,7 @@ export async function removeProgramMember(
     programId: string,
     userId: string,
 ): Promise<void> {
-    await ensureSanctumCsrfCookie();
+    await ensureCsrfCookie();
 
     const response = await fetchWith419Retry(
         destroyMember.url({ programId, userId }),
@@ -104,8 +106,9 @@ export async function removeProgramMember(
     }
 
     const payload = await parseJsonPayload(response);
-    throw new Error(
+    throw new JsonRequestError(
         parseApiError(payload, "programsMembers.removeFailed"),
+        response.status,
     );
 }
 
@@ -113,7 +116,7 @@ export async function revokeProgramInvitation(
     programId: string,
     invitationId: string,
 ): Promise<void> {
-    await ensureSanctumCsrfCookie();
+    await ensureCsrfCookie();
 
     const response = await fetchWith419Retry(
         destroyInvitation.url({ programId, invitationId }),
@@ -128,8 +131,9 @@ export async function revokeProgramInvitation(
     }
 
     const payload = await parseJsonPayload(response);
-    throw new Error(
+    throw new JsonRequestError(
         parseApiError(payload, "programsMembers.revokeInviteFailed", "invitation"),
+        response.status,
     );
 }
 
@@ -137,7 +141,7 @@ export async function transferProgramOwnership(
     programId: string,
     userId: string,
 ): Promise<void> {
-    await ensureSanctumCsrfCookie();
+    await ensureCsrfCookie();
 
     const response = await fetchWith419Retry(transferOwnership.url(programId), {
         method: "POST",
@@ -150,7 +154,8 @@ export async function transferProgramOwnership(
     }
 
     const payload = await parseJsonPayload(response);
-    throw new Error(
+    throw new JsonRequestError(
         parseApiError(payload, "programsMembers.transferFailed"),
+        response.status,
     );
 }

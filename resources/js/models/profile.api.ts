@@ -1,13 +1,14 @@
 import { translate } from '../utilities/i18n';
-import { csrfCookie } from '../routes/sanctum';
 import {
     update as profileUpdate,
     updatePassword as profileUpdatePassword,
 } from '../actions/App/Http/Controllers/Auth/ProfileController';
 import {
     buildJsonHeaders,
+    ensureCsrfCookie,
     fetchWith419Retry,
     getCsrfHeaders,
+    JsonRequestError,
     parseJsonPayload,
 } from '../services/http.client';
 
@@ -21,18 +22,6 @@ type AuthUser = {
     name: string;
     email: string;
 };
-
-async function ensureCsrfCookie(): Promise<void> {
-    const response = await fetch(csrfCookie.url(), {
-        method: 'GET',
-        credentials: 'same-origin',
-        headers: buildJsonHeaders({}, { includeRequestedWith: true }),
-    });
-
-    if (!response.ok) {
-        throw new Error(translate('auth.unableInitCsrf'));
-    }
-}
 
 function extractErrorMessage(
     payload: unknown,
@@ -80,12 +69,13 @@ export async function updateProfile({
     const payload = await parseJsonPayload(response);
 
     if (!response.ok) {
-        throw new Error(
+        throw new JsonRequestError(
             extractErrorMessage(payload, translate('profile.unableUpdateProfile'), [
                 'name',
                 'email',
                 'current_password',
             ]),
+            response.status,
         );
     }
 
@@ -128,12 +118,13 @@ export async function changePassword({
     const payload = await parseJsonPayload(response);
 
     if (!response.ok) {
-        throw new Error(
+        throw new JsonRequestError(
             extractErrorMessage(payload, translate('profile.unableChangePassword'), [
                 'current_password',
                 'password',
                 'password_confirmation',
             ]),
+            response.status,
         );
     }
 
