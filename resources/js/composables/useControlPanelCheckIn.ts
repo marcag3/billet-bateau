@@ -8,6 +8,7 @@ import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
 import { isControlPanelTripFinished } from '../utilities/control-panel-day-board';
 import {
     boardingExceedsCapacity,
+    ticketBoardingBlock,
     type ControlPanelBookingTicketRow,
 } from '../utilities/control-panel-manifest';
 
@@ -17,14 +18,20 @@ type BoardingInput = {
     tickets: ControlPanelBookingTicketRow[];
 };
 
+/** Tickets being boarded right now: a second press before they are on the manifest changes nothing. */
+const boardingTicketIds = new Set<string>();
+
 export function useControlPanelCheckIn() {
     const powersync = getAppPowerSyncContext();
     const { t } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
     const { confirmBooking } = useBookingAdminCrud();
 
-    /** Boards the tickets of one booking, without a notice: it throws the reason of a refusal. */
-    async function boardTickets({ card, bookingId, tickets }: BoardingInput): Promise<void> {
+    /**
+     * Boards the tickets of one booking, except those that another device boarded meanwhile. Without a
+     * notice: it throws the reason of a refusal.
+     */
+    async function boardTickets({ card, bookingId, tickets: chosenTickets }: BoardingInput): Promise<void> {
         const voyagesCol = powersync.collections.voyages.value;
         const checkInsCol = powersync.collections.check_ins.value;
         const passengersCol = powersync.collections.passengers.value;
@@ -36,7 +43,11 @@ export function useControlPanelCheckIn() {
         const trip = card.trip;
         const tripId = String(trip.id);
         // Another device may have created it while the dialog was open.
-        const voyages = voyagesCol.toArray;
+        const [voyages, checkIns, passengers] = await Promise.all([
+            voyagesCol.toArrayWhenReady(),
+            checkInsCol.toArrayWhenReady(),
+            passengersCol.toArrayWhenReady(),
+        ]);
         const voyage = findTripVoyage(voyages, tripId) ?? card.voyage;
 
         // It may have arrived while the dialog was open. The server would accept the guests, for
@@ -53,6 +64,13 @@ export function useControlPanelCheckIn() {
         const programId = String(trip.program_id ?? '').trim();
         if (programId.length === 0) {
             throw new Error(t('programsControl.missingProgram'));
+        }
+
+        // Before the seats are counted: someone on board already has one.
+        const onBoardTicketIds = new Set(passengers.map((passenger) => passenger.booking_ticket_id));
+        const tickets = chosenTickets.filter((ticket) => !onBoardTicketIds.has(ticket.id));
+        if (tickets.length === 0) {
+            throw new Error(t('programsControl.checkInAlreadyOnBoard'));
         }
 
         if (boardingExceedsCapacity(card, tickets, trip.capacity)) {
@@ -78,7 +96,7 @@ export function useControlPanelCheckIn() {
                 .isPersisted.promise;
         }
 
-        const existingCheckIn = checkInsCol.toArray.find(
+        const existingCheckIn = checkIns.find(
             (checkIn) => String(checkIn.booking_id ?? '').trim() === bookingId,
         );
         // One check-in per booking, sharing its id: two offline devices that each board
@@ -122,28 +140,44 @@ export function useControlPanelCheckIn() {
         void powersync.refreshOutboxSnapshot();
     }
 
-    /** Boards the given tickets. The rest of the booking stays pending (absent after departure). */
-    async function checkInBooking(input: BoardingInput): Promise<void> {
+    /**
+     * Boards the given tickets. The rest of the booking stays pending (absent after departure).
+     *
+     * @param input `card` is the one of now, or null when the trip is gone since staff chose the tickets.
+     */
+    async function checkInBooking(
+        input: Omit<BoardingInput, 'card'> & { card: ControlPanelTripCardModel | null },
+    ): Promise<void> {
         const bookingId = input.bookingId.trim();
         if (bookingId.length === 0) {
             return;
         }
 
         const ticketsForBooking = input.tickets.filter(
-            (ticket) => String(ticket.booking_id).trim() === bookingId,
+            (ticket) => String(ticket.booking_id).trim() === bookingId && !boardingTicketIds.has(ticket.id),
         );
 
         if (ticketsForBooking.length === 0) {
             return;
         }
 
+        ticketsForBooking.forEach((ticket) => boardingTicketIds.add(ticket.id));
         await runWithNotify(
-            () => boardTickets({ card: input.card, bookingId, tickets: ticketsForBooking }),
+            async () => {
+                const { card } = input;
+                const tickets = ticketsForBooking.filter(
+                    (ticket) => ticketBoardingBlock(ticket.id, card) !== 'unlisted',
+                );
+                if (card === null || (tickets.length === 0 && !isControlPanelTripFinished(card.voyage))) {
+                    throw new Error(t('programsControl.checkInNoLongerListed'));
+                }
+                await boardTickets({ card, bookingId, tickets });
+            },
             {
                 successMessage: t('programsControl.checkInSuccess'),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
-        );
+        ).finally(() => ticketsForBooking.forEach((ticket) => boardingTicketIds.delete(ticket.id)));
     }
 
     return { boardTickets, checkInBooking };

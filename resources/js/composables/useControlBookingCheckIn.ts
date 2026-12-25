@@ -11,6 +11,7 @@ import {
     manifestStateCounts,
     type ControlPanelBookingTicketRow,
 } from '../utilities/control-panel-manifest';
+import { useCheckInDialog } from './useCheckInDialog';
 import { useConfirmDialog } from './useConfirmDialog';
 import { useControlPanelCheckIn } from './useControlPanelCheckIn';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
@@ -42,8 +43,10 @@ export function useControlBookingCheckIn(booking: {
     );
 
     const isCheckingIn = ref(false);
-    const checkInDialogOpen = ref(false);
-    const checkInTickets = ref<ControlPanelBookingTicketRow[]>([]);
+    /** A booking moved to another trip while staff choose does not board there. */
+    const checkInDialog = useCheckInDialog((tripId) =>
+        String(booking.card.value?.trip.id) === tripId ? booking.card.value : null,
+    );
 
     const manifestEntry = computed(() => {
         const card = booking.card.value;
@@ -112,9 +115,11 @@ export function useControlBookingCheckIn(booking: {
 
     const canUndoCheckIn = computed(() => hasBoarded.value && undoBlockedReason.value === '');
 
-    async function board(tickets: ControlPanelBookingTicketRow[]): Promise<void> {
-        const card = booking.card.value;
-        if (card == null || isCheckingIn.value) {
+    async function board(
+        card: ControlPanelTripCardModel | null,
+        tickets: ControlPanelBookingTicketRow[],
+    ): Promise<void> {
+        if (isCheckingIn.value) {
             return;
         }
         isCheckingIn.value = true;
@@ -126,24 +131,26 @@ export function useControlBookingCheckIn(booking: {
     }
 
     function onBoard(): void {
+        const card = booking.card.value;
         const tickets = boarding.value?.tickets ?? [];
+        if (card == null) {
+            return;
+        }
+        checkInDialog.listTickets(card, tickets);
         if (tickets.length > 1) {
-            checkInTickets.value = tickets;
-            checkInDialogOpen.value = true;
+            checkInDialog.isOpen.value = true;
             return;
         }
-        const trip = booking.card.value?.trip;
-        if (trip != null && tickets.length === 1 && otherDayNotice.value !== '') {
+        if (tickets.length === 1 && otherDayNotice.value !== '') {
             const [{ id, name }] = tickets;
-            confirmOtherDay({ trip, guestName: name, onOk: () => onConfirmCheckIn([id]) });
+            confirmOtherDay({ trip: card.trip, guestName: name, onOk: () => onConfirmCheckIn([id]) });
             return;
         }
-        void board(tickets);
+        void board(card, tickets);
     }
 
-    /** Another device may have boarded some of them while the dialog was open. */
     function onConfirmCheckIn(ticketIds: string[]): void {
-        void board((boarding.value?.tickets ?? []).filter((ticket) => ticketIds.includes(ticket.id)));
+        void board(checkInDialog.card.value, checkInDialog.takeAnswer(ticketIds));
     }
 
     function onUndoCheckIn(): void {
@@ -168,8 +175,9 @@ export function useControlBookingCheckIn(booking: {
         undoBlockedReason,
         canUndoCheckIn,
         isCheckingIn,
-        checkInDialogOpen,
-        checkInTickets,
+        checkInDialogOpen: checkInDialog.isOpen,
+        checkInTickets: checkInDialog.tickets,
+        checkInBlockedLabels: checkInDialog.blockedLabels,
         onBoard,
         onConfirmCheckIn,
         onUndoCheckIn,

@@ -227,6 +227,7 @@
         <AppControlPanelTicketSelectDialog
             v-model:open="checkInDialogOpen"
             :tickets="checkInTickets"
+            :blocked-labels="checkInBlockedLabels"
             :title="t('programsControl.checkInWhoIsHere')"
             :notice="otherDayNotice"
             :confirm-label="(count) => t('programsControl.checkInCount', { count })"
@@ -340,6 +341,7 @@ const {
     isCheckingIn,
     checkInDialogOpen,
     checkInTickets,
+    checkInBlockedLabels,
     onBoard,
     onConfirmCheckIn,
     onUndoCheckIn,

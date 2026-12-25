@@ -169,6 +169,26 @@ export function boardingExceedsCapacity(
     return seatsAfter > Math.max(0, Math.floor(Number(capacity)));
 }
 
+/**
+ * Why a ticket that staff were shown can no longer board. `unlisted`: its booking was cancelled, moved or not
+ * confirmed in time, or the ticket or the trip was deleted.
+ */
+export function ticketBoardingBlock(
+    ticketId: string,
+    card: Pick<
+        ControlPanelTripCardModel,
+        'passengers' | 'pendingBookingGroups' | 'releasedBookingGroups'
+    > | null,
+): 'onBoard' | 'unlisted' | null {
+    if (card?.passengers.some((passenger) => passenger.booking_ticket_id === ticketId)) {
+        return 'onBoard';
+    }
+    const isListed = [...(card?.pendingBookingGroups ?? []), ...(card?.releasedBookingGroups ?? [])].some(
+        (group) => group.tickets.some((ticket) => ticket.id === ticketId),
+    );
+    return isListed ? null : 'unlisted';
+}
+
 function normalizedId(raw: unknown): string | null {
     const id = String(raw ?? '').trim();
     return id.length > 0 ? id : null;

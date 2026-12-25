@@ -57,6 +57,7 @@
             @hide="restoreAfterDialog" />
 
         <AppControlPanelTicketSelectDialog v-model:open="checkInDialogOpen" :tickets="checkInTickets"
+            :blocked-labels="checkInBlockedLabels"
             :title="t('programsControl.checkInWhoIsHere')" :notice="otherDayNotice(checkInCard?.trip)"
             :confirm-label="(count) => t('programsControl.checkInCount', { count })" :cancel-label="t('common.cancel')"
             :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmCheckIn"
@@ -99,6 +100,7 @@ import { useControlPanelCheckIn } from "../composables/useControlPanelCheckIn";
 import { useControlPanelUndoCheckIn } from "../composables/useControlPanelUndoCheckIn";
 import { useControlPanelSeatRelease } from "../composables/useControlPanelSeatRelease";
 import { useCurrentTime } from "../composables/useCurrentTime";
+import { useCheckInDialog } from "../composables/useCheckInDialog";
 import { useCancellationDialogs } from "../composables/useCancellationDialogs";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useGuestSuggestions } from "../composables/useGuestSuggestions";
@@ -344,10 +346,14 @@ const walkInUnavailableReason = computed((): string => {
     return isControlPanelManifestModifiable(walkInCard.value.voyage) ? "" : t("programsControl.walkInTripLeft");
 });
 
-const checkInDialogOpen = ref(false);
-const checkInTripId = ref("");
-const checkInTickets = ref<ControlPanelBookingTicketRow[]>([]);
-const checkInCard = computed(() => findTripCard(checkInTripId.value));
+const {
+    isOpen: checkInDialogOpen,
+    tickets: checkInTickets,
+    card: checkInCard,
+    blockedLabels: checkInBlockedLabels,
+    listTickets,
+    takeAnswer,
+} = useCheckInDialog(findTripCard);
 
 /**
  * Staff who catch up on the attendance of yesterday board guest after guest: they confirm the date once,
@@ -565,8 +571,7 @@ function onCheckInBooking(
     bookingId: string,
     tickets: ControlPanelBookingTicketRow[],
 ): void {
-    checkInTripId.value = String(card.trip.id);
-    checkInTickets.value = tickets;
+    listTickets(card, tickets);
     if (tickets.length > 1) {
         checkInDialogOpen.value = true;
         return;
@@ -589,11 +594,11 @@ function onCheckInBooking(
 
 function onConfirmCheckIn(ticketIds: string[]): void {
     const card = checkInCard.value;
-    const tickets = checkInTickets.value.filter((ticket) => ticketIds.includes(ticket.id));
-    if (card == null || tickets.length === 0) {
+    const tickets = takeAnswer(ticketIds);
+    if (tickets.length === 0) {
         return;
     }
-    confirmedOtherDayYmd.value = otherDayOf(card.trip);
+    confirmedOtherDayYmd.value = otherDayOf(card?.trip);
     void checkInBooking({ card, bookingId: tickets[0].booking_id, tickets });
 }
 </script>

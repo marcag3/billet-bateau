@@ -192,6 +192,101 @@ describe('AppControlBookingEditDialog', () => {
         expect(button('Embarquer Luc')).toBeUndefined();
     });
 
+    describe('while « Qui est présent ? » is open', () => {
+        const rows = () =>
+            [...document.querySelectorAll<HTMLElement>('[aria-labelledby="ticket-select-title"] [role="checkbox"]')].map(
+                (row) => [
+                    text(row).replace(' · Adulte', ''),
+                    row.getAttribute('aria-checked'),
+                    row.getAttribute('aria-disabled') === 'true',
+                ],
+            );
+        const status = () => text(document.querySelector('[aria-labelledby="ticket-select-title"] [role="status"]')!);
+
+        async function openGuestList(): Promise<void> {
+            useData({
+                booking_tickets: [ticket('t1', 'Marie'), ticket('t2', 'Zoé'), ticket('t3', 'Luc')],
+            });
+            await openSheet();
+            await press('Embarquer Marie (3)');
+        }
+
+        it('keeps in place whoever boards on another device, and what is ticked', async () => {
+            await openGuestList();
+            document.querySelectorAll<HTMLElement>('[role="checkbox"]')[2].click();
+            await settle();
+            expect(status()).toBe('');
+
+            collections().passengers.value.insert(passenger('t1', 'Marie'));
+            await settle();
+
+            expect(rows()).toEqual([
+                ['Marie · Déjà à bord', 'false', true],
+                ['Zoé', 'true', false],
+                ['Luc', 'false', false],
+            ]);
+            expect(status()).toContain('Marie · Adulte · Déjà à bord');
+
+            await press('Embarquer (1)');
+            expect(collections().passengers.value.toArray.map((row) => row.booking_ticket_id).sort()).toEqual(['t1', 't2']);
+        });
+
+        it('does not tick again someone who was taken off the manifest', async () => {
+            await openGuestList();
+            collections().passengers.value.insert(passenger('t1', 'Marie'));
+            await settle();
+            collections().passengers.value.delete('passenger-t1');
+            await settle();
+            expect(rows()[0]).toEqual(['Marie', 'false', false]);
+
+            document.querySelectorAll<HTMLElement>('[role="checkbox"]')[0].click();
+            await settle();
+            await press('Embarquer (3)');
+            expect(collections().passengers.value.size).toBe(3);
+        });
+
+        it('says when nobody is left, and keeps the focus in the dialog', async () => {
+            await openGuestList();
+            button('Embarquer (3)').focus();
+            for (const id of ['t1', 't2', 't3']) {
+                collections().passengers.value.insert(passenger(id, id));
+            }
+            await settle();
+
+            expect(status()).toBe('Il ne reste personne à embarquer.');
+            expect(button('Embarquer (0)').disabled).toBe(true);
+            expect(nameOf(document.activeElement as Element)).toBe('Annuler');
+        });
+
+        it.each([
+            ['its ticket was removed', () => collections().booking_tickets.value.delete('t1'), 1],
+            [
+                'the booking was moved to another trip',
+                () => collections().bookings.value.update('booking-1', (row: Row) => void (row.trip_id = 'trip-2')),
+                3,
+            ],
+        ])('leaves out a guest when %s', async (_change, change, count) => {
+            await openGuestList();
+            change();
+            await settle();
+
+            expect(rows().filter(([name]) => String(name).endsWith("N'est plus sur la liste"))).toHaveLength(count);
+            expect(button(`Embarquer (${3 - count})`)).toBeDefined();
+        });
+
+        it('boards everyone once after a double click', async () => {
+            await openGuestList();
+            const confirm = button('Embarquer (3)');
+            confirm.click();
+            await flushPromises();
+            confirm.click();
+            await settle();
+
+            expect(collections().passengers.value.size).toBe(3);
+            expect([...document.querySelectorAll('.q-notification__message')].map(text)).toEqual(['Client embarqué.']);
+        });
+    });
+
     describe('for a trip of another day', () => {
         /** 23:30 on June 14 in Toronto: the trip of June 15 is tomorrow there, and today in UTC. */
         const DAY_BEFORE = '2026-06-15T03:30:00Z';

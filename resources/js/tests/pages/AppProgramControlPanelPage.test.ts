@@ -457,6 +457,38 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
         expect(boarded()).toEqual(['Zoé', 'Luc']);
     });
 
+    it('passes on the guest of a question whose trip was deleted meanwhile, for the refusal to say so', async () => {
+        const { tripCards } = await openDay();
+        await board('Luc');
+        tripCards.value = [];
+        await confirmBoarding();
+
+        expect(mocks.checkInBooking.mock.calls).toEqual([
+            [{ card: null, bookingId: 'Luc', tickets: [ticketOf('Luc')] }],
+        ]);
+    });
+
+    it('marks the guests of a group who boarded on another device', async () => {
+        const { tripCards } = await openDay();
+        await board('Zoé (2)');
+        const [card] = tripCards.value;
+        tripCards.value = [
+            {
+                ...card,
+                passengers: [{ id: 'passenger-1', booking_id: 'Zoé', booking_ticket_id: 'Zoé-1' }],
+                pendingBookingGroups: [{ bookingId: 'Zoé', tickets: [ticketOf('Zoé')], ticketCount: 1 }],
+            } as unknown as typeof card,
+        ];
+        await flushPromises();
+        expect(document.querySelector('.q-dialog')?.textContent).toContain('Zoé 1 · Déjà à bord');
+
+        await vi.waitFor(() => {
+            button('Embarquer (1)').click();
+            expect(mocks.checkInBooking).toHaveBeenCalled();
+        });
+        expect(mocks.checkInBooking.mock.lastCall![0].tickets).toEqual([ticketOf('Zoé')]);
+    });
+
     it('asks for a guest of last evening whose trip is still on the water', async () => {
         await openDay('underway');
         await board('Luc');
