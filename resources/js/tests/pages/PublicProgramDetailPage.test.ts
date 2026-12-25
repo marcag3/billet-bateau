@@ -156,6 +156,45 @@ describe('PublicProgramDetailPage', () => {
         expect(wrapper.text()).toContain('arrivalNotice.instruction');
     });
 
+    it('opens each step at the top of the page, with the focus on its title, and goes back from its header', async () => {
+        const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+        const wrapper = mount(PublicProgramDetailPage, {
+            props: { identifier: 'program-1' },
+            attachTo: document.body,
+            global: {
+                plugins: [[Quasar, { ...quasarOptions, lang }]],
+                stubs: {
+                    QPage: { template: '<div><slot /></div>' },
+                    PublicProgramBookingTripStep: {
+                        template: '<button data-testid="trip-continue" @click="$emit(\'continue\', \'trip-1\')" />',
+                    },
+                    PublicProgramBookingTicketsStep: true,
+                    PublicProgramBookingContactStep: true,
+                },
+            },
+        });
+        await flushPromises();
+        expect(document.activeElement).toBe(document.body);
+        expect(scrollTo).not.toHaveBeenCalled();
+
+        await wrapper.get('[data-testid="trip-continue"]').trigger('click');
+        await flushPromises();
+        expect(document.activeElement?.tagName).toBe('H2');
+        expect(document.activeElement?.textContent).toContain('publicBooking.stepTickets');
+        expect(scrollTo).toHaveBeenCalledTimes(1);
+        expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+
+        const doneSteps = wrapper.findAll('.q-stepper__tab[role="button"]');
+        expect(doneSteps.map((tab) => tab.text())).toEqual([expect.stringContaining('publicBooking.stepDone')]);
+        await doneSteps[0].trigger('click');
+        await flushPromises();
+        expect(document.activeElement?.textContent).toContain('publicBooking.stepTrip');
+        expect(wrapper.find('[data-testid="trip-continue"]').exists()).toBe(true);
+
+        wrapper.unmount();
+        scrollTo.mockRestore();
+    });
+
     it('sends a booking without a phone number', async () => {
         const passthrough = { template: '<div><slot /></div>' };
         const wrapper = mount(PublicProgramDetailPage, {

@@ -378,6 +378,8 @@ export default {
     publicProgram: {
         notFound: "Programme introuvable.",
         loadFailed: "Impossible de charger ce programme. Réessayez plus tard.",
+        showMore: "Lire la suite",
+        showLess: "Réduire",
     },
     publicBooking: {
         loadOptionsError:
@@ -387,6 +389,8 @@ export default {
         stepTrip: "Choisir une sortie",
         stepTickets: "Billets",
         stepContact: "Contact",
+        stepProgress: "Étape {current} sur {total} :",
+        stepDone: "Terminée",
         departure: "Départ",
         tripImageColumn: "Image",
         tripColumn: "Sortie",

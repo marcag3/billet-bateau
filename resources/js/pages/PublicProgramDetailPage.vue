@@ -5,33 +5,17 @@
         </div>
 
         <template v-else-if="program">
-            <section class="">
-                <q-img :src="programBannerSrc" height="300px">
-                    <div class="absolute-top">
-
-                        <h1 class="text-h4 mb-2 text-weight-bold">{{ program.name }} </h1>
-                    </div>
-                    <div class="absolute-bottom">
-
-                        <p v-if="program.description" class="text-subtitle2">
-
-
-                            {{ program.description }}
-                        </p>
-                    </div>
-                </q-img>
-
-
-            </section>
+            <PublicProgramBanner v-model:is-description-open="isDescriptionOpen" :name="program.name"
+                :description="program.description" :image-url="programBannerSrc" />
 
             <section v-if="createdBooking" class="row justify-center py-12">
                 <q-card class="full-width" style="max-width: 560px;" flat bordered>
                     <q-card-section class="column items-center text-center gap-2">
                         <q-icon :name="holdDeadline ? 'mark_email_unread' : 'check_circle'"
                             :color="holdDeadline ? 'primary' : 'positive'" size="52px" />
-                        <div class="text-h5 text-weight-bold">
+                        <h2 id="booking-result-title" tabindex="-1" class="text-h5 text-weight-bold m-0! outline-none!">
                             {{ t(holdDeadline ? 'publicBooking.pendingTitle' : 'publicBooking.successTitle') }}
-                        </div>
+                        </h2>
                         <AppAlertBanner v-if="holdDeadline" variant="warning" class="mb-2">
                             {{
                                 t('publicBooking.pendingBody', {
@@ -62,9 +46,13 @@
                 </q-card>
             </section>
 
-            <q-stepper v-else-if="hasBookingFlow" v-model="step" animated flat bordered
+            <q-stepper v-else-if="hasBookingFlow" v-model="step" animated flat bordered header-nav
                 class="public-booking-stepper">
-                <q-step :name="1" :title="t('publicBooking.stepTrip')" :done="step > 1">
+                <q-step :name="1" :title="t('publicBooking.stepTrip')" :done="step > 1" :header-nav="step > 1"
+                    :caption="doneCaption(1)">
+                    <h2 id="booking-step-1-title" tabindex="-1" class="sr-only">
+                        {{ stepProgress(1) }} {{ t('publicBooking.stepTrip') }}
+                    </h2>
                     <PublicProgramBookingTripStep :key="tripStepResetKey" :trip-options="tripOptions"
                         :program-timezone="programTimezone" :selected-trip-id="selectedTripId"
                         v-model:selected-product-id="selectedTripProductId"
@@ -73,7 +61,10 @@
                 </q-step>
 
                 <q-step :name="2" :title="t('publicBooking.stepTickets')" :done="step > 2" :disable="!canAccessStep2"
-                    :header-nav="canAccessStep2">
+                    :header-nav="step > 2" :caption="doneCaption(2)">
+                    <h2 id="booking-step-2-title" tabindex="-1" class="sr-only">
+                        {{ stepProgress(2) }} {{ t('publicBooking.stepTickets') }}
+                    </h2>
                     <PublicProgramBookingTicketsStep v-model:ticket-quantities="ticketQuantities"
                         :ticket-errors="step2TicketErrors" :can-continue="canAccessStep3"
                         :ticket-type-options="tripTicketTypeOptions" :format-ticket-type-price="formatTicketTypePrice"
@@ -81,7 +72,10 @@
                 </q-step>
 
                 <q-step :name="3" :title="t('publicBooking.stepContact')" :disable="!canAccessStep3"
-                    :header-nav="canAccessStep3">
+                    :header-nav="false">
+                    <h2 id="booking-step-3-title" tabindex="-1" class="sr-only">
+                        {{ stepProgress(3) }} {{ t('publicBooking.stepContact') }}
+                    </h2>
                     <AppArrivalNotice v-if="selectedTrip" class="mx-4 mt-4"
                         :departure-at="String(selectedTrip.scheduled_departure_at)" :timezone="programTimezone" />
                     <PublicProgramBookingContactStep v-model:contact-name="contactName"
@@ -110,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { bookingOptions, store } from '../actions/App/Http/Controllers/Api/PublicBookingController';
@@ -118,6 +112,7 @@ import { show } from '../routes/api/public/programs';
 import AppArrivalNotice from '../components/molecules/AppArrivalNotice.vue';
 import PublicErrorCard from '../components/molecules/PublicErrorCard.vue';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
+import PublicProgramBanner from '../components/public-program/PublicProgramBanner.vue';
 import PublicProgramBookingContactStep from '../components/public-program/PublicProgramBookingContactStep.vue';
 import PublicProgramBookingTicketsStep from '../components/public-program/PublicProgramBookingTicketsStep.vue';
 import PublicProgramBookingTripStep from '../components/public-program/PublicProgramBookingTripStep.vue';
@@ -170,6 +165,9 @@ const program = ref<PublicProgram | null>(null);
 
 const bookingOptionsData = ref<BookingOptionsPayload | null>(null);
 
+const STEP_COUNT = 3;
+
+const isDescriptionOpen = ref(false);
 const step = ref(1);
 const tripStepResetKey = ref(0);
 const selectedTripId = ref('');
@@ -342,6 +340,23 @@ async function load(): Promise<void> {
     isLoading.value = false;
 }
 
+function stepProgress(current: number): string {
+    return t('publicBooking.stepProgress', { current: String(current), total: String(STEP_COUNT) });
+}
+
+function doneCaption(name: number): string | undefined {
+    return step.value > name ? t('publicBooking.stepDone') : undefined;
+}
+
+/** Shows a new step or the final page from its top, and moves the focus there: the control that had it is gone. */
+async function openView(): Promise<void> {
+    isDescriptionOpen.value = false;
+    await nextTick();
+    const titleId = createdBooking.value === null ? `booking-step-${step.value}-title` : 'booking-result-title';
+    document.getElementById(titleId)?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
 function goToTicketsStep(tripId: string): void {
     const id = tripId.trim();
     if (id.length === 0) {
@@ -450,6 +465,8 @@ watch(
     { immediate: true },
 );
 
+watch([step, createdBooking], openView, { flush: 'post' });
+
 watch(selectedTripId, (id) => {
     if (id.trim().length === 0 && step.value > 1) {
         step.value = 1;
@@ -471,5 +488,50 @@ watch(step, (nextStep) => {
 <style scoped>
 .public-booking-stepper :deep(.q-stepper__step-inner) {
     padding-inline: 0;
+}
+
+.public-booking-stepper :deep(.q-stepper__header) {
+    flex-wrap: nowrap;
+}
+
+/* Only for a screen reader: the check mark already shows it. */
+.public-booking-stepper :deep(.q-stepper__caption) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+/* A phone, upright or on its side. */
+@media (max-width: 599.98px), (max-height: 499.98px) {
+    .public-booking-stepper :deep(.q-stepper__tab) {
+        min-height: 48px;
+        padding: 4px 16px;
+    }
+
+    .public-booking-stepper :deep(.q-stepper__step-inner) {
+        padding-block: 12px;
+    }
+}
+
+/* Too narrow for three names: only the current step shows its own, the others keep theirs for a screen reader. */
+@media (max-width: 599.98px) {
+    .public-booking-stepper :deep(.q-stepper__tab:not(.q-stepper__tab--active) .q-stepper__label) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .public-booking-stepper :deep(.q-stepper__tab:not(.q-stepper__tab--active) .q-stepper__dot) {
+        margin-right: 0;
+    }
+
+    /* The line to the next step normally starts from the name. */
+    .public-booking-stepper :deep(.q-stepper__tab:not(.q-stepper__tab--active, :last-child) .q-stepper__dot::after) {
+        display: block;
+    }
 }
 </style>

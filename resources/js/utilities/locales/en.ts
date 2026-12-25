@@ -368,6 +368,8 @@ export default {
     publicProgram: {
         notFound: "This program was not found.",
         loadFailed: "Unable to load this program. Please try again later.",
+        showMore: "Show more",
+        showLess: "Show less",
     },
     publicBooking: {
         loadOptionsError: "Unable to load booking options. Please try again later.",
@@ -376,6 +378,8 @@ export default {
         stepTrip: "Choose a trip",
         stepTickets: "Tickets",
         stepContact: "Contact",
+        stepProgress: "Step {current} of {total}:",
+        stepDone: "Done",
         departure: "Departure",
         tripImageColumn: "Image",
         tripColumn: "Trip",
