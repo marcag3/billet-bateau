@@ -5,39 +5,35 @@ namespace App\Data\PowerSync\Boats;
 use App\Data\PowerSync\Casts\TrimmedNullableStringCast;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
-use Spatie\LaravelData\Optional;
 
 /**
- * Validated payload for PowerSync boats PUT (inner {@code data} object).
- *
- * Omitted keys remain {@see Optional} so PUT can merge with an existing row.
+ * Validated payload of a PowerSync boats PUT that creates a row (inner {@code data} object).
  */
 final class BoatPutData extends Data
 {
     public function __construct(
+        public string $program_id,
+        public int $capacity,
         #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $name = new Optional,
+        public ?string $name = null,
         #[WithCast(TrimmedNullableStringCast::class)]
-        public string|Optional|null $notes = new Optional,
-        public int|Optional|null $capacity = new Optional,
-        public string|Optional|null $boat_type_id = new Optional,
-        public string|Optional|null $program_id = new Optional,
+        public ?string $notes = null,
+        public ?string $boat_type_id = null,
     ) {}
 
     /**
-     * @return array<string, list<string|ValidationRule|Enum>>
+     * @return array<string, list<string|ValidationRule>>
      */
     public static function rules(): array
     {
         return [
-            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'notes' => ['sometimes', 'nullable', 'string'],
-            'capacity' => ['sometimes', 'nullable', 'integer', 'min:0'],
-            'boat_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:boat_types,id'],
-            'program_id' => ['sometimes', 'nullable', 'ulid', 'exists:programs,id'],
+            'program_id' => ['required', 'ulid', 'exists:programs,id'],
+            'capacity' => ['required', 'integer', 'min:0'],
+            'name' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string'],
+            'boat_type_id' => ['nullable', 'ulid', 'exists:boat_types,id'],
         ];
     }
 }

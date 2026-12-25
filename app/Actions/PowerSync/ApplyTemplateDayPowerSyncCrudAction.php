@@ -4,11 +4,8 @@ namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\TemplateDays\TemplateDayPatchData;
 use App\Data\PowerSync\TemplateDays\TemplateDayPutData;
-use App\Data\PowerSync\TemplateDays\TemplateDayPutPayloadResolver;
-use App\Data\PowerSync\TemplateDays\TemplateDayResolvedPutData;
 use App\Models\TemplateDay;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -45,41 +42,25 @@ final class ApplyTemplateDayPowerSyncCrudAction extends PowerSyncCrudAction
         $templateDay->delete();
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return TemplateDay::query()->whereKey($id)->exists();
+    }
+
     /**
      * @param  TemplateDayPutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $existing = TemplateDay::query()->whereKey($id)->first();
+        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
 
-        $programIdFromData = $dto->program_id instanceof Optional
-            ? null
-            : $dto->program_id;
-
-        if ($existing !== null) {
-            $programId = (string) $existing->program_id;
-            if ($programIdFromData !== null && $programIdFromData !== $programId) {
-                throw new AuthorizationException;
-            }
-        } else {
-            $programId = $programIdFromData;
-            if ($programId === null) {
-                throw ValidationException::withMessages([
-                    'data.program_id' => __('Program is required.'),
-                ]);
-            }
-        }
-
-        $this->assertProgramManaged($programId, $userId);
-
-        $merged = TemplateDayPutPayloadResolver::resolve($dto, $existing);
-        $resolved = TemplateDayResolvedPutData::validateAndCreate($merged);
+        $this->assertProgramManaged($dto->program_id, $userId);
 
         TemplateDay::query()->updateOrCreate(
             ['id' => $id],
             [
-                'program_id' => $programId,
-                'name' => $resolved->name,
+                'program_id' => $dto->program_id,
+                'name' => $dto->name,
             ],
         );
     }

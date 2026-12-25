@@ -35,7 +35,7 @@ final class WaterRoutePatchData extends Data
         return [
             'program_id' => ['sometimes', 'nullable', 'ulid'],
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'duration_minutes' => ['sometimes', 'integer', 'min:1'],
+            'duration_minutes' => ['sometimes', 'required', 'integer', 'min:1'],
             'preparation_minutes' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'trace' => ['sometimes', 'required', 'string', new GeoJsonLineStringRule],
         ];

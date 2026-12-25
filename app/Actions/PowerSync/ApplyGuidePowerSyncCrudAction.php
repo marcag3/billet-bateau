@@ -42,50 +42,28 @@ final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
         $guide->delete();
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return Guide::query()->whereKey($id)->exists();
+    }
+
     /**
      * @param  GuidePutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $existing = Guide::query()->whereKey($id)->first();
-        $incomingProgramId = $dto->program_id instanceof Optional ? null : $dto->program_id;
+        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
+        $this->assertFilled('name', $dto->name, __('Guide name is required.'));
 
-        if ($existing !== null) {
-            $programId = (string) $existing->program_id;
-            $this->assertProgramUnchanged($programId, $incomingProgramId);
-        } else {
-            $programId = $incomingProgramId;
-            if ($programId === null) {
-                throw ValidationException::withMessages([
-                    'data.program_id' => __('Program is required.'),
-                ]);
-            }
-        }
-
-        $this->assertProgramManaged($programId, $userId);
-
-        $name = $dto->name instanceof Optional
-            ? ($existing->name ?? null)
-            : $dto->name;
-
-        if ($name === null || trim($name) === '') {
-            throw ValidationException::withMessages([
-                'data.name' => __('Guide name is required.'),
-            ]);
-        }
-
-        $staffUserId = $dto->staff_user_id instanceof Optional
-            ? ($existing->staff_user_id ?? null)
-            : $dto->staff_user_id;
-
-        $this->assertStaffUserBelongsToProgram($staffUserId, $programId);
+        $this->assertProgramManaged($dto->program_id, $userId);
+        $this->assertStaffUserBelongsToProgram($dto->staff_user_id, $dto->program_id);
 
         Guide::query()->updateOrCreate(
             ['id' => $id],
             [
-                'program_id' => $programId,
-                'name' => trim($name),
-                'staff_user_id' => $staffUserId,
+                'program_id' => $dto->program_id,
+                'name' => $dto->name,
+                'staff_user_id' => $dto->staff_user_id,
             ],
         );
     }

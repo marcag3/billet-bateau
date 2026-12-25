@@ -5,8 +5,6 @@ namespace App\Actions\PowerSync;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Data\PowerSync\TicketTypes\TicketTypePatchData;
 use App\Data\PowerSync\TicketTypes\TicketTypePutData;
-use App\Data\PowerSync\TicketTypes\TicketTypePutPayloadResolver;
-use App\Data\PowerSync\TicketTypes\TicketTypeResolvedPutData;
 use App\Models\TicketType;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
@@ -57,35 +55,41 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
         $ticketType->delete();
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return TicketType::query()->whereKey($id)->exists();
+    }
+
     /**
      * @param  TicketTypePutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $existing = TicketType::query()->whereKey($id)->first();
+        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
+        $this->assertFilled('title', $dto->title, __('Title is required.'));
 
-        $merged = TicketTypePutPayloadResolver::resolve($dto, $existing);
-        $resolved = TicketTypeResolvedPutData::validateAndCreate($merged);
+        $minPerPurchase = $dto->min_per_purchase ?? 0;
 
-        $this->assertProgramManaged($resolved->program_id, $userId);
+        $this->assertProgramManaged($dto->program_id, $userId);
+        $this->assertPurchaseLimits($minPerPurchase, $dto->max_per_purchase);
         $this->assertDependencyConfiguration(
             ticketTypeId: $id,
-            programId: $resolved->program_id,
-            dependsOnTicketTypeId: $resolved->depends_on_ticket_type_id,
-            maxPerReferenceTicket: $resolved->max_per_reference_ticket,
+            programId: $dto->program_id,
+            dependsOnTicketTypeId: $dto->depends_on_ticket_type_id,
+            maxPerReferenceTicket: $dto->max_per_reference_ticket,
         );
 
         TicketType::query()->updateOrCreate(
             ['id' => $id],
             [
-                'program_id' => $resolved->program_id,
-                'title' => $resolved->title,
-                'price_cents' => $resolved->price_cents,
-                'is_pay_what_you_can' => $resolved->is_pay_what_you_can,
-                'min_per_purchase' => $resolved->min_per_purchase,
-                'max_per_purchase' => $resolved->max_per_purchase,
-                'depends_on_ticket_type_id' => $resolved->depends_on_ticket_type_id,
-                'max_per_reference_ticket' => $resolved->max_per_reference_ticket,
+                'program_id' => $dto->program_id,
+                'title' => $dto->title,
+                'price_cents' => $dto->price_cents,
+                'is_pay_what_you_can' => $dto->is_pay_what_you_can ?? false,
+                'min_per_purchase' => $minPerPurchase,
+                'max_per_purchase' => $dto->max_per_purchase,
+                'depends_on_ticket_type_id' => $dto->depends_on_ticket_type_id,
+                'max_per_reference_ticket' => $dto->max_per_reference_ticket,
             ],
         );
     }
@@ -140,11 +144,7 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
             $ticketType->max_per_reference_ticket = $dto->max_per_reference_ticket;
         }
 
-        if ($ticketType->max_per_purchase !== null && $ticketType->max_per_purchase < $ticketType->min_per_purchase) {
-            throw ValidationException::withMessages([
-                'data.max_per_purchase' => __('Max per purchase must be greater than or equal to min per purchase.'),
-            ]);
-        }
+        $this->assertPurchaseLimits($ticketType->min_per_purchase, $ticketType->max_per_purchase);
 
         $this->assertDependencyConfiguration(
             ticketTypeId: (string) $ticketType->getKey(),
@@ -154,6 +154,15 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
         );
 
         $ticketType->save();
+    }
+
+    private function assertPurchaseLimits(int $min, ?int $max): void
+    {
+        if ($max !== null && $max < $min) {
+            throw ValidationException::withMessages([
+                'data.max_per_purchase' => __('Max per purchase must be greater than or equal to min per purchase.'),
+            ]);
+        }
     }
 
     private function assertDependencyConfiguration(

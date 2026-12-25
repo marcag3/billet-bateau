@@ -2,11 +2,10 @@
 
 namespace App\Actions\PowerSync;
 
+use App\Data\PowerSync\Support\PowerSyncDisplayName;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePatchData;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePreparation;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePutData;
-use App\Data\PowerSync\WaterRoutes\WaterRoutePutPayloadResolver;
-use App\Data\PowerSync\WaterRoutes\WaterRouteResolvedPutData;
 use App\Models\WaterRoute;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
@@ -54,48 +53,33 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
         $route->delete();
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return WaterRoute::query()->whereKey($id)->exists();
+    }
+
     /**
      * @param  WaterRoutePutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $existing = WaterRoute::query()->whereKey($id)->first();
+        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
+        $this->assertFilled('trace', $dto->trace, __('Trace geometry is required.'));
 
-        $programIdFromData = $dto->program_id instanceof Optional
-            ? null
-            : $dto->program_id;
-
-        if ($existing !== null) {
-            $programId = (string) $existing->program_id;
-            if ($programIdFromData !== null && $programIdFromData !== $programId) {
-                throw new AuthorizationException;
-            }
-        } else {
-            $programId = $programIdFromData;
-            if ($programId === null) {
-                throw ValidationException::withMessages([
-                    'data.program_id' => __('Program is required.'),
-                ]);
-            }
-        }
-
-        $this->assertProgramManaged($programId, $userId);
-
-        $merged = WaterRoutePutPayloadResolver::resolve($dto, $existing);
-        $resolved = WaterRouteResolvedPutData::validateAndCreate($merged);
+        $this->assertProgramManaged($dto->program_id, $userId);
 
         WaterRoute::query()->updateOrCreate(
             ['id' => $id],
             [
-                'program_id' => $programId,
-                'name' => $resolved->name,
-                'duration_minutes' => $resolved->duration_minutes,
+                'program_id' => $dto->program_id,
+                'name' => PowerSyncDisplayName::resolve((string) $dto->name, null),
+                'duration_minutes' => $dto->duration_minutes,
                 'preparation_minutes' => WaterRoutePreparation::resolve(
                     $dto->preparation_minutes,
-                    $existing?->preparation_minutes,
-                    $resolved->duration_minutes,
+                    null,
+                    $dto->duration_minutes,
                 ),
-                'trace' => $resolved->trace,
+                'trace' => $dto->trace,
             ],
         );
     }

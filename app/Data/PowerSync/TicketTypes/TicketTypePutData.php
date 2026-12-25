@@ -4,42 +4,40 @@ namespace App\Data\PowerSync\TicketTypes;
 
 use App\Data\PowerSync\Casts\TrimmedStringCast;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
-use Spatie\LaravelData\Optional;
 
 /**
- * Validated payload for PowerSync ticket_types PUT (inner {@code data} object).
+ * Validated payload of a PowerSync ticket_types PUT that creates a row (inner {@code data} object).
  */
 final class TicketTypePutData extends Data
 {
     public function __construct(
-        public string|Optional|null $program_id = new Optional,
+        public ?string $program_id = null,
         #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $title = new Optional,
-        public int|Optional|null $price_cents = new Optional,
-        public bool|Optional|null $is_pay_what_you_can = new Optional,
-        public int|Optional|null $min_per_purchase = new Optional,
-        public int|Optional|null $max_per_purchase = new Optional,
-        public string|Optional|null $depends_on_ticket_type_id = new Optional,
-        public int|Optional|null $max_per_reference_ticket = new Optional,
+        public ?string $title = null,
+        public ?int $price_cents = null,
+        public ?bool $is_pay_what_you_can = null,
+        public ?int $min_per_purchase = null,
+        public ?int $max_per_purchase = null,
+        public ?string $depends_on_ticket_type_id = null,
+        public ?int $max_per_reference_ticket = null,
     ) {}
 
     /**
-     * @return array<string, list<string|ValidationRule|Enum>>
+     * @return array<string, list<string|ValidationRule>>
      */
     public static function rules(): array
     {
         return [
-            'program_id' => ['sometimes', 'nullable', 'ulid', 'exists:programs,id'],
-            'title' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'price_cents' => ['sometimes', 'nullable', 'integer', 'min:0'],
-            'is_pay_what_you_can' => ['sometimes', 'nullable', 'boolean'],
-            'min_per_purchase' => ['sometimes', 'nullable', 'integer', 'min:0'],
-            'max_per_purchase' => ['sometimes', 'nullable', 'integer', 'min:0', 'gte:min_per_purchase'],
-            'depends_on_ticket_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:ticket_types,id'],
-            'max_per_reference_ticket' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'program_id' => ['nullable', 'ulid', 'exists:programs,id'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'price_cents' => ['nullable', 'integer', 'min:0'],
+            'is_pay_what_you_can' => ['nullable', 'boolean'],
+            'min_per_purchase' => ['nullable', 'integer', 'min:0'],
+            'max_per_purchase' => ['nullable', 'integer', 'min:0'],
+            'depends_on_ticket_type_id' => ['nullable', 'ulid', 'exists:ticket_types,id'],
+            'max_per_reference_ticket' => ['nullable', 'integer', 'min:1'],
         ];
     }
 }

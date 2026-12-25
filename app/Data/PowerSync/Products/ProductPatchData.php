@@ -42,7 +42,7 @@ final class ProductPatchData extends Data
             'program_id' => ['sometimes', 'nullable', 'ulid', 'exists:programs,id'],
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'description' => ['sometimes', 'nullable', 'string', 'max:65535'],
-            'capacity' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'capacity' => ['sometimes', 'required', 'integer', 'min:1'],
             'boat_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:boat_types,id'],
             'water_route_id' => ['sometimes', 'nullable', 'ulid', 'exists:water_routes,id'],
             'banner_object_key' => [

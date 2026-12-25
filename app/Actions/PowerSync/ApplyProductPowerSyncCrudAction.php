@@ -5,8 +5,6 @@ namespace App\Actions\PowerSync;
 use App\Actions\PowerSync\Concerns\ReplacesBanner;
 use App\Data\PowerSync\Products\ProductPatchData;
 use App\Data\PowerSync\Products\ProductPutData;
-use App\Data\PowerSync\Products\ProductPutPayloadResolver;
-use App\Data\PowerSync\Products\ProductResolvedPutData;
 use App\Models\Product;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
@@ -58,37 +56,35 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
         $this->deleteBanner($previousBannerKey);
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return Product::query()->whereKey($id)->exists();
+    }
+
     /**
      * @param  ProductPutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $existing = Product::query()->whereKey($id)->first();
+        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
+        $this->assertFilled('name', $dto->name, __('Name is required.'));
 
-        $merged = ProductPutPayloadResolver::resolve($dto, $existing);
-        $resolved = ProductResolvedPutData::validateAndCreate($merged);
-
-        $this->assertProgramManaged($resolved->program_id, $userId);
-
-        $this->assertBoatTypeBelongsToProgram($resolved->boat_type_id, $resolved->program_id);
-        $this->assertWaterRouteBelongsToProgram($resolved->water_route_id, $resolved->program_id);
-
-        $previousBannerKey = $existing?->banner_object_key;
+        $this->assertProgramManaged($dto->program_id, $userId);
+        $this->assertBoatTypeBelongsToProgram($dto->boat_type_id, $dto->program_id);
+        $this->assertWaterRouteBelongsToProgram($dto->water_route_id, $dto->program_id);
 
         Product::query()->updateOrCreate(
             ['id' => $id],
             [
-                'program_id' => $resolved->program_id,
-                'name' => $resolved->name,
-                'description' => $resolved->description,
-                'capacity' => $resolved->capacity,
-                'boat_type_id' => $resolved->boat_type_id,
-                'water_route_id' => $resolved->water_route_id,
-                ...$this->bannerAttributes($resolved),
+                'program_id' => $dto->program_id,
+                'name' => $dto->name,
+                'description' => $dto->description,
+                'capacity' => $dto->capacity,
+                'boat_type_id' => $dto->boat_type_id,
+                'water_route_id' => $dto->water_route_id,
+                ...$this->bannerAttributes($dto),
             ],
         );
-
-        $this->deleteReplacedBanner($previousBannerKey, $resolved->banner_object_key);
     }
 
     /**

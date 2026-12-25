@@ -7,39 +7,35 @@ use App\Data\PowerSync\Casts\TrimmedStringCast;
 use App\Rules\GeoJsonLineStringRule;
 use Clickbar\Magellan\Data\Geometries\LineString;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
-use Spatie\LaravelData\Optional;
 
 /**
- * Validated payload for PowerSync water_routes PUT (inner {@code data} object).
- *
- * Omitted keys remain {@see Optional} so PUT can merge with an existing row.
+ * Validated payload of a PowerSync water_routes PUT that creates a row (inner {@code data} object).
  */
 final class WaterRoutePutData extends Data
 {
     public function __construct(
-        public string|Optional|null $program_id = new Optional,
-        #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $name = new Optional,
-        public int|Optional|null $duration_minutes = new Optional,
-        public int|Optional|null $preparation_minutes = new Optional,
+        public int $duration_minutes,
+        public ?string $program_id = null,
         #[WithCast(GeoJsonLineStringCast::class)]
-        public LineString|Optional|null $trace = new Optional,
+        public ?LineString $trace = null,
+        #[WithCast(TrimmedStringCast::class)]
+        public ?string $name = null,
+        public ?int $preparation_minutes = null,
     ) {}
 
     /**
-     * @return array<string, list<string|ValidationRule|Enum>>
+     * @return array<string, list<string|ValidationRule>>
      */
     public static function rules(): array
     {
         return [
-            'program_id' => ['sometimes', 'nullable', 'ulid'],
-            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'duration_minutes' => ['sometimes', 'nullable', 'integer', 'min:1'],
-            'preparation_minutes' => ['sometimes', 'nullable', 'integer', 'min:0'],
-            'trace' => ['sometimes', 'nullable', 'string', new GeoJsonLineStringRule],
+            'program_id' => ['nullable', 'ulid'],
+            'duration_minutes' => ['required', 'integer', 'min:1'],
+            'trace' => ['nullable', 'string', new GeoJsonLineStringRule],
+            'name' => ['nullable', 'string', 'max:255'],
+            'preparation_minutes' => ['nullable', 'integer', 'min:0'],
         ];
     }
 }

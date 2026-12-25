@@ -6,7 +6,7 @@ use App\Actions\Media\TryDeleteStoredObjectAction;
 use App\Data\PowerSync\BoatTypes\BoatTypePatchData;
 use App\Data\PowerSync\BoatTypes\BoatTypeResolvedPutData;
 use App\Data\PowerSync\Products\ProductPatchData;
-use App\Data\PowerSync\Products\ProductResolvedPutData;
+use App\Data\PowerSync\Products\ProductPutData;
 use App\Data\PowerSync\Programs\ProgramPatchData;
 use App\Data\PowerSync\Programs\ProgramResolvedPutData;
 use App\Models\BoatType;
@@ -24,7 +24,7 @@ trait ReplacesBanner
     /**
      * @return array<string, mixed>
      */
-    private function bannerAttributes(ProgramResolvedPutData|ProductResolvedPutData|BoatTypeResolvedPutData $data): array
+    private function bannerAttributes(ProgramResolvedPutData|ProductPutData|BoatTypeResolvedPutData $data): array
     {
         $hasBanner = filled($data->banner_object_key);
 

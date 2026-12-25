@@ -33,6 +33,10 @@ abstract class PowerSyncCrudAction
         /** @var array<string, mixed> $raw */
         $raw = $entry->data ?? [];
 
+        if ($op === PowerSyncCrudEntryData::OP_PUT && $this->patchesExistingRow($id)) {
+            $op = PowerSyncCrudEntryData::OP_PATCH;
+        }
+
         if ($op === PowerSyncCrudEntryData::OP_DELETE) {
             $this->applyDelete($id, $userId);
 
@@ -81,6 +85,18 @@ abstract class PowerSyncCrudAction
      */
     abstract protected function patchDataClass(): ?string;
 
+    /**
+     * Whether the row of a PUT exists and takes it like a PATCH, which changes only the columns it holds.
+     * `applyPut()` then only creates rows. Otherwise, `applyPut()` handles both.
+     *
+     * A device sends its creations again when their upload got no answer. So the PATCH must accept all that
+     * the creation accepts.
+     */
+    protected function patchesExistingRow(string $id): bool
+    {
+        return false;
+    }
+
     abstract protected function applyDelete(string $id, string $userId): void;
 
     /**
@@ -98,6 +114,20 @@ abstract class PowerSyncCrudAction
     protected function applyPatch(string $id, Data $data, string $userId): void
     {
         throw new \LogicException(static::class.' declares a patch data class but does not apply patches.');
+    }
+
+    /**
+     * Refuses a creation without this value, with a reason that names it as staff know it.
+     *
+     * @phpstan-assert !null $value
+     *
+     * @throws ValidationException
+     */
+    protected function assertFilled(string $column, mixed $value, string $reason): void
+    {
+        if (blank($value)) {
+            throw ValidationException::withMessages(["data.{$column}" => $reason]);
+        }
     }
 
     /**

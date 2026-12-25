@@ -4,8 +4,7 @@ namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\Boats\BoatPatchData;
 use App\Data\PowerSync\Boats\BoatPutData;
-use App\Data\PowerSync\Boats\BoatPutPayloadResolver;
-use App\Data\PowerSync\Boats\BoatResolvedPutData;
+use App\Data\PowerSync\Support\PowerSyncDisplayName;
 use App\Models\Boat;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -45,35 +44,27 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
         $boat->delete();
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return Boat::query()->whereKey($id)->exists();
+    }
+
     /**
      * @param  BoatPutData  $data
      */
     protected function applyPut(string $id, Data $data, string $userId): void
     {
-        $existing = Boat::query()->whereKey($id)->first();
-
-        if ($existing !== null) {
-            $this->assertProgramManaged($existing->program_id, $userId);
-        }
-
-        $merged = BoatPutPayloadResolver::resolve($data, $existing);
-        $resolved = BoatResolvedPutData::validateAndCreate($merged);
-
-        if ($existing !== null) {
-            $this->assertProgramUnchanged($existing->program_id, $resolved->program_id);
-        }
-
-        $this->assertProgramManaged($resolved->program_id, $userId);
-        $this->assertBoatTypeBelongsToProgram($resolved->boat_type_id, $resolved->program_id);
+        $this->assertProgramManaged($data->program_id, $userId);
+        $this->assertBoatTypeBelongsToProgram($data->boat_type_id, $data->program_id);
 
         Boat::query()->updateOrCreate(
             ['id' => $id],
             [
-                'name' => $resolved->name,
-                'capacity' => $resolved->capacity,
-                'notes' => $resolved->notes,
-                'boat_type_id' => $resolved->boat_type_id,
-                'program_id' => $resolved->program_id,
+                'name' => PowerSyncDisplayName::resolve((string) $data->name, null),
+                'capacity' => $data->capacity,
+                'notes' => $data->notes,
+                'boat_type_id' => $data->boat_type_id,
+                'program_id' => $data->program_id,
             ],
         );
     }
