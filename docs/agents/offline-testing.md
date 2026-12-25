@@ -68,6 +68,10 @@ Between typing a value and pressing Enter, wait one second: after an invalid val
 
 In the phone size, `innerWidth` grows with a page that overflows. Compare `scrollWidth` to the width you asked for, not to `innerWidth`.
 
+## Read the emails
+
+The `queue` container keeps the PHP code that it started with. After you change an email or what sends it, run `docker compose restart queue` on the host. The emails arrive in Mailpit: `curl -s 'http://127.0.0.1:8025/api/v1/messages?limit=5'` lists the last ones, and `/api/v1/message/<ID>` gives the text and the attachments of one.
+
 ## Simulate a failure
 
 | Call                   | Effect                                                            |
