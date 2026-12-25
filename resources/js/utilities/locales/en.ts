@@ -538,9 +538,9 @@ export default {
     },
     publicCustomerLogin: {
         title: "Sign in",
-        subtitle: "Receive a sign-in link by email. The account is created with your first confirmed booking.",
+        subtitle: "Enter the email address of your booking to receive a sign-in link.",
         submit: "Send me a link",
-        sent: "If an account exists for {email}, a sign-in link has just been sent.",
+        sent: "If {email} has an account or a confirmed booking, a sign-in link has just been sent.",
         tooMany: "Too many requests. Please try again later.",
         failed: "Unable to send the link. Please try again later.",
     },

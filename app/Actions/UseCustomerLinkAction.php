@@ -6,7 +6,6 @@ use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\CustomerLink;
 use App\Models\Trip;
-use App\Support\AppLocale;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -76,20 +75,28 @@ final class UseCustomerLinkAction
             if ($booking === null) {
                 $link->update(['used_at' => now()]);
 
-                return Customer::query()->where('email', $link->email)->first() ?? $this->refuse();
+                return $this->account(Customer::whoMaySignIn($link->email) ?? $this->refuse());
             }
 
             CustomerLink::useAllOf($booking);
 
-            $customer = Customer::query()->firstOrCreate(['email' => $link->email], [
-                'name' => $booking->contact_name,
-                'locale' => AppLocale::normalize($booking->contact_locale),
-                'email_verified_at' => now(),
-            ]);
+            $customer = $this->account(Customer::fromBooking($booking));
             $this->confirm($booking, $customer);
 
             return $customer;
         });
+    }
+
+    /**
+     * The link proves the address. Another link of the same guest may have created the account meanwhile.
+     */
+    private function account(Customer $customer): Customer
+    {
+        return $customer->exists ? $customer : Customer::query()->firstOrCreate(['email' => $customer->email], [
+            'name' => $customer->name,
+            'locale' => $customer->locale,
+            'email_verified_at' => now(),
+        ]);
     }
 
     private function confirm(Booking $booking, Customer $customer): void
@@ -122,6 +129,8 @@ final class UseCustomerLinkAction
             return match (true) {
                 $link->used_at !== null => 'used',
                 $link->expires_at->isPast() => 'expired',
+                // Since the link was sent, staff cancelled the only booking of the guest or corrected its address.
+                Customer::whoMaySignIn($link->email) === null => 'invalid',
                 default => null,
             };
         }

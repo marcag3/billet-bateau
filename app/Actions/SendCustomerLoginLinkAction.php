@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Notification;
 use Lorisleiva\Actions\Concerns\AsAction;
 
 /**
- * Emails a sign-in link to an existing customer. Dispatched as a job for every request, so that the
- * response says nothing, not even by its timing, about whether the account exists.
+ * Emails a sign-in link to a customer, or to a guest whom staff booked. Dispatched as a job for every request,
+ * so that the response says nothing, not even by its timing, about whether the address has an account or a booking.
  */
 final class SendCustomerLoginLinkAction
 {
@@ -22,7 +22,7 @@ final class SendCustomerLoginLinkAction
 
     public function handle(string $email, ?string $locale = null): void
     {
-        $customer = Customer::query()->where('email', Customer::normalizeEmail($email))->first();
+        $customer = Customer::whoMaySignIn($email);
 
         if ($customer === null) {
             return;

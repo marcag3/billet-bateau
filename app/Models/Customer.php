@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AppLocale;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -48,7 +49,36 @@ class Customer extends Authenticatable
      */
     public function confirmedBookings(): Builder
     {
-        return Booking::query()->forEmail($this->email)->whereNull('confirmation_expires_at');
+        return Booking::query()->confirmedForEmail($this->email);
+    }
+
+    /**
+     * Who may sign in with an address: its account or, for a guest whom staff booked, a new one filled from
+     * their latest booking. The new one is not saved: only a link opened by its owner creates an account.
+     */
+    public static function whoMaySignIn(string $email): ?self
+    {
+        $customer = self::query()->where('email', self::normalizeEmail($email))->first();
+
+        if ($customer !== null) {
+            return $customer;
+        }
+
+        $booking = Booking::query()->confirmedForEmail($email)->latest()->first();
+
+        return $booking === null ? null : self::fromBooking($booking);
+    }
+
+    /** Not saved. */
+    public static function fromBooking(Booking $booking): self
+    {
+        $email = self::normalizeEmail($booking->contact_email);
+
+        return new self([
+            'email' => $email,
+            'name' => $booking->contact_name ?? $email,
+            'locale' => AppLocale::normalize($booking->contact_locale),
+        ]);
     }
 
     /** Emails are stored and compared in this form. */

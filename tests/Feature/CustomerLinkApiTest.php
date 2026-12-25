@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
+use App\Models\BookingTicket;
 use App\Models\Customer;
 use App\Models\CustomerLink;
 use App\Models\Program;
@@ -237,6 +238,78 @@ class CustomerLinkApiTest extends TestCase
         Notification::assertCount(1);
     }
 
+    public function test_a_guest_booked_by_staff_signs_in_and_changes_their_departure(): void
+    {
+        $booking = $this->bookingByStaff();
+        $otherTrip = $this->tripWithCapacity(2);
+
+        $this->postJson('/api/customer/link', ['email' => 'alex@example.com'])->assertAccepted();
+        $token = $this->emailedToken(CustomerLoginLinkNotification::class);
+        $this->postJson('/api/customer/link/preview', ['token' => $token])
+            ->assertJsonPath('valid', true)
+            ->assertJsonPath('data.email', 'alex@example.com');
+        $this->assertDatabaseEmpty('customers');
+
+        $this->useLink($token)
+            ->assertOk()
+            ->assertExactJson(['customer' => ['name' => 'Alex River', 'email' => 'alex@example.com']]);
+
+        $customer = Customer::query()->sole();
+        $this->assertSame('en', $customer->locale);
+        $this->assertTrue(now()->equalTo($customer->email_verified_at));
+        $this->getJson('/api/customer/bookings')->assertJsonPath('data.0.summary.id', $booking->getKey());
+        $this->patchJson("/api/customer/bookings/{$booking->getKey()}/trip", ['trip_id' => $otherTrip->getKey()])->assertNoContent();
+        $this->assertSame($otherTrip->getKey(), $booking->refresh()->trip_id);
+    }
+
+    /**
+     * @param  Closure(Booking): mixed  $change
+     */
+    #[DataProvider('bookingsThatGiveNoAccount')]
+    public function test_a_booking_that_is_not_confirmed_or_no_longer_theirs_gives_no_sign_in_link(Closure $change): void
+    {
+        $change($this->bookingByStaff());
+
+        $this->postJson('/api/customer/link', ['email' => 'alex@example.com'])
+            ->assertAccepted()
+            ->assertExactJson([]);
+
+        Notification::assertNothingSent();
+        $this->assertDatabaseEmpty('customer_links');
+    }
+
+    /**
+     * @param  Closure(Booking): mixed  $change
+     */
+    #[DataProvider('bookingsThatGiveNoAccount')]
+    public function test_a_sign_in_link_creates_no_account_once_the_booking_is_gone(Closure $change): void
+    {
+        $booking = $this->bookingByStaff();
+        $this->postJson('/api/customer/link', ['email' => 'alex@example.com']);
+        $token = $this->emailedToken(CustomerLoginLinkNotification::class);
+        $change($booking);
+
+        $this->postJson('/api/customer/link/preview', ['token' => $token])
+            ->assertJsonPath('valid', false)
+            ->assertJsonPath('reason', 'invalid');
+        $this->useLink($token)->assertJsonValidationErrorFor('token');
+
+        $this->assertFalse(Auth::guard('customer')->check());
+        $this->assertDatabaseEmpty('customers');
+    }
+
+    /**
+     * @return array<string, array{Closure(Booking): mixed}>
+     */
+    public static function bookingsThatGiveNoAccount(): array
+    {
+        return [
+            'on hold' => [static fn (Booking $booking) => $booking->update(['confirmation_expires_at' => now()->addMinutes(10)])],
+            'cancelled' => [static fn (Booking $booking) => $booking->delete()],
+            'other address' => [static fn (Booking $booking) => $booking->update(['contact_email' => 'other@example.com'])],
+        ];
+    }
+
     public function test_link_requests_are_limited_per_address(): void
     {
         for ($attempt = 0; $attempt < 5; $attempt++) {
@@ -266,6 +339,21 @@ class CustomerLinkApiTest extends TestCase
         $this->artisan('model:prune', ['--model' => [CustomerLink::class]])->assertSuccessful();
 
         $this->assertDatabaseEmpty('customer_links');
+    }
+
+    private function bookingByStaff(): Booking
+    {
+        $booking = Booking::factory()->forTrip($this->trip)->create([
+            'contact_name' => 'Alex River',
+            'contact_email' => 'Alex@Example.com',
+            'contact_locale' => 'en',
+        ]);
+        BookingTicket::factory()->create([
+            'booking_id' => $booking->getKey(),
+            'ticket_type_id' => $this->ticketType->getKey(),
+        ]);
+
+        return $booking;
     }
 
     private function tripWithCapacity(int $capacity): Trip

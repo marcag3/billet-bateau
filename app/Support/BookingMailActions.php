@@ -4,21 +4,20 @@ namespace App\Support;
 
 use App\Actions\CancelPublicBookingAction;
 use App\Models\Booking;
-use App\Models\Customer;
 use App\Support\Trips\PublicTripOptions;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
- * The buttons of the emails about an active booking. Each one is there only while it leads somewhere: guests
- * sign in to « Mes réservations » with an account, and can no longer change anything once they boarded.
+ * The buttons of the emails about an active booking. Each one is there only while it leads somewhere: « Mes
+ * réservations » leaves out a booking on hold, and guests can no longer change anything once they boarded.
  */
 final class BookingMailActions
 {
     public static function addTo(MailMessage $message, Booking $booking, bool $asksAttendance = false): MailMessage
     {
         $canChange = app(CancelPublicBookingAction::class)->cancellationBlockReason($booking) === null;
-        $hasAccount = Customer::query()->where('email', Customer::normalizeEmail($booking->contact_email))->exists();
-        $canMove = $canChange && $hasAccount && $booking->program !== null && PublicTripOptions::isOpen($booking->program);
+        $isInMyBookings = $booking->isConfirmed();
+        $canMove = $canChange && $isInMyBookings && $booking->program !== null && PublicTripOptions::isOpen($booking->program);
         $token = $canChange ? (string) $booking->plainCancelToken() : '';
         $asksAttendance = $asksAttendance && $token !== '';
 
@@ -28,7 +27,7 @@ final class BookingMailActions
             $actions[] = ['label' => __('Je viens'), 'url' => url('/bookings/confirm/'.$token), 'color' => 'success'];
         }
 
-        if ($hasAccount) {
+        if ($isInMyBookings) {
             $actions[] = [
                 'label' => $canMove ? __('Changer ou voir ma réservation') : __('Voir ma réservation'),
                 'url' => url('/customer/bookings'),

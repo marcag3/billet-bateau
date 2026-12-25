@@ -562,7 +562,10 @@ class PublicBookingApiTest extends TestCase
             ),
         );
         $this->assertSame(
-            [['label' => 'Annuler la réservation', 'url' => url('/bookings/cancel/'.$plainToken), 'color' => 'error']],
+            [
+                ['label' => 'Changer ou voir ma réservation', 'url' => url('/customer/bookings'), 'color' => 'primary'],
+                ['label' => 'Annuler la réservation', 'url' => url('/bookings/cancel/'.$plainToken), 'color' => 'error'],
+            ],
             $mail->viewData['actions'],
         );
         $this->assertTrue(
@@ -610,7 +613,7 @@ class PublicBookingApiTest extends TestCase
 
         $this->assertStringContainsString('Booking confirmation', (string) $mail->subject);
         $this->assertStringContainsString('Hello Alex River', (string) $mail->greeting);
-        $this->assertSame('Cancel booking', $mail->viewData['actions'][0]['label']);
+        $this->assertSame(['Change or view my booking', 'Cancel booking'], array_column($mail->viewData['actions'], 'label'));
         $this->assertStringContainsString('Regards', (string) $mail->salutation);
         $this->assertStringContainsString('The Dock Team', (string) $mail->salutation);
         $this->assertStringNotContainsString('Cordialement', (string) $mail->salutation);

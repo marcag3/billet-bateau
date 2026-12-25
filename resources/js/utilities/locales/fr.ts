@@ -550,9 +550,9 @@ export default {
     },
     publicCustomerLogin: {
         title: "Connexion",
-        subtitle: "Recevez un lien de connexion par courriel. Le compte est créé à votre première réservation confirmée.",
+        subtitle: "Entrez l'adresse courriel de votre réservation pour recevoir un lien de connexion.",
         submit: "Recevoir un lien",
-        sent: "Si un compte existe pour {email}, un lien de connexion vient d'être envoyé.",
+        sent: "Si {email} a un compte ou une réservation confirmée, un lien de connexion vient d'être envoyé.",
         tooMany: "Trop de demandes. Réessayez plus tard.",
         failed: "Impossible d'envoyer le lien. Réessayez plus tard.",
     },

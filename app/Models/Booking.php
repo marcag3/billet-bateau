@@ -167,6 +167,17 @@ class Booking extends Model
     }
 
     /**
+     * The bookings that the owner of an address may see and change, past ones included. One of them is
+     * enough to get an account.
+     *
+     * @param  Builder<Booking>  $query
+     */
+    public function scopeConfirmedForEmail(Builder $query, string $email): void
+    {
+        $query->forEmail($email)->whereNull('confirmation_expires_at');
+    }
+
+    /**
      * Upcoming bookings of a guest that hold seats, in any program.
      *
      * @param  Builder<Booking>  $query

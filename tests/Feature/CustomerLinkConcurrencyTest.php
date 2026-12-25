@@ -59,6 +59,20 @@ class CustomerLinkConcurrencyTest extends TestCase
         $this->assertSame(2, TripSeatOccupancy::forTrip($trip->getKey()));
     }
 
+    public function test_simultaneous_sign_ins_of_a_guest_booked_by_staff_create_one_account(): void
+    {
+        Booking::factory()->forTrip($this->tripWithCapacity(2))->create(['contact_email' => 'alex@example.com']);
+        [$first, $second, $third] = array_map(
+            static fn (): string => Str::after(CustomerLink::issueUrl('alex@example.com', now()->addMinutes(10)), '#'),
+            range(1, 3),
+        );
+
+        $signedIn = $this->race([self::useLink($first), self::useLink($first), self::useLink($second), self::useLink($third)]);
+
+        $this->assertCount(3, array_filter($signedIn));
+        $this->assertDatabaseCount('customers', 1);
+    }
+
     public function test_simultaneous_bookings_respect_the_capacity(): void
     {
         $trip = $this->tripWithCapacity(1);

@@ -97,9 +97,6 @@ class BookingMailContentTest extends TestCase
     #[DataProvider('mailsOfAnActiveBooking')]
     public function test_guest_finds_the_change_of_departure_before_the_cancellation(Closure $makeNotification): void
     {
-        Customer::factory()->create(['email' => self::EMAIL]);
-        $this->booking->update(['contact_email' => 'Alex@Example.com']);
-
         $mail = $this->send($makeNotification($this->booking), 'fr');
 
         $change = 'Changer ou voir ma réservation: '.url('/customer/bookings');
@@ -123,9 +120,22 @@ class BookingMailContentTest extends TestCase
         ];
     }
 
-    public function test_guest_without_an_account_is_not_sent_to_a_page_they_cannot_open(): void
+    public function test_guest_booked_by_staff_finds_the_change_of_departure(): void
     {
-        $text = $this->text(new BookingConfirmationNotification($this->booking));
+        // Only online bookings have a link to cancel.
+        $this->booking->update(['cancel_token' => null, 'cancel_token_hash' => null]);
+
+        $text = $this->text(new BookingModifiedNotification($this->booking));
+
+        $this->assertStringContainsString('Changer ou voir ma réservation: '.url('/customer/bookings'), $text);
+        $this->assertStringNotContainsString('/bookings/cancel/', $text);
+    }
+
+    public function test_mail_about_a_booking_on_hold_does_not_send_to_a_page_that_leaves_it_out(): void
+    {
+        $this->booking->update(['confirmation_expires_at' => now()->addMinutes(10)]);
+
+        $text = $this->text(new BookingReactivationNotification($this->booking));
 
         $this->assertStringNotContainsString('/customer/bookings', $text);
         $this->assertStringContainsString('Annuler la réservation: '.url('/bookings/cancel/'.$this->token), $text);
@@ -133,7 +143,6 @@ class BookingMailContentTest extends TestCase
 
     public function test_mail_promises_no_change_once_the_booking_is_blocked(): void
     {
-        Customer::factory()->create(['email' => self::EMAIL]);
         CheckIn::factory()->create(['booking_id' => $this->booking->getKey()]);
 
         $text = $this->text(new BookingModifiedNotification($this->booking));
@@ -145,7 +154,6 @@ class BookingMailContentTest extends TestCase
 
     public function test_mail_promises_no_other_departure_once_the_program_is_closed(): void
     {
-        Customer::factory()->create(['email' => self::EMAIL]);
         $this->program->update(['is_active' => false]);
 
         $text = $this->text(new BookingConfirmationNotification($this->booking->fresh()));
