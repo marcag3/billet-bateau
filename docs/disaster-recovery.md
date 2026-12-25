@@ -128,7 +128,16 @@ docker compose exec -T -e PGPASSWORD="$DB_PASSWORD" pgsql \
   < "$BACKUP_DIR/powersync_storage.dump"
 ```
 
-### 5. Bring stack back
+### 5. Check that the accounts are back
+
+```bash
+docker compose exec -T -e PGPASSWORD="$DB_PASSWORD" pgsql \
+  psql -U "$DB_USERNAME" -d "$DB_DATABASE" -c "SELECT count(*) FROM users;"
+```
+
+The count must be above 0 before the app starts: with no user in the database, `/app/setup` lets the first visitor create the administrator. Once the accounts are back, the setup is closed, with no cache to clear.
+
+### 6. Bring stack back
 
 ```bash
 docker compose up -d
@@ -138,7 +147,7 @@ docker compose restart powersync
 
 `migrate --force` applies any migrations newer than the backup. If the backup is **ahead** of the deployed image schema, deploy the matching image before migrating.
 
-### 6. Verify
+### 7. Verify
 
 ```bash
 docker compose exec -T -e PGPASSWORD="$DB_PASSWORD" pgsql \
@@ -182,7 +191,7 @@ docker compose exec -T -e PGPASSWORD="$DB_PASSWORD" old_pgsql pg_dumpall -U "$DB
   | docker compose exec -T -e PGPASSWORD="$DB_PASSWORD" pgsql psql -U "$DB_USERNAME" -d postgres
 ```
 
-After cutover: point the app at `pgsql`, restart services, decommission `old_pgsql`.
+Before cutover, [check that the accounts are back](#5-check-that-the-accounts-are-back). After cutover: point the app at `pgsql`, restart services, decommission `old_pgsql`.
 
 ---
 
@@ -215,7 +224,7 @@ docker compose up -d pgsql redis
 
 ### 4. Restore PostgreSQL
 
-Follow [Restore from backup files](#restore-from-backup-files) steps 2–5.
+Follow [Restore from backup files](#restore-from-backup-files) steps 2–6.
 
 ### 5. Start application tier
 

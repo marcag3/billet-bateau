@@ -2,10 +2,9 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\User;
+use App\Support\Auth\Installation;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsureApplicationIsInstalled
@@ -17,7 +16,7 @@ class EnsureApplicationIsInstalled
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (Cache::rememberForever('app.installed', fn (): bool => User::query()->exists())) {
+        if (Installation::isDone()) {
             return $next($request);
         }
 
