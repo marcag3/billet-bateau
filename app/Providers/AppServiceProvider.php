@@ -65,6 +65,9 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(5)->by('email|'.Str::lower(trim((string) $request->input('contact_email')))),
         ]);
 
+        // The limits by booking and by address are in BookingEmailLimit: this request only holds a secret.
+        RateLimiter::for('booking-email', fn (Request $request): Limit => Limit::perMinute(10)->by('ip|'.$request->ip()));
+
         RateLimiter::for('customer-link-request', fn (Request $request): array => [
             Limit::perMinute(5)->by('ip|'.$request->ip()),
             Limit::perHour(5)->by('email|'.Customer::normalizeEmail($request->string('email')->value())),

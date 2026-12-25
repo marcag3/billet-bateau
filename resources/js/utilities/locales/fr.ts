@@ -441,6 +441,26 @@ export default {
         pendingTitle: "Une dernière étape",
         pendingBody:
             "Ouvrez le courriel envoyé à {email} et confirmez votre réservation. Vos places sont retenues jusqu'à {time}.",
+        junkMail: "Vous ne le trouvez pas ? Regardez dans vos courriels indésirables.",
+        resendEmail: "Renvoyer le courriel",
+        correctEmail: "Corriger l'adresse",
+        correctSubmit: "Enregistrer et envoyer",
+        correctCancel: "Annuler",
+        emailResent:
+            "Courriel renvoyé à {email}. Attendez une minute avant d'en demander un autre.",
+        emailCorrected:
+            "Adresse corrigée. Un nouveau courriel a été envoyé à {email}. Le lien du précédent ne fonctionne plus.",
+        emailRequestFailed: "La demande a échoué. Vérifiez votre connexion et réessayez.",
+        expiredTitle: "Places libérées",
+        expiredBody:
+            "Le délai pour confirmer est passé et vos places sont offertes à d'autres. Vous pouvez réserver de nouveau.",
+        cancelledTitle: "Réservation annulée",
+        cancelledBody: "Vos places ne sont plus réservées. Vous pouvez réserver de nouveau.",
+        tripCancelledTitle: "Sortie annulée",
+        tripCancelledBody: "Cette sortie n'aura pas lieu. Vous pouvez en réserver une autre.",
+        departedTitle: "Sortie déjà partie",
+        departedBody:
+            "Votre réservation n'était pas confirmée au départ. Vous pouvez réserver une autre sortie.",
         successTitle: "Réservation confirmée",
         successEmailSent: "Nous avons envoyé une confirmation à {email}.",
         bookAnother: "Réserver une autre sortie",

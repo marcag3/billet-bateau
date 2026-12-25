@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\BookingCancelledBy;
+use App\Enums\VoyageStatus;
 use Database\Factories\BookingFactory;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,6 +34,7 @@ class Booking extends Model
         'contact_locale',
         'cancel_token_hash',
         'cancel_token',
+        'guest_token_hash',
         'early_reminder_sent_at',
         'morning_reminder_sent_at',
         'departure_informed_at',
@@ -129,6 +131,17 @@ class Booking extends Model
     }
 
     /**
+     * Staff may leave before the scheduled time.
+     */
+    public function hasDeparted(): bool
+    {
+        return $this->trip()
+            ->whereHas('voyages', static fn ($voyages) => $voyages
+                ->whereIn('status', [VoyageStatus::Underway, VoyageStatus::Completed]))
+            ->exists();
+    }
+
+    /**
      * Cancelled because its trip was. Restoring the trip restores the booking, which stays complete until then.
      */
     public function isCancelledWithTrip(): bool
@@ -180,6 +193,14 @@ class Booking extends Model
         $this->morning_reminder_sent_at = null;
         $this->attendance_confirmed_at = null;
         $this->departure_informed_at = now();
+    }
+
+    /**
+     * The device that booked online keeps the secret itself, in no email and no address.
+     */
+    public static function hashGuestToken(#[\SensitiveParameter] string $token): string
+    {
+        return hash('sha256', $token);
     }
 
     public function plainCancelToken(): ?string

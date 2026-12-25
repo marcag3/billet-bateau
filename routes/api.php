@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\ProgramMembershipController;
 use App\Http\Controllers\Api\PublicBookingAttendanceController;
 use App\Http\Controllers\Api\PublicBookingCancelController;
 use App\Http\Controllers\Api\PublicBookingController;
+use App\Http\Controllers\Api\PublicBookingHoldController;
 use App\Http\Controllers\Api\PublicProgramController;
 use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\Auth\SessionController;
@@ -29,6 +30,14 @@ Route::prefix('public')->middleware('throttle:120,1')->group(function (): void {
         ->middleware('throttle:public-booking')
         ->where('program', '[^/]+')
         ->name('api.public.programs.bookings.store');
+    Route::post('bookings/hold', [PublicBookingHoldController::class, 'show'])
+        ->name('api.public.bookings.hold.show');
+    Route::post('bookings/hold/resend', [PublicBookingHoldController::class, 'resend'])
+        ->middleware('throttle:booking-email')
+        ->name('api.public.bookings.hold.resend');
+    Route::post('bookings/hold/email', [PublicBookingHoldController::class, 'correctEmail'])
+        ->middleware('throttle:booking-email')
+        ->name('api.public.bookings.hold.email');
     Route::get('bookings/cancel/{token}', [PublicBookingCancelController::class, 'show'])
         ->where('token', '[A-Za-z0-9]{64}')
         ->name('api.public.bookings.cancel.show');

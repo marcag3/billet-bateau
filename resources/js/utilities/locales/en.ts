@@ -429,6 +429,26 @@ export default {
         pendingTitle: "One last step",
         pendingBody:
             "Open the email sent to {email} and confirm your booking. Your seats are held until {time}.",
+        junkMail: "Can't find it? Look in your junk mail.",
+        resendEmail: "Send the email again",
+        correctEmail: "Correct the address",
+        correctSubmit: "Save and send",
+        correctCancel: "Cancel",
+        emailResent:
+            "Email sent again to {email}. Wait one minute before you ask for another one.",
+        emailCorrected:
+            "Address corrected. A new email was sent to {email}. The link in the previous one no longer works.",
+        emailRequestFailed: "The request failed. Check your connection and try again.",
+        expiredTitle: "Seats released",
+        expiredBody:
+            "The time to confirm has passed and your seats are offered to others. You can book again.",
+        cancelledTitle: "Booking cancelled",
+        cancelledBody: "Your seats are no longer held. You can book again.",
+        tripCancelledTitle: "Trip cancelled",
+        tripCancelledBody: "This trip will not take place. You can book another one.",
+        departedTitle: "Trip already departed",
+        departedBody:
+            "Your booking was not confirmed at departure. You can book another trip.",
         successTitle: "Booking confirmed",
         successEmailSent: "We sent a confirmation to {email}.",
         bookAnother: "Book another trip",

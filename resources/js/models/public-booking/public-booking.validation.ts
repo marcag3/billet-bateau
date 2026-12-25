@@ -32,6 +32,16 @@ export function createPublicBookingContactFormSchema(t: Translator) {
     return toTypedSchema(createPublicBookingContactZodSchema(t));
 }
 
+function createPublicBookingEmailZodSchema(t: Translator) {
+    return createPublicBookingContactZodSchema(t).pick({ contact_email: true });
+}
+
+export type PublicBookingEmailFormValues = z.infer<ReturnType<typeof createPublicBookingEmailZodSchema>>;
+
+export function createPublicBookingEmailFormSchema(t: Translator) {
+    return toTypedSchema(createPublicBookingEmailZodSchema(t));
+}
+
 export function createWalkInBookingContactZodSchema(t: Translator) {
     return z.object({
         contact_name: zRequiredTrimmedString(t('publicBooking.contactNameRequired')),

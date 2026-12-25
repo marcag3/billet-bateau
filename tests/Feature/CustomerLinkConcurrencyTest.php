@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\CreatePublicBookingAction;
+use App\Actions\PublicBookingHoldAction;
 use App\Actions\UseCustomerLinkAction;
 use App\Data\Programs\PublicBookingStoreData;
 use App\Models\Booking;
@@ -79,6 +80,43 @@ class CustomerLinkConcurrencyTest extends TestCase
         ));
 
         $this->assertCount(2, array_filter($booked));
+    }
+
+    public function test_a_correction_and_the_old_link_opened_at_once_never_both_win(): void
+    {
+        foreach (range(1, 3) as $attempt) {
+            $trip = $this->tripWithCapacity(2);
+            $oldLink = $this->linkToBooking($trip, "wrong{$attempt}@example.com", now()->addMinutes(10));
+            $booking = Booking::query()->where('trip_id', $trip->getKey())->sole();
+            $token = Str::random(64);
+            $booking->update(['guest_token_hash' => Booking::hashGuestToken($token)]);
+
+            [$confirmed, $corrected] = $this->race([
+                self::useLink($oldLink),
+                static fn () => app(PublicBookingHoldAction::class)->correctEmail($token, "right{$attempt}@example.com"),
+            ]);
+
+            $booking->refresh();
+            $this->assertNotSame($confirmed, $corrected);
+            $this->assertSame($confirmed, $booking->isConfirmed());
+            $this->assertSame($corrected ? "right{$attempt}@example.com" : "wrong{$attempt}@example.com", $booking->contact_email);
+            $this->assertSame(2, TripSeatOccupancy::forTrip($trip->getKey()));
+        }
+    }
+
+    public function test_simultaneous_corrections_to_an_address_respect_its_limit(): void
+    {
+        $corrections = array_map(function (int $guest): Closure {
+            $trip = $this->tripWithCapacity(2);
+            $this->linkToBooking($trip, "guest{$guest}@example.com", now()->addMinutes(10));
+            $token = Str::random(64);
+            Booking::query()->where('trip_id', $trip->getKey())->sole()
+                ->update(['guest_token_hash' => Booking::hashGuestToken($token)]);
+
+            return static fn () => app(PublicBookingHoldAction::class)->correctEmail($token, 'alex@example.com');
+        }, range(1, 4));
+
+        $this->assertCount(2, array_filter($this->race($corrections)));
     }
 
     private static function useLink(string $token): Closure

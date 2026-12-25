@@ -42,8 +42,14 @@ export type BookingOptionsPayload = {
     booking_questions: string[];
 };
 
+export type PublicBookingStatus = 'pending' | 'confirmed' | 'expired' | 'cancelled' | 'trip_cancelled' | 'departed';
+
 export type CreatedBookingPayload = {
     id: string;
+    /** Absent from a booking kept by an older version of the page, as is the secret. */
+    status?: PublicBookingStatus;
+    /** Proves to the server that this device made the booking. Only in the answer to the booking itself. */
+    guest_token?: string | null;
     trip_id: string;
     total_tickets: number;
     contact_name: string;

@@ -2,7 +2,6 @@
 
 namespace App\Actions;
 
-use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\CustomerLink;
@@ -74,11 +73,13 @@ final class UseCustomerLinkAction
                 $this->refuse();
             }
 
-            $link->update(['used_at' => now()]);
-
             if ($booking === null) {
+                $link->update(['used_at' => now()]);
+
                 return Customer::query()->where('email', $link->email)->first() ?? $this->refuse();
             }
+
+            CustomerLink::useAllOf($booking);
 
             $customer = Customer::query()->firstOrCreate(['email' => $link->email], [
                 'name' => $booking->contact_name,
@@ -141,17 +142,9 @@ final class UseCustomerLinkAction
         return match (true) {
             $booking->isConfirmed() => null,
             $booking->isConfirmationExpired() => 'booking_expired',
-            $this->hasDeparted($booking) => 'departed',
+            $booking->hasDeparted() => 'departed',
             default => null,
         };
-    }
-
-    private function hasDeparted(Booking $booking): bool
-    {
-        return $booking->trip()
-            ->whereHas('voyages', static fn ($voyages) => $voyages
-                ->whereIn('status', [VoyageStatus::Underway, VoyageStatus::Completed]))
-            ->exists();
     }
 
     private function refuse(): never

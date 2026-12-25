@@ -1,5 +1,6 @@
 import PublicProgramController from './PublicProgramController'
 import PublicBookingController from './PublicBookingController'
+import PublicBookingHoldController from './PublicBookingHoldController'
 import PublicBookingCancelController from './PublicBookingCancelController'
 import PublicBookingAttendanceController from './PublicBookingAttendanceController'
 import CustomerSessionController from './CustomerSessionController'
@@ -15,6 +16,7 @@ import PresignUploadController from './PresignUploadController'
 const Api = {
     PublicProgramController: Object.assign(PublicProgramController, PublicProgramController),
     PublicBookingController: Object.assign(PublicBookingController, PublicBookingController),
+    PublicBookingHoldController: Object.assign(PublicBookingHoldController, PublicBookingHoldController),
     PublicBookingCancelController: Object.assign(PublicBookingCancelController, PublicBookingCancelController),
     PublicBookingAttendanceController: Object.assign(PublicBookingAttendanceController, PublicBookingAttendanceController),
     CustomerSessionController: Object.assign(CustomerSessionController, CustomerSessionController),

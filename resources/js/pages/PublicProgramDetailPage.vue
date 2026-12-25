@@ -13,35 +13,8 @@
             </AppAlertBanner>
 
             <section v-if="createdBooking" class="row justify-center py-3 sm:py-12">
-                <q-card class="full-width" style="max-width: 560px;" flat bordered>
-                    <q-card-section class="column items-center text-center gap-2">
-                        <q-icon :name="holdDeadline ? 'mark_email_unread' : 'check_circle'"
-                            :color="holdDeadline ? 'primary' : 'positive'" size="52px" />
-                        <h2 id="booking-result-title" tabindex="-1" class="text-h5 text-weight-bold m-0! outline-none!">
-                            {{ t(holdDeadline ? 'publicBooking.pendingTitle' : 'publicBooking.successTitle') }}
-                        </h2>
-                        <AppAlertBanner v-if="holdDeadline" variant="warning" class="mb-2">
-                            {{
-                                t('publicBooking.pendingBody', {
-                                    email: createdBooking.contact_email,
-                                    time: holdDeadline,
-                                })
-                            }}
-                        </AppAlertBanner>
-                        <p v-if="!holdDeadline && createdBooking.contact_email" class="text-body2 text-grey-9">
-                            {{
-                                t('publicBooking.successEmailSent', {
-                                    email: createdBooking.contact_email,
-                                })
-                            }}
-                        </p>
-                        <PublicBookingSummary v-if="createdSummary" class="full-width" is-compact :booking="createdSummary"
-                            :price="{ ticketTypes: createdBooking.ticket_types, quantities: createdBooking.ticket_quantities }" />
-                        <AppArrivalNotice v-if="createdSummary" class="full-width"
-                            :departure-at="createdSummary.departureAt" :timezone="createdSummary.timezone" />
-                        <q-btn color="primary" no-caps data-testid="book-another" :label="t('publicBooking.bookAnother')" @click="onBookAnother" />
-                    </q-card-section>
-                </q-card>
+                <PublicBookingResult :key="createdBooking.id" :booking="createdBooking"
+                    :program-timezone="programTimezone" @change="updateBooking" @book-another="onBookAnother" />
             </section>
 
             <q-stepper v-else-if="hasBookingFlow" :model-value="step" animated flat bordered header-nav
@@ -121,6 +94,7 @@ import AppArrivalNotice from '../components/molecules/AppArrivalNotice.vue';
 import PublicBookingSummary from '../components/molecules/PublicBookingSummary.vue';
 import PublicErrorCard from '../components/molecules/PublicErrorCard.vue';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
+import PublicBookingResult from '../components/public-program/PublicBookingResult.vue';
 import PublicProgramBanner from '../components/public-program/PublicProgramBanner.vue';
 import PublicProgramBookingContactStep from '../components/public-program/PublicProgramBookingContactStep.vue';
 import PublicProgramBookingTicketsStep from '../components/public-program/PublicProgramBookingTicketsStep.vue';
@@ -133,8 +107,6 @@ import {
 } from '../services/publicApi';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
-import { toPublicBookingPreview } from '../composables/usePublicBookingPreview';
-import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
@@ -294,24 +266,6 @@ const chosenPrice = computed(() => ({
     ticketTypes: tripTicketTypeOptions.value,
     quantities: ticketQuantities.value,
 }));
-
-/** The booking as the server made it: its prices and its trip may have changed since the page loaded. */
-const createdSummary = computed(() =>
-    createdBooking.value === null ? null : toPublicBookingPreview(createdBooking.value.summary),
-);
-
-/** Local time until which the seats are held, empty once the booking is confirmed. */
-const holdDeadline = computed((): string => {
-    const expiresAt = createdBooking.value?.confirmation_expires_at;
-    return expiresAt == null
-        ? ''
-        : formatIsoInTimezone(
-              expiresAt,
-              programTimezone.value,
-              String(locale.value) === 'fr' ? 'fr-CA' : String(locale.value),
-              { timeStyle: 'short' },
-          );
-});
 
 const ticketValidationState = computed(() =>
     validatePublicBookingTickets({
@@ -590,6 +544,10 @@ async function finishBooking(booking: CreatedBookingPayload): Promise<void> {
     ticketQuantities.value = {};
     eraseContact();
     keepBooking();
+}
+
+function updateBooking(booking: CreatedBookingPayload): void {
+    bookings.value = bookings.value.map((kept) => (kept.id === booking.id ? booking : kept));
 }
 
 function onBookAnother(): void {

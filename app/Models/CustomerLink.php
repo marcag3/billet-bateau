@@ -57,6 +57,15 @@ class CustomerLink extends Model
         return self::query()->where('token_hash', self::hashToken($token))->first();
     }
 
+    /**
+     * The guest may have asked for the email more than once: opened later, the other links say that the
+     * booking is confirmed.
+     */
+    public static function useAllOf(Booking $booking): void
+    {
+        self::query()->where('booking_id', $booking->getKey())->whereNull('used_at')->update(['used_at' => now()]);
+    }
+
     /** @return BelongsTo<Booking, $this> */
     public function booking(): BelongsTo
     {
