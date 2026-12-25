@@ -6,6 +6,7 @@ use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Support\ArrivalDeadline;
 use App\Support\BookingMailFormatter;
+use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -62,7 +63,9 @@ class BookingDepartureReminderNotification extends Notification
             $message->line(ArrivalDeadline::mailLine($departure, $locale, $this->booking->program));
         }
 
-        $message->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+        $message
+            ->lines(ProgramAddress::mailLines($this->booking->program))
+            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
 
         if ($productDescription !== '') {
             $message->line($productDescription);

@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Data\Programs\PublicBookingCreatedData;
 use App\Data\Programs\PublicBookingStoreData;
+use App\Data\Programs\PublicBookingTicketTypeOptionData;
 use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Customer;
@@ -21,6 +22,8 @@ use Illuminate\Validation\ValidationException;
 
 final class CreatePublicBookingAction
 {
+    public function __construct(private readonly CancelPublicBookingAction $cancelAction) {}
+
     /**
      * The booking is confirmed right away for a customer signed in with the same email address.
      * Otherwise it is on hold until the guest confirms the address.
@@ -211,13 +214,18 @@ final class CreatePublicBookingAction
             SendBookingEmailLinkAction::dispatch($booking);
         }
 
+        $booking->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
+
         return new PublicBookingCreatedData(
             id: (string) $booking->getKey(),
             trip_id: (string) $booking->trip_id,
-            total_tickets: $booking->bookingTickets()->count(),
+            total_tickets: $booking->bookingTickets->count(),
             contact_name: $data->contact_name,
             contact_email: $data->contact_email,
             confirmation_expires_at: $booking->confirmation_expires_at?->toIso8601String(),
+            summary: $this->cancelAction->toPreviewData($booking),
+            ticket_types: PublicBookingTicketTypeOptionData::forBooking($booking),
+            ticket_quantities: $booking->bookingTickets->countBy('ticket_type_id')->all(),
         );
     }
 

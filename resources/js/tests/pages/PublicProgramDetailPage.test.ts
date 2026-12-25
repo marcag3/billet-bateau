@@ -16,9 +16,6 @@ vi.mock('vue-i18n', async (importOriginal) => ({
     useI18n: () => ({
         locale: { value: 'en-US' },
         t: (key: string, params?: Record<string, string>) => {
-            if (key === 'publicBooking.successBody') {
-                return `Booking ${params?.id} for ${params?.total} ticket(s).`;
-            }
             if (key === 'publicBooking.successEmailSent') {
                 return `Confirmation sent to ${params?.email}.`;
             }
@@ -35,6 +32,29 @@ vi.mock('../../services/publicApi', () => ({
     postPublicJson: postPublicJsonMock,
     PublicApiRequestError: class PublicApiRequestError extends Error { },
 }));
+
+const adult = { id: 'adult', title: 'Adult', price_cents: 3000, is_pay_what_you_can: false };
+/** Its price and its trip changed since the page loaded. */
+const createdBooking = {
+    id: 'booking-1',
+    trip_id: 'trip-1',
+    total_tickets: 2,
+    contact_name: 'Jane',
+    contact_email: 'jane@example.com',
+    confirmation_expires_at: null,
+    summary: {
+        id: 'booking-1',
+        program_name: 'Program One',
+        product_name: 'Product',
+        departure_at: '2026-02-02T15:55:00Z',
+        timezone: 'America/Toronto',
+        ticket_summary: '2 × Adult',
+        address: '12 rue du Quai, Québec',
+        map_url: 'https://maps.example/quai',
+    },
+    ticket_types: [adult],
+    ticket_quantities: { adult: 2 },
+};
 
 describe('PublicProgramDetailPage', () => {
     beforeEach(() => {
@@ -71,6 +91,8 @@ describe('PublicProgramDetailPage', () => {
                                 is_pay_what_you_can: false,
                                 min_per_purchase: 1,
                                 max_per_purchase: null,
+                                depends_on_ticket_type_id: null,
+                                max_per_reference_ticket: null,
                             },
                         ],
                     },
@@ -86,15 +108,7 @@ describe('PublicProgramDetailPage', () => {
             };
         });
 
-        postPublicJsonMock.mockResolvedValue({
-            data: {
-                id: 'booking-1',
-                trip_id: 'trip-1',
-                total_tickets: 2,
-                contact_name: 'Jane',
-                contact_email: 'jane@example.com',
-            },
-        });
+        postPublicJsonMock.mockResolvedValue({ data: createdBooking });
     });
 
     it('shows booking success confirmation and allows booking another trip', async () => {
@@ -130,24 +144,16 @@ describe('PublicProgramDetailPage', () => {
         await wrapper.get('[data-testid="trip-continue"]').trigger('click');
         expect(wrapper.text()).toContain('arrivalNotice.instruction');
 
-        (wrapper.vm as unknown as { createdBooking: unknown }).createdBooking = {
-            id: 'booking-1',
-            trip_id: 'trip-1',
-            total_tickets: 2,
-            contact_name: 'Jane',
-            contact_email: 'jane@example.com',
-        };
+        (wrapper.vm as unknown as { createdBooking: unknown }).createdBooking = createdBooking;
         await wrapper.vm.$nextTick();
 
         expect(wrapper.text()).toContain('publicBooking.successTitle');
-        expect(wrapper.text()).toContain('Booking booking-1 for 2 ticket(s).');
+        expect(wrapper.text()).toContain('booking-1');
         expect(wrapper.text()).toContain('Confirmation sent to jane@example.com.');
         expect(wrapper.text()).toContain('Book another trip');
 
         (wrapper.vm as unknown as { createdBooking: Record<string, unknown> }).createdBooking = {
-            id: 'booking-1',
-            total_tickets: 2,
-            contact_email: 'jane@example.com',
+            ...createdBooking,
             confirmation_expires_at: '2026-02-01T09:30:00Z',
         };
         await wrapper.vm.$nextTick();
@@ -193,6 +199,58 @@ describe('PublicProgramDetailPage', () => {
 
         wrapper.unmount();
         scrollTo.mockRestore();
+    });
+
+    it('sums up the trip, the tickets and the total before booking, then the booking as the server made it', async () => {
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+        const wrapper = mount(PublicProgramDetailPage, {
+            props: { identifier: 'program-1' },
+            attachTo: document.body,
+            global: {
+                plugins: [[Quasar, { ...quasarOptions, lang }]],
+                stubs: {
+                    QPage: { template: '<div><slot /></div>' },
+                    PublicProgramBookingTripStep: {
+                        template: '<button data-testid="trip-continue" @click="$emit(\'continue\', \'trip-1\')" />',
+                    },
+                },
+            },
+        });
+        const text = () => wrapper.text().replace(/\s/g, ' ');
+        const summary = () => wrapper.getComponent({ name: 'PublicBookingSummary' }).text().replace(/\s+/g, ' ');
+        const press = async (label: string) => {
+            await wrapper.findAll('button').find((button) => button.text().includes(label))!.trigger('click');
+            await flushPromises();
+        };
+        await flushPromises();
+        await wrapper.get('[data-testid="trip-continue"]').trigger('click');
+        await flushPromises();
+        expect(summary()).toContain('$0.00');
+
+        await wrapper.get('[aria-label="publicBooking.addTicket"]').trigger('click');
+        await wrapper.get('[aria-label="publicBooking.addTicket"]').trigger('click');
+        const chosen = ['Product', 'Sunday, February 1, 2026 at 5:00 AM', '2 × Adult', '$50.00'];
+        chosen.forEach((part) => expect(summary()).toContain(part));
+
+        await press('publicBooking.continue');
+        chosen.forEach((part) => expect(summary()).toContain(part));
+
+        const contactStep = wrapper.getComponent({ name: 'PublicProgramBookingContactStep' });
+        contactStep.vm.$emit('update:contactName', 'Jane');
+        contactStep.vm.$emit('update:contactEmail', 'jane@example.com');
+        contactStep.vm.$emit('submit');
+        await vi.waitFor(() => expect(text()).toContain('publicBooking.successTitle'));
+        ['Monday, February 2, 2026 at 10:55 AM', '2 × Adult', '$60.00', '12 rue du Quai, Québec'].forEach((part) =>
+            expect(summary()).toContain(part),
+        );
+
+        await press('Book another trip');
+        await wrapper.get('[data-testid="trip-continue"]').trigger('click');
+        await flushPromises();
+        expect(summary()).toContain('$0.00');
+        expect(summary()).not.toContain('2 × Adult');
+
+        wrapper.unmount();
     });
 
     it('sends a booking without a phone number', async () => {
@@ -383,13 +441,7 @@ describe('PublicProgramDetailPage', () => {
         expect(bookingOptionsFetchCount).toBe(1);
         expect(wrapper.get('[data-testid="remaining-capacity"]').text()).toBe('10');
 
-        (wrapper.vm as unknown as { createdBooking: unknown }).createdBooking = {
-            id: 'booking-1',
-            trip_id: 'trip-1',
-            total_tickets: 2,
-            contact_name: 'Jane',
-            contact_email: 'jane@example.com',
-        };
+        (wrapper.vm as unknown as { createdBooking: unknown }).createdBooking = createdBooking;
         await wrapper.vm.$nextTick();
 
         await wrapper.get('[data-testid="book-another"]').trigger('click');

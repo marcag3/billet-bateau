@@ -1,71 +1,67 @@
 <template>
-    <q-card-section v-if="hasProductSummary" class="pb-0">
-        <q-img
-            v-if="productBannerUrl != null"
-            :src="productBannerUrl"
-            :alt="booking.productName"
-            height="180px"
-            fit="cover"
-            class="rounded-borders mb-3"
-        />
-        <div v-if="booking.productName" class="text-subtitle1 text-weight-medium text-dark">
-            {{ booking.productName }}
-        </div>
-        <p
-            v-if="booking.productDescription"
-            class="text-body2 text-dark mb-0!"
-        >
-            {{ booking.productDescription }}
-        </p>
-    </q-card-section>
+    <div>
+        <q-card-section v-if="hasProductDetails" class="pb-0">
+            <q-img
+                v-if="productBannerUrl != null"
+                :src="productBannerUrl"
+                :alt="booking.productName"
+                height="180px"
+                fit="cover"
+                class="rounded-borders mb-3"
+            />
+            <div v-if="booking.productName" class="text-subtitle1 text-weight-medium text-dark">
+                {{ booking.productName }}
+            </div>
+            <p
+                v-if="booking.productDescription"
+                class="text-body2 text-dark mb-0!"
+            >
+                {{ booking.productDescription }}
+            </p>
+        </q-card-section>
 
-    <q-list separator class="px-2">
-        <q-item>
-            <q-item-section>
-                <q-item-label class="text-caption text-weight-medium text-grey-9">
-                    {{ t('publicBookingSummary.programLabel') }}
-                </q-item-label>
-                <q-item-label class="text-body1 text-dark">{{ booking.programName }}</q-item-label>
-            </q-item-section>
-        </q-item>
-        <q-item>
-            <q-item-section>
-                <q-item-label class="text-caption text-weight-medium text-grey-9">
-                    {{ t('publicBookingSummary.departureLabel') }}
-                </q-item-label>
-                <q-item-label class="text-body1 text-dark whitespace-pre-line">
-                    {{ departureLabel }}
-                </q-item-label>
-            </q-item-section>
-        </q-item>
-        <q-item>
-            <q-item-section>
-                <q-item-label class="text-caption text-weight-medium text-grey-9">
-                    {{ t('publicBookingSummary.ticketsLabel') }}
-                </q-item-label>
-                <q-item-label class="text-body1 text-dark">{{ booking.ticketSummary }}</q-item-label>
-            </q-item-section>
-        </q-item>
-        <q-item>
-            <q-item-section>
-                <q-item-label class="text-caption text-weight-medium text-grey-9">
-                    {{ t('publicBookingSummary.referenceLabel') }}
-                </q-item-label>
-                <q-item-label class="text-body2 text-dark break-all">{{ booking.id }}</q-item-label>
-            </q-item-section>
-        </q-item>
-    </q-list>
+        <q-list :dense="isCompact" :separator="!isCompact" :class="isCompact ? 'text-left' : 'px-2'">
+            <q-item v-for="row in rows" :key="row.key" :class="{ 'min-h-0! px-0! py-0.5!': isCompact }">
+                <q-item-section :role="row.key === 'total' && announcesTotal ? 'status' : undefined"
+                    :class="{ 'flex-row! flex-nowrap! justify-start! items-baseline gap-x-2': isCompact }">
+                    <q-item-label class="text-caption text-weight-medium text-grey-9"
+                        :class="{ 'w-20 shrink-0': isCompact }">
+                        {{ row.label }}
+                    </q-item-label>
+                    <q-item-label class="text-dark mt-0! wrap-anywhere"
+                        :class="[row.key === 'reference' ? 'text-caption break-all' : isCompact ? 'text-body2' : 'text-body1',
+                                 { 'text-weight-bold': row.key === 'total' }]">
+                        {{ row.value }}
+                        <a v-if="row.key === 'address' && booking.mapUrl" :href="booking.mapUrl" target="_blank"
+                            rel="noopener noreferrer" class="text-primary underline whitespace-nowrap">{{ t('publicBookingSummary.seeOnMap') }}</a>
+                    </q-item-label>
+                </q-item-section>
+            </q-item>
+        </q-list>
+        <p v-if="hasSomethingToPay" class="text-body2 text-dark mb-0! mt-1!" :class="isCompact ? 'text-left' : 'px-4'">
+            {{ t('publicBookingSummary.payOnSite') }}
+        </p>
+    </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { PublicBookingPreview } from '../../composables/usePublicBookingPreview';
-import { formatDepartureLabel } from '../../utilities/program-timezone-datetime';
+import { formatFullDeparture } from '../../utilities/program-timezone-datetime';
 import { pickTripBannerUrl } from '../../utilities/public-booking-trip-display';
+import { formatTicketTotal, isPaymentDue, type PricedTicketType } from '../../utilities/ticket-type-display';
 
 const props = defineProps<{
-    booking: PublicBookingPreview;
+    /** Before the booking exists, only its trip and its tickets are known. A line without a value is left out. */
+    booking: Pick<PublicBookingPreview, 'productName' | 'departureAt' | 'timezone' | 'ticketSummary'> &
+        Partial<PublicBookingPreview>;
+    /** What the total is made of, for a page that knows the prices of this booking. */
+    price?: { ticketTypes: readonly (PricedTicketType & { id: string })[]; quantities: Readonly<Record<string, number>> };
+    /** On one line each, without the image and the description of the product. */
+    isCompact?: boolean;
+    /** Where the guest changes the tickets: a screen reader then reads each new total. */
+    announcesTotal?: boolean;
 }>();
 
 const { t, locale } = useI18n();
@@ -77,16 +73,37 @@ const productBannerUrl = computed((): string | null =>
     }),
 );
 
-const hasProductSummary = computed(
+const hasProductDetails = computed(
     (): boolean =>
-        props.booking.productName.length > 0
-        || props.booking.productDescription.length > 0
-        || productBannerUrl.value != null,
+        !props.isCompact
+        && (props.booking.productName.length > 0
+            || (props.booking.productDescription ?? '').length > 0
+            || productBannerUrl.value != null),
 );
 
-const departureLabel = computed((): string =>
-    props.booking.departureAt.trim().length === 0
-        ? '—'
-        : formatDepartureLabel(props.booking.departureAt, props.booking.timezone, String(locale.value)),
+const departure = computed((): string =>
+    formatFullDeparture(props.booking.departureAt, props.booking.timezone, String(locale.value)),
+);
+
+const total = computed((): string =>
+    props.price === undefined
+        ? ''
+        : formatTicketTotal(props.price.ticketTypes, props.price.quantities, String(locale.value), t),
+);
+
+const hasSomethingToPay = computed(
+    (): boolean => props.price !== undefined && isPaymentDue(props.price.ticketTypes, props.price.quantities),
+);
+
+const rows = computed((): { key: string; label: string; value: string }[] =>
+    [
+        { key: 'program', label: t('publicBookingSummary.programLabel'), value: props.booking.programName ?? '' },
+        { key: 'trip', label: t('publicBookingSummary.tripLabel'), value: props.isCompact ? props.booking.productName : '' },
+        { key: 'departure', label: t('publicBookingSummary.departureLabel'), value: departure.value },
+        { key: 'address', label: t('publicBookingSummary.addressLabel'), value: props.booking.address ?? '' },
+        { key: 'tickets', label: t('publicBookingSummary.ticketsLabel'), value: props.booking.ticketSummary },
+        { key: 'reference', label: t('publicBookingSummary.referenceLabel'), value: props.booking.id ?? '' },
+        { key: 'total', label: t('publicBookingSummary.totalLabel'), value: total.value },
+    ].filter(({ value }) => value.length > 0),
 );
 </script>

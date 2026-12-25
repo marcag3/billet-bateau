@@ -54,7 +54,7 @@ final class UncancelVoyageAction
             $bookingsToRestore = Booking::onlyTrashed()
                 ->where('cancelled_by_voyage_id', $voyage->getKey())
                 ->with([
-                    'program:id,name,email_signature,timezone',
+                    'program:id,name,email_signature,line_1,line_2,city,postal_code,country,timezone',
                     'trip:id,scheduled_departure_at,product_id',
                     'trip.product:id,name,description,banner_object_key,boat_type_id',
                     'trip.product.boatType:id,banner_object_key',

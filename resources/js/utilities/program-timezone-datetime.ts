@@ -5,9 +5,15 @@ export type DateTimeFormatOptions = {
     timeStyle?: 'full' | 'long' | 'medium' | 'short';
     hour?: '2-digit' | 'numeric';
     minute?: '2-digit' | 'numeric';
+    weekday?: 'long';
     day?: 'numeric';
     month?: 'long' | 'short';
 };
+
+/** The app says « fr », and Canadian French writes « 13 h 55 » where French writes « 13:55 ». */
+export function toIntlLocale(locale: string): string {
+    return locale === 'fr' ? 'fr-CA' : locale;
+}
 
 export function resolveProgramTimezone(timezone: string | null | undefined): string {
     const trimmed = String(timezone ?? '').trim();
@@ -254,6 +260,11 @@ export function formatSpokenTime(iso: string, timezone: string, locale: string):
     return formatIsoInTimezone(iso, timezone, 'fr-CA', { timeStyle: 'short' })
         .replace(/^0(?=\d)/, '')
         .replace(/(?<=h)\s00$/, '');
+}
+
+/** « jeudi 24 décembre 2026 à 14 h 30 » */
+export function formatFullDeparture(iso: string, timezone: string, locale: string): string {
+    return formatIsoInTimezone(iso, timezone, toIntlLocale(locale), { dateStyle: 'full', timeStyle: 'short' });
 }
 
 export function formatDepartureParts(

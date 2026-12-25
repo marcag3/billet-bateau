@@ -1,15 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { formatArrivalDeadline } from '../../utilities/arrival-deadline';
+import { arrivalDeadline } from '../../utilities/arrival-deadline';
 
-describe('formatArrivalDeadline', () => {
-    it('gives the program-local time 5 minutes before departure', () => {
+function deadline(departure: string, timezone: string, locale: string): string[] {
+    const { day, time } = arrivalDeadline(departure, timezone, locale) ?? { day: '', time: '' };
+
+    return [day, time].map((text) => text.replace(/\s/g, ' '));
+}
+
+describe('arrivalDeadline', () => {
+    it('gives the program-local day and time 5 minutes before departure', () => {
         const departure = '2026-06-19T18:00:00Z';
 
-        expect(formatArrivalDeadline(departure, 'America/Toronto', 'fr').replace(/\s/g, ' ')).toBe('13 h 55');
-        expect(formatArrivalDeadline(departure, 'America/Vancouver', 'en').replace(/\s/g, ' ')).toBe('10:55 AM');
+        expect(deadline(departure, 'America/Toronto', 'fr')).toEqual(['vendredi 19 juin', '13 h 55']);
+        expect(deadline(departure, 'America/Vancouver', 'en')).toEqual(['Friday, June 19', '10:55 AM']);
     });
 
-    it('is empty without a valid departure', () => {
-        expect(formatArrivalDeadline('', 'America/Toronto', 'fr')).toBe('');
+    it('names the day before for a departure just after midnight', () => {
+        expect(deadline('2027-01-01T05:02:00Z', 'America/Toronto', 'fr')).toEqual(['jeudi 31 décembre', '23 h 57']);
+    });
+
+    it('is null without a valid departure', () => {
+        expect(arrivalDeadline('', 'America/Toronto', 'fr')).toBeNull();
     });
 });

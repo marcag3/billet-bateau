@@ -437,8 +437,6 @@ export default {
         pendingBody:
             "Ouvrez le courriel envoyé à {email} et confirmez votre réservation. Vos places sont retenues jusqu'à {time}.",
         successTitle: "Réservation confirmée",
-        successBody:
-            "Nous avons bien reçu votre réservation pour {total} billet(s). La référence est {id}.",
         successEmailSent: "Nous avons envoyé une confirmation à {email}.",
         bookAnother: "Réserver une autre sortie",
         addTicket: "Ajouter un billet {type}",
@@ -466,10 +464,15 @@ export default {
         departureLabel: "Départ",
         ticketsLabel: "Billets",
         referenceLabel: "Référence",
+        tripLabel: "Sortie",
+        addressLabel: "Adresse",
+        totalLabel: "Total",
+        seeOnMap: "Voir sur la carte",
+        payOnSite: "Rien à payer maintenant : le paiement se fait sur place.",
     },
     arrivalNotice: {
         instruction: "Soyez au quai au plus tard 5 minutes avant le départ. Après, votre place pourra être cédée.",
-        deadline: "Pour votre sortie : au plus tard à {time}.",
+        deadline: "Pour votre sortie : au plus tard le {day} à {time}.",
     },
     publicBookingCancel: {
         title: "Annuler la réservation",

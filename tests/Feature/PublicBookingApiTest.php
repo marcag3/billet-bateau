@@ -350,6 +350,49 @@ class PublicBookingApiTest extends TestCase
         );
     }
 
+    public function test_store_returns_what_the_guest_needs_to_come_and_pay(): void
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create([
+            'slug' => 'book-me',
+            'name' => 'Harbor Tours',
+            'line_1' => '12 rue du Quai',
+            'line_2' => null,
+            'city' => 'Québec',
+            'postal_code' => null,
+            'country' => null,
+            'timezone' => 'America/Toronto',
+            'email_signature' => 'Private line 418 555-0199',
+        ]);
+        $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()->startOfSecond()]);
+        $trip->product->forceFill(['capacity' => 10, 'name' => 'Sunset run'])->save();
+        $types = TicketType::factory()->forProgram($program);
+        $adult = $types->create(['title' => 'Adult', 'price_cents' => 2500, 'max_per_purchase' => 10]);
+        $child = $types->create(['title' => 'Child', 'price_cents' => 1000, 'max_per_purchase' => 10]);
+        $types->create(['title' => 'Senior']);
+
+        $response = $this->postJson('/api/public/programs/book-me/bookings', [
+            'trip_id' => $trip->getKey(),
+            'ticket_quantities' => [$adult->getKey() => 2, $child->getKey() => 1],
+            'contact_name' => 'Alex River',
+            'contact_email' => 'alex@example.com',
+            'country' => 'CA',
+        ])->assertCreated();
+
+        $response
+            ->assertJsonPath('data.summary.product_name', 'Sunset run')
+            ->assertJsonPath('data.summary.departure_at', $trip->scheduled_departure_at->toIso8601String())
+            ->assertJsonPath('data.summary.timezone', 'America/Toronto')
+            ->assertJsonPath('data.summary.address', '12 rue du Quai, Québec')
+            ->assertJsonPath('data.summary.map_url', 'https://www.google.com/maps/search/?api=1&query=12%20rue%20du%20Quai%2C%20Qu%C3%A9bec')
+            ->assertJsonPath('data.ticket_quantities', [$adult->getKey() => 2, $child->getKey() => 1]);
+        $this->assertSame(
+            [['Adult', 2500], ['Child', 1000]],
+            array_map(static fn (array $type): array => [$type['title'], $type['price_cents']], $response->json('data.ticket_types')),
+        );
+        $this->assertStringNotContainsString('555-0199', $response->getContent());
+        $this->assertStringNotContainsString((string) Booking::query()->sole()->plainCancelToken(), $response->getContent());
+    }
+
     public function test_store_throttles_repeated_bookings_for_the_same_contact_email(): void
     {
         Notification::fake();
@@ -615,7 +658,7 @@ class PublicBookingApiTest extends TestCase
         $this->assertTrue(
             collect($mail->introLines)->contains(
                 static fn (string $line): bool => str_contains($line, 'Be at the dock no later than 5 minutes before departure.')
-                    && str_contains($line, 'no later than 1:55 PM'),
+                    && str_contains($line, 'no later than 1:55 PM on Monday, June 15'),
             ),
         );
     }

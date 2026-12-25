@@ -4,7 +4,6 @@ namespace App\Data\Programs;
 
 use App\Actions\CancelPublicBookingAction;
 use App\Models\Booking;
-use App\Models\BookingTicket;
 use App\Support\Bookings\TripTicketConstraints;
 use Spatie\LaravelData\Data;
 
@@ -42,13 +41,7 @@ final class CustomerBookingData extends Data
             },
             block_reason: $booking->trashed() ? 'cancelled' : $cancelAction->cancellationBlockReason($booking),
             summary: $cancelAction->toPreviewData($booking),
-            ticket_types: $tickets
-                ->map(static fn (BookingTicket $ticket) => $ticket->ticketType)
-                ->unique('id')
-                ->sortBy('title')
-                ->map(static fn ($type): PublicBookingTicketTypeOptionData => PublicBookingTicketTypeOptionData::fromModel($type))
-                ->values()
-                ->all(),
+            ticket_types: PublicBookingTicketTypeOptionData::forBooking($booking),
             ticket_quantities: $tickets->countBy('ticket_type_id')->all(),
             min_tickets: ($booking->trip === null ? null : TripTicketConstraints::forTrip($booking->trip))
                 ?->minimumToKeep($tickets->count()) ?? 1,

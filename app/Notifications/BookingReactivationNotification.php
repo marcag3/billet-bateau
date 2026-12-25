@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Booking;
 use App\Support\BookingMailFormatter;
+use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
@@ -64,6 +65,7 @@ class BookingReactivationNotification extends Notification implements ShouldQueu
 
         return $message
             ->line(__('Départ : :departure', ['departure' => $departureLabel]))
+            ->lines(ProgramAddress::mailLines($this->booking->program))
             ->line(__('Billets : :summary', ['summary' => $ticketSummary]))
             ->salutation(BookingMailFormatter::formatSalutation($this->booking->program?->email_signature));
     }

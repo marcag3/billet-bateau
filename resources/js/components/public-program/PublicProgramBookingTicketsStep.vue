@@ -25,6 +25,9 @@
             :free-seats="selectedTrip?.remaining_capacity"
             :max-per-booking="selectedTrip?.ticket_constraints?.max_per_booking"
         />
+        <div class="mt-4 md:px-6">
+            <slot name="summary" />
+        </div>
         <div class="row gap-2 mt-4 justify-between">
             <q-btn flat no-caps color="primary" :label="t('publicBooking.back')" @click="emit('back')" />
             <q-btn color="primary" no-caps :label="t('publicBooking.continue')" :disable="!props.canContinue"

@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Support\ArrivalDeadline;
 use App\Support\BookingMailFormatter;
 use App\Support\Calendar\BookingIcsGenerator;
+use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
@@ -63,7 +64,13 @@ class BookingConfirmationNotification extends Notification implements ShouldQueu
             $message->line(ArrivalDeadline::mailLine($departure, $locale, $this->booking->program));
         }
 
-        $message->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+        $message
+            ->lines(ProgramAddress::mailLines($this->booking->program))
+            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+
+        if (! BookingMailFormatter::isFree($this->booking)) {
+            $message->line(__('Rien à payer maintenant : le paiement se fait sur place.'));
+        }
 
         if ($productDescription !== '') {
             $message->line($productDescription);

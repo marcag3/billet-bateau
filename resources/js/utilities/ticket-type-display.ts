@@ -11,7 +11,7 @@ function formatPriceCents(cents: number, locale: string): string {
     }).format(cents / 100);
 }
 
-type PricedTicketType = { price_cents: number | null; is_pay_what_you_can: boolean | null };
+export type PricedTicketType = { price_cents: number | null; is_pay_what_you_can: boolean | null };
 
 export function formatTicketTypePrice(
     ticketType: PricedTicketType,
@@ -28,6 +28,30 @@ export function formatTicketTypePrice(
         return t('ticketPrice.free');
     }
     return formatPriceCents(ticketType.price_cents, locale);
+}
+
+/** « 2 × Adulte, 1 × Enfant », empty when none is chosen. */
+export function formatTicketSummary(
+    ticketTypes: readonly { id: string; title: string }[],
+    quantities: Readonly<Record<string, number>>,
+): string {
+    return ticketTypes
+        .map(({ id, title }) => ({ title, quantity: normalizePublicBookingTicketQuantity(quantities[id]) }))
+        .filter(({ quantity }) => quantity > 0)
+        .map(({ title, quantity }) => `${quantity} × ${title}`)
+        .join(', ');
+}
+
+/** Whether a chosen ticket has a price, or one that is still open. */
+export function isPaymentDue(
+    ticketTypes: readonly (PricedTicketType & { id: string })[],
+    quantities: Readonly<Record<string, number>>,
+): boolean {
+    return ticketTypes.some(
+        (type) =>
+            normalizePublicBookingTicketQuantity(quantities[type.id]) > 0 &&
+            (type.is_pay_what_you_can === true || type.price_cents !== 0),
+    );
 }
 
 /**

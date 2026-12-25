@@ -61,6 +61,18 @@ final class ProgramTimezone
         return $day->isoFormat($format);
     }
 
+    /**
+     * « jeudi 24 décembre »
+     */
+    public static function formatWeekdayAndDay(CarbonInterface $instant, string $locale, ?Program $program): string
+    {
+        return $instant
+            ->toImmutable()
+            ->setTimezone(self::resolve($program))
+            ->locale($locale)
+            ->isoFormat($locale === 'fr' ? 'dddd Do MMMM' : 'dddd, MMMM D');
+    }
+
     public static function formatTime(CarbonInterface $instant, string $locale, ?Program $program): string
     {
         return $instant

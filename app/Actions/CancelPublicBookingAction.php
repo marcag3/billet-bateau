@@ -10,6 +10,7 @@ use App\Notifications\BookingCancellationNotification;
 use App\Support\AppLocale;
 use App\Support\BookingMailFormatter;
 use App\Support\Bookings\GuestBookingLock;
+use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -23,7 +24,7 @@ final class CancelPublicBookingAction
      * @var list<string>
      */
     public const array PREVIEW_RELATIONS = [
-        'program:id,name,slug,is_active,end_date,email_signature,timezone',
+        'program:id,name,slug,is_active,end_date,email_signature,line_1,line_2,city,postal_code,country,timezone',
         'trip:id,scheduled_departure_at,product_id,ticket_setup',
         'trip.product:id,name,description,banner_object_key,boat_type_id',
         'trip.product.boatType:id,banner_object_key',
@@ -200,6 +201,8 @@ final class CancelPublicBookingAction
             product_description: $product?->description,
             product_banner_url: $product?->getImageUrl('banner'),
             boat_type_banner_url: $boatType?->getImageUrl('banner'),
+            address: ProgramAddress::format($booking->program),
+            map_url: ProgramAddress::mapUrl($booking->program),
             attendance_confirmed: $booking->attendance_confirmed_at !== null,
         );
     }

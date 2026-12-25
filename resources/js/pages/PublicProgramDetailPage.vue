@@ -8,7 +8,7 @@
             <PublicProgramBanner v-model:is-description-open="isDescriptionOpen" :name="program.name"
                 :description="program.description" :image-url="programBannerSrc" />
 
-            <section v-if="createdBooking" class="row justify-center py-12">
+            <section v-if="createdBooking" class="row justify-center py-3 sm:py-12">
                 <q-card class="full-width" style="max-width: 560px;" flat bordered>
                     <q-card-section class="column items-center text-center gap-2">
                         <q-icon :name="holdDeadline ? 'mark_email_unread' : 'check_circle'"
@@ -24,14 +24,6 @@
                                 })
                             }}
                         </AppAlertBanner>
-                        <p class="text-body1 text-grey-9">
-                            {{
-                                t('publicBooking.successBody', {
-                                    id: createdBooking.id,
-                                    total: String(createdBooking.total_tickets),
-                                })
-                            }}
-                        </p>
                         <p v-if="!holdDeadline && createdBooking.contact_email" class="text-body2 text-grey-9">
                             {{
                                 t('publicBooking.successEmailSent', {
@@ -39,8 +31,10 @@
                                 })
                             }}
                         </p>
-                        <AppArrivalNotice v-if="selectedTrip" class="full-width"
-                            :departure-at="String(selectedTrip.scheduled_departure_at)" :timezone="programTimezone" />
+                        <PublicBookingSummary v-if="createdSummary" class="full-width" is-compact :booking="createdSummary"
+                            :price="{ ticketTypes: createdBooking.ticket_types, quantities: createdBooking.ticket_quantities }" />
+                        <AppArrivalNotice v-if="createdSummary" class="full-width"
+                            :departure-at="createdSummary.departureAt" :timezone="createdSummary.timezone" />
                         <q-btn color="primary" no-caps data-testid="book-another" :label="t('publicBooking.bookAnother')" @click="onBookAnother" />
                     </q-card-section>
                 </q-card>
@@ -68,7 +62,12 @@
                     <PublicProgramBookingTicketsStep v-model:ticket-quantities="ticketQuantities"
                         :ticket-errors="step2TicketErrors" :can-continue="canAccessStep3"
                         :ticket-type-options="tripTicketTypeOptions" :format-ticket-type-price="formatTicketTypePrice"
-                        :selected-trip="selectedTrip" @back="step = 1" @continue="goToContactStep" />
+                        :selected-trip="selectedTrip" @back="step = 1" @continue="goToContactStep">
+                        <template #summary>
+                            <PublicBookingSummary v-if="chosenSummary" is-compact announces-total :booking="chosenSummary"
+                                :price="chosenPrice" />
+                        </template>
+                    </PublicProgramBookingTicketsStep>
                 </q-step>
 
                 <q-step :name="3" :title="t('publicBooking.stepContact')" :disable="!canAccessStep3"
@@ -85,7 +84,12 @@
                         :country-props="countryProps" :submit-error="submitError" v-model:custom-answers="customAnswers"
                         :custom-questions="customQuestions" :custom-answer-errors="customAnswerErrors"
                         :is-submitting="isSubmitting" :can-submit="canSubmitContactStep" @back="step = 2"
-                        @submit="onContactSubmit" />
+                        @submit="onContactSubmit">
+                        <template #summary>
+                            <PublicBookingSummary v-if="chosenSummary" is-compact :booking="chosenSummary"
+                                :price="chosenPrice" />
+                        </template>
+                    </PublicProgramBookingContactStep>
                 </q-step>
             </q-stepper>
 
@@ -110,6 +114,7 @@ import { useI18n } from 'vue-i18n';
 import { bookingOptions, store } from '../actions/App/Http/Controllers/Api/PublicBookingController';
 import { show } from '../routes/api/public/programs';
 import AppArrivalNotice from '../components/molecules/AppArrivalNotice.vue';
+import PublicBookingSummary from '../components/molecules/PublicBookingSummary.vue';
 import PublicErrorCard from '../components/molecules/PublicErrorCard.vue';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import PublicProgramBanner from '../components/public-program/PublicProgramBanner.vue';
@@ -123,11 +128,15 @@ import {
     publicApiErrorStatus,
 } from '../services/publicApi';
 import { useCustomerSession } from '../composables/useCustomerSession';
+import { toPublicBookingPreview } from '../composables/usePublicBookingPreview';
 import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { validatePublicBookingTickets } from '../utilities/public-booking-validation';
 import { offeredTicketTypes } from '../utilities/trip-ticket-constraints';
-import { formatTicketTypePrice as formatTicketTypePriceUtil } from '../utilities/ticket-type-display';
+import {
+    formatTicketSummary,
+    formatTicketTypePrice as formatTicketTypePriceUtil,
+} from '../utilities/ticket-type-display';
 import {
     createPublicBookingContactFormSchema,
     type PublicBookingContactFormValues,
@@ -217,6 +226,27 @@ const selectedTrip = computed((): BookingTripOption | undefined =>
 /** Quantities chosen for another trip stay in the form: only those of these types count. */
 const tripTicketTypeOptions = computed((): BookingTicketTypeOption[] =>
     offeredTicketTypes(ticketTypeOptions.value, selectedTrip.value?.ticket_constraints),
+);
+
+/** What the guest chose so far, null before the trip. */
+const chosenSummary = computed(() =>
+    selectedTrip.value === undefined
+        ? null
+        : {
+              productName: selectedTrip.value.product_name,
+              departureAt: String(selectedTrip.value.scheduled_departure_at),
+              timezone: programTimezone.value,
+              ticketSummary: formatTicketSummary(tripTicketTypeOptions.value, ticketQuantities.value),
+          },
+);
+const chosenPrice = computed(() => ({
+    ticketTypes: tripTicketTypeOptions.value,
+    quantities: ticketQuantities.value,
+}));
+
+/** The booking as the server made it: its prices and its trip may have changed since the page loaded. */
+const createdSummary = computed(() =>
+    createdBooking.value === null ? null : toPublicBookingPreview(createdBooking.value.summary),
 );
 
 /** Local time until which the seats are held, empty once the booking is confirmed. */
@@ -453,6 +483,7 @@ function onBookAnother(): void {
     selectedTripDateYmd.value = '';
     submitError.value = '';
     customAnswerErrors.value = {};
+    initTicketQuantities(ticketTypeOptions.value);
     resetForm();
     void loadBookingOptionsOnly();
 }

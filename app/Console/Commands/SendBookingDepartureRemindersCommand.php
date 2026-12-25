@@ -34,7 +34,7 @@ class SendBookingDepartureRemindersCommand extends Command
                 ]);
             })
             ->with([
-                'program:id,name,email_signature,timezone',
+                'program:id,name,email_signature,line_1,line_2,city,postal_code,country,timezone',
                 'trip:id,scheduled_departure_at,product_id',
                 'trip.product:id,name,description',
                 'trip.voyages:id,trip_id,status',

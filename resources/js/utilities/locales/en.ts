@@ -425,8 +425,6 @@ export default {
         pendingBody:
             "Open the email sent to {email} and confirm your booking. Your seats are held until {time}.",
         successTitle: "Booking confirmed",
-        successBody:
-            "We received your booking for {total} ticket(s). Your booking reference is {id}.",
         successEmailSent: "We sent a confirmation to {email}.",
         bookAnother: "Book another trip",
         addTicket: "Add one {type} ticket",
@@ -454,10 +452,15 @@ export default {
         departureLabel: "Departure",
         ticketsLabel: "Tickets",
         referenceLabel: "Reference",
+        tripLabel: "Trip",
+        addressLabel: "Address",
+        totalLabel: "Total",
+        seeOnMap: "See on the map",
+        payOnSite: "Nothing to pay now: you pay on site.",
     },
     arrivalNotice: {
         instruction: "Be at the dock no later than 5 minutes before departure. After that, your spot may be given away.",
-        deadline: "For your trip: no later than {time}.",
+        deadline: "For your trip: no later than {time} on {day}.",
     },
     publicBookingCancel: {
         title: "Cancel booking",

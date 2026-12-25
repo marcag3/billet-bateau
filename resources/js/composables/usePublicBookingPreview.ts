@@ -11,6 +11,9 @@ export type PublicBookingPreview = {
     departureAt: string;
     timezone: string;
     ticketSummary: string;
+    /** Where the program welcomes its guests, empty when staff gave none. */
+    address: string;
+    mapUrl: string;
     attendanceConfirmed: boolean;
 };
 
@@ -27,6 +30,8 @@ export function toPublicBookingPreview(data: Record<string, unknown>): PublicBoo
         departureAt: String(data.departure_at ?? ''),
         timezone: String(data.timezone ?? 'America/Toronto'),
         ticketSummary: String(data.ticket_summary ?? ''),
+        address: String(data.address ?? ''),
+        mapUrl: String(data.map_url ?? ''),
         attendanceConfirmed: data.attendance_confirmed === true,
     };
 }

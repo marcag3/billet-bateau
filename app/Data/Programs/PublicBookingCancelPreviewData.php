@@ -19,6 +19,9 @@ final class PublicBookingCancelPreviewData extends Data
         public ?string $product_description,
         public ?string $product_banner_url,
         public ?string $boat_type_banner_url,
+        /** Of the program, null when staff gave none. */
+        public ?string $address,
+        public ?string $map_url,
         public bool $attendance_confirmed,
     ) {}
 }

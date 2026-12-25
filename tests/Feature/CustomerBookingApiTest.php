@@ -93,7 +93,8 @@ class CustomerBookingApiTest extends TestCase
         $this->assertSame(['status', 'block_reason', 'summary', 'ticket_types', 'ticket_quantities', 'min_tickets'], array_keys($data));
         $this->assertSame([
             'id', 'program_name', 'program_slug', 'contact_name', 'departure_at', 'timezone', 'ticket_summary',
-            'product_name', 'product_description', 'product_banner_url', 'boat_type_banner_url', 'attendance_confirmed',
+            'product_name', 'product_description', 'product_banner_url', 'boat_type_banner_url',
+            'address', 'map_url', 'attendance_confirmed',
         ], array_keys($data['summary']));
         $this->assertSame([$this->ticketTypeId($booking) => 2], $data['ticket_quantities']);
     }

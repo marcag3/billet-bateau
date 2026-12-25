@@ -16,6 +16,9 @@
                 v-model="customAnswers[index]" outlined :disable="isSubmitting" :label="question"
                 :error="customAnswerErrors[index] !== undefined" :error-message="customAnswerErrors[index] ?? ''" />
         </div>
+        <div>
+            <slot name="summary" />
+        </div>
         <div class="row gap-2 mt-2 justify-between">
             <q-btn flat no-caps color="primary" :label="t('publicBooking.back')" @click="emit('back')" />
             <q-btn color="primary" no-caps type="submit" :label="t('publicBooking.submitBook')" :loading="isSubmitting"

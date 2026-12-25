@@ -283,7 +283,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
             'Soyez au quai au plus tard 5 minutes avant le départ. Après, votre place pourra être cédée.',
             $html,
         );
-        $this->assertStringContainsString('au plus tard à 13 h 55', $html);
+        $this->assertStringContainsString('à 13 h 55', $html);
         $this->assertStringContainsString('Je viens', $html);
         $this->assertStringContainsString("J'annule", $html);
     }

@@ -5,6 +5,7 @@ namespace App\Support\Calendar;
 use App\Models\Booking;
 use App\Models\Program;
 use App\Support\BookingMailFormatter;
+use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
 use Spatie\IcalendarGenerator\Components\Calendar;
 use Spatie\IcalendarGenerator\Components\Event;
@@ -40,7 +41,7 @@ final class BookingIcsGenerator
                 (string) config('mail.from.name'),
             );
 
-        $location = $this->formatLocation($program);
+        $location = ProgramAddress::format($program);
         if ($location !== null) {
             $event->address($location);
         }
@@ -89,27 +90,6 @@ final class BookingIcsGenerator
         ];
 
         return implode("\n", $lines);
-    }
-
-    private function formatLocation(?Program $program): ?string
-    {
-        if ($program === null) {
-            return null;
-        }
-
-        $parts = array_filter([
-            $program->line_1,
-            $program->line_2,
-            $program->city,
-            $program->postal_code,
-            $program->country,
-        ], static fn (?string $value): bool => is_string($value) && trim($value) !== '');
-
-        if ($parts === []) {
-            return null;
-        }
-
-        return implode(', ', $parts);
     }
 
     private function uniqueIdentifier(Booking $booking): string

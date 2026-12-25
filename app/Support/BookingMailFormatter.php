@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Booking;
+use App\Models\BookingTicket;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 
@@ -28,6 +29,17 @@ final class BookingMailFormatter
         }
 
         return $lines->implode(', ');
+    }
+
+    /**
+     * Whether no ticket has a price to pay, nor one that is still open.
+     */
+    public static function isFree(Booking $booking): bool
+    {
+        return $booking->bookingTickets->every(
+            static fn (BookingTicket $ticket): bool => $ticket->ticketType?->price_cents === 0
+                && ! $ticket->ticketType->is_pay_what_you_can,
+        );
     }
 
     /**

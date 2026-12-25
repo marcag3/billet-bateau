@@ -50,6 +50,11 @@ export type CreatedBookingPayload = {
     contact_email: string;
     /** End of the hold while the guest confirms their email address; null once confirmed. */
     confirmation_expires_at: string | null;
+    /** See `toPublicBookingPreview()`. */
+    summary: Record<string, unknown>;
+    /** Types this booking has tickets of, at their price when it was made. */
+    ticket_types: BookingTicketTypeOption[];
+    ticket_quantities: Record<string, number>;
 };
 
 export type PublicBookingProductFilterOption = {

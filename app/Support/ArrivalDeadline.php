@@ -24,8 +24,10 @@ final class ArrivalDeadline
     public static function mailLine(CarbonInterface $departure, string $locale, ?Program $program): string
     {
         $instruction = __('Soyez au quai au plus tard 5 minutes avant le départ. Après, votre place pourra être cédée.');
-        $deadline = __('Pour votre sortie : au plus tard à :time.', [
-            'time' => ProgramTimezone::formatTime(self::forDeparture($departure), $locale, $program),
+        $arrival = self::forDeparture($departure);
+        $deadline = __('Pour votre sortie : au plus tard le :day à :time.', [
+            'day' => ProgramTimezone::formatWeekdayAndDay($arrival, $locale, $program),
+            'time' => ProgramTimezone::formatTime($arrival, $locale, $program),
         ]);
 
         return "**{$instruction}** {$deadline}";

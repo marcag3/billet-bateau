@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\Booking;
 use App\Support\BookingMailFormatter;
 use App\Support\Calendar\BookingIcsGenerator;
+use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
@@ -58,6 +59,7 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
 
         $message
             ->line(__('Départ : :departure', ['departure' => $departureLabel]))
+            ->lines(ProgramAddress::mailLines($this->booking->program))
             ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
 
         if ($productDescription !== '') {

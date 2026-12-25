@@ -26,7 +26,7 @@ final class SendBookingConfirmationNotificationAction
             'trip:id,scheduled_departure_at,product_id',
             'trip.product:id,name,description,water_route_id',
             'trip.product.waterRoute:id,duration_minutes',
-            'bookingTickets.ticketType:id,title',
+            'bookingTickets.ticketType:id,title,price_cents,is_pay_what_you_can',
         ]);
 
         Notification::route('mail', $booking->contact_email)
