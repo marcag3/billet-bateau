@@ -15,18 +15,18 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
    let mode = 'up';
    let connections = new AbortController();
    window.setServer = (next) => {
-     const isCut = [mode, next].includes('silent') || next === 'offline';
+     const isCut = [mode, next].includes('silent') || ['offline', 'unreachable'].includes(next);
      mode = next;
      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => mode !== 'offline' });
      if (isCut) {
-       connections.abort(new TypeError('Failed to fetch'));
+       connections.abort(new TypeError('network error'));
        connections = new AbortController();
      }
      window.dispatchEvent(new Event(mode === 'offline' ? 'offline' : 'online'));
    };
    window.fetch = async (input, init) => {
      const request = new Request(input, init);
-     if (mode === 'offline') throw new TypeError('Failed to fetch');
+     if (['offline', 'unreachable'].includes(mode)) throw new TypeError('Failed to fetch');
      const signal = AbortSignal.any([request.signal, connections.signal]);
      if (mode === 'silent') return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
      if (mode === 'error' && request.url.endsWith('/api/powersync/upload')) {
@@ -69,9 +69,12 @@ In the phone size, `innerWidth` grows with a page that overflows. Compare `scrol
 | Call                   | Effect                                                            |
 | ---------------------- | ----------------------------------------------------------------- |
 | `setServer('offline')` | Every request fails, open sync stream included.                   |
+| `setServer('unreachable')` | Every request fails, and the browser believes it is online: a Wi-Fi without Internet. The open sync stream is cut with the text of Chrome, « network error ». |
 | `setServer('silent')`  | Requests never answer, and the browser believes it is online. The open sync stream is cut. |
 | `setServer('error')`   | Uploads answer 500, the rest works. The app shows a blocked queue. |
 | `setServer('up')`      | Back to normal. The queue empties within about 10 seconds.        |
+
+Some alerts depend on time. When you change what the sync menu shows, also keep `unreachable` and `silent` on for more than 5 minutes, then come back to `up`: the first answer is then that the sync token expired.
 
 1. Call `setServer('offline')`, then make the change in the app.
 2. Open the sync menu (cloud icon) and wait until it says that changes are waiting (« Détails techniques » gives the number of writes), before any `setServer()` **or reload**. Switching earlier can send the write to the wrong server state, and reloading earlier can lose it.
