@@ -4,7 +4,7 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
 
 ## Open the app
 
-1. Pick the window size before you run the script, and run it again after a switch to `mobile`: otherwise the page stays laid out at desktop width.
+1. Open your own tab with `tabs_create` and pass its `tabId` to every call: the open one may belong to another session. Pick the window size before you run the script, and run it again after a switch to `mobile`: otherwise the page stays laid out at desktop width.
 2. Without `public/hot`, the page serves the last build: run `npm run build` first if the frontend changed.
 3. Sign in on `http://127.0.0.1/app/login` with the account of `LocalDemoSeeder`.
 4. Open `/robots.txt` and run this in the page:
@@ -55,6 +55,8 @@ While the pane is hidden, only a screenshot draws a frame. Before you measure a 
 To check where the focus returns, open the dialog with `computer`: a `click()` from a script does not focus the button.
 
 A form field shows its error once the focus has left it. Type and press Tab with `computer`: `focus()` and `input` events from a script do not show the error.
+
+A date field ignores the `type` action. Click its first part, then send one digit per `key` action: a sequence of keys stops as soon as the address of the page changes.
 
 Between typing a value and pressing Enter, wait one second: after an invalid value, the save button is enabled again only once the field is validated, and Enter does nothing before that.
 
