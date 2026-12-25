@@ -13,6 +13,7 @@ import AppLayout from "./layouts/AppLayout.vue";
 import router from "./router";
 import { quasarOptions } from "./quasar.options";
 import { useAuthStore } from "./store/auth.store";
+import { watchSessionLimit } from "./store/session-limit.watcher";
 import { bootstrapDomainModels } from "./models/model.registry";
 import { i18n, syncQuasarLanguageWithI18n } from "./utilities/i18n";
 import { APP_AUTH_EXPIRED_EVENT } from "./utilities/events";
@@ -62,6 +63,8 @@ await authStore.initialize();
 watchAuthenticatedServiceWorkerRegistration(authStore);
 
 app.mount("#app-root");
+
+watchSessionLimit(authStore);
 
 if (authStore.canAccessProtectedRoute()) {
     void bootstrapDomainModels();

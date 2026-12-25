@@ -8,6 +8,7 @@ import { Notify } from "quasar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     bootstrapAppPowerSync,
+    countUnsentWrites,
     teardownAppPowerSync,
 } from "../../powersync/bootstrap";
 import { OPEN_TIMEOUT_MS } from "../../powersync/open-database";
@@ -349,4 +350,46 @@ describe("a start without the server", () => {
             expect.objectContaining({ type: "warning", message: expect.stringContaining("were erased from this device") }),
         );
     });
+});
+
+describe("the count of the unsent writes", () => {
+    it("reads a closed database, and leaves it closed with its data", async () => {
+        window.localStorage.setItem(OWNER_KEY, "user-a");
+        setUp.next = (db) => db.getUploadQueueStats.mockResolvedValue({ count: 2 });
+
+        expect(await countUnsentWrites()).toBe(2);
+
+        expect(databases[0].connect).not.toHaveBeenCalled();
+        expect(databases[0].close).toHaveBeenCalledOnce();
+        expect(databases[0].disconnectAndClear).not.toHaveBeenCalled();
+        expect(powerSyncDbRef.value).toBeNull();
+    });
+
+    it("leaves an open database open", async () => {
+        await bootstrapAppPowerSync();
+        databases[0].getUploadQueueStats.mockResolvedValue({ count: 1 });
+
+        expect(await countUnsentWrites()).toBe(1);
+
+        expect(databases).toHaveLength(1);
+        expect(databases[0].close).not.toHaveBeenCalled();
+    });
+
+    it("opens nothing on a device without local data", async () => {
+        expect(await countUnsentWrites()).toBe(0);
+        expect(databases).toHaveLength(0);
+    });
+});
+
+it("sends the writes that waited past the limit when the same person signs in again", async () => {
+    await bootstrapAppPowerSync();
+    await teardownAppPowerSync();
+
+    await bootstrapAppPowerSync();
+    const [closed, opened] = databases;
+    await opened.connect.mock.calls[0][0].uploadData(opened as never);
+
+    expect(closed.disconnectAndClear).not.toHaveBeenCalled();
+    expect(opened.disconnectAndClear).not.toHaveBeenCalled();
+    expect(opened.getCrudBatch).toHaveBeenCalled();
 });

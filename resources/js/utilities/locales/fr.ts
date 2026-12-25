@@ -57,6 +57,14 @@ export default {
             "Déconnexion impossible : le serveur a rencontré un problème. Votre session reste ouverte sur cet appareil. Réessayez dans quelques minutes.",
         unsentChangesKept:
             "Vos changements en attente sont conservés.",
+        unsentChangesWaiting:
+            "Des changements pas encore envoyés attendent sur cet appareil. Pour les envoyer, la même personne doit se connecter. Une connexion avec un autre compte les efface.",
+        sessionLimit: {
+            warning:
+                "Connectez cet appareil à Internet avant cette date : {deadline}. Sinon, l'application se fermera et ne se rouvrira qu'avec une connexion. Vos changements restent sur l'appareil.",
+            reached:
+                "L'application est fermée : le serveur n'a pas confirmé votre session depuis 7 jours. Cette limite protège les coordonnées des clients. Connectez cet appareil à Internet, puis connectez-vous.",
+        },
         unableSetupStatus: "Impossible de déterminer l'état de configuration.",
         unableInitCsrf: "Impossible de lancer la protection CSRF.",
         unableVerifySession: "Impossible de vérifier la session en cours.",

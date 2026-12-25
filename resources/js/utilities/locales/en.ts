@@ -56,6 +56,14 @@ export default {
             "Could not disconnect: the server had a problem. You are still signed in on this device. Try again in a few minutes.",
         unsentChangesKept:
             "Your unsent changes are kept.",
+        unsentChangesWaiting:
+            "Changes that have not been sent yet are waiting on this device. To send them, the same person must sign in. Signing in with another account erases them.",
+        sessionLimit: {
+            warning:
+                "Connect this device to the Internet before {deadline}. Otherwise the app will close, and will only open again with a connection. Your changes stay on the device.",
+            reached:
+                "The app is closed: the server has not confirmed your session for 7 days. This limit protects the contact details of guests. Connect this device to the Internet, then sign in.",
+        },
         unableSetupStatus: "Unable to determine setup status.",
         unableInitCsrf: "Unable to initialize CSRF protection.",
         unableVerifySession: "Unable to verify the current session.",

@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { Quasar, Screen } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import AppLayout from '../../layouts/AppLayout.vue';
 import { quasarOptions } from '../../quasar.options';
 import { i18n } from '../../utilities/i18n';
@@ -26,13 +26,22 @@ vi.mock('../../composables/useProgramWorkspaceLayout', () => ({
         onSwitchContext,
     }),
 }));
-vi.mock('../../store/auth.store', () => ({
-    useAuthStore: () => ({ isAuthenticated: true, requiresReauthentication: false, canAccessProtectedRoute: () => true }),
-}));
+const auth = reactive({
+    isAuthenticated: true,
+    requiresReauthentication: false,
+    isPastSessionLimit: false,
+    sessionDeadline: null as number | null,
+    canAccessProtectedRoute: () => !auth.isPastSessionLimit,
+});
+const push = vi.fn();
+vi.mock('../../store/auth.store', () => ({ useAuthStore: () => auth }));
 vi.mock('../../store/app-layout.store', () => ({ useAppLayoutStore: () => ({ pageLayoutOverrides: null }) }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
-    useRouter: () => ({ push: vi.fn() }),
+    useRouter: () => ({
+        push,
+        currentRoute: ref({ fullPath: '/programs/p1/control-context/control', meta: { requiresAuth: true } }),
+    }),
 }));
 
 const headerStub = { props: ['onDarkHeader'], render: () => null };
@@ -112,6 +121,49 @@ describe('AppLayout contexts', () => {
 
         expect(wrapper.find('.app-toolbar-title button').exists()).toBe(false);
         expect(wrapper.find('nav').exists()).toBe(false);
+        wrapper.unmount();
+    });
+});
+
+describe('AppLayout without the server', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        Object.assign(auth, { isPastSessionLimit: false, sessionDeadline: null });
+        push.mockClear();
+    });
+
+    afterEach(() => {
+        vi.runOnlyPendingTimers();
+        vi.useRealTimers();
+    });
+
+    it('announces the deadline, and stops once the session is confirmed', async () => {
+        const wrapper = await mountLayout(false);
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+
+        auth.sessionDeadline = new Date(2026, 6, 8, 14, 5).getTime();
+        await flushPromises();
+        expect(wrapper.get('[role="alert"]').text()).toContain('Connect this device to the Internet before Jul 8, 2026');
+
+        auth.sessionDeadline = null;
+        await flushPromises();
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+        wrapper.unmount();
+    });
+
+    it('takes the page off the screen at the limit, then asks to sign in', async () => {
+        const wrapper = await mountLayout(false);
+        expect(wrapper.find('router-view-stub').exists()).toBe(true);
+
+        auth.isPastSessionLimit = true;
+        await flushPromises();
+
+        expect(wrapper.find('router-view-stub').exists()).toBe(false);
+        expect(wrapper.find('.q-drawer').exists()).toBe(false);
+        expect(push).toHaveBeenCalledExactlyOnceWith({
+            name: 'login',
+            query: { redirect: '/programs/p1/control-context/control' },
+        });
         wrapper.unmount();
     });
 });

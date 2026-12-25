@@ -14,6 +14,15 @@ import {
 } from "../powersync/bootstrap";
 import { readLocalDataOwner } from "../powersync/local-data-owner";
 import { ServerUnreachableError } from "../services/http.client";
+import { readDeviceValue, writeDeviceValue } from "../utilities/device-storage";
+import {
+    forgetSessionConfirmation,
+    recordSessionConfirmation,
+    SESSION_LIMIT_MS,
+    SESSION_RECHECK_MS,
+    SESSION_WARNING_MS,
+    timeSinceSessionConfirmation,
+} from "./session-confirmation";
 
 /** Holds the id of the last user who signed in on this device, until a sign-out or an expired session. */
 const AUTH_MARKER_STORAGE_KEY = "app.hasAuthenticatedOnce";
@@ -29,26 +38,14 @@ export const SIGN_OUT_TIMEOUT_MS = 10_000;
 
 let initialization: Promise<void> | null = null;
 let revalidation: Promise<boolean> | null = null;
+let sessionLimitCheck: Promise<void> | null = null;
 
 function readAuthMarker(): string | null {
-    if (typeof window === "undefined") {
-        return null;
-    }
-
-    return window.localStorage.getItem(AUTH_MARKER_STORAGE_KEY);
+    return readDeviceValue(AUTH_MARKER_STORAGE_KEY);
 }
 
 function persistAuthMarker(userId: string | null): void {
-    if (typeof window === "undefined") {
-        return;
-    }
-
-    if (userId === null) {
-        window.localStorage.removeItem(AUTH_MARKER_STORAGE_KEY);
-        return;
-    }
-
-    window.localStorage.setItem(AUTH_MARKER_STORAGE_KEY, userId);
+    writeDeviceValue(AUTH_MARKER_STORAGE_KEY, userId);
 }
 
 /**
@@ -71,6 +68,10 @@ export const useAuthStore = defineStore("auth", {
         /** Whose local data is open while the server has not confirmed the session. */
         offlineOwnerId: null as string | null,
         requiresReauthentication: false,
+        /** The server has not confirmed the session for too long: the local data stays closed until it does. */
+        isPastSessionLimit: false,
+        /** When the local data closes without the server (ms), once it is close enough to tell. */
+        sessionDeadline: null as number | null,
         authErrorMessage: "",
     }),
     actions: {
@@ -80,15 +81,22 @@ export const useAuthStore = defineStore("auth", {
             this.offlineOwnerId = null;
             this.hasAuthenticatedBefore = true;
             this.requiresReauthentication = false;
+            this.isPastSessionLimit = false;
+            this.sessionDeadline = null;
             this.authErrorMessage = "";
 
-            persistAuthMarker(user?.id == null ? null : String(user.id));
+            const userId = user?.id == null ? null : String(user.id);
+            persistAuthMarker(userId);
+            if (userId !== null) {
+                recordSessionConfirmation(userId);
+            }
         },
         markAuthExpired(message = translate("auth.sessionExpired")) {
             this.isAuthenticated = false;
             this.user = null;
             this.offlineOwnerId = null;
-            this.requiresReauthentication = true;
+            // Past the limit, the sign-in page already asks.
+            this.requiresReauthentication = !this.isPastSessionLimit;
             this.authErrorMessage = message;
 
             persistAuthMarker(null);
@@ -110,7 +118,7 @@ export const useAuthStore = defineStore("auth", {
                 silent: true,
             });
 
-            if (this.offlineOwnerId !== null) {
+            if (this.offlineOwnerId !== null || this.isPastSessionLimit) {
                 // Someone signed in here: the app is installed.
                 this.installRequired = false;
             } else {
@@ -166,7 +174,10 @@ export const useAuthStore = defineStore("auth", {
                     allowOfflineFallback &&
                     error instanceof ServerUnreachableError
                 ) {
-                    this.offlineOwnerId = readRememberedOwner();
+                    this.followSessionTime(readAuthMarker());
+                    this.offlineOwnerId = this.isPastSessionLimit
+                        ? null
+                        : readRememberedOwner();
 
                     if (this.canAccessProtectedRoute()) {
                         return true;
@@ -189,6 +200,7 @@ export const useAuthStore = defineStore("auth", {
             this.user = null;
             this.offlineOwnerId = null;
             this.requiresReauthentication = false;
+            this.sessionDeadline = null;
 
             return false;
         },
@@ -220,10 +232,13 @@ export const useAuthStore = defineStore("auth", {
             this.offlineOwnerId = null;
             this.hasAuthenticatedBefore = false;
             this.requiresReauthentication = false;
+            this.isPastSessionLimit = false;
+            this.sessionDeadline = null;
             this.authErrorMessage = "";
             this.installRequired = false;
 
             persistAuthMarker(null);
+            forgetSessionConfirmation();
         },
         /** Rejects when the server did not confirm: the person then stays signed in, with their local data. */
         async logout() {
@@ -244,9 +259,12 @@ export const useAuthStore = defineStore("auth", {
             this.offlineOwnerId = null;
             this.hasAuthenticatedBefore = false;
             this.requiresReauthentication = false;
+            this.isPastSessionLimit = false;
+            this.sessionDeadline = null;
             this.authErrorMessage = "";
 
             persistAuthMarker(null);
+            forgetSessionConfirmation();
 
             setActiveProgramId("");
             await teardownAppPowerSync({ clearLocalData: true });
@@ -308,7 +326,86 @@ export const useAuthStore = defineStore("auth", {
                 ? this.offlineOwnerId
                 : String(this.user.id);
         },
+        /** Updates the deadline and the limit from the time since the last confirmation. */
+        followSessionTime(userId: string | null) {
+            const elapsedMs =
+                userId === null ? 0 : timeSinceSessionConfirmation(userId);
+
+            this.isPastSessionLimit = elapsedMs >= SESSION_LIMIT_MS;
+            this.sessionDeadline =
+                elapsedMs >= SESSION_WARNING_MS && !this.isPastSessionLimit
+                    ? Date.now() + SESSION_LIMIT_MS - elapsedMs
+                    : null;
+        },
+        /**
+         * To call from time to time while the app is open. Asks the server to confirm the session when it was
+         * long ago, and closes the local data past the limit. Nothing is erased.
+         */
+        checkSessionLimit() {
+            sessionLimitCheck ??= this.enforceSessionLimit().finally(() => {
+                sessionLimitCheck = null;
+            });
+
+            return sessionLimitCheck;
+        },
+        async enforceSessionLimit() {
+            if (this.isPastSessionLimit) {
+                if (navigator.onLine) {
+                    await this.revalidateAfterReconnect();
+                }
+
+                return;
+            }
+
+            const userId = this.openDataUserId();
+            if (userId === null) {
+                return;
+            }
+
+            if (
+                timeSinceSessionConfirmation(userId) >= SESSION_RECHECK_MS &&
+                navigator.onLine
+            ) {
+                await this.revalidateWithin(SESSION_TIMEOUT_MS);
+            }
+
+            this.followSessionTime(this.openDataUserId());
+
+            if (this.isPastSessionLimit) {
+                this.isAuthenticated = false;
+                this.user = null;
+                this.offlineOwnerId = null;
+                this.requiresReauthentication = false;
+                this.authErrorMessage = "";
+
+                setActiveProgramId("");
+                await teardownAppPowerSync();
+            }
+        },
+        /** The answer may still arrive after this: it then counts for the next check. */
+        async revalidateWithin(patienceMs: number) {
+            let timeout: ReturnType<typeof setTimeout> | undefined;
+
+            await Promise.race([
+                this.revalidateAfterReconnect(),
+                new Promise<void>((resolve) => {
+                    timeout = setTimeout(resolve, patienceMs);
+                }),
+            ]);
+            clearTimeout(timeout);
+        },
+        /** Whose local data is on screen: an expired session leaves it open. */
+        openDataUserId(): string | null {
+            return (
+                this.localUserId() ??
+                (this.requiresReauthentication ? readLocalDataOwner() : null)
+            );
+        },
         canAccessProtectedRoute() {
+            if (this.isPastSessionLimit) {
+                return false;
+            }
+
             if (this.isAuthenticated || this.offlineOwnerId !== null) {
                 return true;
             }

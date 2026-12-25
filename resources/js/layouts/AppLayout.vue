@@ -90,7 +90,15 @@
                 </template>
             </AppAlertBanner>
 
-            <router-view />
+            <AppAlertBanner v-if="authStore.sessionDeadline" variant="warning" class="m-4">
+                {{
+                    t("auth.sessionLimit.warning", {
+                        deadline: formatLastSyncedAt(new Date(authStore.sessionDeadline), locale),
+                    })
+                }}
+            </AppAlertBanner>
+
+            <router-view v-if="!isPageClosed" />
         </q-page-container>
     </q-layout>
 </template>
@@ -102,6 +110,7 @@ import { useRouter } from "vue-router";
 import { useQuasar, type QBtnDropdown } from "quasar";
 import { useAuthStore } from "../store/auth.store";
 import { useAppLayoutStore } from "../store/app-layout.store";
+import { formatLastSyncedAt } from "../composables/useSyncHealth";
 import { useProgramWorkspaceLayout } from "../composables/useProgramWorkspaceLayout";
 import type { ProgramWorkspaceContext } from "../utilities/program-workspace-context";
 import {
@@ -183,6 +192,20 @@ async function backToPrograms() {
         leftDrawerOpen.value = false;
     }
 }
+
+/** Without waiting for the sign-in page: its script may be slow to load, and a form may ask before it is left. */
+const isPageClosed = computed(
+    () =>
+        authStore.isPastSessionLimit &&
+        router.currentRoute.value.meta.requiresAuth === true,
+);
+
+watch(isPageClosed, async (isClosed) => {
+    if (isClosed) {
+        await nextTick();
+        await goToLogin();
+    }
+});
 
 async function goToLogin() {
     await router.push({

@@ -218,6 +218,32 @@ export function teardownAppPowerSync(
     return runInTurn(() => closeAppPowerSync(options.clearLocalData === true));
 }
 
+/**
+ * How many writes wait on this device, even when nobody's data is open. Connects to nothing and shows nothing.
+ */
+export async function countUnsentWrites(): Promise<number> {
+    if (readLocalDataOwner() === null) {
+        return 0;
+    }
+
+    let unsentCount = 0;
+
+    await runInTurn(async () => {
+        const openDatabase = runtimeState.powerSyncDbRef.value;
+        const db = openDatabase ?? (await openAppDatabase());
+
+        try {
+            unsentCount = (await db.getUploadQueueStats()).count;
+        } finally {
+            if (openDatabase === null) {
+                await db.close();
+            }
+        }
+    });
+
+    return unsentCount;
+}
+
 async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     const db = await openAppDatabase();
     runtimeState.powerSyncDbRef.value = db;

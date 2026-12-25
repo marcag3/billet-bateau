@@ -312,3 +312,265 @@ describe("a sign-out", () => {
         expect(teardownAppPowerSync).not.toHaveBeenCalled();
     });
 });
+
+describe("the limit without the server", () => {
+    const HOUR = 3_600_000;
+    const DAY = 24 * HOUR;
+    const start = new Date("2026-07-01T12:00:00Z").getTime();
+
+    /** The clock of the device, which its user can also move back. */
+    const setClock = (offset: number) => vi.setSystemTime(start + offset);
+
+    function setOnline(isOnline: boolean): void {
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(isOnline);
+    }
+
+    /** The app stays open: its timer checks the limit every six hours, up to this moment. */
+    async function stayOpenUntil(offset: number): Promise<void> {
+        while (Date.now() < start + offset) {
+            vi.setSystemTime(Math.min(Date.now() + 6 * HOUR, start + offset));
+            await useAuthStore().checkSessionLimit();
+        }
+    }
+
+    beforeEach(async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        setClock(0);
+        await useDeviceAs("user-a");
+        setOnline(false);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("opens the local data during seven days, and nothing afterwards", async () => {
+        setClock(7 * DAY - HOUR);
+        const before = await coldStart(noNetwork);
+        expect(before.localUserId()).toBe("user-a");
+        expect(before.isPastSessionLimit).toBe(false);
+
+        setClock(7 * DAY);
+        const after = await coldStart(noNetwork);
+        expect(after.localUserId()).toBeNull();
+        expect(after.canAccessProtectedRoute()).toBe(false);
+        expect(after.isPastSessionLimit).toBe(true);
+        expect(after.installRequired).toBe(false);
+    });
+
+    it.each([
+        ["a bad gateway", status(502)],
+        ["a captive portal", captivePortal],
+    ])("does not take an answer for a confirmation: %s", async (_name, answer) => {
+        setOnline(true);
+        setClock(6 * DAY);
+        await coldStart(answer);
+
+        setClock(7 * DAY);
+        expect((await coldStart(answer)).isPastSessionLimit).toBe(true);
+    });
+
+    it("counts from the first start on a device that has no recorded date", async () => {
+        window.localStorage.removeItem("app.sessionConfirmation");
+        setClock(30 * DAY);
+        expect((await coldStart(noNetwork)).localUserId()).toBe("user-a");
+
+        setClock(36 * DAY);
+        expect((await coldStart(noNetwork)).localUserId()).toBe("user-a");
+
+        setClock(37 * DAY);
+        expect((await coldStart(noNetwork)).isPastSessionLimit).toBe(true);
+    });
+
+    it("starts again from zero when the server confirms the session", async () => {
+        setClock(6 * DAY);
+        await coldStart(signedInAs("user-a"));
+
+        setClock(12 * DAY);
+        const auth = await coldStart(noNetwork);
+
+        expect(auth.localUserId()).toBe("user-a");
+        expect(auth.sessionDeadline).toBe(start + 13 * DAY);
+    });
+
+    it("does not give another user the days of the first one", async () => {
+        setClock(6 * DAY);
+        await useDeviceAs("user-b");
+
+        setClock(8 * DAY);
+        expect((await coldStart(noNetwork)).localUserId()).toBe("user-b");
+    });
+
+    it("tells the deadline during the last two days, the same at each check", async () => {
+        const auth = await coldStart(noNetwork);
+        await stayOpenUntil(5 * DAY - HOUR);
+        expect(auth.sessionDeadline).toBeNull();
+
+        await stayOpenUntil(5 * DAY);
+        expect(auth.sessionDeadline).toBe(start + 7 * DAY);
+        await stayOpenUntil(5 * DAY + 17 * HOUR);
+        expect(auth.sessionDeadline).toBe(start + 7 * DAY);
+
+        setOnline(true);
+        session = signedInAs("user-a");
+        await auth.revalidateAfterReconnect();
+        expect(auth.sessionDeadline).toBeNull();
+    });
+
+    it("warns nobody when no local data opens", async () => {
+        window.localStorage.removeItem(OWNER_KEY);
+        setOnline(true);
+        setClock(6 * DAY);
+
+        const auth = await coldStart(noNetwork);
+
+        expect(auth.canAccessProtectedRoute()).toBe(false);
+        expect(auth.sessionDeadline).toBeNull();
+    });
+
+    it("closes an app that stayed open, without erasing anything", async () => {
+        const auth = await coldStart(noNetwork);
+        await stayOpenUntil(7 * DAY);
+
+        expect(auth.isPastSessionLimit).toBe(true);
+        expect(auth.canAccessProtectedRoute()).toBe(false);
+        expect(auth.localUserId()).toBeNull();
+        expect(teardownAppPowerSync).toHaveBeenCalledExactlyOnceWith();
+        expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-a");
+    });
+
+    it("also closes an app whose session had expired, and that stayed open", async () => {
+        const auth = await coldStart(noNetwork);
+        session = status(401);
+        await auth.revalidateAfterReconnect();
+        expect(auth.requiresReauthentication).toBe(true);
+
+        await stayOpenUntil(7 * DAY);
+
+        expect(auth.isPastSessionLimit).toBe(true);
+        expect(auth.canAccessProtectedRoute()).toBe(false);
+    });
+
+    it("asks the server before it closes an app that slept", async () => {
+        const auth = await coldStart(noNetwork);
+        setOnline(true);
+        session = signedInAs("user-a");
+
+        setClock(9 * DAY);
+        await auth.checkSessionLimit();
+
+        expect(auth.isAuthenticated).toBe(true);
+        expect(teardownAppPowerSync).not.toHaveBeenCalled();
+    });
+
+    it("closes when the network is there but the server does not answer in time", async () => {
+        const auth = await coldStart(noNetwork);
+        setOnline(true);
+        session = silence;
+        const expiry = new AbortController();
+        vi.spyOn(AbortSignal, "timeout").mockReturnValue(expiry.signal);
+        vi.useFakeTimers();
+        setClock(9 * DAY);
+
+        const check = auth.checkSessionLimit();
+        await vi.advanceTimersByTimeAsync(SESSION_TIMEOUT_MS);
+        await check;
+        expiry.abort();
+        await flushPromises();
+
+        expect(auth.isPastSessionLimit).toBe(true);
+    });
+
+    it("confirms the session from time to time while the app stays open online", async () => {
+        const auth = await coldStart(signedInAs("user-a"));
+        setOnline(true);
+        await stayOpenUntil(20 * DAY);
+        setOnline(false);
+        await stayOpenUntil(24 * DAY);
+
+        expect(auth.isAuthenticated).toBe(true);
+        expect(auth.sessionDeadline).toBeNull();
+    });
+
+    it("does not give back the past days when the clock is moved back", async () => {
+        await coldStart(noNetwork);
+        await stayOpenUntil(6 * DAY);
+        setClock(0);
+        expect((await coldStart(noNetwork)).localUserId()).toBe("user-a");
+
+        await stayOpenUntil(DAY);
+        expect(useAuthStore().isPastSessionLimit).toBe(true);
+
+        setClock(0);
+        expect((await coldStart(noNetwork)).isPastSessionLimit).toBe(true);
+    });
+
+    it("counts seven days when the clock was ahead at the confirmation", async () => {
+        setClock(365 * DAY);
+        await coldStart(signedInAs("user-a"));
+        setClock(0);
+        const auth = await coldStart(noNetwork);
+        expect(auth.localUserId()).toBe("user-a");
+
+        await stayOpenUntil(6 * DAY);
+        expect(auth.isPastSessionLimit).toBe(false);
+        await stayOpenUntil(7 * DAY);
+        expect(auth.isPastSessionLimit).toBe(true);
+    });
+
+    it("follows the confirmation of another tab", async () => {
+        const thisTab = await coldStart(noNetwork);
+        setClock(6 * DAY);
+        await coldStart(signedInAs("user-a"));
+
+        setClock(8 * DAY);
+        await thisTab.checkSessionLimit();
+
+        expect(thisTab.isPastSessionLimit).toBe(false);
+        expect(thisTab.sessionDeadline).toBeNull();
+    });
+
+    it("opens again without a password when the server confirms the session", async () => {
+        setClock(8 * DAY);
+        const auth = await coldStart(noNetwork);
+        setOnline(true);
+        session = signedInAs("user-a");
+
+        await auth.checkSessionLimit();
+
+        expect(auth.isPastSessionLimit).toBe(false);
+        expect(auth.localUserId()).toBe("user-a");
+        expect(auth.canAccessProtectedRoute()).toBe(true);
+        expect(bootstrapAppPowerSync).toHaveBeenCalledOnce();
+    });
+
+    it("stays closed when the server ended the session, and forgets the limit at the next sign-in", async () => {
+        setClock(8 * DAY);
+        const auth = await coldStart(noNetwork);
+        setOnline(true);
+        session = status(401);
+        await auth.checkSessionLimit();
+        expect(auth.isPastSessionLimit).toBe(true);
+        expect(auth.requiresReauthentication).toBe(false);
+
+        auth.markAuthenticated({ id: "user-a" });
+        expect(auth.isPastSessionLimit).toBe(false);
+        expect(auth.canAccessProtectedRoute()).toBe(true);
+    });
+
+    it("works without the storage of the browser", async () => {
+        vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+            throw new DOMException("Blocked", "SecurityError");
+        });
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new DOMException("Blocked", "SecurityError");
+        });
+        const auth = await coldStart(signedInAs("user-a"));
+        expect(auth.isAuthenticated).toBe(true);
+
+        await stayOpenUntil(6 * DAY);
+        expect(auth.isPastSessionLimit).toBe(false);
+        await stayOpenUntil(7 * DAY);
+        expect(auth.isPastSessionLimit).toBe(true);
+    });
+});
