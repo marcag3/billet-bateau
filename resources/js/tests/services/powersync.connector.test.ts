@@ -149,6 +149,41 @@ describe("refused writes", () => {
     });
 });
 
+describe("an undone departure or arrival", () => {
+    const sentData = async (data: Record<string, unknown>, old?: Record<string, unknown>) => {
+        requestJson.mockResolvedValue({ results: [applied] });
+        await upload(createTestDatabase([{ op: "PATCH", type: "voyages", id: "voyage", data, old }]));
+
+        return JSON.parse(requestJson.mock.calls[0]![1].body).crud[0].data;
+    };
+
+    test.each([
+        ["started_at", "ready", "2026-07-01T14:00:00.789Z", "2026-07-01T14:00:00.789Z"],
+        ["arrived_at", "underway", "2026-07-01 14:00:00Z", "2026-07-01T14:00:00.000Z"],
+    ])("is sent with the %s that the device undid", async (column, status, previous, sent) => {
+        const data = { status, [column]: null };
+
+        expect(await sentData(data, { [column]: previous, trip_id: "trip" })).toEqual({
+            ...data,
+            [`undone_${column}`]: sent,
+        });
+    });
+
+    test("is sent as it was queued when the device did not keep the time", async () => {
+        const data = { status: "ready", started_at: null };
+
+        expect(await sentData(data, { trip_id: "trip" })).toEqual(data);
+    });
+
+    test("is not what a corrected time or another change is", async () => {
+        const data = { started_at: "2026-07-01T14:05:00.000Z" };
+
+        expect(
+            await sentData(data, { started_at: "2026-07-01T14:00:00.000Z", arrived_at: "2026-07-01T15:00:00.000Z" }),
+        ).toEqual(data);
+    });
+});
+
 describe("writes accepted with a warning", () => {
     test("leave one notice, even when the batch is sent again", async () => {
         const passenger = { op: "PUT", type: "passengers", id: "passenger", data: { name: "Sam", booking_id: "booking", voyage_id: "voyage" } } as const;

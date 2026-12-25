@@ -2,7 +2,7 @@ import { column, Schema, Table } from '@powersync/web';
 
 /**
  * Old values kept with each queued write. They name what a refused deletion was about, since its row
- * is already gone from the device. The connector does not send them.
+ * is already gone from the device. The connector only sends the time of an undone departure or arrival.
  */
 function keepPrevious(...columns: string[]) {
     return { trackPrevious: { columns } };
@@ -174,7 +174,7 @@ const voyagesTable = new Table({
     status: column.text,
     cancelled_from_status: column.text,
     cancellation_reason: column.text,
-}, keepPrevious('program_id', 'trip_id', 'water_route_id', 'scheduled_departure_at'));
+}, keepPrevious('program_id', 'trip_id', 'water_route_id', 'scheduled_departure_at', 'started_at', 'arrived_at'));
 
 const passengersTable = new Table({
     id: column.text,

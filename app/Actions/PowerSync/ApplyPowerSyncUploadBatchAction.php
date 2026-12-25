@@ -10,6 +10,7 @@ use App\Data\PowerSync\PowerSyncUploadEntryResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryStatus;
 use App\Models\Booking;
 use App\PowerSync\ModifiedBookings;
+use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\PowerSyncUploadRouter;
 use App\PowerSync\UploadWarnings;
 use App\Support\ProgramTimezone;
@@ -201,6 +202,20 @@ final class ApplyPowerSyncUploadBatchAction
                 );
             }
 
+            if ($exception instanceof ValidationException && $this->isRecordedAgainLater($entry, $laterEntries)) {
+                Log::info('PowerSync upload undo skipped: the same batch records the departure or arrival again.', [
+                    'user_id' => $userId,
+                    'errors' => $exception->errors(),
+                    'entry' => $entryPayload,
+                ]);
+
+                return PowerSyncUploadEntryResultData::applied(
+                    id: $entry->id,
+                    type: $entry->type->value,
+                    op: $entry->op,
+                );
+            }
+
             return $this->reject(
                 entryPayload: $entryPayload,
                 userId: $userId,
@@ -260,6 +275,22 @@ final class ApplyPowerSyncUploadBatchAction
             && ($later['op'] ?? null) === PowerSyncCrudEntryData::OP_DELETE
             && ($later['type'] ?? null) === $entry->type->value
             && ($later['id'] ?? null) === $entry->id);
+    }
+
+    /**
+     * Whether the entry undoes a departure or an arrival that the device records again further in the batch.
+     * Sent again, the undo finds the second one, and is refused although it had worked: nothing is lost.
+     *
+     * @param  array<array-key, mixed>  $laterEntries
+     */
+    private function isRecordedAgainLater(PowerSyncCrudEntryData $entry, array $laterEntries): bool
+    {
+        return $entry->type === PowerSyncCrudType::Voyages
+            && array_any(['started_at', 'arrived_at'], static fn (string $column): bool => isset($entry->data["undone_{$column}"])
+                && array_any($laterEntries, static fn (mixed $later): bool => is_array($later)
+                    && ($later['type'] ?? null) === $entry->type->value
+                    && ($later['id'] ?? null) === $entry->id
+                    && isset($later['data'][$column], $later['data']['status'])));
     }
 
     /**

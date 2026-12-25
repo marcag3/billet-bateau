@@ -121,6 +121,26 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
         $this->assertSame(1, Voyage::query()->sole()->passengers()->count());
     }
 
+    public function test_device_undoing_its_own_departure_leaves_the_one_that_the_other_device_started(): void
+    {
+        $secondId = (string) Str::ulid();
+        $this->upload([$this->creation(), ...$this->start()]);
+
+        $this->upload([
+            $this->creation($secondId),
+            $this->entry('PATCH', 'voyages', $secondId, ['status' => 'underway', 'started_at' => '2026-07-01T13:50:00.000Z']),
+            $this->entry('PATCH', 'voyages', $secondId, [
+                'status' => 'ready',
+                'started_at' => null,
+                'undone_started_at' => '2026-07-01T13:50:00.000Z',
+            ]),
+        ])->assertJsonPath('results.*.status', ['applied', 'applied', 'rejected']);
+
+        $voyage = Voyage::query()->sole();
+        $this->assertSame(VoyageStatus::Underway, $voyage->status);
+        $this->assertTrue($voyage->started_at->equalTo('2026-07-01T14:00:00Z'));
+    }
+
     public function test_cancelling_a_trip_without_knowing_someone_boarded_keeps_them_and_warns(): void
     {
         Notification::fake();

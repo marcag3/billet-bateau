@@ -17,6 +17,7 @@ use App\Models\Trip;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
 use App\PowerSync\UploadWarnings;
+use App\Support\ProgramTimezone;
 use App\Support\Voyages\VoyageAlias;
 use App\Support\Voyages\VoyageProgramResolver;
 use Carbon\CarbonImmutable;
@@ -234,6 +235,8 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
+        $this->assertUndoesWhatTheDeviceSaw($voyage, $patch);
+
         if (! ($patch->trip_id instanceof Optional)) {
             $this->assertCancellationStaysOnItsTrip($voyage, $patch->trip_id);
             $voyage->trip_id = $patch->trip_id;
@@ -247,7 +250,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             $voyage->scheduled_departure_at = $patch->scheduled_departure_at;
         }
 
-        if (! ($patch->started_at instanceof Optional)) {
+        if (! ($patch->started_at instanceof Optional) && ! $this->startsAgain($voyage, $patch)) {
             $voyage->started_at = $this->patchTimestamp($patch->started_at);
         }
 
@@ -319,6 +322,59 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
+     * Another device may have recorded the real departure or arrival, or corrected its time, before the undo
+     * of this one arrives. The database keeps whole seconds, and a device milliseconds.
+     *
+     * @throws ValidationException
+     */
+    private function assertUndoesWhatTheDeviceSaw(Voyage $voyage, VoyagePatchData $patch): void
+    {
+        if (
+            $voyage->status === VoyageStatus::Underway
+            && $this->revertsDeparture($patch)
+            && $this->isAnotherTime($voyage->started_at, $patch->undone_started_at)
+        ) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure was also recorded or corrected on another device, at :time: it stays under way. If it is wrong, undo it again.', [
+                    'time' => ProgramTimezone::formatTime($voyage->started_at, app()->getLocale(), $voyage->program),
+                ]),
+            ]);
+        }
+
+        if (
+            $voyage->status === VoyageStatus::Completed
+            && $this->revertsArrival($patch)
+            && $this->isAnotherTime($voyage->arrived_at, $patch->undone_arrived_at)
+        ) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This arrival was also recorded or corrected on another device, at :time: the trip stays completed. If it is wrong, undo it again.', [
+                    'time' => ProgramTimezone::formatTime($voyage->arrived_at, app()->getLocale(), $voyage->program),
+                ]),
+            ]);
+        }
+    }
+
+    /**
+     * @phpstan-assert-if-true CarbonInterface $recordedAt
+     */
+    private function isAnotherTime(?CarbonInterface $recordedAt, CarbonInterface|Optional|null $undoneAt): bool
+    {
+        return $recordedAt !== null
+            && $undoneAt instanceof CarbonInterface
+            && $recordedAt->getTimestamp() !== $undoneAt->getTimestamp();
+    }
+
+    /**
+     * Whether a departure that already left is started once more, by a second device or an upload sent again:
+     * the time received first stays. Staff who correct the time do not send the status.
+     */
+    private function startsAgain(Voyage $voyage, VoyagePatchData $patch): bool
+    {
+        return $voyage->status === VoyageStatus::Underway
+            && $patch->status === VoyageStatus::Underway->value;
+    }
+
+    /**
      * Staff who revert a departure clear its time. A device offline that cancels a trip, then restores it,
      * does not: the departure may have left meanwhile.
      */
@@ -348,7 +404,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 
         return $isPastStatus && $voyage->replicate()
             ->syncOriginal()
-            ->fill(Arr::except($patch->toArray(), 'status'))
+            ->fill(Arr::except($patch->toArray(), ['status', 'undone_started_at', 'undone_arrived_at']))
             ->isClean();
     }
 

@@ -14,10 +14,40 @@ import {
     announceUploadNotices,
     parseUploadResults,
 } from "../powersync/upload-results";
+import { toIsoOrNull } from "../utilities/program-timezone-datetime";
+
+/**
+ * The departure or arrival that this change undoes, by its time on this device: the server keeps one that
+ * another device recorded meanwhile.
+ */
+function undoneTimes({ table, opData, previousValues }: CrudEntry): Record<string, string> {
+    if (table !== "voyages") {
+        return {};
+    }
+
+    return Object.fromEntries(
+        ["started_at", "arrived_at"].flatMap((column) => {
+            const undone =
+                opData?.[column] === null
+                    ? toIsoOrNull(previousValues?.[column])
+                    : null;
+
+            return undone === null ? [] : [[`undone_${column}`, undone]];
+        }),
+    );
+}
 
 /** The previous values name a refused deletion on this device; `undefined` leaves them out of the JSON. */
 function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
-    return { ...(entry.toJSON() as Record<string, unknown>), old: undefined };
+    const undone = undoneTimes(entry);
+
+    return {
+        ...(entry.toJSON() as Record<string, unknown>),
+        ...(Object.keys(undone).length > 0 && {
+            data: { ...entry.opData, ...undone },
+        }),
+        old: undefined,
+    };
 }
 
 /**
