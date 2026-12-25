@@ -112,7 +112,12 @@ FROM node:24-bookworm-slim AS frontend_assets
 
 WORKDIR /var/www/html
 
-COPY package.json package-lock.json vite.config.ts ./
+COPY package.json package-lock.json .npmrc ./
+
+# Apart from the build, so that no package install can read the Sentry token.
+RUN npm ci
+
+COPY vite.config.ts ./
 COPY resources/js/ resources/js/
 COPY resources/css/ resources/css/
 COPY public/ public/
@@ -133,7 +138,7 @@ ENV SENTRY_ORG=$SENTRY_ORG
 ENV SENTRY_PROJECT=$SENTRY_PROJECT
 
 RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
-    npm ci && npm run build
+    npm run build
 
 ############################################
 # Production runtime target
