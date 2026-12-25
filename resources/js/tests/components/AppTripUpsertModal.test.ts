@@ -31,6 +31,7 @@ async function openTrip(ticketSetup: string | null, voyageRows: { id: string; st
             scheduled_departure_at: '2026-06-15T15:00:00Z',
             ticket_setup: ticketSetup,
         }),
+        row('trip-2', { product_id: PRODUCT_ID, scheduled_departure_at: '2026-06-16T18:00:00Z', ticket_setup: null }),
     ]);
     const voyages = collection(voyageRows.map(({ id, status }) => row(id, { trip_id: 'trip-1', status })));
     mocks.context = {
@@ -77,7 +78,17 @@ async function openTrip(ticketSetup: string | null, voyageRows: { id: string; st
 
     return Object.assign(
         () => (trips.value.get('trip-1') as unknown as { ticket_setup: string | null }).ticket_setup,
-        { router, voyages: voyages.value },
+        {
+            router,
+            voyages: voyages.value,
+            trip: () => trips.value.get('trip-1') as unknown as Record<string, string | null>,
+            sync: async (name: 'trips' | 'products', id: string, change: Record<string, string>): Promise<void> => {
+                (mocks.context.collections as Record<string, typeof trips>)[name]!.value.update(id, (draft) => {
+                    Object.assign(draft, change);
+                });
+                await settleDialogs();
+            },
+        },
     );
 }
 
@@ -208,4 +219,54 @@ it('asks before the link to the voyage loses changes', async () => {
     button(fr.unsavedChanges.discard).click();
     await settleDialogs();
     expect(router.currentRoute.value.name).toBe('control.voyages.edit');
+});
+
+it('keeps what is typed when a sync changes the trip or its product, and follows the rest', async () => {
+    const { sync, trip } = await openTrip(STORED);
+    await type(fr.tripsList.scheduledDepartureTime, '16:30');
+    await type(fr.templateDaysList.constraintNotes, 'Classe de 6e');
+
+    await sync('products', PRODUCT_ID, { name: 'Grand rabaska' });
+    await sync('trips', 'trip-1', { scheduled_departure_at: '2026-06-17T15:00:00Z' });
+
+    expect(field(fr.tripsList.scheduledDepartureTime)?.value).toBe('16:30');
+    expect(field(fr.templateDaysList.constraintNotes)?.value).toBe('Classe de 6e');
+    expect(field(fr.tripsList.scheduledDepartureDate)?.value).toBe('2026-06-17');
+
+    await submit();
+    expect(trip().scheduled_departure_at).toBe('2026-06-17T20:30:00.000Z');
+    expect(JSON.parse(trip().ticket_setup!)).toMatchObject({ notes: 'Classe de 6e', min_per_booking: 2 });
+});
+
+it('keeps a field that was emptied, and its error, when a sync changes the trip', async () => {
+    const { sync } = await openTrip(null);
+    await type(fr.tripsList.scheduledDepartureTime, '');
+    await sync('trips', 'trip-1', { scheduled_departure_at: '2026-06-17T15:00:00Z' });
+
+    expect(field(fr.tripsList.scheduledDepartureTime)?.value).toBe('');
+    expect(save().disabled).toBe(true);
+});
+
+it('has nothing left to lose once the changes are saved', async () => {
+    const { router } = await openTrip(STORED);
+    await type(fr.tripsList.scheduledDepartureTime, '16:30');
+    await type(fr.templateDaysList.constraintNotes, ' Classe de 6e ');
+    await submit();
+
+    await router.push(`/${PROGRAM_ID}`);
+    await settleDialogs();
+    expect(question()).toBeNull();
+});
+
+it('leaves the changes that were given up out of the next trip', async () => {
+    const { router } = await openTrip(null);
+    await type(fr.tripsList.scheduledDepartureTime, '16:30');
+
+    void router.push(`/${PROGRAM_ID}?tripModal=edit&tripId=trip-2`);
+    await settleDialogs();
+    button(fr.unsavedChanges.discard).click();
+    await settleDialogs();
+
+    expect(field(fr.tripsList.scheduledDepartureDate)?.value).toBe('2026-06-16');
+    expect(field(fr.tripsList.scheduledDepartureTime)?.value).toBe('14:00');
 });

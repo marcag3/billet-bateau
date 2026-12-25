@@ -154,6 +154,7 @@
                         />
                     </div>
                     <AppTripForm
+                        :key="editTripId"
                         ref="formRef"
                         :program-id="programId"
                         :seed="tripFormSeed"
