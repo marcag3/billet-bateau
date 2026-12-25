@@ -33,7 +33,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
     const dayFilterYmd = computed(() => selectedDateYmd.value.trim());
 
     const { collections } = powersync;
-    const { rows: tripCardRows, isReady, syncKey } = useTripCardRows(programId);
+    const { rows: tripCardRows, isReady } = useTripCardRows(programId);
 
     const { data: programRowsRaw } = useLiveQuery(
         (queryBuilder) => {
@@ -74,7 +74,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
             }
             return buildProgramTripDepartureRowsQuery(queryBuilder, tripsCol, pid);
         },
-        [collections.trips, programId, syncKey],
+        [collections.trips, programId],
     );
 
     const tripCards = computed((): ControlPanelTripCardModel[] => {

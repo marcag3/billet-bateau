@@ -9,7 +9,7 @@ import {
 
 /** Live rows behind the trip cards of a program: each trip with its tickets, voyage and passengers. */
 export function useTripCardRows(programId: Readonly<Ref<string>>) {
-    const { collections, activeProgramIdRef } = getAppPowerSyncContext();
+    const { collections } = getAppPowerSyncContext();
 
     const queryCollections = computed(() => ({
         trips: collections.trips.value,
@@ -25,12 +25,6 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
         check_ins: collections.check_ins.value,
     }));
 
-    /** Rebuild live queries when program_scope rows land (collection refs alone do not change). */
-    const syncKey = computed(() => {
-        const sizes = Object.values(queryCollections.value).map((col) => col?.size ?? 0);
-        return `${activeProgramIdRef.value}:${sizes.join(',')}`;
-    });
-
     const { data, isReady } = useLiveQuery(
         (queryBuilder) => {
             const cols = queryCollections.value;
@@ -38,13 +32,12 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
                 ? buildControlPanelTripCardsQuery(queryBuilder, cols, programId.value)
                 : undefined;
         },
-        [queryCollections, programId, syncKey],
+        [queryCollections, programId],
     );
 
     return {
         rows: computed(() => (data.value ?? []) as unknown as ControlPanelTripCardQueryRow[]),
         /** False until every collection of the query is loaded: a trip could still miss its departure. */
         isReady,
-        syncKey,
     };
 }
