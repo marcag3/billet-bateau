@@ -110,3 +110,15 @@ docker run --rm --init --network host -v "$PWD":/repo:ro mcr.microsoft.com/playw
 ```
 
 It needs the account of `LocalDemoSeeder`, takes under a minute, and exits with 1 when a start fails. Extend a copy of it to write offline or bring the network back (`network.mode = "up"`).
+
+## Tell a regression from an old bug
+
+When something hangs after your change, run the same steps on the build of the last commit before you debug. Make that build outside the working tree, which other sessions share:
+
+```sh
+copy=$(mktemp -d) && git archive HEAD | tar -x -C "$copy" && mkdir "$copy/vendor" "$copy/node_modules" && cp .env "$copy/.env"
+docker compose run --rm --no-deps -T -v "$copy:/var/www/html" -v "$PWD/vendor:/var/www/html/vendor" \
+  -v "$PWD/node_modules:/var/www/html/node_modules" laravel.test npm run build </dev/null
+```
+
+Keep a copy of `public/build`, replace it with `$copy/public/build` for the time of the test, then put yours back.
