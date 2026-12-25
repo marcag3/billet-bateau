@@ -12,7 +12,7 @@ use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
-use App\Notifications\BookingCancellationNotification;
+use App\Notifications\TripCancellationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -79,8 +79,8 @@ class PowerSyncUploadVoyageCancelTest extends TestCase
         ]);
 
         Notification::assertSentOnDemand(
-            BookingCancellationNotification::class,
-            function (BookingCancellationNotification $notification) use ($booking): bool {
+            TripCancellationNotification::class,
+            function (TripCancellationNotification $notification) use ($booking): bool {
                 return $notification->booking->getKey() === $booking->getKey();
             },
         );
@@ -117,7 +117,7 @@ class PowerSyncUploadVoyageCancelTest extends TestCase
         ]);
         $this->assertSoftDeleted('bookings', ['id' => $booking->getKey()]);
 
-        Notification::assertSentOnDemand(BookingCancellationNotification::class);
+        Notification::assertSentOnDemand(TripCancellationNotification::class);
     }
 
     public function test_patch_underway_voyage_to_cancelled_is_rejected(): void

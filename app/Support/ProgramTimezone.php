@@ -45,6 +45,22 @@ final class ProgramTimezone
             );
     }
 
+    /**
+     * « 24 décembre », with the year only when it is not the current one.
+     */
+    public static function formatDay(CarbonInterface $instant, string $locale, ?Program $program): string
+    {
+        $timezone = self::resolve($program);
+        $day = $instant->toImmutable()->setTimezone($timezone)->locale($locale);
+        $format = $locale === 'fr' ? 'Do MMMM' : 'MMMM D';
+
+        if ($day->year !== now($timezone)->year) {
+            $format .= $locale === 'fr' ? ' YYYY' : ', YYYY';
+        }
+
+        return $day->isoFormat($format);
+    }
+
     public static function formatTime(CarbonInterface $instant, string $locale, ?Program $program): string
     {
         return $instant

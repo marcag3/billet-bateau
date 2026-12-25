@@ -204,7 +204,8 @@ streams:
           voyages.started_at,
           voyages.arrived_at,
           voyages.status,
-          voyages.cancelled_from_status
+          voyages.cancelled_from_status,
+          voyages.cancellation_reason
         FROM voyages
         WHERE voyages.program_id = subscription.parameter('program_id')
           AND voyages.program_id IN accessible_program_ids

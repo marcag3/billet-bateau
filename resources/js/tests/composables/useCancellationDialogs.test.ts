@@ -167,6 +167,25 @@ describe('useCancellationDialogs', () => {
         expect(dialog()).toBeNull();
     });
 
+    it.each([
+        ['  Vents trop forts ', 'Vents trop forts'],
+        ['', ''],
+    ])('gives the reason that guests will read: "%s"', async (typed, reason) => {
+        await cancelTrip();
+
+        const field = dialog()?.querySelector<HTMLInputElement>('input');
+        expect(field?.maxLength).toBe(150);
+        expect(dialog()?.textContent).toContain('Les clients le liront dans leur courriel.');
+        expect(document.activeElement).toBe(buttons()[0]);
+        field!.value = typed;
+        field!.dispatchEvent(new Event('input'));
+        await flushPromises();
+        buttons()[1].click();
+        await vi.advanceTimersByTimeAsync(400);
+
+        expect(onOk).toHaveBeenCalledExactlyOnceWith(reason);
+    });
+
     it('counts the bookings that come back with the trip', async () => {
         mocks.rows = {
             bookings: [

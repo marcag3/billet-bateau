@@ -1,4 +1,11 @@
 {
+    "Votre sortie du :date à :time est annulée": "Your trip on :date at :time is cancelled",
+    "Votre sortie avec :program est annulée": "Your trip with :program is cancelled",
+    "Votre sortie avec :program n'aura pas lieu : l'équipe a dû l'annuler.": "Your trip with :program will not take place: the team had to cancel it.",
+    "Motif : :text": "Reason: :text",
+    "Votre réservation est annulée aussi. Vous n'avez rien à faire.": "Your booking is cancelled too. You do not need to do anything.",
+    "Voir les autres sorties": "See other trips",
+    "Une question ? Adressez-vous à l'équipe ci-dessous.": "Any questions? Contact the team below.",
     ":count × :title": ":count × :title",
     "Annulation confirmée — :program": "Cancellation confirmed — :program",
     "Réactivation confirmée — :program": "Reactivation confirmed — :program",

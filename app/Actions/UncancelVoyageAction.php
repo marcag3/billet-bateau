@@ -88,6 +88,7 @@ final class UncancelVoyageAction
 
             $voyage->status = $restoredStatus;
             $voyage->cancelled_from_status = null;
+            $voyage->cancellation_reason = null;
             $voyage->user_id ??= $userId;
             $voyage->save();
 

@@ -2,6 +2,7 @@
 
 namespace App\Data\PowerSync\Voyages;
 
+use App\Models\Voyage;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,7 @@ final class VoyagePutData extends Data
         public CarbonImmutable|Optional|null $arrived_at = new Optional,
         public string|Optional|null $status = new Optional,
         public string|Optional|null $user_id = new Optional,
+        public string|Optional|null $cancellation_reason = new Optional,
     ) {}
 
     /**
@@ -36,6 +38,7 @@ final class VoyagePutData extends Data
             'arrived_at' => ['sometimes', 'nullable', 'date'],
             'status' => ['sometimes', 'nullable', 'string', Rule::in(['draft', 'ready', 'underway', 'completed', 'cancelled'])],
             'user_id' => ['sometimes', 'nullable', 'ulid', 'exists:users,id'],
+            'cancellation_reason' => ['sometimes', 'nullable', 'string', 'max:'.Voyage::CANCELLATION_REASON_MAX_LENGTH],
         ];
     }
 }

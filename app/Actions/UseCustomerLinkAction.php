@@ -35,7 +35,7 @@ final class UseCustomerLinkAction
         }
 
         $booking?->load([
-            'program:id,name,timezone',
+            'program:id,name,slug,is_active,end_date,timezone',
             'trip:id,scheduled_departure_at,product_id',
             'trip.product:id,name,description,banner_object_key,boat_type_id',
             'trip.product.boatType:id,banner_object_key',

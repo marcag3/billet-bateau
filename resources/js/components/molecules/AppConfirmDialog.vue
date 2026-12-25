@@ -12,6 +12,11 @@
                 </div>
             </q-card-section>
 
+            <q-card-section v-if="textField" class="q-pt-none">
+                <q-input v-model="text" outlined counter autocomplete="off" :label="textField.label"
+                    :hint="textField.hint" :maxlength="textField.maxLength" />
+            </q-card-section>
+
             <q-card-actions align="right" class="gap-y-2">
                 <q-btn flat no-caps color="primary" class="min-h-11!" :label="cancelLabel"
                     :data-autofocus="isDestructive || undefined" @click="onDialogCancel" />
@@ -25,6 +30,7 @@
 <script setup lang="ts">
 import { useDialogPluginComponent } from 'quasar';
 import { computed, ref } from 'vue';
+import type { ConfirmDialogTextField } from '../../composables/useConfirmDialog';
 
 const props = defineProps<{
     title: string;
@@ -32,6 +38,7 @@ const props = defineProps<{
     okLabel: string;
     cancelLabel: string;
     isDestructive: boolean;
+    textField?: ConfirmDialogTextField;
 }>();
 
 defineEmits([...useDialogPluginComponent.emits]);
@@ -40,12 +47,14 @@ const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginC
 
 const lines = computed(() => [props.message].flat());
 
+const text = ref('');
+
 /** False while the dialog opens: the second tap of a double tap could land on the red button. */
 const isShown = ref(false);
 
 function onOkClick(): void {
     if (isShown.value || !props.isDestructive) {
-        onDialogOK();
+        onDialogOK(text.value.trim());
     }
 }
 </script>

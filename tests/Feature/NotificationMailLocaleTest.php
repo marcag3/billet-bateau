@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CancelBookingWithTripAction;
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Models\Customer;
@@ -9,6 +10,7 @@ use App\Models\Program;
 use App\Models\ProgramInvitation;
 use App\Models\Trip;
 use App\Models\User;
+use App\Models\Voyage;
 use App\Notifications\BookingCancellationNotification;
 use App\Notifications\BookingConfirmationNotification;
 use App\Notifications\BookingDepartureReminderNotification;
@@ -17,6 +19,7 @@ use App\Notifications\BookingReactivationNotification;
 use App\Notifications\ConfirmBookingEmailNotification;
 use App\Notifications\CustomerLoginLinkNotification;
 use App\Notifications\ProgramInvitationNotification;
+use App\Notifications\TripCancellationNotification;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -73,6 +76,11 @@ class NotificationMailLocaleTest extends TestCase
             'reminder' => [static fn (Booking $booking) => new BookingDepartureReminderNotification($booking, DepartureReminder::Early)],
             'modification' => [static fn (Booking $booking) => new BookingModifiedNotification($booking)],
             'cancellation' => [static fn (Booking $booking) => new BookingCancellationNotification($booking)],
+            'trip cancellation' => [static function (Booking $booking): TripCancellationNotification {
+                CancelBookingWithTripAction::run($booking, Voyage::factory()->forTrip($booking->trip)->create());
+
+                return new TripCancellationNotification($booking);
+            }],
             'reactivation' => [static fn (Booking $booking) => new BookingReactivationNotification($booking)],
             'invitation' => [static fn (Booking $booking) => new ProgramInvitationNotification(
                 ProgramInvitation::query()->create([

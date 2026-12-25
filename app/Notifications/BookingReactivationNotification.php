@@ -31,6 +31,14 @@ class BookingReactivationNotification extends Notification implements ShouldQueu
         return ['mail'];
     }
 
+    /**
+     * Read when the email leaves: a late try must not announce a booking that was cancelled again since.
+     */
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return $this->booking->fresh()?->trashed() === false;
+    }
+
     public function toMail(object $notifiable): MailMessage
     {
         $locale = app()->getLocale();

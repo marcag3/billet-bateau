@@ -8,6 +8,7 @@ use App\Models\Trip;
 use App\Models\Voyage;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Lorisleiva\Actions\Concerns\AsAction;
 
@@ -16,12 +17,14 @@ final class CancelVoyageAction
     use AsAction;
 
     /**
-     * Whoever had boarded stays on the manifest.
+     * Whoever had boarded stays on the manifest. The guests read the reason in their email. A trip that is
+     * already cancelled keeps its own.
      */
     public function handle(
         Voyage $voyage,
         string $userId,
         bool $createdForTripCancellation = false,
+        ?string $reason = null,
     ): Voyage {
         $voyage = Voyage::query()->whereKey($voyage->getKey())->firstOrFail();
 
@@ -48,7 +51,7 @@ final class CancelVoyageAction
             ]);
         }
 
-        DB::transaction(function () use ($voyage, $tripId, $userId, $createdForTripCancellation): void {
+        DB::transaction(function () use ($voyage, $tripId, $userId, $createdForTripCancellation, $reason): void {
             // Bookings are made, moved and cancelled under this lock: none can join or leave the trip meanwhile.
             Trip::query()->whereKey($tripId)->lockForUpdate()->first();
 
@@ -60,6 +63,7 @@ final class CancelVoyageAction
             $voyage->cancelled_from_status = $createdForTripCancellation
                 ? null
                 : $voyage->status->value;
+            $voyage->cancellation_reason = Str::squish((string) $reason) ?: null;
 
             foreach ($bookings as $booking) {
                 CancelBookingWithTripAction::run($booking, $voyage);

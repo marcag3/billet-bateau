@@ -177,6 +177,7 @@ return [
         'booking_questions' => 'questions de réservation',
         'booking_questions.*' => 'question de réservation',
         'booking_ticket_id' => 'billet',
+        'cancellation_reason' => "motif de l'annulation",
         'cancelled_by_voyage_id' => 'départ annulé',
         'capacity' => 'capacité',
         'check_in_id' => 'enregistrement',

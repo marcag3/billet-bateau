@@ -9,6 +9,10 @@
                 {{ t('programsControlAdmin.status') }}:
                 <AppTripStatusChip :voyage-status="currentVoyage.status" />
             </div>
+            <p v-if="voyageStatus === 'cancelled' && currentVoyage.cancellation_reason"
+                class="text-body1 wrap-break-word">
+                {{ t('programsControlAdmin.cancellationReason', { reason: currentVoyage.cancellation_reason }) }}
+            </p>
 
             <q-form @submit.prevent="onSaveSubmit">
                 <div class="column gap-4">
@@ -600,11 +604,12 @@ function onCancel(): void {
         trip,
         voyage: currentVoyage.value,
         timezone: programTimezone.value,
-        onOk: () =>
+        onOk: (reason) =>
             cancelTrip({
                 trip,
                 existingVoyage: currentVoyage.value,
                 timezone: programTimezone.value,
+                reason,
             }),
     });
 }

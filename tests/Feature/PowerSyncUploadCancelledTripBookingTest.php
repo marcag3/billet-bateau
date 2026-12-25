@@ -13,7 +13,7 @@ use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
-use App\Notifications\BookingCancellationNotification;
+use App\Notifications\TripCancellationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -69,10 +69,10 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
 
         $booking = $this->assertCancelledWithTrip($sale[0]['id']);
         $this->assertSame(['Marie', 'Paul'], $booking->bookingTickets()->orderBy('name')->pluck('name')->all());
-        Notification::assertSentOnDemandTimes(BookingCancellationNotification::class, 1);
+        Notification::assertSentOnDemandTimes(TripCancellationNotification::class, 1);
         Notification::assertSentOnDemand(
-            BookingCancellationNotification::class,
-            static fn (BookingCancellationNotification $notification, array $channels, object $notifiable): bool => $notifiable->routes['mail'] === 'marie@example.com'
+            TripCancellationNotification::class,
+            static fn (TripCancellationNotification $notification, array $channels, object $notifiable): bool => $notifiable->routes['mail'] === 'marie@example.com'
                 && $notification->booking->is($booking)
                 && $notification->booking->bookingTickets->count() === 2,
         );
@@ -105,7 +105,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
         $this->assertNull($booking->cancelled_by);
         $this->assertNull($booking->cancelled_by_voyage_id);
         $this->assertSame(2, $booking->bookingTickets()->count());
-        Notification::assertSentOnDemandTimes(BookingCancellationNotification::class, 0);
+        Notification::assertSentOnDemandTimes(TripCancellationNotification::class, 0);
     }
 
     public function test_sale_on_a_trip_restored_before_it_arrives_is_an_ordinary_one(): void
@@ -117,7 +117,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
         $this->upload($sale)->assertJsonPath('results.*.warnings', [null, null, null, null]);
 
         $this->assertNotSoftDeleted('bookings', ['id' => $sale[0]['id']]);
-        Notification::assertSentOnDemandTimes(BookingCancellationNotification::class, 0);
+        Notification::assertSentOnDemandTimes(TripCancellationNotification::class, 0);
     }
 
     public function test_guest_without_an_email_address_is_only_reported(): void
@@ -207,7 +207,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
         }
 
         $this->assertSame($this->trip->getKey(), $this->assertCancelledWithTrip($booking->getKey())->trip_id);
-        Notification::assertSentOnDemandTimes(BookingCancellationNotification::class, 1);
+        Notification::assertSentOnDemandTimes(TripCancellationNotification::class, 1);
         Notification::assertCount(1);
     }
 
@@ -245,7 +245,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
         }
 
         $this->assertTrue($this->assertCancelledWithTrip($booking->getKey())->isConfirmed());
-        Notification::assertSentOnDemandTimes(BookingCancellationNotification::class, $emails);
+        Notification::assertSentOnDemandTimes(TripCancellationNotification::class, $emails);
     }
 
     public function test_booking_left_active_on_a_cancelled_trip_is_cancelled_by_its_next_change(): void
@@ -270,7 +270,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
         $this->upload([$sale[0]])->assertJsonPath('results.*.warnings', [null]);
 
         $this->assertSoftDeleted('bookings', ['id' => $sale[0]['id'], 'cancelled_by_voyage_id' => null]);
-        Notification::assertSentOnDemandTimes(BookingCancellationNotification::class, 0);
+        Notification::assertSentOnDemandTimes(TripCancellationNotification::class, 0);
     }
 
     private function trip(): Trip

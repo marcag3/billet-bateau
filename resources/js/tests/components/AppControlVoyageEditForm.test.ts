@@ -280,4 +280,13 @@ describe('the actions on the voyage', () => {
 
         expect(shown(form)).toEqual(['dayOver']);
     });
+
+    it.each([
+        { status: 'cancelled', isShown: true },
+        { status: 'ready', isShown: false },
+    ])('shows why the trip was cancelled: $status', async ({ status, isShown }) => {
+        const form = await mountForm({ status, cancellation_reason: 'Vents trop forts' });
+
+        expect(form.text().includes('programsControlAdmin.cancellationReason')).toBe(isShown);
+    });
 });

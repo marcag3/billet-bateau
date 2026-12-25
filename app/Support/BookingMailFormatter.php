@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Booking;
 use Illuminate\Support\Collection;
+use Illuminate\Support\HtmlString;
 
 final class BookingMailFormatter
 {
@@ -27,6 +28,22 @@ final class BookingMailFormatter
         }
 
         return $lines->implode(', ');
+    }
+
+    /**
+     * A mail line that shows free text as written: no character of it is read as HTML or Markdown.
+     *
+     * @param  string  $key  A translation with a `:text` placeholder.
+     */
+    public static function literalLine(string $key, string $text): HtmlString
+    {
+        $encoded = preg_replace_callback(
+            '/[^\p{L}\p{N} ]/u',
+            static fn (array $match): string => '&#'.mb_ord($match[0]).';',
+            $text,
+        );
+
+        return new HtmlString(__($key, ['text' => (string) $encoded]));
     }
 
     public static function formatSalutation(?string $emailSignature): string

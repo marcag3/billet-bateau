@@ -1,6 +1,8 @@
 import { useQuasar } from 'quasar';
 import AppConfirmDialog from '../components/molecules/AppConfirmDialog.vue';
 
+export type ConfirmDialogTextField = { label: string; hint: string; maxLength: number };
+
 export type ConfirmDialogOptions = {
     title: string;
     /** What the action reaches: one text, or one for each line. */
@@ -11,7 +13,9 @@ export type ConfirmDialogOptions = {
     cancelLabel: string;
     /** Red button, and the focus starts on the other one. */
     isDestructive: boolean;
-    onOk: () => void | Promise<void>;
+    /** An optional text to enter, that `onOk` receives trimmed. */
+    textField?: ConfirmDialogTextField;
+    onOk: (text: string) => void | Promise<void>;
     onCancel?: () => void;
 };
 
@@ -22,8 +26,8 @@ export function useConfirmDialog() {
     function confirm({ onOk, onCancel = () => {}, ...componentProps }: ConfirmDialogOptions): void {
         // eslint-disable-next-line no-restricted-properties -- The one place that opens it.
         $q.dialog({ component: AppConfirmDialog, componentProps })
-            .onOk(() => {
-                void Promise.resolve(onOk());
+            .onOk((text: string) => {
+                void Promise.resolve(onOk(text));
             })
             .onCancel(onCancel);
     }

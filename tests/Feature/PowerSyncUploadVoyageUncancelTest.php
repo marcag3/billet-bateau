@@ -12,8 +12,8 @@ use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
-use App\Notifications\BookingCancellationNotification;
 use App\Notifications\BookingReactivationNotification;
+use App\Notifications\TripCancellationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Notification;
@@ -235,7 +235,7 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
         $this->assertDatabaseMissing('voyages', ['trip_id' => $trip->getKey()]);
         $this->assertFalse($booking->refresh()->trashed());
         $this->assertFalse($trip->refresh()->isPubliclyBookable());
-        Notification::assertSentOnDemandTimes(BookingCancellationNotification::class, 1);
+        Notification::assertSentOnDemandTimes(TripCancellationNotification::class, 1);
         Notification::assertSentOnDemandTimes(BookingReactivationNotification::class, 1);
         Notification::assertCount(2);
     }

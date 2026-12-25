@@ -11,6 +11,8 @@
                 <p class="text-body1 text-dark mb-0!">
                     {{ t('publicBookingCancel.successBody', { id: cancelled.id }) }}
                 </p>
+                <q-btn color="primary" no-caps class="min-h-11!" :label="t('publicBookingCancel.seeOtherTrips')"
+                    :to="cancelled.otherTrips" />
             </q-card-section>
         </q-card>
 
@@ -61,7 +63,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import PublicBookingSummary from '../components/molecules/PublicBookingSummary.vue';
 import PublicErrorCard from '../components/molecules/PublicErrorCard.vue';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
@@ -77,7 +79,7 @@ const route = useRoute();
 const router = useRouter();
 
 const isSubmitting = ref(false);
-const cancelled = ref<{ id: string } | null>(null);
+const cancelled = ref<{ id: string; otherTrips: RouteLocationRaw } | null>(null);
 
 const token = computed(() => String(route.params.token ?? '').trim());
 
@@ -128,6 +130,10 @@ async function onConfirmCancel(): Promise<void> {
         const data = payload.data ?? {};
         cancelled.value = {
             id: String(data.id ?? preview.value.id),
+            otherTrips:
+                data.program_slug != null
+                    ? { name: 'public.program', params: { identifier: String(data.program_slug) } }
+                    : { name: 'public.home' },
         };
     } catch (error) {
         if (error instanceof PublicApiRequestError) {

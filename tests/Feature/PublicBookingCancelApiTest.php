@@ -117,7 +117,8 @@ class PublicBookingCancelApiTest extends TestCase
 
         $this->postJson('/api/public/bookings/cancel/'.$plainToken)
             ->assertOk()
-            ->assertJsonPath('data.program_name', 'Harbor Tours');
+            ->assertJsonPath('data.program_name', 'Harbor Tours')
+            ->assertJsonPath('data.program_slug', 'cancel-flow');
 
         Notification::assertSentOnDemand(
             BookingCancellationNotification::class,
@@ -136,6 +137,17 @@ class PublicBookingCancelApiTest extends TestCase
         $this->getJson('/api/public/programs/cancel-flow/booking-options')
             ->assertOk()
             ->assertJsonPath('data.trips.0.remaining_capacity', 10);
+    }
+
+    public function test_cancelled_booking_of_an_archived_program_names_no_page_to_open(): void
+    {
+        Notification::fake();
+        [$booking, $plainToken] = $this->createCancellableBooking();
+        $booking->program->update(['is_active' => false]);
+
+        $this->postJson('/api/public/bookings/cancel/'.$plainToken)
+            ->assertOk()
+            ->assertJsonPath('data.program_slug', null);
     }
 
     public function test_cancel_preview_returns_invalid_for_unknown_token(): void

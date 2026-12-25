@@ -134,11 +134,12 @@ describe('cancelTrip, then the button of its notice', () => {
 
     afterEach(() => vi.useRealTimers());
 
-    async function cancel(existingVoyage: Row | null = null) {
+    async function cancel(existingVoyage: Row | null = null, reason = '') {
         await useControlVoyageAdminOps().cancelTrip({
             trip: lateTrip,
             existingVoyage: existingVoyage as never,
             timezone: TIMEZONE,
+            reason,
         });
         const notice = mocks.notify.mock.lastCall?.[0];
         mocks.notify.mockClear();
@@ -182,6 +183,21 @@ describe('cancelTrip, then the button of its notice', () => {
 
         expect(collections.voyages.toArray).toMatchObject([{ id: 'trip-1', status: 'draft' }]);
     });
+
+    it.each([null, { id: 'voyage-1', trip_id: 'trip-1', status: 'ready' }])(
+        'saves the reason with the cancellation, and forgets it once restored',
+        async (voyage) => {
+            const collections = useCollections({ voyages: voyage ? [voyage] : [] });
+
+            const { restore } = await cancel(voyage, 'Vents trop forts');
+            expect(collections.voyages.toArray).toMatchObject([
+                { status: 'cancelled', cancellation_reason: 'Vents trop forts' },
+            ]);
+            await restore();
+
+            expect(collections.voyages.toArray).toMatchObject([{ cancellation_reason: null }]);
+        },
+    );
 
     it('leaves a voyage that another device changed meanwhile', async () => {
         const collections = useCollections();

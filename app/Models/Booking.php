@@ -78,6 +78,16 @@ class Booking extends Model
     }
 
     /**
+     * The departure this booking was cancelled with, null when it was not cancelled with its trip.
+     *
+     * @return BelongsTo<Voyage, $this>
+     */
+    public function cancelledByVoyage(): BelongsTo
+    {
+        return $this->belongsTo(Voyage::class, 'cancelled_by_voyage_id');
+    }
+
+    /**
      * Set once the guest confirmed the booking from their verified email address.
      *
      * @return BelongsTo<Customer, $this>

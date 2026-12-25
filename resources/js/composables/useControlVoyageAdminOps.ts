@@ -21,6 +21,7 @@ export type VoyageUpsertInput = {
     status: string;
     startedAt: string | null;
     arrivedAt: string | null;
+    cancellationReason?: string | null;
 };
 
 export function useControlVoyageAdminOps() {
@@ -101,6 +102,7 @@ export function useControlVoyageAdminOps() {
                 started_at: input.startedAt,
                 arrived_at: input.arrivedAt,
                 status: input.status,
+                cancellation_reason: input.cancellationReason ?? null,
             })
             .isPersisted.promise;
 
@@ -143,6 +145,9 @@ export function useControlVoyageAdminOps() {
             }
             if (input.status != null) {
                 draft.status = input.status;
+            }
+            if (input.cancellationReason !== undefined) {
+                draft.cancellation_reason = input.cancellationReason;
             }
         }).isPersisted.promise;
 
@@ -336,8 +341,11 @@ export function useControlVoyageAdminOps() {
         trip: TripWithRelationsRow;
         existingVoyage: VoyageOutput | null;
         timezone: string;
+        /** Guests read it in their email. Empty when staff gave none. */
+        reason: string;
     }): Promise<void> {
         const { trip, timezone } = input;
+        const cancellationReason = input.reason || null;
         const departureTime = formatSpokenTime(
             toIsoOrNull(trip.scheduled_departure_at) ?? '',
             timezone,
@@ -381,11 +389,12 @@ export function useControlVoyageAdminOps() {
                         status: 'cancelled',
                         startedAt: null,
                         arrivedAt: null,
+                        cancellationReason,
                     });
                     return { voyageId, restoredStatus: 'draft' };
                 }
 
-                await updateVoyage(voyage.id, { status: 'cancelled' });
+                await updateVoyage(voyage.id, { status: 'cancelled', cancellationReason });
                 return { voyageId: voyage.id, restoredStatus: voyageStatus };
             },
             {
@@ -426,6 +435,8 @@ export function useControlVoyageAdminOps() {
 
                 await updateVoyage(voyage.id, {
                     status: input.restoredStatus || voyage.cancelled_from_status || 'ready',
+                    // The server clears it too, but this device may cancel again before it syncs.
+                    cancellationReason: null,
                 });
             },
             {

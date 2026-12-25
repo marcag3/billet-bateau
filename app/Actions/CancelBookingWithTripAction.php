@@ -18,7 +18,7 @@ final class CancelBookingWithTripAction
     public function handle(Booking $booking, Voyage $voyage): void
     {
         $booking->cancelled_by = BookingCancelledBy::Staff;
-        $booking->cancelled_by_voyage_id = $voyage->getKey();
+        $booking->cancelledByVoyage()->associate($voyage);
         $booking->save();
         $booking->delete();
     }

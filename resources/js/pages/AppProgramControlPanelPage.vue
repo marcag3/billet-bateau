@@ -496,11 +496,12 @@ function confirmCancel(card: ControlPanelTripCardModel): void {
         trip: card.trip,
         voyage: card.voyage,
         timezone: programTimezone.value,
-        onOk: () =>
+        onOk: (reason) =>
             cancelTrip({
                 trip: card.trip,
                 existingVoyage: card.voyage,
                 timezone: programTimezone.value,
+                reason,
             }),
     });
 }

@@ -11,6 +11,9 @@ import { plannedDepartureTimes } from '../utilities/control-panel-day-board';
 import { formatDepartureParts } from '../utilities/program-timezone-datetime';
 import { useConfirmDialog, type ConfirmDialogOptions } from './useConfirmDialog';
 
+/** `Voyage::CANCELLATION_REASON_MAX_LENGTH` on the server, which refuses a longer one. */
+const CANCELLATION_REASON_MAX_LENGTH = 150;
+
 type OnOk = ConfirmDialogOptions['onOk'];
 
 export type BookingScope = { name: string; ticketCount: number; departure: string };
@@ -87,6 +90,12 @@ export function useCancellationDialogs() {
             okLabel: t('programsControl.cancelTrip'),
             cancelLabel: t('programsControl.keepTrip'),
             isDestructive: true,
+            // Even without a booking: this device may not know yet those that the server will cancel.
+            textField: {
+                label: t('programsControl.cancellationReason'),
+                hint: t('programsControl.cancellationReasonHint'),
+                maxLength: CANCELLATION_REASON_MAX_LENGTH,
+            },
             onOk: input.onOk,
         });
     }

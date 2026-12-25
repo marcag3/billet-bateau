@@ -9,6 +9,8 @@ final class PublicBookingCancelPreviewData extends Data
     public function __construct(
         public string $id,
         public string $program_name,
+        /** Null when guests cannot open the page of the program. */
+        public ?string $program_slug,
         public string $contact_name,
         public string $departure_at,
         public string $timezone,

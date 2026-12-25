@@ -15,6 +15,7 @@ export const voyagesSchema = z.object({
     arrived_at: powerSyncCollectionNullableIsoDate(),
     status: z.string().nullable().default(null),
     cancelled_from_status: z.string().nullable().default(null),
+    cancellation_reason: z.string().nullable().default(null),
 });
 
 export type VoyageInput = z.input<typeof voyagesSchema>;

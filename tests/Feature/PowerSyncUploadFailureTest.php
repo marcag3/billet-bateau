@@ -9,9 +9,9 @@ use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
-use App\Notifications\BookingCancellationNotification;
 use App\Notifications\BookingModifiedNotification;
 use App\Notifications\BookingReactivationNotification;
+use App\Notifications\TripCancellationNotification;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\SendQueuedNotifications;
@@ -117,7 +117,7 @@ class PowerSyncUploadFailureTest extends TestCase
 
         $this->assertSame([
             BookingModifiedNotification::class,
-            BookingCancellationNotification::class,
+            TripCancellationNotification::class,
             BookingReactivationNotification::class,
         ], Queue::pushed(SendQueuedNotifications::class)
             ->map(fn (SendQueuedNotifications $job): string => $job->notification::class)

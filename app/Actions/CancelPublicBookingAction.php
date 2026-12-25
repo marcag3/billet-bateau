@@ -23,7 +23,7 @@ final class CancelPublicBookingAction
      * @var list<string>
      */
     public const array PREVIEW_RELATIONS = [
-        'program:id,name,email_signature,timezone',
+        'program:id,name,slug,is_active,end_date,email_signature,timezone',
         'trip:id,scheduled_departure_at,product_id,ticket_setup',
         'trip.product:id,name,description,banner_object_key,boat_type_id',
         'trip.product.boatType:id,banner_object_key',
@@ -189,6 +189,7 @@ final class CancelPublicBookingAction
         return new PublicBookingCancelPreviewData(
             id: (string) $booking->getKey(),
             program_name: $booking->program->name ?? __('Program'),
+            program_slug: $booking->program?->isPublished() === true ? $booking->program->slug : null,
             contact_name: (string) ($booking->contact_name ?? ''),
             departure_at: $departure !== null
                 ? $departure->toIso8601String()
