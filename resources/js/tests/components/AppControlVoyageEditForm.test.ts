@@ -100,6 +100,14 @@ function timeInputs(form: VueWrapper) {
     return { scheduled, started, arrived };
 }
 
+const boatSelect = (form: VueWrapper) =>
+    form.findAllComponents(QSelect).find((select) => select.props('label') === 'programsControl.selectBoats')!;
+
+async function chooseBoats(form: VueWrapper, ids: string[]): Promise<void> {
+    boatSelect(form).vm.$emit('update:modelValue', ids);
+    await flushPromises();
+}
+
 async function save(form: VueWrapper) {
     await form.find('form').trigger('submit');
     await vi.waitFor(() => expect(mocks.updateVoyage).toHaveBeenCalledOnce());
@@ -198,17 +206,61 @@ describe('AppControlVoyageEditForm on a device in Tokyo', () => {
     });
 
     it('has nothing left to lose once the boats are saved, which leaves the voyage as it is', async () => {
-        const form = await mountForm({});
-        const boats = form
-            .findAllComponents(QSelect)
-            .find((select) => select.props('label') === 'programsControl.selectBoats');
-        boats?.vm.$emit('update:modelValue', ['boat-1']);
-        await flushPromises();
+        const voyageBoats = collectionOf([]);
+        const form = await mountForm({}, [], { voyage_boat: voyageBoats });
+        mocks.updateVoyage.mockImplementationOnce(async () => {
+            voyageBoats.value.insert({ id: 'pivot-1', voyage_id: 'voyage-1', boat_id: 'boat-1' });
+        });
+        await chooseBoats(form, ['boat-1']);
         expect(form.vm.hasChanges).toBe(true);
 
         await save(form);
 
         await vi.waitFor(() => expect(form.vm.hasChanges).toBe(false));
+    });
+});
+
+describe('AppControlVoyageEditForm when another device changes the voyage', () => {
+    async function mountSynced() {
+        mocks.programTimezone = ref('America/Toronto');
+        const form = await mountForm({ status: 'ready', scheduled_departure_at: '2026-06-15T18:00:00.000Z' }, [], {
+            voyage_boat: collectionOf([{ id: 'pivot-1', voyage_id: 'voyage-1', boat_id: 'boat-1' }]),
+        });
+        const collections = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
+        const sync = async (change: Record<string, unknown>): Promise<void> => {
+            collections.voyages.value.update('voyage-1', (draft) => {
+                Object.assign(draft, change);
+            });
+            await flushPromises();
+        };
+        await chooseBoats(form, ['boat-1', 'boat-2']);
+        await timeInputs(form).scheduled.setValue('2026-06-15T09:45');
+
+        return { form, sync, collections };
+    }
+
+    it('keeps the boats and the time that are not saved, and shows the departure', async () => {
+        const { form, sync, collections } = await mountSynced();
+        collections.voyage_guide.value.insert({ id: 'pivot-2', voyage_id: 'voyage-1', guide_id: 'guide-1' });
+        await sync({ status: 'underway', started_at: '2026-06-15T18:05:00.000Z' });
+
+        expect(boatSelect(form).props('modelValue')).toEqual(['boat-1', 'boat-2']);
+        expect(timeInputs(form).scheduled.element.value).toBe('2026-06-15T09:45');
+        expect(timeInputs(form).started.element.value).toBe('2026-06-15T14:05');
+
+        mocks.updateVoyage.mockClear();
+        const saved = await save(form);
+        expect(saved.startedAt).toBeUndefined();
+        expect(mocks.updateVoyage.mock.calls[0][2]).toEqual({ boatIds: ['boat-1', 'boat-2'], guideIds: ['guide-1'] });
+    });
+
+    it('shows what is saved once the voyage is cancelled, and has nothing left to lose', async () => {
+        const { form, sync } = await mountSynced();
+        await sync({ status: 'cancelled' });
+
+        expect(boatSelect(form).props('modelValue')).toEqual(['boat-1']);
+        expect(timeInputs(form).scheduled.element.value).toBe('2026-06-15T14:00');
+        expect(form.vm.hasChanges).toBe(false);
     });
 });
 

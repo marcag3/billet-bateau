@@ -201,7 +201,7 @@ function onDelete(option: { value: string; label: string }): void {
                 if (!col) {
                     return;
                 }
-                col.delete(option.value);
+                await col.delete(option.value).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
                 emit("update:modelValue", null);
                 // The button that had the focus is gone.

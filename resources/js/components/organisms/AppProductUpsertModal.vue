@@ -154,12 +154,11 @@ function openEditModal(row: ProductOutput): void {
     dialogModel.value = true;
 }
 
-async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string> {
+async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string | null> {
     const idSnapshot = editingId.value.trim();
     const wasEditing = idSnapshot.length > 0;
-    let persistedId = "";
 
-    await runWithNotify(
+    const savedId = await runWithNotify(
         async () => {
             const col = productsCollection.value;
             if (!col) {
@@ -172,7 +171,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string>
             }
 
             if (wasEditing) {
-                col.update(idSnapshot, (draft) => {
+                await col.update(idSnapshot, (draft) => {
                     draft.name = name;
                     draft.description = descriptionForPersistence(
                         values.description,
@@ -180,10 +179,9 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string>
                     draft.capacity = values.capacity;
                     draft.boat_type_id = values.boatTypeId;
                     draft.water_route_id = values.waterRouteId;
-                });
-                persistedId = idSnapshot;
+                }).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
-                return;
+                return idSnapshot;
             }
 
             const programId = activeProgramId.value;
@@ -192,7 +190,6 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string>
             }
 
             const id = ulid();
-            persistedId = id;
             await col
                 .insert({
                     id,
@@ -210,6 +207,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string>
                 })
                 .isPersisted.promise;
             void powersync.refreshOutboxSnapshot();
+            return id;
         },
         {
             successMessage: wasEditing
@@ -219,11 +217,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string>
         },
     );
 
-    if (persistedId.length === 0) {
-        throw new Error("Unable to determine product id.");
-    }
-
-    return persistedId;
+    return savedId ?? null;
 }
 
 function onProductFormSubmitted(): void {

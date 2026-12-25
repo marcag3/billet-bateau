@@ -94,13 +94,14 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, watch } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import {
     createEmptyTicketTypeFormValues,
     createTicketTypeFormSchema,
     type TicketTypeFormValues,
 } from "../../models/ticket-types/ticket-types.validation";
+import { useSavedValues } from "../../composables/useSavedValues";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 const props = defineProps<{
     /**
@@ -126,11 +127,11 @@ const ticketTypeFormSchema = computed(() =>
         editingTicketTypeId: props.editingTicketTypeId ?? null,
     }),
 );
-const { handleSubmit, defineField, meta, isSubmitting, resetForm, setFieldValue } =
-    useForm<TicketTypeFormValues>({
-        validationSchema: ticketTypeFormSchema,
-        initialValues: createEmptyTicketTypeFormValues(),
-    });
+const form = useForm<TicketTypeFormValues>({
+    validationSchema: ticketTypeFormSchema,
+    initialValues: createEmptyTicketTypeFormValues(),
+});
+const { handleSubmit, defineField, meta, isSubmitting, setFieldValue } = form;
 
 const referenceTicketTypeOptions = computed(() => props.referenceTicketTypeOptions ?? []);
 
@@ -199,22 +200,10 @@ function onMaxPerReferenceTicketInput(value: unknown): void {
     setFieldValue("maxPerReferenceTicket", n);
 }
 
-watch(
-    () => props.seed,
-    (next) => {
-        if (next != null) {
-            resetForm({
-                values: {
-                    ...createEmptyTicketTypeFormValues(),
-                    ...next,
-                },
-            });
-        } else {
-            resetForm({ values: createEmptyTicketTypeFormValues() });
-        }
-    },
-    { immediate: true },
-);
+useSavedValues(form, () => ({
+    id: props.editingTicketTypeId ?? "",
+    values: { ...createEmptyTicketTypeFormValues(), ...props.seed },
+}));
 
 defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
 

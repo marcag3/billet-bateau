@@ -20,13 +20,14 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, watch } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import {
     createEmptyGuideFormValues,
     createGuideFormSchema,
     type GuideFormValues,
 } from "../../models/guides/guides.validation";
+import { useSavedValues } from "../../composables/useSavedValues";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 
 const props = defineProps<{
@@ -42,11 +43,11 @@ const props = defineProps<{
 const { t } = useI18n();
 
 const guideFormSchema = computed(() => createGuideFormSchema(t));
-const { handleSubmit, defineField, meta, isSubmitting, resetForm } =
-    useForm<GuideFormValues>({
-        validationSchema: guideFormSchema,
-        initialValues: createEmptyGuideFormValues(),
-    });
+const form = useForm<GuideFormValues>({
+    validationSchema: guideFormSchema,
+    initialValues: createEmptyGuideFormValues(),
+});
+const { handleSubmit, defineField, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [name, nameProps] = quasarField("name");
@@ -55,22 +56,7 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-watch(
-    () => props.seed,
-    (next) => {
-        if (next != null) {
-            resetForm({
-                values: {
-                    ...createEmptyGuideFormValues(),
-                    ...next,
-                },
-            });
-        } else {
-            resetForm({ values: createEmptyGuideFormValues() });
-        }
-    },
-    { immediate: true },
-);
+useSavedValues(form, () => ({ id: "", values: { ...createEmptyGuideFormValues(), ...props.seed } }));
 
 defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
 

@@ -22,8 +22,10 @@ const PRODUCT_ID = '01HZY7R5TS4QXF58T1TEF0C8WX';
 const STORED =
     '{"notes": "Groupe scolaire", "policy": "custom", "max_per_booking": 6, "min_per_booking": 2, "allowed_ticket_type_ids": ["adult", "deleted"]}';
 
+const beforeUpdate = vi.fn(async () => {});
+
 async function openTrip(ticketSetup: string | null, voyageRows: { id: string; status: string }[] = []) {
-    const collection = (rows: { id: string }[] = []) => shallowRef(localCollection(rows));
+    const collection = (rows: { id: string }[] = []) => shallowRef(localCollection(rows, beforeUpdate));
     const row = (id: string, rest: object) => ({ id, program_id: PROGRAM_ID, ...rest });
     const trips = collection([
         row('trip-1', {
@@ -269,4 +271,18 @@ it('leaves the changes that were given up out of the next trip', async () => {
 
     expect(field(fr.tripsList.scheduledDepartureDate)?.value).toBe('2026-06-16');
     expect(field(fr.tripsList.scheduledDepartureTime)?.value).toBe('14:00');
+});
+
+it('keeps what is typed, and says so, when the device cannot save it', async () => {
+    const { trip } = await openTrip(null);
+    await type(fr.tripsList.scheduledDepartureTime, '16:30');
+    beforeUpdate.mockRejectedValueOnce(new Error('disk full'));
+    await submit();
+
+    expect(trip().scheduled_departure_at).toBe('2026-06-15T15:00:00Z');
+    expect(field(fr.tripsList.scheduledDepartureTime)?.value).toBe('16:30');
+    expect(document.body.textContent).toContain('disk full');
+
+    await submit();
+    expect(trip().scheduled_departure_at).toBe('2026-06-15T20:30:00.000Z');
 });

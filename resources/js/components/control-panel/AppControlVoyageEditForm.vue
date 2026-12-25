@@ -190,7 +190,7 @@
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useLiveQuery } from '@tanstack/vue-db';
@@ -216,6 +216,7 @@ import { useCurrentTime } from '../../composables/useCurrentTime';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useOnWaterVoyages } from '../../composables/useOnWaterVoyages';
 import { useNotifyAsyncAction } from '../../composables/useNotifyAsyncAction';
+import { useFollowedRow, useSavedValues } from '../../composables/useSavedValues';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
@@ -265,19 +266,19 @@ const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
 const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>('conflictDialog');
 
 const schema = createVoyageAdminFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting, resetForm } =
-    useForm<VoyageAdminFormValues>({
-        validationSchema: schema,
-        initialValues: {
-            tripId: '',
-            waterRouteId: '',
-            scheduledDepartureAt: null,
-            startedAt: null,
-            arrivedAt: null,
-            boatIds: [],
-            guideIds: [],
-        },
-    });
+const form = useForm<VoyageAdminFormValues>({
+    validationSchema: schema,
+    initialValues: {
+        tripId: '',
+        waterRouteId: '',
+        scheduledDepartureAt: null,
+        startedAt: null,
+        arrivedAt: null,
+        boatIds: [],
+        guideIds: [],
+    },
+});
+const { handleSubmit, defineField, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [tripId, tripIdProps] = quasarField('tripId');
@@ -393,47 +394,67 @@ const { data: passengersRaw } = useLiveQuery(
 
 const passengers = computed(() => liveQueryRows<PassengerOutput>(passengersRaw.value));
 
-watch(
-    currentVoyage,
-    (voyage) => {
+/** In the order of the ids: rows that a save adds come back in another one. */
+function assignedIds(rows: Record<string, string | null>[], column: string): string[] {
+    return rows
+        .map((row) => String(row[column] ?? ''))
+        .filter((id) => id.length > 0)
+        .sort();
+}
+
+const inAnyOrder = (ids: string[]): string[] => [...ids].sort();
+
+useSavedValues(
+    form,
+    () => {
+        const voyage = currentVoyage.value;
         if (voyage == null) {
-            return;
+            return null;
         }
-        resetForm({
+        return {
+            id: String(voyage.id),
             values: {
                 tripId: String(voyage.trip_id ?? ''),
                 waterRouteId: String(voyage.water_route_id ?? ''),
                 scheduledDepartureAt:
-                    voyage.scheduled_departure_at != null
-                        ? String(voyage.scheduled_departure_at)
-                        : null,
-                startedAt:
-                    voyage.started_at != null ? String(voyage.started_at) : null,
-                arrivedAt:
-                    voyage.arrived_at != null ? String(voyage.arrived_at) : null,
-                boatIds: liveQueryRows<{ boat_id: string | null }>(voyageBoatPivotsRaw.value)
-                    .map((row) => String(row.boat_id ?? ''))
-                    .filter((id) => id.length > 0),
-                guideIds: liveQueryRows<{ guide_id: string | null }>(voyageGuidePivotsRaw.value)
-                    .map((row) => String(row.guide_id ?? ''))
-                    .filter((id) => id.length > 0),
+                    voyage.scheduled_departure_at != null ? String(voyage.scheduled_departure_at) : null,
+                startedAt: voyage.started_at != null ? String(voyage.started_at) : null,
+                arrivedAt: voyage.arrived_at != null ? String(voyage.arrived_at) : null,
+                boatIds: assignedIds(liveQueryRows(voyageBoatPivotsRaw.value), 'boat_id'),
+                guideIds: assignedIds(liveQueryRows(voyageGuidePivotsRaw.value), 'guide_id'),
             },
-        });
+        };
     },
-    { immediate: true },
+    { asSaved: { boatIds: inAnyOrder, guideIds: inAnyOrder }, isLocked: () => !fieldsEditable.value },
 );
 
-watch(
-    [currentVoyage, programTimezone],
-    ([voyage, timezone]) => {
-        scheduledDepartureAt.value = instantToProgramInputValue(
-            voyage?.scheduled_departure_at,
-            timezone,
-        );
-        startedAt.value = instantToProgramInputValue(voyage?.started_at, timezone);
-        arrivedAt.value = instantToProgramInputValue(voyage?.arrived_at, timezone);
+const times = { scheduledDepartureAt, startedAt, arrivedAt };
+
+useFollowedRow(
+    () => {
+        const voyage = currentVoyage.value;
+        const timezone = programTimezone.value;
+        return voyage == null
+            ? null
+            : {
+                  id: String(voyage.id),
+                  values: {
+                      scheduledDepartureAt: instantToProgramInputValue(voyage.scheduled_departure_at, timezone),
+                      startedAt: instantToProgramInputValue(voyage.started_at, timezone),
+                      arrivedAt: instantToProgramInputValue(voyage.arrived_at, timezone),
+                  },
+              };
     },
-    { immediate: true },
+    {
+        read: (field) => times[field].value,
+        write: (values, kept) => {
+            for (const field of Object.keys(times) as (keyof typeof times)[]) {
+                times[field].value = kept[field] ?? values[field];
+            }
+        },
+        isSaving: isSubmitting,
+    },
+    { isLocked: () => !timestampsEditable.value },
 );
 
 const hasChanges = computed(
@@ -537,8 +558,6 @@ const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
                     guideIds: values.guideIds,
                 },
             );
-            // The form follows the voyage, which a change of boats or guides leaves as it is.
-            resetForm({ values });
         },
         {
             successMessage: t('programsControlAdmin.voyageSaved'),

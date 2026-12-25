@@ -120,7 +120,7 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { presignUpload } from "../../actions/App/Http/Controllers/Api/PresignUploadController";
 import {
@@ -135,6 +135,7 @@ import type { ProgramFormSubmitPayload } from "../../models/programs/program-for
 import { parseBookingQuestionsInput } from "../../utilities/program-booking-questions";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { useFollowedRow, useSavedValues } from "../../composables/useSavedValues";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
 import AppTextRepeaterField from "../ui/AppTextRepeaterField.vue";
 import AppImageUploadField from "./AppImageUploadField.vue";
@@ -185,12 +186,13 @@ const initialValues = computed(() =>
 
 const isEditMode = props.mode === "edit";
 
-const { handleSubmit, defineField, meta, isSubmitting, resetForm } = useForm<
+const form = useForm<
     ProgramCreateFormValues | ProgramEditFormValues
 >({
     validationSchema,
     initialValues: initialValues.value,
 });
+const { handleSubmit, defineField, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 
@@ -216,33 +218,26 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-function applyBookingQuestionSeed(rows: string[] | null | undefined): void {
-    const normalized =
-        rows != null && rows.length > 0 ? [...rows] : [""];
-    bookingQuestionRows.value = normalized;
-}
+useSavedValues(
+    form,
+    () => (isEditMode && props.seed !== null ? { id: props.programId, values: props.seed } : null),
+    { onReset: () => imageUploadField.value?.clearSelection() },
+);
 
-watch(
-    () => [props.seed, props.bookingQuestionSeed, props.programId] as const,
-    async ([seed, bookingSeed, programId], previousTuple) => {
-        if (props.mode !== "edit" || seed == null) {
-            return;
-        }
-
-        const previousId = Array.isArray(previousTuple)
-            ? String(previousTuple[2] ?? "")
-            : "";
-        const routeChanged = programId !== previousId;
-        if (meta.value.dirty && !routeChanged) {
-            return;
-        }
-
-        applyBookingQuestionSeed(bookingSeed);
-        resetForm({ values: seed });
-        await nextTick();
-        imageUploadField.value?.clearSelection();
+useFollowedRow(
+    () =>
+        isEditMode && props.seed !== null
+            ? { id: props.programId, values: { questions: props.bookingQuestionSeed ?? [] } }
+            : null,
+    {
+        read: () => bookingQuestionRows.value,
+        write: ({ questions }, kept) => {
+            const rows = kept.questions ?? questions;
+            bookingQuestionRows.value = rows.length > 0 ? [...rows] : [""];
+        },
+        isSaving: isSubmitting,
     },
-    { immediate: true },
+    { asSaved: { questions: parseBookingQuestionsInput } },
 );
 
 async function finalizeBannerAfterPersistence(programId: string): Promise<void> {
@@ -256,13 +251,14 @@ async function finalizeBannerAfterPersistence(programId: string): Promise<void> 
         return;
     }
 
-    col.update(programId, (draft) => {
+    await col.update(programId, (draft) => {
         draft.banner_object_key = uploadResult.objectKey;
         draft.banner_mime_type = uploadResult.mimeType;
         draft.banner_size_bytes = uploadResult.sizeBytes;
         draft.banner_etag = uploadResult.etag;
         draft.banner_uploaded_at = new Date().toISOString();
-    });
+    }).isPersisted.promise;
+    imageUploadField.value?.clearSelection();
     void powersync.refreshOutboxSnapshot();
 
     if (uploadResult.publicUrl.length > 0) {

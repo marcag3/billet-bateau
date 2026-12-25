@@ -129,7 +129,7 @@ function confirmDelete(row: TicketTypeOutput): void {
             try {
                 const col = ticketTypesCollection.value;
                 if (!col) return;
-                col.delete(String(row.id ?? ""));
+                await col.delete(String(row.id ?? "")).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
                 $q.notify({
                     type: "positive",

@@ -186,9 +186,9 @@ async function onUpdateProgram({
         const formValues = values as ProgramEditFormValues;
         const patch = toProgramDraftPatch(formValues, bookingQuestions);
 
-        col.update(id, (draft) => {
+        await col.update(id, (draft) => {
             Object.assign(draft, patch);
-        });
+        }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
 
@@ -230,7 +230,7 @@ function confirmDelete(): void {
                     throw new Error("Programs collection is not ready.");
                 }
 
-                col.delete(id);
+                await col.delete(id).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
 
                 $q.notify({

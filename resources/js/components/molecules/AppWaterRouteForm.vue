@@ -62,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
@@ -78,6 +78,7 @@ import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import type { WaterRouteOutput } from '../../powersync/water-routes.collection';
 import { liveQueryRow } from '../../powersync/live-query-casts';
+import { useSavedValues } from '../../composables/useSavedValues';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import { isPersistableLineStringGeoJson } from '../../utilities/geojson-line-string';
 import { formatWaterRouteDurationLabel } from '../../utilities/public-booking-trip-display';
@@ -106,6 +107,11 @@ const DEFAULT_WATER_ROUTE_TRACE_GEOJSON =
     '{"type":"LineString","coordinates":[[-73.5673,45.5017],[-73.5540,45.5080]]}';
 
 const waterRouteFormSchema = createWaterRouteFormSchema(t);
+const form = useForm<WaterRouteFormValues>({
+    validationSchema: waterRouteFormSchema,
+    initialValues: createEmptyWaterRouteFormValues(),
+    validateOnMount: true,
+});
 const {
     handleSubmit,
     defineField,
@@ -116,11 +122,7 @@ const {
     validateField,
     values,
     resetForm,
-} = useForm<WaterRouteFormValues>({
-    validationSchema: waterRouteFormSchema,
-    initialValues: createEmptyWaterRouteFormValues(),
-    validateOnMount: true,
-});
+} = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [name, nameProps] = quasarField('name');
@@ -182,28 +184,26 @@ function resolveTraceForPersist(traceRaw: string | undefined): string | null {
     return trimmed;
 }
 
-watch(
-    () => [waterRouteIdRef.value, editedRoute.value] as const,
-    ([id, row]) => {
-        if (id.length === 0) {
-            resetForm({ values: createEmptyWaterRouteFormValues() });
-            return;
-        }
-        if (!row) {
-            return;
-        }
-        const duration = row.duration_minutes ?? 60;
-        resetForm({
-            values: {
-                name: String(row.name ?? ''),
-                durationMinutes: duration,
-                preparationMinutes: row.preparation_minutes ?? defaultPreparationMinutes(duration),
-                traceGeoJson: String(row.trace ?? ''),
-            },
-        });
-    },
-    { immediate: true },
-);
+useSavedValues(form, () => {
+    const id = waterRouteIdRef.value;
+    if (id.length === 0) {
+        return { id, values: createEmptyWaterRouteFormValues() };
+    }
+    const row = editedRoute.value;
+    if (!row) {
+        return null;
+    }
+    const duration = row.duration_minutes ?? 60;
+    return {
+        id,
+        values: {
+            name: String(row.name ?? ''),
+            durationMinutes: duration,
+            preparationMinutes: row.preparation_minutes ?? defaultPreparationMinutes(duration),
+            traceGeoJson: String(row.trace ?? ''),
+        },
+    };
+});
 
 const onSubmit = handleSubmit(async (submitted: WaterRouteFormValues) => {
     try {
@@ -234,14 +234,14 @@ const onSubmit = handleSubmit(async (submitted: WaterRouteFormValues) => {
             // Shown by default, but the server may have another one that this device has not received.
             const isPreparationUnknown =
                 editedRoute.value?.preparation_minutes == null && !isFieldDirty('preparationMinutes');
-            col.update(id, (draft) => {
+            await col.update(id, (draft) => {
                 draft.name = displayName.length > 0 ? displayName : 'Untitled';
                 draft.duration_minutes = duration;
                 if (!isPreparationUnknown) {
                     draft.preparation_minutes = submitted.preparationMinutes;
                 }
                 draft.trace = traceResolved;
-            });
+            }).isPersisted.promise;
             void powersync.refreshOutboxSnapshot();
             emit('success', { id, mode: 'edit' });
             return;

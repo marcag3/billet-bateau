@@ -44,6 +44,15 @@ const restrictedSyntax = [
     ].map((selector) => ({ selector, message: deviceTimezoneMessage })),
     {
         selector:
+            'ExpressionStatement > CallExpression[callee.property.name=/^(insert|update|delete)$/]:matches([callee.object.name=/[cC]ol(lection)?$/], [callee.object.property.name=/[cC]ol(lection)?$/])',
+        message: 'The write may still fail on this device, and the page would announce a success. Use `await ….isPersisted.promise`.',
+    },
+    {
+        selector: 'CallExpression[callee.name=/^watch(Effect)?$/] CallExpression[callee.name="resetForm"]',
+        message: 'A sync that changes the watched row then erases what is typed. Fill the form with `useSavedValues()`.',
+    },
+    {
+        selector:
             'CallExpression[callee.property.name=/^(where|orderBy|select|groupBy|having|join|(left|right|inner|full)Join)$/] > ArrowFunctionExpression > ObjectPattern[typeAnnotation]',
         message: 'This type hides the real one, so TypeScript misses a wrong alias or column. Remove it: the query gives the type.',
     },

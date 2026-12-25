@@ -108,6 +108,8 @@ watch(
     () => props.open,
     (isOpen) => {
         if (isOpen) {
+            // Only when it opens: `initialValues` is not watched.
+            // eslint-disable-next-line no-restricted-syntax
             resetForm({ values: { ...props.initialValues } });
         }
     },

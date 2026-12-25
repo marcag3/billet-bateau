@@ -155,7 +155,7 @@ function confirmDelete(row: ProductListRow): void {
                 if (!col) {
                     return;
                 }
-                col.delete(String(row.id ?? ""));
+                await col.delete(String(row.id ?? "")).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
                 $q.notify({
                     type: "positive",

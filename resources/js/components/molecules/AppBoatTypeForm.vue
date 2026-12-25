@@ -45,7 +45,7 @@
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { useLiveQuery } from '@tanstack/vue-db';
@@ -58,6 +58,7 @@ import {
     createEmptyBoatTypeFormValues,
     type BoatTypeFormValues,
 } from '../../models/boat-types/boat-types.validation';
+import { useSavedValues } from '../../composables/useSavedValues';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { presignUpload } from '../../actions/App/Http/Controllers/Api/PresignUploadController';
@@ -81,17 +82,12 @@ const { notifyError } = useNotifyErrorFromCatch();
 const boatTypesCollection = powersync.collections.boat_types;
 
 const boatTypeFormSchema = createBoatTypeFormSchema(t);
-const {
-    handleSubmit,
-    defineField,
-    meta,
-    isSubmitting,
-    resetForm,
-} = useForm<BoatTypeFormValues>({
+const form = useForm<BoatTypeFormValues>({
     validationSchema: boatTypeFormSchema,
     initialValues: createEmptyBoatTypeFormValues(),
     validateOnMount: true,
 });
+const { handleSubmit, defineField, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [name, nameProps] = quasarField('name');
@@ -132,14 +128,9 @@ const isEditMode = computed(
     () => props.boatTypeId != null && String(props.boatTypeId).length > 0,
 );
 
-watch(
-    () => [props.boatTypeId, props.initialName] as const,
-    () => {
-        resetForm({ values: { name: props.initialName ?? '' } });
-        bannerUploadField.value?.clearSelection();
-    },
-    { immediate: true },
-);
+useSavedValues(form, () => ({ id: boatTypeIdRef.value, values: { name: props.initialName ?? '' } }), {
+    onReset: () => bannerUploadField.value?.clearSelection(),
+});
 
 async function uploadBannerIfNeeded(boatTypeUlid: string): Promise<void> {
     const result = await bannerUploadField.value?.uploadIfNeeded();
@@ -150,13 +141,13 @@ async function uploadBannerIfNeeded(boatTypeUlid: string): Promise<void> {
     if (!col) {
         return;
     }
-    col.update(boatTypeUlid, (draft) => {
+    await col.update(boatTypeUlid, (draft) => {
         draft.banner_object_key = result.objectKey;
         draft.banner_mime_type = result.mimeType;
         draft.banner_size_bytes = result.sizeBytes;
         draft.banner_etag = result.etag;
         draft.banner_uploaded_at = new Date().toISOString();
-    });
+    }).isPersisted.promise;
     void powersync.refreshOutboxSnapshot();
 }
 
@@ -174,13 +165,13 @@ async function onRemoveBanner(): Promise<void> {
     }
     isClearingBanner.value = true;
     try {
-        col.update(id, (draft) => {
+        await col.update(id, (draft) => {
             draft.banner_object_key = null;
             draft.banner_mime_type = null;
             draft.banner_size_bytes = null;
             draft.banner_etag = null;
             draft.banner_uploaded_at = null;
-        });
+        }).isPersisted.promise;
         void powersync.refreshOutboxSnapshot();
     } catch (e) {
         notifyError(e, t('boatTypesList.errorGeneric'));
@@ -200,9 +191,9 @@ const onSubmit = handleSubmit(async (values: BoatTypeFormValues) => {
 
         if (isEditMode.value) {
             const id = String(props.boatTypeId);
-            col.update(id, (draft) => {
+            await col.update(id, (draft) => {
                 draft.name = displayName;
-            });
+            }).isPersisted.promise;
             void powersync.refreshOutboxSnapshot();
             emit('success', { id, mode: 'edit' });
             try {

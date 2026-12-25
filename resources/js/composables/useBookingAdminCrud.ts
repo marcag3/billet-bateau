@@ -90,7 +90,7 @@ export function useBookingAdminCrud() {
             throw new Error('Collections not ready.');
         }
 
-        bookingsCol.update(bookingId, (draft) => {
+        await bookingsCol.update(bookingId, (draft) => {
             const isMoved =
                 input.tripId != null && input.tripId.trim() !== String(draft.trip_id ?? '').trim();
             if (isMoved || input.deletedAt === null) {
@@ -116,7 +116,7 @@ export function useBookingAdminCrud() {
                 draft.deleted_at = input.deletedAt;
                 draft.cancelled_by = input.deletedAt == null ? null : 'staff';
             }
-        });
+        }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
     }
@@ -141,10 +141,10 @@ export function useBookingAdminCrud() {
             throw new Error('Collections not ready.');
         }
 
-        bookingsCol.update(bookingId, (draft) => {
+        await bookingsCol.update(bookingId, (draft) => {
             draft.deleted_at = softDeleteTimestamp();
             draft.cancelled_by = 'staff';
-        });
+        }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
     }
@@ -189,7 +189,7 @@ export function useBookingAdminCrud() {
             throw new Error('Collections not ready.');
         }
 
-        ticketsCol.update(ticketId, (draft) => {
+        await ticketsCol.update(ticketId, (draft) => {
             if (input.ticketTypeId != null) {
                 draft.ticket_type_id = input.ticketTypeId.trim();
             }
@@ -205,7 +205,7 @@ export function useBookingAdminCrud() {
             if (input.customFieldMap != null) {
                 draft.custom_fields = JSON.stringify(input.customFieldMap);
             }
-        });
+        }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
     }
@@ -220,11 +220,11 @@ export function useBookingAdminCrud() {
             return;
         }
 
-        ticketsCol.update(ticketIds, (drafts) => {
+        await ticketsCol.update(ticketIds, (drafts) => {
             for (const draft of drafts) {
                 draft.released_at = null;
             }
-        });
+        }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
     }

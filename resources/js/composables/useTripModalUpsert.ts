@@ -446,13 +446,13 @@ export function useTripModalUpsert(
                 // The server writes the same JSON in another order: that is not a change to upload.
                 const isTicketSetupChanged =
                     ticketSetup !== serializeTicketSetup(parseTicketSetup(tr.ticket_setup));
-                col.update(id, (draft) => {
+                await col.update(id, (draft) => {
                     draft.scheduled_departure_at = iso;
                     draft.product_id = nextProductId;
                     if (isTicketSetupChanged) {
                         draft.ticket_setup = ticketSetup;
                     }
-                });
+                }).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
             },
             {
@@ -480,7 +480,7 @@ export function useTripModalUpsert(
                     if (!col) {
                         return;
                     }
-                    col.delete(String(tr.id));
+                    await col.delete(String(tr.id)).isPersisted.promise;
                     void powersync.refreshOutboxSnapshot();
                     $q.notify({
                         type: "positive",

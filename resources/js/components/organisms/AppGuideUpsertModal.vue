@@ -30,7 +30,7 @@
             </q-card-section>
 
             <q-card-section>
-                <AppGuideForm ref="formRef" :seed="formSeed" :submit-fn="onSubmitGuide">
+                <AppGuideForm :key="editingId" ref="formRef" :seed="formSeed" :submit-fn="onSubmitGuide">
                     <template #actions="{ meta, isSubmitting: formSubmitting }">
                         <div class="row justify-end gap-2 mt-4">
                             <q-btn
@@ -130,9 +130,9 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
                 trimmedName.length > 0 ? trimmedName : "Untitled";
 
             if (wasEditing) {
-                col.update(idSnapshot, (draft) => {
+                await col.update(idSnapshot, (draft) => {
                     draft.name = name;
-                });
+                }).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();

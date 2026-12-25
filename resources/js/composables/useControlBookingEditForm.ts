@@ -32,6 +32,7 @@ import { useConfirmDialog } from './useConfirmDialog';
 import { useControlBookingCheckIn } from './useControlBookingCheckIn';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
+import { useSavedValues } from './useSavedValues';
 import { tripHasCapacityForBookingMove } from '../utilities/booking-admin-validation';
 import { isSeatReleased } from '../utilities/booking-attendance';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
@@ -120,16 +121,16 @@ export function useControlBookingEditForm(
     const bookingId = computed(() => String(toValue(bookingIdSource) ?? '').trim());
 
     const schema = createBookingEditFormSchema(t, () => String(currentBooking.value?.contact_phone ?? ''));
-    const { handleSubmit, defineField, isSubmitting, resetForm, setFieldValue, values: formValues } =
-        useForm<BookingEditFormValues>({
-            validationSchema: schema,
-            initialValues: {
-                tripId: '',
-                contact_name: '',
-                contact_email: '',
-                contact_phone: '',
-            },
-        });
+    const form = useForm<BookingEditFormValues>({
+        validationSchema: schema,
+        initialValues: {
+            tripId: '',
+            contact_name: '',
+            contact_email: '',
+            contact_phone: '',
+        },
+    });
+    const { handleSubmit, defineField, isSubmitting, setFieldValue, values: formValues } = form;
 
     const quasarField = createQuasarFieldBinder(defineField);
     const [tripId, tripIdProps] = quasarField('tripId');
@@ -459,30 +460,12 @@ export function useControlBookingEditForm(
         return String(formValues[field] ?? '').trim() === String(saved[field] ?? '').trim();
     }
 
-    /** What the fields are compared with. The booking may be missing for a moment while the data reloads. */
-    let base: { bookingId: string; values: BookingEditFormValues } | null = null;
-
-    watch(
-        savedValues,
-        (saved) => {
-            if (saved == null) {
-                return;
-            }
-            if (base?.bookingId !== bookingId.value) {
-                resetForm({ values: saved });
-                resetCustomAnswers();
-                showsAnswerErrors.value = false;
-            } else {
-                for (const field of FIELDS) {
-                    if (isFieldAt(field, base.values)) {
-                        setFieldValue(field, saved[field], false);
-                    }
-                }
-            }
-            base = { bookingId: bookingId.value, values: saved };
+    useSavedValues(form, () => savedValues.value && { id: bookingId.value, values: savedValues.value }, {
+        onReset: () => {
+            resetCustomAnswers();
+            showsAnswerErrors.value = false;
         },
-        { immediate: true },
-    );
+    });
 
     /** Someone boarded meanwhile: saving another trip would take them away from their booking. */
     watch([tripLockReason, savedValues], ([lockReason, saved]) => {

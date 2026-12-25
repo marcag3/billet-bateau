@@ -1,0 +1,120 @@
+import type { FormContext, GenericObject, Path, PathValue } from 'vee-validate';
+import { watch, type Ref } from 'vue';
+
+/** A saved row, as its form edits it. */
+export type SavedRow<T> = {
+    /** Which row it is: the values of another one replace everything. */
+    id: string;
+    values: T;
+};
+
+export type SavedValuesOptions<T> = {
+    /** How a value is saved, for a field where two values can be saved alike: another order, another format. */
+    asSaved?: { [K in keyof T]?: (value: T[K]) => unknown };
+    /** Whether the row takes no more changes: every field then shows what is saved. */
+    isLocked?: () => boolean;
+    /** Another row fills the form. */
+    onReset?: () => void;
+};
+
+/** A number typed as a text, and an empty value, are the same in a field. */
+function asShown(value: unknown): string {
+    return JSON.stringify(value ?? '', (_key, part: unknown) =>
+        part === null ? '' : typeof part === 'number' ? String(part) : part,
+    );
+}
+
+/** Spaces around a text make no difference once saved. */
+function trimmed(value: unknown): unknown {
+    return JSON.parse(JSON.stringify(value ?? ''), (_key, part: unknown) =>
+        typeof part === 'string' ? part.trim() : part,
+    );
+}
+
+/**
+ * Follows a synced row from a form: a sync or a save replaces only the fields that nobody is changing. While the form
+ * saves, it waits: a write that fails is undone in the row, and must not be undone in the form.
+ */
+export function useFollowedRow<T extends object>(
+    saved: () => SavedRow<T> | null,
+    form: {
+        read: (field: keyof T) => T[keyof T];
+        /** `kept` holds what is typed and not saved. */
+        write: (values: T, kept: Partial<T>) => void;
+        isSaving: Readonly<Ref<boolean>>;
+    },
+    { asSaved = {}, isLocked = () => false, onReset }: SavedValuesOptions<T> = {},
+): void {
+    let base: SavedRow<T> | null = null;
+
+    function isSame<K extends keyof T>(field: K, one: T[K], other: T[K]): boolean {
+        const convert = asSaved[field] ?? ((value: T[K]): unknown => value);
+        return asShown(trimmed(convert(one))) === asShown(trimmed(convert(other)));
+    }
+
+    watch(
+        [saved, form.isSaving] as const,
+        ([row, isSaving]) => {
+            // A row may be missing for a moment while the data reloads.
+            if (row === null || isSaving) {
+                return;
+            }
+            const previous = base?.id === row.id ? base : null;
+            const fields = Object.keys(row.values) as (keyof T)[];
+            const kept: Partial<T> = {};
+            if (previous !== null && !isLocked()) {
+                for (const field of fields) {
+                    const current = form.read(field);
+                    if (!isSame(field, current, previous.values[field]) && !isSame(field, current, row.values[field])) {
+                        kept[field] = current;
+                    }
+                }
+            }
+            base = row;
+            // Writing again would clear the errors of a form that was just refused.
+            const isUpToDate =
+                previous !== null &&
+                fields.every(
+                    (field) =>
+                        asShown(previous.values[field]) === asShown(row.values[field]) &&
+                        (field in kept || asShown(form.read(field)) === asShown(row.values[field])),
+                );
+            if (isUpToDate) {
+                return;
+            }
+            form.write(row.values, kept);
+            if (previous === null) {
+                onReset?.();
+            }
+        },
+        { immediate: true },
+    );
+}
+
+/** Fills a vee-validate form with a saved row, and follows it. Call it once the fields are defined. */
+export function useSavedValues<T extends GenericObject>(
+    form: Pick<FormContext<T>, 'values' | 'resetForm' | 'setFieldValue' | 'isFieldTouched' | 'isSubmitting'>,
+    saved: () => SavedRow<T> | null,
+    options: SavedValuesOptions<T> = {},
+): void {
+    useFollowedRow<T>(
+        saved,
+        {
+            read: (field) => form.values[field],
+            write: (values, kept) => {
+                // A copy: the reset writes into the values that the form holds.
+                const typed = JSON.parse(JSON.stringify(kept)) as Partial<T>;
+                const isTouched = (field: string): [string, boolean] => [field, form.isFieldTouched(field as Path<T>)];
+                form.resetForm(
+                    { values: values as never, touched: Object.fromEntries(Object.keys(typed).map(isTouched)) as never },
+                    { force: true },
+                );
+                for (const [field, value] of Object.entries(typed)) {
+                    form.setFieldValue(field as Path<T>, value as PathValue<T, Path<T>>);
+                }
+            },
+            isSaving: form.isSubmitting,
+        },
+        options,
+    );
+}

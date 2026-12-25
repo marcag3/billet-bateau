@@ -201,7 +201,7 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
                 throw new Error("Ticket types collection not ready.");
             }
             if (wasEditing) {
-                col.update(idSnapshot, (draft) => {
+                await col.update(idSnapshot, (draft) => {
                     draft.title = values.title;
                     draft.price_cents = priceCents;
                     draft.is_pay_what_you_can = values.isPayWhatYouCan ? 1 : 0;
@@ -209,7 +209,7 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
                     draft.max_per_purchase = values.maxPerPurchase;
                     draft.depends_on_ticket_type_id = values.dependsOnTicketTypeId;
                     draft.max_per_reference_ticket = values.maxPerReferenceTicket;
-                });
+                }).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();
