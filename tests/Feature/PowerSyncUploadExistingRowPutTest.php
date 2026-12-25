@@ -80,6 +80,7 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
             'boats with a blank name' => ['boats', ['name' => ' ', 'capacity' => 4], ['name' => 'Untitled']],
             'guides' => ['guides', ['name' => 'Marie'], ['staff_user_id' => null]],
             'template_days' => ['template_days', ['name' => 'Weekend'], []],
+            'template_day_dates' => ['template_day_dates', ['service_date' => '2026-07-01'], []],
             'ticket_types' => ['ticket_types', ['title' => 'Adult'], [
                 'price_cents' => null,
                 'is_pay_what_you_can' => false,
@@ -137,6 +138,7 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
             'boats' => ['boats', ['name' => 'Old', 'notes' => 'Old'], ['name' => 'New', 'notes' => null], ['capacity' => 7]],
             'guides' => ['guides', ['name' => 'Old'], ['name' => 'New'], []],
             'template_days' => ['template_days', ['name' => 'Old'], ['name' => 'New'], []],
+            'template_day_dates' => ['template_day_dates', ['service_date' => '2026-07-01'], ['service_date' => '2026-07-02'], []],
             'ticket_types' => [
                 'ticket_types',
                 ['title' => 'Old', 'price_cents' => 500, 'max_per_purchase' => 5],
@@ -205,6 +207,7 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
             'boats' => ['boats'],
             'guides' => ['guides'],
             'template_days' => ['template_days'],
+            'template_day_dates' => ['template_day_dates'],
             'ticket_types' => ['ticket_types'],
             'water_routes' => ['water_routes'],
             'products' => ['products'],
@@ -240,6 +243,8 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
             'guides: name' => ['guides', [], 'Guide name is required.'],
             'template_days: program' => ['template_days', [...$noProgram, 'name' => 'Weekend'], 'Program is required.'],
             'template_days: name' => ['template_days', [], 'The name field is required.'],
+            'template_day_dates: template day' => ['template_day_dates', ['template_day_id' => null, 'service_date' => '2026-07-01'], 'Template day is required.'],
+            'template_day_dates: date' => ['template_day_dates', [], 'Service date is required.'],
             'ticket_types: program' => ['ticket_types', [...$noProgram, 'title' => 'Adult'], 'Program is required.'],
             'ticket_types: title' => ['ticket_types', [], 'Title is required.'],
             'water_routes: program' => ['water_routes', [...$noProgram, 'duration_minutes' => 60, 'trace' => self::TRACE], 'Program is required.'],
@@ -280,6 +285,7 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
     {
         return match ($type) {
             'programs' => [],
+            'template_day_dates' => ['template_day_id' => $this->templateDay->getKey()],
             default => ['program_id' => $this->program->getKey()],
         };
     }
