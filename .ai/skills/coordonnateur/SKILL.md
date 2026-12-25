@@ -20,7 +20,7 @@ Done when each ticket is in the batch with a place, or left out with a reason.
 
 ## 2. Settle the decisions
 
-Read enough code to see where each ticket is ambiguous, risky, or marked as to be discussed. Ask the user everything at once, within the number of questions their instructions allow, each with your recommendation and what it changes for a guest or for staff. Settle the rest yourself and say so in the final report.
+Find where each ticket is ambiguous, risky, or marked as to be discussed. Search and read excerpts: the subagent reads the files in full, and your context must last the whole batch. Ask the user everything at once, within the number of questions their instructions allow, each with your recommendation and what it changes for a guest or for staff. Settle the rest yourself and say so in the final report.
 
 Start the tickets that wait for no answer.
 
@@ -35,7 +35,7 @@ Spawn a new subagent. Its prompt has:
 - "Read `.ai/skills/coordonnateur/BRIEF.md` first and follow it."
 - the ticket word for word, with its number;
 - the user's decisions, marked as such, apart from your own suggestions;
-- the files you already found, and related closed tickets;
+- the paths and lines you already found, without their content, and related closed tickets;
 - the expected behaviour, with the cases a hurried reader would miss: offline devices, old queued uploads, existing rows, staff against guests, keyboard and phone;
 - what done looks like, and the attribution line for its commits.
 
@@ -46,7 +46,7 @@ If it stops on a product question, take it to the user and continue the same sub
 A report is a claim. Check it yourself:
 
 - `git log origin/staging..` lists only this ticket's commits, and the tree holds nothing else of it. Files changed by another session stay as they are.
-- Read the diff of the code, leaving out `resources/js/actions`, `resources/js/routes` and the tests, then skim the tests for the behaviour they claim.
+- Read every page of `docs/agents/review-diff.sh <page>`, up to « the end »: the code first, then the tests, to skim for the behaviour they claim. Any other way to shorten a diff hides its end.
 - Run `docs/agents/check-commit.sh`: it checks the last commit alone, whatever else is in the tree.
 - Try whatever the report says was not tried and that a user would see: the phone size is the usual gap.
 - The retro was done, and its commits are justified by something that happened.
