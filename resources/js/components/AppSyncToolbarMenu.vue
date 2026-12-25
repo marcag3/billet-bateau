@@ -18,13 +18,13 @@
             label="!"
         />
         <q-badge
-            v-else-if="outboxPendingCount > 0"
+            v-else-if="syncHealth.hasWaitingChanges"
             floating
             rounded
             class="pointer-events-none top-0.5! right-0.5!"
             color="amber"
             text-color="black"
-            :label="String(outboxPendingCount)"
+            label="↑"
         />
         <q-badge
             v-else-if="syncHealth.hasSyncActivity"
@@ -92,14 +92,24 @@ const showErrorBadge = computed(
         visibleBlock.value !== null ||
         hasOutboxCommitError.value ||
         syncHealth.toolbarSeverity === "error" ||
-        (syncHealth.hasToolbarHealthAlert &&
-            (syncHealth.downloadError.length > 0 ||
-                syncHealth.uploadError.length > 0)),
+        syncHealth.downloadErrorAlert.length > 0 ||
+        syncHealth.stuckSinceLabel.length > 0,
 );
+
+const waitingChangesLabels = computed((): string[] => {
+    if (visibleBlock.value !== null) {
+        return [t("sync.queueBlocked.title")];
+    }
+    if (syncHealth.stuckSinceLabel.length > 0) {
+        return [t("sync.changesStuck.title")];
+    }
+    return syncHealth.hasWaitingChanges ? [t("sync.changesWaiting")] : [];
+});
 
 const toolbarLabel = computed(() =>
     [
         t("sync.toolbarTitle"),
+        syncHealth.toolbarStatusLabel,
         ...(notices.value.length > 0
             ? [
                   t(
@@ -109,7 +119,11 @@ const toolbarLabel = computed(() =>
                   ),
               ]
             : []),
-        ...(visibleBlock.value !== null ? [t("sync.queueBlocked.title")] : []),
+        ...waitingChangesLabels.value,
+        ...(syncHealth.downloadErrorAlert.length > 0 ||
+        (hasOutboxCommitError.value && visibleBlock.value === null)
+            ? [t("sync.toolbarError")]
+            : []),
     ].join(". "),
 );
 

@@ -1,12 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
     deriveSyncHealth,
+    isBenignNetworkErrorMessage,
     isBenignUploadFailureForSyncHealth,
     isInsideConnectingGrace,
     shouldReportDownloadSyncErrorToSentry,
     shouldReportUploadSyncErrorToSentry,
     shouldSuppressPowerSyncErrorForSentry,
     SYNC_CONNECTING_GRACE_MS,
+    SYNC_ERROR_GRACE_MS,
     type SyncHealthSnapshot,
 } from "../../powersync/sync-health";
 
@@ -31,6 +33,8 @@ function snapshot(
         userScopeHasSynced: false,
         programScopeHasSynced: false,
         connectingSinceMs: null,
+        troubleSinceMs: null,
+        downloadFaultSinceMs: null,
         ...overrides,
     };
 }
@@ -171,11 +175,25 @@ describe("deriveSyncHealth", () => {
                 connected: false,
                 hasSynced: false,
                 downloadError: "Failed to fetch",
+                troubleSinceMs: nowMs - SYNC_ERROR_GRACE_MS,
             }),
             nowMs,
         );
 
         expect(result.phase).toBe("sync_blocked");
+    });
+
+    test("does not call a first sync blocked for a short cut", () => {
+        const result = deriveSyncHealth(
+            snapshot({
+                hasSynced: false,
+                downloadError: "Failed to fetch",
+                troubleSinceMs: nowMs - SYNC_ERROR_GRACE_MS + 1,
+            }),
+            nowMs,
+        );
+
+        expect(result.phase).toBe("connecting");
     });
 
     test("reports stale local when connecting flag persists after grace expires", () => {
@@ -225,12 +243,43 @@ describe("isInsideConnectingGrace", () => {
     });
 });
 
+describe("isBenignNetworkErrorMessage", () => {
+    test.each([
+        "network error",
+        "TypeError: network error",
+        "TypeError: Failed to fetch",
+        "Failed to fetch /api/me",
+        "Load failed",
+        "AbortError: The user aborted a request.",
+        "signal is aborted without reason",
+        "AbortOperation: Pending fetch request to https://sync.test/sync/stream has been aborted.",
+        "Delaying due to previously encountered CRUD item.",
+        "Sync stream connection timed out after 30000ms",
+        "Error: Write checkpoint request timed out after 30000ms",
+        "TimeoutError: signal timed out",
+    ])("recognizes a cut: %s", (message) => {
+        expect(isBenignNetworkErrorMessage(message)).toBe(true);
+    });
+
+    test.each([
+        "Storage failed after a network error on the volume",
+        "JsonRequestError: network error",
+        "Image upload failed",
+        "Database lock timed out after 30000ms",
+        "AbortError: The transaction was aborted, so the request cannot be fulfilled.",
+        "SQLITE_ABORT: query aborted",
+        "current transaction is aborted, commands ignored until end of transaction block",
+        "abort due to constraint violation",
+    ])("does not take another problem for a cut: %s", (message) => {
+        expect(isBenignNetworkErrorMessage(message)).toBe(false);
+    });
+});
+
 describe("isBenignUploadFailureForSyncHealth", () => {
     test("treats network failures as benign when browser is offline", () => {
         expect(
             isBenignUploadFailureForSyncHealth("Failed to fetch", {
                 browserOnline: false,
-                connected: false,
                 connectingSinceMs: null,
                 nowMs,
             }),
@@ -241,23 +290,24 @@ describe("isBenignUploadFailureForSyncHealth", () => {
         expect(
             isBenignUploadFailureForSyncHealth("Failed to fetch", {
                 browserOnline: true,
-                connected: false,
                 connectingSinceMs: nowMs - 1_000,
                 nowMs,
             }),
         ).toBe(true);
     });
 
-    test("does not hide network failures when online and disconnected past grace", () => {
-        expect(
-            isBenignUploadFailureForSyncHealth("Failed to fetch", {
-                browserOnline: true,
-                connected: false,
-                connectingSinceMs: nowMs - SYNC_CONNECTING_GRACE_MS - 1,
-                nowMs,
-            }),
-        ).toBe(false);
-    });
+    test.each(["Failed to fetch", "TypeError: network error"])(
+        "treats « %s » as benign when the browser believes it is online",
+        (message) => {
+            expect(
+                isBenignUploadFailureForSyncHealth(message, {
+                    browserOnline: true,
+                    connectingSinceMs: null,
+                    nowMs,
+                }),
+            ).toBe(true);
+        },
+    );
 });
 
 describe("shouldReportUploadSyncErrorToSentry", () => {
@@ -293,7 +343,7 @@ describe("shouldReportUploadSyncErrorToSentry", () => {
         ).toBe(true);
     });
 
-    test("reports network upload failures when online and disconnected past grace", () => {
+    test("does not report a cut when online and disconnected past grace", () => {
         expect(
             shouldReportUploadSyncErrorToSentry(
                 "Failed to fetch",
@@ -303,7 +353,7 @@ describe("shouldReportUploadSyncErrorToSentry", () => {
                 }),
                 nowMs,
             ),
-        ).toBe(true);
+        ).toBe(false);
     });
 });
 
@@ -321,6 +371,7 @@ describe("shouldReportDownloadSyncErrorToSentry", () => {
                 snapshot({
                     connected: false,
                     hasSynced: false,
+                    troubleSinceMs: nowMs - SYNC_ERROR_GRACE_MS,
                 }),
                 nowMs,
             ),

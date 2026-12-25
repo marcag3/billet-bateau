@@ -1,6 +1,9 @@
 import { LogLevels, type LogRecord, type PowerSyncLogger } from "@powersync/common";
 import * as Sentry from "@sentry/vue";
-import { shouldSuppressPowerSyncErrorForSentry } from "./sync-health";
+import {
+    formatSyncErrorMessage,
+    shouldSuppressPowerSyncErrorForSentry,
+} from "./sync-health";
 import { syncHealthSnapshot } from "./sync-health-state";
 
 function resolveLogLevelName(level: number): Sentry.SeverityLevel {
@@ -75,12 +78,20 @@ export function createPowerSyncLogger(
 
             const snapshot = syncHealthSnapshot.value;
 
+            // PowerSync logs « Sync error » and gives the cause apart.
+            const messages = [
+                mainMessage,
+                formatSyncErrorMessage(record.error),
+            ].filter((message) => message.length > 0);
+
             if (
-                shouldSuppressPowerSyncErrorForSentry(mainMessage, {
-                    browserOnline: snapshot.browserOnline,
-                    connectingSinceMs: snapshot.connectingSinceMs,
-                    nowMs: Date.now(),
-                })
+                messages.some((message) =>
+                    shouldSuppressPowerSyncErrorForSentry(message, {
+                        browserOnline: snapshot.browserOnline,
+                        connectingSinceMs: snapshot.connectingSinceMs,
+                        nowMs: Date.now(),
+                    }),
+                )
             ) {
                 return;
             }

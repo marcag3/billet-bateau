@@ -106,7 +106,7 @@ describe('signing out from the user menu', () => {
         expect(question()).toBeNull();
         expect(logout).not.toHaveBeenCalled();
         expect(messages()).toContain(OUT_OF_REACH);
-        expect(messages()).toContain('2 unsent changes are kept.');
+        expect(messages()).toContain('Your unsent changes are kept.');
     });
 
     it('asks before it loses the waiting writes, and says that they are kept when it fails', async () => {
@@ -114,14 +114,14 @@ describe('signing out from the user menu', () => {
         logout.mockRejectedValue(new ServerUnreachableError('/logout'));
 
         await chooseDisconnect();
-        expect(question()?.textContent).toContain('will be lost');
+        expect(question()?.textContent).toContain('Changes have not been sent yet and will be lost');
         expect(logout).not.toHaveBeenCalled();
 
         button('Disconnect').click();
         await settleDialogs();
 
         expect(logout).toHaveBeenCalledOnce();
-        expect(messages()).toContain('1 unsent change is kept.');
+        expect(messages()).toContain('Your unsent changes are kept.');
     });
 
     it('shows that it waits, and ignores a second request meanwhile', async () => {

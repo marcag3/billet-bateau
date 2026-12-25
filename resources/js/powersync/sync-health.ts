@@ -1,5 +1,11 @@
 export const SYNC_CONNECTING_GRACE_MS = 8_000;
 
+/** PowerSync tries again after 5 seconds: an error that outlives two attempts is not a short cut. */
+export const SYNC_ERROR_GRACE_MS = 15_000;
+
+/** Past this, staff should know that their changes do not leave, even if only the network is missing. */
+export const STUCK_CHANGES_MS = 5 * 60_000;
+
 export type SyncHealthPhase =
     | "unavailable"
     | "offline"
@@ -25,6 +31,10 @@ export type SyncHealthSnapshot = {
     userScopeHasSynced: boolean;
     programScopeHasSynced: boolean;
     connectingSinceMs: number | null;
+    /** Since when the exchange with the server fails without a break, while the browser is online. */
+    troubleSinceMs: number | null;
+    /** Since when the download fails for another reason than the network. */
+    downloadFaultSinceMs: number | null;
 };
 
 export type DerivedSyncHealth = {
@@ -43,6 +53,14 @@ export function isInsideConnectingGrace(
     }
 
     return nowMs - connectingSinceMs < SYNC_CONNECTING_GRACE_MS;
+}
+
+function hasLasted(
+    sinceMs: number | null,
+    durationMs: number,
+    nowMs: number,
+): boolean {
+    return sinceMs != null && nowMs - sinceMs >= durationMs;
 }
 
 export function formatSyncErrorMessage(error: unknown): string {
@@ -176,6 +194,18 @@ export function deriveSyncHealth(
         };
     }
 
+    if (
+        !hasLasted(input.troubleSinceMs, SYNC_ERROR_GRACE_MS, nowMs) &&
+        !isBenignPowerSyncAuthErrorMessage(input.downloadError)
+    ) {
+        return {
+            phase: "connecting",
+            toolbarIcon: "cloud_sync",
+            toolbarSeverity: "none",
+            toolbarStatusKey: "sync.toolbarStatusConnecting",
+        };
+    }
+
     return {
         phase: "sync_blocked",
         toolbarIcon: "cloud_off",
@@ -184,19 +214,42 @@ export function deriveSyncHealth(
     };
 }
 
-const BENIGN_NETWORK_ERROR_FRAGMENTS = [
-    "failed to fetch",
-    "networkerror",
-    "network request failed",
-    "load failed",
-    "net::err",
-    "the internet connection appears to be offline",
-    "aborted",
-    "abort",
-    "delaying due to previously encountered crud item",
-    "failed to create websocket",
-    "failed to connect websocket",
-    "websocket connection",
+/** The names that an error may carry before its text. Not `JsonRequestError`: there, the server answered. */
+const ERROR_NAME_PREFIX =
+    /^(?:(?:TypeError|Error|AbortError|AbortOperation|NetworkError|TimeoutError|ServerUnreachableError): )+/;
+
+/**
+ * How browsers and PowerSync word a request that was cut or stopped. Anchored: « upload failed » or
+ * « transaction was aborted » are other problems.
+ */
+const NETWORK_ERROR_PATTERNS = [
+    /^failed to fetch/i,
+    /^networkerror when attempting to fetch/i,
+    // Chrome, when an open stream is cut.
+    /^network error$/i,
+    /^network request failed/i,
+    /^load failed/i,
+    /^the network connection was lost/i,
+    /^the internet connection appears to be offline/i,
+    /net::err/i,
+    /^the user aborted a request/i,
+    /^the operation was aborted/i,
+    /^signal is aborted without reason/i,
+    /^bodystreambuffer was aborted/i,
+    /^fetch is aborted/i,
+    /^operation aborted by abort controller/i,
+    /^pending fetch request to \S+ has been aborted/i,
+    /^cancelling network request/i,
+    /^abort request received/i,
+    /^connection request (?:has been )?aborted/i,
+    /^closing sync stream network requests/i,
+    // A network that never answers.
+    /^(?:sync stream connection|(?:write )?checkpoint request) timed out after \d+ms/i,
+    /^signal timed out/i,
+    /^the operation timed out/i,
+    /^delaying due to previously encountered crud item/i,
+    /^failed to (?:create|connect) websocket/i,
+    /^websocket connection/i,
 ] as const;
 
 /** Expected during PowerSync JWT rotation and stream teardown before reconnect. */
@@ -229,7 +282,9 @@ function messageIncludesFragment(
  * @param message
  */
 export function isBenignNetworkErrorMessage(message: string): boolean {
-    return messageIncludesFragment(message, BENIGN_NETWORK_ERROR_FRAGMENTS);
+    const text = message.trim().replace(ERROR_NAME_PREFIX, "");
+
+    return NETWORK_ERROR_PATTERNS.some((pattern) => pattern.test(text));
 }
 
 function isBenignPowerSyncReconnectErrorMessage(message: string): boolean {
@@ -248,7 +303,68 @@ function isBenignPowerSyncServerErrorMessage(message: string): boolean {
 }
 
 /**
- * Whether an upload network failure should be hidden while sync is degraded.
+ * The download error that staff should see: neither a cut, which PowerSync repairs alone, nor an error
+ * that just appeared. An expired session does not repair itself.
+ *
+ * @param snapshot
+ * @param nowMs
+ */
+export function downloadErrorToShow(
+    snapshot: SyncHealthSnapshot,
+    nowMs: number,
+): string {
+    const error = snapshot.downloadError.trim();
+
+    if (!snapshot.browserOnline || isBenignNetworkErrorMessage(error)) {
+        return "";
+    }
+
+    return isBenignPowerSyncAuthErrorMessage(error) ||
+        hasLasted(snapshot.downloadFaultSinceMs, SYNC_ERROR_GRACE_MS, nowMs)
+        ? error
+        : "";
+}
+
+/**
+ * Whether only the network is missing. The browser may believe it is online: a Wi-Fi without Internet.
+ *
+ * @param snapshot
+ */
+export function isServerOutOfReach(snapshot: SyncHealthSnapshot): boolean {
+    if (!snapshot.browserOnline) {
+        return true;
+    }
+
+    const errors = [snapshot.downloadError, snapshot.uploadError].filter(
+        (error) => error.trim().length > 0,
+    );
+
+    return (
+        errors.every(isBenignNetworkErrorMessage) &&
+        (!snapshot.connected || snapshot.uploadError.trim().length > 0)
+    );
+}
+
+/**
+ * Whether the network has been missing for so long that waiting changes are worth an alert. A browser
+ * that knows it is offline already says so.
+ *
+ * @param snapshot
+ * @param nowMs
+ */
+export function areWaitingChangesStuck(
+    snapshot: SyncHealthSnapshot,
+    nowMs: number,
+): boolean {
+    return (
+        snapshot.browserOnline &&
+        isServerOutOfReach(snapshot) &&
+        hasLasted(snapshot.troubleSinceMs, STUCK_CHANGES_MS, nowMs)
+    );
+}
+
+/**
+ * Whether an upload failure should be hidden: a cut, which PowerSync repairs alone.
  *
  * @param formattedMessage
  * @param options
@@ -257,7 +373,6 @@ export function isBenignUploadFailureForSyncHealth(
     formattedMessage: string,
     options: {
         browserOnline: boolean;
-        connected: boolean;
         connectingSinceMs: number | null;
         nowMs: number;
     },
@@ -272,10 +387,6 @@ export function isBenignUploadFailureForSyncHealth(
 
     if (isInsideConnectingGrace(options.connectingSinceMs, options.nowMs)) {
         return true;
-    }
-
-    if (!options.connected) {
-        return false;
     }
 
     return isBenignNetworkErrorMessage(formattedMessage);
@@ -299,7 +410,6 @@ export function shouldReportUploadSyncErrorToSentry(
 
     return !isBenignUploadFailureForSyncHealth(formattedMessage, {
         browserOnline: snapshot.browserOnline,
-        connected: snapshot.connected,
         connectingSinceMs: snapshot.connectingSinceMs,
         nowMs,
     });

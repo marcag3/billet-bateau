@@ -1,8 +1,16 @@
 import { computed, reactive } from "vue";
 import { useI18n } from "vue-i18n";
-import { deriveSyncHealth } from "../powersync/sync-health";
+import {
+    areWaitingChangesStuck,
+    deriveSyncHealth,
+    downloadErrorToShow,
+    isServerOutOfReach,
+} from "../powersync/sync-health";
 import { syncHealthSnapshot } from "../powersync/sync-health-state";
-import { outboxCommitError } from "../powersync/powersync-runtime-state";
+import {
+    outboxCommitError,
+    outboxPendingCount,
+} from "../powersync/powersync-runtime-state";
 
 /**
  * @param value
@@ -47,13 +55,29 @@ export function useSyncHealth() {
         return t("sync.toolbarLastSynced", { time: lastSyncedTime });
     });
 
-    const hasToolbarHealthAlert = computed(() => {
-        if (derived.value.toolbarSeverity !== "none") {
-            return true;
-        }
+    const downloadErrorAlert = computed(() =>
+        downloadErrorToShow(syncHealthSnapshot.value, Date.now()),
+    );
 
-        return syncHealthSnapshot.value.downloadError.trim().length > 0;
+    const hasWaitingChanges = computed(() => outboxPendingCount.value > 0);
+
+    /** Since when the waiting changes cannot leave, once it is long enough to tell. */
+    const stuckSinceLabel = computed(() => {
+        const { troubleSinceMs } = syncHealthSnapshot.value;
+
+        return hasWaitingChanges.value &&
+            troubleSinceMs != null &&
+            areWaitingChangesStuck(syncHealthSnapshot.value, Date.now())
+            ? formatLastSyncedAt(new Date(troubleSinceMs), locale.value)
+            : "";
     });
+
+    const hasToolbarHealthAlert = computed(
+        () =>
+            derived.value.toolbarSeverity !== "none" ||
+            downloadErrorAlert.value.length > 0 ||
+            stuckSinceLabel.value.length > 0,
+    );
 
     const toolbarIcon = computed(() => {
         if (outboxCommitError.value.length > 0 || hasToolbarHealthAlert.value) {
@@ -99,6 +123,14 @@ export function useSyncHealth() {
         toolbarStatusLabel,
         lastSyncedLabel,
         hasToolbarHealthAlert,
+        downloadErrorAlert,
+        hasWaitingChanges,
+        stuckSinceLabel,
+        waitsForNetwork: computed(
+            () =>
+                derived.value.phase !== "connecting" &&
+                isServerOutOfReach(syncHealthSnapshot.value),
+        ),
         downloadError: computed(
             () => syncHealthSnapshot.value.downloadError,
         ),

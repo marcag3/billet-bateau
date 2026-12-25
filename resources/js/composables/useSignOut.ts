@@ -27,14 +27,12 @@ export function useSignOut(onSignedOut: () => Promise<unknown>) {
     );
 
     function announceFailure(reasonKey: 'auth.signOutUnreachable' | 'auth.signOutFailed'): void {
-        const count = outboxPendingCount.value;
-
         dismissFailure();
         dismissFailure = $q.notify({
             type: 'negative',
             timeout: 10_000,
             message: t(reasonKey),
-            caption: count > 0 ? t('auth.unsentChangesKept', { count }, count) : undefined,
+            caption: outboxPendingCount.value > 0 ? t('auth.unsentChangesKept') : undefined,
             actions: [{ label: t('common.close'), color: 'white' }],
         });
     }
@@ -66,15 +64,14 @@ export function useSignOut(onSignedOut: () => Promise<unknown>) {
             return;
         }
 
-        const pendingCount = outboxPendingCount.value;
-        if (pendingCount <= 0) {
+        if (outboxPendingCount.value <= 0) {
             void closeSession();
             return;
         }
 
         confirm({
             title: t('common.disconnect'),
-            message: t('common.disconnectUnsentChanges', { count: pendingCount }, pendingCount),
+            message: t('common.disconnectUnsentChanges'),
             okLabel: t('common.disconnect'),
             cancelLabel: t('common.stayConnected'),
             isDestructive: true,

@@ -14,7 +14,7 @@ export function announceLostWrites(count: number): void {
     Notify.create({
         type: "warning",
         timeout: 0,
-        message: i18n.global.t("sync.lostWrites", { count }, count),
+        message: i18n.global.t("sync.lostWrites"),
         actions: [{ label: i18n.global.t("common.close"), color: "dark" }],
     });
 }

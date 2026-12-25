@@ -11,7 +11,7 @@ export default {
         unknownTicketType: "type inconnu",
         disconnect: "Se déconnecter",
         disconnectUnsentChanges:
-            "{count} modification n'a pas encore été envoyée et sera perdue si vous vous déconnectez maintenant. | {count} modifications n'ont pas encore été envoyées et seront perdues si vous vous déconnectez maintenant.",
+            "Des changements n'ont pas encore été envoyés et seront perdus si vous vous déconnectez maintenant.",
         reauthenticate: "Se reconnecter",
         language: "Langue",
         welcome: "Bienvenue",
@@ -56,7 +56,7 @@ export default {
         signOutFailed:
             "Déconnexion impossible : le serveur a rencontré un problème. Votre session reste ouverte sur cet appareil. Réessayez dans quelques minutes.",
         unsentChangesKept:
-            "{count} modification en attente est conservée. | {count} modifications en attente sont conservées.",
+            "Vos changements en attente sont conservés.",
         unableSetupStatus: "Impossible de déterminer l'état de configuration.",
         unableInitCsrf: "Impossible de lancer la protection CSRF.",
         unableVerifySession: "Impossible de vérifier la session en cours.",
@@ -264,7 +264,6 @@ export default {
         unableLoadSync: "Impossible de charger la synchronisation locale.",
         persistenceLimited:
             "Le stockage du navigateur (OPFS/SQLite) n'est pas disponible. L'espace de travail ne fonctionne qu'en ligne avec ce navigateur.",
-        rowPendingSync: "En attente du serveur",
         outboxCommitFailed:
             "La synchronisation d'une modification vers le serveur a échoué pour le moment. Votre modification reste en file localement ; vous pouvez réessayer.",
         toolbarTitle: "État de la synchronisation",
@@ -279,8 +278,16 @@ export default {
         toolbarStatusUploading: "Envoi des modifications…",
         toolbarStatusDownloading: "Téléchargement des mises à jour…",
         diagnosticsDetailsLabel: "Détails techniques",
-        pendingWritesCount:
-            "Aucune écriture en attente | 1 écriture en attente | {count} écritures en attente",
+        changesWaiting: "Des changements attendent d'être envoyés",
+        changesWaitingForNetwork:
+            "Vos changements partiront au retour du réseau",
+        changesStuck: {
+            title: "Vos changements ne partent pas de cet appareil",
+            body: "Cet appareil ne joint plus le serveur depuis le {time}. Vérifiez la connexion Internet, laissez l'application ouverte et ne vous déconnectez pas.",
+        },
+        toolbarError: "Erreur, ouvrez le menu",
+        diagnosticsQueuedWrites: "Écritures dans la file",
+        diagnosticsDownloadError: "Erreur de téléchargement",
         diagnosticsConnected: "Connecté",
         diagnosticsConnecting: "Connexion en cours",
         diagnosticsHasSynced: "Synchronisation initiale terminée",
@@ -292,7 +299,7 @@ export default {
         diagnosticsProgramScope: "Données de l'espace de travail",
         diagnosticsUploadError: "Erreur d'envoi",
         lostWrites:
-            "{count} changement pas encore envoyé du compte précédent a été effacé de cet appareil. | {count} changements pas encore envoyés du compte précédent ont été effacés de cet appareil.",
+            "Des changements pas encore envoyés du compte précédent ont été effacés de cet appareil.",
         notices: {
             title: "Changements à vérifier",
             intro:
@@ -345,7 +352,7 @@ export default {
             title:
                 "Le serveur n'arrive pas à enregistrer vos changements",
             body:
-                "Depuis le {time}, 1 changement attend sur cet appareil. L'application réessaie sans arrêt : laissez-la ouverte et ne vous déconnectez pas. | Depuis le {time}, {count} changements attendent sur cet appareil. L'application réessaie sans arrêt : laissez-la ouverte et ne vous déconnectez pas.",
+                "Des changements attendent sur cet appareil depuis le {time}. L'application réessaie sans arrêt : laissez-la ouverte et ne vous déconnectez pas.",
         },
     },
     publicLayout: {

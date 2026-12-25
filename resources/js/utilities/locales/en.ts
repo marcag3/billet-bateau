@@ -11,7 +11,7 @@ export default {
         unknownTicketType: "unknown type",
         disconnect: "Disconnect",
         disconnectUnsentChanges:
-            "{count} change has not been sent yet and will be lost if you disconnect now. | {count} changes have not been sent yet and will be lost if you disconnect now.",
+            "Changes have not been sent yet and will be lost if you disconnect now.",
         reauthenticate: "Reauthenticate",
         language: "Language",
         welcome: "Welcome",
@@ -55,7 +55,7 @@ export default {
         signOutFailed:
             "Could not disconnect: the server had a problem. You are still signed in on this device. Try again in a few minutes.",
         unsentChangesKept:
-            "{count} unsent change is kept. | {count} unsent changes are kept.",
+            "Your unsent changes are kept.",
         unableSetupStatus: "Unable to determine setup status.",
         unableInitCsrf: "Unable to initialize CSRF protection.",
         unableVerifySession: "Unable to verify the current session.",
@@ -254,7 +254,6 @@ export default {
         unableLoadSync: "Unable to load local sync.",
         persistenceLimited:
             "Browser storage (OPFS/SQLite) is unavailable. The workspace works online only until you use a supported browser.",
-        rowPendingSync: "Pending server sync",
         outboxCommitFailed:
             "Could not sync a pending change to the server yet. Your edit is still queued locally; you can try again.",
         toolbarTitle: "Sync status",
@@ -269,8 +268,16 @@ export default {
         toolbarStatusUploading: "Uploading changes…",
         toolbarStatusDownloading: "Downloading updates…",
         diagnosticsDetailsLabel: "Technical details",
-        pendingWritesCount:
-            "No pending writes | 1 pending write | {count} pending writes",
+        changesWaiting: "Changes are waiting to be sent",
+        changesWaitingForNetwork:
+            "Your changes will be sent when the network is back",
+        changesStuck: {
+            title: "Your changes are not leaving this device",
+            body: "This device has not reached the server since {time}. Check the internet connection, leave the app open, and do not sign out.",
+        },
+        toolbarError: "Error, open the menu",
+        diagnosticsQueuedWrites: "Writes in the queue",
+        diagnosticsDownloadError: "Download error",
         diagnosticsConnected: "Connected",
         diagnosticsConnecting: "Connecting",
         diagnosticsHasSynced: "Initial sync complete",
@@ -282,7 +289,7 @@ export default {
         diagnosticsProgramScope: "Workspace data",
         diagnosticsUploadError: "Upload error",
         lostWrites:
-            "{count} unsent change of the previous account was erased from this device. | {count} unsent changes of the previous account were erased from this device.",
+            "Unsent changes of the previous account were erased from this device.",
         notices: {
             title: "Changes to check",
             intro:
@@ -335,7 +342,7 @@ export default {
             title:
                 "The server cannot save your changes",
             body:
-                "Since {time}, 1 change is waiting on this device. The app keeps retrying: leave it open, and do not sign out. | Since {time}, {count} changes are waiting on this device. The app keeps retrying: leave it open, and do not sign out.",
+                "Changes have been waiting on this device since {time}. The app keeps retrying: leave it open, and do not sign out.",
         },
     },
     publicLayout: {

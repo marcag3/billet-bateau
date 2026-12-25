@@ -346,7 +346,7 @@ describe("a start without the server", () => {
         expect(databases[1].disconnectAndClear).toHaveBeenCalledOnce();
         expect(currentUserIdRef.value).toBe("user-b");
         expect(Notify.create).toHaveBeenCalledWith(
-            expect.objectContaining({ type: "warning", message: expect.stringContaining("2") }),
+            expect.objectContaining({ type: "warning", message: expect.stringContaining("were erased from this device") }),
         );
     });
 });
