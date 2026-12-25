@@ -17,6 +17,17 @@ export function isControlPanelManifestModifiable(
     );
 }
 
+/** Once the trip has left, only a guest with a booking can be taken off: they then count as absent. */
+export function canRemovePassenger(
+    voyage: { status?: string | null } | null,
+    passenger: { booking_id: string | null },
+): boolean {
+    return (
+        isControlPanelManifestModifiable(voyage) ||
+        (voyage?.status === 'underway' && passenger.booking_id !== null)
+    );
+}
+
 /** Staff may give away the seats of guests who are not here, from 5 minutes before departure. */
 export function isSeatReleaseOpen(departureAt: Date | string | null, nowMs: number): boolean {
     if (departureAt == null) {
@@ -285,7 +296,7 @@ export function buildManifestEntries(
             ticket: null,
             ticketId,
             canCheckIn: false,
-            canRemove: modifiable || (underway && bookingId != null),
+            canRemove: canRemovePassenger(card.voyage, { booking_id: bookingId }),
         });
     }
 

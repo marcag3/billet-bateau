@@ -286,6 +286,30 @@ export function useCancellationDialogs() {
         });
     }
 
+    /** With a booking, the guest is expected again, or absent once the trip has left. */
+    function confirmRemovePassenger(input: { name: string; hasBooking: boolean; onOk: OnOk }): void {
+        const { name, onOk } = input;
+        if (input.hasBooking) {
+            confirm({
+                title: t('programsControl.undoCheckIn'),
+                message: t('programsControl.undoCheckInConfirm', { name, count: 1 }, 1),
+                okLabel: t('programsControl.undoCheckIn'),
+                cancelLabel: t('programsControl.keepCheckIn'),
+                isDestructive: true,
+                onOk,
+            });
+            return;
+        }
+        confirm({
+            title: t('programsControl.removePassengerTitle'),
+            message: t('programsControl.removePassengerConfirm', { name }),
+            okLabel: t('programsControl.removePassenger'),
+            cancelLabel: t('common.keep'),
+            isDestructive: true,
+            onOk,
+        });
+    }
+
     function confirmDeleteVoyage(input: { passengerCount: number; onOk: OnOk }): void {
         confirm({
             title: t('programsControlAdmin.deleteVoyageTitle'),
@@ -309,6 +333,7 @@ export function useCancellationDialogs() {
         confirmReschedule,
         confirmRevertDeparture,
         confirmCancelBooking,
+        confirmRemovePassenger,
         confirmDeleteVoyage,
     };
 }

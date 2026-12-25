@@ -158,29 +158,16 @@
         </AppCardSection>
 
         <AppCardSection :label="t('programsControl.passengers')">
-            <AppEmptyListRow :show="passengers.length === 0" :message="t('programsControlAdmin.noPassengers')" />
-            <q-list v-if="passengers.length > 0" separator>
-                <q-item v-for="passenger in passengers" :key="String(passenger.id)">
-                    <q-item-section>{{ passenger.name ?? '—' }}</q-item-section>
-                    <q-item-section side>
-                        <q-btn
-                            v-if="passenger.booking_id"
-                            flat
-                            dense
-                            color="primary"
-                            :label="t('programsControlAdmin.viewBooking')"
-                            @click="() => onViewBooking(String(passenger.booking_id))"
-                        />
-                        <q-btn
-                            flat
-                            dense
-                            color="negative"
-                            icon="person_remove"
-                            :aria-label="t('programsControl.removePassenger')"
-                            @click="() => onRemovePassenger(passenger)"
-                        />
-                    </q-item-section>
-                </q-item>
+            <q-list separator>
+                <AppEmptyListRow :show="passengers.length === 0" :message="t('programsControlAdmin.noPassengers')" />
+                <AppControlVoyagePassengerRow
+                    v-for="passenger in passengers"
+                    :key="passenger.id"
+                    :passenger="passenger"
+                    :can-remove="canRemovePassenger(currentVoyage, passenger)"
+                    @open-booking="onViewBooking(String(passenger.booking_id))"
+                    @remove="onRemovePassenger(passenger)"
+                />
             </q-list>
         </AppCardSection>
 
@@ -204,12 +191,14 @@ import {
     changedProgramInputToIso,
     instantToProgramInputValue,
 } from '../../utilities/datetime-input';
+import { canRemovePassenger } from '../../utilities/control-panel-manifest';
 import { canDeleteVoyage, canRestoreTrip } from '../../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import { liveQueryRows } from '../../powersync/live-query-casts';
 import type { VoyageOutput } from '../../powersync/voyages.collection';
 import type { PassengerOutput } from '../../powersync/passengers.collection';
+import { useControlPanelUndoCheckIn } from '../../composables/useControlPanelUndoCheckIn';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
 import { useProgramBoats } from '../../composables/useProgramBoats';
 import { useProgramGuides } from '../../composables/useProgramGuides';
@@ -226,6 +215,7 @@ import AppCardSection from '../ui/AppCardSection.vue';
 import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 import AppProgramTimezoneNotice from '../molecules/AppProgramTimezoneNotice.vue';
+import AppControlVoyagePassengerRow from './AppControlVoyagePassengerRow.vue';
 import AppOnWaterConflictDialog from './AppOnWaterConflictDialog.vue';
 
 const props = defineProps<{
@@ -241,7 +231,13 @@ const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
 const $q = useQuasar();
 const { confirm } = useConfirmDialog();
-const { confirmCancelTrip, confirmUncancelTrip, confirmRevertDeparture, confirmDeleteVoyage } = useCancellationDialogs();
+const {
+    confirmCancelTrip,
+    confirmUncancelTrip,
+    confirmRevertDeparture,
+    confirmRemovePassenger,
+    confirmDeleteVoyage,
+} = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
 const { runWithNotify } = useNotifyAsyncAction();
 const {
@@ -251,10 +247,10 @@ const {
     markArrival,
     revertDeparture,
     revertArrival,
-    removePassenger,
     cancelTrip,
     uncancelTrip,
 } = useControlVoyageAdminOps();
+const { removePassenger } = useControlPanelUndoCheckIn();
 
 const nowMs = useCurrentTime();
 const isDeleting = ref(false);
@@ -652,13 +648,10 @@ function onViewBooking(bookingId: string): void {
 }
 
 function onRemovePassenger(passenger: PassengerOutput): void {
-    confirm({
-        title: t('programsControl.removePassengerTitle'),
-        message: t('programsControl.removePassengerConfirm', { name: passenger.name ?? '—' }),
-        okLabel: t('programsControl.removePassenger'),
-        cancelLabel: t('common.keep'),
-        isDestructive: true,
-        onOk: () => removePassenger(String(passenger.id)),
+    confirmRemovePassenger({
+        name: passenger.name ?? '—',
+        hasBooking: passenger.booking_id !== null,
+        onOk: () => removePassenger(passenger.id),
     });
 }
 </script>

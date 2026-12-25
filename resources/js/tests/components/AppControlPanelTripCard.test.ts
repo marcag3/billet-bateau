@@ -15,12 +15,11 @@ vi.mock('vue-i18n', () => ({
     }),
 }));
 
-vi.mock('../../composables/useConfirmDialog', () => ({
-    useConfirmDialog: () => ({ confirm: ({ onOk }: { onOk: () => void }) => onOk() }),
-}));
-
 vi.mock('../../composables/useCancellationDialogs', () => ({
-    useCancellationDialogs: () => ({ confirmCancelBooking: ({ onOk }: { onOk: () => void }) => onOk() }),
+    useCancellationDialogs: () => ({
+        confirmCancelBooking: ({ onOk }: { onOk: () => void }) => onOk(),
+        confirmRemovePassenger: ({ onOk }: { onOk: () => void }) => onOk(),
+    }),
 }));
 
 enableAutoUnmount(afterEach);
@@ -204,7 +203,7 @@ describe('AppControlPanelTripCard list', () => {
         expect(undo.textContent).toContain('programsControl.undoCheckInName asd2 (3/10)');
         undo.click();
 
-        expect(wrapper.emitted('undo-check-in-passenger')).toEqual([['p-t2']]);
+        expect(wrapper.emitted('remove-passenger')).toEqual([['p-t2']]);
     });
 
     it('keeps a group open, with the right counts, when another device boards someone', async () => {

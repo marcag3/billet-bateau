@@ -963,6 +963,7 @@ export default {
         arriveSuccess: "Arrivée enregistrée.",
         passengerAdded: "Passager ajouté.",
         passengerRemoved: "Passager retiré.",
+        passengerAlreadyRemoved: "Cette personne n'est plus sur le manifeste.",
         addWalkIn: "Ajouter un client sans réservation",
         addWalkInSeats: "Ajouter un client sans réservation ({seats})",
         walkInSeats: "Client sans réservation ({seats})",

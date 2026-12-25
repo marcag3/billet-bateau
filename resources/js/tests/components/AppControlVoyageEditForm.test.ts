@@ -40,9 +40,11 @@ vi.mock('../../composables/useProgramTripSelectOptions', () => ({
 vi.mock('../../composables/useControlVoyageAdminOps', () => ({
     useControlVoyageAdminOps: () => ({
         updateVoyage: mocks.updateVoyage,
-        removePassenger: mocks.removePassenger,
         startDeparture: mocks.startDeparture,
     }),
+}));
+vi.mock('../../composables/useControlPanelUndoCheckIn', () => ({
+    useControlPanelUndoCheckIn: () => ({ removePassenger: mocks.removePassenger }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: mocks.confirm }),
@@ -264,17 +266,57 @@ describe('AppControlVoyageEditForm when another device changes the voyage', () =
     });
 });
 
-it('names the passenger to take off the manifest', async () => {
-    mocks.programTimezone = ref('America/Toronto');
-    const form = await mountForm({}, [{ id: 'passenger-1', voyage_id: 'voyage-1', name: 'Julie Roy', booking_id: null }]);
+describe('taking someone off the manifest', () => {
+    const booked = { id: 'passenger-1', voyage_id: 'voyage-1', name: 'Julie Roy', booking_id: 'booking-1' };
+    const unbooked = { id: 'passenger-2', voyage_id: 'voyage-1', name: 'Eve Côté', booking_id: null };
+    const BOOKED = 'programsControl.undoCheckInName Julie Roy';
+    const UNBOOKED = 'programsControl.removePassengerName Eve Côté';
+    const removals = (form: VueWrapper) =>
+        form
+            .findAll('button[aria-label]')
+            .map((item) => item.attributes('aria-label'))
+            .filter((label) => label === BOOKED || label === UNBOOKED);
 
-    await form.get('button[aria-label="programsControl.removePassenger"]').trigger('click');
-    const [{ message, isDestructive, onOk }] = mocks.confirm.mock.lastCall ?? [];
+    beforeEach(() => {
+        mocks.programTimezone = ref('America/Toronto');
+    });
 
-    expect(message).toBe('programsControl.removePassengerConfirm Julie Roy');
-    expect(isDestructive).toBe(true);
-    onOk();
-    expect(mocks.removePassenger).toHaveBeenCalledWith('passenger-1');
+    it.each([
+        { label: BOOKED, id: 'passenger-1', question: 'programsControl.undoCheckInConfirm Julie Roy' },
+        { label: UNBOOKED, id: 'passenger-2', question: 'programsControl.removePassengerConfirm Eve Côté' },
+    ])('asks the right question first: $question', async ({ label, id, question }) => {
+        const form = await mountForm({ status: 'ready' }, [booked, unbooked]);
+
+        await form.get(`button[aria-label="${label}"]`).trigger('click');
+        const [{ message, isDestructive, onOk }] = mocks.confirm.mock.lastCall ?? [];
+
+        expect(message).toBe(question);
+        expect(isDestructive).toBe(true);
+        onOk();
+        expect(mocks.removePassenger).toHaveBeenLastCalledWith(id);
+    });
+
+    it.each([
+        { status: 'ready', offered: [BOOKED, UNBOOKED] },
+        { status: 'underway', offered: [BOOKED] },
+        { status: 'completed', offered: [] },
+        { status: 'cancelled', offered: [] },
+    ])('is offered as on the trip card: $status', async ({ status, offered }) => {
+        const form = await mountForm({ status }, [booked, unbooked]);
+
+        expect(removals(form)).toEqual(offered);
+    });
+
+    it('keeps the focus in the list when the row that has it goes away', async () => {
+        const form = await mountForm({ status: 'ready' }, [unbooked]);
+        form.get<HTMLElement>(`button[aria-label="${UNBOOKED}"]`).element.focus();
+
+        const { passengers } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
+        passengers.value.delete('passenger-2');
+        await flushPromises();
+
+        expect(document.activeElement?.textContent).toBe('programsControlAdmin.noPassengers');
+    });
 });
 
 it.each([

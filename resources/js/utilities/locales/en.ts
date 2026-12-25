@@ -941,6 +941,7 @@ export default {
         arriveSuccess: "Arrival recorded.",
         passengerAdded: "Passenger added.",
         passengerRemoved: "Passenger removed.",
+        passengerAlreadyRemoved: "This person is no longer on the manifest.",
         addWalkIn: "Add walk-in",
         addWalkInSeats: "Add walk-in ({seats})",
         walkInSeats: "Walk-in ({seats})",

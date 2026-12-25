@@ -114,7 +114,6 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useCancellationDialogs } from '../../composables/useCancellationDialogs';
-import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import {
     buildManifestEntries,
@@ -178,15 +177,13 @@ const emit = defineEmits<{
     uncancel: [];
     'open-walk-in': [];
     'remove-booking': [bookingId: string];
-    'undo-check-in-passenger': [passengerId: string];
     'remove-passenger': [passengerId: string];
     'check-in-booking': [bookingId: string, tickets: ControlPanelBookingTicketRow[]];
     'release-seats': [];
     'open-booking': [bookingId: string];
 }>();
 const { t, locale } = useI18n();
-const { confirm } = useConfirmDialog();
-const { confirmCancelBooking } = useCancellationDialogs();
+const { confirmCancelBooking, confirmRemovePassenger } = useCancellationDialogs();
 
 const cardHeightPx = ref(CONTROL_PANEL_TRIP_CARD_MIN_HEIGHT_PX);
 const hull = computed(() => tripCardHull(cardHeightPx.value));
@@ -381,23 +378,9 @@ function onRemovePerson(entry: ManifestEntry, person: ManifestPerson): void {
     if (passengerId == null) {
         return;
     }
-    if (entry.bookingId != null) {
-        confirm({
-            title: t('programsControl.undoCheckIn'),
-            message: t('programsControl.undoCheckInConfirm', { name: person.name, count: 1 }, 1),
-            okLabel: t('programsControl.undoCheckIn'),
-            cancelLabel: t('programsControl.keepCheckIn'),
-            isDestructive: true,
-            onOk: () => emit('undo-check-in-passenger', passengerId),
-        });
-        return;
-    }
-    confirm({
-        title: t('programsControl.removePassengerTitle'),
-        message: t('programsControl.removePassengerConfirm', { name: person.name }),
-        okLabel: t('programsControl.removePassenger'),
-        cancelLabel: t('common.keep'),
-        isDestructive: true,
+    confirmRemovePassenger({
+        name: person.name,
+        hasBooking: entry.bookingId != null,
         onOk: () => emit('remove-passenger', passengerId),
     });
 }

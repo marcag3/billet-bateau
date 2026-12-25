@@ -364,23 +364,6 @@ export function useControlVoyageAdminOps() {
         );
     }
 
-    async function removePassenger(passengerId: string): Promise<void> {
-        await runWithNotify(
-            async () => {
-                const col = powersync.collections.passengers.value;
-                if (!col) {
-                    throw new Error('Collections not ready.');
-                }
-                await col.delete(passengerId).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
-            },
-            {
-                successMessage: t('programsControl.passengerRemoved'),
-                errorGeneric: t('programsControl.errorGeneric'),
-            },
-        );
-    }
-
     async function cancelTrip(input: {
         trip: TripWithRelationsRow;
         existingVoyage: VoyageOutput | null;
@@ -500,7 +483,6 @@ export function useControlVoyageAdminOps() {
         revertDeparture,
         revertArrival,
         addPassenger,
-        removePassenger,
         cancelTrip,
         uncancelTrip,
     };

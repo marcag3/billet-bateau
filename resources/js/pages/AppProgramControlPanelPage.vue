@@ -37,8 +37,7 @@
                     @arrive="confirmArrive(item)" @revert-depart="confirmRevertDepart(item)"
                     @cancel="confirmCancel(item)" @uncancel="confirmUncancel(item)" @open-walk-in="openWalkInModal(item)"
                     @remove-booking="cancelBooking"
-                    @undo-check-in-passenger="(passengerId) => undoCheckInForPassenger(passengerId, item.passengers)"
-                    @remove-passenger="(passengerId) => removePassenger(passengerId)"
+                    @remove-passenger="removePassenger"
                     @check-in-booking="(bookingId, tickets) => onCheckInBooking(item, bookingId, tickets)"
                     @release-seats="openReleaseSeatsDialog(item)"
                     @open-booking="openBookingModal" />
@@ -218,11 +217,11 @@ const nextTripDay = computed((): { ymd: string; label: string } | null => {
     };
 });
 
-const { startDeparture, markArrival, revertDeparture, removePassenger, cancelTrip, uncancelTrip } =
+const { startDeparture, markArrival, revertDeparture, cancelTrip, uncancelTrip } =
     useControlPanelVoyageOps();
 const { addWalkInBooking, cancelBooking } = useControlPanelWalkInBooking();
 const { checkInBooking } = useControlPanelCheckIn();
-const { undoCheckInForPassenger } = useControlPanelUndoCheckIn();
+const { removePassenger } = useControlPanelUndoCheckIn();
 const { releaseSeats } = useControlPanelSeatRelease();
 
 const { data: boatsRaw } = useProgramBoats(programId);
