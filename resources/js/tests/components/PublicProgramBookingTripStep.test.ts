@@ -36,13 +36,9 @@ function baseTrip(overrides: Partial<BookingTripOption> = {}): BookingTripOption
         product_name: 'Sunset cruise',
         product_description: null,
         product_banner_url: null,
-        boat_type_id: null,
-        boat_type_name: null,
         boat_type_banner_url: null,
-        water_route_id: null,
         water_route_name: null,
         water_route_duration_minutes: null,
-        water_route_trace_geojson: null,
         ticket_constraints: null,
         ...overrides,
     };
@@ -86,7 +82,6 @@ describe('PublicProgramBookingTripStep', () => {
     it('shows water route name and duration when present on the trip', () => {
         const wrapper = mountStep([
             baseTrip({
-                water_route_id: 'route-1',
                 water_route_name: 'River Loop',
                 water_route_duration_minutes: 90,
             }),

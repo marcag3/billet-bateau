@@ -52,10 +52,7 @@ class PublicBookingApiTest extends TestCase
         $r->assertJsonPath('data.trips.0.remaining_capacity', 20);
         $r->assertJsonPath('data.trips.0.product_name', 'Lake run');
         $r->assertJsonPath('data.trips.0.product_banner_url', null);
-        $r->assertJsonPath('data.trips.0.boat_type_id', null);
         $r->assertJsonPath('data.trips.0.boat_type_banner_url', null);
-        $r->assertJsonPath('data.trips.0.water_route_id', null);
-        $r->assertJsonPath('data.trips.0.water_route_trace_geojson', null);
         $r->assertJsonPath('data.ticket_types.0.id', $type->getKey());
         $r->assertJsonPath('data.ticket_types.0.title', 'Adult');
         $r->assertJsonPath('data.ticket_types.0.depends_on_ticket_type_id', null);
@@ -90,14 +87,14 @@ class PublicBookingApiTest extends TestCase
             ->assertJsonPath('data.trips.0.product_banner_url', 'https://cdn.example/'.$key);
     }
 
-    public function test_booking_options_includes_boat_type_banner_and_route_trace_geojson_when_set(): void
+    public function test_booking_options_includes_only_the_displayed_boat_type_and_route_details(): void
     {
         config(['media.public_base_url' => 'https://cdn.example']);
 
         $u = User::factory()->create();
         $program = Program::factory()->withOwner($u)->create([
             'is_active' => true,
-            'slug' => 'trace-prog',
+            'slug' => 'route-prog',
         ]);
 
         $trip = Trip::factory()->forProgram($program)->create([
@@ -121,23 +118,17 @@ class PublicBookingApiTest extends TestCase
             'water_route_id' => $waterRoute->getKey(),
         ])->save();
 
-        $response = $this->getJson('/api/public/programs/trace-prog/booking-options')
+        $response = $this->getJson('/api/public/programs/route-prog/booking-options')
             ->assertOk()
-            ->assertJsonPath('data.trips.0.boat_type_id', $boatType->getKey())
-            ->assertJsonPath('data.trips.0.boat_type_name', 'Open deck')
             ->assertJsonPath('data.trips.0.boat_type_banner_url', 'https://cdn.example/uploads/boat-banner.png')
-            ->assertJsonPath('data.trips.0.water_route_id', $waterRoute->getKey())
             ->assertJsonPath('data.trips.0.water_route_name', 'River Loop')
-            ->assertJsonPath('data.trips.0.water_route_duration_minutes', 60);
+            ->assertJsonPath('data.trips.0.water_route_duration_minutes', 60)
+            ->assertJsonMissingPath('data.trips.0.boat_type_id')
+            ->assertJsonMissingPath('data.trips.0.boat_type_name')
+            ->assertJsonMissingPath('data.trips.0.water_route_id')
+            ->assertJsonMissingPath('data.trips.0.water_route_trace_geojson');
 
         $this->assertStringNotContainsString('preparation', $response->getContent());
-
-        $traceGeoJsonRaw = $response->json('data.trips.0.water_route_trace_geojson');
-        $this->assertIsString($traceGeoJsonRaw);
-        $traceGeoJson = json_decode($traceGeoJsonRaw, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('LineString', $traceGeoJson['type'] ?? null);
-        $this->assertIsArray($traceGeoJson['coordinates'] ?? null);
-        $this->assertNotEmpty($traceGeoJson['coordinates'] ?? []);
     }
 
     public function test_booking_options_excludes_past_trips(): void

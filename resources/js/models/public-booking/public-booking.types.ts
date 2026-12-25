@@ -15,13 +15,9 @@ export type BookingTripOption = {
     product_name: string;
     product_description: string | null;
     product_banner_url: string | null;
-    boat_type_id: string | null;
-    boat_type_name: string | null;
     boat_type_banner_url: string | null;
-    water_route_id: string | null;
     water_route_name: string | null;
     water_route_duration_minutes: number | null;
-    water_route_trace_geojson: string | null;
     ticket_constraints: TripTicketConstraints | null;
 };
 

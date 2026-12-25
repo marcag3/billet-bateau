@@ -34,13 +34,9 @@ const trip: BookingTripOption = {
     product_name: 'Tour',
     product_description: null,
     product_banner_url: null,
-    boat_type_id: null,
-    boat_type_name: null,
     boat_type_banner_url: null,
-    water_route_id: null,
     water_route_name: null,
     water_route_duration_minutes: null,
-    water_route_trace_geojson: null,
     ticket_constraints: null,
 };
 

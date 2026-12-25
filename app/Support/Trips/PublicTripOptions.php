@@ -40,8 +40,8 @@ final class PublicTripOptions
                         'banner_object_key',
                     ]);
                 },
-                'product.boatType:id,name,banner_object_key',
-                'product.waterRoute:id,name,duration_minutes,trace',
+                'product.boatType:id,banner_object_key',
+                'product.waterRoute:id,name,duration_minutes',
             ])
             ->get(['id', 'program_id', 'product_id', 'scheduled_departure_at', 'ticket_setup']);
 
