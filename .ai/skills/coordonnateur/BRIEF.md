@@ -20,7 +20,7 @@ Try what is visible in the app, at desktop and phone size, after reading `docs/a
 
 - While you iterate, run only the affected tests. At the end, run `composer check` and, if PHP changed, the whole suite (`php artisan test --compact --no-ansi | tail -4`), side by side in one call.
 - Review your diff once for scope and leftovers.
-- Commit by explicit path, with `(#<ticket>)` at the end of the subject and the attribution line of the prompt at the end of the message.
+- Commit by explicit path, with `(#<ticket>)` at the end of the subject and the `Deploy:` trailers, if any, and the attribution line of the prompt at the end of the message.
 
 ## 4. Retro
 

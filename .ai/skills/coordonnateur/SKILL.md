@@ -50,6 +50,8 @@ A report is a claim. Check it yourself:
 - Run `docs/agents/check-commit.sh`: it checks the last commit alone, whatever else is in the tree.
 - Try whatever the report says was not tried and that a user would see: the phone size is the usual gap.
 - The retro was done, and its commits are justified by something that happened.
+- Each idea that the retro left out goes in a tally, with its ticket. A subagent sees a cost once and calls it small: the second time it appears, fix it yourself or put it in the next brief.
+- What the deploy needs is in a `Deploy:` trailer of the commit (`AGENTS.md`, Commits).
 
 Send a defect back to the same subagent, which still has the context.
 
@@ -62,7 +64,8 @@ Done when the ticket is closed and `git status` shows `staging` level with `orig
 ## 4. Report
 
 - Wait for the CI of the last push and give its result.
-- One line per ticket, then the steps for deploying gathered from all of them, the decisions you or a subagent took, and what nobody tried.
+- One line per ticket, then the steps for deploying, from the `Deploy:` trailers, the decisions you or a subagent took, and what nobody tried.
+- Give the tally of retro ideas that are still open.
 - Name the follow-ups and the tickets opened meanwhile, and ask whether to go on.
 
 If you are cut short, stop the running subagent, and commit or describe what it left in the tree. Say which tickets are closed and which have not started.

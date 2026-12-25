@@ -49,6 +49,8 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 
 Local-first, fully offline PWA for running boat-tour operations (programs, trips, voyages, bookings, check-in) over unstable networks. A Laravel API serves one caller: the Vue 3 + Quasar app in `resources/js`.
 
+For now, every product is free, and trips run in the summer: price and payment work has a low priority.
+
 ## Running commands
 
 PHP, Composer and npm run inside the `laravel.test` container. These instructions write commands bare: prefix each one with `docker compose exec -T laravel.test`. Git runs on the host.
@@ -76,6 +78,8 @@ Build from Quasar components and rely on Quasar's default styling. Before writin
 ## Commits
 
 `<gitmoji> [scope] message`: a unicode emoji from gitmoji.dev, an optional scope, and a short "what" (no "why").
+
+When a commit needs something at the deploy (a migration that runs before the new code, a restart, a setting, a check of the live data, a change of habit for staff), add a `Deploy: <what to do>` trailer next to the attribution line. `git log origin/main..origin/staging --reverse --format='%(trailers:key=Deploy,valueonly,separator=%x0A)' | grep .` lists what the next deploy needs.
 
 Other agent sessions may be editing this same working tree. Commit your own files by explicit path (`git commit -- <paths>`), and leave the rest of the tree as you found it.
 
