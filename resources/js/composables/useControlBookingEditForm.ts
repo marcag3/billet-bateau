@@ -763,10 +763,29 @@ export function useControlBookingEditForm(
         isSavingTicket.value = false;
     }
 
-    function confirmDeleteTicket({ ticket, name }: BookingTicketLine): void {
+    /** @param isLast What the question said. The last ticket stays, on a booking that is cancelled. */
+    async function deleteTicket(line: BookingTicketLine, isLast: boolean): Promise<void> {
+        const isStillThere = tickets.value.some(({ id }) => id === line.ticket.id);
+        if (!isStillThere || ticketsLockReason.value !== '') {
+            notifyError(null, isStillThere ? ticketsLockReason.value : t('programsControlAdmin.ticketAlreadyRemoved'));
+            return;
+        }
+        if ((tickets.value.length === 1) !== isLast) {
+            // Another device added or removed tickets meanwhile: the answer was for something else.
+            confirmDeleteTicket(line);
+            return;
+        }
+
+        await runWithNotify(() => removeBookingTicket(line.ticket.id, bookingId.value, tickets.value.length), {
+            successMessage: isLast ? t('programsControl.bookingCancelled') : t('programsControlAdmin.ticketRemoved'),
+            errorGeneric: t('programsControl.errorGeneric'),
+        });
+    }
+
+    function confirmDeleteTicket(line: BookingTicketLine): void {
+        const { name } = line;
         const remaining = tickets.value.length - 1;
-        const onOk = (): Promise<void> =>
-            removeBookingTicket(String(ticket.id), bookingId.value, remaining + 1);
+        const onOk = (): Promise<void> => deleteTicket(line, remaining === 0);
 
         if (remaining === 0) {
             void openCancelBookingDialog({ ...bookingScope(), onOk });

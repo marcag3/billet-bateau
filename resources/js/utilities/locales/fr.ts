@@ -1224,6 +1224,8 @@ export default {
         editTicket: "Modifier le billet",
         ticketAdded: "Billet ajouté.",
         ticketSaved: "Billet enregistré.",
+        ticketRemoved: "Billet retiré.",
+        ticketAlreadyRemoved: "Ce billet n'est plus dans la réservation.",
     },
     profile: {
         title: "Profil",

@@ -410,6 +410,113 @@ describe('AppControlBookingEditDialog', () => {
         expect(text(sheet())).toContain('Rétablissez la sortie pour modifier cette réservation.');
     });
 
+    describe('when staff remove a ticket', () => {
+        const tickets = () => collections().booking_tickets.value;
+        const isCancelled = () => collections().bookings.value.toArray[0].deleted_at !== null;
+        const allNotices = () => [...document.querySelectorAll<HTMLElement>('.q-notification')];
+        /** Quasar keeps those of the earlier tests on the page. */
+        let oldNotices: HTMLElement[] = [];
+        const newNotices = () =>
+            allNotices()
+                .filter((notice) => !oldNotices.includes(notice))
+                .map((notice) => [
+                    notice.classList.contains('bg-negative') ? 'error' : 'success',
+                    text(notice.querySelector('.q-notification__message') as Element),
+                ]);
+
+        async function askToRemove(name: string): Promise<void> {
+            oldNotices = allNotices();
+            await openSheet();
+            await press(`Retirer le billet de ${name}`);
+        }
+
+        /** In the question: the sheet has a button of the same name. */
+        async function answer(name: string): Promise<void> {
+            buttons(question() as Element).find((element) => nameOf(element) === name)?.click();
+            await settle();
+        }
+
+        it('says that it is removed', async () => {
+            await askToRemove('Luc');
+            await answer('Retirer le billet');
+
+            expect(tickets().has('t3')).toBe(false);
+            expect(newNotices()).toEqual([['success', 'Billet retiré.']]);
+        });
+
+        it('says that the booking is cancelled with its last ticket', async () => {
+            useData({ booking_tickets: [ticket('t3', 'Luc')] });
+            await askToRemove('Luc');
+            await answer('Annuler la réservation');
+
+            expect(isCancelled()).toBe(true);
+            expect(newNotices()).toEqual([['success', 'Réservation annulée.']]);
+        });
+
+        it.each([
+            ['the ticket', [ticket('t1', 'Marie'), ticket('t3', 'Luc')], 'booking_tickets', 'delete', 'Retirer le billet'],
+            ['the booking', [ticket('t3', 'Luc')], 'bookings', 'update', 'Annuler la réservation'],
+        ] as const)('shows the error when the write of %s fails', async (row, rows, name, write, confirm) => {
+            useData({ booking_tickets: [...rows] });
+            await askToRemove('Luc');
+            vi.spyOn(collections()[name].value, write).mockImplementation(() => {
+                throw new Error(`Disque plein pour ${row}.`);
+            });
+            await answer(confirm);
+
+            expect(newNotices()).toEqual([['error', `Disque plein pour ${row}.`]]);
+            expect(tickets().has('t3')).toBe(true);
+        });
+
+        it('says that another device already removed it', async () => {
+            await askToRemove('Luc');
+            tickets().delete('t3');
+            await settle();
+            await answer('Retirer le billet');
+
+            expect(newNotices()).toEqual([['error', "Ce billet n'est plus dans la réservation."]]);
+            expect(tickets().size).toBe(2);
+        });
+
+        it('says why not when another device boarded the guests meanwhile', async () => {
+            await askToRemove('Luc');
+            collections().passengers.value.insert(passenger('t3', 'Luc'));
+            await settle();
+            await answer('Retirer le billet');
+
+            expect(newNotices()).toEqual([
+                ['error', "Annulez l'embarquement pour ajouter ou retirer un billet."],
+            ]);
+            expect(tickets().has('t3')).toBe(true);
+        });
+
+        it('asks again when it became the last one, which cancels the booking', async () => {
+            await askToRemove('Luc');
+            tickets().delete('t1');
+            tickets().delete('t2');
+            await settle();
+            await answer('Retirer le billet');
+
+            expect(isCancelled()).toBe(false);
+            expect(text(question() as Element)).toContain('Toute la réservation sera annulée.');
+            await answer('Annuler la réservation');
+            expect(isCancelled()).toBe(true);
+        });
+
+        it('asks again when it is no longer the last one', async () => {
+            useData({ booking_tickets: [ticket('t3', 'Luc')] });
+            await askToRemove('Luc');
+            tickets().insert(ticket('t4', 'Zoé'));
+            await settle();
+            await answer('Annuler la réservation');
+
+            expect(isCancelled()).toBe(false);
+            await answer('Retirer le billet');
+            expect(isCancelled()).toBe(false);
+            expect(tickets().toArray.map(({ id }) => id)).toEqual(['t4']);
+        });
+    });
+
     it('names every button, and numbers the tickets that share a name', async () => {
         await openSheet();
 

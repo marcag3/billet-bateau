@@ -114,7 +114,7 @@ const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const { addWalkInBooking } = useBookingAdminCrud();
+const { createWalkInBooking } = useBookingAdminCrud();
 const { runWithNotify } = useNotifyAsyncAction();
 
 const ticketTypeId = ref('');
@@ -125,7 +125,7 @@ const programId = computed(() => String(route.params.programId ?? '').trim());
 const backTo = computed(() => controlContextNamedRoute(route, 'control.bookings.list'));
 
 const schema = createBookingAdminFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting } = useForm<BookingAdminFormValues>({
+const { handleSubmit, defineField, meta, isSubmitting, resetForm } = useForm<BookingAdminFormValues>({
     validationSchema: schema,
     initialValues: {
         tripId: '',
@@ -186,9 +186,9 @@ const onCreateSubmit = handleSubmit(async (values: BookingAdminFormValues) => {
         return;
     }
 
-    await runWithNotify(
-        async () => {
-            const result = await addWalkInBooking({
+    const booking = await runWithNotify(
+        () =>
+            createWalkInBooking({
                 programId: programId.value,
                 tripId: values.tripId,
                 ticketQuantities: { [ticketTypeId.value]: 1 },
@@ -197,20 +197,24 @@ const onCreateSubmit = handleSubmit(async (values: BookingAdminFormValues) => {
                 contactPhone: values.contact_phone,
                 country: values.country,
                 customFieldMap,
-            });
-            if (result == null) {
-                return;
-            }
-            await router.push(
-                controlContextNamedRoute(route, 'control.bookings.edit', {
-                    bookingId: result.bookingId,
-                }),
-            );
-        },
+            }),
         {
             successMessage: t('programsControlAdmin.bookingCreated'),
             errorGeneric: t('programsControl.errorGeneric'),
         },
     );
+    if (booking === undefined) {
+        return;
+    }
+
+    try {
+        await router.push(
+            controlContextNamedRoute(route, 'control.bookings.edit', { bookingId: booking.bookingId }),
+        );
+    } catch (error) {
+        console.error('The sheet of the new booking did not open:', error);
+        // The booking exists: sending the same form again would create a second one.
+        resetForm();
+    }
 });
 </script>

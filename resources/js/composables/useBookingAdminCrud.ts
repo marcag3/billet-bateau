@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n';
-import { ulid } from 'ulid';
+import { monotonicFactory, ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { writeTogether } from '../powersync/write-together';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 
 export type BookingUpsertInput = {
@@ -53,33 +54,26 @@ function normalizeOptionalPhone(phone: string | null): string | null {
     return trimmed === '' ? null : trimmed;
 }
 
+function newBookingTicket(id: string, bookingId: string, input: BookingTicketUpsertInput) {
+    return {
+        id,
+        booking_id: bookingId,
+        ticket_type_id: input.ticketTypeId.trim(),
+        name: input.name.trim(),
+        email: normalizeOptionalEmail(input.email),
+        country: input.country.trim().toUpperCase(),
+        custom_fields: JSON.stringify(input.customFieldMap),
+        waiver_confirmation_id: null,
+    };
+}
+
+/** In the order of the calls, even within a millisecond: tickets are listed by id. */
+const nextTicketId = monotonicFactory();
+
 export function useBookingAdminCrud() {
     const powersync = getAppPowerSyncContext();
     const { t } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
-
-    async function createBooking(input: BookingUpsertInput): Promise<string> {
-        const bookingsCol = powersync.collections.bookings.value;
-        if (!bookingsCol) {
-            throw new Error('Collections not ready.');
-        }
-
-        const bookingId = ulid();
-        await bookingsCol
-            .insert({
-                id: bookingId,
-                program_id: input.programId.trim(),
-                trip_id: input.tripId.trim(),
-                contact_name: input.contactName.trim(),
-                contact_email: normalizeOptionalEmail(input.contactEmail),
-                contact_phone: normalizeOptionalPhone(input.contactPhone),
-                deleted_at: null,
-            })
-            .isPersisted.promise;
-
-        void powersync.refreshOutboxSnapshot();
-        return bookingId;
-    }
 
     async function updateBooking(
         bookingId: string,
@@ -162,18 +156,9 @@ export function useBookingAdminCrud() {
             throw new Error('Collections not ready.');
         }
 
-        const ticketId = ulid();
+        const ticketId = nextTicketId();
         await ticketsCol
-            .insert({
-                id: ticketId,
-                booking_id: bookingId,
-                ticket_type_id: input.ticketTypeId.trim(),
-                name: input.name.trim(),
-                email: normalizeOptionalEmail(input.email),
-                country: input.country.trim().toUpperCase(),
-                custom_fields: JSON.stringify(input.customFieldMap),
-                waiver_confirmation_id: null,
-            })
+            .insert(newBookingTicket(ticketId, bookingId, input))
             .isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
@@ -250,39 +235,43 @@ export function useBookingAdminCrud() {
         void powersync.refreshOutboxSnapshot();
     }
 
-    /** Without a notice: it throws when the sale fails. */
+    /** Without a notice: it throws when the booking is not saved, and then nothing of it is. */
     async function createWalkInBooking(input: WalkInBookingUpsertInput): Promise<WalkInBookingIds> {
-        const bookingId = await createBooking({
-            programId: input.programId,
-            tripId: input.tripId,
-            contactName: input.contactName,
-            contactEmail: input.contactEmail,
-            contactPhone: input.contactPhone,
-        });
+        const bookingsCol = powersync.collections.bookings.value;
+        const ticketsCol = powersync.collections.booking_tickets.value;
+        const database = powersync.powerSyncDbRef.value;
+        if (!bookingsCol || !ticketsCol || !database) {
+            throw new Error('Collections not ready.');
+        }
 
-        const ticketIds: string[] = [];
-        for (const [ticketTypeId, quantityRaw] of Object.entries(input.ticketQuantities)) {
-            const quantity = Math.max(0, Math.floor(Number(quantityRaw)));
-            for (let index = 0; index < quantity; index++) {
-                const ticketId = await insertBookingTicket(bookingId, {
+        const bookingId = ulid();
+        const tickets = Object.entries(input.ticketQuantities).flatMap(([ticketTypeId, quantity]) =>
+            Array.from({ length: Math.max(0, Math.floor(Number(quantity))) }, () =>
+                newBookingTicket(nextTicketId(), bookingId, {
                     ticketTypeId,
                     name: input.contactName,
                     email: input.contactEmail,
                     country: input.country,
                     customFieldMap: input.customFieldMap,
-                });
-                ticketIds.push(ticketId);
-            }
-        }
+                }),
+            ),
+        );
 
-        return { bookingId, ticketIds };
-    }
+        await writeTogether(database, () => [
+            bookingsCol.insert({
+                id: bookingId,
+                program_id: input.programId.trim(),
+                trip_id: input.tripId.trim(),
+                contact_name: input.contactName.trim(),
+                contact_email: normalizeOptionalEmail(input.contactEmail),
+                contact_phone: normalizeOptionalPhone(input.contactPhone),
+                deleted_at: null,
+            }),
+            ticketsCol.insert(tickets),
+        ]);
 
-    async function addWalkInBooking(input: WalkInBookingUpsertInput): Promise<WalkInBookingIds | undefined> {
-        return runWithNotify(() => createWalkInBooking(input), {
-            successMessage: t('programsControl.walkInAdded'),
-            errorGeneric: t('programsControl.errorGeneric'),
-        });
+        void powersync.refreshOutboxSnapshot();
+        return { bookingId, ticketIds: tickets.map(({ id }) => id) };
     }
 
     async function cancelWalkInBooking(bookingId: string): Promise<void> {
@@ -298,7 +287,6 @@ export function useBookingAdminCrud() {
     }
 
     return {
-        createBooking,
         updateBooking,
         confirmBooking,
         cancelBooking,
@@ -308,7 +296,6 @@ export function useBookingAdminCrud() {
         clearSeatReleases,
         removeBookingTicket,
         createWalkInBooking,
-        addWalkInBooking,
         cancelWalkInBooking,
     };
 }

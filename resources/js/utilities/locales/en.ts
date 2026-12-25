@@ -1202,6 +1202,8 @@ export default {
         editTicket: "Edit ticket",
         ticketAdded: "Ticket added.",
         ticketSaved: "Ticket saved.",
+        ticketRemoved: "Ticket removed.",
+        ticketAlreadyRemoved: "This ticket is no longer on the booking.",
     },
     profile: {
         title: "Profile",

@@ -16,6 +16,9 @@ vi.mock('quasar', () => ({ useQuasar: () => ({ notify: mocks.notify }) }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => mocks.context,
 }));
+vi.mock('../../powersync/write-together', async () => ({
+    writeTogether: (await import('../mocks/write-together')).writeTogetherInMemory,
+}));
 
 describe('useControlPanelWalkInBooking', () => {
     beforeEach(() => mocks.notify.mockReset());
@@ -31,7 +34,7 @@ describe('useControlPanelWalkInBooking', () => {
                 ),
             ]),
         );
-        mocks.context = { refreshOutboxSnapshot: vi.fn(), collections };
+        mocks.context = { refreshOutboxSnapshot: vi.fn(), powerSyncDbRef: shallowRef({}), collections };
         const card = {
             trip: {
                 id: 'trip-1',
