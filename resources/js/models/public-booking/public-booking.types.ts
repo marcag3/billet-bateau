@@ -1,3 +1,5 @@
+import type { BookingTotal } from '../../utilities/ticket-type-display';
+
 /** What a trip accepts in one booking, all the ticket types together for the minimum and the maximum. */
 export type TripTicketConstraints = {
     /** Some may have been deleted since. */
@@ -54,9 +56,8 @@ export type CreatedBookingPayload = {
     confirmation_expires_at: string | null;
     /** See `toPublicBookingPreview()`. */
     summary: Record<string, unknown>;
-    /** Types this booking has tickets of, at their price when it was made. */
-    ticket_types: BookingTicketTypeOption[];
-    ticket_quantities: Record<string, number>;
+    /** Null when it is not known, absent from a booking kept by an older version of the page. */
+    total?: BookingTotal | null;
 };
 
 export type PublicBookingProductFilterOption = {

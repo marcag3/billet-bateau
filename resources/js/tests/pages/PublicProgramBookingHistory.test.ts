@@ -53,8 +53,7 @@ const createdBooking = (id: string) => ({
         timezone: 'America/Toronto',
         ticket_summary: '2 × Adult',
     },
-    ticket_types: [ticketType('Adult')],
-    ticket_quantities: { Adult: 2 },
+    total: null,
 });
 
 const CONTACT_STEP = '/programs/harbor?step=3&trip=trip-1';

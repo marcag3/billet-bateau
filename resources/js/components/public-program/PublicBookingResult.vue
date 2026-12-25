@@ -20,7 +20,7 @@
             <p v-else-if="booking.contact_email" class="text-body2 text-grey-9 wrap-anywhere">
                 {{ t(look.body, { email: booking.contact_email }) }}
             </p>
-            <PublicBookingSummary class="full-width" is-compact :booking="summary" :price="price" />
+            <PublicBookingSummary class="full-width" is-compact :booking="summary" :total="isComing ? booking.total : null" />
             <AppArrivalNotice v-if="isComing" class="full-width" :departure-at="summary.departureAt"
                 :timezone="summary.timezone" />
             <q-btn color="primary" no-caps data-testid="book-another" :label="t('publicBooking.bookAnother')"
@@ -107,13 +107,8 @@ const status = computed(
 const look = computed(() => LOOKS[status.value]);
 const isComing = computed(() => status.value === 'pending' || status.value === 'confirmed');
 
-/** The booking as the server knows it: its prices and its trip may have changed since the page loaded. */
+/** The booking as the server knows it: its trip may have changed since the page loaded. */
 const summary = computed(() => toPublicBookingPreview(props.booking.summary));
-const price = computed(() =>
-    isComing.value
-        ? { ticketTypes: props.booking.ticket_types, quantities: props.booking.ticket_quantities }
-        : undefined,
-);
 
 /** Local time until which the seats are held. */
 const holdDeadline = computed((): string =>

@@ -8,6 +8,7 @@ import {
 } from '../actions/App/Http/Controllers/Api/CustomerBookingController';
 import type { BookingTicketTypeOption, BookingTripOption } from '../models/public-booking/public-booking.types';
 import { fetchPublicJson, sendPublicJson } from '../services/publicApi';
+import type { BookingTotal } from '../utilities/ticket-type-display';
 import { toPublicBookingPreview, type PublicBookingPreview } from './usePublicBookingPreview';
 
 export type CustomerBooking = {
@@ -18,6 +19,10 @@ export type CustomerBooking = {
     /** Types this booking has tickets of. */
     ticketTypes: BookingTicketTypeOption[];
     ticketQuantities: Record<string, number>;
+    /** What one ticket of each type cost when it was booked, for the types where it is known. */
+    ticketPrices: Record<string, BookingTotal>;
+    /** Null when it is not known, or not to be paid. */
+    total: BookingTotal | null;
     /** The fewest tickets the customer can keep without cancelling. */
     minTickets: number;
 };
@@ -28,6 +33,8 @@ type CustomerBookingPayload = {
     summary: Record<string, unknown>;
     ticket_types: BookingTicketTypeOption[];
     ticket_quantities: Record<string, number>;
+    ticket_prices: Record<string, BookingTotal>;
+    total: BookingTotal | null;
     min_tickets: number;
 };
 
@@ -43,6 +50,8 @@ export function useCustomerBookings() {
             summary: toPublicBookingPreview(booking.summary),
             ticketTypes: booking.ticket_types,
             ticketQuantities: booking.ticket_quantities,
+            ticketPrices: booking.ticket_prices,
+            total: booking.total,
             minTickets: booking.min_tickets,
         }));
     }

@@ -26,9 +26,7 @@ const keptPublicBookingSchema = z.object({
                 isRecord(value) &&
                 typeof value.id === 'string' &&
                 typeof value.contact_email === 'string' &&
-                isRecord(value.summary) &&
-                Array.isArray(value.ticket_types) &&
-                isRecord(value.ticket_quantities),
+                isRecord(value.summary),
         ),
     ),
 });

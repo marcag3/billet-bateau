@@ -550,6 +550,7 @@ export default {
         noUpcoming: "You have no upcoming bookings.",
         history: "Past and cancelled",
         cancelled: "Cancelled",
+        total: "Total: {total}",
         seePrograms: "See programs",
         loadFailed: "Unable to load your bookings. Try again later.",
         retry: "Try again",

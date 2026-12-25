@@ -66,7 +66,8 @@ class BookingDepartureReminderNotification extends Notification
 
         $message
             ->lines(ProgramAddress::mailLines($this->booking->program))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+            ->line(__('Billets : :summary', ['summary' => $ticketSummary]))
+            ->lines(BookingMailFormatter::totalLines($this->booking));
 
         if ($productDescription !== '') {
             $message->line($productDescription);

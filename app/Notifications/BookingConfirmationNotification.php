@@ -75,11 +75,8 @@ class BookingConfirmationNotification extends Notification implements ShouldQueu
 
         $message
             ->lines(ProgramAddress::mailLines($this->booking->program))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
-
-        if (! BookingMailFormatter::isFree($this->booking)) {
-            $message->line(__('Rien à payer maintenant : le paiement se fait sur place.'));
-        }
+            ->line(__('Billets : :summary', ['summary' => $ticketSummary]))
+            ->lines(BookingMailFormatter::totalLines($this->booking));
 
         if ($productDescription !== '') {
             $message->line($productDescription);

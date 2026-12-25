@@ -74,7 +74,8 @@ class BookingReactivationNotification extends Notification implements ShouldQueu
 
         $message
             ->lines(ProgramAddress::mailLines($this->booking->program))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+            ->line(__('Billets : :summary', ['summary' => $ticketSummary]))
+            ->lines(BookingMailFormatter::totalLines($this->booking));
 
         app(BookingIcsGenerator::class)->attachTo($message, $this->booking);
 

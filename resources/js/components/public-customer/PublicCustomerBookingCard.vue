@@ -1,6 +1,6 @@
 <template>
     <q-card flat bordered class="bg-white" data-testid="upcoming-booking">
-        <PublicBookingSummary :booking="booking.summary" />
+        <PublicBookingSummary :booking="booking.summary" :total="booking.total" />
 
         <q-card-section v-if="blockMessage !== null" class="pt-0">
             <AppAlertBanner variant="info" class="mb-0">{{ blockMessage }}</AppAlertBanner>

@@ -90,7 +90,7 @@ class CustomerBookingApiTest extends TestCase
 
         $data = $this->getJson('/api/customer/bookings')->assertOk()->json('data.0');
 
-        $this->assertSame(['status', 'block_reason', 'summary', 'ticket_types', 'ticket_quantities', 'min_tickets'], array_keys($data));
+        $this->assertSame(['status', 'block_reason', 'summary', 'ticket_types', 'ticket_quantities', 'ticket_prices', 'total', 'min_tickets'], array_keys($data));
         $this->assertSame([
             'id', 'program_name', 'program_slug', 'contact_name', 'departure_at', 'timezone', 'ticket_summary',
             'product_name', 'product_description', 'product_banner_url', 'boat_type_banner_url',

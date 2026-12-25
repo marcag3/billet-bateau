@@ -562,6 +562,7 @@ export default {
         noUpcoming: "Vous n'avez aucune réservation à venir.",
         history: "Passées et annulées",
         cancelled: "Annulée",
+        total: "Total : {total}",
         seePrograms: "Voir les programmes",
         loadFailed: "Impossible de charger vos réservations. Réessayez plus tard.",
         retry: "Réessayer",

@@ -50,14 +50,23 @@ import { useI18n } from 'vue-i18n';
 import type { PublicBookingPreview } from '../../composables/usePublicBookingPreview';
 import { formatFullDeparture } from '../../utilities/program-timezone-datetime';
 import { pickTripBannerUrl } from '../../utilities/public-booking-trip-display';
-import { formatTicketTotal, isPaymentDue, type PricedTicketType } from '../../utilities/ticket-type-display';
+import {
+    formatBookingTotal,
+    formatTicketTotal,
+    isPaymentDue,
+    totalOfChosenTickets,
+    type BookingTotal,
+    type PricedTicketType,
+} from '../../utilities/ticket-type-display';
 
 const props = defineProps<{
     /** Before the booking exists, only its trip and its tickets are known. A line without a value is left out. */
     booking: Pick<PublicBookingPreview, 'productName' | 'departureAt' | 'timezone' | 'ticketSummary'> &
         Partial<PublicBookingPreview>;
-    /** What the total is made of, for a page that knows the prices of this booking. */
+    /** What the guest chose so far, before the booking exists. */
     price?: { ticketTypes: readonly (PricedTicketType & { id: string })[]; quantities: Readonly<Record<string, number>> };
+    /** Of a booking that exists. Without it, no total is shown. */
+    total?: BookingTotal | null;
     /** On one line each, without the image and the description of the product. */
     isCompact?: boolean;
     /** Where the guest changes the tickets: a screen reader then reads each new total. */
@@ -85,15 +94,18 @@ const departure = computed((): string =>
     formatFullDeparture(props.booking.departureAt, props.booking.timezone, String(locale.value)),
 );
 
-const total = computed((): string =>
-    props.price === undefined
-        ? ''
-        : formatTicketTotal(props.price.ticketTypes, props.price.quantities, String(locale.value), t),
-);
+const totalText = computed((): string => {
+    if (props.price !== undefined) {
+        return formatTicketTotal(props.price.ticketTypes, props.price.quantities, String(locale.value), t);
+    }
+    return props.total == null ? '' : formatBookingTotal(props.total, String(locale.value), t);
+});
 
-const hasSomethingToPay = computed(
-    (): boolean => props.price !== undefined && isPaymentDue(props.price.ticketTypes, props.price.quantities),
-);
+const hasSomethingToPay = computed((): boolean => {
+    const total =
+        props.price === undefined ? props.total : totalOfChosenTickets(props.price.ticketTypes, props.price.quantities);
+    return total != null && isPaymentDue(total);
+});
 
 const rows = computed((): { key: string; label: string; value: string }[] =>
     [
@@ -103,7 +115,7 @@ const rows = computed((): { key: string; label: string; value: string }[] =>
         { key: 'address', label: t('publicBookingSummary.addressLabel'), value: props.booking.address ?? '' },
         { key: 'tickets', label: t('publicBookingSummary.ticketsLabel'), value: props.booking.ticketSummary },
         { key: 'reference', label: t('publicBookingSummary.referenceLabel'), value: props.booking.id ?? '' },
-        { key: 'total', label: t('publicBookingSummary.totalLabel'), value: total.value },
+        { key: 'total', label: t('publicBookingSummary.totalLabel'), value: totalText.value },
     ].filter(({ value }) => value.length > 0),
 );
 </script>

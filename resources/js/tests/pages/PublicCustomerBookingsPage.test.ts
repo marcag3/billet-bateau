@@ -13,7 +13,10 @@ const { fetchPublicJsonMock, sendPublicJsonMock, replaceMock } = vi.hoisted(() =
 
 vi.mock('vue-i18n', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-i18n')>()),
-    useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key }),
+    useI18n: () => ({
+        locale: { value: 'en' },
+        t: (key: string, params?: { total?: string }) => (params?.total === undefined ? key : `${key} ${params.total}`),
+    }),
 }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
@@ -31,7 +34,7 @@ function ticketType(id: string, title: string) {
     return {
         id,
         title,
-        price_cents: 0,
+        price_cents: 9900,
         is_pay_what_you_can: false,
         min_per_purchase: 0,
         max_per_purchase: null,
@@ -39,6 +42,8 @@ function ticketType(id: string, title: string) {
         max_per_reference_ticket: null,
     };
 }
+
+const total = (price_cents: number) => ({ price_cents, has_pay_what_you_can: false, has_unlisted_price: false });
 
 function booking(id: string, overrides: Record<string, unknown> = {}) {
     return {
@@ -54,6 +59,8 @@ function booking(id: string, overrides: Record<string, unknown> = {}) {
         },
         ticket_types: [ticketType('adult', 'Adult'), ticketType('child', 'Child')],
         ticket_quantities: { adult: 2, child: 1 },
+        ticket_prices: { adult: total(2500) },
+        total: total(6000),
         min_tickets: 1,
         ...overrides,
     };
@@ -106,6 +113,34 @@ describe('PublicCustomerBookingsPage', () => {
         expect(history).toContain('Product of past');
         expect(history).toContain('Product of cancelled');
         expect(history).not.toContain('Product of open');
+    });
+
+    it('shows the total that each booking was made at, and none when it is not known', async () => {
+        const wrapper = await mountPage([
+            booking('open'),
+            booking('old', { total: null }),
+            booking('past', { status: 'past', block_reason: 'past_departure' }),
+            booking('cancelled', { status: 'cancelled', block_reason: 'cancelled', total: null }),
+        ]);
+
+        const [open, old] = wrapper.findAll('[data-testid="upcoming-booking"]').map((card) => card.text());
+        expect(open).toContain('publicBookingSummary.totalLabel$60.00');
+        expect(open).toContain('publicBookingSummary.payOnSite');
+        expect(old).not.toContain('$');
+        expect(old).not.toContain('totalLabel');
+        const [cancelled, past] = wrapper.get('[data-testid="history"]').findAll('.q-item').map((item) => item.text());
+        expect(past).toContain('publicCustomerBookings.total $60.00');
+        expect(cancelled).not.toContain('$');
+    });
+
+    it('gives the price of the booking, not the one of today, where seats are removed', async () => {
+        const wrapper = await mountPage([booking('open')]);
+        await wrapper.get('[data-testid="reduce"]').trigger('click');
+        await flushPromises();
+
+        const dialog = document.querySelector('.q-dialog')?.textContent;
+        expect(dialog).toContain('$25.00');
+        expect(dialog).not.toContain('$99.00');
     });
 
     it('sends how many tickets of each type to keep', async () => {

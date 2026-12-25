@@ -5,7 +5,7 @@ import lang from 'quasar/lang/en-US';
 import { defineComponent, ref } from 'vue';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import PublicProgramDetailPage from '../../pages/PublicProgramDetailPage.vue';
-import type { BookingTicketTypeOption, CreatedBookingPayload } from '../../models/public-booking/public-booking.types';
+import type { CreatedBookingPayload } from '../../models/public-booking/public-booking.types';
 import { quasarOptions } from '../../quasar.options';
 import { keepPublicBooking } from '../../utilities/public-booking-storage';
 
@@ -36,17 +36,7 @@ vi.mock('../../services/publicApi', () => ({
     PublicApiRequestError: class PublicApiRequestError extends Error { },
 }));
 
-const adult: BookingTicketTypeOption = {
-    id: 'adult',
-    title: 'Adult',
-    price_cents: 3000,
-    is_pay_what_you_can: false,
-    min_per_purchase: 1,
-    max_per_purchase: null,
-    depends_on_ticket_type_id: null,
-    max_per_reference_ticket: null,
-};
-/** Its price and its trip changed since the page loaded. */
+/** The prices and its trip changed since the page loaded. */
 const createdBooking = {
     id: 'booking-1',
     trip_id: 'trip-1',
@@ -64,8 +54,7 @@ const createdBooking = {
         address: '12 rue du Quai, Québec',
         map_url: 'https://maps.example/quai',
     },
-    ticket_types: [adult],
-    ticket_quantities: { adult: 2 },
+    total: { price_cents: 6000, has_pay_what_you_can: false, has_unlisted_price: false },
 };
 
 let router: Router;

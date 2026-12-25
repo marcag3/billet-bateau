@@ -93,7 +93,7 @@ class BookingMailWhereAndWhenTest extends TestCase
     public function test_confirmation_says_that_guests_pay_on_site_unless_everything_is_free(?int $cents, bool $isPayWhatYouCan, bool $isExpected): void
     {
         $booking = $this->booking();
-        $booking->bookingTickets->sole()->ticketType->update(['price_cents' => $cents, 'is_pay_what_you_can' => $isPayWhatYouCan]);
+        $booking->bookingTickets->sole()->forceFill(['price_cents' => $cents, 'is_pay_what_you_can' => $isPayWhatYouCan])->save();
 
         $this->assertSame($isExpected, str_contains(
             $this->confirmationText($booking, 'fr'),

@@ -9,10 +9,6 @@ use Spatie\LaravelData\Data;
 
 final class PublicBookingCreatedData extends Data
 {
-    /**
-     * @param  list<PublicBookingTicketTypeOptionData>  $ticket_types  Types this booking has tickets of, at their price when it was made.
-     * @param  array<string, int>  $ticket_quantities  By ticket type id.
-     */
     public function __construct(
         public string $id,
         public PublicBookingStatus $status,
@@ -23,8 +19,8 @@ final class PublicBookingCreatedData extends Data
         /** End of the hold while the guest confirms their email address; null once confirmed. */
         public ?string $confirmation_expires_at,
         public PublicBookingCancelPreviewData $summary,
-        public array $ticket_types,
-        public array $ticket_quantities,
+        /** Null when it is not known, or not to be paid. */
+        public ?BookingTotalData $total,
         /** Proves later that the request comes from the device that booked. Only in the answer to the booking itself. */
         public ?string $guest_token = null,
     ) {}
@@ -46,8 +42,7 @@ final class PublicBookingCreatedData extends Data
             contact_email: (string) $booking->contact_email,
             confirmation_expires_at: $booking->confirmation_expires_at?->toIso8601String(),
             summary: $summary,
-            ticket_types: PublicBookingTicketTypeOptionData::forBooking($booking),
-            ticket_quantities: $booking->bookingTickets->countBy('ticket_type_id')->all(),
+            total: BookingTotalData::forBooking($booking),
             guest_token: $guestToken,
         );
     }

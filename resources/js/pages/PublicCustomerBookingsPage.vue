@@ -31,6 +31,9 @@
                             <q-item-label>{{ booking.summary.productName || booking.summary.programName }}</q-item-label>
                             <q-item-label class="whitespace-pre-line">{{ departureLabel(booking) }}</q-item-label>
                             <q-item-label caption>{{ booking.summary.ticketSummary }}</q-item-label>
+                            <q-item-label v-if="booking.total !== null" caption>
+                                {{ t('publicCustomerBookings.total', { total: formatBookingTotal(booking.total, String(locale), t) }) }}
+                            </q-item-label>
                         </q-item-section>
                         <q-item-section v-if="booking.status === 'cancelled'" side>
                             <q-badge color="grey-7" :label="t('publicCustomerBookings.cancelled')" />
@@ -64,6 +67,7 @@ import { useCustomerSession } from '../composables/useCustomerSession';
 import type { BookingTripOption } from '../models/public-booking/public-booking.types';
 import { PublicApiRequestError, publicApiErrorStatus } from '../services/publicApi';
 import { formatDepartureLabel } from '../utilities/program-timezone-datetime';
+import { formatBookingTotal } from '../utilities/ticket-type-display';
 
 const { t, locale } = useI18n();
 const $q = useQuasar();

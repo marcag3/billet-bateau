@@ -30,9 +30,28 @@ class BookingTicket extends Model
         'updated_at',
     ];
 
+    /**
+     * Every ticket keeps the price of its type on the day it was booked, whoever creates it. Only another type
+     * changes it. `is_pay_what_you_can` is null for the tickets made before prices were recorded.
+     */
+    protected static function booted(): void
+    {
+        static::saving(static function (self $ticket): void {
+            if (! $ticket->isDirty('ticket_type_id')) {
+                return;
+            }
+
+            $ticketType = TicketType::query()->find($ticket->ticket_type_id, ['id', 'price_cents', 'is_pay_what_you_can']);
+            $ticket->price_cents = $ticketType?->price_cents;
+            $ticket->is_pay_what_you_can = $ticketType?->is_pay_what_you_can;
+        });
+    }
+
     protected function casts(): array
     {
         return [
+            'price_cents' => 'integer',
+            'is_pay_what_you_can' => 'boolean',
             'custom_fields' => 'array',
             'released_at' => 'datetime',
             'created_at' => 'datetime',

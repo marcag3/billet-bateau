@@ -2,11 +2,13 @@
 
 namespace App\Support;
 
+use App\Data\Programs\BookingTotalData;
 use App\Models\Booking;
-use App\Models\BookingTicket;
 use App\Models\Program;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Number;
+use Illuminate\Support\Str;
 
 final class BookingMailFormatter
 {
@@ -23,7 +25,7 @@ final class BookingMailFormatter
         'trip.voyages:id,trip_id,status',
         'checkIn:id,booking_id',
         'passengers:id,booking_id',
-        'bookingTickets.ticketType:id,title,price_cents,is_pay_what_you_can',
+        'bookingTickets.ticketType:id,title',
     ];
 
     public static function formatTicketSummary(Booking $booking): string
@@ -49,14 +51,44 @@ final class BookingMailFormatter
     }
 
     /**
-     * Whether no ticket has a price to pay, nor one that is still open.
+     * The total to show under the tickets of an active booking, and how to pay it. Nothing when it is not known.
+     *
+     * @return list<string>
      */
-    public static function isFree(Booking $booking): bool
+    public static function totalLines(Booking $booking): array
     {
-        return $booking->bookingTickets->every(
-            static fn (BookingTicket $ticket): bool => $ticket->ticketType?->price_cents === 0
-                && ! $ticket->ticketType->is_pay_what_you_can,
-        );
+        $total = BookingTotalData::forBooking($booking);
+
+        if ($total === null) {
+            return [];
+        }
+
+        $isStillToPay = $total->isPaymentDue() && $booking->trip?->scheduled_departure_at->isPast() !== true;
+
+        return [
+            __('Total : :total', ['total' => self::formatTotal($total)]),
+            ...($isStillToPay ? [__('Rien à payer maintenant : le paiement se fait sur place.')] : []),
+        ];
+    }
+
+    /**
+     * Worded as on the screens: see `formatBookingTotal()` in `resources/js/utilities/ticket-type-display.ts`.
+     */
+    private static function formatTotal(BookingTotalData $total): string
+    {
+        if (! $total->isPaymentDue()) {
+            return __('Gratuit');
+        }
+
+        $parts = array_values(array_filter([
+            $total->price_cents > 0
+                ? (string) Number::currency($total->price_cents / 100, 'CAD', app()->getLocale() === 'fr' ? 'fr_CA' : 'en_CA')
+                : null,
+            $total->has_pay_what_you_can ? __('Prix libre') : null,
+            $total->has_unlisted_price ? __('Prix non indiqué') : null,
+        ]));
+
+        return implode(' + ', [$parts[0], ...array_map(Str::lcfirst(...), array_slice($parts, 1))]);
     }
 
     /**

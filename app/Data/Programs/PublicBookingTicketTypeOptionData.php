@@ -21,7 +21,7 @@ final class PublicBookingTicketTypeOptionData extends Data
     ) {}
 
     /**
-     * The types that the booking has tickets of.
+     * The types that the booking has tickets of, at their price of today. {@see BookingTotalData} has what the guest pays.
      *
      * @return list<self>
      */

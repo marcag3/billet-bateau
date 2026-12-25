@@ -48,6 +48,7 @@ class ConfirmBookingEmailNotification extends Notification
                 'departure' => ProgramTimezone::formatDeparture($this->booking->trip?->scheduled_departure_at, $locale, $program),
             ]))
             ->line(__('Billets : :summary', ['summary' => BookingMailFormatter::formatTicketSummary($this->booking)]))
+            ->lines(BookingMailFormatter::totalLines($this->booking))
             ->action(__('Confirmer ma réservation'), $this->url);
 
         if ($this->booking->confirmation_expires_at !== null) {

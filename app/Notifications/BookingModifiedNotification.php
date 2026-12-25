@@ -112,7 +112,8 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
                     $this->highlighted('Nouveaux billets : :text', $ticketSummary),
                     BookingMailFormatter::literalLine('Anciens billets : :text', $this->before->ticketSummary),
                 ]
-                : [__('Billets : :summary', ['summary' => $ticketSummary])]);
+                : [__('Billets : :summary', ['summary' => $ticketSummary])])
+            ->lines(BookingMailFormatter::totalLines($this->booking));
 
         if ($productDescription !== '') {
             $message->line($productDescription);

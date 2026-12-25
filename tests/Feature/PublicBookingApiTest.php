@@ -376,11 +376,7 @@ class PublicBookingApiTest extends TestCase
             ->assertJsonPath('data.summary.timezone', 'America/Toronto')
             ->assertJsonPath('data.summary.address', '12 rue du Quai, Québec')
             ->assertJsonPath('data.summary.map_url', 'https://www.google.com/maps/search/?api=1&query=12%20rue%20du%20Quai%2C%20Qu%C3%A9bec')
-            ->assertJsonPath('data.ticket_quantities', [$adult->getKey() => 2, $child->getKey() => 1]);
-        $this->assertSame(
-            [['Adult', 2500], ['Child', 1000]],
-            array_map(static fn (array $type): array => [$type['title'], $type['price_cents']], $response->json('data.ticket_types')),
-        );
+            ->assertJsonPath('data.total.price_cents', 6000);
         $this->assertStringNotContainsString('555-0199', $response->getContent());
         $this->assertStringNotContainsString((string) Booking::query()->sole()->plainCancelToken(), $response->getContent());
     }

@@ -140,6 +140,8 @@ const customerBooking = {
     summary: { id: 'booking-1', productName: 'Rabaska', departureAt: '2026-06-15T15:00:00Z', timezone: 'America/Toronto' },
     ticketTypes: [ticketType],
     ticketQuantities: { adult: 2 },
+    ticketPrices: {},
+    total: null,
     minTickets: 1,
 } as unknown as CustomerBooking;
 

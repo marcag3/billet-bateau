@@ -34,8 +34,7 @@ const pending: CreatedBookingPayload = {
     contact_email: 'julie@exemple.com',
     confirmation_expires_at: '2026-07-01T14:30:00Z',
     summary: { id: 'booking-1', product_name: 'Rabaska', departure_at: '2026-07-02T14:00:00Z', timezone: 'America/Toronto' },
-    ticket_types: [],
-    ticket_quantities: {},
+    total: null,
 };
 const withSecret = { ...pending, guest_token: 'the-secret' };
 

@@ -28,7 +28,7 @@ import type { CustomerBooking } from '../../composables/useCustomerBookings';
 import { useFormBaseline } from '../../composables/useFormBaseline';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
 import { validatePublicBookingTickets } from '../../utilities/public-booking-validation';
-import { formatTicketTypePrice } from '../../utilities/ticket-type-display';
+import { formatBookingTotal } from '../../utilities/ticket-type-display';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
@@ -44,8 +44,10 @@ const { t, locale } = useI18n();
 const quantities = ref<Record<string, number>>({ ...props.booking.ticketQuantities });
 const { hasChanges } = useFormBaseline(() => quantities.value);
 
-function formatPrice(type: BookingTicketTypeOption): string {
-    return formatTicketTypePrice(type, String(locale.value), t);
+/** What the customer booked at: the type may have another price today. */
+function formatPrice({ id }: BookingTicketTypeOption): string {
+    const price = props.booking.ticketPrices[id];
+    return price === undefined ? '' : formatBookingTotal(price, String(locale.value), t);
 }
 
 const isReduced = computed(() =>
