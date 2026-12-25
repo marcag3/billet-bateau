@@ -199,6 +199,8 @@ const cardStyle = computed(() => {
 
 const previewStyle = computed(() => ({
     height: `${String(props.previewMaxHeightPx)}px`,
+    // Quasar's ratio times this height would make a width that widens the page on a phone.
+    aspectRatio: 'auto',
 }));
 
 const emptyStateStyle = computed(() => {
