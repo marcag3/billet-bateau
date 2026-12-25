@@ -30,6 +30,13 @@ describe('control-admin-table-filters', () => {
         ).toEqual(rows);
     });
 
+    it('filterRowsBySearch ignores accents, in the search and in the rows', () => {
+        const rows = [{ name: 'Hélène' }, { name: 'Helene' }, { name: 'Bob' }];
+
+        expect(filterRowsBySearch(rows, 'helene', [(row) => row.name])).toEqual([rows[0], rows[1]]);
+        expect(filterRowsBySearch(rows, 'HÉLÈNE', [(row) => row.name])).toEqual([rows[0], rows[1]]);
+    });
+
     it('filterRowsByVoyageStatus returns all rows when no statuses selected', () => {
         const rows = [
             { status: 'draft' },

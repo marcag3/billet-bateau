@@ -37,10 +37,12 @@
         <AppProgramTimezoneNotice :timezone="programTimezone" />
 
         <AppControlAdminTable
+            ref="table"
             v-model:search="searchText"
             :rows="tableRows"
             :columns="tableColumns"
-            :no-data-label="t('programsControlAdmin.bookingsEmpty')"
+            :no-data-label="noDataLabel"
+            :hidden-matches="hiddenMatches"
             :search-placeholder="t('programsControlAdmin.searchBookingsPlaceholder')"
             default-sort-column="departure"
             :row-name="bookingRowName"
@@ -110,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useRoute } from 'vue-router';
@@ -123,15 +125,14 @@ import { isBookingCancelled, useBookingAdminCrud } from '../composables/useBooki
 import { useCurrentTime } from '../composables/useCurrentTime';
 import { useCancellationDialogs } from '../composables/useCancellationDialogs';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
-import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
 import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
+import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
 import { bookingConfirmationState, type BookingConfirmationState } from '../utilities/booking-confirmation';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import {
     CHECK_IN_FILTER_VALUES,
     filterRowsByCheckIn,
-    filterRowsBySearch,
 } from '../utilities/control-admin-table-filters';
 import {
     parseBookingTicketCustomFields,
@@ -180,7 +181,6 @@ const { confirmCancelBooking: openCancelBookingDialog } = useCancellationDialogs
 const { notifyError } = useNotifyErrorFromCatch();
 const { cancelBooking } = useBookingAdminCrud();
 const showCancelledBookings = ref(false);
-const searchText = ref('');
 const selectedCheckInStates = ref<string[]>([]);
 
 function onCheckInFilterUpdate(value: string[] | null): void {
@@ -195,6 +195,7 @@ const checkInFilterOptions = computed(() =>
 );
 const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
+const dayView = useControlDayDateRoute();
 const {
     selectedDateYmd,
     showAllDates,
@@ -202,7 +203,7 @@ const {
     goPrevDay,
     goNextDay,
     goToday,
-} = useControlDayDateRoute();
+} = dayView;
 
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
@@ -367,37 +368,41 @@ const bookings = computed((): BookingTableRow[] =>
             boardedCount: boardedCountByBookingId.value.get(String(row.id)) ?? 0,
             confirmation: bookingConfirmationState(row.confirmation_expires_at, nowMs.value),
             customAnswers: customAnswersByBookingId.value.get(String(row.id)) ?? {},
-        }))
-        .filter((row) =>
-            showCancelledBookings.value ? row.isCancelled : !row.isCancelled,
-        ),
+        })),
 );
 
-const dateFilteredBookings = computed(() => {
-    const rows = bookings.value;
-    if (showAllDates.value) {
-        return rows;
-    }
-    const ymd = selectedDateYmd.value.trim();
-    const tz = programTimezone.value;
-    return rows.filter((row) =>
-        tripDepartureMatchesLocalDateYmd(row.departureAt, ymd, tz),
-    );
-});
-
-const checkInFilteredBookings = computed(() =>
-    filterRowsByCheckIn(dateFilteredBookings.value, selectedCheckInStates.value),
-);
-
-const tableRows = computed(() =>
-    filterRowsBySearch(checkInFilteredBookings.value, searchText.value, [
+const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSearch<BookingTableRow>({
+    rows: bookings,
+    table: useTemplateRef<InstanceType<typeof AppControlAdminTable>>('table'),
+    searchableFields: [
         (row) => row.contact_name,
         (row) => row.contact_email,
         (row) => row.contact_phone,
         (row) => row.departure,
         (row) => Object.values(row.customAnswers).join(' '),
-    ]),
-);
+    ],
+    filters: [
+        dayFilter(dayView, (count) => t('programsControlAdmin.hiddenByDate', count)),
+        choiceFilter(selectedCheckInStates, filterRowsByCheckIn, (count) => t('programsControlAdmin.hiddenByCheckIn', count)),
+        {
+            apply: (rows) => rows.filter((row) => row.isCancelled === showCancelledBookings.value),
+            reveal: () => {
+                const isShown = showCancelledBookings.value;
+                showCancelledBookings.value = !isShown;
+                return () => {
+                    showCancelledBookings.value = isShown;
+                };
+            },
+            reason: (count) =>
+                showCancelledBookings.value
+                    ? t('programsControlAdmin.hiddenAsNotCancelled', count)
+                    : t('programsControlAdmin.hiddenAsCancelled', count),
+        },
+    ],
+    foundLabel: (count, reasons) => t('programsControlAdmin.bookingsFoundHidden', { count, reasons }, count),
+    emptyLabel: () => t('programsControlAdmin.bookingsEmpty'),
+    notFoundLabel: () => t('programsControlAdmin.bookingsNotFound'),
+});
 
 /** Bookings that were not confirmed in time only count whoever boarded anyway. */
 const totalFilteredTickets = computed(() =>

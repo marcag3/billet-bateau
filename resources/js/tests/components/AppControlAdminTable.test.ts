@@ -1,6 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { Quasar, Screen } from 'quasar';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick } from 'vue';
 import { createI18n } from 'vue-i18n';
 import AppControlAdminTable from '../../components/control-panel/AppControlAdminTable.vue';
@@ -53,6 +53,28 @@ function mountTable({
 }
 
 describe('AppControlAdminTable', () => {
+    it('announces an empty search once the typing pauses, and only when the message changes', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const wrapper = mountTable({ props: { searchPlaceholder: 'Rechercher', noDataLabel: 'Rien.' } });
+        const status = wrapper.get('[role="status"]');
+
+        await wrapper.setProps({ rows: [], search: 'j' });
+        await wrapper.setProps({ hiddenMatches: [{ text: '3 trouvées', count: 3, reveal: () => {} }] });
+        vi.advanceTimersByTime(900);
+        await wrapper.setProps({ search: 'ju', hiddenMatches: [{ text: '2 trouvées', count: 2, reveal: () => {} }] });
+        vi.advanceTimersByTime(900);
+        await nextTick();
+        expect(status.text()).toBe('');
+
+        vi.advanceTimersByTime(100);
+        await nextTick();
+        expect(status.text()).toBe('Rien. 2 trouvées');
+
+        await wrapper.setProps({ rows, search: 'jul' });
+        expect(status.text()).toBe('');
+        vi.useRealTimers();
+    });
+
     it('shows a table that opens a row by a click, but not by a click on an action', async () => {
         const wrapper = mountTable();
         const [julie, sam] = wrapper.findAll('tbody tr');

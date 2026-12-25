@@ -83,6 +83,18 @@ export function isValidCalendarDateYmd(value: string): boolean {
     return utcDateToYmd(new Date(Date.UTC(year, month - 1, day))) === ymd;
 }
 
+const ymdFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Kept by timezone: to build one takes far longer than to format, and the tables check thousands of rows. */
+function ymdFormatter(timeZone: string): Intl.DateTimeFormat {
+    const formatter =
+        ymdFormatters.get(timeZone) ??
+        new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    ymdFormatters.set(timeZone, formatter);
+
+    return formatter;
+}
+
 export function toTimezoneDateYmd(isoDatetime: string, timezone: string): string | null {
     const trimmed = String(isoDatetime).trim();
     if (trimmed.length === 0) {
@@ -95,14 +107,7 @@ export function toTimezoneDateYmd(isoDatetime: string, timezone: string): string
     }
 
     try {
-        const formatter = new Intl.DateTimeFormat('en-CA', {
-            timeZone: resolveProgramTimezone(timezone),
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-        });
-
-        return formatter.format(date);
+        return ymdFormatter(resolveProgramTimezone(timezone)).format(date);
     } catch {
         return null;
     }

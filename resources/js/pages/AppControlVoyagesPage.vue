@@ -25,10 +25,12 @@
         <AppProgramTimezoneNotice :timezone="programTimezone" />
 
         <AppControlAdminTable
+            ref="table"
             v-model:search="searchText"
             :rows="tableRows"
             :columns="tableColumns"
-            :no-data-label="t('programsControlAdmin.voyagesEmpty')"
+            :no-data-label="noDataLabel"
+            :hidden-matches="hiddenMatches"
             :search-placeholder="t('programsControlAdmin.searchVoyagesPlaceholder')"
             default-sort-column="departure"
             :row-name="voyageRowName"
@@ -83,7 +85,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useRoute } from 'vue-router';
@@ -92,16 +94,13 @@ import { eq } from '@tanstack/db';
 import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
-import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
 import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
+import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { tripDisplayStatusLabel } from '../utilities/trip-display-status';
 import { canDeleteVoyage } from '../utilities/trip-voyage';
-import {
-    filterRowsBySearch,
-    filterRowsByVoyageStatus,
-} from '../utilities/control-admin-table-filters';
+import { filterRowsByVoyageStatus } from '../utilities/control-admin-table-filters';
 import { useControlVoyageAdminOps } from '../composables/useControlVoyageAdminOps';
 import { useCancellationDialogs } from '../composables/useCancellationDialogs';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
@@ -137,7 +136,6 @@ const route = useRoute();
 const { confirmDeleteVoyage } = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
 const { deleteVoyage } = useControlVoyageAdminOps();
-const searchText = ref('');
 const selectedStatuses = ref<string[]>([]);
 const voyageEditDialogOpen = ref(false);
 const voyageEditId = ref('');
@@ -147,6 +145,7 @@ const bookingEditId = ref('');
 function onStatusesFilterUpdate(value: string[] | null): void {
     selectedStatuses.value = value ?? [];
 }
+const dayView = useControlDayDateRoute();
 const {
     selectedDateYmd,
     showAllDates,
@@ -154,7 +153,7 @@ const {
     goPrevDay,
     goNextDay,
     goToday,
-} = useControlDayDateRoute();
+} = dayView;
 
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
@@ -260,26 +259,22 @@ const voyages = computed((): VoyageTableRow[] =>
     ),
 );
 
-const dateFilteredVoyages = computed(() => {
-    if (showAllDates.value) {
-        return voyages.value;
-    }
-    const ymd = selectedDateYmd.value.trim();
-    const tz = programTimezone.value;
-    return voyages.value.filter((row) => tripDepartureMatchesLocalDateYmd(row.departureAt, ymd, tz));
-});
-
-const statusFilteredVoyages = computed(() =>
-    filterRowsByVoyageStatus(dateFilteredVoyages.value, selectedStatuses.value),
-);
-
-const tableRows = computed(() =>
-    filterRowsBySearch(statusFilteredVoyages.value, searchText.value, [
+const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSearch<VoyageTableRow>({
+    rows: voyages,
+    table: useTemplateRef<InstanceType<typeof AppControlAdminTable>>('table'),
+    searchableFields: [
         (row) => row.productName,
         (row) => row.departure,
         (row) => tripDisplayStatusLabel(row.status, t),
-    ]),
-);
+    ],
+    filters: [
+        dayFilter(dayView, (count) => t('programsControlAdmin.hiddenByDate', count)),
+        choiceFilter(selectedStatuses, filterRowsByVoyageStatus, (count) => t('programsControlAdmin.hiddenByStatus', count)),
+    ],
+    foundLabel: (count, reasons) => t('programsControlAdmin.voyagesFoundHidden', { count, reasons }, count),
+    emptyLabel: () => t('programsControlAdmin.voyagesEmpty'),
+    notFoundLabel: () => t('programsControlAdmin.voyagesNotFound'),
+});
 
 const tableColumns = computed((): TableColumn[] => [
     {

@@ -1,5 +1,6 @@
 <template>
     <q-table
+        ref="table"
         v-model:pagination="pagination"
         flat
         :bordered="!isPhone"
@@ -16,7 +17,17 @@
         :hide-pagination="rowsPerPageOptions.length === 0"
         v-on="rowName ? { rowClick: onRowClick } : {}"
     >
+        <template v-if="hiddenMatches.length > 0 && rowName" #no-data>
+            <AppControlHiddenMatches
+                :message="noDataLabel"
+                :matches="hiddenMatches"
+                :row-name="rowName"
+                @open="(row) => emit('rowClick', row)"
+            />
+        </template>
+
         <template v-if="hasSearch || isPhone" #top>
+            <div v-if="hasSearch" role="status" class="sr-only">{{ announcement }}</div>
             <div class="row items-center gap-2 full-width">
                 <div v-if="hasSearch" class="col-12 col-sm">
                     <q-input
@@ -70,6 +81,7 @@
                 <button
                     type="button"
                     class="row-open"
+                    :data-row-id="cell.row.id"
                     :aria-label="t('common.openNamed', { name: rowName(cell.row) })"
                     @click.stop="emit('rowClick', cell.row)"
                 >
@@ -97,6 +109,7 @@
                         <AppOpenRecordButton
                             v-if="rowName"
                             class="card-open"
+                            :data-row-id="card.row.id"
                             :name="rowName(card.row)"
                             @click="emit('rowClick', card.row)"
                         />
@@ -108,17 +121,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useSlots, watch, type VNode } from 'vue';
+import { computed, onUnmounted, ref, useSlots, useTemplateRef, watch, type VNode } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar, type QTableProps } from 'quasar';
 import { moveFocusFromRow } from '../../utilities/focus-after-removal';
+import type { HiddenMatch } from '../../composables/useControlTableSearch';
 import AppOpenRecordButton from '../ui/AppOpenRecordButton.vue';
+import AppControlHiddenMatches from './AppControlHiddenMatches.vue';
 
 type TableColumn = NonNullable<QTableProps['columns']>[number];
 type TableRow = Record<string, unknown>;
 
 /** This column has no value to show or to sort: only the buttons of its slot. */
 const ACTIONS_COLUMN = 'actions';
+
+/** Long enough for a pause in the typing, so that a screen reader does not speak at each letter. */
+const ANNOUNCEMENT_DELAY_MS = 1000;
 
 /**
  * A table, and one card per row on a phone. A page fills a cell of the column `x` with the slot `cell-x`, in
@@ -130,6 +148,8 @@ const props = withDefaults(
         columns: TableColumn[];
         loading?: boolean;
         noDataLabel?: string;
+        /** What the search finds outside the filters, offered when the table is empty. Needs `rowName`. */
+        hiddenMatches?: HiddenMatch[];
         /** Without it, there is no search. */
         searchPlaceholder?: string;
         defaultSortColumn?: string;
@@ -142,6 +162,7 @@ const props = withDefaults(
     {
         loading: false,
         noDataLabel: '',
+        hiddenMatches: () => [],
         searchPlaceholder: '',
         defaultSortColumn: 'departure',
         rowsPerPageOptions: () => [],
@@ -170,6 +191,36 @@ watch(search, (value) => {
     }
 });
 
+const emptySearchMessage = computed(() =>
+    search.value.trim().length > 0 && props.rows.length === 0
+        ? [props.noDataLabel, ...props.hiddenMatches.map(hiddenMatchMessage)].join(' ')
+        : '',
+);
+const announcement = ref('');
+let announcementTimer: ReturnType<typeof setTimeout> | undefined;
+
+watch(emptySearchMessage, (message) => {
+    clearTimeout(announcementTimer);
+    if (message === '') {
+        announcement.value = '';
+        return;
+    }
+    announcementTimer = setTimeout(() => {
+        announcement.value = message;
+    }, ANNOUNCEMENT_DELAY_MS);
+});
+
+onUnmounted(() => clearTimeout(announcementTimer));
+
+const table = useTemplateRef<{ $el: HTMLElement }>('table');
+
+/** Moves the focus to the button that opens a row, and scrolls to it. */
+function focusRow(id: string): void {
+    table.value?.$el.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)?.focus();
+}
+
+defineExpose({ focusRow });
+
 const pagination = ref({
     sortBy: props.defaultSortColumn,
     descending: false,
@@ -193,6 +244,10 @@ const customColumns = computed(() =>
 
 function isValueColumn(column: TableColumn): boolean {
     return column.name !== ACTIONS_COLUMN;
+}
+
+function hiddenMatchMessage({ text, onlyRow }: HiddenMatch): string {
+    return onlyRow != null && props.rowName != null ? `${text}. ${props.rowName(onlyRow)}` : text;
 }
 
 function onRowClick(_event: Event, row: TableRow): void {
