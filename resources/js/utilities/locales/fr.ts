@@ -408,6 +408,9 @@ export default {
         dependencyRequiresReference: "Sélectionnez au moins un billet {reference} avant d'ajouter des billets {dependent}.",
         dependencyExceedsMax: "Vous pouvez sélectionner au maximum {max} billet(s) {dependent} par billet {reference}.",
         selectTripFirst: "Choisissez une sortie pour continuer.",
+        tripNoLongerOffered: "La sortie que vous aviez choisie n'est plus offerte.",
+        bookingNoLongerShown:
+            "Les détails de cette réservation ne sont plus affichés ici. Consultez le courriel que vous avez reçu.",
         contactName: "Nom du contact",
         contactEmail: "Courriel du contact",
         contactEmailOptional: "Courriel du contact (facultatif)",

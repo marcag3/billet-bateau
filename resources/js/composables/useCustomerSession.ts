@@ -7,10 +7,13 @@ export type SignedInCustomer = { name: string; email: string };
 
 /** Who is signed in on the public site. Unrelated to the staff session. */
 const customer = ref<SignedInCustomer | null>(null);
+/** Without an answer from the server, no customer does not mean signed out. */
+const isKnown = ref(false);
 
 export function useCustomerSession() {
     function setFromPayload(payload: unknown): void {
         customer.value = (payload as { customer?: SignedInCustomer | null }).customer ?? null;
+        isKnown.value = true;
     }
 
     async function load(): Promise<void> {
@@ -18,6 +21,7 @@ export function useCustomerSession() {
             setFromPayload(await fetchPublicJson(show.url()));
         } catch {
             customer.value = null;
+            isKnown.value = false;
         }
     }
 
@@ -26,5 +30,5 @@ export function useCustomerSession() {
         customer.value = null;
     }
 
-    return { customer: readonly(customer), setFromPayload, load, signOut };
+    return { customer: readonly(customer), isKnown: readonly(isKnown), setFromPayload, load, signOut };
 }

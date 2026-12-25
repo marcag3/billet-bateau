@@ -3,8 +3,11 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import lang from 'quasar/lang/en-US';
 import { defineComponent, ref } from 'vue';
+import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import PublicProgramDetailPage from '../../pages/PublicProgramDetailPage.vue';
+import type { BookingTicketTypeOption, CreatedBookingPayload } from '../../models/public-booking/public-booking.types';
 import { quasarOptions } from '../../quasar.options';
+import { keepPublicBooking } from '../../utilities/public-booking-storage';
 
 const { fetchPublicJsonMock, postPublicJsonMock } = vi.hoisted(() => ({
     fetchPublicJsonMock: vi.fn(),
@@ -33,7 +36,16 @@ vi.mock('../../services/publicApi', () => ({
     PublicApiRequestError: class PublicApiRequestError extends Error { },
 }));
 
-const adult = { id: 'adult', title: 'Adult', price_cents: 3000, is_pay_what_you_can: false };
+const adult: BookingTicketTypeOption = {
+    id: 'adult',
+    title: 'Adult',
+    price_cents: 3000,
+    is_pay_what_you_can: false,
+    min_per_purchase: 1,
+    max_per_purchase: null,
+    depends_on_ticket_type_id: null,
+    max_per_reference_ticket: null,
+};
 /** Its price and its trip changed since the page loaded. */
 const createdBooking = {
     id: 'booking-1',
@@ -56,9 +68,29 @@ const createdBooking = {
     ticket_quantities: { adult: 2 },
 };
 
+let router: Router;
+
+/** Opens the address of a booking made earlier in this tab. */
+async function openKeptBooking(booking: CreatedBookingPayload): Promise<void> {
+    keepPublicBooking('program-1', {
+        tripId: '',
+        ticketQuantities: {},
+        contact: { contact_name: '', contact_email: '', contact_phone: '', country: 'CA' },
+        answers: {},
+        bookings: [booking],
+    });
+    await router.push(`/programs/program-1?booking=${booking.id}`);
+}
+
 describe('PublicProgramDetailPage', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.clearAllMocks();
+        sessionStorage.clear();
+        router = createRouter({
+            history: createMemoryHistory(),
+            routes: [{ path: '/programs/:identifier', component: PublicProgramDetailPage }],
+        });
+        await router.push('/programs/program-1');
 
         fetchPublicJsonMock.mockImplementation(async (path: string) => {
             if (path.endsWith('/booking-options')) {
@@ -111,55 +143,22 @@ describe('PublicProgramDetailPage', () => {
         postPublicJsonMock.mockResolvedValue({ data: createdBooking });
     });
 
-    it('shows booking success confirmation and allows booking another trip', async () => {
+    it.each([
+        ['confirmed', null, ['publicBooking.successTitle', 'Confirmation sent to jane@example.com.', 'Book another trip']],
+        ['on hold', '2026-02-01T09:30:00Z', ['publicBooking.pendingTitle', 'publicBooking.pendingBody']],
+    ])('shows a booking that is %s', async (_, confirmationExpiresAt, texts) => {
+        await openKeptBooking({ ...createdBooking, confirmation_expires_at: confirmationExpiresAt });
         const wrapper = mount(PublicProgramDetailPage, {
-            props: {
-                identifier: 'program-1',
-            },
+            props: { identifier: 'program-1' },
             global: {
-                plugins: [[Quasar, { ...quasarOptions, lang }]],
-                stubs: {
-                    QPage: {
-                        template: '<div><slot /></div>',
-                    },
-                    QStepper: {
-                        template: '<div><slot /></div>',
-                    },
-                    QStep: {
-                        template: '<div><slot /></div>',
-                    },
-                    PublicProgramBookingTripStep: {
-                        template:
-                            '<button data-testid="trip-continue" @click="$emit(\'continue\', \'trip-1\')">Continue</button>',
-                    },
-                    PublicProgramBookingTicketsStep: true,
-                    PublicProgramBookingContactStep: {
-                        template: '<div />',
-                    },
-                },
+                plugins: [[Quasar, { ...quasarOptions, lang }], router],
+                stubs: { QPage: { template: '<div><slot /></div>' } },
             },
         });
-
         await flushPromises();
-        await wrapper.get('[data-testid="trip-continue"]').trigger('click');
-        expect(wrapper.text()).toContain('arrivalNotice.instruction');
 
-        (wrapper.vm as unknown as { createdBooking: unknown }).createdBooking = createdBooking;
-        await wrapper.vm.$nextTick();
-
-        expect(wrapper.text()).toContain('publicBooking.successTitle');
-        expect(wrapper.text()).toContain('booking-1');
-        expect(wrapper.text()).toContain('Confirmation sent to jane@example.com.');
-        expect(wrapper.text()).toContain('Book another trip');
-
-        (wrapper.vm as unknown as { createdBooking: Record<string, unknown> }).createdBooking = {
-            ...createdBooking,
-            confirmation_expires_at: '2026-02-01T09:30:00Z',
-        };
-        await wrapper.vm.$nextTick();
-        expect(wrapper.text()).toContain('publicBooking.pendingTitle');
-        expect(wrapper.text()).not.toContain('Confirmation sent to');
-        expect(wrapper.text()).toContain('arrivalNotice.instruction');
+        [...texts, 'booking-1', 'arrivalNotice.instruction'].forEach((text) => expect(wrapper.text()).toContain(text));
+        expect(wrapper.text().includes('Confirmation sent to')).toBe(confirmationExpiresAt === null);
     });
 
     it('opens each step at the top of the page, with the focus on its title, and goes back from its header', async () => {
@@ -168,7 +167,7 @@ describe('PublicProgramDetailPage', () => {
             props: { identifier: 'program-1' },
             attachTo: document.body,
             global: {
-                plugins: [[Quasar, { ...quasarOptions, lang }]],
+                plugins: [[Quasar, { ...quasarOptions, lang }], router],
                 stubs: {
                     QPage: { template: '<div><slot /></div>' },
                     PublicProgramBookingTripStep: {
@@ -207,7 +206,7 @@ describe('PublicProgramDetailPage', () => {
             props: { identifier: 'program-1' },
             attachTo: document.body,
             global: {
-                plugins: [[Quasar, { ...quasarOptions, lang }]],
+                plugins: [[Quasar, { ...quasarOptions, lang }], router],
                 stubs: {
                     QPage: { template: '<div><slot /></div>' },
                     PublicProgramBookingTripStep: {
@@ -258,7 +257,7 @@ describe('PublicProgramDetailPage', () => {
         const wrapper = mount(PublicProgramDetailPage, {
             props: { identifier: 'program-1' },
             global: {
-                plugins: [[Quasar, { ...quasarOptions, lang }]],
+                plugins: [[Quasar, { ...quasarOptions, lang }], router],
                 stubs: {
                     QPage: passthrough,
                     QStepper: passthrough,
@@ -318,7 +317,7 @@ describe('PublicProgramDetailPage', () => {
         const wrapper = mount(PublicProgramDetailPage, {
             props: { identifier: 'program-1' },
             global: {
-                plugins: [[Quasar, { ...quasarOptions, lang }]],
+                plugins: [[Quasar, { ...quasarOptions, lang }], router],
                 stubs: {
                     QPage: passthrough,
                     QStepper: passthrough,
@@ -408,12 +407,13 @@ describe('PublicProgramDetailPage', () => {
             };
         });
 
+        await openKeptBooking(createdBooking);
         const wrapper = mount(PublicProgramDetailPage, {
             props: {
                 identifier: 'program-1',
             },
             global: {
-                plugins: [[Quasar, { ...quasarOptions, lang }]],
+                plugins: [[Quasar, { ...quasarOptions, lang }], router],
                 stubs: {
                     QPage: {
                         template: '<div><slot /></div>',
@@ -439,10 +439,6 @@ describe('PublicProgramDetailPage', () => {
 
         await flushPromises();
         expect(bookingOptionsFetchCount).toBe(1);
-        expect(wrapper.get('[data-testid="remaining-capacity"]').text()).toBe('10');
-
-        (wrapper.vm as unknown as { createdBooking: unknown }).createdBooking = createdBooking;
-        await wrapper.vm.$nextTick();
 
         await wrapper.get('[data-testid="book-another"]').trigger('click');
         await flushPromises();
@@ -491,7 +487,7 @@ describe('PublicProgramDetailPage', () => {
                 identifier: 'program-1',
             },
             global: {
-                plugins: [[Quasar, { ...quasarOptions, lang }]],
+                plugins: [[Quasar, { ...quasarOptions, lang }], router],
                 stubs: {
                     QPage: {
                         template: '<div><slot /></div>',

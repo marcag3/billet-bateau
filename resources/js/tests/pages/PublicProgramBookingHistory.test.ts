@@ -1,0 +1,523 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { Quasar } from 'quasar';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter, type Router } from 'vue-router';
+import { useCustomerSession } from '../../composables/useCustomerSession';
+import PublicProgramDetailPage from '../../pages/PublicProgramDetailPage.vue';
+import { quasarOptions } from '../../quasar.options';
+import { i18n } from '../../utilities/i18n';
+
+const { fetchPublicJsonMock, postPublicJsonMock } = vi.hoisted(() => ({
+    fetchPublicJsonMock: vi.fn(),
+    postPublicJsonMock: vi.fn(),
+}));
+
+vi.mock('../../services/publicApi', () => ({
+    fetchPublicJson: fetchPublicJsonMock,
+    postPublicJson: postPublicJsonMock,
+    publicApiErrorStatus: () => null,
+    PublicApiRequestError: class PublicApiRequestError extends Error {},
+}));
+
+const trip = (id: string, seats = 10) => ({
+    id,
+    scheduled_departure_at: '2026-02-01T10:00:00Z',
+    capacity: 10,
+    remaining_capacity: seats,
+    product_id: 'product-1',
+    product_name: `Tour ${id}`,
+    ticket_constraints: null,
+});
+const ticketType = (id: string) => ({
+    id,
+    title: id,
+    price_cents: 2500,
+    is_pay_what_you_can: false,
+    min_per_purchase: 1,
+    max_per_purchase: null,
+    depends_on_ticket_type_id: null,
+    max_per_reference_ticket: null,
+});
+const createdBooking = (id: string) => ({
+    id,
+    trip_id: 'trip-1',
+    total_tickets: 2,
+    contact_name: 'Jane',
+    contact_email: 'jane@example.com',
+    confirmation_expires_at: null,
+    summary: {
+        id,
+        program_name: 'Harbor',
+        product_name: 'Tour trip-1',
+        departure_at: '2026-02-01T10:00:00Z',
+        timezone: 'America/Toronto',
+        ticket_summary: '2 × Adult',
+    },
+    ticket_types: [ticketType('Adult')],
+    ticket_quantities: { Adult: 2 },
+});
+
+const CONTACT_STEP = '/programs/harbor?step=3&trip=trip-1';
+const TRIP_GONE = 'The trip you chose is no longer available.';
+const BOOKING_HIDDEN = 'The details of this booking are no longer shown here.';
+
+let options: { trips: unknown[]; ticket_types: unknown[]; booking_questions: string[] };
+let router: Router;
+let wrapper: VueWrapper;
+
+function mountPage(): void {
+    wrapper = mount(
+        { template: '<router-view />' },
+        {
+            attachTo: document.body,
+            global: {
+                plugins: [[Quasar, quasarOptions], i18n, router],
+                stubs: {
+                    QPage: { template: '<div><slot /></div>' },
+                    PublicProgramBookingTripStep: {
+                        props: ['tripOptions', 'selectedTripId'],
+                        emits: ['continue'],
+                        template: `<div><button v-for="option in tripOptions" :key="option.id" :data-testid="option.id"
+                            :aria-pressed="option.id === selectedTripId" @click="$emit('continue', option.id)" /></div>`,
+                    },
+                },
+            },
+        },
+    );
+}
+
+async function open(address: string): Promise<void> {
+    await router.push(address);
+    mountPage();
+    await flushPromises();
+}
+
+/** The address and the session storage stay, everything else starts again. */
+async function reload(): Promise<void> {
+    wrapper.unmount();
+    mountPage();
+    await flushPromises();
+}
+
+async function travel(delta: number): Promise<void> {
+    router.go(delta);
+    await flushPromises();
+}
+
+async function press(label: string): Promise<void> {
+    await wrapper
+        .findAll('button')
+        .find((button) => button.text().includes(label))!
+        .trigger('click');
+    await flushPromises();
+}
+
+async function chooseTrip(id = 'trip-1'): Promise<void> {
+    await wrapper.get(`[data-testid="${id}"]`).trigger('click');
+    await flushPromises();
+}
+
+async function chooseTickets(count: number): Promise<void> {
+    for (let index = 0; index < count; index += 1) {
+        await wrapper.get('[aria-label="Add one Adult ticket"]').trigger('click');
+    }
+    await flushPromises();
+}
+
+const field = (label: string) => wrapper.get<HTMLInputElement>(`input[aria-label="${label}"]`);
+const quantity = () => field('Quantity, Adult').element.value;
+const pageText = () => wrapper.text();
+const address = () => router.currentRoute.value.fullPath;
+const isTripStep = () => wrapper.find('[data-testid="trip-1"], [data-testid="trip-2"]').exists();
+const submitButton = () => wrapper.findAll('button').find((button) => button.text() === 'Complete booking')!;
+
+async function fillContact(name = 'Jane', email = 'jane@example.com'): Promise<void> {
+    await field('Contact name').setValue(name);
+    await field('Contact email').setValue(email);
+    await flushPromises();
+}
+
+/** From the home page to the contact step, filled. */
+async function reachContact(): Promise<void> {
+    await open('/');
+    await router.push('/programs/harbor');
+    await flushPromises();
+    await chooseTrip();
+    await chooseTickets(2);
+    await press('Continue');
+    await fillContact();
+}
+
+async function book(): Promise<void> {
+    await vi.waitFor(() => expect(submitButton().attributes('disabled')).toBeUndefined());
+    await submitButton().trigger('submit');
+    await vi.waitFor(() => expect(pageText()).toContain('Booking confirmed'));
+    await flushPromises();
+}
+
+describe('booking steps in the history of the browser', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        sessionStorage.clear();
+        i18n.global.locale.value = 'en';
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+        options = {
+            trips: [trip('trip-1'), trip('trip-2')],
+            ticket_types: [ticketType('Adult')],
+            booking_questions: [],
+        };
+        fetchPublicJsonMock.mockImplementation(async (path: string) =>
+            structuredClone({
+                data: path.endsWith('/booking-options')
+                    ? options
+                    : { id: path.includes('river') ? 'program-2' : 'program-1', name: 'Harbor' },
+            }),
+        );
+        postPublicJsonMock.mockResolvedValue({ data: createdBooking('booking-1') });
+        const history = createMemoryHistory();
+        const { replace } = history;
+        // As the history of a browser does: the state of the entry survives a reload.
+        history.replace = (to, state) => replace.call(history, to, { ...history.state, ...state });
+        router = createRouter({
+            history,
+            routes: [
+                { path: '/', component: { template: '<p>Home</p>' } },
+                { path: '/programs/:identifier', component: PublicProgramDetailPage, props: true },
+            ],
+        });
+    });
+
+    afterEach(() => {
+        wrapper.unmount();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it('goes back from the contact to the tickets, to the trips, then out of the page, and forward again', async () => {
+        await reachContact();
+        expect(address()).toBe(CONTACT_STEP);
+
+        await travel(-1);
+        expect(address()).toBe('/programs/harbor?step=2&trip=trip-1');
+        expect(quantity()).toBe('2');
+
+        await travel(-1);
+        expect(address()).toBe('/programs/harbor');
+        expect(wrapper.get('[data-testid="trip-1"]').attributes('aria-pressed')).toBe('true');
+
+        await travel(2);
+        expect(field('Contact name').element.value).toBe('Jane');
+
+        await travel(-3);
+        expect(pageText()).toBe('Home');
+    });
+
+    it('uses the same entries for the buttons of the page as for those of the browser', async () => {
+        await reachContact();
+
+        await press('Back');
+        expect(quantity()).toBe('2');
+        await press('Continue');
+        await wrapper.findAll('.q-stepper__tab[role="button"]')[0].trigger('click');
+        await flushPromises();
+        expect(isTripStep()).toBe(true);
+
+        await travel(-1);
+        expect(pageText()).toBe('Home');
+    });
+
+    it('stays on the page when its back button has no step behind it', async () => {
+        await open('/programs/harbor?step=2&trip=trip-1');
+        await chooseTickets(1);
+        await press('Continue');
+
+        await wrapper.findAll('.q-stepper__tab[role="button"]')[0].trigger('click');
+        await flushPromises();
+
+        expect(address()).toBe('/programs/harbor');
+        expect(isTripStep()).toBe(true);
+    });
+
+    it('keeps the trip, the tickets, the contact and the answers through a reload', async () => {
+        options.booking_questions = ['Allergies?'];
+        await reachContact();
+        await field('Allergies?').setValue('None');
+        await reload();
+
+        expect(field('Contact name').element.value).toBe('Jane');
+        expect(field('Contact email').element.value).toBe('jane@example.com');
+        expect(field('Allergies?').element.value).toBe('None');
+        expect(pageText()).toContain('Tour trip-1');
+        await book();
+        expect(postPublicJsonMock).toHaveBeenCalledExactlyOnceWith(
+            expect.any(String),
+            expect.objectContaining({ trip_id: 'trip-1', ticket_quantities: { Adult: 2 }, custom_answers: ['None'] }),
+        );
+    });
+
+    it('puts nothing personal in the address', async () => {
+        await reachContact();
+        await book();
+
+        expect(address()).toBe('/programs/harbor?booking=booking-1');
+    });
+
+    it.each([
+        ['?step=3&trip=trip-1', '?step=2&trip=trip-1'],
+        ['?step=9&trip=trip-1', '?step=9&trip=trip-1'],
+    ])('opens the tickets for %s without tickets', async (query, expected) => {
+        await open(`/programs/harbor${query}`);
+
+        expect(quantity()).toBe('0');
+        expect(address()).toBe(`/programs/harbor${expected}`);
+        expect(pageText()).not.toContain(TRIP_GONE);
+    });
+
+    it.each(['?step=3', '?step=nope', '?trip='])('opens the trips for %s', async (query) => {
+        await open(`/programs/harbor${query}`);
+
+        expect(isTripStep()).toBe(true);
+        expect(pageText()).not.toContain(TRIP_GONE);
+    });
+
+    it.each([
+        ['gone', () => [trip('trip-2')]],
+        ['full', () => [trip('trip-1', 0), trip('trip-2')]],
+    ])('says that the trip is %s after a reload, and keeps the rest', async (_, trips) => {
+        await reachContact();
+        options.trips = trips();
+        await reload();
+
+        expect(isTripStep()).toBe(true);
+        expect(wrapper.get('[role="alert"]').text()).toBe(TRIP_GONE);
+        expect(address()).toBe('/programs/harbor');
+
+        await chooseTrip('trip-2');
+        expect(pageText()).not.toContain(TRIP_GONE);
+        expect(quantity()).toBe('2');
+        await press('Continue');
+        expect(field('Contact name').element.value).toBe('Jane');
+
+        await travel(-3);
+        expect(pageText()).toBe('Home');
+    });
+
+    it('sees on Back that the trip is gone', async () => {
+        await reachContact();
+        options.trips = [trip('trip-2')];
+
+        await travel(-1);
+
+        expect(isTripStep()).toBe(true);
+        expect(pageText()).toContain(TRIP_GONE);
+    });
+
+    it('goes back to the tickets when fewer seats are left than the tickets kept', async () => {
+        await reachContact();
+        options.trips = [trip('trip-1', 1)];
+        await reload();
+
+        expect(address()).toBe('/programs/harbor?step=2&trip=trip-1');
+        expect(quantity()).toBe('2');
+        expect(pageText()).toContain('You selected more tickets than remain on this trip.');
+    });
+
+    it('forgets a ticket type that was removed, and keeps each answer with its question', async () => {
+        options.ticket_types = [ticketType('Adult'), ticketType('Child')];
+        options.booking_questions = ['Allergies?', 'Language?'];
+        await open('/programs/harbor?step=2&trip=trip-1');
+        await wrapper.get('[aria-label="Add one Child ticket"]').trigger('click');
+        await chooseTickets(1);
+        await press('Continue');
+        await fillContact();
+        await field('Allergies?').setValue('None');
+        await field('Language?').setValue('French');
+
+        options.ticket_types = [ticketType('Adult')];
+        options.booking_questions = ['Birthday?', 'Language?'];
+        await reload();
+
+        expect(field('Birthday?').element.value).toBe('');
+        expect(field('Language?').element.value).toBe('French');
+        await field('Birthday?').setValue('May');
+        await book();
+        expect(postPublicJsonMock).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ ticket_quantities: { Adult: 1 }, custom_answers: ['May', 'French'] }),
+        );
+    });
+
+    it('shows the booking again after a reload, and starts from nothing on Back', async () => {
+        await reachContact();
+        await book();
+
+        await reload();
+        expect(pageText()).toContain('Booking confirmed');
+        expect(postPublicJsonMock).toHaveBeenCalledTimes(1);
+
+        await travel(-1);
+        expect(quantity()).toBe('0');
+        await chooseTickets(1);
+        await press('Continue');
+        expect(field('Contact name').element.value).toBe('');
+        expect(field('Contact email').element.value).toBe('');
+    });
+
+    it('shows each booking at its own place in the history', async () => {
+        await reachContact();
+        await book();
+        await press('Book another trip');
+        expect(wrapper.findAll('[aria-pressed="true"]')).toEqual([]);
+        await chooseTrip();
+        await chooseTickets(1);
+        await press('Continue');
+        await fillContact();
+        postPublicJsonMock.mockResolvedValue({ data: createdBooking('booking-2') });
+        await book();
+        expect(pageText()).toContain('booking-2');
+
+        await travel(-3);
+        expect(pageText()).toContain('booking-1');
+    });
+
+    it('says that a booking is no longer shown when the browser did not keep it', async () => {
+        await open('/programs/harbor?booking=booking-1');
+
+        expect(isTripStep()).toBe(true);
+        expect(wrapper.get('[role="alert"]').text()).toContain(BOOKING_HIDDEN);
+        expect(address()).toBe('/programs/harbor');
+    });
+
+    it('shows the booking when the guest went back while it was being sent', async () => {
+        let answer: (payload: unknown) => void = () => undefined;
+        postPublicJsonMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        await reachContact();
+        await vi.waitFor(() => expect(submitButton().attributes('disabled')).toBeUndefined());
+        await submitButton().trigger('submit');
+        await vi.waitFor(() => expect(postPublicJsonMock).toHaveBeenCalled());
+        await travel(-1);
+
+        answer({ data: createdBooking('booking-1') });
+        await flushPromises();
+        expect(pageText()).toContain('Booking confirmed');
+    });
+
+    it('does not move a guest who left the page while the booking was being sent', async () => {
+        let answer: (payload: unknown) => void = () => undefined;
+        postPublicJsonMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        await reachContact();
+        await vi.waitFor(() => expect(submitButton().attributes('disabled')).toBeUndefined());
+        await submitButton().trigger('submit');
+        await vi.waitFor(() => expect(postPublicJsonMock).toHaveBeenCalled());
+        await travel(-3);
+        answer({ data: createdBooking('booking-1') });
+        await flushPromises();
+        expect(address()).toBe('/');
+
+        await travel(3);
+        expect(quantity()).toBe('0');
+    });
+
+    it('keeps one booking for each program', async () => {
+        await reachContact();
+        await router.push('/programs/river?step=2&trip=trip-1');
+        await flushPromises();
+        expect(quantity()).toBe('0');
+
+        await travel(-1);
+        expect(field('Contact name').element.value).toBe('Jane');
+    });
+
+    it.each(['{', '{"contact":3}', 'null'])('opens as usual when what was kept is damaged: %s', async (content) => {
+        await reachContact();
+        Object.keys(sessionStorage).forEach((key) => sessionStorage.setItem(key, content));
+        await reload();
+
+        expect(quantity()).toBe('0');
+    });
+
+    it('books when the browser refuses to keep anything', async () => {
+        vi.stubGlobal('sessionStorage', {
+            getItem: () => {
+                throw new Error('refused');
+            },
+            setItem: () => {
+                throw new Error('refused');
+            },
+            removeItem: () => {
+                throw new Error('refused');
+            },
+        });
+        await reachContact();
+        await travel(-1);
+        expect(quantity()).toBe('2');
+        await travel(1);
+        await book();
+    });
+
+    it('comes back to the same step after a failed load', async () => {
+        await reachContact();
+        const answer = fetchPublicJsonMock.getMockImplementation()!;
+        for (const failing of ['/booking-options', '/harbor']) {
+            fetchPublicJsonMock.mockImplementation(async (path: string) => {
+                if (path.endsWith(failing)) {
+                    throw new TypeError('Failed to fetch');
+                }
+                return answer(path);
+            });
+            await reload();
+            expect(pageText()).toContain('Unable to load');
+
+            fetchPublicJsonMock.mockImplementation(answer);
+            await press('Try again');
+            expect(address()).toBe(CONTACT_STEP);
+            expect(field('Contact name').element.value).toBe('Jane');
+        }
+    });
+
+    describe('on a shared device', () => {
+        const session = useCustomerSession();
+        const signInAs = async (email: string | null) => {
+            session.setFromPayload({ customer: email === null ? null : { name: email.split('@')[0], email } });
+            await flushPromises();
+        };
+
+        it('does not show the contact of the guest who signed out', async () => {
+            await signInAs('jane@example.com');
+            await reachContact();
+            await signInAs(null);
+            expect(field('Contact name').element.value).toBe('');
+
+            await reload();
+            expect(field('Contact email').element.value).toBe('');
+        });
+
+        it('shows the contact of the account that signs in, not of the guest before', async () => {
+            await signInAs(null);
+            await reachContact();
+            await signInAs('bob@example.com');
+            await reload();
+
+            expect(field('Contact name').element.value).toBe('bob');
+            expect(field('Contact email').element.value).toBe('bob@example.com');
+        });
+
+        it('keeps what a guest typed before signing in with the same address', async () => {
+            await signInAs(null);
+            await reachContact();
+            await signInAs('Jane@Example.com');
+
+            expect(field('Contact name').element.value).toBe('Jane');
+        });
+
+        it('hides the booking of the guest who signed out', async () => {
+            await signInAs('jane@example.com');
+            await reachContact();
+            await book();
+            await signInAs(null);
+
+            expect(pageText()).not.toContain('jane@example.com');
+            expect(pageText()).toContain(BOOKING_HIDDEN);
+        });
+    });
+});

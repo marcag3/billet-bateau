@@ -21,6 +21,7 @@
             :ticket-type-options="ticketTypeOptions"
             :format-ticket-type-price="formatTicketTypePrice"
             :ticket-errors="ticketErrors"
+            :show-errors="showErrors"
             :maximum-reasons="maximumReasons"
             :free-seats="selectedTrip?.remaining_capacity"
             :max-per-booking="selectedTrip?.ticket_constraints?.max_per_booking"
@@ -51,10 +52,13 @@ const props = withDefaults(
         formatTicketTypePrice: (tt: BookingTicketTypeOption) => string;
         canContinue: boolean;
         ticketErrors?: Record<string, string>;
+        /** Without waiting for a change: for tickets chosen earlier. */
+        showErrors?: boolean;
         selectedTrip?: BookingTripOption;
     }>(),
     {
         ticketErrors: () => ({}),
+        showErrors: false,
         selectedTrip: undefined,
     },
 );

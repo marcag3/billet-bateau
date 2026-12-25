@@ -396,6 +396,9 @@ export default {
         dependencyRequiresReference: "Select at least one {reference} ticket before adding {dependent} tickets.",
         dependencyExceedsMax: "You may select at most {max} {dependent} ticket(s) per {reference} ticket.",
         selectTripFirst: "Choose a trip to continue.",
+        tripNoLongerOffered: "The trip you chose is no longer available.",
+        bookingNoLongerShown:
+            "The details of this booking are no longer shown here. See the email you received.",
         contactName: "Contact name",
         contactEmail: "Contact email",
         contactEmailOptional: "Contact email (optional)",

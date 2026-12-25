@@ -8,6 +8,10 @@
             <PublicProgramBanner v-model:is-description-open="isDescriptionOpen" :name="program.name"
                 :description="program.description" :image-url="programBannerSrc" />
 
+            <AppAlertBanner v-if="noticeKey && createdBooking === null" role="alert" class="mx-4 mt-4">
+                {{ t(noticeKey) }}
+            </AppAlertBanner>
+
             <section v-if="createdBooking" class="row justify-center py-3 sm:py-12">
                 <q-card class="full-width" style="max-width: 560px;" flat bordered>
                     <q-card-section class="column items-center text-center gap-2">
@@ -40,8 +44,8 @@
                 </q-card>
             </section>
 
-            <q-stepper v-else-if="hasBookingFlow" v-model="step" animated flat bordered header-nav
-                class="public-booking-stepper">
+            <q-stepper v-else-if="hasBookingFlow" :model-value="step" animated flat bordered header-nav
+                class="public-booking-stepper" @update:model-value="goBackToStep(Number($event))">
                 <q-step :name="1" :title="t('publicBooking.stepTrip')" :done="step > 1" :header-nav="step > 1"
                     :caption="doneCaption(1)">
                     <h2 id="booking-step-1-title" tabindex="-1" class="sr-only">
@@ -60,9 +64,9 @@
                         {{ stepProgress(2) }} {{ t('publicBooking.stepTickets') }}
                     </h2>
                     <PublicProgramBookingTicketsStep v-model:ticket-quantities="ticketQuantities"
-                        :ticket-errors="step2TicketErrors" :can-continue="canAccessStep3"
+                        :ticket-errors="step2TicketErrors" :show-errors="showsTicketErrors" :can-continue="canAccessStep3"
                         :ticket-type-options="tripTicketTypeOptions" :format-ticket-type-price="formatTicketTypePrice"
-                        :selected-trip="selectedTrip" @back="step = 1" @continue="goToContactStep">
+                        :selected-trip="selectedTrip" @back="goBackToStep(1)" @continue="goToContactStep">
                         <template #summary>
                             <PublicBookingSummary v-if="chosenSummary" is-compact announces-total :booking="chosenSummary"
                                 :price="chosenPrice" />
@@ -83,7 +87,7 @@
                         :contact-email-props="contactEmailProps" :contact-phone-props="contactPhoneProps"
                         :country-props="countryProps" :submit-error="submitError" v-model:custom-answers="customAnswers"
                         :custom-questions="customQuestions" :custom-answer-errors="customAnswerErrors"
-                        :is-submitting="isSubmitting" :can-submit="canSubmitContactStep" @back="step = 2"
+                        :is-submitting="isSubmitting" :can-submit="canSubmitContactStep" @back="goBackToStep(2)"
                         @submit="onContactSubmit">
                         <template #summary>
                             <PublicBookingSummary v-if="chosenSummary" is-compact :booking="chosenSummary"
@@ -108,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { bookingOptions, store } from '../actions/App/Http/Controllers/Api/PublicBookingController';
@@ -128,10 +132,16 @@ import {
     publicApiErrorStatus,
 } from '../services/publicApi';
 import { useCustomerSession } from '../composables/useCustomerSession';
+import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
 import { toPublicBookingPreview } from '../composables/usePublicBookingPreview';
 import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
-import { validatePublicBookingTickets } from '../utilities/public-booking-validation';
+import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
+import { keepPublicBooking, readKeptPublicBooking } from '../utilities/public-booking-storage';
+import {
+    normalizePublicBookingTicketQuantity,
+    validatePublicBookingTickets,
+} from '../utilities/public-booking-validation';
 import { offeredTicketTypes } from '../utilities/trip-ticket-constraints';
 import {
     formatTicketSummary,
@@ -165,7 +175,17 @@ type PublicProgram = {
 };
 
 const { t, locale } = useI18n();
-const { customer } = useCustomerSession();
+const { customer, isKnown: isCustomerKnown } = useCustomerSession();
+const {
+    requestedTripId,
+    requestedBookingId,
+    requestedStep,
+    goToNextStep,
+    goBackToStep,
+    showBooking,
+    leaveBooking,
+    startAnotherBooking,
+} = usePublicBookingSteps();
 
 const isLoading = ref(true);
 const errorMessage = ref('');
@@ -177,26 +197,38 @@ const bookingOptionsData = ref<BookingOptionsPayload | null>(null);
 const STEP_COUNT = 3;
 
 const isDescriptionOpen = ref(false);
-const step = ref(1);
 const tripStepResetKey = ref(0);
-const selectedTripId = ref('');
+/** Of the program whose data is there, empty while it loads. */
+const loadedIdentifier = ref('');
+const isReady = computed(() => loadedIdentifier.value !== '' && loadedIdentifier.value === props.identifier);
+/** Shown at the first step, where the address no longer has it. */
+const lastTripId = ref('');
+const selectedTripId = computed(() => requestedTripId.value || lastTripId.value);
 const selectedTripProductId = ref('');
 const selectedTripDateYmd = ref('');
 const ticketQuantities = ref<Record<string, number>>({});
 const submitError = ref('');
-const createdBooking = ref<CreatedBookingPayload | null>(null);
+const showsTicketErrors = ref(false);
+const noticeKey = ref<'' | 'publicBooking.tripNoLongerOffered' | 'publicBooking.bookingNoLongerShown'>('');
+const bookings = ref<CreatedBookingPayload[]>([]);
+const createdBooking = computed(
+    (): CreatedBookingPayload | null => bookings.value.find(({ id }) => id === requestedBookingId.value) ?? null,
+);
+/** Email of the account that the contact and the bookings belong to, null without one, undefined while unknown. */
+const account = ref<string | null | undefined>();
 const customAnswers = ref<string[]>([]);
 const customAnswerErrors = ref<Record<number, string>>({});
 
+const BLANK_CONTACT = {
+    contact_name: '',
+    contact_email: '',
+    contact_phone: '',
+    country: DEFAULT_COUNTRY_CODE,
+};
 const contactSchema = createPublicBookingContactFormSchema(t);
 const { handleSubmit, defineField, meta, isSubmitting, resetForm } = useForm<PublicBookingContactFormValues>({
     validationSchema: contactSchema,
-    initialValues: {
-        contact_name: '',
-        contact_email: '',
-        contact_phone: '',
-        country: DEFAULT_COUNTRY_CODE,
-    },
+    initialValues: BLANK_CONTACT,
 });
 
 const quasarField = createQuasarFieldBinder(defineField);
@@ -220,7 +252,7 @@ const hasBookingFlow = computed(
 );
 
 const selectedTrip = computed((): BookingTripOption | undefined =>
-    tripOptions.value.find((x) => String(x.id) === selectedTripId.value),
+    tripOptions.value.find((x) => String(x.id) === selectedTripId.value && publicBookingTripHasAvailability(x)),
 );
 
 /** Quantities chosen for another trip stay in the form: only those of these types count. */
@@ -275,6 +307,15 @@ const step2TicketErrors = computed(() => ticketValidationState.value.errors);
 
 const canAccessStep2 = computed(() => selectedTrip.value !== undefined);
 const canAccessStep3 = computed(() => canAccessStep2.value && ticketValidationState.value.canContinue);
+/** The furthest step that the address asks for and that the choices allow. */
+const step = computed((): number => {
+    if (requestedStep.value === 1 || !hasBookingFlow.value || !canAccessStep2.value) {
+        return 1;
+    }
+    return requestedStep.value === 3 && canAccessStep3.value ? 3 : 2;
+});
+/** Null while the program loads. */
+const currentView = computed(() => (isReady.value ? (createdBooking.value?.id ?? step.value) : null));
 const canSubmitContactStep = computed(() => {
     if (!meta.value.valid) {
         return false;
@@ -290,84 +331,126 @@ function formatTicketTypePrice(tt: BookingTicketTypeOption): string {
     return formatTicketTypePriceUtil(tt, String(locale.value), t);
 }
 
-function initTicketQuantities(types: BookingTicketTypeOption[]): void {
-    const m: Record<string, number> = {};
-    for (const tt of types) {
-        m[String(tt.id)] = 0;
-    }
-    ticketQuantities.value = m;
+function applyBookingOptions(
+    options: BookingOptionsPayload,
+    quantities: Record<string, number>,
+    answers: Record<string, string>,
+): void {
+    bookingOptionsData.value = options;
+    ticketQuantities.value = Object.fromEntries(
+        options.ticket_types.map(({ id }) => [id, normalizePublicBookingTicketQuantity(quantities[id])]),
+    );
+    customAnswers.value = customQuestions.value.map((question) => answers[question] ?? '');
+    customAnswerErrors.value = {};
 }
 
-async function loadBookingOptionsOnly(): Promise<void> {
+function answersByQuestion(): Record<string, string> {
+    return Object.fromEntries(
+        customQuestions.value.map((question, index) => [question, String(customAnswers.value[index] ?? '')]),
+    );
+}
+
+async function fetchBookingOptions(): Promise<BookingOptionsPayload> {
+    const { data } = (await fetchPublicJson(bookingOptions.url(props.identifier))) as { data?: BookingOptionsPayload };
+    if (!data) {
+        throw new Error('No booking options');
+    }
+    return data;
+}
+
+/** Seats go and trips leave while the guest chooses. Without an answer, what is there stays. */
+async function refreshBookingOptions(): Promise<void> {
+    const { identifier } = props;
     try {
-        const path = bookingOptions.url(props.identifier);
-        const j = await fetchPublicJson(path);
-        if (j && typeof j === 'object' && 'data' in j && (j as { data: unknown }).data) {
-            const d = (j as { data: BookingOptionsPayload }).data;
-            bookingOptionsData.value = d;
-            initTicketQuantities(d.ticket_types);
-            const questions = Array.isArray(d.booking_questions) ? d.booking_questions : [];
-            customAnswers.value = questions.map(() => '');
-            customAnswerErrors.value = {};
-        } else {
-            bookingOptionsData.value = null;
-            customAnswers.value = [];
-            customAnswerErrors.value = {};
+        const options = await fetchBookingOptions();
+        if (isReady.value && identifier === props.identifier) {
+            applyBookingOptions(options, ticketQuantities.value, answersByQuestion());
         }
     } catch {
-        bookingOptionsData.value = null;
-        customAnswers.value = [];
-        customAnswerErrors.value = {};
+        // The server checks everything again when the guest books.
     }
 }
 
 async function load(): Promise<void> {
+    const { identifier } = props;
     isLoading.value = true;
+    loadedIdentifier.value = '';
     errorMessage.value = '';
     isLoadFailed.value = false;
     program.value = null;
     bookingOptionsData.value = null;
-    createdBooking.value = null;
-    step.value = 1;
-    tripStepResetKey.value += 1;
-    selectedTripId.value = '';
-    selectedTripProductId.value = '';
-    selectedTripDateYmd.value = '';
+    noticeKey.value = '';
     submitError.value = '';
-    resetForm();
+    resetTripFilters();
 
-    const [pRes, oRes] = await Promise.allSettled([
-        fetchPublicJson(show.url(props.identifier)),
-        fetchPublicJson(bookingOptions.url(props.identifier)),
+    const [programResult, optionsResult] = await Promise.allSettled([
+        fetchPublicJson(show.url(identifier)) as Promise<{ data?: PublicProgram }>,
+        fetchBookingOptions(),
     ]);
-
-    if (pRes.status === 'fulfilled') {
-        const j = pRes.value;
-        if (j && typeof j === 'object' && 'data' in j && (j as { data: unknown }).data) {
-            program.value = (j as { data: PublicProgram }).data;
-        } else {
-            program.value = null;
-            errorMessage.value = t('publicProgram.notFound');
-        }
-    } else {
-        program.value = null;
-        isLoadFailed.value = publicApiErrorStatus(pRes.reason) !== 404;
-        errorMessage.value = t(isLoadFailed.value ? 'publicProgram.loadFailed' : 'publicProgram.notFound');
+    if (identifier !== props.identifier) {
+        return;
     }
 
-    if (oRes.status === 'fulfilled') {
-        const j = oRes.value;
-        if (j && typeof j === 'object' && 'data' in j && (j as { data: unknown }).data) {
-            const d = (j as { data: BookingOptionsPayload }).data;
-            bookingOptionsData.value = d;
-            initTicketQuantities(d.ticket_types);
-            const questions = Array.isArray(d.booking_questions) ? d.booking_questions : [];
-            customAnswers.value = questions.map(() => '');
-            customAnswerErrors.value = {};
-        }
+    if (programResult.status === 'rejected') {
+        isLoadFailed.value = publicApiErrorStatus(programResult.reason) !== 404;
+        errorMessage.value = t(isLoadFailed.value ? 'publicProgram.loadFailed' : 'publicProgram.notFound');
+    } else if (!programResult.value.data) {
+        errorMessage.value = t('publicProgram.notFound');
+    } else if (optionsResult.status === 'rejected') {
+        isLoadFailed.value = true;
+        errorMessage.value = t('publicBooking.loadOptionsError');
+    } else {
+        program.value = programResult.value.data;
+        restoreBooking(optionsResult.value);
+        loadedIdentifier.value = identifier;
     }
 
     isLoading.value = false;
+}
+
+const keptProgramId = (): string => program.value?.id ?? props.identifier;
+
+function restoreBooking(options: BookingOptionsPayload): void {
+    const kept = readKeptPublicBooking(keptProgramId());
+    account.value = kept?.account;
+    lastTripId.value = requestedTripId.value || (kept?.tripId ?? '');
+    bookings.value = kept?.bookings ?? [];
+    setContact(kept?.contact ?? BLANK_CONTACT);
+    applyBookingOptions(options, kept?.ticketQuantities ?? {}, kept?.answers ?? {});
+}
+
+function keepBooking(): void {
+    keepPublicBooking(keptProgramId(), {
+        account: account.value,
+        tripId: selectedTripId.value,
+        ticketQuantities: ticketQuantities.value,
+        contact: {
+            contact_name: String(contactName.value ?? ''),
+            contact_email: String(contactEmail.value ?? ''),
+            contact_phone: String(contactPhone.value ?? ''),
+            country: String(country.value ?? ''),
+        },
+        answers: answersByQuestion(),
+        bookings: bookings.value,
+    });
+}
+
+function setContact(contact: typeof BLANK_CONTACT): void {
+    resetForm({ values: contact });
+    // The schema turns an empty phone number into null, which the field refuses.
+    contactPhone.value = contact.contact_phone;
+}
+
+function eraseContact(): void {
+    setContact(BLANK_CONTACT);
+    customAnswers.value = customQuestions.value.map(() => '');
+    customAnswerErrors.value = {};
+}
+
+function resetTripFilters(): void {
+    tripStepResetKey.value += 1;
+    selectedTripProductId.value = '';
+    selectedTripDateYmd.value = '';
 }
 
 function stepProgress(current: number): string {
@@ -380,6 +463,7 @@ function doneCaption(name: number): string | undefined {
 
 /** Shows a new step or the final page from its top, and moves the focus there: the control that had it is gone. */
 async function openView(): Promise<void> {
+    submitError.value = '';
     isDescriptionOpen.value = false;
     await nextTick();
     const titleId = createdBooking.value === null ? `booking-step-${step.value}-title` : 'booking-result-title';
@@ -389,26 +473,20 @@ async function openView(): Promise<void> {
 
 function goToTicketsStep(tripId: string): void {
     const id = tripId.trim();
-    if (id.length === 0) {
-        return;
+    if (id.length > 0) {
+        void goToNextStep(2, id);
     }
-    selectedTripId.value = id;
-    step.value = 2;
 }
 
 function goToContactStep(): void {
-    submitError.value = '';
-    if (!canAccessStep3.value) {
-        step.value = canAccessStep2.value ? 2 : 1;
-        return;
+    if (canAccessStep3.value) {
+        void goToNextStep(3, selectedTripId.value);
     }
-
-    prefillContact();
-    step.value = 3;
 }
 
 const onContactSubmit = handleSubmit(async (values) => {
     submitError.value = '';
+    const { identifier } = props;
     const trip = selectedTrip.value;
     if (trip === undefined) {
         submitError.value = t('publicBooking.selectTripFirst');
@@ -453,7 +531,9 @@ const onContactSubmit = handleSubmit(async (values) => {
     try {
         const j = await postPublicJson(store.url(props.identifier), payload);
         if (j && typeof j === 'object' && 'data' in j && (j as { data: unknown }).data) {
-            createdBooking.value = (j as { data: CreatedBookingPayload }).data;
+            if (identifier === props.identifier) {
+                await finishBooking((j as { data: CreatedBookingPayload }).data);
+            }
         } else {
             submitError.value = t('publicBooking.loadOptionsError');
         }
@@ -466,27 +546,31 @@ const onContactSubmit = handleSubmit(async (values) => {
     }
 });
 
-/** Booking with the address of the account skips the confirmation email. */
-function prefillContact(): void {
-    if (customer.value !== null && !contactEmail.value && !contactName.value) {
-        contactName.value = customer.value.name;
-        contactEmail.value = customer.value.email;
+function normalizeEmail(email: string): string {
+    return email.trim().toLowerCase();
+}
+
+/** The guest may have left the page, or gone back, before the answer. */
+async function finishBooking(booking: CreatedBookingPayload): Promise<void> {
+    bookings.value = [...bookings.value, booking];
+    if (!hasLeft) {
+        await showBooking(booking.id);
     }
+    lastTripId.value = '';
+    ticketQuantities.value = {};
+    eraseContact();
+    keepBooking();
 }
 
 function onBookAnother(): void {
-    createdBooking.value = null;
-    step.value = 1;
-    tripStepResetKey.value += 1;
-    selectedTripId.value = '';
-    selectedTripProductId.value = '';
-    selectedTripDateYmd.value = '';
-    submitError.value = '';
-    customAnswerErrors.value = {};
-    initTicketQuantities(ticketTypeOptions.value);
-    resetForm();
-    void loadBookingOptionsOnly();
+    resetTripFilters();
+    void startAnotherBooking();
 }
+
+let hasLeft = false;
+onBeforeUnmount(() => {
+    hasLeft = true;
+});
 
 watch(
     () => props.identifier,
@@ -496,24 +580,83 @@ watch(
     { immediate: true },
 );
 
-watch([step, createdBooking], openView, { flush: 'post' });
-
-watch(selectedTripId, (id) => {
-    if (id.trim().length === 0 && step.value > 1) {
-        step.value = 1;
+watch(requestedTripId, (id) => {
+    if (id !== '') {
+        lastTripId.value = id;
     }
 });
 
-watch(step, (nextStep) => {
-    if (nextStep >= 3 && !canAccessStep3.value) {
-        step.value = canAccessStep2.value ? 2 : 1;
+/** Another guest of this device must not see the contact and the bookings of the one before. */
+watch([isReady, isCustomerKnown, customer], () => {
+    if (!isReady.value || !isCustomerKnown.value) {
         return;
     }
+    const current = customer.value === null ? null : normalizeEmail(customer.value.email);
+    if (account.value !== undefined && account.value !== current) {
+        /** Typed before signing in with this address. */
+        const isOwn = (email: string): boolean => account.value === null && normalizeEmail(email) === current;
+        if (!isOwn(contactEmail.value)) {
+            eraseContact();
+        }
+        bookings.value = bookings.value.filter((booking) => isOwn(booking.contact_email));
+    }
+    account.value = current;
+});
 
-    if (nextStep >= 2 && !canAccessStep2.value) {
-        step.value = 1;
+/** Booking with the address of the account skips the confirmation email. */
+watch([currentView, customer], () => {
+    if (currentView.value === 3 && customer.value !== null && !contactEmail.value && !contactName.value) {
+        contactName.value = customer.value.name;
+        contactEmail.value = customer.value.email;
     }
 });
+
+watch(
+    [account, selectedTripId, ticketQuantities, contactName, contactEmail, contactPhone, country, customAnswers, bookings],
+    () => {
+        if (isReady.value) {
+            keepBooking();
+        }
+    },
+    { deep: true },
+);
+
+/** Brings the address back to what the page shows, when it cannot show what the address asks for. */
+watch([isReady, requestedBookingId, createdBooking, requestedStep, step], () => {
+    if (!isReady.value || createdBooking.value !== null) {
+        return;
+    }
+    if (requestedBookingId.value !== '') {
+        noticeKey.value = 'publicBooking.bookingNoLongerShown';
+        void leaveBooking();
+    } else if (requestedStep.value > step.value) {
+        if (!canAccessStep2.value) {
+            noticeKey.value = 'publicBooking.tripNoLongerOffered';
+        }
+        void goBackToStep(step.value);
+    }
+});
+
+watch(
+    currentView,
+    (view, previousView) => {
+        if (view === null) {
+            return;
+        }
+        if (view !== 1) {
+            noticeKey.value = '';
+        }
+        showsTicketErrors.value =
+            view === 2 && (previousView === 3 || Object.values(ticketQuantities.value).some((quantity) => quantity > 0));
+        if (previousView !== null) {
+            void openView();
+            if (createdBooking.value === null) {
+                void refreshBookingOptions();
+            }
+        }
+    },
+    { flush: 'post' },
+);
 </script>
 
 <style scoped>
