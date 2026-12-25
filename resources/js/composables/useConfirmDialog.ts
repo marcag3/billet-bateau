@@ -13,6 +13,8 @@ export type ConfirmDialogOptions = {
     cancelLabel: string;
     /** Red button, and the focus starts on the other one. */
     isDestructive: boolean;
+    /** Not destructive, but a slip would matter: the focus starts on the other button here too. */
+    startsOnCancel?: boolean;
     /** An optional text to enter, that `onOk` receives trimmed. */
     textField?: ConfirmDialogTextField;
     onOk: (text: string) => void | Promise<void>;

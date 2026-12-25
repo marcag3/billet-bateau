@@ -18,7 +18,8 @@
                 <div class="column no-wrap gap-2 mt-1">
                     <q-btn
                         v-if="boardLabel"
-                        unelevated
+                        :unelevated="otherDayNotice === ''"
+                        :outline="otherDayNotice !== ''"
                         no-caps
                         color="primary"
                         icon="how_to_reg"
@@ -227,6 +228,7 @@
             v-model:open="checkInDialogOpen"
             :tickets="checkInTickets"
             :title="t('programsControl.checkInWhoIsHere')"
+            :notice="otherDayNotice"
             :confirm-label="(count) => t('programsControl.checkInCount', { count })"
             :cancel-label="t('common.cancel')"
             :ticket-type-titles-by-id="ticketTypeTitlesById"
@@ -333,6 +335,7 @@ const {
     attendanceLabel,
     boardLabel,
     boardBlockedReason,
+    otherDayNotice,
     canUndoCheckIn,
     isCheckingIn,
     checkInDialogOpen,

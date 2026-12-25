@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     board: {} as Record<string, unknown>,
     collections: {} as Record<string, unknown>,
     startDeparture: vi.fn(),
+    checkInBooking: vi.fn(),
 }));
 
 vi.mock('vue-router', async (importOriginal) => ({
@@ -35,6 +36,10 @@ vi.mock('../../composables/useControlPanelDayBoard', () => ({
 
 vi.mock('../../composables/useControlPanelVoyageOps', () => ({
     useControlPanelVoyageOps: () => ({ startDeparture: mocks.startDeparture }),
+}));
+
+vi.mock('../../composables/useControlPanelCheckIn', () => ({
+    useControlPanelCheckIn: () => ({ checkInBooking: mocks.checkInBooking }),
 }));
 
 enableAutoUnmount(afterEach);
@@ -69,7 +74,7 @@ function openPanel(trips: ReturnType<typeof trip>[]) {
         isReady: ref(true),
         showFinishedTrips,
         tripCards,
-        findTripCard: () => null,
+        findTripCard: (tripId: string) => tripCards.value.find((card) => card.trip.id === tripId) ?? null,
         tripDateYmds: ref(['2026-06-15', '2026-09-05', '2027-01-02']),
         programDateBounds: computed(() => ({ startYmd: '', endYmd: '' })),
         programTimezone: ref('UTC'),
@@ -284,5 +289,123 @@ describe('AppProgramControlPanelPage at 14:10', () => {
 
         await nextDay()?.trigger('click');
         expect(nextDay()).toBeUndefined();
+    });
+});
+
+describe('AppProgramControlPanelPage on a day that is not today', () => {
+    const DATE = 'lundi 15 juin 2026, 14 h 30';
+    const ticketOf = (guest: string, index = 0) => ({
+        id: `${guest}-${index}`,
+        name: index === 0 ? guest : `${guest} ${index}`,
+        booking_id: guest,
+        ticket_type_id: null,
+    });
+
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+        vi.setSystemTime('2026-06-16T10:00:00Z');
+        mockLaneLayout({ laneWidth: 700, itemWidth: 300 });
+        mocks.checkInBooking.mockReset().mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        document.body.innerHTML = '';
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    async function openDay(status: string | null = null) {
+        const group = [ticketOf('Zoé'), ticketOf('Zoé', 1)];
+        const card = {
+            ...trip('14:30', status),
+            pendingBookingGroups: [
+                { bookingId: 'Luc', tickets: [ticketOf('Luc')], ticketCount: 1 },
+                { bookingId: 'Marie', tickets: [ticketOf('Marie')], ticketCount: 1 },
+                { bookingId: 'Zoé', tickets: group, ticketCount: 2 },
+            ],
+        };
+        const panel = openPanel([card as unknown as ReturnType<typeof trip>]);
+        await flushPromises();
+        return panel;
+    }
+
+    const board = async (name: string) => {
+        button(`Embarquer ${name}, départ de 14 h 30`).click();
+        await flushPromises();
+    };
+    const boarded = () => mocks.checkInBooking.mock.calls.map(([input]) => input.bookingId);
+    const confirmBoarding = () =>
+        vi.waitFor(() => {
+            [...(question()?.querySelectorAll('button') ?? [])].at(-1)?.click();
+            expect(question()).toBeNull();
+        });
+
+    it('shows the date before the first guest boards, and not again for the next ones', async () => {
+        await openDay();
+        expect(button('Embarquer Luc, départ de 14 h 30').classList.contains('bg-primary')).toBe(false);
+
+        await board('Luc');
+        expect(question()?.textContent).toContain(DATE);
+        expect(boarded()).toEqual([]);
+        await confirmBoarding();
+        expect(boarded()).toEqual(['Luc']);
+
+        await board('Marie');
+        expect(question()).toBeNull();
+        expect(boarded()).toEqual(['Luc', 'Marie']);
+    });
+
+    it('asks again after a refusal, and after another day was shown', async () => {
+        const { selectedDateYmd } = await openDay();
+        await board('Luc');
+        button('Annuler').click();
+        await vi.waitFor(() => expect(question()).toBeNull());
+        expect(boarded()).toEqual([]);
+
+        await board('Luc');
+        await confirmBoarding();
+        selectedDateYmd.value = '2026-06-14';
+        await flushPromises();
+        selectedDateYmd.value = '2026-06-15';
+        await flushPromises();
+
+        await board('Marie');
+        expect(question()?.textContent).toContain(DATE);
+    });
+
+    it('shows the date among the guests of a group, which counts as the question of the day', async () => {
+        await openDay();
+        await board('Zoé (2)');
+        expect(document.querySelector('[aria-labelledby="ticket-select-title"]')?.textContent).toContain(DATE);
+
+        await vi.waitFor(() => {
+            button('Embarquer (2)').click();
+            expect(boarded()).toEqual(['Zoé']);
+        });
+        await board('Luc');
+        expect(boarded()).toEqual(['Zoé', 'Luc']);
+    });
+
+    it('asks for a guest of last evening whose trip is still on the water', async () => {
+        await openDay('underway');
+        await board('Luc');
+        expect(question()?.textContent).toContain(DATE);
+    });
+
+    it('shows the date in the sale to a guest without a booking', async () => {
+        await openDay();
+        button('Ajouter un client sans réservation (2 places libres), départ de 14 h 30').click();
+        await flushPromises();
+        expect(document.querySelector('[aria-labelledby="walk-in-title"]')?.textContent).toContain(DATE);
+    });
+
+    it('boards a guest of today at once', async () => {
+        vi.setSystemTime('2026-06-15T14:10:00Z');
+        await openDay();
+        expect(button('Embarquer Luc, départ de 14 h 30').classList.contains('bg-primary')).toBe(true);
+
+        await board('Luc');
+        expect(question()).toBeNull();
+        expect(boarded()).toEqual(['Luc']);
     });
 });

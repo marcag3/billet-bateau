@@ -180,7 +180,7 @@ return [
         'cancellation_reason' => "motif de l'annulation",
         'cancelled_by_voyage_id' => 'départ annulé',
         'capacity' => 'capacité',
-        'check_in_id' => 'enregistrement',
+        'check_in_id' => 'embarquement',
         'city' => 'ville',
         'contact_email' => 'courriel',
         'contact_name' => 'nom du contact',

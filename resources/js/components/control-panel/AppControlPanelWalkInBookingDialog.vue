@@ -11,6 +11,7 @@
                     <span role="status">
                         <template v-if="seatsLabel !== ''"> · {{ seatsLabel }}</template>
                     </span>
+                    <div v-if="otherDayNotice !== ''" class="text-weight-medium">{{ otherDayNotice }}</div>
                 </div>
             </q-card-section>
 
@@ -128,6 +129,8 @@ const props = defineProps<{
     bookingQuestions: string[];
     /** « 11 h », or the whole name of the trip when another one leaves at the same time. */
     departure: string;
+    /** The date of a trip that is not today, else empty: a sale can board the guest too. */
+    otherDayNotice: string;
     /** Why the trip takes no more guests, empty while it does. */
     unavailableReason: string;
     bookedCount: number;

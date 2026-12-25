@@ -19,9 +19,9 @@
 
             <q-card-actions align="right" class="gap-y-2">
                 <q-btn flat no-caps color="primary" class="min-h-11!" :label="cancelLabel"
-                    :data-autofocus="isDestructive || undefined" @click="onDialogCancel" />
+                    :data-autofocus="isGuarded || undefined" @click="onDialogCancel" />
                 <q-btn unelevated no-caps :color="isDestructive ? 'negative' : 'primary'" class="min-h-11!"
-                    :label="okLabel" :data-autofocus="!isDestructive || undefined" @click="onOkClick" />
+                    :label="okLabel" :data-autofocus="!isGuarded || undefined" @click="onOkClick" />
             </q-card-actions>
         </q-card>
     </q-dialog>
@@ -38,6 +38,7 @@ const props = defineProps<{
     okLabel: string;
     cancelLabel: string;
     isDestructive: boolean;
+    startsOnCancel?: boolean;
     textField?: ConfirmDialogTextField;
 }>();
 
@@ -49,11 +50,13 @@ const lines = computed(() => [props.message].flat());
 
 const text = ref('');
 
-/** False while the dialog opens: the second tap of a double tap could land on the red button. */
+const isGuarded = computed(() => props.isDestructive || props.startsOnCancel);
+
+/** False while the dialog opens: the second tap of a double tap could land on a guarded button. */
 const isShown = ref(false);
 
 function onOkClick(): void {
-    if (isShown.value || !props.isDestructive) {
+    if (isShown.value || !isGuarded.value) {
         onDialogOK(text.value.trim());
     }
 }

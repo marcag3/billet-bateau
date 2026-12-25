@@ -15,6 +15,7 @@ import { useConfirmDialog } from './useConfirmDialog';
 import { useControlPanelCheckIn } from './useControlPanelCheckIn';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
 import { useControlPanelUndoCheckIn } from './useControlPanelUndoCheckIn';
+import { useOtherDayBoarding } from './useOtherDayBoarding';
 
 /**
  * Check-in of one booking, outside its trip card. Who can board and what the button says come from the
@@ -27,11 +28,18 @@ export function useControlBookingCheckIn(booking: {
     card: Readonly<Ref<ControlPanelTripCardModel | null>>;
     tickets: Readonly<Ref<BookingTicketOutput[]>>;
     passengers: Readonly<Ref<PassengerOutput[]>>;
+    programTimezone: Readonly<Ref<string>>;
+    nowMs: Readonly<Ref<number>>;
 }) {
     const { t } = useI18n();
     const { confirm } = useConfirmDialog();
     const { checkInBooking } = useControlPanelCheckIn();
     const { undoCheckInForBooking } = useControlPanelUndoCheckIn();
+
+    const { otherDayNotice: noticeOf, confirmOtherDay } = useOtherDayBoarding(
+        booking.programTimezone,
+        booking.nowMs,
+    );
 
     const isCheckingIn = ref(false);
     const checkInDialogOpen = ref(false);
@@ -68,6 +76,9 @@ export function useControlBookingCheckIn(booking: {
             ...manifestStateCounts(others, t),
         ].join(' · ');
     });
+
+    /** The date of a trip that is not today, to read before anyone boards. */
+    const otherDayNotice = computed(() => noticeOf(booking.card.value?.trip));
 
     const boarding = computed(() =>
         manifestEntry.value == null ? null : manifestEntryBoarding(manifestEntry.value),
@@ -121,6 +132,12 @@ export function useControlBookingCheckIn(booking: {
             checkInDialogOpen.value = true;
             return;
         }
+        const trip = booking.card.value?.trip;
+        if (trip != null && tickets.length === 1 && otherDayNotice.value !== '') {
+            const [{ id, name }] = tickets;
+            confirmOtherDay({ trip, guestName: name, onOk: () => onConfirmCheckIn([id]) });
+            return;
+        }
         void board(tickets);
     }
 
@@ -147,6 +164,7 @@ export function useControlBookingCheckIn(booking: {
         attendanceLabel,
         boardLabel,
         boardBlockedReason,
+        otherDayNotice,
         undoBlockedReason,
         canUndoCheckIn,
         isCheckingIn,

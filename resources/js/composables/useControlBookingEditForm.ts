@@ -254,6 +254,8 @@ export function useControlBookingEditForm(
         card: tripCard,
         tickets,
         passengers,
+        programTimezone,
+        nowMs,
     });
     const { hasBoarded, manifestEntry, undoBlockedReason } = checkIn;
 

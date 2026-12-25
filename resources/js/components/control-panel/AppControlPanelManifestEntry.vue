@@ -2,7 +2,7 @@
     <AppControlPanelManifestRow class="q-px-sm" :name="entry.name" :mark="mark" :struck="entry.people.every(isGone)"
         :opens-booking="entry.bookingId != null"
         :ticket-type="isGroup ? undefined : ticketTypeTitle(entry.people[0])" :board-label="boardLabel"
-        :remove-label="removeLabel" :departure="departure" @open-booking="emit('open-booking')" @board="onBoard" @remove="onRemove">
+        :remove-label="removeLabel" :departure="departure" :is-other-day="isOtherDay" @open-booking="emit('open-booking')" @board="onBoard" @remove="onRemove">
         <q-btn v-if="isGroup" data-focus-anchor flat no-caps color="primary" padding="xs" class="min-h-11!"
             :icon-right="expanded ? 'expand_less' : 'expand_more'" :aria-expanded="expanded ? 'true' : 'false'"
             :aria-label="groupDetailsLabel"
@@ -15,7 +15,7 @@
         <AppControlPanelManifestRow v-for="person in entry.people" :key="person.key" class="bg-grey-2 q-mx-sm q-px-xs"
             :name="person.name" :mark="manifestPersonMark(person)" :struck="isGone(person)"
             :ticket-type="ticketTypeTitle(person)" :board-label="personBoardLabel(person)"
-            :remove-label="personRemoveLabel(person)" :departure="departure" @board="onBoardPerson(person)"
+            :remove-label="personRemoveLabel(person)" :departure="departure" :is-other-day="isOtherDay" @board="onBoardPerson(person)"
             @remove="emit('remove-person', person)" />
     </template>
 </template>
@@ -41,6 +41,7 @@ const props = defineProps<{
     ticketTypeTitlesById: Readonly<Record<string, string>>;
     /** The time of the departure, as a screen reader says it. */
     departure: string;
+    isOtherDay: boolean;
 }>();
 
 const emit = defineEmits<{

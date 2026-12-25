@@ -47,6 +47,7 @@
         <AppControlPanelWalkInBookingDialog v-model:open="walkInDialogOpen" :ticket-type-options="ticketTypeOptions"
             :format-ticket-type-price="formatTicketTypePrice" :booking-questions="bookingQuestions"
             :departure="tripNames[walkInTripId]?.departure ?? ''" :unavailable-reason="walkInUnavailableReason"
+            :other-day-notice="otherDayNotice(walkInCard?.trip)"
             :booked-count="walkInOccupiedCount"
             :trip-capacity="walkInTripCapacity" :ticket-constraints="walkInTicketConstraints" @confirm="onConfirmWalkIn" @hide="restoreAfterDialog" />
 
@@ -54,7 +55,7 @@
             @hide="restoreAfterDialog" />
 
         <AppControlPanelTicketSelectDialog v-model:open="checkInDialogOpen" :tickets="checkInTickets"
-            :title="t('programsControl.checkInWhoIsHere')"
+            :title="t('programsControl.checkInWhoIsHere')" :notice="otherDayNotice(checkInCard?.trip)"
             :confirm-label="(count) => t('programsControl.checkInCount', { count })" :cancel-label="t('common.cancel')"
             :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmCheckIn"
             @hide="restoreAfterDialog" />
@@ -100,6 +101,7 @@ import { useCurrentTime } from "../composables/useCurrentTime";
 import { useCancellationDialogs } from "../composables/useCancellationDialogs";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useOnWaterVoyages } from "../composables/useOnWaterVoyages";
+import { useOtherDayBoarding } from "../composables/useOtherDayBoarding";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppControlPanelDayToolbar from "../components/control-panel/AppControlPanelDayToolbar.vue";
@@ -159,6 +161,8 @@ const {
     shiftSelectedDay,
     goToToday,
 } = useControlPanelDayBoard(programId, nowMs);
+
+const { otherDayOf, otherDayNotice, confirmOtherDay } = useOtherDayBoarding(programTimezone, nowMs);
 
 const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
 const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>("conflictDialog");
@@ -375,6 +379,16 @@ const walkInUnavailableReason = computed((): string => {
 const checkInDialogOpen = ref(false);
 const checkInTripId = ref("");
 const checkInTickets = ref<ControlPanelBookingTicketRow[]>([]);
+const checkInCard = computed(() => findTripCard(checkInTripId.value));
+
+/**
+ * Staff who catch up on the attendance of yesterday board guest after guest: they confirm the date once,
+ * and again once the panel has shown another day.
+ */
+const confirmedOtherDayYmd = ref<string | null>(null);
+watch([selectedDateYmd, todayYmd], () => {
+    confirmedOtherDayYmd.value = null;
+});
 
 const releaseDialogOpen = ref(false);
 const releaseTickets = ref<ControlPanelBookingTicketRow[]>([]);
@@ -578,10 +592,22 @@ function onCheckInBooking(
     bookingId: string,
     tickets: ControlPanelBookingTicketRow[],
 ): void {
+    checkInTripId.value = String(card.trip.id);
+    checkInTickets.value = tickets;
     if (tickets.length > 1) {
-        checkInTripId.value = String(card.trip.id);
-        checkInTickets.value = tickets;
         checkInDialogOpen.value = true;
+        return;
+    }
+
+    const otherDayYmd = otherDayOf(card.trip);
+    if (tickets.length === 1 && otherDayYmd !== null && otherDayYmd !== confirmedOtherDayYmd.value) {
+        const [{ id, name }] = tickets;
+        confirmOtherDay({
+            trip: card.trip,
+            guestName: name,
+            hint: t("programsControl.otherDayAskedOnce"),
+            onOk: () => onConfirmCheckIn([id]),
+        });
         return;
     }
 
@@ -589,11 +615,12 @@ function onCheckInBooking(
 }
 
 function onConfirmCheckIn(ticketIds: string[]): void {
-    const card = findTripCard(checkInTripId.value);
+    const card = checkInCard.value;
     const tickets = checkInTickets.value.filter((ticket) => ticketIds.includes(ticket.id));
     if (card == null || tickets.length === 0) {
         return;
     }
+    confirmedOtherDayYmd.value = otherDayOf(card.trip);
     void checkInBooking({ card, bookingId: tickets[0].booking_id, tickets });
 }
 </script>

@@ -31,6 +31,7 @@ async function openDialog(props = {}) {
             formatTicketTypePrice: () => '25,00 $',
             bookingQuestions: ['Allergies ?'],
             departure: '12 h',
+            otherDayNotice: '',
             unavailableReason: '',
             bookedCount: 2,
             tripCapacity: 10,

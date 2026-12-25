@@ -2,6 +2,7 @@ import {
     formatIsoInTimezone,
     formatSpokenTime,
     isoToProgramDateAndTime,
+    programTodayYmd,
     isValidCalendarDateYmd,
     toIsoOrNull,
     toTimezoneDateYmd,
@@ -98,6 +99,20 @@ export function plannedDepartureTimes(
     }
 
     return planned.time === ofTrip.time ? null : { clock, spoken };
+}
+
+/**
+ * The day of a trip that is not today in the program's timezone, else null. Also for a trip of last evening
+ * that is still on the water, and for one just after midnight.
+ */
+export function otherDayOfTrip(
+    trip: { scheduled_departure_at: Date | string | null },
+    timezone: string,
+    nowMs: number,
+): string | null {
+    const ymd = toTimezoneDateYmd(toIsoOrNull(trip.scheduled_departure_at) ?? '', timezone);
+
+    return ymd === programTodayYmd(timezone, nowMs) ? null : ymd;
 }
 
 export function hasControlPanelTripDeparted(

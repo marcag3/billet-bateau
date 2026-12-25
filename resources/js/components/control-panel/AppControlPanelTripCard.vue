@@ -56,6 +56,7 @@
             <q-list separator>
                 <AppControlPanelManifestEntry v-for="entry in manifestEntries" :key="entry.key" :entry="entry"
                     :ticket-type-titles-by-id="ticketTypeTitlesById ?? {}" :departure="names.departure"
+                    :is-other-day="isOtherDay"
                     @open-booking="onOpenBooking(entry)"
                     @check-in="(tickets) => onCheckIn(entry, tickets)"
                     @remove-booking="onRemoveBooking(entry)"
@@ -117,6 +118,7 @@ import {
     controlPanelCardOccupiedCount,
     controlPanelProductTitle,
     hasControlPanelTripDeparted,
+    otherDayOfTrip,
     plannedDepartureTimes,
     resolveControlPanelDepartedAssignmentLabels,
     type ControlPanelTripNames,
@@ -292,6 +294,10 @@ const showReleaseSeats = computed(
         manifestModifiable.value &&
         pendingTickets.value.length > 0 &&
         isSeatReleaseOpen(props.card.trip.scheduled_departure_at, props.nowMs),
+);
+
+const isOtherDay = computed(
+    () => otherDayOfTrip(props.card.trip, props.programTimezone, props.nowMs) !== null,
 );
 
 const showDepart = computed(() => tripDisplayStatus.value === 'boarding');

@@ -19,7 +19,7 @@
                         , {{ forDeparture(t('programsControl.openBooking')) }}
                     </span>
                 </component>
-                <q-btn v-if="boardLabel" round unelevated color="primary" icon="how_to_reg"
+                <q-btn v-if="boardLabel" round :unelevated="!isOtherDay" :outline="isOtherDay" color="primary" icon="how_to_reg"
                     class="min-h-11! min-w-11! q-ml-sm" :aria-label="forDeparture(boardLabel)" @click="emit('board')" />
                 <AppMoreActionsMenu v-if="removeLabel" class="q-ml-sm"
                     :name="forDeparture(t('programsControl.moreActionsName', { name }))">
@@ -51,6 +51,8 @@ const props = defineProps<{
     /** Names of the actions. An action without a name is not shown. Removing is in the « more actions » menu. */
     boardLabel?: string;
     removeLabel?: string;
+    /** The trip is not today: boarding is not the main action. */
+    isOtherDay?: boolean;
     /** The time of the departure, as a screen reader says it. */
     departure: string;
 }>();

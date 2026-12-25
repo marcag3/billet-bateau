@@ -114,7 +114,7 @@ describe('useCancellationDialogs', () => {
     it('warns that deleting the departure takes everyone off its manifest', async () => {
         await open(({ confirmDeleteVoyage }) => confirmDeleteVoyage({ passengerCount: 2, onOk }));
 
-        expect(lines()[0]).toBe('2 personnes enregistrées seront retirées du manifeste.');
+        expect(lines()[0]).toBe('2 personnes embarquées seront retirées du manifeste.');
     });
 
     it('gives the planned departure too when it is not the time of the trip', async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import serverFr from '../../../../lang/fr.json';
 import en from '../../utilities/locales/en';
 import fr from '../../utilities/locales/fr';
 
@@ -26,6 +27,15 @@ function messageTexts(messages: Messages): string[] {
     return Object.values(messages).flatMap((value) =>
         typeof value === 'string' ? [value] : messageTexts(value),
     );
+}
+
+function messagePairs(french: Messages, english: Messages): { fr: string; en: string }[] {
+    return Object.entries(french).flatMap(([key, value]) => {
+        const other = english[key];
+        return typeof value === 'string'
+            ? [{ fr: value, en: String(other) }]
+            : messagePairs(value, other as Messages);
+    });
 }
 
 const sourceCode = Object.values(
@@ -57,5 +67,16 @@ describe('locales', () => {
 
     it('spells the common French words with their accents', () => {
         expect(messageTexts(fr).join('\n').match(FRENCH_MISSPELLINGS) ?? []).toEqual([]);
+    });
+
+    it('says « embarquer » for a check-in in French, and keeps « enregistrer » for saving', () => {
+        const pairs = [
+            ...messagePairs(fr, en),
+            ...Object.entries(serverFr).map(([english, french]) => ({ fr: french, en: english })),
+        ];
+        const checkIns = pairs.filter((pair) => /\bcheck(ed|s|ing)?[- ]?ins?\b/i.test(pair.en));
+
+        expect(checkIns.length).toBeGreaterThan(20);
+        expect(checkIns.filter((pair) => /enregistr/i.test(pair.fr))).toEqual([]);
     });
 });

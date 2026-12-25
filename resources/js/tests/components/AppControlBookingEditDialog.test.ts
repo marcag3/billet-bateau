@@ -175,22 +175,82 @@ describe('AppControlBookingEditDialog', () => {
             '15 juin 2026, 11 h · RabaskaEmbarquement',
             'Réservation confirmée',
             '0 présent sur 3',
-            'Enregistrer Marie (3)',
+            'Embarquer Marie (3)',
         ]);
 
-        await press('Enregistrer Marie (3)');
+        await press('Embarquer Marie (3)');
         document.querySelectorAll<HTMLElement>('[role="checkbox"]')[2].click();
         await settle();
-        await press('Enregistrer (2)');
+        await press('Embarquer (2)');
 
         expect(text(sheet())).toContain('2 présents sur 3');
-        expect(button('Enregistrer Luc')).toBeDefined();
+        expect(button('Embarquer Luc')).toBeDefined();
 
         // Someone else boards the last one.
         collections().passengers.value.insert(passenger('t3', 'Luc'));
         await settle();
         expect(text(sheet())).toContain('3 présents sur 3');
-        expect(button('Enregistrer Luc')).toBeUndefined();
+        expect(button('Embarquer Luc')).toBeUndefined();
+    });
+
+    describe('for a trip of another day', () => {
+        /** 23:30 on June 14 in Toronto: the trip of June 15 is tomorrow there, and today in UTC. */
+        const DAY_BEFORE = '2026-06-15T03:30:00Z';
+        const isMainAction = (element: Element) => element.classList.contains('bg-primary');
+
+        it.each([
+            ['tomorrow', DAY_BEFORE],
+            ['yesterday', '2026-06-16T04:10:00Z'],
+        ])('shows the date (%s) before a group boards, with the focus on the safe button', async (_day, now) => {
+            vi.setSystemTime(now);
+            await openSheet();
+            expect(isMainAction(button('Embarquer Marie (3)'))).toBe(false);
+
+            await press('Embarquer Marie (3)');
+            const dialog = document.querySelector('[aria-labelledby="ticket-select-title"]') as HTMLElement;
+            const description = document.getElementById(dialog.getAttribute('aria-describedby') ?? '') as Element;
+            expect(text(description)).toContain('lundi 15 juin 2026, 11 h');
+            expect(nameOf(document.activeElement as Element)).toBe('Annuler');
+
+            await press('Embarquer (3)');
+            expect(collections().passengers.value.size).toBe(3);
+        });
+
+        it('asks with the date before a single ticket boards', async () => {
+            vi.setSystemTime(DAY_BEFORE);
+            useData({ booking_tickets: [ticket('t3', 'Luc')] });
+            await openSheet();
+
+            await press('Embarquer Luc');
+            expect(text(question() as Element)).toContain('Luc');
+            expect(text(question() as Element)).toContain('lundi 15 juin 2026, 11 h');
+            expect(nameOf(document.activeElement as Element)).toBe('Annuler');
+            await press('Annuler');
+            expect(collections().passengers.value.size).toBe(0);
+
+            await press('Embarquer Luc');
+            await press('Embarquer');
+            expect(collections().passengers.value.size).toBe(1);
+        });
+
+        it('undoes a check-in without the date', async () => {
+            vi.setSystemTime(DAY_BEFORE);
+            useData({ passengers: [passenger('t1', 'Marie')] });
+            await openSheet();
+
+            await press("Annuler l'embarquement");
+            expect(text(question() as Element)).not.toContain('15 juin');
+        });
+    });
+
+    it('boards a guest of today at once, from the main button', async () => {
+        useData({ booking_tickets: [ticket('t3', 'Luc')] });
+        await openSheet();
+        expect(button('Embarquer Luc').classList.contains('bg-primary')).toBe(true);
+
+        await press('Embarquer Luc');
+        expect(question()).toBeNull();
+        expect(collections().passengers.value.size).toBe(1);
     });
 
     it('says what to do about what the check-in blocks', async () => {
@@ -201,12 +261,12 @@ describe('AppControlBookingEditDialog', () => {
             text(document.getElementById(element.getAttribute('aria-describedby') ?? '') as Element);
 
         expect(field('Sortie').disabled).toBe(true);
-        expect(describedText(field('Sortie'))).toBe("Annulez l'enregistrement pour changer de sortie.");
+        expect(describedText(field('Sortie'))).toBe("Annulez l'embarquement pour changer de sortie.");
         for (const name of ['Retirer le billet de Luc', 'Ajouter un billet']) {
             expect(button(name).disabled).toBe(true);
-            expect(describedText(button(name))).toBe("Annulez l'enregistrement pour ajouter ou retirer un billet.");
+            expect(describedText(button(name))).toBe("Annulez l'embarquement pour ajouter ou retirer un billet.");
         }
-        expect(button("Annuler l'enregistrement").disabled).toBe(false);
+        expect(button("Annuler l'embarquement").disabled).toBe(false);
     });
 
     it('leaves the check-in of an arrived departure as it is, like its card', async () => {
@@ -217,7 +277,7 @@ describe('AppControlBookingEditDialog', () => {
         await openSheet();
 
         expect(text(sheet())).toContain('1 présent sur 3 · 2 absents');
-        expect(button("Annuler l'enregistrement")).toBeUndefined();
+        expect(button("Annuler l'embarquement")).toBeUndefined();
         expect(text(sheet())).toContain("annulez d'abord son arrivée dans « Voyages »");
     });
 
