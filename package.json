@@ -60,6 +60,15 @@
     "overrides": {
         "@vee-validate/zod": {
             "zod": "$zod"
+        },
+        "editorconfig": {
+            "minimatch": "^11.0.8"
+        },
+        "js-beautify": {
+            "glob": "^14.0.6"
+        },
+        "workbox-build": {
+            "glob": "^14.0.6"
         }
     }
 }
