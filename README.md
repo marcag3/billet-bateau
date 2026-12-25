@@ -325,3 +325,13 @@ Tests: `DB_DATABASE=testing`; DB created by `deploy/config/pgsql/create-testing-
 - Payment (Stripe), PWYC amounts, per-passenger checkout fields
 - Schedule overrides (holidays), extras (e-ticket, thank-you mail)
 - Formal policy matrix on every route (today: guest vs staff + program membership on upload)
+
+---
+
+## License
+
+Copyright (C) 2026 Marc-Antoine Gallant
+
+Billet Bateau is free software under the [GNU Affero General Public License](LICENSE), version 3 or (at your option) any later version. If you run a modified version that people use over a network, you must offer them its source code.
+
+The production image also contains the [PowerSync Service](https://github.com/powersync-ja/powersync-service), a separate program under its own license: FSL-1.1-ALv2 for the version set in the `Dockerfile` (1.27.2).
