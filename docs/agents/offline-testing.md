@@ -46,6 +46,8 @@ To open a page of a program directly, set `path` to its full address: `/app/prog
 
 Move around by clicking in the app. A page reload or `navigate` loses the script: start again from `/robots.txt`. Writes still in the queue survive it.
 
+To go straight to a page and keep the script, use the router of the app, whose paths have no `/app`: `document.querySelector('#app-root').__vue_app__.config.globalProperties.$router.push('/programs/<id>/control-context/control')`. With the id of another program, it also tests a switch that keeps the page mounted.
+
 Each run of the JavaScript tool has its own scope: put a helper that a later run needs on `window`.
 
 Only one tab syncs at a time. If the app stays on « Préparation des données locales… », look for another tab on `127.0.0.1` with `tabs_context`, often left by an earlier agent: once its sync menu shows an empty queue, run the script in that tab and close yours.
