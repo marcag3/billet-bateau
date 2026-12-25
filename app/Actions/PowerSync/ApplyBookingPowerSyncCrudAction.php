@@ -6,8 +6,7 @@ use App\Actions\CancelBookingWithTripAction;
 use App\Actions\SendBookingConfirmationNotificationAction;
 use App\Data\PowerSync\Bookings\BookingPatchData;
 use App\Data\PowerSync\Bookings\BookingPutData;
-use App\Data\PowerSync\Bookings\BookingPutPayloadResolver;
-use App\Data\PowerSync\Bookings\BookingResolvedPutData;
+use App\Data\PowerSync\Support\PowerSyncOptional;
 use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
 use App\Models\Trip;
@@ -76,91 +75,55 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
+     * Only creates bookings. One that exists already is a creation sent again because its upload got no answer:
+     * it stays as it is, since its guest or another device may have cancelled, moved or corrected it meanwhile.
+     *
      * @param  BookingPutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
         $existing = Booking::withTrashed()->whereKey($id)->first();
-
-        $programIdFromData = $dto->program_id instanceof Optional
-            ? null
-            : $dto->program_id;
+        $programId = $dto->program_id instanceof Optional ? null : $dto->program_id;
 
         if ($existing !== null) {
-            $programId = (string) $existing->program_id;
-            if ($programIdFromData !== null && $programIdFromData !== $programId) {
-                throw new AuthorizationException;
-            }
-        } else {
-            $programId = $programIdFromData;
-            if ($programId === null) {
-                throw ValidationException::withMessages([
-                    'data.program_id' => __('Program is required.'),
-                ]);
-            }
-        }
-
-        $this->assertProgramManaged($programId, $userId);
-
-        $merged = BookingPutPayloadResolver::resolve($dto, $existing);
-        $resolved = BookingResolvedPutData::validateAndCreate($merged);
-
-        $trip = $this->resolveTripForBooking($resolved->trip_id, $programId);
-        $existing = $this->lock($id, $existing?->trip_id, (string) $trip->getKey());
-        $cancelledVoyage = $trip->cancelledVoyage();
-        $this->modifiedBookings->rememberBefore($id);
-
-        $attributes = [
-            'program_id' => $programId,
-            'trip_id' => $trip->getKey(),
-            'contact_name' => $resolved->contact_name,
-            'contact_email' => $resolved->contact_email,
-            'contact_phone' => $resolved->contact_phone,
-        ];
-
-        if ($existing !== null) {
-            $existing->forceFill($attributes);
-
-            // Sent again: whoever cancelled the booking, there is no trip to bring it back to.
-            if ($existing->trashed() && $cancelledVoyage !== null && ! $existing->isDirty('trip_id')) {
-                $existing->save();
-                $this->warnIfCancelledWithTrip($existing);
-
-                return;
-            }
-
-            if ($existing->trashed() || $existing->isDirty('trip_id')) {
-                $existing->markConfirmed();
-                $existing->restartDepartureFollowUp();
-            }
-
-            if ($existing->trashed()) {
-                $existing->cancelled_by = null;
-                $existing->cancelled_by_voyage_id = null;
-                $existing->restore();
-            } else {
-                $existing->save();
-            }
-
-            if ($existing->wasChanged('trip_id')) {
-                $this->leavePreviousTrips($existing);
-            }
-
-            if ($existing->wasChanged()) {
-                $this->modifiedBookings->add($existing);
-            }
-
-            $this->cancelWithTrip($existing, $cancelledVoyage);
+            $this->assertProgramUnchanged((string) $existing->program_id, $programId);
+            $this->assertProgramManaged((string) $existing->program_id, $userId);
+            $this->warnIfCancelledWithTrip($existing);
 
             return;
         }
 
+        $tripId = PowerSyncOptional::resolve($dto->trip_id, null);
+        $contactName = PowerSyncOptional::resolve($dto->contact_name, null);
+
+        $this->assertFilled('program_id', $programId, __('Program is required.'));
+        $this->assertProgramManaged($programId, $userId);
+        $this->assertFilled('trip_id', $tripId, __('Trip is required.'));
+        $this->assertFilled('contact_name', $contactName, __('Contact name is required.'));
+
+        $trip = $this->resolveTripForBooking($tripId, $programId);
+
+        // The first upload may still have been running.
+        $existing = $this->lock($id, null, (string) $trip->getKey());
+
+        if ($existing !== null) {
+            $this->warnIfCancelledWithTrip($existing);
+
+            return;
+        }
+
+        $this->modifiedBookings->rememberBefore($id);
+
         $booking = Booking::query()->create([
             'id' => $id,
-            ...$attributes,
+            'program_id' => $programId,
+            'trip_id' => $trip->getKey(),
+            'contact_name' => $contactName,
+            'contact_email' => PowerSyncOptional::resolve($dto->contact_email, null) ?: null,
+            'contact_phone' => PowerSyncOptional::resolve($dto->contact_phone, null) ?: null,
         ]);
 
-        $this->cancelWithTrip($booking, $cancelledVoyage);
+        $this->cancelWithTrip($booking, $trip->cancelledVoyage());
     }
 
     /**

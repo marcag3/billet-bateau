@@ -128,13 +128,11 @@ class BookingTotalTest extends TestCase
             ->assertJsonMissingPath("data.0.ticket_prices.{$this->adult->getKey()}");
     }
 
-    #[TestWith(['PUT'])]
-    #[TestWith(['PATCH'])]
-    public function test_a_ticket_that_changes_type_takes_the_price_of_the_new_type(string $op): void
+    public function test_a_ticket_that_changes_type_takes_the_price_of_the_new_type(): void
     {
         $ticket = $this->ticket($this->adult);
 
-        $this->upload(['op' => $op, 'type' => 'booking_tickets', 'id' => $ticket->getKey(), 'data' => ['ticket_type_id' => $this->child->getKey()]]);
+        $this->upload(['op' => 'PATCH', 'type' => 'booking_tickets', 'id' => $ticket->getKey(), 'data' => ['ticket_type_id' => $this->child->getKey()]]);
 
         $this->assertSame($this->total(1000), $this->shownTotal());
     }

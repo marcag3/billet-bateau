@@ -764,44 +764,6 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
         ]);
     }
 
-    public function test_put_updates_existing_booking_ticket_for_program_manager(): void
-    {
-        $user = User::factory()->create();
-        $program = Program::factory()->withOwner($user)->create();
-        $booking = Booking::factory()->forProgram($program)->create();
-        $ticketType = TicketType::factory()->create([
-            'program_id' => $program->getKey(),
-        ]);
-        $bookingTicket = BookingTicket::factory()->create([
-            'booking_id' => $booking->getKey(),
-            'ticket_type_id' => $ticketType->getKey(),
-            'name' => 'Pat',
-            'email' => 'pat@example.com',
-            'country' => 'US',
-        ]);
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'PUT',
-                    'type' => 'booking_tickets',
-                    'id' => $bookingTicket->getKey(),
-                    'data' => [
-                        'name' => 'Patricia',
-                        'country' => 'CA',
-                    ],
-                ],
-            ],
-        ])->assertOk();
-
-        $this->assertDatabaseHas('booking_tickets', [
-            'id' => $bookingTicket->getKey(),
-            'name' => 'Patricia',
-            'email' => 'pat@example.com',
-            'country' => 'CA',
-        ]);
-    }
-
     public function test_put_booking_ticket_accepts_custom_fields_as_json_string(): void
     {
         $user = User::factory()->create();

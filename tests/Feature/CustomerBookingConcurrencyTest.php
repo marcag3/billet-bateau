@@ -122,6 +122,15 @@ class CustomerBookingConcurrencyTest extends TestCase
         }
     }
 
+    public function test_a_sale_sent_again_while_its_first_upload_is_running_is_kept_once(): void
+    {
+        $trip = $this->trip(capacity: 1);
+        $sale = $this->sell($trip);
+
+        $this->assertSame([true, true, true], $this->race([$sale, $sale, $sale]));
+        $this->assertSame(1, TripSeatOccupancy::forTrip($trip->getKey()));
+    }
+
     public function test_sales_arriving_while_staff_cancel_the_trip_are_all_cancelled_with_it(): void
     {
         $trip = $this->trip(capacity: 10);

@@ -71,6 +71,9 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
+     * Only creates tickets. One that exists already is a creation sent again because its upload got no answer:
+     * it stays as it is, whatever happened to it or to its booking meanwhile.
+     *
      * @param  BookingTicketPutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
@@ -78,12 +81,14 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         $existing = BookingTicket::query()->whereKey($id)->first();
 
         if ($existing !== null) {
-            $existingBooking = Booking::withTrashed()->whereKey($existing->booking_id)->first();
-            $this->assertProgramManaged($existingBooking === null ? null : (string) $existingBooking->program_id, $userId);
+            $booking = Booking::withTrashed()->whereKey($existing->booking_id)->firstOrFail();
+            $this->assertProgramManaged((string) $booking->program_id, $userId);
+            $this->warnIfCancelledWithTrip($booking);
+
+            return;
         }
 
-        $merged = BookingTicketPutPayloadResolver::resolve($dto, $existing);
-        $resolved = BookingTicketResolvedPutData::validateAndCreate($merged);
+        $resolved = BookingTicketResolvedPutData::validateAndCreate(BookingTicketPutPayloadResolver::resolve($dto));
 
         $booking = Booking::withTrashed()->whereKey($resolved->booking_id)->first();
         if ($booking === null) {
@@ -113,7 +118,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->modifiedBookings->rememberBefore((string) $booking->getKey());
 
-        $write = static fn (): BookingTicket => BookingTicket::query()->updateOrCreate(
+        $write = static fn (): BookingTicket => BookingTicket::query()->firstOrCreate(
             ['id' => $id],
             [
                 'booking_id' => $resolved->booking_id,

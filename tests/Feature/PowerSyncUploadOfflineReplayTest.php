@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CancelPublicBookingAction;
+use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Boat;
 use App\Models\Booking;
@@ -13,6 +15,7 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -70,6 +73,102 @@ class PowerSyncUploadOfflineReplayTest extends TestCase
         $this->assertDatabaseCount('check_ins', 1);
         $this->assertDatabaseCount('passengers', 1);
         $this->assertSame(VoyageStatus::Underway, Voyage::query()->findOrFail($voyageId)->status);
+    }
+
+    public function test_booking_cancelled_by_its_guest_stays_cancelled_when_its_creation_is_sent_again(): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $sale = $this->sale($trip);
+        $this->upload($user, $sale);
+        app(CancelPublicBookingAction::class)->cancelBooking(Booking::query()->sole(), 'booking');
+        Notification::fake();
+
+        $this->upload($user, $sale)->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+        $this->assertSame(BookingCancelledBy::Customer, Booking::onlyTrashed()->sole()->cancelled_by);
+        Notification::assertNothingSent();
+    }
+
+    public function test_booking_cancelled_on_another_device_stays_cancelled_when_its_creation_is_sent_again(): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $sale = $this->sale($trip);
+        $this->upload($user, $sale);
+        $this->upload($user, [$this->entry('PATCH', 'bookings', $sale[0]['id'], ['deleted_at' => now()->toIso8601String()])]);
+        Notification::fake();
+
+        $this->upload($user, $sale)->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+        $this->assertSame(BookingCancelledBy::Staff, Booking::onlyTrashed()->sole()->cancelled_by);
+        Notification::assertNothingSent();
+    }
+
+    public function test_booking_moved_to_another_trip_stays_there_when_its_creation_is_sent_again(): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $otherTrip = Trip::factory()->withWaterRoute()->forProgram($trip->program)->create();
+        $sale = $this->sale($trip);
+        $this->upload($user, $sale);
+        $this->upload($user, [$this->entry('PATCH', 'bookings', $sale[0]['id'], ['trip_id' => $otherTrip->getKey()])]);
+        Notification::fake();
+
+        $this->upload($user, $sale)->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+        $this->assertSame($otherTrip->getKey(), Booking::query()->sole()->trip_id);
+        Notification::assertNothingSent();
+    }
+
+    public function test_corrected_contact_and_ticket_are_kept_when_their_creation_is_sent_again(): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $sale = $this->sale($trip);
+        $this->upload($user, $sale);
+        $contact = ['contact_name' => 'Marie Roy', 'contact_email' => 'roy@example.com', 'contact_phone' => '418 555-0100'];
+        $guest = ['name' => 'Marie Roy', 'email' => 'roy@example.com', 'country' => 'FR'];
+        $this->upload($user, [
+            $this->entry('PATCH', 'bookings', $sale[0]['id'], $contact),
+            $this->entry('PATCH', 'booking_tickets', $sale[1]['id'], $guest),
+        ]);
+        Notification::fake();
+
+        $this->upload($user, $sale)->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+        $this->assertDatabaseHas('bookings', ['id' => $sale[0]['id'], ...$contact]);
+        $this->assertDatabaseHas('booking_tickets', ['id' => $sale[1]['id'], ...$guest]);
+        Notification::assertNothingSent();
+    }
+
+    public function test_booking_created_then_changed_in_one_batch_keeps_its_changes_when_the_batch_is_sent_again(): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $otherTrip = Trip::factory()->withWaterRoute()->forProgram($trip->program)->create();
+        $sale = $this->sale($trip);
+        $crud = [
+            ...$sale,
+            $this->entry('PATCH', 'bookings', $sale[0]['id'], ['trip_id' => $otherTrip->getKey(), 'contact_name' => 'Marie Roy']),
+        ];
+        $expected = ['id' => $sale[0]['id'], 'trip_id' => $otherTrip->getKey(), 'contact_name' => 'Marie Roy'];
+
+        $this->upload($user, $crud)->assertJsonPath('results.*.status', ['applied', 'applied', 'applied']);
+        $this->assertDatabaseHas('bookings', $expected);
+        Notification::fake();
+
+        $this->upload($user, $crud)->assertJsonPath('results.*.status', ['applied', 'applied', 'applied']);
+
+        $this->assertDatabaseHas('bookings', $expected);
+        Notification::assertNothingSent();
+    }
+
+    public function test_creation_sent_again_is_refused_once_the_user_left_the_program(): void
+    {
+        [$user, $trip] = $this->managedTrip();
+        $sale = $this->sale($trip);
+        $this->upload($user, $sale);
+        $trip->program->users()->detach($user);
+
+        $this->upload($user, $sale)
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected'])
+            ->assertJsonPath('results.*.errors.authorization.0', array_fill(0, 2, 'This action is unauthorized.'));
     }
 
     #[DataProvider('deletionsThatRemoveThePassenger')]
@@ -181,6 +280,26 @@ class PowerSyncUploadOfflineReplayTest extends TestCase
         $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
 
         return [$user, $trip];
+    }
+
+    /**
+     * A booking with an email address, and its ticket.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function sale(Trip $trip): array
+    {
+        $bookingId = (string) Str::ulid();
+
+        return [
+            $this->entry('PUT', 'bookings', $bookingId, [
+                'program_id' => $trip->program_id,
+                'trip_id' => $trip->getKey(),
+                'contact_name' => 'Marie Tremblay',
+                'contact_email' => 'marie@example.com',
+            ]),
+            $this->ticketPut((string) Str::ulid(), $bookingId, TicketType::factory()->create(['program_id' => $trip->program_id])),
+        ];
     }
 
     /**
