@@ -1,4 +1,4 @@
-import { createAppPowerSyncCollection } from './collection-defaults';
+import { defineAppPowerSyncCollection } from './collection-defaults';
 import { powerSyncCollectionOptions } from '@tanstack/powersync-db-collection';
 import { z } from 'zod';
 import { appTicketTypesPowerSyncTable } from './app.powersync-schema';
@@ -15,27 +15,10 @@ export const ticketTypesSchema = z.object({
     max_per_reference_ticket: z.number().int().min(1).nullable().default(null),
 });
 
-export type TicketTypeInput = z.input<typeof ticketTypesSchema>;
 export type TicketTypeOutput = z.output<typeof ticketTypesSchema>;
 
-export function createTicketTypesCollection(
-    database: import('@powersync/web').PowerSyncDatabase,
-    onError: (error: unknown) => void,
-    onLoad?: () => void | (() => void) | Promise<void | (() => void)>,
-) {
-    const collection = createAppPowerSyncCollection('ticket_types', {
-        ...powerSyncCollectionOptions({
-            database,
-            table: appTicketTypesPowerSyncTable,
-            schema: ticketTypesSchema,
-            onDeserializationError: (error) => {
-                onError(error);
-            },
-            ...(onLoad ? { onLoad } : {}),
-        }),
-    });
-
-    collection.createIndex((row) => row.id);
-
-    return collection;
-}
+export const createTicketTypesCollection = defineAppPowerSyncCollection(
+    'ticket_types',
+    (local) => powerSyncCollectionOptions({ ...local, table: appTicketTypesPowerSyncTable, schema: ticketTypesSchema }),
+    [(row) => row.id],
+);

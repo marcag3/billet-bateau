@@ -1,4 +1,4 @@
-import { createAppPowerSyncCollection } from './collection-defaults';
+import { defineAppPowerSyncCollection } from './collection-defaults';
 import { powerSyncCollectionOptions } from '@tanstack/powersync-db-collection';
 import { z } from 'zod';
 import { appTemplateDaySlotsPowerSyncTable } from './app.powersync-schema';
@@ -20,27 +20,10 @@ export const templateDaySlotsSchema = z.object({
     ticket_setup: z.string().nullable().default(null),
 });
 
-export type TemplateDaySlotInput = z.input<typeof templateDaySlotsSchema>;
 export type TemplateDaySlotOutput = z.output<typeof templateDaySlotsSchema>;
 
-export function createTemplateDaySlotsCollection(
-    database: import('@powersync/web').PowerSyncDatabase,
-    onError: (error: unknown) => void,
-    onLoad?: () => void | (() => void) | Promise<void | (() => void)>,
-) {
-    const collection = createAppPowerSyncCollection('template_day_slots', {
-        ...powerSyncCollectionOptions({
-            database,
-            table: appTemplateDaySlotsPowerSyncTable,
-            schema: templateDaySlotsSchema,
-            onDeserializationError: (error) => {
-                onError(error);
-            },
-            ...(onLoad ? { onLoad } : {}),
-        }),
-    });
-
-    collection.createIndex((row) => row.id);
-
-    return collection;
-}
+export const createTemplateDaySlotsCollection = defineAppPowerSyncCollection(
+    'template_day_slots',
+    (local) => powerSyncCollectionOptions({ ...local, table: appTemplateDaySlotsPowerSyncTable, schema: templateDaySlotsSchema }),
+    [(row) => row.id],
+);

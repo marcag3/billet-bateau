@@ -1,4 +1,4 @@
-import { createAppPowerSyncCollection } from './collection-defaults';
+import { defineAppPowerSyncCollection } from './collection-defaults';
 import { powerSyncCollectionOptions } from '@tanstack/powersync-db-collection';
 import { z } from 'zod';
 import { powerSyncIntegerBoolean } from '../validation/zod-fields';
@@ -48,27 +48,10 @@ export const programSchema = z.object({
     banner_uploaded_at: z.string().nullable().default(null),
 });
 
-export type ProgramInput = z.input<typeof programSchema>;
 export type ProgramOutput = z.output<typeof programSchema>;
 
-export function createProgramsCollection(
-    database: import('@powersync/web').PowerSyncDatabase,
-    onError: (error: unknown) => void,
-    onLoad?: () => void | (() => void) | Promise<void | (() => void)>,
-) {
-    const collection = createAppPowerSyncCollection('programs', {
-        ...powerSyncCollectionOptions({
-            database,
-            table: appProgramsPowerSyncTable,
-            schema: programSchema,
-            onDeserializationError: (error) => {
-                onError(error);
-            },
-            ...(onLoad ? { onLoad } : {}),
-        }),
-    });
-
-    collection.createIndex((row) => row.id);
-
-    return collection;
-}
+export const createProgramsCollection = defineAppPowerSyncCollection(
+    'programs',
+    (local) => powerSyncCollectionOptions({ ...local, table: appProgramsPowerSyncTable, schema: programSchema }),
+    [(row) => row.id],
+);
