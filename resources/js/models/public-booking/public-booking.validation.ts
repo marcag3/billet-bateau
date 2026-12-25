@@ -57,10 +57,6 @@ export function createWalkInBookingContactZodSchema(t: Translator) {
     });
 }
 
-export type WalkInBookingContactFormValues = z.infer<
-    ReturnType<typeof createWalkInBookingContactZodSchema>
->;
-
 export function createWalkInBookingContactFormSchema(t: Translator) {
     return toTypedSchema(createWalkInBookingContactZodSchema(t));
 }

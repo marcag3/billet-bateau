@@ -54,14 +54,6 @@ function configFromViteMediaPublicBaseUrl(): AppMediaConfig | null {
     return { publicBaseUrl, trustedImageOrigins };
 }
 
-function vitestFallbackConfig(): AppMediaConfig | null {
-    if (import.meta.env.MODE !== 'test' && !import.meta.env.VITEST) {
-        return null;
-    }
-
-    return configFromViteMediaPublicBaseUrl();
-}
-
 export function readAppMediaConfigFromMeta(): AppMediaConfig | null {
     if (typeof document === 'undefined') {
         return null;
@@ -85,10 +77,7 @@ export function getAppMediaConfig(): AppMediaConfig | null {
         return cachedConfig;
     }
 
-    cachedConfig =
-        readAppMediaConfigFromMeta() ??
-        configFromViteMediaPublicBaseUrl() ??
-        vitestFallbackConfig();
+    cachedConfig = readAppMediaConfigFromMeta() ?? configFromViteMediaPublicBaseUrl();
 
     return cachedConfig;
 }

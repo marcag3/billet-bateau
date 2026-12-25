@@ -229,7 +229,3 @@ export function trackBrowserOnlineForSyncHealth(): void {
     window.addEventListener("online", refresh);
     window.addEventListener("offline", refresh);
 }
-
-export function getConnectingSinceMs(): number | null {
-    return connectingSinceMs;
-}

@@ -2,14 +2,10 @@ import { createLiveQueryCollection } from '@tanstack/db';
 import { describe, expect, it, vi } from 'vitest';
 import {
     areControlPanelQueryCollectionsReady,
-    buildControlPanelDayStatsQuery,
     buildControlPanelTripCardsQuery,
     buildProgramTripDepartureRowsQuery,
     buildProgramTripsJoinedSubquery,
-    buildTripsForProgramDayQuery,
     mapControlPanelTripCardRow,
-    passengerOnReturnedVoyage,
-    reduceDayStatsRows,
     seatsTakenByTripId,
     tripDepartureMatchesLocalDateYmd,
 } from '../../powersync/control-panel-queries';
@@ -37,7 +33,6 @@ function mockQueryBuilder() {
         limit: vi.fn(() => chain),
         findOne: vi.fn(() => chain),
         from: vi.fn(() => chain),
-        unionAll: vi.fn(() => chain),
     };
     return chain;
 }
@@ -111,38 +106,6 @@ describe('control-panel-queries', () => {
         expect(tripDepartureMatchesLocalDateYmd(null, '2026-06-05', TZ)).toBe(false);
     });
 
-    it('passengerOnReturnedVoyage matches completed voyage status', () => {
-        expect(
-            passengerOnReturnedVoyage({
-                status: 'completed',
-            }),
-        ).toBe(true);
-        expect(
-            passengerOnReturnedVoyage({
-                status: 'underway',
-            }),
-        ).toBe(false);
-        expect(
-            passengerOnReturnedVoyage({
-                status: null,
-            }),
-        ).toBe(false);
-    });
-
-    it('reduceDayStatsRows maps union metric rows', () => {
-        expect(
-            reduceDayStatsRows([
-                { metric: 'booked', value: 4 },
-                { metric: 'manifestCount', value: 2 },
-                { metric: 'returned', value: 1 },
-            ]),
-        ).toEqual({
-            booked: 4,
-            manifestCount: 2,
-            returned: 1,
-        });
-    });
-
     it('areControlPanelQueryCollectionsReady requires program id and collections', () => {
         expect(areControlPanelQueryCollectionsReady(allCollections as never, 'prog-1')).toBe(true);
         expect(areControlPanelQueryCollectionsReady(allCollections as never, '   ')).toBe(false);
@@ -169,31 +132,6 @@ describe('control-panel-queries', () => {
         expect(qb.from).toHaveBeenCalled();
         expect(qb.where).toHaveBeenCalled();
         expect(qb.fn.where).not.toHaveBeenCalled();
-    });
-
-    it('buildTripsForProgramDayQuery adds fn.where date filter', () => {
-        const qb = mockQueryBuilder();
-        buildTripsForProgramDayQuery(
-            qb as never,
-            allCollections as never,
-            'prog-1',
-            '2026-06-05',
-            TZ,
-        );
-        expect(qb.fn.where).toHaveBeenCalled();
-    });
-
-    it('buildControlPanelDayStatsQuery unions three aggregate branches', () => {
-        const qb = mockQueryBuilder();
-        buildControlPanelDayStatsQuery(
-            qb as never,
-            allCollections as never,
-            'prog-1',
-            '2026-06-05',
-            TZ,
-        );
-        expect(qb.unionAll).toHaveBeenCalledTimes(1);
-        expect(qb.unionAll.mock.calls[0]).toHaveLength(3);
     });
 
     it('buildProgramTripDepartureRowsQuery selects departure timestamps for program', () => {

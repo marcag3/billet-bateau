@@ -1,14 +1,13 @@
 /**
  * Control panel live queries (TanStack DB).
  *
- * Day-scoped joins, includes, and aggregates for the program control panel.
+ * Joins and includes for the program control panel.
  * Prefer composing queries here over hand-rolled Maps in Vue composables.
  *
  * @see https://tanstack.com/db/latest/docs/guides/live-queries
  */
 
 import {
-    count,
     eq,
     toArray,
     type InitialQueryBuilder,
@@ -18,7 +17,6 @@ import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from './joined-
 import type { ControlPanelQueryCollections } from './control-panel-collection-types';
 import { toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
 import { controlPanelCardOccupiedCount } from '../utilities/control-panel-day-board';
-import { resolveTripDisplayStatus } from '../utilities/trip-display-status';
 import { ticketsWithoutPassenger } from '../utilities/booking-attendance';
 import { currentTripVoyage } from '../utilities/trip-voyage';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
@@ -34,20 +32,7 @@ import {
     type ControlPanelPendingBookingGroup,
 } from '../utilities/control-panel-manifest';
 
-function isActiveBookingRow(booking: { deleted_at?: unknown }): boolean {
-    return !isBookingCancelled(
-        booking.deleted_at == null ? null : String(booking.deleted_at),
-    );
-}
-
 export type { ControlPanelQueryCollections } from './control-panel-collection-types';
-
-export type ControlPanelDayStatsRow = {
-    metric: 'booked' | 'manifestCount' | 'returned';
-    value: number;
-};
-
-const DAY_STATS_METRICS = ['booked', 'manifestCount', 'returned'] as const;
 
 type VoyageBoatPivotRow = { id: string; boat_id: string | null };
 type VoyageGuidePivotRow = { id: string; guide_id: string | null };
@@ -70,10 +55,6 @@ export function tripDepartureMatchesLocalDateYmd(
     }
     const local = toTimezoneDateYmd(String(scheduledDepartureAt), timezone);
     return local != null && local === dateYmd.trim();
-}
-
-export function passengerOnReturnedVoyage(voyage: Pick<VoyageOutput, 'status'>): boolean {
-    return resolveTripDisplayStatus(voyage.status) === 'returned';
 }
 
 function programTripWhere(
@@ -117,100 +98,6 @@ export function buildProgramTripsJoinedSubquery(
             waterRoutePreparationMinutes: waterRoute.preparation_minutes,
             productBannerObjectKey: product.banner_object_key,
         }));
-}
-
-/** Used by day-stats union query only; trip cards filter by date in Vue. */
-export function buildTripsForProgramDayQuery(
-    qb: InitialQueryBuilder,
-    cols: ControlPanelQueryCollections,
-    programId: string,
-    dateYmd: string,
-    timezone: string,
-) {
-    const ymd = dateYmd.trim();
-    return buildProgramTripsJoinedSubquery(qb, cols, programId).fn.where((row) => {
-        const tripRow = row as unknown as TripWithRelationsRow & {
-            trip?: { scheduled_departure_at?: unknown };
-        };
-        const dep =
-            tripRow.trip?.scheduled_departure_at ?? tripRow.scheduled_departure_at;
-        return tripDepartureMatchesLocalDateYmd(dep, ymd, timezone);
-    });
-}
-
-/**
- * Day-level counts via unionAll of three aggregate branches (requires @tanstack/db >= 0.6.7).
- */
-export function buildControlPanelDayStatsQuery(
-    qb: InitialQueryBuilder,
-    cols: ControlPanelQueryCollections,
-    programId: string,
-    dateYmd: string,
-    timezone: string,
-) {
-    const tripsForDay = buildTripsForProgramDayQuery(qb, cols, programId, dateYmd, timezone);
-    const bookedBranch = qb
-        .from({ ticket: cols.booking_tickets })
-        .innerJoin({ booking: cols.bookings }, ({ ticket, booking }) =>
-            eq(ticket.booking_id, booking.id),
-        )
-        .innerJoin({ bookedDayTrip: tripsForDay }, ({ booking, bookedDayTrip }) =>
-            eq(booking.trip_id, bookedDayTrip.id),
-        )
-        .fn.where((row) => isActiveBookingRow(row.booking as { deleted_at?: unknown }))
-        .select(({ ticket }) => ({
-            metric: 'booked' as const,
-            value: count(ticket.id),
-        }));
-
-    const manifestBranch = qb
-        .from({ manifestPassenger: cols.passengers })
-        .innerJoin({ manifestVoyage: cols.voyages }, ({ manifestPassenger, manifestVoyage }) =>
-            eq(manifestPassenger.voyage_id, manifestVoyage.id),
-        )
-        .innerJoin({ manifestDayTrip: tripsForDay }, ({ manifestVoyage, manifestDayTrip }) =>
-            eq(manifestVoyage.trip_id, manifestDayTrip.id),
-        )
-        .select(({ manifestPassenger }) => ({
-            metric: 'manifestCount' as const,
-            value: count(manifestPassenger.id),
-        }));
-
-    const returnedBranch = qb
-        .from({ returnedPassenger: cols.passengers })
-        .innerJoin({ returnedVoyage: cols.voyages }, ({ returnedPassenger, returnedVoyage }) =>
-            eq(returnedPassenger.voyage_id, returnedVoyage.id),
-        )
-        .innerJoin({ returnedDayTrip: tripsForDay }, ({ returnedVoyage, returnedDayTrip }) =>
-            eq(returnedVoyage.trip_id, returnedDayTrip.id),
-        )
-        .fn.where((row) =>
-            passengerOnReturnedVoyage(row.returnedVoyage as unknown as VoyageOutput),
-        )
-        .select(({ returnedPassenger }) => ({
-            metric: 'returned' as const,
-            value: count(returnedPassenger.id),
-        }));
-
-    return qb.unionAll(bookedBranch, manifestBranch, returnedBranch);
-}
-
-export function reduceDayStatsRows(
-    rows: ControlPanelDayStatsRow[] | undefined,
-): { booked: number; manifestCount: number; returned: number } {
-    const totals = {
-        booked: 0,
-        manifestCount: 0,
-        returned: 0,
-    };
-    for (const row of rows ?? []) {
-        const metric = row.metric;
-        if (!DAY_STATS_METRICS.includes(metric)) {
-            continue;
-        }
-        totals[metric] = Number(row.value ?? 0);
-    }
-    return totals;
 }
 
 /**

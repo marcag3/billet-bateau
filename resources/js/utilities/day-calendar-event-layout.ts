@@ -261,39 +261,6 @@ export function assignOverlappingIntervalColumnLayout<
 }
 
 /**
- * Groups by `date` + `time` (tab-separated key). Preserves input order for
- * column indices within each group.
- *
- * @template T Must include `date` (`YYYY-MM-DD`) and `time` (`HH:mm`).
- */
-export function assignSameTimeColumnLayout<
-    T extends { date: string; time: string },
->(events: readonly T[]): Array<T & DayCalendarLayoutColumns> {
-    const countByKey = new Map<string, number>();
-    for (const ev of events) {
-        const key = `${ev.date}\t${ev.time}`;
-        countByKey.set(key, (countByKey.get(key) ?? 0) + 1);
-    }
-
-    const indexByKey = new Map<string, number>();
-    const out: Array<T & DayCalendarLayoutColumns> = [];
-
-    for (const ev of events) {
-        const key = `${ev.date}\t${ev.time}`;
-        const columnIndex = indexByKey.get(key) ?? 0;
-        indexByKey.set(key, columnIndex + 1);
-        const columnCount = countByKey.get(key) ?? 1;
-        out.push({
-            ...ev,
-            columnIndex,
-            columnCount,
-        });
-    }
-
-    return out;
-}
-
-/**
  * Absolute positioning for an event inside `#day-body`: top from interval,
  * width split by column with small gaps, fixed height to avoid bleeding into
  * the next row.

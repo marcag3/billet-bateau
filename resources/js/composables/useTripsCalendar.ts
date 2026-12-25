@@ -48,7 +48,7 @@ export interface TripUpsertModalHandle {
     openEditModal: (tripId: string) => void;
 }
 
-/** Row shape from `joinTripsWithRelations` live query (virtual columns included). */
+/** What the calendar reads from its live query of trips, built on `joinTripsWithRelationsFrom`. */
 export interface TripCalendarRow {
     id: unknown;
     product_name?: unknown;

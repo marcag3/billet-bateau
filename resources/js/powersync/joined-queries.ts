@@ -20,19 +20,6 @@ import { queryRef } from "./live-query-casts";
 // Boats + BoatType join
 // ---------------------------------------------------------------------------
 
-export interface BoatWithBoatTypeRow {
-    id: string;
-    boat_type_id: string | null;
-    program_id: string | null;
-    name: string | null;
-    capacity: number | null;
-    notes: string | null;
-    /** Resolved boat type name (null if no boat_type_id) */
-    boatTypeName: string | null;
-    /** Boat type banner storage key (null if no type or no banner) */
-    boatTypeBannerObjectKey: string | null;
-}
-
 /**
  * Build a query fragment that joins boats -> boat_types.
  * Use inside useLiveQuery or createLiveQueryCollection.
@@ -161,26 +148,4 @@ export function joinTripsWithRelationsFrom<
         .leftJoin({ waterRoute: waterRoutesCollection }, ({ product, waterRoute }) =>
             eq(queryRef(product).water_route_id, queryRef(waterRoute).id),
         );
-}
-
-/** Join + select in one step (no further table-alias filters). */
-export function joinTripsWithRelations<
-    T extends Collection<any, string | number>,
-    P extends Collection<any, string | number>,
-    BT extends Collection<any, string | number>,
-    WR extends Collection<any, string | number>,
->(
-    qb: InitialQueryBuilder,
-    tripsCollection: T,
-    productsCollection: P,
-    boatTypesCollection: BT,
-    waterRoutesCollection: WR,
-) {
-    return joinTripsWithRelationsFrom(
-        qb,
-        tripsCollection,
-        productsCollection,
-        boatTypesCollection,
-        waterRoutesCollection,
-    ).select(selectTripWithRelationsProjection);
 }

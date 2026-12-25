@@ -30,10 +30,6 @@ export function programSlugSchema(t: Translator) {
     return zLowercaseSlug(t('programsList.slugRequired'));
 }
 
-export function safeParseProgramSlug(t: Translator, raw: unknown) {
-    return programSlugSchema(t).safeParse(coerceStringInput(raw));
-}
-
 const programAddressObjectSchema = z.object({
     line_1: z.preprocess(coerceStringInput, z.string().trim()),
     line_2: z.preprocess(coerceStringInput, z.string().trim()),
