@@ -105,11 +105,17 @@ The script above keeps the page loaded and bypasses the service worker, so it pr
 
 ```sh
 npm run build   # in the container
-docker run --rm --init --network host -v "$PWD":/repo:ro mcr.microsoft.com/playwright/python:v1.49.0-noble \
-  sh -c 'pip install -q --break-system-packages playwright==1.49.0 && python3 /repo/docs/agents/offline-cold-start.py'
+docker run --rm --init --network host -v "$PWD":/repo:ro mcr.microsoft.com/playwright/python:v1.57.0-noble \
+  sh -c 'pip install -q --break-system-packages playwright==1.57.0 && python3 /repo/docs/agents/offline-cold-start.py'
 ```
 
 It needs the account of `LocalDemoSeeder`, takes under a minute, and exits with 1 when a start fails. Extend a copy of it to write offline or bring the network back (`network.mode = "up"`).
+
+Keep this version or a later one. The Chromium of Playwright 1.49 can crash its network service when the app closes and opens the local database again: the cookies disappear, and a save never finishes. `DEBUG=pw:browser` then logs « Network service crashed ».
+
+## Test the limit without the server
+
+The app closes after 7 days without the server confirming the session, and warns during the last 2. Rather than wait, change `elapsedMs` (time already counted, in ms) in the `app.sessionConfirmation` entry of `localStorage`, then start offline, or bring the app back to the foreground.
 
 ## Tell a regression from an old bug
 
