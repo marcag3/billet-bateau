@@ -6,6 +6,7 @@ use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Models\BoatType;
 use App\Models\Program;
 use App\Models\Voyage;
+use App\Models\WaterRoute;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
@@ -139,6 +140,24 @@ abstract class PowerSyncCrudAction
         if ($boatType === null || (string) $boatType->program_id !== $programId) {
             throw ValidationException::withMessages([
                 'data.boat_type_id' => __('Boat type must belong to the same program.'),
+            ]);
+        }
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    protected function assertWaterRouteBelongsToProgram(?string $waterRouteId, string $programId): void
+    {
+        if ($waterRouteId === null) {
+            return;
+        }
+
+        $route = WaterRoute::query()->whereKey($waterRouteId)->first();
+
+        if ($route === null || (string) $route->program_id !== $programId) {
+            throw ValidationException::withMessages([
+                'data.water_route_id' => __('Water route must belong to the same program.'),
             ]);
         }
     }

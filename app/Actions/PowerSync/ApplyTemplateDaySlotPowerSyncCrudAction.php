@@ -10,7 +10,6 @@ use App\Data\PowerSync\Values\TicketSetupParser;
 use App\Models\Product;
 use App\Models\TemplateDay;
 use App\Models\TemplateDaySlot;
-use App\Models\WaterRoute;
 use App\PowerSync\UploadWarnings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
@@ -235,20 +234,5 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
             ->where('water_route_id', $waterRouteId)
             ->orderByRaw('lower(id)')
             ->value('id');
-    }
-
-    private function assertWaterRouteBelongsToProgram(?string $waterRouteId, string $programId): void
-    {
-        if ($waterRouteId === null) {
-            return;
-        }
-
-        $route = WaterRoute::query()->whereKey($waterRouteId)->first();
-
-        if ($route === null || (string) $route->program_id !== $programId) {
-            throw ValidationException::withMessages([
-                'data.water_route_id' => __('Water route must belong to the same program.'),
-            ]);
-        }
     }
 }

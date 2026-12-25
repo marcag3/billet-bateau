@@ -11,14 +11,18 @@ use App\Models\Guide;
 use App\Models\Passenger;
 use App\Models\Product;
 use App\Models\Program;
+use App\Models\TemplateDay;
+use App\Models\TemplateDaySlot;
 use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
+use App\Models\WaterRoute;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -104,6 +108,39 @@ class PowerSyncUploadCrossProgramTest extends TestCase
         );
 
         $this->assertDatabaseMissing('boats', ['id' => $boatId]);
+    }
+
+    #[DataProvider('writesOfAWaterRoute')]
+    public function test_rejects_the_water_route_of_another_program(string $op, string $type): void
+    {
+        $row = $type === 'products'
+            ? Product::factory()->create(['program_id' => $this->attackerProgram->getKey()])
+            : TemplateDaySlot::factory()->create([
+                'template_day_id' => TemplateDay::factory()->forProgram($this->attackerProgram)->create()->getKey(),
+            ]);
+        $foreignRoute = WaterRoute::factory()->create(['program_id' => $this->victimProgram->getKey()]);
+
+        $response = $this->upload($op, $type, $row->getKey(), ['water_route_id' => $foreignRoute->getKey()])
+            ->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertSame(
+            ['Water route must belong to the same program.'],
+            $response->json('results.0.errors')['data.water_route_id'] ?? null,
+        );
+        $this->assertDatabaseMissing($type, ['water_route_id' => $foreignRoute->getKey()]);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function writesOfAWaterRoute(): array
+    {
+        return [
+            'PUT products' => ['PUT', 'products'],
+            'PATCH products' => ['PATCH', 'products'],
+            'PUT template_day_slots' => ['PUT', 'template_day_slots'],
+            'PATCH template_day_slots' => ['PATCH', 'template_day_slots'],
+        ];
     }
 
     public function test_patch_rejects_moving_own_boat_into_another_program(): void
