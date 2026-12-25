@@ -6,21 +6,22 @@ import { eq } from "@tanstack/db";
 import { ulid } from "ulid";
 import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import { liveQueryRow, liveQueryRows, queryRef } from "../powersync/live-query-casts";
-import { joinTripsWithRelationsFrom } from "../powersync/joined-queries";
+import { liveQueryRows } from "../powersync/live-query-casts";
+import { joinTripsWithRelationsFrom, selectTripWithRelationsProjection } from "../powersync/joined-queries";
 import {
     buildProgramBookedTripIdsQuery,
     reduceBookedTripIds,
     type BookedTripIdRow,
 } from "../powersync/trips-queries";
 import type { ProductOutput } from "../powersync/products.collection";
-import type { ProgramOutput } from "../powersync/programs.collection";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
 import { useConfirmDialog } from "./useConfirmDialog";
+import { useProgram } from "./useProgram";
 import { useProgramToday } from "./useProgramToday";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
 import type { TemplateDayOutput } from "../powersync/template-days.collection";
 import { addDaysToYmd } from "../utilities/control-panel-day-board";
+import { readProgramDateBounds } from "../utilities/program-date-bounds";
 import {
     formatIsoInTimezone,
     formatYmd,
@@ -122,36 +123,15 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
     const bookingsCollection = powersync.collections.bookings;
     const templateDaysCollection = powersync.collections.template_days;
     const templateDaySlotsCollection = powersync.collections.template_day_slots;
-    const programsCollection = powersync.collections.programs;
     const voyagesCollection = powersync.collections.voyages;
 
-    const { data: programRowsRaw } = useLiveQuery(
-        (queryBuilder) => {
-            const col = programsCollection.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return queryBuilder.from({ p: col }).where(({ p }) => eq(p.id, pid));
-        },
-        [programsCollection, powersync.activeProgramIdRef],
+    const program = useProgram(powersync.activeProgramIdRef);
+
+    const programDateBounds = computed(
+        () => readProgramDateBounds(program.value) ?? { startYmd: "1970-01-01", endYmd: "9999-12-31" },
     );
 
-    const programDateBounds = computed((): { startYmd: string; endYmd: string } => {
-        const row = liveQueryRow<ProgramOutput>((programRowsRaw.value ?? [])[0]);
-        const s = row != null ? String(row.start_date ?? "").trim() : "";
-        const e = row != null ? String(row.end_date ?? "").trim() : "";
-        if (/^\d{4}-\d{2}-\d{2}$/.test(s) && /^\d{4}-\d{2}-\d{2}$/.test(e)) {
-            return { startYmd: s, endYmd: e };
-        }
-        return { startYmd: "1970-01-01", endYmd: "9999-12-31" };
-    });
-
-    const programTimezone = computed((): string => {
-        const row = liveQueryRow<ProgramOutput>((programRowsRaw.value ?? [])[0]);
-
-        return resolveProgramTimezone(row?.timezone);
-    });
+    const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
     const { data: bookedTripIdRows, isReady: areBookingsReady } = useLiveQuery(
         (queryBuilder) => {
@@ -210,20 +190,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             if (!col || !pCol || !btCol || !wrCol || pid.length === 0) return undefined;
             return joinTripsWithRelationsFrom(queryBuilder, col, pCol, btCol, wrCol)
                 .where(({ trip }) => eq(trip.program_id, pid))
-                .select(({ trip, product, boatType, waterRoute }) => ({
-                    id: queryRef(trip).id,
-                    program_id: queryRef(trip).program_id,
-                    product_id: queryRef(trip).product_id,
-                    product_name: queryRef(product).name,
-                    scheduled_departure_at: queryRef(trip).scheduled_departure_at,
-                    boat_type_id: queryRef(product).boat_type_id,
-                    water_route_id: queryRef(product).water_route_id,
-                    capacity: queryRef(product).capacity,
-                    boatTypeName: queryRef(boatType).name,
-                    waterRouteName: queryRef(waterRoute).name,
-                    waterRouteDurationMinutes: queryRef(waterRoute).duration_minutes,
-                    productBannerObjectKey: queryRef(product).banner_object_key,
-                }))
+                .select(selectTripWithRelationsProjection)
                 .orderBy(({ trip }) => trip.scheduled_departure_at, "asc")
                 .orderBy(({ trip }) => trip.id, "asc");
         },
@@ -643,7 +610,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
 
     /** `null` until the trips and the timezone of the program are known. */
     const gridOpeningTime = computed((): string | null => {
-        if (!areTripsReady.value || (programRowsRaw.value ?? []).length === 0) {
+        if (!areTripsReady.value || program.value === null) {
             return null;
         }
         return calendarOpeningTime(

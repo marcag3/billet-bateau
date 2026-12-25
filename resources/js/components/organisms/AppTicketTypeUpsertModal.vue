@@ -75,8 +75,7 @@ import type { TicketTypeOutput } from "../../powersync/ticket-types.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { formatPriceInput, parsePriceInput } from "../../utilities/price-input";
 import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
-import { useLiveQuery } from "@tanstack/vue-db";
-import { eq } from "@tanstack/db";
+import { useProgramTicketTypes } from "../../composables/useProgramTicketTypes";
 
 const { t, locale } = useI18n();
 const powersync = getAppPowerSyncContext();
@@ -84,17 +83,7 @@ const { runWithNotify } = useNotifyAsyncAction();
 
 const ticketTypesCollection = powersync.collections.ticket_types;
 
-const { data: ticketTypes } = useLiveQuery(
-    (queryBuilder) => {
-        const col = ticketTypesCollection.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) return undefined;
-        return queryBuilder
-            .from({ tt: col })
-            .where(({ tt }) => eq(tt.program_id, pid));
-    },
-    [ticketTypesCollection, powersync.activeProgramIdRef],
-);
+const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
 const referenceTicketTypeOptions = computed(() => {
     const currentId = editingId.value.trim();

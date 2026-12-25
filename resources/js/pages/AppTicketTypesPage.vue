@@ -29,8 +29,6 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
-import { useLiveQuery } from "@tanstack/vue-db";
-import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import type { TicketTypeOutput } from "../powersync/ticket-types.collection";
@@ -38,6 +36,7 @@ import { formatTicketTypePrice } from "../utilities/ticket-type-display";
 
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
+import { useProgramTicketTypes } from "../composables/useProgramTicketTypes";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
@@ -54,17 +53,7 @@ const { notifyError } = useNotifyErrorFromCatch();
 
 const ticketTypesCollection = powersync.collections.ticket_types;
 
-const { data: ticketTypes } = useLiveQuery(
-    (queryBuilder) => {
-        const col = ticketTypesCollection.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) return undefined;
-        return queryBuilder
-            .from({ tt: col })
-            .where(({ tt }) => eq(tt.program_id, pid));
-    },
-    [ticketTypesCollection, powersync.activeProgramIdRef],
-);
+const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
 const ticketTypeRows = computed(() =>
     liveQueryRows<TicketTypeOutput>(ticketTypes.value),

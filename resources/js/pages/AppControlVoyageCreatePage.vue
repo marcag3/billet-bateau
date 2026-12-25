@@ -68,8 +68,6 @@ import { useForm } from 'vee-validate';
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { useLiveQuery } from '@tanstack/vue-db';
-import { eq } from '@tanstack/db';
 import {
     createVoyageAdminFormSchema,
     type VoyageAdminFormValues,
@@ -78,7 +76,10 @@ import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { useControlVoyageAdminOps } from '../composables/useControlVoyageAdminOps';
+import { useProgramBoats } from '../composables/useProgramBoats';
+import { useProgramGuides } from '../composables/useProgramGuides';
 import { useProgramTripSelectOptions } from '../composables/useProgramTripSelectOptions';
+import { useProgramWaterRoutes } from '../composables/useProgramWaterRoutes';
 import { useOnWaterVoyages } from '../composables/useOnWaterVoyages';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
@@ -127,17 +128,7 @@ watch(tripId, (id) => {
     }
 });
 
-const { data: waterRoutesRaw } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.water_routes.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb.from({ wr: col }).where(({ wr }) => eq(wr.program_id, pid));
-    },
-    [powersync.collections.water_routes, powersync.activeProgramIdRef],
-);
+const { data: waterRoutesRaw } = useProgramWaterRoutes(powersync.activeProgramIdRef);
 
 const waterRouteOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(waterRoutesRaw.value).map((wr) => ({
@@ -146,17 +137,7 @@ const waterRouteOptions = computed(() =>
     })),
 );
 
-const { data: boatsRaw } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.boats.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb.from({ b: col }).where(({ b }) => eq(b.program_id, pid));
-    },
-    [powersync.collections.boats, powersync.activeProgramIdRef],
-);
+const { data: boatsRaw } = useProgramBoats(powersync.activeProgramIdRef);
 
 const boatOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value).map((b) => ({
@@ -165,17 +146,7 @@ const boatOptions = computed(() =>
     })),
 );
 
-const { data: guidesRaw } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.guides.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb.from({ g: col }).where(({ g }) => eq(g.program_id, pid));
-    },
-    [powersync.collections.guides, powersync.activeProgramIdRef],
-);
+const { data: guidesRaw } = useProgramGuides(powersync.activeProgramIdRef);
 
 const guideOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value).map((g) => ({

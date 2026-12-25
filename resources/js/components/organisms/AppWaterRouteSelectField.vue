@@ -65,11 +65,10 @@
 import { computed, nextTick, ref, toRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
-import { eq } from "@tanstack/db";
-import { useLiveQuery } from "@tanstack/vue-db";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { useConfirmDialog } from "../../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
+import { useProgramProducts } from "../../composables/useProgramProducts";
 import { useProgramWaterRoutes } from "../../composables/useProgramWaterRoutes";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppMapSelect from "../molecules/AppMapSelect.vue";
@@ -104,24 +103,10 @@ const $q = useQuasar();
 const { confirm } = useConfirmDialog();
 const { notifyError } = useNotifyErrorFromCatch();
 
-const productsCollection = powersync.collections.products;
-
 const programIdRef = toRef(props, "programId");
 const { data: waterRoutes } = useProgramWaterRoutes(programIdRef);
 
-const { data: products } = useLiveQuery(
-    (queryBuilder) => {
-        const col = productsCollection.value;
-        const pid = programIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return queryBuilder
-            .from({ p: col })
-            .where(({ p }) => eq(p.program_id, pid));
-    },
-    [productsCollection, programIdRef],
-);
+const { data: products } = useProgramProducts(programIdRef);
 
 const usedWaterRouteIds = computed(() => {
     const ids = new Set<string>();

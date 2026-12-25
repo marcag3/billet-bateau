@@ -4,7 +4,6 @@ import { eq } from '@tanstack/db';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import type { BookingOutput } from '../powersync/bookings.collection';
-import type { ProgramOutput } from '../powersync/programs.collection';
 import type { VoyageOutput } from '../powersync/voyages.collection';
 import {
     computeTripAttendance,
@@ -13,6 +12,7 @@ import {
 } from '../utilities/booking-attendance';
 import type { DateRange } from '../utilities/attendance-period-route';
 import { resolveProgramTimezone, toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
+import { useProgram } from './useProgram';
 
 type TripRow = { id: string; scheduled_departure_at: Date | string | null; productName: string | null };
 type TicketRow = { id: string; booking_id: string | null };
@@ -47,14 +47,7 @@ function groupBy<T>(rows: readonly T[], keyOf: (row: T) => string | null): Map<s
 export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
     const { collections, activeProgramIdRef } = getAppPowerSyncContext();
 
-    const { data: programsRaw } = useLiveQuery(
-        (qb) => {
-            const col = collections.programs.value;
-            const pid = activeProgramIdRef.value.trim();
-            return col && pid ? qb.from({ p: col }).where(({ p }) => eq(p.id, pid)) : undefined;
-        },
-        [collections.programs, activeProgramIdRef],
-    );
+    const program = useProgram(activeProgramIdRef);
 
     const { data: tripsRaw } = useLiveQuery(
         (qb) => {
@@ -117,7 +110,6 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.passengers],
     );
 
-    const program = computed(() => liveQueryRows<ProgramOutput>(programsRaw.value)[0] ?? null);
     const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
     const rows = computed((): TripAttendanceRow[] => {

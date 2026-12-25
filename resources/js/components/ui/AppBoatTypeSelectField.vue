@@ -54,13 +54,12 @@
 import { computed, nextTick, ref, toRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
-import { eq } from '@tanstack/db';
-import { useLiveQuery } from '@tanstack/vue-db';
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 
 const powersync = getAppPowerSyncContext();
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
+import { useProgramBoats } from '../../composables/useProgramBoats';
 import { useProgramBoatTypes } from '../../composables/useProgramBoatTypes';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppMapSelect from '../molecules/AppMapSelect.vue';
@@ -94,22 +93,11 @@ const { confirm } = useConfirmDialog();
 const { notifyError } = useNotifyErrorFromCatch();
 
 const boatTypesCollection = powersync.collections.boat_types;
-const boatsCollection = powersync.collections.boats;
 
 const programIdRef = toRef(props, 'programId');
 const { data: boatTypes } = useProgramBoatTypes(programIdRef);
 
-const { data: boats } = useLiveQuery(
-    (queryBuilder) => {
-        const col = boatsCollection.value;
-        const pid = programIdRef.value.trim();
-        if (!col || pid.length === 0) return undefined;
-        return queryBuilder
-            .from({ b: col })
-            .where(({ b }) => eq(b.program_id, pid));
-    },
-    [boatsCollection, programIdRef],
-);
+const { data: boats } = useProgramBoats(programIdRef);
 
 const usedTypeIds = computed(() => {
     const list = boats.value ?? [];

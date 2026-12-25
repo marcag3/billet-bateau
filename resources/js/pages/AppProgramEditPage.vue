@@ -54,8 +54,6 @@ import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { computed, ref, watch } from "vue";
-import { useLiveQuery } from "@tanstack/vue-db";
-import { eq } from "@tanstack/db";
 import type { ProgramEditFormValues } from "../models/programs/programs.validation";
 import {
     programToFormValues,
@@ -63,7 +61,6 @@ import {
 } from "../models/programs/program-form";
 import type { ProgramFormSubmitPayload } from "../models/programs/program-form";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import type { ProgramOutput } from "../powersync/programs.collection";
 import { describeError } from "../utilities/describe-error";
 import { programBannerPreviewUrlFromObjectKey } from "../utilities/program-banner-url";
 import { parseProgramBookingQuestions } from "../utilities/program-booking-questions";
@@ -73,6 +70,7 @@ import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppProgramForm from "../components/molecules/AppProgramForm.vue";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
+import { useProgram } from "../composables/useProgram";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -84,35 +82,13 @@ const powersync = getAppPowerSyncContext();
 const programsCollection = powersync.collections.programs;
 const programId = computed(() => String(route.params.programId ?? "").trim());
 
-const { data: programs } = useLiveQuery(
-    (queryBuilder) => {
-        const col = programsCollection.value;
-        const pid = programId.value;
-        if (!col || pid.length === 0) return undefined;
-        return queryBuilder.from({ p: col }).where(({ p }) => eq(p.id, pid));
-    },
-    [programsCollection, programId],
-);
+const currentProgram = useProgram(programId);
 
 const errorMessage = ref("");
 
 const isDeleting = ref(false);
 
 const hasBootstrapped = powersync.hasBootstrappedCollection;
-const currentProgram = computed<ProgramOutput | null>(() => {
-    const id = programId.value;
-    if (id.length === 0) {
-        return null;
-    }
-    const row = (programs.value ?? []).find((candidateRow) => {
-        if (candidateRow == null) {
-            return false;
-        }
-        const candidate = candidateRow as unknown as ProgramOutput;
-        return String(candidate.id) === id;
-    });
-    return row ? (row as unknown as ProgramOutput) : null;
-});
 
 const showNotFound = computed(() => {
     if (!hasBootstrapped.value) {

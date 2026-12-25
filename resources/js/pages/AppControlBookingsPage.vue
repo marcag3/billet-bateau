@@ -127,6 +127,7 @@ import { useCancellationDialogs } from '../composables/useCancellationDialogs';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
 import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
+import { useProgram } from '../composables/useProgram';
 import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
 import { bookingConfirmationState, type BookingConfirmationState } from '../utilities/booking-confirmation';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
@@ -207,29 +208,8 @@ const {
 
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
-const { data: programRow } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.programs.value;
-        const pid = activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb
-            .from({ p: col })
-            .where(({ p }) => eq(p.id, pid))
-            .select(({ p }) => ({
-                booking_questions: p.booking_questions,
-            }));
-    },
-    [powersync.collections.programs, activeProgramIdRef],
-);
-
-const bookingQuestions = computed(() =>
-    parseProgramBookingQuestions(
-        liveQueryRows<{ booking_questions: unknown }>(programRow.value)[0]
-            ?.booking_questions,
-    ),
-);
+const program = useProgram(activeProgramIdRef);
+const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
 const { data: bookingsRaw } = useLiveQuery(
     (qb) => {

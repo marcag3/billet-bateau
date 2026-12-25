@@ -136,6 +136,15 @@ describe('useControlPanelDayBoard', () => {
         expect(controlPanelQueries.buildProgramTripDepartureRowsQuery).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['both dates', '2026-10-31', { startYmd: '2026-05-01', endYmd: '2026-10-31' }],
+        ['no end date', null, { startYmd: '', endYmd: '' }],
+    ])('limits the days to those of a program with %s', async (_dates, end_date, expected) => {
+        const { board } = await openBoard([['programs', { id: 'prog-1', start_date: '2026-05-01', end_date }]]);
+
+        expect(board.programDateBounds.value).toEqual(expected);
+    });
+
     it('builds the queries once for another program, whose rows arrive later', async () => {
         const { board, tables, router, activeProgramIdRef, cards } = await openBoard(TRIP_ROWS);
         vi.clearAllMocks();

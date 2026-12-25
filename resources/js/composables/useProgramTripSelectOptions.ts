@@ -11,32 +11,14 @@ import {
     type TripWithRelationsRow,
 } from '../powersync/joined-queries';
 import { liveQueryRows } from '../powersync/live-query-casts';
-import {
-    formatDepartureParts,
-    resolveProgramTimezone,
-} from '../utilities/program-timezone-datetime';
+import { formatTripSelectLabel } from '../utilities/trip-select-label';
+import { useProgramTimezone } from './useProgramTimezone';
 
 export type ProgramTripSelectOption = {
     value: string;
     label: string;
     waterRouteId?: string;
 };
-
-function formatTripSelectLabel(
-    trip: Pick<TripWithRelationsRow, 'scheduled_departure_at' | 'product_name'>,
-    timezone: string,
-    locale: string,
-): string {
-    const product = String(trip.product_name ?? '—');
-    const dep = trip.scheduled_departure_at;
-    if (dep == null || String(dep).trim() === '') {
-        return `— · ${product}`;
-    }
-
-    const { date, time } = formatDepartureParts(String(dep), timezone, locale);
-
-    return `${date} ${time} · ${product}`;
-}
 
 export function useProgramTripSelectOptions(options?: {
     includeWaterRouteId?: boolean;
@@ -49,26 +31,7 @@ export function useProgramTripSelectOptions(options?: {
     const { locale } = useI18n();
     const activeProgramIdRef = powersync.activeProgramIdRef;
 
-    const { data: programRow } = useLiveQuery(
-        (qb) => {
-            const col = powersync.collections.programs.value;
-            const pid = activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return qb
-                .from({ p: col })
-                .where(({ p }) => eq(p.id, pid))
-                .select(({ p }) => ({ timezone: p.timezone }));
-        },
-        [powersync.collections.programs, activeProgramIdRef],
-    );
-
-    const programTimezone = computed(() =>
-        resolveProgramTimezone(
-            liveQueryRows<{ timezone: string | null }>(programRow.value)[0]?.timezone,
-        ),
-    );
+    const programTimezone = useProgramTimezone(activeProgramIdRef);
 
     const { data: tripsRaw } = useLiveQuery(
         (qb) => {

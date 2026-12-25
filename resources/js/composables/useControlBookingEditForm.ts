@@ -26,6 +26,8 @@ import type { PassengerOutput } from '../powersync/passengers.collection';
 import type { TicketTypeOutput } from '../powersync/ticket-types.collection';
 import { useBookingAdminCrud, isBookingCancelled } from './useBookingAdminCrud';
 import { useBookingCustomAnswers } from './useBookingCustomAnswers';
+import { useProgram } from './useProgram';
+import { useProgramTicketTypes } from './useProgramTicketTypes';
 import { useProgramTripSelectOptions } from './useProgramTripSelectOptions';
 import { useCancellationDialogs, type BookingScope } from './useCancellationDialogs';
 import { useConfirmDialog } from './useConfirmDialog';
@@ -46,8 +48,8 @@ import {
 import { formatDepartureParts, formatSpokenTime } from '../utilities/program-timezone-datetime';
 import { seatsFreeLabel } from '../utilities/seat-labels';
 import { formatTicketTypePrice } from '../utilities/ticket-type-display';
+import { formatTripSelectLabel } from '../utilities/trip-select-label';
 import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
-import type { TripWithRelationsRow } from '../powersync/joined-queries';
 
 const FIELDS = ['tripId', 'contact_name', 'contact_email', 'contact_phone'] as const;
 
@@ -138,26 +140,8 @@ export function useControlBookingEditForm(
     const [contactEmail, contactEmailProps] = quasarField('contact_email');
     const [contactPhone, contactPhoneProps] = quasarField('contact_phone');
 
-    const { data: programRaw } = useLiveQuery(
-        (qb) => {
-            const col = powersync.collections.programs.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return qb
-                .from({ p: col })
-                .where(({ p }) => eq(p.id, pid))
-                .select(({ p }) => ({ booking_questions: p.booking_questions }));
-        },
-        [powersync.collections.programs, powersync.activeProgramIdRef],
-    );
-
-    const bookingQuestions = computed(() =>
-        parseProgramBookingQuestions(
-            liveQueryRows<{ booking_questions: unknown }>(programRaw.value)[0]?.booking_questions,
-        ),
-    );
+    const program = useProgram(powersync.activeProgramIdRef);
+    const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
     const { data: bookingRaw } = useLiveQuery(
         (qb) => {
@@ -273,22 +257,6 @@ export function useControlBookingEditForm(
 
         return `${date}, ${time} · ${controlPanelProductTitle(trip)}`;
     });
-
-    function formatTripSelectLabel(trip: TripWithRelationsRow): string {
-        const product = String(trip.product_name ?? '—');
-        const dep = trip.scheduled_departure_at;
-        if (dep == null || String(dep).trim() === '') {
-            return `— · ${product}`;
-        }
-
-        const { date, time } = formatDepartureParts(
-            String(dep),
-            programTimezone.value,
-            String(locale.value),
-        );
-
-        return `${date} ${time} · ${product}`;
-    }
 
     const tripChanged = computed(
         () =>
@@ -432,7 +400,7 @@ export function useControlBookingEditForm(
                 activeBookedTicketCount: activeCount,
                 bookingTicketCount: ticketCount,
             });
-            const baseLabel = formatTripSelectLabel(trip);
+            const baseLabel = formatTripSelectLabel(trip, programTimezone.value, String(locale.value));
             const seatsLabel = seatsFreeLabel(activeCount, trip.capacity, t);
             const label = seatsLabel.length > 0 ? `${baseLabel} · ${seatsLabel}` : baseLabel;
 
@@ -496,17 +464,7 @@ export function useControlBookingEditForm(
             !isRestoring.value,
     );
 
-    const { data: ticketTypesRaw } = useLiveQuery(
-        (qb) => {
-            const col = powersync.collections.ticket_types.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return qb.from({ tt: col }).where(({ tt }) => eq(tt.program_id, pid));
-        },
-        [powersync.collections.ticket_types, powersync.activeProgramIdRef],
-    );
+    const { data: ticketTypesRaw } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
     const ticketTypes = computed(() => {
         const language = String(locale.value);
@@ -643,7 +601,7 @@ export function useControlBookingEditForm(
             bookingId: bookingId.value,
             name: contactNameSaved.value,
             ticketCount: tickets.value.length,
-            departure: trip == null ? '—' : formatTripSelectLabel(trip),
+            departure: trip == null ? '—' : formatTripSelectLabel(trip, programTimezone.value, String(locale.value)),
         };
     }
 

@@ -14,15 +14,19 @@ import {
     formatIsoInTimezone,
     isoToProgramDateAndTime,
     programWallClockToIso,
-    resolveProgramTimezone,
 } from "../utilities/program-timezone-datetime";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from "../powersync/joined-queries";
-import { liveQueryRows, queryRef } from "../powersync/live-query-casts";
+import {
+    joinTripsWithRelationsFrom,
+    selectTripWithRelationsProjection,
+    type TripWithRelationsRow,
+} from "../powersync/joined-queries";
+import { liveQueryRows } from "../powersync/live-query-casts";
 import { useCancellationDialogs } from "./useCancellationDialogs";
 import { useConfirmDialog } from "./useConfirmDialog";
 import { useNotifyAsyncAction } from "./useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "./useNotifyErrorFromCatch";
+import { useProgramTimezone } from "./useProgramTimezone";
 
 export const TRIP_MODAL_QUERY_KEY = "tripModal" as const;
 export const TRIP_MODAL_TRIP_ID_QUERY_KEY = "tripId" as const;
@@ -57,7 +61,6 @@ export function useTripModalUpsert(
     const productsCollection = powersync.collections.products;
     const boatTypesCollection = powersync.collections.boat_types;
     const waterRoutesCollection = powersync.collections.water_routes;
-    const programsCollection = powersync.collections.programs;
     const { runWithNotify } = useNotifyAsyncAction();
     const { confirm } = useConfirmDialog();
     const { confirmReschedule } = useCancellationDialogs();
@@ -69,23 +72,7 @@ export function useTripModalUpsert(
         String(route.params.programId ?? "").trim(),
     );
 
-    const { data: programRowsRaw } = useLiveQuery(
-        (queryBuilder) => {
-            const col = programsCollection.value;
-            const pid = programId.value;
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return queryBuilder.from({ p: col }).where(({ p }) => eq(p.id, pid));
-        },
-        [programsCollection, programId],
-    );
-
-    const programTimezone = computed((): string => {
-        const row = (programRowsRaw.value ?? [])[0] as { timezone?: string | null } | undefined;
-
-        return resolveProgramTimezone(row?.timezone);
-    });
+    const programTimezone = useProgramTimezone(programId);
 
     const modalMode = computed<"create" | "edit" | null>(() => {
         const raw = String(route.query[TRIP_MODAL_QUERY_KEY] ?? "")
@@ -203,21 +190,7 @@ export function useTripModalUpsert(
             }
             return joinTripsWithRelationsFrom(queryBuilder, col, pCol, btCol, wrCol)
                 .where(({ trip }) => eq(trip.program_id, pid))
-                .select(({ trip, product, boatType, waterRoute }) => ({
-                    id: queryRef(trip).id,
-                    program_id: queryRef(trip).program_id,
-                    product_id: queryRef(trip).product_id,
-                    product_name: queryRef(product).name,
-                    scheduled_departure_at: queryRef(trip).scheduled_departure_at,
-                    ticket_setup: queryRef(trip).ticket_setup,
-                    boat_type_id: queryRef(product).boat_type_id,
-                    water_route_id: queryRef(product).water_route_id,
-                    capacity: queryRef(product).capacity,
-                    boatTypeName: queryRef(boatType).name,
-                    waterRouteName: queryRef(waterRoute).name,
-                    waterRouteDurationMinutes: queryRef(waterRoute).duration_minutes,
-                    productBannerObjectKey: queryRef(product).banner_object_key,
-                }));
+                .select(selectTripWithRelationsProjection);
         },
         [
             tripsCollection,

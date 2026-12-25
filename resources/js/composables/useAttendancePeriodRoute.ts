@@ -1,9 +1,5 @@
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useLiveQuery } from '@tanstack/vue-db';
-import { eq } from '@tanstack/db';
-import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import { liveQueryRows } from '../powersync/live-query-casts';
 import {
     readAttendancePeriod,
     withAttendancePeriod,
@@ -14,8 +10,7 @@ import {
 import { readControlDayView } from '../utilities/control-context-route';
 import { addDaysToYmd } from '../utilities/control-panel-day-board';
 import { useControlDayDateRoute } from './useControlDayDateRoute';
-
-type ProgramDates = { start_date: string | null; end_date: string | null };
+import { useProgram } from './useProgram';
 
 function isTypedRange(period: AttendancePeriod): period is DateRange {
     return period != null && typeof period === 'object';
@@ -25,18 +20,9 @@ function isTypedRange(period: AttendancePeriod): period is DateRange {
 export function useAttendancePeriodRoute() {
     const route = useRoute();
     const router = useRouter();
-    const { collections } = getAppPowerSyncContext();
     const { programId, todayYmd, selectedDateYmd } = useControlDayDateRoute();
 
-    const { data: programsRaw } = useLiveQuery(
-        (qb) => {
-            const col = collections.programs.value;
-            return col && programId.value
-                ? qb.from({ p: col }).where(({ p }) => eq(p.id, programId.value))
-                : undefined;
-        },
-        [collections.programs, programId],
-    );
+    const program = useProgram(programId);
 
     const period = computed(() => readAttendancePeriod(route.query));
 
@@ -49,10 +35,8 @@ export function useAttendancePeriodRoute() {
                 return { startYmd: todayYmd.value, endYmd: todayYmd.value };
             case 'last7days':
                 return { startYmd: addDaysToYmd(todayYmd.value, -6), endYmd: todayYmd.value };
-            case 'program': {
-                const program = liveQueryRows<ProgramDates>(programsRaw.value)[0];
-                return { startYmd: program?.start_date ?? '', endYmd: program?.end_date ?? '' };
-            }
+            case 'program':
+                return { startYmd: program.value?.start_date ?? '', endYmd: program.value?.end_date ?? '' };
             default:
                 return { startYmd: selectedDateYmd.value, endYmd: selectedDateYmd.value };
         }

@@ -85,7 +85,6 @@ import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { useQuasar, type QPage } from "quasar";
 import { useLiveQuery } from "@tanstack/vue-db";
-import { eq } from "@tanstack/db";
 import { usePageLayout } from "../composables/usePageLayout";
 import {
     useControlPanelDayBoard,
@@ -106,6 +105,8 @@ import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useGuestSuggestions } from "../composables/useGuestSuggestions";
 import { useOnWaterVoyages } from "../composables/useOnWaterVoyages";
 import { useOtherDayBoarding } from "../composables/useOtherDayBoarding";
+import { useProgramBoats } from "../composables/useProgramBoats";
+import { useProgramTicketTypes } from "../composables/useProgramTicketTypes";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppControlPanelDayToolbar from "../components/control-panel/AppControlPanelDayToolbar.vue";
@@ -224,23 +225,9 @@ const { checkInBooking } = useControlPanelCheckIn();
 const { undoCheckInForPassenger } = useControlPanelUndoCheckIn();
 const { releaseSeats } = useControlPanelSeatRelease();
 
-const boatsCollection = powersync.collections.boats;
 const guidesCollection = powersync.collections.guides;
-const ticketTypesCollection = powersync.collections.ticket_types;
 
-const { data: boatsRaw } = useLiveQuery(
-    (queryBuilder) => {
-        const col = boatsCollection.value;
-        const pid = programId.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return queryBuilder
-            .from({ b: col })
-            .where(({ b }) => eq(b.program_id, pid));
-    },
-    [boatsCollection, programId],
-);
+const { data: boatsRaw } = useProgramBoats(programId);
 
 const { data: guidesRaw } = useLiveQuery(
     (queryBuilder) => {
@@ -253,19 +240,7 @@ const { data: guidesRaw } = useLiveQuery(
     [guidesCollection],
 );
 
-const { data: ticketTypesRaw } = useLiveQuery(
-    (queryBuilder) => {
-        const col = ticketTypesCollection.value;
-        const pid = programId.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return queryBuilder
-            .from({ tt: col })
-            .where(({ tt }) => eq(tt.program_id, pid));
-    },
-    [ticketTypesCollection, programId],
-);
+const { data: ticketTypesRaw } = useProgramTicketTypes(programId);
 
 const boatOptions = computed((): ControlPanelSelectOption[] => {
     return ((boatsRaw.value ?? []) as Record<string, unknown>[]).map((b) => {

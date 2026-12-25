@@ -87,8 +87,6 @@ import { useForm } from 'vee-validate';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { useLiveQuery } from '@tanstack/vue-db';
-import { eq } from '@tanstack/db';
 import {
     createBookingAdminFormSchema,
     type BookingAdminFormValues,
@@ -99,6 +97,8 @@ import { DEFAULT_COUNTRY_CODE } from '../composables/useCountryOptions';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
+import { useProgram } from '../composables/useProgram';
+import { useProgramTicketTypes } from '../composables/useProgramTicketTypes';
 import { useProgramTripSelectOptions } from '../composables/useProgramTripSelectOptions';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
@@ -151,26 +151,8 @@ const ticketConstraints = computed(() =>
     parseTripTicketConstraints(tripRows.value.find((trip) => String(trip.id) === tripId.value)?.ticket_setup),
 );
 
-const { data: programRaw } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.programs.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb
-            .from({ p: col })
-            .where(({ p }) => eq(p.id, pid))
-            .select(({ p }) => ({ booking_questions: p.booking_questions }));
-    },
-    [powersync.collections.programs, powersync.activeProgramIdRef],
-);
-
-const bookingQuestions = computed(() =>
-    parseProgramBookingQuestions(
-        liveQueryRows<{ booking_questions: unknown }>(programRaw.value)[0]?.booking_questions,
-    ),
-);
+const program = useProgram(powersync.activeProgramIdRef);
+const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
 const { customAnswers, answerValidation } = useBookingCustomAnswers(bookingQuestions);
 
@@ -183,17 +165,7 @@ const canCreateBooking = computed(
         answerValidation.value.customFieldMap !== null,
 );
 
-const { data: ticketTypesRaw } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.ticket_types.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb.from({ tt: col }).where(({ tt }) => eq(tt.program_id, pid));
-    },
-    [powersync.collections.ticket_types, powersync.activeProgramIdRef],
-);
+const { data: ticketTypesRaw } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
 const ticketTypeOptions = computed(() =>
     liveQueryRows<{ id: string; title: string | null }>(ticketTypesRaw.value).map((tt) => ({

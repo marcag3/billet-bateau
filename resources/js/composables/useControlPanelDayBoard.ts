@@ -1,6 +1,5 @@
 import { computed, type Ref } from 'vue';
 import { useLiveQuery } from '@tanstack/vue-db';
-import { eq } from '@tanstack/db';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import {
     buildProgramTripDepartureRowsQuery,
@@ -8,12 +7,13 @@ import {
     tripDepartureMatchesLocalDateYmd,
     type TripDepartureAtRow,
 } from '../powersync/control-panel-queries';
-import type { ProgramOutput } from '../powersync/programs.collection';
 import {
     reduceTripDepartureDateYmds,
 } from '../utilities/control-panel-day-board';
 import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
+import { readProgramDateBounds } from '../utilities/program-date-bounds';
 import { useControlDayDateRoute } from './useControlDayDateRoute';
+import { useProgram } from './useProgram';
 import { useTripCardRows } from './useTripCardRows';
 
 export type ControlPanelTripCardModel = ReturnType<typeof mapControlPanelTripCardRow>;
@@ -35,35 +35,11 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
     const { collections } = powersync;
     const { rows: tripCardRows, isReady } = useTripCardRows(programId);
 
-    const { data: programRowsRaw } = useLiveQuery(
-        (queryBuilder) => {
-            const col = collections.programs.value;
-            const pid = programId.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return queryBuilder.from({ p: col }).where(({ p }) => eq(p.id, pid));
-        },
-        [collections.programs, programId],
-    );
+    const program = useProgram(programId);
 
-    const programDateBounds = computed((): { startYmd: string; endYmd: string } => {
-        const row = (programRowsRaw.value ?? [])[0] as unknown as ProgramOutput | undefined;
-        const start = row != null ? String(row.start_date ?? '').trim() : '';
-        const end = row != null ? String(row.end_date ?? '').trim() : '';
-        if (/^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end)) {
-            return { startYmd: start, endYmd: end };
-        }
-        return { startYmd: '', endYmd: '' };
-    });
+    const programDateBounds = computed(() => readProgramDateBounds(program.value) ?? { startYmd: '', endYmd: '' });
 
-    const bookingQuestions = computed((): string[] => {
-        const row = (programRowsRaw.value ?? [])[0] as unknown as ProgramOutput | undefined;
-        if (row == null) {
-            return [];
-        }
-        return parseProgramBookingQuestions(row.booking_questions);
-    });
+    const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
     const { data: tripDepartureRowsRaw } = useLiveQuery(
         (queryBuilder) => {

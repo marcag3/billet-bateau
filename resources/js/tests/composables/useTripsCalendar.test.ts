@@ -50,7 +50,7 @@ async function mountCalendar({
     trips = [TRIP],
     slots = [],
 }: {
-    endDate: string;
+    endDate: string | null;
     trips?: (typeof TRIP)[];
     slots?: Record<string, unknown>[];
 }) {
@@ -110,6 +110,12 @@ describe('useTripsCalendar on a device in Tokyo', () => {
         expect(calendar.selectedDateStr.value).toBe('2026-06-15');
         expect(calendar.eventsForDay('2026-06-15')).toMatchObject([{ id: 'trip-1', time: '19:30' }]);
         expect(calendar.eventsForDay('2026-06-15')[0].title).toContain('7:30');
+    });
+
+    it('shows every trip of a program without an end date', async () => {
+        const calendar = await mountCalendar({ endDate: null });
+
+        expect(calendar.trips.value.map((trip) => trip.id)).toEqual(['trip-1']);
     });
 
     it('lists the trips by departure date', async () => {
