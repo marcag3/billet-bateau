@@ -217,6 +217,7 @@ class ProgramInvitationTest extends TestCase
         ]);
 
         $joiner = User::query()->where('email', 'joiner@example.com')->firstOrFail();
+        $this->assertNotNull($joiner->email_verified_at, 'The emailed link proves the address.');
 
         $this->assertDatabaseHas('program_user', [
             'program_id' => $program->id,
@@ -258,7 +259,7 @@ class ProgramInvitationTest extends TestCase
     public function test_logged_in_user_with_matching_email_can_accept(): void
     {
         $owner = User::factory()->create();
-        $joiner = User::factory()->create([
+        $joiner = User::factory()->unverified()->create([
             'email' => 'match@example.com',
         ]);
         $program = Program::factory()->withOwner($owner)->create();
@@ -277,6 +278,7 @@ class ProgramInvitationTest extends TestCase
             ->postJson("/invite/{$plain}/accept", [])
             ->assertOk();
 
+        $this->assertNotNull($joiner->refresh()->email_verified_at);
         $this->assertDatabaseHas('program_user', [
             'program_id' => $program->id,
             'user_id' => $joiner->id,

@@ -17,6 +17,10 @@ Route::middleware(['web', EnsureApplicationIsInstalled::class])->group(function 
         return view('app');
     })->where('token', '[A-Za-z0-9]{64}')->name('app.invite');
 
+    Route::get('/app/confirm-email/{token}', function () {
+        return view('app');
+    })->where('token', '[A-Za-z0-9]{64}')->name('app.confirm-email');
+
     Route::middleware('throttle:120,1')->group(function (): void {
         Route::get('/invite/{token}', [ProgramInvitationAcceptController::class, 'show'])
             ->where('token', '[A-Za-z0-9]{64}')

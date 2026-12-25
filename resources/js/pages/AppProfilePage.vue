@@ -37,6 +37,15 @@
                             :disable="isProfileSubmitting"
                         />
 
+                        <AppAlertBanner
+                            v-if="authStore.user?.pending_email && !isChangingEmail"
+                            variant="info"
+                            role="status"
+                            class="mb-0! wrap-anywhere"
+                        >
+                            {{ t('profile.emailWaiting', { email: authStore.user.pending_email }) }}
+                        </AppAlertBanner>
+
                         <q-input
                             v-if="isChangingEmail"
                             v-model="profileCurrentPassword"
@@ -134,6 +143,7 @@ import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { useServerLoad } from '../composables/useServerLoad';
 import { usePageLayout } from '../composables/usePageLayout';
 import AppLoadFailureNotice from '../components/molecules/AppLoadFailureNotice.vue';
+import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
 
@@ -238,7 +248,7 @@ const onProfileSubmit = handleProfileSubmit(async (values) => {
             fillProfileForm();
         },
         {
-            successMessage: t('profile.profileUpdated'),
+            successMessage: t(isChangingEmail.value ? 'profile.emailLinkSent' : 'profile.profileUpdated'),
             errorGeneric: t('profile.unableUpdateProfile'),
         },
     );

@@ -284,6 +284,14 @@ const routes: RouteRecordRaw[] = [
         },
     },
     {
+        path: "/confirm-email/:token",
+        name: "profile.confirmEmail",
+        component: () => import("../pages/AppConfirmEmailPage.vue"),
+        meta: {
+            requiresAuth: true,
+        },
+    },
+    {
         path: "/invite/:token",
         name: "programs.inviteAccept",
         component: () => import("../pages/AppProgramInviteAcceptPage.vue"),

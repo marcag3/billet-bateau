@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,7 +22,7 @@ class SessionController extends Controller
         $remember = (bool) ($credentials['remember'] ?? false);
 
         if (! Auth::guard('web')->attempt([
-            'email' => $credentials['email'],
+            'email' => User::normalizeEmail($credentials['email']),
             'password' => $credentials['password'],
         ], $remember)) {
             throw ValidationException::withMessages([
@@ -54,11 +55,7 @@ class SessionController extends Controller
         }
 
         return response()->json([
-            'user' => [
-                'id' => $user->getAuthIdentifier(),
-                'name' => $user->name,
-                'email' => $user->email,
-            ],
+            'user' => $user->toSessionPayload(),
         ]);
     }
 }

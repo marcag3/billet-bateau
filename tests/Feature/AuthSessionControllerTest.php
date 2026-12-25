@@ -41,18 +41,18 @@ class AuthSessionControllerTest extends TestCase
     public function test_user_can_sign_in_and_fetch_profile(): void
     {
         $user = User::factory()->create([
-            'email' => 'john@example.com',
+            'email' => 'John@Example.com',
         ]);
 
         $loginResponse = $this->postJson('/login', [
-            'email' => 'john@example.com',
+            'email' => 'JOHN@example.com',
             'password' => 'password',
             'remember' => true,
         ]);
 
         $loginResponse
             ->assertOk()
-            ->assertJsonPath('user.email', $user->email);
+            ->assertJsonPath('user.email', 'john@example.com');
 
         $profileResponse = $this->getJson('/api/auth/me');
 

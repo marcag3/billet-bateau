@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
 
 /**
  * @property-read Program|null $program
@@ -69,7 +68,7 @@ class ProgramInvitation extends Model
 
     public static function hasPendingInvitationForEmail(string $email): bool
     {
-        $normalizedEmail = Str::lower(trim($email));
+        $normalizedEmail = User::normalizeEmail($email);
         if ($normalizedEmail === '') {
             return false;
         }

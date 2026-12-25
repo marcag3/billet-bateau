@@ -77,6 +77,8 @@ export default {
         orContinueWithEmail: "or",
         googleAccountNotFound:
             "No account exists for this Google email. Ask your program administrator for an invitation.",
+        googleAccountNotLinked:
+            "Google cannot open this account for now. Sign in with your password. If you do not have it, reset it: that also confirms your address.",
         googleFailed: "Google sign-in failed. Please try again.",
         googleDenied: "Google sign-in was cancelled.",
         forgotPasswordLink: "Forgot password?",
@@ -1200,7 +1202,10 @@ export default {
         name: "Name",
         email: "Email",
         currentPassword: "Current password",
-        currentPasswordForEmailHint: "Enter your current password to change your email.",
+        currentPasswordForEmailHint: "Enter your current password. You will then confirm the new address by email.",
+        emailWaiting:
+            "One step left: open the link sent to {email}. Until then, your current address stays in place. Nothing received? Look in the junk mail, or enter the new address again.",
+        emailLinkSent: "Open the link sent to your new address to confirm it.",
         newPassword: "New password",
         confirmPassword: "Confirm new password",
         saveProfile: "Save profile",
@@ -1212,6 +1217,19 @@ export default {
         validationRequired: "This field is required.",
         validationEmail: "Enter a valid email address.",
         passwordMismatch: "Passwords do not match.",
+    },
+    confirmEmail: {
+        title: "Confirm your address",
+        explanation:
+            "{newEmail} will replace {email} to sign in and to receive our emails.",
+        confirm: "Confirm this address",
+        done: "Done. The address of your account is now {email}.",
+        openApp: "Open the app",
+        openProfile: "Open my profile",
+        switchAccount: "Switch account",
+        nothingWaiting:
+            "No new address is waiting for the account {email}. The link was already used, has expired or is for another account.",
+        failed: "Unable to confirm your address. Please try again.",
     },
     programsList: {
         title: "Programs",

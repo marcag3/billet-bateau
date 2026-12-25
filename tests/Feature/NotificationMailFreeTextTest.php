@@ -20,7 +20,9 @@ use App\Notifications\BookingDepartureReminderNotification;
 use App\Notifications\BookingModifiedNotification;
 use App\Notifications\BookingReactivationNotification;
 use App\Notifications\ConfirmBookingEmailNotification;
+use App\Notifications\ConfirmNewEmailNotification;
 use App\Notifications\CustomerLoginLinkNotification;
+use App\Notifications\EmailChangeRequestedNotification;
 use App\Notifications\ProgramInvitationNotification;
 use App\Notifications\TripCancellationNotification;
 use Closure;
@@ -171,6 +173,8 @@ class NotificationMailFreeTextTest extends TestCase
             'confirmation' => static fn (Booking $booking) => new BookingConfirmationNotification($booking),
             'email confirmation' => static fn (Booking $booking) => new ConfirmBookingEmailNotification($booking, 'https://example.net'),
             'login link' => static fn (Booking $booking) => new CustomerLoginLinkNotification(Customer::fromBooking($booking), 'https://example.net', 30),
+            'email change' => static fn (Booking $booking) => new ConfirmNewEmailNotification((string) $booking->contact_name, 'https://example.net', 60),
+            'email change notice' => static fn (Booking $booking) => new EmailChangeRequestedNotification((string) $booking->contact_name, 'new@example.net'),
             'reminder' => static fn (Booking $booking) => new BookingDepartureReminderNotification($booking, DepartureReminder::Early),
             'modification' => static fn (Booking $booking) => new BookingModifiedNotification($booking),
             'cancellation' => static function (Booking $booking): BookingCancellationNotification {

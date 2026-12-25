@@ -20,7 +20,7 @@ class PasswordResetController extends Controller
         ]);
 
         Password::sendResetLink([
-            'email' => $validated['email'],
+            'email' => User::normalizeEmail($validated['email']),
         ]);
 
         return response()->json([
@@ -38,7 +38,7 @@ class PasswordResetController extends Controller
 
         $status = Password::reset(
             [
-                'email' => $validated['email'],
+                'email' => User::normalizeEmail($validated['email']),
                 'password' => $validated['password'],
                 'password_confirmation' => $validated['password_confirmation'] ?? $request->input('password_confirmation'),
                 'token' => $validated['token'],
@@ -46,6 +46,9 @@ class PasswordResetController extends Controller
             function (User $user, string $password): void {
                 $user->forceFill([
                     'password' => Hash::make($password),
+                    // The link was sent to the address: whoever holds it proves the address.
+                    'email_verified_at' => $user->email_verified_at ?? now(),
+                    ...User::NO_PENDING_EMAIL,
                 ])->save();
             },
         );

@@ -56,7 +56,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         RateLimiter::for('login', fn (Request $request): array => [
-            Limit::perMinute(5)->by(Str::lower(trim((string) $request->input('email'))).'|'.$request->ip()),
+            Limit::perMinute(5)->by(User::normalizeEmail($request->string('email')->value()).'|'.$request->ip()),
             Limit::perMinute(20)->by($request->ip()),
         ]);
 

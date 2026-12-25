@@ -193,5 +193,7 @@
     "You are receiving this email because we received a password reset request for your account.": "Vous recevez ce courriel parce qu'une réinitialisation du mot de passe de votre compte a été demandée.",
     "Reset Password": "Réinitialiser le mot de passe",
     "This password reset link will expire in :count minutes.": "Ce lien expirera dans :count minutes.",
-    "If you did not request a password reset, no further action is required.": "Si vous n'avez pas fait cette demande, vous n'avez rien à faire."
+    "If you did not request a password reset, no further action is required.": "Si vous n'avez pas fait cette demande, vous n'avez rien à faire.",
+    "This link no longer works. Use the one in the latest email, or change your address again in your profile.": "Ce lien ne fonctionne plus. Utilisez celui du dernier courriel, ou changez de nouveau votre adresse dans votre profil.",
+    "Another account already uses this address.": "Un autre compte utilise déjà cette adresse."
 }

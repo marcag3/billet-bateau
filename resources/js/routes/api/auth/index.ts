@@ -1,9 +1,10 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../wayfinder'
 import profile from './profile'
+import email from './email'
 import password from './password'
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:46
+* @see app/Http/Controllers/Auth/SessionController.php:47
 * @route '/api/auth/me'
 */
 export const me = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -18,7 +19,7 @@ me.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:46
+* @see app/Http/Controllers/Auth/SessionController.php:47
 * @route '/api/auth/me'
 */
 me.url = (options?: RouteQueryOptions) => {
@@ -27,7 +28,7 @@ me.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:46
+* @see app/Http/Controllers/Auth/SessionController.php:47
 * @route '/api/auth/me'
 */
 me.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -37,7 +38,7 @@ me.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:46
+* @see app/Http/Controllers/Auth/SessionController.php:47
 * @route '/api/auth/me'
 */
 me.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -48,6 +49,7 @@ me.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 const auth = {
     me: Object.assign(me, me),
     profile: Object.assign(profile, profile),
+    email: Object.assign(email, email),
     password: Object.assign(password, password),
 }
 

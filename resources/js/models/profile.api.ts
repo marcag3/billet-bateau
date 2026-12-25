@@ -1,4 +1,5 @@
 import { translate } from '../utilities/i18n';
+import { confirm as emailChangeConfirm } from '../actions/App/Http/Controllers/Auth/EmailChangeController';
 import {
     update as profileUpdate,
     updatePassword as profileUpdatePassword,
@@ -21,6 +22,8 @@ type AuthUser = {
     id: string;
     name: string;
     email: string;
+    /** The new address, until the link sent to it is used. */
+    pending_email: string | null;
 };
 
 function extractErrorMessage(
@@ -83,6 +86,40 @@ export async function updateProfile({
 
     if (user == null) {
         throw new Error(translate('profile.unableUpdateProfile'));
+    }
+
+    return user;
+}
+
+/** Uses the link sent to the new address of the signed-in account. */
+export async function confirmEmailChange(token: string): Promise<AuthUser> {
+    await ensureCsrfCookie();
+
+    const response = await fetchWith419Retry(emailChangeConfirm.url(), {
+        method: 'POST',
+        headers: buildJsonHeaders(
+            {
+                'Content-Type': 'application/json',
+                ...getCsrfHeaders(),
+            },
+            { includeRequestedWith: true },
+        ),
+        body: JSON.stringify({ token }),
+    });
+
+    const payload = await parseJsonPayload(response);
+
+    if (!response.ok) {
+        throw new JsonRequestError(
+            extractErrorMessage(payload, translate('confirmEmail.failed'), ['token', 'email']),
+            response.status,
+        );
+    }
+
+    const user = (payload as { user?: AuthUser }).user;
+
+    if (user == null) {
+        throw new Error(translate('confirmEmail.failed'));
     }
 
     return user;

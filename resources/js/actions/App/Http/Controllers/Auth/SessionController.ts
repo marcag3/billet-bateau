@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:46
+* @see app/Http/Controllers/Auth/SessionController.php:47
 * @route '/api/auth/me'
 */
 export const me = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ me.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:46
+* @see app/Http/Controllers/Auth/SessionController.php:47
 * @route '/api/auth/me'
 */
 me.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ me.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:46
+* @see app/Http/Controllers/Auth/SessionController.php:47
 * @route '/api/auth/me'
 */
 me.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ me.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:46
+* @see app/Http/Controllers/Auth/SessionController.php:47
 * @route '/api/auth/me'
 */
 me.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ me.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::store
-* @see app/Http/Controllers/Auth/SessionController.php:13
+* @see app/Http/Controllers/Auth/SessionController.php:14
 * @route '/login'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -60,7 +60,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::store
-* @see app/Http/Controllers/Auth/SessionController.php:13
+* @see app/Http/Controllers/Auth/SessionController.php:14
 * @route '/login'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -69,7 +69,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::store
-* @see app/Http/Controllers/Auth/SessionController.php:13
+* @see app/Http/Controllers/Auth/SessionController.php:14
 * @route '/login'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -79,7 +79,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::destroy
-* @see app/Http/Controllers/Auth/SessionController.php:37
+* @see app/Http/Controllers/Auth/SessionController.php:38
 * @route '/logout'
 */
 export const destroy = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -94,7 +94,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::destroy
-* @see app/Http/Controllers/Auth/SessionController.php:37
+* @see app/Http/Controllers/Auth/SessionController.php:38
 * @route '/logout'
 */
 destroy.url = (options?: RouteQueryOptions) => {
@@ -103,7 +103,7 @@ destroy.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::destroy
-* @see app/Http/Controllers/Auth/SessionController.php:37
+* @see app/Http/Controllers/Auth/SessionController.php:38
 * @route '/logout'
 */
 destroy.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

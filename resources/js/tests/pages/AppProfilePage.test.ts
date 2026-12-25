@@ -13,10 +13,10 @@ vi.mock('../../powersync/bootstrap', () => ({
     teardownAppPowerSync: vi.fn(async () => undefined),
 }));
 
-const MARIE = { id: 'user-1', name: 'Marie', email: 'marie@example.com' };
+const MARIE = { id: 'user-1', name: 'Marie', email: 'marie@example.com', pending_email: null };
 
 let isNetworkUp: boolean;
-let server: { name: string };
+let server: { name: string; pending_email?: string };
 
 function openPage() {
     return mount(
@@ -38,7 +38,8 @@ beforeEach(() => {
                 throw new TypeError('Failed to fetch');
             }
             if (init?.method === 'PUT') {
-                server.name = JSON.parse(String(init.body)).name;
+                const { name, email } = JSON.parse(String(init.body));
+                server = { name, ...(email !== MARIE.email && { pending_email: email }) };
             }
 
             return Response.json({ user: { ...MARIE, ...server } });
@@ -92,5 +93,17 @@ describe('AppProfilePage', () => {
         await flushPromises();
 
         expect(page.get('input').element.value).toBe('Marie T.');
+    });
+
+    it('keeps the current address on screen while the new one waits for its confirmation', async () => {
+        useAuthStore().markAuthenticated(MARIE);
+        const page = openPage();
+        await page.get('input[type="email"]').setValue('new@example.com');
+        await page.get('input[autocomplete="current-password"]').setValue('secret');
+
+        await page.get('form').trigger('submit');
+
+        await vi.waitFor(() => expect(page.text()).toContain('open the link sent to new@example.com'));
+        expect(page.get<HTMLInputElement>('input[type="email"]').element.value).toBe('marie@example.com');
     });
 });

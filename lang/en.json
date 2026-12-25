@@ -68,5 +68,14 @@
     "Nouveaux billets : :text": "New tickets: :text",
     "Anciens billets : :text": "Previous tickets: :text",
     "annulation": "cancellation",
-    "Cette sortie est dans votre agenda ? Ouvrez le fichier joint pour la retirer, ou supprimez-la vous-même.": "Is this trip in your calendar? Open the attached file to remove it, or delete it yourself."
+    "Cette sortie est dans votre agenda ? Ouvrez le fichier joint pour la retirer, ou supprimez-la vous-même.": "Is this trip in your calendar? Open the attached file to remove it, or delete it yourself.",
+    "Confirmez votre nouvelle adresse courriel": "Confirm your new email address",
+    "Vous avez demandé que cette adresse devienne celle de votre compte. Il reste une étape : la confirmer.": "You asked to make this the address of your account. One step left: confirm it.",
+    "Confirmer mon adresse": "Confirm my address",
+    "Si la page vous demande de vous connecter, utilisez votre adresse actuelle.": "If the page asks you to sign in, use your current address.",
+    "L'adresse courriel de votre compte va changer": "The email address of your account is about to change",
+    "La nouvelle adresse demandée pour votre compte est :email.": "The new address requested for your account is :email.",
+    "L'adresse actuelle reste en place tant que la nouvelle n'est pas confirmée.": "The current address stays in place until the new one is confirmed.",
+    "Si cette demande ne vient pas de vous, changez votre mot de passe maintenant : cela l'annule.": "If you did not ask for this, change your password now: that cancels it.",
+    "Changer mon mot de passe": "Change my password"
 }

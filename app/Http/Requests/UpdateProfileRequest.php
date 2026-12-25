@@ -3,15 +3,18 @@
 namespace App\Http\Requests;
 
 use App\Models\ProgramInvitation;
+use App\Models\User;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class UpdateProfileRequest extends FormRequest
 {
+    private const int MAX_EMAIL_CHANGES_PER_HOUR = 5;
+
     public function authorize(): bool
     {
         return true;
@@ -34,14 +37,7 @@ class UpdateProfileRequest extends FormRequest
                 'max:255',
                 Rule::unique('users', 'email')->ignore($userId),
                 function (string $attribute, mixed $value, Closure $fail): void {
-                    $normalizedEmail = Str::lower(trim((string) $value));
-                    $currentEmail = Str::lower(trim((string) ($this->user()->email ?? '')));
-
-                    if ($normalizedEmail === $currentEmail) {
-                        return;
-                    }
-
-                    if (ProgramInvitation::hasPendingInvitationForEmail($normalizedEmail)) {
+                    if ($this->changesEmail() && ProgramInvitation::hasPendingInvitationForEmail((string) $value)) {
                         $fail(__('This email address has a pending program invitation.'));
                     }
                 },
@@ -51,7 +47,8 @@ class UpdateProfileRequest extends FormRequest
 
     /**
      * Changing the sign-in email requires the current password, so a hijacked session
-     * cannot move the account to an attacker's address.
+     * cannot move the account to an attacker's address. Each request emails an address that may be
+     * anyone's, hence the limit.
      *
      * @return array<int, callable(Validator): void>
      */
@@ -67,16 +64,26 @@ class UpdateProfileRequest extends FormRequest
 
                 if ($user === null || ! Hash::check($this->string('current_password')->toString(), $user->password)) {
                     $validator->errors()->add('current_password', __('The provided password is incorrect.'));
+
+                    return;
+                }
+
+                if (! RateLimiter::attempt('email-change|'.$user->getKey(), self::MAX_EMAIL_CHANGES_PER_HOUR, static fn (): bool => true, 3600)) {
+                    $validator->errors()->add('email', __('Too many requests. Please try again later.'));
                 }
             },
         ];
     }
 
-    private function changesEmail(): bool
+    public function changesEmail(): bool
     {
-        $normalizedEmail = Str::lower(trim($this->string('email')->toString()));
-        $currentEmail = Str::lower(trim((string) ($this->user()->email ?? '')));
+        return $this->string('email')->toString() !== $this->user()?->email;
+    }
 
-        return $normalizedEmail !== $currentEmail;
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => User::normalizeEmail($this->input('email'))]);
+        }
     }
 }

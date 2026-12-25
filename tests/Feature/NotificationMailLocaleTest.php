@@ -17,7 +17,9 @@ use App\Notifications\BookingDepartureReminderNotification;
 use App\Notifications\BookingModifiedNotification;
 use App\Notifications\BookingReactivationNotification;
 use App\Notifications\ConfirmBookingEmailNotification;
+use App\Notifications\ConfirmNewEmailNotification;
 use App\Notifications\CustomerLoginLinkNotification;
+use App\Notifications\EmailChangeRequestedNotification;
 use App\Notifications\ProgramInvitationNotification;
 use App\Notifications\TripCancellationNotification;
 use Closure;
@@ -73,6 +75,8 @@ class NotificationMailLocaleTest extends TestCase
             'confirmation' => [static fn (Booking $booking) => new BookingConfirmationNotification($booking)],
             'email confirmation' => [static fn (Booking $booking) => new ConfirmBookingEmailNotification($booking, 'https://example.com')],
             'login link' => [static fn (Booking $booking) => new CustomerLoginLinkNotification(Customer::factory()->create(), 'https://example.com', 30)],
+            'email change' => [static fn (Booking $booking) => new ConfirmNewEmailNotification('Alex', 'https://example.net', 60)],
+            'email change notice' => [static fn (Booking $booking) => new EmailChangeRequestedNotification('Alex', 'new@example.net')],
             'reminder' => [static fn (Booking $booking) => new BookingDepartureReminderNotification($booking, DepartureReminder::Early)],
             'modification' => [static fn (Booking $booking) => new BookingModifiedNotification($booking)],
             'cancellation' => [static function (Booking $booking): BookingCancellationNotification {

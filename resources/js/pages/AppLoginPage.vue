@@ -123,6 +123,7 @@ const showPasswordResetSuccess = computed(() => route.query.reset === 'success')
 
 const oauthErrorMessages: Record<string, string> = {
     google_account_not_found: 'auth.googleAccountNotFound',
+    google_account_not_linked: 'auth.googleAccountNotLinked',
     google_failed: 'auth.googleFailed',
     google_denied: 'auth.googleDenied',
 };
@@ -155,7 +156,7 @@ function signInWithGoogle() {
 
     const redirectTarget =
         typeof route.query.redirect === 'string'
-            ? sanitizeRedirectPath(route.query.redirect, '/')
+            ? router.resolve(sanitizeRedirectPath(route.query.redirect)).href
             : undefined;
 
     window.location.assign(

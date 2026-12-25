@@ -79,6 +79,8 @@ export default {
         orContinueWithEmail: "ou",
         googleAccountNotFound:
             "Aucun compte n'existe pour ce courriel Google. Demandez une invitation à votre administrateur.",
+        googleAccountNotLinked:
+            "Google ne peut pas ouvrir ce compte pour l'instant. Connectez-vous avec votre mot de passe. S'il vous manque, réinitialisez-le : cela confirme aussi votre adresse.",
         googleFailed:
             "La connexion Google a échoué. Veuillez réessayer.",
         googleDenied: "La connexion Google a été annulée.",
@@ -1222,7 +1224,10 @@ export default {
         name: "Nom",
         email: "Courriel",
         currentPassword: "Mot de passe actuel",
-        currentPasswordForEmailHint: "Entrez votre mot de passe actuel pour changer votre courriel.",
+        currentPasswordForEmailHint: "Entrez votre mot de passe actuel. Vous confirmerez ensuite la nouvelle adresse par courriel.",
+        emailWaiting:
+            "Il reste à ouvrir le lien envoyé à {email}. D'ici là, votre adresse actuelle reste en place. Rien reçu ? Regardez dans les indésirables, ou entrez de nouveau la nouvelle adresse.",
+        emailLinkSent: "Ouvrez le lien envoyé à votre nouvelle adresse pour la confirmer.",
         newPassword: "Nouveau mot de passe",
         confirmPassword: "Confirmer le nouveau mot de passe",
         saveProfile: "Enregistrer le profil",
@@ -1236,6 +1241,19 @@ export default {
         validationRequired: "Ce champ est obligatoire.",
         validationEmail: "Entrez une adresse courriel valide.",
         passwordMismatch: "Les mots de passe ne correspondent pas.",
+    },
+    confirmEmail: {
+        title: "Confirmer votre adresse",
+        explanation:
+            "{newEmail} remplacera {email} pour vous connecter et recevoir nos courriels.",
+        confirm: "Confirmer cette adresse",
+        done: "C'est fait. L'adresse de votre compte est maintenant {email}.",
+        openApp: "Ouvrir l'application",
+        openProfile: "Ouvrir mon profil",
+        switchAccount: "Changer de compte",
+        nothingWaiting:
+            "Aucune nouvelle adresse n'attend pour le compte {email}. Le lien a déjà servi, a expiré ou concerne un autre compte.",
+        failed: "Impossible de confirmer votre adresse. Veuillez réessayer.",
     },
     programsList: {
         title: "Programmes",

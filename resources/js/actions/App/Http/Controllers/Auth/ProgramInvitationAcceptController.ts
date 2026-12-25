@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Auth\ProgramInvitationAcceptController::show
-* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:24
+* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:23
 * @route '/invite/{token}'
 */
 export const show = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\ProgramInvitationAcceptController::show
-* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:24
+* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:23
 * @route '/invite/{token}'
 */
 show.url = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -43,7 +43,7 @@ show.url = (args: { token: string | number } | [token: string | number ] | strin
 
 /**
 * @see \App\Http\Controllers\Auth\ProgramInvitationAcceptController::show
-* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:24
+* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:23
 * @route '/invite/{token}'
 */
 show.get = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -53,7 +53,7 @@ show.get = (args: { token: string | number } | [token: string | number ] | strin
 
 /**
 * @see \App\Http\Controllers\Auth\ProgramInvitationAcceptController::show
-* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:24
+* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:23
 * @route '/invite/{token}'
 */
 show.head = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -63,7 +63,7 @@ show.head = (args: { token: string | number } | [token: string | number ] | stri
 
 /**
 * @see \App\Http\Controllers\Auth\ProgramInvitationAcceptController::accept
-* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:67
+* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:66
 * @route '/invite/{token}/accept'
 */
 export const accept = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -78,7 +78,7 @@ accept.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\ProgramInvitationAcceptController::accept
-* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:67
+* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:66
 * @route '/invite/{token}/accept'
 */
 accept.url = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -105,7 +105,7 @@ accept.url = (args: { token: string | number } | [token: string | number ] | str
 
 /**
 * @see \App\Http\Controllers\Auth\ProgramInvitationAcceptController::accept
-* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:67
+* @see app/Http/Controllers/Auth/ProgramInvitationAcceptController.php:66
 * @route '/invite/{token}/accept'
 */
 accept.post = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

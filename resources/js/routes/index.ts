@@ -67,7 +67,7 @@ telescope.head = (args?: { view?: string | number } | [view: string | number ] |
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::login
-* @see app/Http/Controllers/Auth/SessionController.php:13
+* @see app/Http/Controllers/Auth/SessionController.php:14
 * @route '/login'
 */
 export const login = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -82,7 +82,7 @@ login.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::login
-* @see app/Http/Controllers/Auth/SessionController.php:13
+* @see app/Http/Controllers/Auth/SessionController.php:14
 * @route '/login'
 */
 login.url = (options?: RouteQueryOptions) => {
@@ -91,7 +91,7 @@ login.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::login
-* @see app/Http/Controllers/Auth/SessionController.php:13
+* @see app/Http/Controllers/Auth/SessionController.php:14
 * @route '/login'
 */
 login.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -101,7 +101,7 @@ login.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::logout
-* @see app/Http/Controllers/Auth/SessionController.php:37
+* @see app/Http/Controllers/Auth/SessionController.php:38
 * @route '/logout'
 */
 export const logout = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -116,7 +116,7 @@ logout.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::logout
-* @see app/Http/Controllers/Auth/SessionController.php:37
+* @see app/Http/Controllers/Auth/SessionController.php:38
 * @route '/logout'
 */
 logout.url = (options?: RouteQueryOptions) => {
@@ -125,7 +125,7 @@ logout.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::logout
-* @see app/Http/Controllers/Auth/SessionController.php:37
+* @see app/Http/Controllers/Auth/SessionController.php:38
 * @route '/logout'
 */
 logout.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
