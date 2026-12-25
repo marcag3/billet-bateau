@@ -1,0 +1,206 @@
+"""The app in a real Chromium, with its service worker, and a network that a scenario can cut.
+
+Write a scenario outside the repo and run it with `docs/agents/browser.sh <scenario.py>`:
+
+    from app_browser import *
+
+    async def scenario(app):
+        page = await app.sign_in()
+        await app.go("/programs/{program}/edit-context/guides")
+        app.network.set("refuse")
+        ...
+        await page.screenshot(path="/work/guides.png")
+
+    run(scenario)
+
+Pass `phone=True` or `locale="en-CA"` to `run()`. The files of the folder of the scenario are in /work.
+"""
+
+import asyncio
+import json
+import os
+import re
+import shutil
+import sys
+import urllib.parse
+import urllib.request
+
+from playwright.async_api import async_playwright, expect
+
+__all__ = ["DEMO_NAME", "ORIGIN", "expect", "mails", "re", "run", "sys"]
+
+ORIGIN = "http://127.0.0.1"
+DEMO_NAME = "Essai local"  # the account and the program of LocalDemoSeeder
+EMAIL, PASSWORD = "local-demo@example.com", "local-demo"
+MAILPIT = "http://127.0.0.1:8025/api/v1"
+PROFILE = "/tmp/profile"
+START_TIMEOUT_MS = 30_000
+
+CADDY = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/config/caddy/server-extra-directives")).read()
+SCOPE = re.search(r'Service-Worker-Allowed "([^"]+)"', CADDY)[1]
+ASSETS = re.search(r'Cache-Control "([^"]+)"', CADDY)[1]
+
+
+class Network:
+    """A proxy between the browser and the servers, on the same origin.
+
+    It adds the headers of deploy/config/caddy, which the dev server leaves out.
+    """
+
+    MODES = ("up", "refuse", "hang", "503")
+
+    def __init__(self):
+        self.app = self.sync = "up"
+        self.open = {"app": set(), "sync": set()}
+        self.ports = {}  # free ones, so that several scenarios can run at once
+
+    async def start(self):
+        for target, name in ((80, "app"), (6080, "sync")):
+            server = await asyncio.start_server(lambda r, w, t=target, n=name: self.serve(r, w, t, n), "127.0.0.1", 0)
+            self.ports[name] = server.sockets[0].getsockname()[1]
+
+    def set(self, app, sync=None):
+        """Changes the app server, and the sync service with it unless `sync` says otherwise."""
+        for name, mode in (("app", app), ("sync", sync or app)):
+            assert mode in self.MODES, mode
+            if mode != getattr(self, name):
+                setattr(self, name, mode)
+                for writer in list(self.open[name]):
+                    writer.close()
+
+    async def serve(self, reader, writer, target, name):
+        self.open[name].add(writer)
+        mode = getattr(self, name)
+        try:
+            if mode == "up":
+                upstream_reader, upstream = await asyncio.open_connection("127.0.0.1", target)
+                await asyncio.gather(self.pipe(reader, upstream), self.pipe(upstream_reader, writer, True))
+            elif mode == "hang":
+                while await reader.read(65536):
+                    pass
+            elif mode == "503":
+                await reader.readuntil(b"\r\n\r\n")
+                writer.write(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndown")
+                await writer.drain()
+        except (OSError, asyncio.IncompleteReadError):
+            pass
+        finally:
+            self.open[name].discard(writer)
+            writer.close()
+
+    async def pipe(self, reader, writer, is_answer=False):
+        try:
+            while data := await reader.read(65536):
+                if is_answer and data.startswith(b"HTTP/1.1 "):
+                    extra = f"\r\nService-Worker-Allowed: {SCOPE}\r\n"
+                    if b"application/wasm" in data[:1000]:
+                        extra += f"Cache-Control: {ASSETS}\r\n"
+                    data = data.replace(b"\r\n", extra.encode(), 1)
+                writer.write(data)
+                await writer.drain()
+        except OSError:
+            pass
+        finally:
+            writer.close()
+
+
+class App:
+    def __init__(self, playwright, network, phone, locale):
+        self.playwright, self.network, self.phone, self.locale = playwright, network, phone, locale
+        self.context = self.page = self.program = None
+
+    async def open(self):
+        """Opens the browser on its profile: after `close()`, a cold start with the same local data."""
+        device = {**self.playwright.devices["Pixel 7"], "viewport": {"width": 375, "height": 812}, "device_scale_factor": 1} if self.phone else {}
+        device.pop("default_browser_type", None)
+        ports = self.network.ports
+        hosts = f"MAP 127.0.0.1:80 127.0.0.1:{ports['app']}, MAP localhost:6080 127.0.0.1:{ports['sync']}"
+        self.context = await self.playwright.chromium.launch_persistent_context(
+            PROFILE,
+            locale=self.locale,
+            timezone_id="America/Toronto",
+            args=["--no-sandbox", f"--host-resolver-rules={hosts}"],
+            **device,
+        )
+        self.page = self.context.pages[0]
+        self.page.on("pageerror", lambda error: print("page error:", error, flush=True))
+
+        return self.page
+
+    async def close(self):
+        await self.context.close()
+
+    async def restart(self, mode="up"):
+        """Closes the browser, empties its HTTP cache, which it may do at any time, and opens it on another network."""
+        cookies = await self.context.cookies()  # this browser does not always write them to disk
+        await self.close()
+        for cache in ("Cache", "Code Cache"):
+            shutil.rmtree(f"{PROFILE}/Default/{cache}", ignore_errors=True)
+        self.network.set(mode)
+        page = await self.open()
+        await self.context.add_cookies(cookies)
+        await self.context.set_offline(mode == "refuse")
+
+        return page
+
+    async def sign_in(self, email=EMAIL, password=PASSWORD):
+        """Signs in to the staff app, and waits for the list of programs and the end of the sync."""
+        await self.page.goto(f"{ORIGIN}/app/login")
+        await self.page.fill("input[type=email]", email)
+        await self.page.fill("input[type=password]", password)
+        await self.page.click("button[type=submit]")
+        link = self.page.locator("main a[href*='/programs/'][href*='-context']").first
+        await link.wait_for(timeout=START_TIMEOUT_MS)
+        self.program = re.search(r"/programs/([^/]+)/", await link.get_attribute("href"))[1]
+        await self.wait_until_sent()
+
+        return self.page
+
+    async def go(self, path):
+        """Changes page without loading the app again. `path` has no /app, and may hold {program}."""
+        await self.page.evaluate(
+            "(path) => document.querySelector('#app-root').__vue_app__.config.globalProperties.$router.push(path)",
+            path.replace("{program}", self.program or ""),
+        )
+
+    def sync_badge(self):
+        return self.page.locator("header button[aria-label*='ync'] .q-badge")
+
+    async def wait_until_waiting(self, timeout=START_TIMEOUT_MS):
+        """Until the app says that changes wait on the device."""
+        await expect(self.sync_badge()).to_have_text(re.compile("[↑!]"), timeout=timeout)
+
+    async def wait_until_sent(self, timeout=START_TIMEOUT_MS):
+        """Until the sync button has no badge: connected, with nothing left to send or receive."""
+        await expect(self.sync_badge()).to_have_count(0, timeout=timeout)
+
+
+def mails(to, limit=20):
+    """The last emails to this address in Mailpit, newest first, with their `Subject`, `Text` and `HTML`."""
+
+    def read(path):
+        return json.load(urllib.request.urlopen(MAILPIT + path))
+
+    query = urllib.parse.urlencode({"query": f"to:{to}", "limit": limit})
+
+    return [read(f"/message/{message['ID']}") for message in read(f"/search?{query}")["messages"]]
+
+
+def run(scenario, phone=False, locale="fr-CA"):
+    async def main():
+        network = Network()
+        await network.start()
+        async with async_playwright() as playwright:
+            app = App(playwright, network, phone, locale)
+            await app.open()
+            try:
+                return await scenario(app)
+            except Exception:
+                if os.path.isdir("/work"):
+                    await app.page.screenshot(path="/work/failure.png")
+                    print("The page is in failure.png, beside the scenario.", flush=True)
+                raise
+            finally:
+                await app.close()
+
+    sys.exit(asyncio.run(main()))

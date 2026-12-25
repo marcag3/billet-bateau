@@ -1,13 +1,32 @@
-# Testing sync, offline and server errors in Claude's built-in browser
+# Trying the app in a browser
+
+| Browser | Use it to |
+| --- | --- |
+| A scenario in a real Chromium | Prove a behaviour, by default: sync, offline, reload, service worker, phone, emails. You can run it again after a fix, and it answers in text. |
+| Claude's built-in browser | Look around, when you do not know yet what to click or what is wrong. |
+| Claude in Chrome | Only when the user asks for it: it holds their own session, with unsent data, and cannot cut the network. |
+
+Read text before pictures: a screenshot costs far more than the text of the page. Take one to judge a layout, once per size, of the window rather than the full page, and read it once. In the built-in browser, pass `scale: 0.4` to a screenshot that only draws a frame.
+
+The first two need the account of `LocalDemoSeeder` and serve the last build: run `npm run build` first if the frontend changed.
+
+## Run a scenario
+
+Write it in a folder of its own in your scratchpad, then run `docs/agents/browser.sh <scenario.py>` on the host. `docs/agents/app_browser.py` starts with an example, and has the sign-in, the page changes, the state of the sync, the network and the emails. Several scenarios can run at once.
+
+- `app.network.set("refuse")` cuts everything, `set("up", "refuse")` only the sync service. The browser still believes it is online: add `await app.context.set_offline(True)` for a phone without network.
+- To block the queue: `await app.context.route("**/api/powersync/upload", lambda route: route.fulfill(status=500))`, then `app.context.unroute(…)` with the same address.
+- Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`) rather than for a duration.
+
+## Use the built-in browser
 
 The built-in browser cannot fetch scripts from a `SharedWorker` or a service worker, so PowerSync fails there with `Failed to fetch dynamically imported module`. The script below opens the app with a plain worker instead, and adds `setServer()` to cut the server off for this tab only.
 
-## Open the app
+### Open the app
 
 1. Open your own tab with `tabs_create` and pass its `tabId` to every call: the open one may belong to another session. Load any page in it, then pick the window size (a blank tab has none) before you run the script, and run it again after a switch to `mobile`: otherwise the page stays laid out at desktop width.
-2. Without `public/hot`, the page serves the last build: run `npm run build` first if the frontend changed.
-3. Sign in on `http://127.0.0.1/app/login` with the account of `LocalDemoSeeder`.
-4. Open `/robots.txt` and run this in the page:
+2. Sign in on `http://127.0.0.1/app/login`.
+3. Open `/robots.txt` and run this in the page:
 
    ```js
    const path = '/app/programs';
@@ -70,11 +89,7 @@ Between typing a value and pressing Enter, wait one second: after an invalid val
 
 In the phone size, `innerWidth` grows with a page that overflows. Compare `scrollWidth` to the width you asked for, not to `innerWidth`.
 
-## Read the emails
-
-The `queue` container keeps the PHP code that it started with. After you change an email or what sends it, run `docker compose restart queue` on the host. The emails arrive in Mailpit: `curl -s 'http://127.0.0.1:8025/api/v1/messages?limit=5'` lists the last ones, and `/api/v1/message/<ID>` gives the text and the attachments of one.
-
-## Simulate a failure
+### Simulate a failure
 
 | Call                   | Effect                                                            |
 | ---------------------- | ----------------------------------------------------------------- |
@@ -93,25 +108,27 @@ Some alerts depend on time. When you change what the sync menu shows, also keep 
 3. Call `setServer('error')` or `setServer('up')`, wait about 10 seconds, and read the sync menu again.
 4. Finish with `setServer('up')` and an empty queue, then check the row in PostgreSQL.
 
-## Simulate a failed start
+### Simulate a failed start
 
 1. In the `desktop` size, open `/app/programs` without the script. The `SharedWorker` really fails there, and the app shows the error with a retry button.
 2. To see the error on a phone, switch to the `mobile` size now, not before: that size imitates Android, where PowerSync does not use a `SharedWorker`.
 3. Run `window.SharedWorker = undefined`, then click « Réessayer »: the app starts.
 
+## Read the emails
+
+The `queue` container keeps the PHP code that it started with. After you change an email or what sends it, run `docker compose restart queue` on the host. The emails arrive in Mailpit: `curl -s 'http://127.0.0.1:8025/api/v1/messages?limit=5'` lists the last ones, and `/api/v1/message/<ID>` gives the text and the attachments of one.
+
 ## Test a cold start
 
-The script above keeps the page loaded and bypasses the service worker, so it proves nothing about a start without network. This one closes a real Chromium, empties its HTTP cache, and opens the app again with no network, a network that never answers, then a gateway error:
+The script of the built-in browser keeps the page loaded and bypasses the service worker, so it proves nothing about a start without network. This scenario closes a real Chromium, empties its HTTP cache, and opens the app again with no network, a network that never answers, then a gateway error:
 
 ```sh
-npm run build   # in the container
-docker run --rm --init --network host -v "$PWD":/repo:ro mcr.microsoft.com/playwright/python:v1.57.0-noble \
-  sh -c 'pip install -q --break-system-packages playwright==1.57.0 && python3 /repo/docs/agents/offline-cold-start.py'
+docs/agents/browser.sh docs/agents/offline-cold-start.py   # on the host
 ```
 
-It needs the account of `LocalDemoSeeder`, takes under a minute, and exits with 1 when a start fails. Extend a copy of it to write offline or bring the network back (`network.mode = "up"`).
+It takes under a minute, and exits with 1 when a start fails. In a scenario of your own, `app.restart(mode)` does the same.
 
-Keep this version or a later one. The Chromium of Playwright 1.49 can crash its network service when the app closes and opens the local database again: the cookies disappear, and a save never finishes. `DEBUG=pw:browser` then logs « Network service crashed ».
+In `browser.sh`, keep this version of Playwright or a later one. The Chromium of Playwright 1.49 can crash its network service when the app closes and opens the local database again: the cookies disappear, and a save never finishes. `DEBUG=pw:browser` then logs « Network service crashed ».
 
 ## Test the limit without the server
 

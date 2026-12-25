@@ -14,7 +14,7 @@ A product decision that the ticket and the prompt leave open and that would be c
 
 ## 2. Try it
 
-Try what is visible in the app, at desktop and phone size, after reading `docs/agents/offline-testing.md`. Put back the demo data you changed. Whatever you could not try goes in the report.
+Try what is visible in the app, at desktop and phone size, after reading `docs/agents/offline-testing.md`: a scenario by default. Put back the demo data you changed. Whatever you could not try goes in the report.
 
 ## 3. Check and commit
 
