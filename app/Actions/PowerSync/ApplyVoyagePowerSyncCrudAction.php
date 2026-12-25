@@ -263,11 +263,11 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             || ! ($patch->water_route_id instanceof Optional)
             || ! ($patch->program_id instanceof Optional)
         ) {
-            $voyage->program_id = $this->resolveProgramId(
+            $this->assertProgramUnchanged($voyage->program_id, $this->resolveProgramId(
                 ! ($patch->program_id instanceof Optional) ? $patch->program_id : (string) $voyage->program_id,
                 $voyage->trip_id !== null ? (string) $voyage->trip_id : null,
                 (string) $voyage->water_route_id,
-            );
+            ));
         }
 
         $this->assertTripAndRouteBelongToProgram(
