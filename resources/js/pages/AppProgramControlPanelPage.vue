@@ -510,9 +510,8 @@ function confirmRevertDepart(card: ControlPanelTripCardModel): void {
 }
 
 function confirmCancel(card: ControlPanelTripCardModel): void {
-    confirmCancelTrip({
-        trip: card.trip,
-        voyage: card.voyage,
+    void confirmCancelTrip({
+        currentTrip: () => findTripCard(String(card.trip.id)),
         timezone: programTimezone.value,
         onOk: (reason) =>
             cancelTrip({
@@ -529,9 +528,8 @@ function confirmUncancel(card: ControlPanelTripCardModel): void {
     if (voyage == null) {
         return;
     }
-    confirmUncancelTrip({
-        trip,
-        voyage,
+    void confirmUncancelTrip({
+        currentTrip: () => findTripCard(String(trip.id)),
         timezone: programTimezone.value,
         onOk: () =>
             uncancelTrip({ trip, voyageId: voyage.id, timezone: programTimezone.value }),

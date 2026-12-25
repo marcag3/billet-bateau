@@ -58,6 +58,13 @@ const restrictedSyntax = [
     },
 ];
 
+const loadedRowsSyntax = {
+    // `value` as a property: a plain variable named `value` holds something else than a collection.
+    selector:
+        'MemberExpression[property.name="toArray"]:matches([object.property.name="value"], [object.expression.property.name="value"])',
+    message: 'This reads the rows loaded so far, which may be none, and the count is then wrong. Use `await ….toArrayWhenReady()`.',
+};
+
 const shownErrorSyntax = {
     selector: 'ConditionalExpression[test.operator="instanceof"][consequent.property.name="message"]',
     message: 'Without a network, this shows the text of the browser (« Failed to fetch »). Use `describeError()`.',
@@ -222,9 +229,9 @@ export default tseslint.config(
         rules: {
             // `npm run typecheck` finds unknown names, in templates too. This rule does not know the types of the browser.
             'no-undef': 'off',
-            'no-restricted-syntax': restrictedSyntax,
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax],
             // The core rule does not read Vue templates.
-            'vue/no-restricted-syntax': [...restrictedSyntax, ...restrictedTemplateSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, ...restrictedTemplateSyntax],
             'vue/no-bare-strings-in-template': bareStringsInTemplate,
             'no-restricted-properties': [
                 'error',
@@ -246,8 +253,8 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, shownErrorSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, shownErrorSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax, ...restrictedTemplateSyntax],
         },
     },
     {
@@ -280,6 +287,8 @@ export default tseslint.config(
     {
         files: ['resources/js/tests/**/*.ts'],
         rules: {
+            // The rows of the tests are in memory: they are always loaded.
+            'no-restricted-syntax': restrictedSyntax,
             'no-restricted-globals': [
                 'error',
                 {

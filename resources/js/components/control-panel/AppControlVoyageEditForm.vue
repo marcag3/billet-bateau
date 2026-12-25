@@ -206,6 +206,7 @@ import {
 } from '../../utilities/datetime-input';
 import { canDeleteVoyage, canRestoreTrip } from '../../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
+import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import { liveQueryRows } from '../../powersync/live-query-casts';
 import type { VoyageOutput } from '../../powersync/voyages.collection';
 import type { PassengerOutput } from '../../powersync/passengers.collection';
@@ -602,19 +603,26 @@ function onRevertArrive(): void {
     });
 }
 
+/** Null once the voyage or its trip is gone, or the page shows another voyage. */
+function currentTripOf(id: string): { trip: TripWithRelationsRow; voyage: VoyageOutput } | null {
+    const voyage = currentVoyage.value;
+    const trip = savedTrip.value;
+    return voyage?.id === id && trip !== null ? { trip, voyage } : null;
+}
+
 function onCancel(): void {
     const trip = savedTrip.value;
-    if (trip == null) {
+    const voyage = currentVoyage.value;
+    if (trip == null || voyage == null) {
         return;
     }
-    confirmCancelTrip({
-        trip,
-        voyage: currentVoyage.value,
+    void confirmCancelTrip({
+        currentTrip: () => currentTripOf(voyage.id),
         timezone: programTimezone.value,
         onOk: (reason) =>
             cancelTrip({
                 trip,
-                existingVoyage: currentVoyage.value,
+                existingVoyage: voyage,
                 timezone: programTimezone.value,
                 reason,
             }),
@@ -627,9 +635,8 @@ function onUncancel(): void {
     if (trip == null || voyage == null) {
         return;
     }
-    confirmUncancelTrip({
-        trip,
-        voyage,
+    void confirmUncancelTrip({
+        currentTrip: () => currentTripOf(voyage.id),
         timezone: programTimezone.value,
         onOk: () =>
             uncancelTrip({ trip, voyageId: voyage.id, timezone: programTimezone.value }),

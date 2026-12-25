@@ -1,3 +1,4 @@
+import { onScopeDispose } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
@@ -8,14 +9,24 @@ import {
     type CancellationScope,
 } from '../utilities/cancellation-scope';
 import { bookingCancellationEmail, tripRescheduleScope, type GuestEmailRows } from '../utilities/guest-email-scope';
-import { plannedDepartureTimes } from '../utilities/control-panel-day-board';
+import { hasControlPanelTripDeparted, plannedDepartureTimes } from '../utilities/control-panel-day-board';
 import { formatDepartureParts } from '../utilities/program-timezone-datetime';
 import { useConfirmDialog, type ConfirmDialogOptions } from './useConfirmDialog';
+import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
 
 /** `Voyage::CANCELLATION_REASON_MAX_LENGTH` on the server, which refuses a longer one. */
 const CANCELLATION_REASON_MAX_LENGTH = 150;
 
 type OnOk = ConfirmDialogOptions['onOk'];
+
+type TripAndVoyage<TVoyage = VoyageOutput | null> = { trip: TripWithRelationsRow; voyage: TVoyage };
+
+type TripActionInput = {
+    /** Read after the wait for the rows, during which another device may change the trip. Null when it is gone. */
+    currentTrip: () => TripAndVoyage | null;
+    timezone: string;
+    onOk: OnOk;
+};
 
 export type BookingScope = { bookingId: string; name: string; ticketCount: number; departure: string };
 
@@ -24,6 +35,7 @@ export function useCancellationDialogs() {
     const { collections } = getAppPowerSyncContext();
     const { t, locale } = useI18n();
     const { confirm } = useConfirmDialog();
+    const { notifyError } = useNotifyErrorFromCatch();
 
     function departureLabel(iso: string, timezone: string): string {
         const { date, time } = formatDepartureParts(iso, timezone, String(locale.value));
@@ -41,13 +53,68 @@ export function useCancellationDialogs() {
         return planned === null ? [] : [t('programsControl.plannedDeparture', { time: planned.spoken })];
     }
 
-    function scopeInput(trip: TripWithRelationsRow) {
-        return {
-            tripId: String(trip.id),
-            bookings: collections.bookings.value?.toArray ?? [],
-            tickets: collections.booking_tickets.value?.toArray ?? [],
-            nowMs: Date.now(),
-        };
+    let lastTripClick = 0;
+    let isTripDialogOpen = false;
+
+    // Once the page is left, nothing may open over the next one.
+    onScopeDispose(() => {
+        lastTripClick++;
+    });
+
+    /** Waits for the rows: a collection that no page has used for 5 minutes is emptied, and loads again here. */
+    async function tripRows() {
+        const [bookings, tickets, passengers] = await Promise.all([
+            collections.bookings.value?.toArrayWhenReady() ?? [],
+            collections.booking_tickets.value?.toArrayWhenReady() ?? [],
+            collections.passengers.value?.toArrayWhenReady() ?? [],
+        ]);
+        return { bookings, tickets, passengers };
+    }
+
+    /**
+     * Opens a single dialog, however many clicks. The last click replaces those still waiting for the rows, so
+     * a wait that never ends does not block the button.
+     */
+    async function confirmTripAction<TVoyage extends VoyageOutput | null>(
+        input: TripActionInput,
+        action: {
+            isPossible: (current: TripAndVoyage) => current is TripAndVoyage<TVoyage>;
+            blockedMessage: string;
+            dialog: (
+                current: TripAndVoyage<TVoyage>,
+                rows: Awaited<ReturnType<typeof tripRows>>,
+            ) => Omit<ConfirmDialogOptions, 'onOk' | 'onCancel'>;
+        },
+    ): Promise<void> {
+        const click = ++lastTripClick;
+        let rows;
+        try {
+            rows = await tripRows();
+        } catch (error) {
+            console.error('The bookings of the trip did not load:', error);
+            notifyError(null, t('programsControl.errorGeneric'));
+            return;
+        }
+        if (click !== lastTripClick || isTripDialogOpen) {
+            return;
+        }
+
+        const current = input.currentTrip();
+        if (current === null || !action.isPossible(current)) {
+            notifyError(null, action.blockedMessage);
+            return;
+        }
+        isTripDialogOpen = true;
+        confirm({
+            ...action.dialog(current, rows),
+            onOk: (text) => {
+                isTripDialogOpen = false;
+                return input.onOk(text);
+            },
+            onCancel: () => {
+                isTripDialogOpen = false;
+            },
+        });
     }
 
     /** Waits for the rows: the page may show none of these collections, and they load on demand. */
@@ -75,70 +142,73 @@ export function useCancellationDialogs() {
         ];
     }
 
-    function confirmCancelTrip(input: {
-        trip: TripWithRelationsRow;
-        voyage: VoyageOutput | null;
-        timezone: string;
-        onOk: OnOk;
-    }): void {
-        const scope = tripCancellationScope(scopeInput(input.trip));
-        const boardedCount = (collections.passengers.value?.toArray ?? []).filter(
-            (passenger) => input.voyage != null && passenger.voyage_id === input.voyage.id,
-        ).length;
-        confirm({
-            title: t('programsControl.cancelTripConfirmTitle'),
-            message: [
-                tripLabel(input.trip, input.timezone),
-                ...plannedDepartureLines(input.trip, input.voyage, input.timezone),
-                t(
-                    'programsControl.cancelTripBookings',
-                    { count: scope.bookings, tickets: ticketsLabel(scope.tickets) },
-                    scope.bookings,
-                ),
-                ...(boardedCount > 0
-                    ? [t('programsControl.staysOnManifest', { count: boardedCount }, boardedCount)]
-                    : []),
-                ...emailLines(scope),
-            ],
-            okLabel: t('programsControl.cancelTrip'),
-            cancelLabel: t('programsControl.keepTrip'),
-            isDestructive: true,
-            // Even without a booking: this device may not know yet those that the server will cancel.
-            textField: {
-                label: t('programsControl.cancellationReason'),
-                hint: t('programsControl.cancellationReasonHint'),
-                maxLength: CANCELLATION_REASON_MAX_LENGTH,
+    function confirmCancelTrip(input: TripActionInput): Promise<void> {
+        return confirmTripAction(input, {
+            isPossible: (current): current is TripAndVoyage => !hasControlPanelTripDeparted(current.voyage),
+            blockedMessage: t('programsControl.cancelTripBlocked'),
+            dialog: ({ trip, voyage }, { bookings, tickets, passengers }) => {
+                const scope = tripCancellationScope({ tripId: trip.id, bookings, tickets, nowMs: Date.now() });
+                const boardedCount = passengers.filter(
+                    (passenger) => voyage != null && passenger.voyage_id === voyage.id,
+                ).length;
+                return {
+                    title: t('programsControl.cancelTripConfirmTitle'),
+                    message: [
+                        tripLabel(trip, input.timezone),
+                        ...plannedDepartureLines(trip, voyage, input.timezone),
+                        t(
+                            'programsControl.cancelTripBookings',
+                            { count: scope.bookings, tickets: ticketsLabel(scope.tickets) },
+                            scope.bookings,
+                        ),
+                        ...(boardedCount > 0
+                            ? [t('programsControl.staysOnManifest', { count: boardedCount }, boardedCount)]
+                            : []),
+                        ...emailLines(scope),
+                    ],
+                    okLabel: t('programsControl.cancelTrip'),
+                    cancelLabel: t('programsControl.keepTrip'),
+                    isDestructive: true,
+                    // Even without a booking: this device may not know yet those that the server will cancel.
+                    textField: {
+                        label: t('programsControl.cancellationReason'),
+                        hint: t('programsControl.cancellationReasonHint'),
+                        maxLength: CANCELLATION_REASON_MAX_LENGTH,
+                    },
+                };
             },
-            onOk: input.onOk,
         });
     }
 
-    function confirmUncancelTrip(input: {
-        trip: TripWithRelationsRow;
-        voyage: VoyageOutput;
-        timezone: string;
-        onOk: OnOk;
-    }): void {
-        const scope = tripRestorationScope({
-            ...scopeInput(input.trip),
-            voyageId: String(input.voyage.id),
-        });
-        confirm({
-            title: t('programsControl.uncancelTripConfirmTitle'),
-            message: [
-                tripLabel(input.trip, input.timezone),
-                ...plannedDepartureLines(input.trip, input.voyage, input.timezone),
-                t(
-                    'programsControl.uncancelTripBookings',
-                    { count: scope.bookings, tickets: ticketsLabel(scope.tickets) },
-                    scope.bookings,
-                ),
-                ...emailLines(scope),
-            ],
-            okLabel: t('programsControl.uncancelTrip'),
-            cancelLabel: t('programsControl.keepCancelled'),
-            isDestructive: false,
-            onOk: input.onOk,
+    function confirmUncancelTrip(input: TripActionInput): Promise<void> {
+        return confirmTripAction(input, {
+            isPossible: (current): current is TripAndVoyage<VoyageOutput> => current.voyage?.status === 'cancelled',
+            blockedMessage: t('programsControl.uncancelTripBlocked'),
+            dialog: ({ trip, voyage }, { bookings, tickets }) => {
+                const scope = tripRestorationScope({
+                    tripId: trip.id,
+                    voyageId: voyage.id,
+                    bookings,
+                    tickets,
+                    nowMs: Date.now(),
+                });
+                return {
+                    title: t('programsControl.uncancelTripConfirmTitle'),
+                    message: [
+                        tripLabel(trip, input.timezone),
+                        ...plannedDepartureLines(trip, voyage, input.timezone),
+                        t(
+                            'programsControl.uncancelTripBookings',
+                            { count: scope.bookings, tickets: ticketsLabel(scope.tickets) },
+                            scope.bookings,
+                        ),
+                        ...emailLines(scope),
+                    ],
+                    okLabel: t('programsControl.uncancelTrip'),
+                    cancelLabel: t('programsControl.keepCancelled'),
+                    isDestructive: false,
+                };
+            },
         });
     }
 

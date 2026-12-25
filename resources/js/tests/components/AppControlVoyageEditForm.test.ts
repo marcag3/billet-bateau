@@ -357,6 +357,38 @@ describe('the actions on the voyage', () => {
         expect(form.text().includes('programsControlAdmin.cancellationReason')).toBe(isShown);
     });
 
+    describe('the question before it cancels the trip', () => {
+        const mountReady = () =>
+            mountForm({ status: 'ready' }, [], {
+                bookings: collectionOf([{ id: 'b1', trip_id: 'trip-1', contact_email: 'a@example.com', deleted_at: null }]),
+                booking_tickets: collectionOf([{ id: 'k1', booking_id: 'b1' }]),
+            });
+        const cancel = (form: VueWrapper) => form.findAll('button').find((item) => item.text() === ACTIONS.cancel)!;
+
+        beforeEach(() => {
+            mocks.confirm.mockReset();
+        });
+
+        it('comes once on a double click, and names the trip', async () => {
+            const form = await mountReady();
+            void cancel(form).trigger('click');
+            void cancel(form).trigger('click');
+            await flushPromises();
+
+            expect(mocks.confirm).toHaveBeenCalledOnce();
+            expect(mocks.confirm.mock.lastCall?.[0].message).toContain('programsControl.emailsToSend');
+        });
+
+        it('does not come once the page shows another voyage', async () => {
+            const form = await mountReady();
+            void cancel(form).trigger('click');
+            void form.setProps({ voyageId: 'voyage-2' });
+            await flushPromises();
+
+            expect(mocks.confirm).not.toHaveBeenCalled();
+        });
+    });
+
     describe('the departure', () => {
         const departButton = (form: VueWrapper) => form.findAll('button').find((item) => item.text() === ACTIONS.depart)!;
 
