@@ -87,7 +87,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             'timezone' => $resolved->timezone,
             'email_signature' => $resolved->email_signature,
             'booking_questions' => $resolved->booking_questions,
-            ...$this->bannerAttributes($resolved),
+            ...$this->bannerAttributes($resolved, $id, $previousBannerKey),
         ];
 
         Program::query()->updateOrCreate(

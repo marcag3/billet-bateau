@@ -73,7 +73,7 @@ final class ApplyBoatTypePowerSyncCrudAction extends PowerSyncCrudAction
             [
                 'program_id' => $resolved->program_id,
                 'name' => $resolved->name,
-                ...$this->bannerAttributes($resolved),
+                ...$this->bannerAttributes($resolved, $resolved->program_id, $previousBannerKey),
             ],
         );
 

@@ -2,7 +2,7 @@
 
 namespace App\Actions\PowerSync\Concerns;
 
-use App\Actions\Media\TryDeleteStoredObjectAction;
+use App\Actions\Media\TryDeleteUnusedBannerAction;
 use App\Data\PowerSync\BoatTypes\BoatTypePatchData;
 use App\Data\PowerSync\BoatTypes\BoatTypeResolvedPutData;
 use App\Data\PowerSync\Products\ProductPatchData;
@@ -12,8 +12,10 @@ use App\Data\PowerSync\Programs\ProgramResolvedPutData;
 use App\Models\BoatType;
 use App\Models\Product;
 use App\Models\Program;
+use App\Support\Media\BannerReferences;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Optional;
 
 /**
@@ -23,10 +25,17 @@ trait ReplacesBanner
 {
     /**
      * @return array<string, mixed>
+     *
+     * @throws ValidationException
      */
-    private function bannerAttributes(ProgramResolvedPutData|ProductPutData|BoatTypeResolvedPutData $data): array
-    {
+    private function bannerAttributes(
+        ProgramResolvedPutData|ProductPutData|BoatTypeResolvedPutData $data,
+        string $programId,
+        ?string $previousKey = null,
+    ): array {
         $hasBanner = filled($data->banner_object_key);
+
+        $this->assertBannerAvailable($data->banner_object_key, $programId, $previousKey);
 
         return [
             'banner_object_key' => $hasBanner ? $data->banner_object_key : null,
@@ -37,11 +46,19 @@ trait ReplacesBanner
         ];
     }
 
+    /**
+     * @throws ValidationException
+     */
     private function patchBanner(
         Program|Product|BoatType $row,
         ProgramPatchData|ProductPatchData|BoatTypePatchData $patch,
     ): void {
         if (! ($patch->banner_object_key instanceof Optional)) {
+            $this->assertBannerAvailable(
+                $patch->banner_object_key,
+                (string) ($row instanceof Program ? $row->getKey() : $row->program_id),
+                $row->banner_object_key,
+            );
             $row->banner_object_key = $patch->banner_object_key;
         }
 
@@ -70,6 +87,24 @@ trait ReplacesBanner
         }
     }
 
+    /**
+     * A row keeps the photo it has, even one that another program uses too.
+     *
+     * @throws ValidationException
+     */
+    private function assertBannerAvailable(?string $key, string $programId, ?string $previousKey): void
+    {
+        if (blank($key) || $key === $previousKey) {
+            return;
+        }
+
+        if (app(BannerReferences::class)->isUsedByAnotherProgram($key, $programId)) {
+            throw ValidationException::withMessages([
+                'data.banner_object_key' => __('This photo cannot be used here. Add it again from your device.'),
+            ]);
+        }
+    }
+
     private function deleteReplacedBanner(?string $previousKey, ?string $newKey): void
     {
         if ($previousKey !== $newKey) {
@@ -78,11 +113,11 @@ trait ReplacesBanner
     }
 
     /**
-     * After the commit: a row that is rolled back still needs its file.
+     * After the commit: a row that is rolled back still needs its file, and so does another row that uses it.
      */
     private function deleteBanner(?string $key): void
     {
-        DB::afterCommit(static fn () => TryDeleteStoredObjectAction::run($key));
+        DB::afterCommit(static fn () => TryDeleteUnusedBannerAction::run($key));
     }
 
     private function bannerUploadedAt(?string $uploadedAt): ?CarbonImmutable

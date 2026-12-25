@@ -82,7 +82,7 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
                 'capacity' => $dto->capacity,
                 'boat_type_id' => $dto->boat_type_id,
                 'water_route_id' => $dto->water_route_id,
-                ...$this->bannerAttributes($dto),
+                ...$this->bannerAttributes($dto, $dto->program_id),
             ],
         );
     }
