@@ -248,7 +248,8 @@ describe('AppProgramControlPanelPage at 14:10', () => {
         await wrapper.get('#trip-14\\:00').findAll('button').find((item) => item.text() === 'Arrivée')!.trigger('click');
         await flushPromises();
         button(fr.programsControl.arriveConfirmButton).click();
-        await flushPromises();
+        // Closing it gives the focus back to the page, up to 300 ms later.
+        await vi.waitFor(() => expect(question()).toBeNull());
         const [voyageId, undo] = mocks.markArrival.mock.lastCall!;
         expect([voyageId, undo.caption]).toEqual(['14:00', '14 h, Rabaska']);
         tripCards.value = [trip('14:00', 'completed'), ...upcoming];
