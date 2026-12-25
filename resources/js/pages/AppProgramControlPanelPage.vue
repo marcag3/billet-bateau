@@ -50,7 +50,8 @@
             :departure="tripNames[walkInTripId]?.departure ?? ''" :unavailable-reason="walkInUnavailableReason"
             :other-day-notice="otherDayNotice(walkInCard?.trip)"
             :booked-count="walkInOccupiedCount"
-            :trip-capacity="walkInTripCapacity" :ticket-constraints="walkInTicketConstraints" @confirm="onConfirmWalkIn" @hide="restoreAfterDialog" />
+            :trip-capacity="walkInTripCapacity" :ticket-constraints="walkInTicketConstraints"
+            :suggest-guests="suggestGuests" @confirm="onConfirmWalkIn" @hide="restoreAfterDialog" />
 
         <AppControlBookingEditDialog v-model:open="bookingEditDialogOpen" :booking-id="bookingEditId"
             @hide="restoreAfterDialog" />
@@ -102,6 +103,7 @@ import { useControlPanelSeatRelease } from "../composables/useControlPanelSeatRe
 import { useCurrentTime } from "../composables/useCurrentTime";
 import { useCancellationDialogs } from "../composables/useCancellationDialogs";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
+import { useGuestSuggestions } from "../composables/useGuestSuggestions";
 import { useOnWaterVoyages } from "../composables/useOnWaterVoyages";
 import { useOtherDayBoarding } from "../composables/useOtherDayBoarding";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
@@ -358,6 +360,7 @@ const departTimes = computed((): string[] => {
     ];
 });
 
+const { loadGuests, suggestGuests } = useGuestSuggestions(programId, programTimezone);
 const walkInDialogOpen = ref(false);
 const walkInTripId = ref("");
 
@@ -576,6 +579,7 @@ function confirmUncancel(card: ControlPanelTripCardModel): void {
 function openWalkInModal(card: ControlPanelTripCardModel): void {
     walkInTripId.value = String(card.trip.id);
     walkInDialogOpen.value = true;
+    void loadGuests();
 }
 
 async function onConfirmWalkIn(payload: WalkInBookingConfirmPayload): Promise<void> {

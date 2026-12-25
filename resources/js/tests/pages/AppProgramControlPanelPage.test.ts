@@ -469,6 +469,35 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
         expect(question() !== null).toBe(asksAgain);
     });
 
+    it('suggests the guests of the program in the sale, from the bookings on the device', async () => {
+        const booking = { trip_id: 'july', contact_email: 'helene@example.com', contact_phone: null, deleted_at: null, confirmation_expires_at: null };
+        mocks.collections = {
+            bookings: shallowRef(
+                localCollection([
+                    { ...booking, id: 'b1', program_id: 'p1', contact_name: 'Hélène Roy' },
+                    { ...booking, id: 'b2', program_id: 'p2', contact_name: 'Hélène Cyr' },
+                ]),
+            ),
+            booking_tickets: shallowRef(localCollection([{ id: 'k1', booking_id: 'b1', country: 'FR' }])),
+            trips: shallowRef(localCollection([{ id: 'july', scheduled_departure_at: new Date('2025-07-10T15:00:00Z') }])),
+        };
+        await openDay();
+        button('Ajouter un client sans réservation (2 places libres), départ de 14 h 30').click();
+        await flushPromises();
+        const name = document.querySelector<HTMLInputElement>('[aria-label="Nom du contact"]')!;
+        name.value = 'helene';
+        name.dispatchEvent(new Event('input'));
+        await flushPromises();
+
+        const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+        expect(options.map((option) => option.textContent)).toEqual([
+            'Hélène Royhelene@example.comDernière visite : 10 juill. 2025',
+        ]);
+        options[0]!.click();
+        await flushPromises();
+        expect(document.querySelector('.q-dialog .q-select .q-field__native')?.textContent).toBe('France');
+    });
+
     it('boards a guest of today at once', async () => {
         vi.setSystemTime('2026-06-15T14:10:00Z');
         await openDay();

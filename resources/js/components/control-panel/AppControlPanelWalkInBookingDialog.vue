@@ -35,12 +35,13 @@
                         :ticket-type-titles-by-id="ticketTypeTitlesById"
                     />
 
-                    <q-input
+                    <AppGuestNameField
                         v-model="contactName"
-                        v-bind="{ ...contactNameProps, autocapitalize: 'words' }"
-                        outlined
-                        autocomplete="off"
+                        v-bind="contactNameProps"
                         :label="t('publicBooking.contactName')"
+                        :suggest-guests="suggestGuests"
+                        @choose="fillContact"
+                        @update:model-value="onNameTyped"
                     />
                     <q-input
                         v-model="contactEmail"
@@ -110,6 +111,7 @@ import { focusFirstInvalidField } from '../../validation/focus-first-invalid-fie
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { useBookingCustomAnswers } from '../../composables/useBookingCustomAnswers';
 import { DEFAULT_COUNTRY_CODE } from '../../composables/useCountryOptions';
+import type { GuestSuggestion } from '../../composables/useGuestSuggestions';
 import { useFormBaseline } from '../../composables/useFormBaseline';
 import {
     defaultTicketQuantities,
@@ -122,6 +124,7 @@ import { formatTicketTotal } from '../../utilities/ticket-type-display';
 import AppCountrySelect from '../molecules/AppCountrySelect.vue';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
+import AppGuestNameField from '../molecules/AppGuestNameField.vue';
 import AppTicketConstraintNotice from '../molecules/AppTicketConstraintNotice.vue';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
@@ -152,6 +155,8 @@ const props = defineProps<{
     tripCapacity: number | null;
     /** What the trip accepts online: staff are only warned. */
     ticketConstraints: StaffTripTicketConstraints | null;
+    /** The guests that the program knows, for the text typed as a name. */
+    suggestGuests: (searchText: string) => GuestSuggestion[];
 }>();
 
 const emit = defineEmits<{
@@ -245,8 +250,41 @@ const [contactEmail, contactEmailProps] = quasarField('contact_email');
 const [contactPhone, contactPhoneProps] = quasarField('contact_phone');
 const [country, countryProps] = quasarField('country');
 
+type ContactDetails = { email: string; phone: string; country: string };
+
+const NO_DETAILS: ContactDetails = { email: '', phone: '', country: DEFAULT_COUNTRY_CODE };
+/** What the chosen guest filled. */
+let filledDetails = NO_DETAILS;
+
+/** Also empties what this guest did not give: it may be left from another one. */
+function fillContact(guest: GuestSuggestion): void {
+    filledDetails = {
+        email: guest.email ?? NO_DETAILS.email,
+        phone: guest.phone ?? NO_DETAILS.phone,
+        country: guest.country ?? NO_DETAILS.country,
+    };
+    contactName.value = guest.name;
+    contactEmail.value = filledDetails.email;
+    contactPhone.value = filledDetails.phone;
+    country.value = filledDetails.country;
+}
+
+/** A name typed again from its first letter is someone else: the details of the chosen guest go, unless staff changed them. */
+function onNameTyped(name: string): void {
+    if (name.trim().length > 1) {
+        return;
+    }
+    for (const [field, key] of [[contactEmail, 'email'], [contactPhone, 'phone'], [country, 'country']] as const) {
+        if (field.value === filledDetails[key]) {
+            field.value = NO_DETAILS[key];
+        }
+    }
+    filledDetails = NO_DETAILS;
+}
+
 function resetDialogState(): void {
     wasSubmitted.value = false;
+    filledDetails = NO_DETAILS;
     isSent.value = false;
     ticketQuantities.value = {
         ...Object.fromEntries(props.ticketTypeOptions.map(({ id }) => [id, 0])),

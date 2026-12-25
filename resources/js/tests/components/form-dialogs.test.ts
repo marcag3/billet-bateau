@@ -218,6 +218,7 @@ const cases: Case[] = [
             bookedCount: 2,
             tripCapacity: 10,
             ticketConstraints: null,
+            suggestGuests: () => [],
         }),
         change: () => button('Ajouter un billet Adulte').click(),
         closeButton: fr.common.cancel,

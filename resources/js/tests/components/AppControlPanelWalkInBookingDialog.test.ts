@@ -3,10 +3,11 @@ import { Quasar } from 'quasar';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import AppControlPanelWalkInBookingDialog from '../../components/control-panel/AppControlPanelWalkInBookingDialog.vue';
+import type { GuestSuggestion } from '../../composables/useGuestSuggestions';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
-import { button as namedButton } from '../mocks/dialogs';
+import { button as namedButton, pressEscape, question } from '../mocks/dialogs';
 
 enableAutoUnmount(afterEach);
 
@@ -37,6 +38,7 @@ async function openDialog(props = {}) {
             bookedCount: 2,
             tripCapacity: 10,
             ticketConstraints: null,
+            suggestGuests: () => [],
             ...props,
         },
         global: {
@@ -254,5 +256,134 @@ describe('AppControlPanelWalkInBookingDialog', () => {
 
         expect(wrapper.emitted('confirm')).toHaveLength(1);
         expect(wrapper.emitted('confirm')?.[0]).toMatchObject([{ boards: other === 'Enregistrer et embarquer' }]);
+    });
+
+    describe('with guests that the program knows', () => {
+        const guest = (id: string, changes: Partial<GuestSuggestion>): GuestSuggestion => ({
+            id,
+            name: 'Sam Roy',
+            email: null,
+            phone: null,
+            country: null,
+            departures: [],
+            presence: '',
+            ...changes,
+        });
+        const guests = [
+            guest('1', {
+                email: 'sam@example.com',
+                phone: '+33612345678',
+                country: 'FR',
+                presence: 'Dernière visite : 12 août 2026',
+            }),
+            guest('2', { phone: '5145550100' }),
+        ];
+        const suggestGuests = (searchText: string) => (searchText.startsWith('Sa') ? guests : []);
+
+        const name = () => field('Nom du contact');
+        const options = () => [...dialog().querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+        const active = () => document.getElementById(name().getAttribute('aria-activedescendant') ?? '');
+        const contact = () => [
+            ...[name(), field(fr.publicBooking.contactEmailOptional), field(fr.publicBooking.contactPhoneOptional)].map(({ value }) => value),
+            dialog().querySelector('.q-select .q-field__native')?.textContent,
+        ];
+
+        /** Whether the browser still does what the key does by itself, such as Enter that sends the form. */
+        async function press(key: string): Promise<boolean> {
+            const isLeftAlone = name().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+            await flushPromises();
+            return isLeftAlone;
+        }
+
+        async function openWithGuests() {
+            const wrapper = await openDialog({ suggestGuests });
+            name().focus();
+            return wrapper;
+        }
+
+        it('fills the contact with the one chosen, then only with the next one, and nothing else', async () => {
+            await openWithGuests();
+            await type('Allergies ?', 'Noix');
+            button('Ajouter un billet Enfant').click();
+            await type('Nom du contact', 'Sa');
+
+            expect(options().map((option) => option.textContent)).toEqual([
+                'Sam Roysam@example.com · +33612345678Dernière visite : 12 août 2026',
+                'Sam Roy5145550100',
+            ]);
+
+            options()[0]!.click();
+            await flushPromises();
+            expect(contact()).toEqual(['Sam Roy', 'sam@example.com', '+33612345678', 'France']);
+            expect(options()).toEqual([]);
+
+            await type('Nom du contact', 'Sam');
+            options()[1]!.click();
+            await flushPromises();
+            expect(contact()).toEqual(['Sam Roy', '', '5145550100', 'Canada']);
+
+            expect(field('Allergies ?').value).toBe('Noix');
+            expect(field('Quantité, Adulte').value).toBe('1');
+            expect(field('Quantité, Enfant').value).toBe('1');
+        });
+
+        it('takes back what the chosen guest filled when another name is typed, but not what staff changed', async () => {
+            await openWithGuests();
+            await type('Nom du contact', 'Sa');
+            options()[0]!.click();
+            await flushPromises();
+
+            await type('Nom du contact', 'Sam Ro');
+            expect(contact()).toEqual(['Sam Ro', 'sam@example.com', '+33612345678', 'France']);
+
+            await type(fr.publicBooking.contactPhoneOptional, '4185550177');
+            await type('Nom du contact', 'L');
+            expect(contact()).toEqual(['L', '', '4185550177', 'Canada']);
+        });
+
+        it('works with the keyboard, from the text through the guests and back', async () => {
+            await openWithGuests();
+            await type('Nom du contact', 'Sa');
+            expect(name().getAttribute('aria-expanded')).toBe('true');
+            expect(active()).toBeNull();
+
+            await press('ArrowDown');
+            expect(active()).toBe(options()[0]);
+            await press('ArrowUp');
+            expect(active()).toBeNull();
+            await press('ArrowUp');
+            expect(active()).toBe(options()[1]);
+
+            expect(await press('Enter')).toBe(false);
+            expect(contact()).toEqual(['Sam Roy', '', '5145550100', 'Canada']);
+            expect(name().getAttribute('aria-expanded')).toBe('false');
+            expect(document.activeElement).toBe(name());
+        });
+
+        it('leaves Enter and the text alone when no guest is chosen, and closes when the focus leaves', async () => {
+            await openWithGuests();
+            await type('Nom du contact', 'Sa');
+
+            expect(await press('Enter')).toBe(true);
+            expect(name().value).toBe('Sa');
+
+            field(fr.publicBooking.contactEmailOptional).focus();
+            await vi.waitFor(() => expect(options()).toEqual([]));
+            expect(contact()).toEqual(['Sa', '', '', 'Canada']);
+        });
+
+        it('closes the list on Escape, and the dialog only after that', async () => {
+            await openWithGuests();
+            await type('Nom du contact', 'Sa');
+
+            pressEscape();
+            await flushPromises();
+            expect(options()).toEqual([]);
+            expect(question()).toBeNull();
+
+            pressEscape();
+            await flushPromises();
+            expect(question()).not.toBeNull();
+        });
     });
 });

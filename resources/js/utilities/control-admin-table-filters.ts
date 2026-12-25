@@ -1,7 +1,7 @@
 export type SearchableRow = Record<string, unknown>;
 
 /** Staff type « helene » for « Hélène ». */
-function foldForSearch(text: string): string {
+export function foldForSearch(text: string): string {
     return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
@@ -11,11 +11,11 @@ const PHONE_TEXT = /^\+?[\d\s().\u2010-\u2013-]+$/;
 const DATE_TEXT = /^(\d{4}\D\d{1,2}\D\d{1,2}|\d{1,2}\D\d{1,2}\D\d{4})$/;
 
 /** The digits of a typed phone number, without the 1 of North America, or `null` for any other text. */
-function typedPhoneDigits(searchText: string): string | null {
+function typedPhoneDigits(searchText: string, minDigits: number): string | null {
     const text = searchText.trim();
     const digits = text.replace(/\D/g, '');
 
-    return PHONE_TEXT.test(text) && !DATE_TEXT.test(text) && digits.length >= MIN_PHONE_DIGITS
+    return PHONE_TEXT.test(text) && !DATE_TEXT.test(text) && digits.length >= minDigits
         ? digits.replace(/^1/, '')
         : null;
 }
@@ -26,13 +26,14 @@ export function filterRowsBySearch<T extends SearchableRow>(
     searchText: string,
     searchableFields: Array<(row: T) => string | null | undefined>,
     phoneField?: (row: T) => string | null | undefined,
+    minPhoneDigits = MIN_PHONE_DIGITS,
 ): T[] {
     const needle = foldForSearch(searchText.trim());
     if (needle.length === 0) {
         return rows;
     }
 
-    const phoneDigits = phoneField == null ? null : typedPhoneDigits(searchText);
+    const phoneDigits = phoneField == null ? null : typedPhoneDigits(searchText, minPhoneDigits);
 
     return rows.filter(
         (row) =>
