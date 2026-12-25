@@ -211,6 +211,7 @@ Copy `.env.example` → `.env` (Sail). Copy `deploy/.env.example` → `deploy/.e
 | `AWS_ENDPOINT_PUBLIC`      | ✓   | ✓          | Presigned upload host               |
 | `PRODUCTION_IMAGE`         |     | ✓          | `deploy/.env` only                  |
 | `APP_URL`                  |     | ✓          | HTTPS                               |
+| `TRUSTED_PROXIES`          |     | ✓          | Addresses or CIDR ranges of the proxies in front of the app, comma-separated (`config/trustedproxy.php`). Without it, all visitors share the same request limits |
 | `SANCTUM_STATEFUL_DOMAINS` |     | ✓          | SPA host(s), comma-separated        |
 | `POWERSYNC_PUBLIC_URL`     |     | ✓          | Browser PowerSync URL               |
 | `POWERSYNC_JWT_SECRET`     |     | ✓          | HS256; must match PowerSync service |
