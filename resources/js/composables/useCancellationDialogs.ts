@@ -117,7 +117,7 @@ export function useCancellationDialogs() {
         });
     }
 
-    /** Waits for the rows: the page may show none of these collections, and they load on demand. */
+    /** Waits for the rows, for the same reason as `tripRows()`. */
     async function guestEmailRows(): Promise<GuestEmailRows> {
         const [bookings, voyages, checkIns, passengers] = await Promise.all([
             collections.bookings.value?.toArrayWhenReady() ?? [],

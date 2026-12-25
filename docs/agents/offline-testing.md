@@ -134,6 +134,10 @@ In `browser.sh`, keep this version of Playwright or a later one. The Chromium of
 
 The app closes after 7 days without the server confirming the session, and warns during the last 2. Rather than wait, change `elapsedMs` (time already counted, in ms) in the `app.sessionConfirmation` entry of `localStorage`, then start offline, or bring the app back to the foreground.
 
+## Test the rows that a page does not show
+
+Every collection loads at the start, so a page opened directly has them all. TanStack DB empties one that no live query has used for 5 minutes, and `toArray` then gives no row. To test a read outside a live query, stay 5 and a half minutes on a page that does not show these rows.
+
 ## Tell a regression from an old bug
 
 When something hangs after your change, run the same steps on the build of the last commit before you debug. Make that build outside the working tree, which other sessions share:
