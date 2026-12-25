@@ -58,12 +58,12 @@ class BookingReactivationNotification extends Notification implements ShouldQueu
 
         $message = (new MailMessage)
             ->subject(__('Réactivation confirmée — :program', ['program' => $programName]))
-            ->greeting(__('Bonjour :name,', ['name' => $this->booking->contact_name]))
-            ->line(__('Votre réservation pour :program est de nouveau active.', ['program' => $programName]))
+            ->greeting(BookingMailFormatter::greeting($this->booking->contact_name))
+            ->line(BookingMailFormatter::literalLine('Votre réservation pour :program est de nouveau active.', ['program' => $programName]))
             ->line(__('Référence de réservation : :id', ['id' => $this->booking->getKey()]));
 
         if ($productName !== null && $productName !== '') {
-            $message->line(__('Sortie : :product', ['product' => $productName]));
+            $message->line(BookingMailFormatter::literalLine('Sortie : :product', ['product' => $productName]));
         }
 
         $message->line(__('Départ : :departure', ['departure' => $departureLabel]));
@@ -74,7 +74,7 @@ class BookingReactivationNotification extends Notification implements ShouldQueu
 
         $message
             ->lines(ProgramAddress::mailLines($this->booking->program))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]))
+            ->line(BookingMailFormatter::literalLine('Billets : :summary', ['summary' => $ticketSummary]))
             ->lines(BookingMailFormatter::totalLines($this->booking));
 
         app(BookingIcsGenerator::class)->attachTo($message, $this->booking);

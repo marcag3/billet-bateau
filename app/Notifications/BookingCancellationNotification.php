@@ -76,19 +76,19 @@ class BookingCancellationNotification extends Notification implements ShouldQueu
                     'time' => ProgramTimezone::formatTime($departure, $locale, $program),
                 ])
                 : __('Annulation confirmée — :program', ['program' => $programName]))
-            ->greeting(__('Bonjour :name,', ['name' => $this->booking->contact_name]))
+            ->greeting(BookingMailFormatter::greeting($this->booking->contact_name))
             ->line($isByStaff
-                ? __("L'équipe de :program a annulé votre réservation.", ['program' => $programName])
-                : __('Votre réservation pour :program a été annulée.', ['program' => $programName]))
+                ? BookingMailFormatter::literalLine("L'équipe de :program a annulé votre réservation.", ['program' => $programName])
+                : BookingMailFormatter::literalLine('Votre réservation pour :program a été annulée.', ['program' => $programName]))
             ->line(__('Référence de réservation : :id', ['id' => $this->booking->getKey()]));
 
         if ($productName !== null && $productName !== '') {
-            $message->line(__('Sortie : :product', ['product' => $productName]));
+            $message->line(BookingMailFormatter::literalLine('Sortie : :product', ['product' => $productName]));
         }
 
         $message
             ->line(__('Départ : :departure', ['departure' => $departureLabel]))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+            ->line(BookingMailFormatter::literalLine('Billets : :summary', ['summary' => $ticketSummary]));
 
         app(BookingIcsGenerator::class)->attachTo($message, $this->booking)
             ->line(__('Cette sortie est dans votre agenda ? Ouvrez le fichier joint pour la retirer, ou supprimez-la vous-même.'));

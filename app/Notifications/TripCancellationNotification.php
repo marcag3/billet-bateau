@@ -60,11 +60,11 @@ class TripCancellationNotification extends Notification implements ShouldQueueAf
                     'date' => ProgramTimezone::formatDay($departure, $locale, $program),
                     'time' => ProgramTimezone::formatTime($departure, $locale, $program),
                 ]))
-            ->greeting(__('Bonjour :name,', ['name' => $this->booking->contact_name]))
-            ->line(__("Votre sortie avec :program n'aura pas lieu : l'équipe a dû l'annuler.", ['program' => $programName]));
+            ->greeting(BookingMailFormatter::greeting($this->booking->contact_name))
+            ->line(BookingMailFormatter::literalLine("Votre sortie avec :program n'aura pas lieu : l'équipe a dû l'annuler.", ['program' => $programName]));
 
         if ($reason !== null) {
-            $message->line(BookingMailFormatter::literalLine('Motif : :text', $reason));
+            $message->line(BookingMailFormatter::literalLine('Motif : :text', ['text' => $reason]));
         }
 
         $message
@@ -72,12 +72,12 @@ class TripCancellationNotification extends Notification implements ShouldQueueAf
             ->line(__('Référence de réservation : :id', ['id' => $this->booking->getKey()]));
 
         if ($productName !== null && $productName !== '') {
-            $message->line(__('Sortie : :product', ['product' => $productName]));
+            $message->line(BookingMailFormatter::literalLine('Sortie : :product', ['product' => $productName]));
         }
 
         app(BookingIcsGenerator::class)->attachTo($message, $this->booking)
             ->line(__('Départ : :departure', ['departure' => ProgramTimezone::formatDeparture($departure, $locale, $program)]))
-            ->line(__('Billets : :summary', ['summary' => BookingMailFormatter::formatTicketSummary($this->booking)]))
+            ->line(BookingMailFormatter::literalLine('Billets : :summary', ['summary' => BookingMailFormatter::formatTicketSummary($this->booking)]))
             ->line(__('Cette sortie est dans votre agenda ? Ouvrez le fichier joint pour la retirer, ou supprimez-la vous-même.'))
             ->action(__('Voir les autres sorties'), BookingMailActions::otherTripsUrl($program));
 

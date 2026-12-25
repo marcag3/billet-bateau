@@ -566,7 +566,7 @@ class PublicBookingApiTest extends TestCase
         );
         $this->assertTrue(
             collect($mail->introLines)->contains(
-                static fn (string $line): bool => str_contains($line, 'Arrive 15 minutes before departure at the main dock.'),
+                static fn (string $line): bool => str_contains(html_entity_decode($line), 'Arrive 15 minutes before departure at the main dock.'),
             ),
         );
         $this->assertStringContainsString('Cordialement', (string) $mail->salutation);
@@ -919,6 +919,56 @@ class PublicBookingApiTest extends TestCase
                 'contact_phone' => "Entrez 10 chiffres, ou + et l'indicatif du pays.",
             ]);
         }
+    }
+
+    #[TestWith(["O'Brien", true])]
+    #[TestWith(['Jean-François', true])]
+    #[TestWith(['Dr. A. Côté', true])]
+    #[TestWith(['J.R. Smith', true])]
+    #[TestWith(['St.Pierre', true])]
+    #[TestWith(['M.Comeau', true])]
+    #[TestWith(['李小龍', true])]
+    #[TestWith(['Alex https://example.org', false])]
+    #[TestWith(['Alex www.example.org', false])]
+    #[TestWith(['Alex example.com', false])]
+    #[TestWith(['Alex example.museum/a', false])]
+    #[TestWith(['Alex EXAMPLE。COM', false])]
+    #[TestWith(['alex@example.org', false])]
+    public function test_store_only_accepts_a_contact_name_without_a_web_address(string $name, bool $isAccepted): void
+    {
+        $response = $this->bookAs($name, 'fr');
+
+        if ($isAccepted) {
+            $response->assertCreated();
+            $this->assertDatabaseHas('bookings', ['contact_name' => $name]);
+        } else {
+            $response->assertUnprocessable()->assertJsonValidationErrors([
+                'contact_name' => 'Entrez un nom sans adresse web ni courriel.',
+            ]);
+            $this->assertDatabaseCount('bookings', 0);
+        }
+    }
+
+    public function test_store_limits_the_length_of_the_contact_name(): void
+    {
+        $this->bookAs(str_repeat('é', 81), 'en')->assertJsonValidationErrors('contact_name');
+        $this->bookAs(str_repeat('é', 80), 'en')->assertCreated();
+    }
+
+    private function bookAs(string $name, string $language): TestResponse
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create();
+        $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()]);
+        $trip->product->forceFill(['capacity' => 10])->save();
+        $type = TicketType::factory()->forProgram($program)->create(['min_per_purchase' => 1, 'max_per_purchase' => 10]);
+
+        return $this->postJson("/api/public/programs/{$program->slug}/bookings", [
+            'trip_id' => $trip->getKey(),
+            'ticket_quantities' => [(string) $type->getKey() => 1],
+            'contact_name' => $name,
+            'contact_email' => 'a@example.com',
+            'country' => 'CA',
+        ], ['Accept-Language' => $language]);
     }
 
     public function test_booking_options_includes_program_booking_questions(): void

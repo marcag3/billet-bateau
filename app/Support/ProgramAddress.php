@@ -48,7 +48,7 @@ final class ProgramAddress
         $mapUrl = self::mapUrl($program);
 
         return [
-            ...($address === null ? [] : [BookingMailFormatter::literalLine('Adresse : :text', $address)]),
+            ...($address === null ? [] : [BookingMailFormatter::literalLine('Adresse : :text', ['text' => $address])]),
             ...($mapUrl === null ? [] : [new HtmlString('['.__('Voir sur la carte')."]({$mapUrl})")]),
         ];
     }

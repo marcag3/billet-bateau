@@ -424,6 +424,8 @@ export default {
         contactEmailOptional: "Courriel du contact (facultatif)",
         contactPhoneOptional: "Téléphone (facultatif)",
         contactNameRequired: "Le nom du contact est requis.",
+        contactNameTooLong: "Entrez un nom de 80 caractères ou moins.",
+        contactNameWebAddress: "Entrez un nom sans adresse web ni courriel.",
         contactEmailRequired: "Le courriel est requis.",
         contactEmailInvalid: "Entrez une adresse courriel valide.",
         contactPhoneInvalid: "Entrez 10 chiffres, ou + et l'indicatif du pays.",

@@ -91,6 +91,26 @@ export function zOptionalTrimmedEmail(invalidMessage: string) {
         .transform((value) => value || null);
 }
 
+/** Same limit as `App\Support\GuestName::MAX_LENGTH`. */
+export const GUEST_NAME_MAX_LENGTH = 80;
+
+/** Common endings only: « St.Pierre » and « Dr.Roy » are names. Same rule as `App\Support\GuestName::hasWebAddress()`. */
+const WEB_ADDRESS_PATTERN = new RegExp(
+    '//|\\\\|@|www[.\u3002\uFF0E\uFF61]|[.\u3002\uFF0E\uFF61][\\p{L}\\p{N}-]+/|[.\u3002\uFF0E\uFF61]'
+    + '(?:com|net|org|info|biz|edu|gov|app|dev|shop|store|site|online|website|web|page|link|click|live|top|xyz|club|tech|cloud|space|icu|xn--[a-z0-9-]+|ca|fr|uk|us|eu|de|ru|cn|io|co|me|ly|gl|gd|cc|tv|be|ch|quebec)'
+    + '(?![\\p{L}\\p{N}])',
+    'iu',
+);
+
+/**
+ * Name of a guest who books online: a short one, without a web or email address.
+ */
+export function zGuestName(requiredMessage: string, tooLongMessage: string, webAddressMessage: string) {
+    return zRequiredTrimmedString(requiredMessage)
+        .max(GUEST_NAME_MAX_LENGTH, tooLongMessage)
+        .refine((value) => !WEB_ADDRESS_PATTERN.test(value), webAddressMessage);
+}
+
 const PHONE_PATTERN = /^[+\d\s().-]{1,40}$/;
 
 /**

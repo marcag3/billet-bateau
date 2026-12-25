@@ -78,17 +78,17 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
 
         $message = (new MailMessage)
             ->subject(__('Réservation mise à jour — :program', ['program' => $programName]))
-            ->greeting(__('Bonjour :name,', ['name' => $this->booking->contact_name]))
-            ->line(__('Votre réservation pour :program a été mise à jour.', ['program' => $programName]))
+            ->greeting(BookingMailFormatter::greeting($this->booking->contact_name))
+            ->line(BookingMailFormatter::literalLine('Votre réservation pour :program a été mise à jour.', ['program' => $programName]))
             ->line(__('Référence de réservation : :id', ['id' => $this->booking->getKey()]));
 
         if ($productName !== null && $productName !== '') {
             $message->lines($this->before?->hasOtherProductThan($this->booking)
                 ? [
                     $this->highlighted('Nouvelle sortie : :text', $productName),
-                    BookingMailFormatter::literalLine('Ancienne sortie : :text', (string) $this->before->productName),
+                    BookingMailFormatter::literalLine('Ancienne sortie : :text', ['text' => (string) $this->before->productName]),
                 ]
-                : [__('Sortie : :product', ['product' => $productName])]);
+                : [BookingMailFormatter::literalLine('Sortie : :product', ['product' => $productName])]);
         }
 
         $message->lines($this->before?->hasOtherDepartureThan($this->booking)
@@ -96,7 +96,7 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
                 $this->highlighted('Nouveau départ : :text', $departureLabel),
                 BookingMailFormatter::literalLine(
                     'Ancien départ : :text',
-                    ProgramTimezone::formatDeparture($this->before->departure, $locale, $this->booking->program),
+                    ['text' => ProgramTimezone::formatDeparture($this->before->departure, $locale, $this->booking->program)],
                 ),
             ]
             : [__('Départ : :departure', ['departure' => $departureLabel])]);
@@ -110,13 +110,13 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
             ->lines($this->before?->hasOtherTicketsThan($this->booking)
                 ? [
                     $this->highlighted('Nouveaux billets : :text', $ticketSummary),
-                    BookingMailFormatter::literalLine('Anciens billets : :text', $this->before->ticketSummary),
+                    BookingMailFormatter::literalLine('Anciens billets : :text', ['text' => $this->before->ticketSummary]),
                 ]
-                : [__('Billets : :summary', ['summary' => $ticketSummary])])
+                : [BookingMailFormatter::literalLine('Billets : :summary', ['summary' => $ticketSummary])])
             ->lines(BookingMailFormatter::totalLines($this->booking));
 
         if ($productDescription !== '') {
-            $message->line($productDescription);
+            $message->line(BookingMailFormatter::literalText($productDescription));
         }
 
         app(BookingIcsGenerator::class)->attachTo($message, $this->booking);
@@ -127,6 +127,6 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
 
     private function highlighted(string $key, string $text): HtmlString
     {
-        return new HtmlString('<strong>'.BookingMailFormatter::literalLine($key, $text).'</strong>');
+        return new HtmlString('<strong>'.BookingMailFormatter::literalLine($key, ['text' => $text]).'</strong>');
     }
 }

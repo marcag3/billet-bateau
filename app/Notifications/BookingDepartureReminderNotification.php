@@ -48,14 +48,14 @@ class BookingDepartureReminderNotification extends Notification
             ->subject($this->reminder === DepartureReminder::Morning
                 ? __("C'est aujourd'hui — votre sortie avec :program", ['program' => $programName])
                 : __('Rappel — votre réservation pour :program', ['program' => $programName]))
-            ->greeting(__('Bonjour :name,', ['name' => $this->booking->contact_name]))
+            ->greeting(BookingMailFormatter::greeting($this->booking->contact_name))
             ->line($this->reminder === DepartureReminder::Morning
-                ? __("Votre sortie avec :program est aujourd'hui.", ['program' => $programName])
-                : __('Votre sortie avec :program approche.', ['program' => $programName]))
+                ? BookingMailFormatter::literalLine("Votre sortie avec :program est aujourd'hui.", ['program' => $programName])
+                : BookingMailFormatter::literalLine('Votre sortie avec :program approche.', ['program' => $programName]))
             ->line(__('Référence de réservation : :id', ['id' => $this->booking->getKey()]));
 
         if ($productName !== null && $productName !== '') {
-            $message->line(__('Sortie : :product', ['product' => $productName]));
+            $message->line(BookingMailFormatter::literalLine('Sortie : :product', ['product' => $productName]));
         }
 
         $message->line(__('Départ : :departure', ['departure' => $departureLabel]));
@@ -66,11 +66,11 @@ class BookingDepartureReminderNotification extends Notification
 
         $message
             ->lines(ProgramAddress::mailLines($this->booking->program))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]))
+            ->line(BookingMailFormatter::literalLine('Billets : :summary', ['summary' => $ticketSummary]))
             ->lines(BookingMailFormatter::totalLines($this->booking));
 
         if ($productDescription !== '') {
-            $message->line($productDescription);
+            $message->line(BookingMailFormatter::literalText($productDescription));
         }
 
         return BookingMailActions::addTo($message, $this->booking, asksAttendance: true)

@@ -5,6 +5,7 @@ namespace App\Support\Calendar;
 use App\Models\Booking;
 use App\Models\Program;
 use App\Support\BookingMailFormatter;
+use App\Support\GuestName;
 use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -126,7 +127,7 @@ final class BookingIcsGenerator
     {
         $lines = [
             __('Référence de réservation : :id', ['id' => $booking->getKey()]),
-            __('Contact : :name', ['name' => $booking->contact_name]),
+            __('Contact : :name', ['name' => (string) GuestName::forDisplay($booking->contact_name)]),
             __('Billets : :summary', ['summary' => BookingMailFormatter::formatTicketSummary($booking)]),
         ];
 

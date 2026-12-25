@@ -92,13 +92,31 @@ final class BookingMailFormatter
     }
 
     /**
+     * « Bonjour Alex, », for every email to a guest.
+     */
+    public static function greeting(?string $guestName): HtmlString
+    {
+        $name = GuestName::forDisplay($guestName);
+
+        return $name === null ? new HtmlString(__('Bonjour,')) : self::literalLine('Bonjour :name,', ['name' => $name]);
+    }
+
+    /**
      * A mail line that shows free text as written: no character of it is read as HTML or Markdown.
      *
-     * @param  string  $key  A translation with a `:text` placeholder.
+     * @param  array<string, string>  $texts  By placeholder of the translation.
      */
-    public static function literalLine(string $key, string $text): HtmlString
+    public static function literalLine(string $key, array $texts): HtmlString
     {
-        return new HtmlString(__($key, ['text' => self::encode($text)]));
+        return new HtmlString(__($key, array_map(self::encode(...), $texts)));
+    }
+
+    /**
+     * Free text that is a line of its own, as written.
+     */
+    public static function literalText(string $text): HtmlString
+    {
+        return new HtmlString(self::encode((string) preg_replace('/\s*\R\s*/u', ' ', $text)));
     }
 
     private static function encode(string $text): string

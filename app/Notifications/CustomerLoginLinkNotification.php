@@ -31,7 +31,7 @@ class CustomerLoginLinkNotification extends Notification
     {
         return (new MailMessage)
             ->subject(__('Votre lien de connexion'))
-            ->greeting(__('Bonjour :name,', ['name' => $this->customer->name]))
+            ->greeting(BookingMailFormatter::greeting($this->customer->name))
             ->line(__('Utilisez ce bouton pour vous connecter et retrouver vos réservations.'))
             ->action(__('Me connecter'), $this->url)
             ->line(__('Ce lien fonctionne une seule fois, pendant :minutes minutes.', ['minutes' => $this->validMinutes]))

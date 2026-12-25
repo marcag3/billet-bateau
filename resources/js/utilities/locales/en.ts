@@ -412,6 +412,8 @@ export default {
         contactEmailOptional: "Contact email (optional)",
         contactPhoneOptional: "Phone (optional)",
         contactNameRequired: "Contact name is required.",
+        contactNameTooLong: "Enter a name of 80 characters or fewer.",
+        contactNameWebAddress: "Enter a name without a web or email address.",
         contactEmailRequired: "Email is required.",
         contactEmailInvalid: "Enter a valid email address.",
         contactPhoneInvalid: "Enter 10 digits, or + and the country code.",

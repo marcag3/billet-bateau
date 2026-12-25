@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\ProgramInvitation;
+use App\Support\BookingMailFormatter;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -38,7 +39,7 @@ class ProgramInvitationNotification extends Notification
 
         return (new MailMessage)
             ->subject(__('You have been invited to manage :program', ['program' => $programName]))
-            ->line(__('You were invited to join :program as an administrator.', ['program' => $programName]))
+            ->line(BookingMailFormatter::literalLine('You were invited to join :program as an administrator.', ['program' => $programName]))
             ->action(__('Accept invitation'), $acceptUrl)
             ->line(__('This invitation expires on :date.', ['date' => $expiresLabel]));
     }

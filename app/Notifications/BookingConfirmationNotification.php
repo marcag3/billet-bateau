@@ -59,12 +59,12 @@ class BookingConfirmationNotification extends Notification implements ShouldQueu
 
         $message = (new MailMessage)
             ->subject(__('Confirmation de réservation — :program', ['program' => $programName]))
-            ->greeting(__('Bonjour :name,', ['name' => $this->booking->contact_name]))
-            ->line(__('Merci pour votre réservation pour :program.', ['program' => $programName]))
+            ->greeting(BookingMailFormatter::greeting($this->booking->contact_name))
+            ->line(BookingMailFormatter::literalLine('Merci pour votre réservation pour :program.', ['program' => $programName]))
             ->line(__('Référence de réservation : :id', ['id' => $this->booking->getKey()]));
 
         if ($productName !== null && $productName !== '') {
-            $message->line(__('Sortie : :product', ['product' => $productName]));
+            $message->line(BookingMailFormatter::literalLine('Sortie : :product', ['product' => $productName]));
         }
 
         $message->line(__('Départ : :departure', ['departure' => $departureLabel]));
@@ -75,11 +75,11 @@ class BookingConfirmationNotification extends Notification implements ShouldQueu
 
         $message
             ->lines(ProgramAddress::mailLines($this->booking->program))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]))
+            ->line(BookingMailFormatter::literalLine('Billets : :summary', ['summary' => $ticketSummary]))
             ->lines(BookingMailFormatter::totalLines($this->booking));
 
         if ($productDescription !== '') {
-            $message->line($productDescription);
+            $message->line(BookingMailFormatter::literalText($productDescription));
         }
 
         app(BookingIcsGenerator::class)->attachTo($message, $this->booking);

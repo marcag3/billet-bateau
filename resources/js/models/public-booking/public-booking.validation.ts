@@ -1,12 +1,16 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
-import { zOptionalTrimmedEmail, zOptionalTrimmedPhone, zRequiredTrimmedString } from '../../validation/zod-fields';
+import { zGuestName, zOptionalTrimmedEmail, zOptionalTrimmedPhone, zRequiredTrimmedString } from '../../validation/zod-fields';
 
 export type Translator = (key: string) => string;
 
 export function createPublicBookingContactZodSchema(t: Translator) {
     return z.object({
-        contact_name: zRequiredTrimmedString(t('publicBooking.contactNameRequired')),
+        contact_name: zGuestName(
+            t('publicBooking.contactNameRequired'),
+            t('publicBooking.contactNameTooLong'),
+            t('publicBooking.contactNameWebAddress'),
+        ),
         contact_email: z
             .string()
             .trim()
