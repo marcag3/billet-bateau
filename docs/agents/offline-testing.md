@@ -11,10 +11,11 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
 
    ```js
    const path = '/app/programs';
+   const startMode = 'up';
    const realFetch = window.fetch.bind(window);
    let mode = 'up';
    let connections = new AbortController();
-   window.setServer = (next) => {
+   window.setServer = (next, { isNoticed = true } = {}) => {
      const isCut = [mode, next].includes('silent') || ['offline', 'unreachable'].includes(next);
      mode = next;
      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => mode !== 'offline' });
@@ -22,7 +23,7 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
        connections.abort(new TypeError('network error'));
        connections = new AbortController();
      }
-     window.dispatchEvent(new Event(mode === 'offline' ? 'offline' : 'online'));
+     if (isNoticed) window.dispatchEvent(new Event(mode === 'offline' ? 'offline' : 'online'));
    };
    window.fetch = async (input, init) => {
      const request = new Request(input, init);
@@ -35,6 +36,7 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
      return realFetch(request, { signal });
    };
    const html = await (await realFetch('/app/programs')).text();
+   window.setServer(startMode);
    delete window.SharedWorker;
    history.replaceState(null, '', path);
    document.open(); document.write(html); document.close();
@@ -48,9 +50,11 @@ Each run of the JavaScript tool has its own scope: put a helper that a later run
 
 Only one tab syncs at a time. If the app stays on « Préparation des données locales… », look for another tab on `127.0.0.1` with `tabs_context`, often left by an earlier agent: once its sync menu shows an empty queue, run the script in that tab and close yours.
 
-To test a reload or a direct link, run the script again with that address in `path`. Stay within the history entries created since then: going back further reloads the page and loses the script.
+To test a reload or a direct link, run the script again with that address in `path`. To open the page without the network, also set `startMode` to one of the modes below. Stay within the history entries created since then: going back further reloads the page and loses the script.
 
 While the pane is hidden, only a screenshot draws a frame. The slots and trips of a calendar, and its « Actions du … » buttons, are not in the page before that. Before you use a calendar, measure a window or a position, or use a dialog that you just opened, take a screenshot, wait one second, and take another one. A closed notification also stays in the page until then: do the same before you read the next one.
+
+After you choose an image, take the two screenshots before you click « Utiliser l'image »: until its window is drawn, the crop fails with « Unable to export cropped image ».
 
 To open a select, click it with `computer`: a `click()` from a script does nothing. Its options accept one.
 
@@ -73,6 +77,8 @@ In the phone size, `innerWidth` grows with a page that overflows. Compare `scrol
 | `setServer('silent')`  | Requests never answer, and the browser believes it is online. The open sync stream is cut. |
 | `setServer('error')`   | Uploads answer 500, the rest works. The app shows a blocked queue. |
 | `setServer('up')`      | Back to normal. The queue empties within about 10 seconds.        |
+
+A Wi-Fi that gets its Internet back tells the browser nothing. `setServer('up')` sends the `online` event all the same, so for a page that must load again by itself, also try `setServer('up', { isNoticed: false })`.
 
 Some alerts depend on time. When you change what the sync menu shows, also keep `unreachable` and `silent` on for more than 5 minutes, then come back to `up`: the first answer is then that the sync token expired.
 
