@@ -54,6 +54,7 @@ return [
 
     // Links sent by email carry a token that signs their holder in.
     'before_send' => [SentryEventScrubber::class, 'scrub'],
+    'before_send_transaction' => [SentryEventScrubber::class, 'scrub'],
 
     // @see: https://docs.sentry.io/platforms/php/guides/laravel/configuration/options/#ignore_exceptions
     // 'ignore_exceptions' => [],

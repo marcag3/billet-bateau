@@ -22,7 +22,46 @@ const restrictedDataCollection = {
     graphQL: { document: false, variables: false },
 } satisfies NonNullable<Parameters<typeof Sentry.init>[0]>["dataCollection"];
 
-/** Links sent by email carry their token after the `#`: it must not leave the browser. */
+const FILTERED = "[Filtered]";
+
+/** Longer than a commit hash and than the names of the built files. */
+const TOKEN = /[A-Za-z0-9]{64,}/g;
+
+/** Also matches in an address that is itself a parameter of another one (`?redirect=%2F…%3Ftoken%3D…`). */
+const SECRET_QUERY_PARAMETER = /((?:^|[?&]|%3F|%26)(?:token|email)(?:=|%3D))[^&#\s"'<>]+/gi;
+
+/**
+ * Links sent by email carry their token in the path or in the parameters, and the SDK copies addresses in many
+ * places: request, referrer, breadcrumbs, messages, stack frames, props of the component.
+ */
+function withoutTokens(value: unknown): unknown {
+    if (typeof value === "string") {
+        return value
+            .replace(SECRET_QUERY_PARAMETER, `$1${FILTERED}`)
+            .replace(TOKEN, FILTERED);
+    }
+
+    if (Array.isArray(value)) {
+        return value.map(withoutTokens);
+    }
+
+    if (value !== null && typeof value === "object") {
+        return Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [key, withoutTokens(item)]),
+        );
+    }
+
+    return value;
+}
+
+/** The SDK never sends its metadata, which hold live and circular objects. */
+function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
+    const { sdkProcessingMetadata, ...sent } = event;
+
+    return { ...(withoutTokens(sent) as Sentry.ErrorEvent), sdkProcessingMetadata };
+}
+
+/** Links sent by email carry their token after the `#` too: it must not leave the browser. */
 function withoutFragment(url: unknown): unknown {
     return typeof url === "string" ? url.replace(/#.*$/, "") : url;
 }
@@ -38,15 +77,15 @@ export function initSentry(app: App): void {
         app,
         dsn,
         release: import.meta.env.VITE_SENTRY_RELEASE,
-        ...(import.meta.env.VITE_SENTRY_SEND_DEFAULT_PII === "false"
-            ? { dataCollection: restrictedDataCollection }
-            : {}),
+        ...(import.meta.env.VITE_SENTRY_SEND_DEFAULT_PII === "true"
+            ? {}
+            : { dataCollection: restrictedDataCollection }),
         environment: import.meta.env.MODE,
         beforeSend(event) {
             if (event.request?.url != null) {
                 event.request.url = String(withoutFragment(event.request.url));
             }
-            return event;
+            return scrubEvent(event);
         },
         beforeBreadcrumb(breadcrumb) {
             for (const key of ["from", "to", "url"]) {
