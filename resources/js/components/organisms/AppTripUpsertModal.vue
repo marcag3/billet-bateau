@@ -139,6 +139,20 @@
                     v-if="modalMode === 'edit' && currentTrip"
                     :label="t('tripsList.editSection')"
                 >
+                    <div v-if="areVoyagesReady" class="row items-center gap-2 mb-4">
+                        <AppTripStatusChip :voyage-status="currentVoyage?.status" class="m-0!" data-testid="trip-state" />
+                        <q-btn
+                            v-if="voyageRoute"
+                            flat
+                            dense
+                            no-caps
+                            color="primary"
+                            icon="sailing"
+                            class="min-h-11!"
+                            :label="t('tripsList.openVoyage')"
+                            :to="voyageRoute"
+                        />
+                    </div>
                     <AppTripForm
                         ref="formRef"
                         :program-id="programId"
@@ -181,6 +195,7 @@ import {
     useTripModalUpsert,
     type TripModalBaseRouteName,
 } from "../../composables/useTripModalUpsert";
+import AppTripStatusChip from "../ui/AppTripStatusChip.vue";
 import AppCardSection from "../ui/AppCardSection.vue";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppTripForm from "../molecules/AppTripForm.vue";
@@ -204,6 +219,9 @@ const {
     tripCreateSeed,
     tripFormSeed,
     currentTrip,
+    areVoyagesReady,
+    currentVoyage,
+    voyageRoute,
     neighbors,
     tripSwitcherOptions,
     onSwitchTrip,

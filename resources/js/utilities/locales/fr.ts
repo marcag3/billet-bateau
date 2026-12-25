@@ -638,6 +638,7 @@ export default {
         nextTrip: "Sortie suivante",
         positionInList: "{index} sur {total}",
         editSection: "Détails de la sortie",
+        openVoyage: "Ouvrir le voyage",
     },
     tripsCalendar: {
         title: "Sorties",

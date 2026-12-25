@@ -8,13 +8,14 @@ import { quasarOptions } from '../../quasar.options';
 const HOUR = 44;
 const HALF_HOUR = 24;
 
-function mountEvent({ columnCount = 1, heightPx = HOUR, isNarrow = true }) {
+function mountEvent({ columnCount = 1, heightPx = HOUR, isNarrow = true, isCancelled = false }) {
     const event: TripCalendarEvent = {
         id: 'trip-1',
         title: '3 h 16 · Tour · 12 places',
         timeLabel: '3 h 16',
         productName: 'Tour',
         description: 'Tour · 12 places',
+        isCancelled,
         date: '2026-06-15',
         time: '03:16',
         startMs: 0,
@@ -53,6 +54,18 @@ describe('AppTripsCalendarEvent', () => {
         const label = mountEvent({ heightPx }).get<HTMLElement>('.line-clamp-\\(--lines\\)');
 
         expect(label.element.style.getPropertyValue('--lines')).toBe(lines);
+    });
+
+    it.each([
+        { columnCount: 1, heightPx: HOUR, isNarrow: true },
+        { columnCount: 2, heightPx: HOUR, isNarrow: true },
+        { columnCount: 4, heightPx: HALF_HOUR, isNarrow: true },
+        { columnCount: 4, heightPx: HALF_HOUR, isNarrow: false },
+    ])('starts a cancelled trip with its icon, so that a cut never hides it: %o', (options) => {
+        const text = mountEvent({ ...options, isCancelled: true }).text();
+
+        expect(text).toMatch(/^event_busy/);
+        expect(mountEvent(options).text()).not.toContain('event_busy');
     });
 
     it('shows every detail in a day', () => {

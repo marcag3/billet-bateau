@@ -22,6 +22,22 @@ export function currentTripVoyage<T extends TripVoyage>(voyages: readonly T[]): 
     return first ?? null;
 }
 
+/** The departure of each trip, by the id of the trip. */
+export function currentVoyageByTripId<T extends TripVoyage & { trip_id: string | null }>(
+    voyages: readonly T[],
+): Map<string, T> {
+    const voyagesByTripId = new Map<string, T[]>();
+    for (const voyage of voyages) {
+        if (voyage.trip_id != null) {
+            voyagesByTripId.set(voyage.trip_id, [...(voyagesByTripId.get(voyage.trip_id) ?? []), voyage]);
+        }
+    }
+
+    return new Map(
+        [...voyagesByTripId].map(([tripId, tripVoyages]) => [tripId, currentTripVoyage(tripVoyages)!]),
+    );
+}
+
 /** The departure of a trip, among those of the whole program. */
 export function findTripVoyage<T extends TripVoyage & { trip_id: string | null }>(
     voyages: readonly T[],

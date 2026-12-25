@@ -30,6 +30,8 @@ import {
     toTimezoneDateYmd,
     utcDateToYmd,
 } from "../utilities/program-timezone-datetime";
+import { resolveTripDisplayStatus, tripDisplayStatusLabel } from "../utilities/trip-display-status";
+import { currentVoyageByTripId } from "../utilities/trip-voyage";
 import { isValidTimeHm } from "../utilities/trip-departure-query";
 import {
     assignOverlappingIntervalColumnLayout,
@@ -66,13 +68,14 @@ export interface ProductLookupRow {
 
 export interface TripCalendarEventBase {
     id: string;
-    /** The time, then the description. */
+    /** The time, « Annulé » for a cancelled trip, then the product and its details. */
     title: string;
     /** The time in the language of the page. */
     timeLabel: string;
     productName: string;
-    /** The product and its details. */
+    /** The product and its details, then « Annulé » for a cancelled trip. */
     description: string;
+    isCancelled: boolean;
     /** Calendar date `YYYY-MM-DD` in the program's timezone. */
     date: string;
     /** `HH:mm` (24h) in the program's timezone, for QCalendar interval positioning. */
@@ -178,7 +181,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             return queryBuilder
                 .from({ v: col })
                 .where(({ v }) => eq(v.program_id, pid))
-                .select(({ v }) => ({ id: v.id, trip_id: v.trip_id }));
+                .select(({ v }) => ({ id: v.id, trip_id: v.trip_id, status: v.status }));
         },
         [voyagesCollection, powersync.activeProgramIdRef],
     );
@@ -322,6 +325,17 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             return ymd == null || (ymd >= startYmd && ymd <= endYmd);
         });
     });
+
+    const voyageByTripId = computed(() =>
+        currentVoyageByTripId(
+            liveQueryRows<{ id: string; trip_id: string | null; status: string | null }>(voyageRowsRaw.value),
+        ),
+    );
+
+    function isCancelledTrip(tripId: string): boolean {
+        return resolveTripDisplayStatus(voyageByTripId.value.get(tripId)?.status) === "cancelled";
+    }
+
     const programProducts = computed(() =>
         liveQueryRows<ProductLookupRow>(productsRaw.value),
     );
@@ -582,13 +596,15 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
                 continue;
             }
             const [timeLabel, ...details] = eventTitleParts(tr, start);
-            const description = details.join(" · ");
+            const isCancelled = isCancelledTrip(String(tr.id));
+            const state = isCancelled ? [tripDisplayStatusLabel("cancelled", t)] : [];
             out.push({
                 id: String(tr.id),
-                title: `${timeLabel} · ${description}`,
+                title: [timeLabel, ...state, ...details].join(" · "),
                 timeLabel,
                 productName: productDisplayName(tr),
-                description,
+                description: [...details, ...state].join(" · "),
+                isCancelled,
                 ...isoToProgramDateAndTime(start.toISOString(), programTimezone.value),
                 startMs: start.getTime(),
                 durationMinutes: normalizeCalendarEventDurationMinutes(
@@ -874,15 +890,6 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         });
     }
 
-    const voyageTripIds = computed(
-        () =>
-            new Set(
-                liveQueryRows<{ trip_id: string | null }>(voyageRowsRaw.value).map((row) =>
-                    String(row.trip_id),
-                ),
-            ),
-    );
-
     function removableTripIds(date: string): string[] {
         return (eventsByDate.value.get(date) ?? [])
             .map((ev) => ev.id)
@@ -906,7 +913,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             return;
         }
         const booked = clearableTrips(date)?.booked ?? 0;
-        const withVoyage = announcedIds.filter((id) => voyageTripIds.value.has(id)).length;
+        const withVoyage = announcedIds.filter((id) => voyageByTripId.value.has(id)).length;
 
         confirm({
             title: t("tripsCalendar.clearTripsConfirmTitle", { count, date: dayLabel(date) }, count),
@@ -1022,6 +1029,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         productDisplayName,
         tripListProductImageUrl,
         tripSummary,
+        isCancelledTrip,
         eventsForDay,
         eventPositionStyle,
         isValidServiceDateYmd,

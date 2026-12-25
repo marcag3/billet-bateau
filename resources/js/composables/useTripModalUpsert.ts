@@ -7,6 +7,8 @@ import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { parseTicketSetup, serializeTicketSetup } from "../models/template-day-slots/template-day-slot-form";
 import type { TripUpsertFormValues } from "../models/trips/trips.validation";
+import { controlContextNamedRoute } from "../utilities/control-context-route";
+import { currentTripVoyage } from "../utilities/trip-voyage";
 import { parseTripCreateDepartureQuery } from "../utilities/trip-departure-query";
 import {
     formatIsoInTimezone,
@@ -16,7 +18,7 @@ import {
 } from "../utilities/program-timezone-datetime";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from "../powersync/joined-queries";
-import { queryRef } from "../powersync/live-query-casts";
+import { liveQueryRows, queryRef } from "../powersync/live-query-casts";
 import { useConfirmDialog } from "./useConfirmDialog";
 import { useNotifyAsyncAction } from "./useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "./useNotifyErrorFromCatch";
@@ -232,6 +234,40 @@ export function useTripModalUpsert(
         const rows = (tripsJoined.value ?? []) as unknown as TripWithRelationsRow[];
         return rows.find((row) => String(row.id) === id) ?? null;
     });
+
+    const { data: voyageRows, isReady: areVoyagesReady } = useLiveQuery(
+        (queryBuilder) => {
+            const col = powersync.collections.voyages.value;
+            const tripId = editTripId.value;
+            if (!col || tripId.length === 0) {
+                return undefined;
+            }
+            return queryBuilder
+                .from({ v: col })
+                .where(({ v }) => eq(v.trip_id, tripId))
+                .select(({ v }) => ({ id: v.id, status: v.status }));
+        },
+        [powersync.collections.voyages, editTripId],
+    );
+
+    /** The current departure of the trip, or `null` when it has none. */
+    const currentVoyage = computed(() =>
+        currentTripVoyage(liveQueryRows<{ id: string; status: string | null }>(voyageRows.value)),
+    );
+
+    /** Its page, whose way back is the list of the day of the trip. */
+    const voyageRoute = computed(() =>
+        currentVoyage.value === null
+            ? null
+            : controlContextNamedRoute(
+                  {
+                      params: route.params,
+                      query: { date: tripFormSeed.value?.scheduledDepartureDate ?? null },
+                  },
+                  "control.voyages.edit",
+                  { voyageId: currentVoyage.value.id },
+              ),
+    );
 
     const neighbors = computed(() => {
         const id = editTripId.value;
@@ -490,6 +526,9 @@ export function useTripModalUpsert(
         tripCreateSeed,
         tripFormSeed,
         currentTrip,
+        areVoyagesReady,
+        currentVoyage,
+        voyageRoute,
         neighbors,
         tripSwitcherOptions,
         onSwitchTrip,

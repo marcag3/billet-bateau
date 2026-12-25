@@ -83,7 +83,7 @@ describe('colors stay readable', () => {
         expect(contrast(token('negative'), palette('red-1'))).toBeGreaterThanOrEqual(TEXT);
     });
 
-    it('texts and the cancel button on the grey row of a cancelled booking', () => {
+    it('texts and the cancel button on the grey row of a cancelled booking, and a cancelled trip in the calendar', () => {
         expect(contrast(palette('grey-9'), palette('grey-2'))).toBeGreaterThanOrEqual(TEXT);
         expect(contrast(token('negative'), palette('grey-2'))).toBeGreaterThanOrEqual(TEXT);
     });

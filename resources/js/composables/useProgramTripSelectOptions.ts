@@ -2,7 +2,7 @@ import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useLiveQuery } from '@tanstack/vue-db';
 import { eq } from '@tanstack/db';
-import { currentTripVoyage } from '../utilities/trip-voyage';
+import { currentVoyageByTripId } from '../utilities/trip-voyage';
 import { isTripSelectableForBooking } from '../utilities/booking-admin-validation';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import {
@@ -119,15 +119,11 @@ export function useProgramTripSelectOptions(options?: {
         [powersync.collections.voyages, activeProgramIdRef],
     );
 
-    const voyagesByTripId = computed(() => {
-        type VoyageRow = { id: string; trip_id: string | null; status: string | null };
-        const map = new Map<string, VoyageRow[]>();
-        for (const row of liveQueryRows<VoyageRow>(voyagesRaw.value)) {
-            const tripId = String(row.trip_id ?? '').trim();
-            map.set(tripId, [...(map.get(tripId) ?? []), row]);
-        }
-        return map;
-    });
+    const voyageByTripId = computed(() =>
+        currentVoyageByTripId(
+            liveQueryRows<{ id: string; trip_id: string | null; status: string | null }>(voyagesRaw.value),
+        ),
+    );
 
     const allTripRows = computed(() => liveQueryRows<TripWithRelationsRow>(tripsRaw.value));
 
@@ -148,9 +144,7 @@ export function useProgramTripSelectOptions(options?: {
                 return true;
             }
 
-            return isTripSelectableForBooking(
-                currentTripVoyage(voyagesByTripId.value.get(tripId) ?? []),
-            );
+            return isTripSelectableForBooking(voyageByTripId.value.get(tripId) ?? null);
         });
     });
 

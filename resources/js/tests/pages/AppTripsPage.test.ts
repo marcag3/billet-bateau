@@ -53,6 +53,7 @@ function trip(id: string, at: string): Row {
 async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[] }) {
     const collection = (initial: Row[] = []) => shallowRef(localCollection(initial));
     const trips = collection(rows.trips);
+    const voyages = collection(rows.voyages);
     mocks.context = {
         activeProgramIdRef: ref(PROGRAM_ID),
         refreshOutboxSnapshot: vi.fn(),
@@ -70,7 +71,7 @@ async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[]
             boat_types: collection(),
             water_routes: collection(),
             bookings: collection(rows.bookings),
-            voyages: collection(rows.voyages),
+            voyages,
             template_days: collection(),
             template_day_slots: collection(),
         },
@@ -95,12 +96,15 @@ async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[]
         },
     );
     await flushPromises();
-    await vi.waitFor(() => expect(wrapper.find('.q-calendar-day__day-interval').exists()).toBe(true));
+    if (['day', 'week'].includes(mocks.route.query.view)) {
+        await vi.waitFor(() => expect(wrapper.find('.q-calendar-day__day-interval').exists()).toBe(true));
+    }
     await nextTick();
 
     return {
         wrapper,
         trips: trips.value,
+        voyages: voyages.value,
         openingHour: () => wrapper.get('.q-calendar-day__scroll-area').element.scrollTop / HOUR_HEIGHT,
     };
 }
@@ -209,6 +213,64 @@ describe('click on the hours of the trips calendar', () => {
             departureDate: '2026-03-08',
             departureTime: '02:30',
         });
+    });
+});
+
+describe('cancelled trips', () => {
+    const voyage = (id: string, tripId: string, status: string) => ({
+        id,
+        program_id: PROGRAM_ID,
+        trip_id: tripId,
+        status,
+    });
+    /** The names of the buttons that open a trip, as a screen reader says them. */
+    const tripNames = () =>
+        body
+            .findAll('button')
+            .map((button) => {
+                const ids = button.attributes('aria-labelledby')?.split(' ');
+                return (
+                    ids?.map((id) => document.getElementById(id)?.textContent?.trim()).join(' ') ??
+                    button.attributes('aria-label') ??
+                    button.text()
+                );
+            })
+            .filter((name) => name.includes('Tour'));
+
+    it.each(['day', 'week', 'month', 'list'])('are marked in the %s, live', async (view) => {
+        mocks.route.query.view = view;
+        const { voyages } = await openPage({
+            trips: [trip('active', '2026-06-15T10:00'), trip('cancelled', '2026-06-15T14:00')],
+            voyages: [voyage('v1', 'active', 'ready'), voyage('v2', 'cancelled', 'cancelled')],
+        });
+        const marks = () => tripNames().map((name) => name.includes('Cancelled'));
+
+        await vi.waitFor(() => expect(marks()).toEqual([false, true]));
+        expect(body.text().match(/event_busy/g)).toHaveLength(1);
+
+        voyages.update('v2', (draft) => {
+            draft.status = 'draft';
+        });
+        voyages.update('v1', (draft) => {
+            draft.status = 'cancelled';
+        });
+        await flushPromises();
+        expect(marks()).toEqual([true, false]);
+    });
+
+    it('follow the current departure of a trip that has several', async () => {
+        mocks.route.query.view = 'list';
+        await openPage({
+            trips: [trip('sailed', '2026-06-15T10:00'), trip('cancelled', '2026-06-15T14:00')],
+            voyages: [
+                voyage('v1', 'sailed', 'cancelled'),
+                voyage('v2', 'sailed', 'completed'),
+                voyage('v3', 'cancelled', 'draft'),
+                voyage('v4', 'cancelled', 'cancelled'),
+            ],
+        });
+
+        expect(tripNames().map((name) => name.includes('Cancelled'))).toEqual([false, true]);
     });
 });
 

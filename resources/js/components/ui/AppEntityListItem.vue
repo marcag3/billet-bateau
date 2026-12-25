@@ -7,12 +7,16 @@
             <component
                 :is="to ? 'RouterLink' : 'button'"
                 class="entity-open text-h6 text-left wrap-anywhere"
+                :aria-labelledby="$slots.status ? `${titleId} ${statusId}` : undefined"
                 :aria-describedby="caption ? captionId : undefined"
                 v-bind="to ? { to } : { type: 'button' }"
                 @click="emit('open')"
             >
-                {{ title }}
+                <span :id="titleId">{{ title }}</span>
             </component>
+            <div v-if="$slots.status" :id="statusId">
+                <slot name="status" />
+            </div>
             <q-item-label v-if="caption" caption>
                 <span :id="captionId">{{ caption }}</span>
             </q-item-label>
@@ -55,6 +59,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const instance = getCurrentInstance();
+const titleId = useId();
+const statusId = useId();
 const captionId = useId();
 
 onBeforeUnmount(() => {

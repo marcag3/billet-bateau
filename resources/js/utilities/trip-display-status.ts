@@ -45,3 +45,11 @@ export function tripDisplayStatusLabel(
 ): string {
     return t(TRIP_DISPLAY_STATUS[resolveTripDisplayStatus(voyageStatus)].labelKey);
 }
+
+/**
+ * Props of the button of a trip in the calendar. A cancelled one is as grey as a cancelled booking, and
+ * its dashed border still shows in a block too narrow for the icon.
+ */
+export function tripEventLook(isCancelled: boolean): { color: string; class?: string } {
+    return isCancelled ? { color: 'grey-9', class: 'bg-grey-2 before:border-dashed!' } : { color: 'primary' };
+}

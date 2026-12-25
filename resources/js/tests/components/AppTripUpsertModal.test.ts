@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import AppTripUpsertModal from '../../components/organisms/AppTripUpsertModal.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
-import { button, settleDialogs } from '../mocks/dialogs';
+import { button, question, settleDialogs } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
@@ -22,7 +22,7 @@ const PRODUCT_ID = '01HZY7R5TS4QXF58T1TEF0C8WX';
 const STORED =
     '{"notes": "Groupe scolaire", "policy": "custom", "max_per_booking": 6, "min_per_booking": 2, "allowed_ticket_type_ids": ["adult", "deleted"]}';
 
-async function openTrip(ticketSetup: string | null) {
+async function openTrip(ticketSetup: string | null, voyageRows: { id: string; status: string }[] = []) {
     const collection = (rows: { id: string }[] = []) => shallowRef(localCollection(rows));
     const row = (id: string, rest: object) => ({ id, program_id: PROGRAM_ID, ...rest });
     const trips = collection([
@@ -32,6 +32,7 @@ async function openTrip(ticketSetup: string | null) {
             ticket_setup: ticketSetup,
         }),
     ]);
+    const voyages = collection(voyageRows.map(({ id, status }) => row(id, { trip_id: 'trip-1', status })));
     mocks.context = {
         activeProgramIdRef: ref(PROGRAM_ID),
         hasBootstrappedCollection: ref(true),
@@ -43,6 +44,7 @@ async function openTrip(ticketSetup: string | null) {
             water_routes: collection(),
             ticket_types: collection([row('adult', { title: 'Adulte' }), row('child', { title: 'Enfant' })]),
             trips,
+            voyages,
         },
     };
     const router = createRouter({
@@ -52,6 +54,11 @@ async function openTrip(ticketSetup: string | null) {
                 path: '/:programId',
                 name: 'trips',
                 component: defineComponent({ setup: () => () => h(AppTripUpsertModal, { routeName: 'trips' }) }),
+            },
+            {
+                path: '/:programId/control-context/voyages/:voyageId/edit',
+                name: 'control.voyages.edit',
+                component: { template: '<div />' },
             },
         ],
     });
@@ -68,7 +75,10 @@ async function openTrip(ticketSetup: string | null) {
     });
     await settleDialogs();
 
-    return () => (trips.value.get('trip-1') as unknown as { ticket_setup: string | null }).ticket_setup;
+    return Object.assign(
+        () => (trips.value.get('trip-1') as unknown as { ticket_setup: string | null }).ticket_setup,
+        { router, voyages: voyages.value },
+    );
 }
 
 const field = (label: string) =>
@@ -106,7 +116,7 @@ afterEach(() => {
 
 it('shows the constraints of a trip and saves their changes', async () => {
     const savedSetup = await openTrip(STORED);
-    expect([...document.querySelectorAll('.q-dialog .q-chip')].map((chip) => chip.textContent)).toEqual([
+    expect([...document.querySelectorAll('.q-dialog .q-select .q-chip')].map((chip) => chip.textContent)).toEqual([
         expect.stringContaining('Adulte'),
         expect.stringContaining(fr.common.unknownTicketType),
     ]);
@@ -154,4 +164,49 @@ it('leaves the constraints out of a save that does not change them', async () =>
     await submit();
 
     expect(savedSetup()).toBe(STORED);
+});
+
+const state = () => document.querySelector('.q-dialog [data-testid="trip-state"]')?.textContent ?? '';
+const voyageLink = () =>
+    [...document.querySelectorAll<HTMLAnchorElement>('.q-dialog a')].find((link) =>
+        link.textContent?.includes(fr.tripsList.openVoyage),
+    );
+
+it('shows that the trip is cancelled, live, and links to its current voyage', async () => {
+    const { voyages } = await openTrip(null, [
+        { id: 'voyage-1', status: 'draft' },
+        { id: 'voyage-2', status: 'cancelled' },
+    ]);
+
+    expect(state()).toContain('Annulé');
+    expect(voyageLink()?.getAttribute('href')).toBe(
+        `/${PROGRAM_ID}/control-context/voyages/voyage-2/edit?date=2026-06-15`,
+    );
+
+    voyages.update('voyage-2', (draft) => {
+        Object.assign(draft, { status: 'ready' });
+    });
+    await settleDialogs();
+    expect(state()).toContain('Embarquement');
+});
+
+it('shows a trip without a voyage as scheduled, without a link', async () => {
+    await openTrip(null);
+
+    expect(state()).toContain('Prévu');
+    expect(voyageLink()).toBeUndefined();
+});
+
+it('asks before the link to the voyage loses changes', async () => {
+    const { router } = await openTrip(null, [{ id: 'voyage-1', status: 'cancelled' }]);
+    await type(fr.tripsList.scheduledDepartureTime, '16:30');
+
+    voyageLink()!.click();
+    await settleDialogs();
+    expect(question()).not.toBeNull();
+    expect(router.currentRoute.value.name).toBe('trips');
+
+    button(fr.unsavedChanges.discard).click();
+    await settleDialogs();
+    expect(router.currentRoute.value.name).toBe('control.voyages.edit');
 });

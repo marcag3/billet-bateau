@@ -1,10 +1,13 @@
 <template>
-    <q-btn dense no-caps align="left" outline color="primary" class="flex-1 min-h-0 w-full items-start *:min-w-0"
+    <q-btn dense no-caps align="left" outline v-bind="tripEventLook(event.isCancelled)" class="flex-1 min-h-0 w-full items-start *:min-w-0"
         :padding="isNarrow ? '0 2px' : 'xs'" :aria-label="accessibleName">
-        <span v-if="!isNarrow" class="line-clamp-2 text-xs leading-tight text-left">{{ event.title }}</span>
+        <span v-if="!isNarrow" class="line-clamp-2 text-xs leading-tight text-left">
+            <AppTripCancelledIcon v-if="event.isCancelled" />{{ event.title }}
+        </span>
         <span v-else class="w-full text-[11px] text-left wrap-break-word"
             :class="!isCompact && 'line-clamp-(--lines)'"
             :style="{ '--lines': lines, lineHeight: `${lineHeightPx}px` }">
+            <AppTripCancelledIcon v-if="event.isCancelled" />
             <template v-if="isCompact">
                 <b>{{ hour }}:<wbr>{{ minute }}</b>{{ " " }}
                 <span v-if="showsProduct" class="line-clamp-(--lines)" :style="{ '--lines': lines - 1 }">
@@ -19,6 +22,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { TripCalendarEvent } from "../../composables/useTripsCalendar";
+import { tripEventLook } from "../../utilities/trip-display-status";
+import AppTripCancelledIcon from "../ui/AppTripCancelledIcon.vue";
 
 const props = defineProps<{
     event: TripCalendarEvent;

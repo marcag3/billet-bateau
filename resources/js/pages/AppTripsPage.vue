@@ -37,6 +37,9 @@
                 no-delete
                 @open="tripModalRef?.openEditModal(String(tr.id))"
             >
+                <template v-if="isCancelledTrip(String(tr.id))" #status>
+                    <AppTripStatusChip voyage-status="cancelled" class="m-0!" />
+                </template>
                 <template v-if="tripListProductImageUrl(tr).length > 0" #avatar>
                     <q-avatar rounded size="48px">
                         <q-img :src="tripListProductImageUrl(tr)" ratio="1" fit="cover" :alt="t('productsList.image')" />
@@ -73,11 +76,13 @@
                 :weekdays="calendarWeekdays" :use-navigation="false" class="rounded overflow-hidden [&_.q-calendar-month\_\_day]:cursor-pointer [&_.q-calendar-month\_\_day.disabled]:cursor-default"
                 @click-day="onMonthCalendarClickDay">
                 <template #day="{ scope }">
-                    <div v-if="!scope.outside" class="min-h-12 max-h-[6.5rem] overflow-auto column gap-1 p-1">
+                    <div v-if="!scope.outside" class="min-h-12 max-h-[6.5rem] overflow-auto column no-wrap gap-1 p-1">
                         <q-btn v-for="ev in eventsForDay(scope.timestamp.date)" :key="ev.id" dense no-caps size="sm"
-                            outline color="primary" class="text-[0.7rem] full-width text-left"
+                            outline v-bind="tripEventLook(ev.isCancelled)" class="text-[0.7rem] full-width text-left"
                             @click.stop="onTripClick(ev.id)">
-                            <span class="ellipsis block">{{ ev.title }}</span>
+                            <span class="ellipsis block">
+                                <AppTripCancelledIcon v-if="ev.isCancelled" />{{ ev.title }}
+                            </span>
                         </q-btn>
                     </div>
                 </template>
@@ -100,6 +105,9 @@ import AppProgramTimezoneNotice from "../components/molecules/AppProgramTimezone
 import AppTripUpsertModal from "../components/organisms/AppTripUpsertModal.vue";
 import AppTripsCalendarEvent from "../components/molecules/AppTripsCalendarEvent.vue";
 import AppTripsCalendarDayHeaderActions from "../components/molecules/AppTripsCalendarDayHeaderActions.vue";
+import AppTripCancelledIcon from "../components/ui/AppTripCancelledIcon.vue";
+import AppTripStatusChip from "../components/ui/AppTripStatusChip.vue";
+import { tripEventLook } from "../utilities/trip-display-status";
 import { useTripsCalendar } from "../composables/useTripsCalendar";
 
 const tripModalRef = ref<InstanceType<typeof AppTripUpsertModal> | null>(null);
@@ -124,6 +132,7 @@ const {
     productDisplayName,
     tripListProductImageUrl,
     tripSummary,
+    isCancelledTrip,
     eventsForDay,
     eventPositionStyle,
     isValidServiceDateYmd,

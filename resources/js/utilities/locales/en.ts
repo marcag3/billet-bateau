@@ -621,6 +621,7 @@ export default {
         nextTrip: "Next trip",
         positionInList: "{index} of {total}",
         editSection: "Trip details",
+        openVoyage: "Open the voyage",
     },
     tripsCalendar: {
         title: "Trips",
