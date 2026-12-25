@@ -11,6 +11,7 @@ use App\Data\PowerSync\Values\SlugNormalizer;
 use App\Enums\ProgramRole;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\BookingQuestions;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Str;
@@ -76,6 +77,10 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
 
         $merged = ProgramPutPayloadResolver::resolve($dto, $existing);
         $resolved = ProgramResolvedPutData::validateAndCreate($merged);
+        BookingQuestions::ensureWithinLimits(
+            $resolved->booking_questions,
+            ProgramPutPayloadResolver::normalizeBookingQuestions($existing?->booking_questions),
+        );
 
         $attributes = [
             'name' => $resolved->name,
@@ -168,7 +173,12 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($patch->booking_questions instanceof Optional)) {
-            $program->booking_questions = ProgramPutPayloadResolver::normalizeBookingQuestions($patch->booking_questions);
+            $bookingQuestions = ProgramPutPayloadResolver::normalizeBookingQuestions($patch->booking_questions);
+            BookingQuestions::ensureWithinLimits(
+                $bookingQuestions,
+                ProgramPutPayloadResolver::normalizeBookingQuestions($program->booking_questions),
+            );
+            $program->booking_questions = $bookingQuestions;
         }
 
         if (! ($patch->email_signature instanceof Optional)) {

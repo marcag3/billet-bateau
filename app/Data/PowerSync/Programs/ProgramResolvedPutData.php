@@ -57,8 +57,9 @@ final class ProgramResolvedPutData extends Data
             'country' => ['nullable', 'string', 'max:120'],
             'timezone' => ['required', 'string', Rule::in(timezone_identifiers_list())],
             'email_signature' => ['nullable', 'string', 'max:1000'],
-            'booking_questions' => ['sometimes', 'array', 'max:20'],
-            'booking_questions.*' => ['string', 'min:1', 'max:255'],
+            // Their limits depend on the saved ones: see BookingQuestions::ensureWithinLimits().
+            'booking_questions' => ['sometimes', 'array'],
+            'booking_questions.*' => ['string', 'min:1'],
             'banner_object_key' => [
                 'nullable',
                 'string',

@@ -239,10 +239,13 @@ export default {
             "Les heures de départ dans les courriels, la réservation publique et les outils du personnel utilisent ce fuseau horaire.",
         bookingQuestions: "Questions supplémentaires de réservation",
         bookingQuestionsHint:
-            "Une question par ligne. Elles sont affichées pendant la réservation publique.",
+            "Affichées pendant la réservation publique. Au plus {count} questions, de {length} caractères chacune.",
         bookingQuestionLabel: "Question {index}",
         addBookingQuestion: "Ajouter une question",
         removeBookingQuestion: "Retirer la question",
+        bookingQuestionTooLong: "{max} caractères au maximum : raccourcissez cette question.",
+        bookingQuestionTooMany: "{max} questions au maximum : retirez celle-ci.",
+        bookingQuestionsFull: "{max} questions au maximum : retirez-en une pour en ajouter une autre.",
         emailSignature: "Signature des courriels de réservation",
         emailSignatureHint:
             "Affichée à la fin des courriels de confirmation de réservation. Laissez vide pour omettre une ligne de signature.",

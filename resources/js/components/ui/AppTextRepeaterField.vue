@@ -39,44 +39,59 @@
             </div>
         </div>
         <div>
+            <!-- `aria-disabled` and not `disable` when it is full: a disabled button loses the focus of the keyboard. -->
             <q-btn
                 flat
                 color="primary"
                 icon="add"
                 no-caps
+                :class="{ disabled: isFull }"
+                :ripple="!isFull"
                 :disable="disabled"
+                :aria-disabled="disabled || isFull || undefined"
+                :aria-describedby="isFull ? fullMessageId : undefined"
                 :label="addLabel"
                 @click="addRow"
             />
+            <div :id="fullMessageId" role="status" class="text-caption text-grey-9">
+                {{ isFull ? fullMessage : "" }}
+            </div>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { watch } from "vue";
+import { computed, useId, watch } from "vue";
 
 const props = withDefaults(
     defineProps<{
         label: string;
         hint?: string;
         disabled?: boolean;
-        itemLabelTemplate?: string;
+        itemLabel: (position: number) => string;
         addLabel: string;
         removeLabel: string;
         minItems?: number;
+        /** No more rows can be added from this number on: `fullMessage` then says why. */
+        maxItems?: number;
+        fullMessage?: string;
         newItem?: string;
         createItem?: () => string;
     }>(),
     {
         hint: "",
         disabled: false,
-        itemLabelTemplate: "Item {index}",
         minItems: 1,
+        maxItems: Infinity,
+        fullMessage: "",
         newItem: "",
     },
 );
 
 const rows = defineModel<string[]>({ required: true });
+
+const fullMessageId = useId();
+const isFull = computed(() => rows.value.length >= props.maxItems);
 
 defineSlots<{
     fields?(props: {
@@ -107,10 +122,14 @@ watch(
 );
 
 function resolveItemLabel(index: number): string {
-    return props.itemLabelTemplate.replace("{index}", String(index + 1));
+    return props.itemLabel(index + 1);
 }
 
 function addRow(): void {
+    if (isFull.value) {
+        return;
+    }
+
     rows.value = [...rows.value, createNewRow()];
 }
 

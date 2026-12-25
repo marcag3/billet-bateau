@@ -1,7 +1,11 @@
 import { DEFAULT_PROGRAM_TIMEZONE } from '../../composables/useTimezoneOptions';
 import type { ProgramOutput } from '../../powersync/programs.collection';
 import { normalizeAddressRowFields } from '../../utilities/program-helpers';
-import { parseProgramBookingQuestions } from '../../utilities/program-booking-questions';
+import {
+    areSameBookingQuestions,
+    parseBookingQuestionsInput,
+    parseProgramBookingQuestions,
+} from '../../utilities/program-booking-questions';
 import type {
     ProgramCreateFormValues,
     ProgramEditFormValues,
@@ -31,7 +35,6 @@ export function programToFormValues(p: ProgramOutput): ProgramEditFormValues {
             typeof p.end_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.end_date)
                 ? p.end_date
                 : '',
-        bookingQuestionsText: parseProgramBookingQuestions(p.booking_questions).join('\n'),
         emailSignature: typeof p.email_signature === 'string' ? String(p.email_signature) : '',
         timezone:
             typeof p.timezone === 'string' && p.timezone.trim().length > 0
@@ -57,7 +60,7 @@ export type ProgramDraftPatch = {
     is_active: number;
     start_date: string;
     end_date: string;
-    booking_questions: string;
+    booking_questions: string | null;
     email_signature: string | null;
     timezone: string;
     line_1: string | null;
@@ -67,11 +70,19 @@ export type ProgramDraftPatch = {
     country: string | null;
 };
 
+/**
+ * @param savedQuestions the column as it is: the same list stays written the same way, so that it is not sent
+ */
 export function toProgramDraftPatch(
     values: ProgramEditFormValues,
     bookingQuestions: string[],
+    savedQuestions: string | null,
 ): ProgramDraftPatch {
     const addressFields = normalizeAddressRowFields({ ...values.address });
+    const areQuestionsSaved = areSameBookingQuestions(
+        bookingQuestions,
+        parseBookingQuestionsInput(parseProgramBookingQuestions(savedQuestions)),
+    );
     return {
         name: values.name,
         description: values.description.length > 0 ? values.description : null,
@@ -80,7 +91,7 @@ export function toProgramDraftPatch(
         is_active: values.isActive ? 1 : 0,
         start_date: values.startDate,
         end_date: values.endDate,
-        booking_questions: JSON.stringify(bookingQuestions),
+        booking_questions: areQuestionsSaved ? savedQuestions : JSON.stringify(bookingQuestions),
         email_signature: values.emailSignature.length > 0 ? values.emailSignature : null,
         timezone: values.timezone,
         line_1: addressFields.line_1,

@@ -70,7 +70,6 @@ function createProgramCreateZodSchema(t: Translator) {
             startDate: isoYmd(t),
             endDate: isoYmd(t),
             timezone: programTimezone(t),
-            bookingQuestionsText: z.preprocess(coerceStringInput, z.string()),
             emailSignature: z.preprocess(coerceStringInput, z.string().trim().max(1000)),
             address: programAddressObjectSchema,
         }),
@@ -89,7 +88,6 @@ export function createEmptyProgramCreateFormValues(): ProgramCreateFormValues {
         startDate: range.startDate,
         endDate: range.endDate,
         timezone: DEFAULT_PROGRAM_TIMEZONE,
-        bookingQuestionsText: '',
         emailSignature: '',
         address: {
             line_1: '',
@@ -131,7 +129,6 @@ export function createProgramEditZodSchema(t: Translator) {
             startDate: isoYmd(t),
             endDate: isoYmd(t),
             timezone: programTimezone(t),
-            bookingQuestionsText: z.preprocess(coerceStringInput, z.string()),
             emailSignature: z.preprocess(coerceStringInput, z.string().trim().max(1000)),
             address: programAddressObjectSchema,
         }),

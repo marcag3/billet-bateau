@@ -39,6 +39,40 @@ export function parseBookingQuestionsInput(raw: string[]): string[] {
     );
 }
 
+/** Same limits as `App\Support\BookingQuestions`. */
+export const MAX_BOOKING_QUESTIONS = 20;
+export const MAX_BOOKING_QUESTION_LENGTH = 255;
+
+export function areSameBookingQuestions(one: string[], other: string[]): boolean {
+    return JSON.stringify(one) === JSON.stringify(other);
+}
+
+export type BookingQuestionIssue = 'tooLong' | 'tooMany';
+
+/**
+ * What the server would refuse, by index of the row. Questions left as they were saved are accepted: they may be
+ * older than the limits.
+ */
+export function findBookingQuestionIssues(rows: string[], savedQuestions: string[]): Record<number, BookingQuestionIssue> {
+    const questions = parseBookingQuestionsInput(rows);
+    const issues: Record<number, BookingQuestionIssue> = {};
+    if (areSameBookingQuestions(questions, parseBookingQuestionsInput(savedQuestions))) {
+        return issues;
+    }
+
+    rows.forEach((row, index) => {
+        const question = row.trim();
+        if (questions.indexOf(question) >= MAX_BOOKING_QUESTIONS) {
+            issues[index] = 'tooMany';
+            // Counted like PHP: an emoji is one character, and two in `length`.
+        } else if (Array.from(question).length > MAX_BOOKING_QUESTION_LENGTH) {
+            issues[index] = 'tooLong';
+        }
+    });
+
+    return issues;
+}
+
 /**
  * Parses booking_tickets.custom_fields from PowerSync JSON text or object storage.
  */

@@ -1,5 +1,5 @@
 <template>
-    <q-form @submit="onValidSubmit">
+    <q-form ref="formRef" @submit="onSubmit">
         <div class="column gap-4">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -64,12 +64,15 @@
             />
 
             <AppTextRepeaterField v-model="bookingQuestionRows" :label="t('programsCreate.bookingQuestions')"
-                :hint="t('programsCreate.bookingQuestionsHint')"
-                :item-label-template="t('programsCreate.bookingQuestionLabel')"
+                :hint="t('programsCreate.bookingQuestionsHint', { count: MAX_BOOKING_QUESTIONS, length: MAX_BOOKING_QUESTION_LENGTH })"
+                :item-label="(position) => t('programsCreate.bookingQuestionLabel', { index: position })"
+                :max-items="MAX_BOOKING_QUESTIONS"
+                :full-message="t('programsCreate.bookingQuestionsFull', { max: MAX_BOOKING_QUESTIONS })"
                 :add-label="t('programsCreate.addBookingQuestion')"
                 :remove-label="t('programsCreate.removeBookingQuestion')" :disabled="fieldsDisabled">
-                <template #fields="{ value, setValue, label, disabled }">
+                <template #fields="{ index, value, setValue, label, disabled }">
                     <q-input :model-value="value" outlined :disable="disabled" :label="label"
+                        :error="index in bookingQuestionIssues" :error-message="bookingQuestionError(index)"
                         @update:model-value="setValue" />
                 </template>
             </AppTextRepeaterField>
@@ -119,6 +122,7 @@
 </template>
 
 <script setup lang="ts">
+import type { QForm } from "quasar";
 import { useForm } from "vee-validate";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -132,7 +136,13 @@ import {
     type ProgramEditFormValues,
 } from "../../models/programs/programs.validation";
 import type { ProgramFormSubmitPayload } from "../../models/programs/program-form";
-import { parseBookingQuestionsInput } from "../../utilities/program-booking-questions";
+import {
+    findBookingQuestionIssues,
+    MAX_BOOKING_QUESTION_LENGTH,
+    MAX_BOOKING_QUESTIONS,
+    parseBookingQuestionsInput,
+} from "../../utilities/program-booking-questions";
+import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { useFollowedRow, useSavedValues } from "../../composables/useSavedValues";
@@ -170,7 +180,22 @@ const { notifyError } = useNotifyErrorFromCatch();
 const powersync = getAppPowerSyncContext();
 
 const imageUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
+const formRef = ref<QForm | null>(null);
 const bookingQuestionRows = ref<string[]>([""]);
+const bookingQuestionIssues = computed(() =>
+    findBookingQuestionIssues(bookingQuestionRows.value, props.bookingQuestionSeed ?? []),
+);
+
+function bookingQuestionError(index: number): string {
+    switch (bookingQuestionIssues.value[index]) {
+        case "tooLong":
+            return t("programsCreate.bookingQuestionTooLong", { max: MAX_BOOKING_QUESTION_LENGTH });
+        case "tooMany":
+            return t("programsCreate.bookingQuestionTooMany", { max: MAX_BOOKING_QUESTIONS });
+        default:
+            return "";
+    }
+}
 
 const validationSchema = computed(() =>
     props.mode === "edit"
@@ -266,7 +291,21 @@ async function finalizeBannerAfterPersistence(programId: string): Promise<void> 
     }
 }
 
-const onValidSubmit = handleSubmit(async (values) => {
+async function onSubmit(event?: Event | SubmitEvent): Promise<void> {
+    const areQuestionsRefused = Object.keys(bookingQuestionIssues.value).length > 0;
+    let isRefused = areQuestionsRefused;
+    await handleSubmit(
+        (values) => (areQuestionsRefused ? undefined : save(values)),
+        () => {
+            isRefused = true;
+        },
+    )(event);
+    if (isRefused) {
+        await focusFirstInvalidField(formRef.value);
+    }
+}
+
+async function save(values: ProgramCreateFormValues | ProgramEditFormValues): Promise<void> {
     const bookingQuestions = parseBookingQuestionsInput(bookingQuestionRows.value);
     const programId = await props.submitFn({ values, bookingQuestions });
     try {
@@ -275,7 +314,7 @@ const onValidSubmit = handleSubmit(async (values) => {
         notifyError(error, t("programsCreate.bannerUploadFailed"));
     }
     emit("submitted", programId);
-});
+}
 
 defineExpose({
     clearImageSelection: () => imageUploadField.value?.clearSelection(),

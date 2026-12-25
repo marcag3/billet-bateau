@@ -163,10 +163,9 @@ async function onUpdateProgram({
         }
 
         const formValues = values as ProgramEditFormValues;
-        const patch = toProgramDraftPatch(formValues, bookingQuestions);
 
         await col.update(id, (draft) => {
-            Object.assign(draft, patch);
+            Object.assign(draft, toProgramDraftPatch(formValues, bookingQuestions, draft.booking_questions));
         }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();

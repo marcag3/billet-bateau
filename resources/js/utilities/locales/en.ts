@@ -231,10 +231,13 @@ export default {
             "Departure times in emails, booking pages, and staff tools use this timezone.",
         bookingQuestions: "Additional booking questions",
         bookingQuestionsHint:
-            "One question per line. These are shown during public booking.",
+            "Shown during public booking. At most {count} questions, of {length} characters each.",
         bookingQuestionLabel: "Question {index}",
         addBookingQuestion: "Add question",
         removeBookingQuestion: "Remove question",
+        bookingQuestionTooLong: "At most {max} characters: shorten this question.",
+        bookingQuestionTooMany: "At most {max} questions: remove this one.",
+        bookingQuestionsFull: "At most {max} questions: remove one to add another.",
         emailSignature: "Booking email signature",
         emailSignatureHint:
             "Shown at the end of booking confirmation emails. Leave blank to omit a signature line.",
