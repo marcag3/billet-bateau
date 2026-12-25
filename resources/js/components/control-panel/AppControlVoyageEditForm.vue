@@ -99,7 +99,10 @@
         </AppCardSection>
 
         <AppCardSection :label="t('programsControlAdmin.voyageActions')">
-            <div class="row gap-2 flex-wrap">
+            <p v-if="blockedActionsReason.length > 0" class="text-body2 q-mb-none">
+                {{ blockedActionsReason }}
+            </p>
+            <div v-else class="row gap-2 flex-wrap">
                 <q-btn
                     v-if="canDepart"
                     color="primary"
@@ -194,7 +197,7 @@ import {
     changedProgramInputToIso,
     instantToProgramInputValue,
 } from '../../utilities/datetime-input';
-import { canDeleteVoyage } from '../../utilities/trip-voyage';
+import { canDeleteVoyage, canRestoreTrip } from '../../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../../powersync/live-query-casts';
 import type { VoyageOutput } from '../../powersync/voyages.collection';
@@ -202,6 +205,7 @@ import type { PassengerOutput } from '../../powersync/passengers.collection';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
 import { useProgramTripSelectOptions } from '../../composables/useProgramTripSelectOptions';
 import { useCancellationDialogs } from '../../composables/useCancellationDialogs';
+import { useCurrentTime } from '../../composables/useCurrentTime';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useNotifyAsyncAction } from '../../composables/useNotifyAsyncAction';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
@@ -238,6 +242,7 @@ const {
     uncancelTrip,
 } = useControlVoyageAdminOps();
 
+const nowMs = useCurrentTime();
 const isDeleting = ref(false);
 const scheduledDepartureAt = ref('');
 const startedAt = ref('');
@@ -314,15 +319,28 @@ const canCancel = computed(
         voyageStatus.value !== 'completed' &&
         voyageStatus.value !== 'cancelled',
 );
-const canUncancel = computed(() => {
-    if (voyageStatus.value !== 'cancelled') {
-        return false;
+const canUncancel = computed(() => voyageStatus.value === 'cancelled');
+
+/** The saved trip, whose bookings are cancelled and restored: another one may be selected in the form. */
+const savedTrip = computed(
+    () => tripRows.value.find((trip) => trip.id === currentVoyage.value?.trip_id) ?? null,
+);
+
+/** Why no action is possible, empty when there is one. */
+const blockedActionsReason = computed((): string => {
+    const hasTrip = currentVoyage.value?.trip_id != null;
+
+    if (voyageStatus.value === 'cancelled') {
+        if (!hasTrip) {
+            return t('programsControlAdmin.cancelledVoyageWithoutTrip');
+        }
+        const isDayOver =
+            savedTrip.value !== null &&
+            !canRestoreTrip(savedTrip.value, programTimezone.value, nowMs.value);
+        return isDayOver ? t('programsControl.uncancelTripDayOver') : '';
     }
-    const departureRaw = selectedTrip.value?.scheduled_departure_at;
-    if (departureRaw == null || String(departureRaw).trim() === '') {
-        return true;
-    }
-    return new Date(String(departureRaw)).getTime() >= Date.now();
+
+    return !hasTrip && canCancel.value ? t('programsControlAdmin.voyageWithoutTrip') : '';
 });
 
 const { data: voyageBoatPivotsRaw } = useLiveQuery(
@@ -574,8 +592,7 @@ function onRevertArrive(): void {
 }
 
 function onCancel(): void {
-    // The saved trip, whose bookings are cancelled: another one may be selected in the form.
-    const trip = tripRows.value.find((row) => row.id === currentVoyage.value?.trip_id);
+    const trip = savedTrip.value;
     if (trip == null) {
         return;
     }
@@ -583,12 +600,17 @@ function onCancel(): void {
         trip,
         voyage: currentVoyage.value,
         timezone: programTimezone.value,
-        onOk: () => cancelTrip({ trip, existingVoyage: currentVoyage.value }),
+        onOk: () =>
+            cancelTrip({
+                trip,
+                existingVoyage: currentVoyage.value,
+                timezone: programTimezone.value,
+            }),
     });
 }
 
 function onUncancel(): void {
-    const trip = selectedTrip.value;
+    const trip = savedTrip.value;
     const voyage = currentVoyage.value;
     if (trip == null || voyage == null) {
         return;
@@ -597,7 +619,8 @@ function onUncancel(): void {
         trip,
         voyage,
         timezone: programTimezone.value,
-        onOk: () => uncancelTrip({ trip, existingVoyage: voyage }),
+        onOk: () =>
+            uncancelTrip({ trip, voyageId: voyage.id, timezone: programTimezone.value }),
     });
 }
 

@@ -500,6 +500,7 @@ function confirmCancel(card: ControlPanelTripCardModel): void {
             cancelTrip({
                 trip: card.trip,
                 existingVoyage: card.voyage,
+                timezone: programTimezone.value,
             }),
     });
 }
@@ -513,7 +514,8 @@ function confirmUncancel(card: ControlPanelTripCardModel): void {
         trip,
         voyage,
         timezone: programTimezone.value,
-        onOk: () => uncancelTrip({ trip, existingVoyage: voyage }),
+        onOk: () =>
+            uncancelTrip({ trip, voyageId: voyage.id, timezone: programTimezone.value }),
     });
 }
 

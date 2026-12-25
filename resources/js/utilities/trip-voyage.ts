@@ -1,4 +1,5 @@
 import { ulid } from 'ulid';
+import { programTodayYmd, toIsoOrNull, toTimezoneDateYmd } from './program-timezone-datetime';
 
 type TripVoyage = { id: string; status?: string | null };
 
@@ -39,6 +40,16 @@ export function canDeleteVoyage(voyage: { status?: string | null; trip_id: strin
         return voyage.trip_id == null;
     }
     return status !== 'underway' && status !== 'completed';
+}
+
+/** Same rule as `Trip::isRestorable()` on the server: until the end of the day of the trip, for the program. */
+export function canRestoreTrip(
+    trip: { scheduled_departure_at: Date | string | null },
+    timezone: string,
+    nowMs: number,
+): boolean {
+    const day = toTimezoneDateYmd(toIsoOrNull(trip.scheduled_departure_at) ?? '', timezone);
+    return day === null || programTodayYmd(timezone, nowMs) <= day;
 }
 
 /**

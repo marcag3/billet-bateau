@@ -58,6 +58,11 @@ body {
     z-index: 9501;
 }
 
+/* Quasar makes it too pale to be read on a color. */
+.q-notification__caption {
+    opacity: 1;
+}
+
 /* A text on a picture must be readable on any banner and on any program theme, white included. */
 .q-img__content > div {
     background: var(--app-image-overlay);

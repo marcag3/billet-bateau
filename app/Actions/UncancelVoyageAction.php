@@ -39,9 +39,9 @@ final class UncancelVoyageAction
             ]);
         }
 
-        if ($trip->scheduled_departure_at->isPast()) {
+        if (! $trip->isRestorable()) {
             throw ValidationException::withMessages([
-                'voyage' => __('This trip cannot be uncancelled after departure.'),
+                'voyage' => __('The day of this trip is over: it can no longer be uncancelled.'),
             ]);
         }
 

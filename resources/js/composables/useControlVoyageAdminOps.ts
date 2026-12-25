@@ -2,8 +2,9 @@ import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
-import { isControlPanelTripFinished } from '../utilities/control-panel-day-board';
-import { findTripVoyage, newTripVoyageId } from '../utilities/trip-voyage';
+import { controlPanelProductTitle, isControlPanelTripFinished } from '../utilities/control-panel-day-board';
+import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
+import { canRestoreTrip, findTripVoyage, newTripVoyageId } from '../utilities/trip-voyage';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
 
@@ -24,7 +25,7 @@ export type VoyageUpsertInput = {
 
 export function useControlVoyageAdminOps() {
     const powersync = getAppPowerSyncContext();
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
 
     /** Writes only what differs from the device, so a try after a failure adds nothing twice. */
@@ -334,7 +335,15 @@ export function useControlVoyageAdminOps() {
     async function cancelTrip(input: {
         trip: TripWithRelationsRow;
         existingVoyage: VoyageOutput | null;
+        timezone: string;
     }): Promise<void> {
+        const { trip, timezone } = input;
+        const departureTime = formatSpokenTime(
+            toIsoOrNull(trip.scheduled_departure_at) ?? '',
+            timezone,
+            String(locale.value),
+        );
+
         await runWithNotify(
             async () => {
                 const waterRouteId = String(input.trip.water_route_id ?? '').trim();
@@ -347,7 +356,12 @@ export function useControlVoyageAdminOps() {
                     throw new Error(t('programsControl.missingProgram'));
                 }
 
-                const voyageStatus = String(input.existingVoyage?.status ?? '').trim();
+                // Another device may have changed it while the dialog was open.
+                const voyage =
+                    (input.existingVoyage &&
+                        powersync.collections.voyages.value?.get(input.existingVoyage.id)) ??
+                    input.existingVoyage;
+                const voyageStatus = String(voyage?.status ?? '').trim();
                 if (
                     voyageStatus === 'underway' ||
                     voyageStatus === 'completed' ||
@@ -356,13 +370,10 @@ export function useControlVoyageAdminOps() {
                     throw new Error(t('programsControl.cancelTripBlocked'));
                 }
 
-                const voyageId =
-                    input.existingVoyage?.id != null
-                        ? String(input.existingVoyage.id)
-                        : '';
-
-                if (voyageId.length === 0) {
-                    await createVoyage({
+                if (voyage == null) {
+                    // The server deletes this voyage once the trip is restored. Until then, a draft shows
+                    // the trip as scheduled, like before.
+                    const voyageId = await createVoyage({
                         programId,
                         tripId: String(input.trip.id),
                         waterRouteId,
@@ -371,12 +382,19 @@ export function useControlVoyageAdminOps() {
                         startedAt: null,
                         arrivedAt: null,
                     });
-                } else {
-                    await updateVoyage(voyageId, { status: 'cancelled' });
+                    return { voyageId, restoredStatus: 'draft' };
                 }
+
+                await updateVoyage(voyage.id, { status: 'cancelled' });
+                return { voyageId: voyage.id, restoredStatus: voyageStatus };
             },
             {
                 successMessage: t('programsControl.cancelTripSuccess'),
+                successAction: {
+                    label: t('programsControl.uncancelTrip'),
+                    caption: `${departureTime}, ${controlPanelProductTitle(trip)}`,
+                    handler: (cancelled) => void uncancelTrip({ trip, timezone, ...cancelled }),
+                },
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
@@ -384,30 +402,31 @@ export function useControlVoyageAdminOps() {
 
     async function uncancelTrip(input: {
         trip: TripWithRelationsRow;
-        existingVoyage: VoyageOutput;
+        voyageId: string;
+        timezone: string;
+        /** The server knows it once the cancellation is synced. */
+        restoredStatus?: string;
     }): Promise<void> {
         await runWithNotify(
             async () => {
-                const voyageStatus = String(input.existingVoyage.status ?? '').trim();
-                if (voyageStatus !== 'cancelled') {
+                const voyagesCol = powersync.collections.voyages.value;
+                if (!voyagesCol) {
+                    throw new Error('Collections not ready.');
+                }
+
+                // Another device may have restored it since.
+                const voyage = voyagesCol.get(input.voyageId);
+                if (voyage?.status !== 'cancelled') {
                     throw new Error(t('programsControl.uncancelTripBlocked'));
                 }
 
-                const departureRaw = input.trip.scheduled_departure_at;
-                if (departureRaw != null && new Date(String(departureRaw)).getTime() < Date.now()) {
-                    throw new Error(t('programsControl.uncancelTripPastDeparture'));
+                if (!canRestoreTrip(input.trip, input.timezone, Date.now())) {
+                    throw new Error(t('programsControl.uncancelTripDayOver'));
                 }
 
-                const voyageId = String(input.existingVoyage.id ?? '').trim();
-                if (voyageId.length === 0) {
-                    throw new Error(t('programsControl.errorGeneric'));
-                }
-
-                const targetStatus = String(
-                    input.existingVoyage.cancelled_from_status ?? 'ready',
-                ).trim() || 'ready';
-
-                await updateVoyage(voyageId, { status: targetStatus });
+                await updateVoyage(voyage.id, {
+                    status: input.restoredStatus || voyage.cancelled_from_status || 'ready',
+                });
             },
             {
                 successMessage: t('programsControl.uncancelTripSuccess'),

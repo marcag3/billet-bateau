@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\VoyageStatus;
+use App\Support\ProgramTimezone;
 use Database\Factories\TripFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -83,6 +84,17 @@ class Trip extends Model
         $voyage = $this->currentVoyage();
 
         return $voyage?->status === VoyageStatus::Cancelled ? $voyage : null;
+    }
+
+    /**
+     * Staff may restore a cancelled trip until the end of its day, in the timezone of its program.
+     */
+    public function isRestorable(): bool
+    {
+        $timezone = ProgramTimezone::resolve($this->program);
+        $day = $this->scheduled_departure_at->toImmutable()->setTimezone($timezone)->toDateString();
+
+        return now($timezone)->toDateString() <= $day;
     }
 
     /**

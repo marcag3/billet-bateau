@@ -4,12 +4,14 @@ import { QSelect, Quasar } from 'quasar';
 import { ref, shallowRef } from 'vue';
 import AppControlPanelTripCard from '../../components/control-panel/AppControlPanelTripCard.vue';
 import AppControlVoyageEditForm from '../../components/control-panel/AppControlVoyageEditForm.vue';
+import AppCardSection from '../../components/ui/AppCardSection.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
     programTimezone: { value: '' },
+    tripRows: [] as Record<string, unknown>[],
     updateVoyage: vi.fn(),
     removePassenger: vi.fn(),
     confirm: vi.fn(),
@@ -28,7 +30,7 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 vi.mock('../../composables/useProgramTripSelectOptions', () => ({
     useProgramTripSelectOptions: () => ({
         tripOptions: ref([]),
-        tripRows: ref([]),
+        tripRows: ref(mocks.tripRows),
         programTimezone: mocks.programTimezone,
     }),
 }));
@@ -217,4 +219,65 @@ it.each([
 
     expect(form.text().includes('common.delete')).toBe(offersDeletion);
     expect(form.text().includes('programsControl.uncancelTrip')).toBe(offersRestoring);
+});
+
+describe('the actions on the voyage', () => {
+    const ACTIONS = {
+        depart: 'programsControl.depart',
+        arrive: 'programsControl.arrive',
+        revertDepart: 'programsControlAdmin.revertDepart',
+        revertArrive: 'programsControlAdmin.revertArrive',
+        cancel: 'programsControl.cancelTrip',
+        restore: 'programsControl.uncancelTrip',
+        withoutTrip: 'programsControlAdmin.voyageWithoutTrip',
+        cancelledWithoutTrip: 'programsControlAdmin.cancelledVoyageWithoutTrip',
+        dayOver: 'programsControl.uncancelTripDayOver',
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: new Date('2026-06-15T18:15:00Z'), toFake: ['Date', 'setInterval', 'clearInterval'] });
+        mocks.programTimezone = ref('America/Toronto');
+        mocks.tripRows = [
+            { id: 'trip-1', scheduled_departure_at: '2026-06-15T18:00:00Z' },
+            { id: 'trip-yesterday', scheduled_departure_at: '2026-06-14T18:00:00Z' },
+        ];
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        mocks.tripRows = [];
+    });
+
+    /** Texts of the section, by their short name above. */
+    function shown(form: VueWrapper): string[] {
+        const section = form
+            .findAllComponents(AppCardSection)
+            .find((card) => card.props('label') === 'programsControlAdmin.voyageActions');
+        const texts = (section?.findAll('button, p') ?? []).map((element) => element.text());
+        return texts.map((text) => Object.entries(ACTIONS).find(([, key]) => key === text)?.[0] ?? text);
+    }
+
+    it.each([
+        { status: 'draft', trip_id: 'trip-1', expected: ['cancel'] },
+        { status: 'draft', trip_id: null, expected: ['withoutTrip'] },
+        { status: 'ready', trip_id: 'trip-1', expected: ['depart', 'cancel'] },
+        { status: 'ready', trip_id: null, expected: ['withoutTrip'] },
+        { status: 'underway', trip_id: 'trip-1', expected: ['arrive', 'revertDepart'] },
+        { status: 'underway', trip_id: null, expected: ['arrive', 'revertDepart'] },
+        { status: 'completed', trip_id: 'trip-1', expected: ['revertArrive'] },
+        { status: 'cancelled', trip_id: 'trip-1', expected: ['restore'] },
+        { status: 'cancelled', trip_id: 'trip-yesterday', expected: ['dayOver'] },
+        { status: 'cancelled', trip_id: null, expected: ['cancelledWithoutTrip'] },
+    ])('$status, on the trip $trip_id: $expected', async ({ expected, ...voyage }) => {
+        expect(shown(await mountForm(voyage))).toEqual(expected);
+    });
+
+    it('explains as soon as the day of the trip ends', async () => {
+        const form = await mountForm({ status: 'cancelled' });
+
+        vi.setSystemTime('2026-06-16T03:59:55Z');
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(shown(form)).toEqual(['dayOver']);
+    });
 });

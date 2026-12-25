@@ -242,6 +242,17 @@ describe('AppControlPanelTripCard list', () => {
         expect(mountGroup(groupCard('completed', 1, [])).findAll(menus)).toHaveLength(0);
     });
 
+    it('offers to restore a cancelled trip until the end of its day', async () => {
+        const wrapper = mountGroup(groupCard('cancelled', 0, []));
+        const restore = `button[aria-label="${forDeparture('programsControl.uncancelTrip')}"]`;
+
+        await wrapper.setProps({ nowMs: Date.parse('2026-06-15T14:15:00Z') });
+        expect(wrapper.find(restore).exists()).toBe(true);
+
+        await wrapper.setProps({ nowMs: Date.parse('2026-06-16T04:00:00Z') });
+        expect(wrapper.find(restore).exists()).toBe(false);
+    });
+
     it('says how many people were on board a cancelled trip, and who', () => {
         const wrapper = mountGroup(groupCard('cancelled', 1, [lateTicket]));
 

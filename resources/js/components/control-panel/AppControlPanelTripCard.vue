@@ -135,6 +135,7 @@ import {
     TRIP_DISPLAY_STATUS,
     tripDisplayStatusLabel,
 } from '../../utilities/trip-display-status';
+import { canRestoreTrip } from '../../utilities/trip-voyage';
 import AppMoreActionsMenu from '../ui/AppMoreActionsMenu.vue';
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 import AppControlPanelManifestEntry from './AppControlPanelManifestEntry.vue';
@@ -299,16 +300,11 @@ const showArrive = computed(() => voyageStatus.value === 'underway');
 
 const showCancel = computed(() => manifestModifiable.value);
 
-const showUncancel = computed(() => {
-    if (voyageStatus.value !== 'cancelled') {
-        return false;
-    }
-    const raw = props.card.trip.scheduled_departure_at;
-    if (raw == null || String(raw).trim() === '') {
-        return true;
-    }
-    return new Date(String(raw)).getTime() >= Date.now();
-});
+const showUncancel = computed(
+    () =>
+        voyageStatus.value === 'cancelled' &&
+        canRestoreTrip(props.card.trip, props.programTimezone, props.nowMs),
+);
 
 const showDepartedAssignment = computed(() =>
     hasControlPanelTripDeparted(props.card.voyage),

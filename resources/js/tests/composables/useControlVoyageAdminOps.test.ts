@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
@@ -6,7 +6,7 @@ import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, notify: vi.fn() }));
 
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale: { value: 'fr' }, t: (key: string) => key }) }));
 vi.mock('quasar', () => ({ useQuasar: () => ({ notify: mocks.notify }) }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => mocks.context,
@@ -120,5 +120,102 @@ describe('startDeparture', () => {
         expect(collections.voyages.toArray).toMatchObject([{ status, started_at: 'earlier' }]);
         expect(collections.voyage_boat.size).toBe(0);
         expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message }]]);
+    });
+});
+
+describe('cancelTrip, then the button of its notice', () => {
+    const TIMEZONE = 'America/Toronto';
+    const lateTrip = { ...trip, scheduled_departure_at: '2026-06-15T18:00:00Z', product_name: 'Rabaska' } as TripWithRelationsRow;
+
+    beforeEach(() => {
+        mocks.notify.mockReset();
+        vi.useFakeTimers({ now: new Date('2026-06-15T18:15:00Z') });
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    async function cancel(existingVoyage: Row | null = null) {
+        await useControlVoyageAdminOps().cancelTrip({
+            trip: lateTrip,
+            existingVoyage: existingVoyage as never,
+            timezone: TIMEZONE,
+        });
+        const notice = mocks.notify.mock.lastCall?.[0];
+        mocks.notify.mockClear();
+        const restore = async () => {
+            notice.actions[0].handler();
+            await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledOnce());
+        };
+        return { notice, restore };
+    }
+
+    it('names the trip and offers to restore it', async () => {
+        useCollections();
+
+        const { notice } = await cancel();
+
+        expect(notice).toMatchObject({
+            type: 'positive',
+            message: 'programsControl.cancelTripSuccess',
+            caption: '14 h, Rabaska',
+            actions: [{ label: 'programsControl.uncancelTrip' }, { 'aria-label': 'common.close' }],
+        });
+    });
+
+    it.each(['ready', 'draft'])('gives a voyage back the status it had: %s', async (status) => {
+        const voyage = { id: 'voyage-1', trip_id: 'trip-1', status };
+        const collections = useCollections({ voyages: [voyage] });
+
+        const { restore } = await cancel(voyage);
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'cancelled' }]);
+        await restore();
+
+        expect(collections.voyages.toArray).toMatchObject([{ status }]);
+        expect(mocks.notify.mock.lastCall?.[0]).toMatchObject({ type: 'positive' });
+    });
+
+    it('shows as scheduled again a trip that had no voyage', async () => {
+        const collections = useCollections();
+
+        const { restore } = await cancel();
+        await restore();
+
+        expect(collections.voyages.toArray).toMatchObject([{ id: 'trip-1', status: 'draft' }]);
+    });
+
+    it('leaves a voyage that another device changed meanwhile', async () => {
+        const collections = useCollections();
+        const { restore } = await cancel();
+        collections.voyages.update('trip-1', (draft) => {
+            draft.status = 'underway';
+        });
+
+        await restore();
+
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'underway' }]);
+        expect(mocks.notify.mock.calls).toEqual([
+            [{ type: 'negative', message: 'programsControl.uncancelTripBlocked' }],
+        ]);
+    });
+
+    it('refuses once the day of the trip is over', async () => {
+        const collections = useCollections();
+        const { restore } = await cancel();
+        vi.setSystemTime('2026-06-16T04:00:00Z');
+
+        await restore();
+
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'cancelled' }]);
+        expect(mocks.notify.mock.calls).toEqual([
+            [{ type: 'negative', message: 'programsControl.uncancelTripDayOver' }],
+        ]);
+    });
+
+    it('offers nothing when the cancellation fails', async () => {
+        refuseNext(useCollections().voyages, 'insert');
+
+        const { notice } = await cancel();
+
+        expect(notice).toEqual({ type: 'negative', message: 'disk full' });
     });
 });

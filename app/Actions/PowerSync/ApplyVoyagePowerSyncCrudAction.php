@@ -212,6 +212,16 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
+        if (
+            $voyage->status === VoyageStatus::Underway
+            && $patch->status === VoyageStatus::Ready->value
+            && ! $this->revertsDeparture($patch)
+        ) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure left before this change: it stays under way.'),
+            ]);
+        }
+
         if (! ($patch->trip_id instanceof Optional)) {
             $this->assertCancellationStaysOnItsTrip($voyage, $patch->trip_id);
             $voyage->trip_id = $patch->trip_id;
@@ -289,6 +299,15 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
                 'voyage' => __('This departure was cancelled and cannot move to another trip. Restore it first.'),
             ]);
         }
+    }
+
+    /**
+     * Staff who revert a departure clear its time. A device offline that cancels a trip, then restores it,
+     * does not: the departure may have left meanwhile.
+     */
+    private function revertsDeparture(VoyagePatchData $patch): bool
+    {
+        return $patch->started_at === null;
     }
 
     /**
