@@ -4,7 +4,7 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
 
 ## Open the app
 
-1. Open your own tab with `tabs_create` and pass its `tabId` to every call: the open one may belong to another session. Pick the window size before you run the script, and run it again after a switch to `mobile`: otherwise the page stays laid out at desktop width.
+1. Open your own tab with `tabs_create` and pass its `tabId` to every call: the open one may belong to another session. Load any page in it, then pick the window size (a blank tab has none) before you run the script, and run it again after a switch to `mobile`: otherwise the page stays laid out at desktop width.
 2. Without `public/hot`, the page serves the last build: run `npm run build` first if the frontend changed.
 3. Sign in on `http://127.0.0.1/app/login` with the account of `LocalDemoSeeder`.
 4. Open `/robots.txt` and run this in the page:
@@ -50,7 +50,9 @@ Only one tab syncs at a time. If the app stays on « Préparation des données l
 
 To test a reload or a direct link, run the script again with that address in `path`. Stay within the history entries created since then: going back further reloads the page and loses the script.
 
-While the pane is hidden, only a screenshot draws a frame. Before you measure a window or a position, or use a dialog that you just opened, take a screenshot, wait one second, and take another one. A closed notification also stays in the page until then: do the same before you read the next one.
+While the pane is hidden, only a screenshot draws a frame. The slots and trips of a calendar, and its « Actions du … » buttons, are not in the page before that. Before you use a calendar, measure a window or a position, or use a dialog that you just opened, take a screenshot, wait one second, and take another one. A closed notification also stays in the page until then: do the same before you read the next one.
+
+To open a select, click it with `computer`: a `click()` from a script does nothing. Its options accept one.
 
 To check where the focus returns, open the dialog with `computer`: a `click()` from a script does not focus the button.
 
