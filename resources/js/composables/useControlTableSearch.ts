@@ -72,17 +72,21 @@ export type HiddenMatch = {
 export function useControlTableSearch<T extends ControlTableRow>(options: {
     rows: Ref<T[]>;
     searchableFields: Array<(row: T) => string | null | undefined>;
+    /** Also searched as a phone number, whatever its separators. */
+    phoneField?: (row: T) => string | null | undefined;
     filters: ControlTableFilter<T>[];
     table: Readonly<Ref<{ focusRow: (id: string) => void } | null>>;
     foundLabel: (count: number, reasons: string) => string;
     emptyLabel: () => string;
     notFoundLabel: () => string;
 }) {
-    const { rows, searchableFields, filters, table } = options;
+    const { rows, searchableFields, phoneField, filters, table } = options;
     const searchText = ref('');
     const isSearching = computed(() => searchText.value.trim().length > 0);
 
-    const foundRows = computed(() => filterRowsBySearch(rows.value, searchText.value, searchableFields));
+    const foundRows = computed(() =>
+        filterRowsBySearch(rows.value, searchText.value, searchableFields, phoneField),
+    );
     const tableRows = computed(() => filters.reduce((kept, filter) => filter.apply(kept), foundRows.value));
 
     const hiddenMatches = computed((): HiddenMatch[] => {

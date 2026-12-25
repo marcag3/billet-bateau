@@ -381,6 +381,7 @@ const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSea
         (row) => row.departure,
         (row) => Object.values(row.customAnswers).join(' '),
     ],
+    phoneField: (row) => row.contact_phone,
     filters: [
         dayFilter(dayView, (count) => t('programsControlAdmin.hiddenByDate', count)),
         choiceFilter(selectedCheckInStates, filterRowsByCheckIn, (count) => t('programsControlAdmin.hiddenByCheckIn', count)),

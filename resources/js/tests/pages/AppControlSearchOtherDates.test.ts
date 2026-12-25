@@ -17,7 +17,7 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 }));
 
 /** One booking and one voyage of the same name. Today is December 24. */
-type Departure = { name: string; day: string; isCancelled?: boolean; isCheckedIn?: boolean; status?: string };
+type Departure = { name: string; day: string; isCancelled?: boolean; isCheckedIn?: boolean; status?: string; phone?: string };
 
 const TODAY = '2026-12-24';
 const TOMORROW = '2026-12-25';
@@ -52,11 +52,12 @@ async function openPage(page: Component, departures: Departure[]) {
             ),
             voyages: collection(rows.map(({ id, status = 'ready' }) => ({ id, program_id, trip_id: id, status }))),
             bookings: collection(
-                rows.map(({ id, name, isCancelled }) => ({
+                rows.map(({ id, name, isCancelled, phone }) => ({
                     id,
                     program_id,
                     trip_id: id,
                     contact_name: name,
+                    contact_phone: phone ?? null,
                     deleted_at: isCancelled ? `${TODAY}T10:00:00Z` : null,
                 })),
             ),
@@ -185,6 +186,15 @@ describe.each([
 });
 
 describe('matches that a filter hides', () => {
+    it('finds the guest of another day by a phone number typed with separators', async () => {
+        const { search, emptyText } = await openPage(AppControlBookingsPage, [
+            { name: 'Julie', day: TOMORROW, phone: '+15145550100' },
+        ]);
+
+        await search('514 555-0100');
+        expect(emptyText()).toContain('Julie, 25 déc. 2026');
+    });
+
     it('finds a cancelled booking of another day', async () => {
         const { search, emptyText, click, names } = await openPage(AppControlBookingsPage, [
             { name: 'Julie A', day: TOMORROW, isCancelled: true },
