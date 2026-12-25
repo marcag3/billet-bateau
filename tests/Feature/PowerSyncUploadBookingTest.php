@@ -112,6 +112,42 @@ class PowerSyncUploadBookingTest extends TestCase
         ]);
     }
 
+    public function test_accepts_a_short_contact_phone_queued_before_the_forms_refused_it(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->forProgram($program)->create();
+        $booking = Booking::factory()->forProgram($program)->forTrip($trip)->create();
+        $newBookingId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PUT',
+                    'type' => 'bookings',
+                    'id' => $newBookingId,
+                    'data' => [
+                        'program_id' => $program->getKey(),
+                        'trip_id' => $trip->getKey(),
+                        'contact_name' => 'Walk-in Guest',
+                        'contact_phone' => '123',
+                    ],
+                ],
+                [
+                    'op' => 'PATCH',
+                    'type' => 'bookings',
+                    'id' => $booking->getKey(),
+                    'data' => ['contact_phone' => '456'],
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'applied')
+            ->assertJsonPath('results.1.status', 'applied');
+
+        $this->assertDatabaseHas('bookings', ['id' => $newBookingId, 'contact_phone' => '123']);
+        $this->assertDatabaseHas('bookings', ['id' => $booking->getKey(), 'contact_phone' => '456']);
+    }
+
     public function test_patch_updates_contact_phone(): void
     {
         $user = User::factory()->create();

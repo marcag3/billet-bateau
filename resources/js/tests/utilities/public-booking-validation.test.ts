@@ -121,6 +121,17 @@ describe('validatePublicBookingTickets', () => {
         });
     });
 
+    it('says that there are not enough seats next to a type that was chosen', () => {
+        const result = validatePublicBookingTickets({
+            ticketTypeOptions: ticketTypes.map((type) => ({ ...type, depends_on_ticket_type_id: null })),
+            ticketQuantities: { adult: 0, child: 1 },
+            selectedTrip: { ...trip, remaining_capacity: 0 },
+            t,
+        });
+
+        expect(result.errors).toEqual({ child: 'publicBooking.totalExceedsTrip' });
+    });
+
     it('never shows the id of a reference ticket type that is missing', () => {
         const result = validatePublicBookingTickets({
             ticketTypeOptions: ticketTypes.filter(({ id }) => id !== 'adult'),

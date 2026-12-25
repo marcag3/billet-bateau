@@ -23,12 +23,15 @@ export function createBookingAdminFormSchema(t: Translator) {
     return toTypedSchema(createBookingAdminFormZodSchema(t));
 }
 
-export function createBookingEditFormZodSchema(t: Translator) {
+/**
+ * @param savedPhone Gives the phone number that the booking already has.
+ */
+export function createBookingEditFormZodSchema(t: Translator, savedPhone?: () => string) {
     return z.object({
         tripId: zRequiredTrimmedString(t('programsControlAdmin.tripRequired')),
         contact_name: zRequiredTrimmedString(t('publicBooking.contactNameRequired')),
         contact_email: zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid')),
-        contact_phone: zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid')),
+        contact_phone: zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid'), savedPhone),
     });
 }
 
@@ -36,8 +39,8 @@ export type BookingEditFormValues = z.infer<
     ReturnType<typeof createBookingEditFormZodSchema>
 >;
 
-export function createBookingEditFormSchema(t: Translator) {
-    return toTypedSchema(createBookingEditFormZodSchema(t));
+export function createBookingEditFormSchema(t: Translator, savedPhone?: () => string) {
+    return toTypedSchema(createBookingEditFormZodSchema(t, savedPhone));
 }
 
 export function createBookingTicketRowZodSchema(t: Translator) {

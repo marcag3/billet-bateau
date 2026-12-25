@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class PublicBookingApiTest extends TestCase
@@ -895,24 +896,40 @@ class PublicBookingApiTest extends TestCase
         ]);
     }
 
-    public function test_store_rejects_invalid_contact_phone(): void
+    #[TestWith(['not-a-phone', false])]
+    #[TestWith(['123', false])]
+    #[TestWith(['555-1234', false])]
+    #[TestWith(['22 12 34 56', false])]
+    #[TestWith(['514 555-1234 poste 12', false])]
+    #[TestWith(['+()- .', false])]
+    #[TestWith(['514 555-1234', true])]
+    #[TestWith(["06\u{00A0}12\u{00A0}34\u{00A0}56\u{00A0}78", true])]
+    #[TestWith(['+33 6 12 34 56 78', true])]
+    #[TestWith(['+47 22 12 34 56', true])]
+    #[TestWith(['(+298) 123456', true])]
+    public function test_store_only_accepts_a_contact_phone_that_can_be_called(string $phone, bool $isAccepted): void
     {
-        $u = User::factory()->create();
-        $program = Program::factory()->withOwner($u)->create(['slug' => 'bad-phone']);
-        $trip = Trip::factory()->forProgram($program)->create([
-            'scheduled_departure_at' => now()->addWeek(),
-        ]);
+        $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'phone']);
+        $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()]);
         $trip->product->forceFill(['capacity' => 10])->save();
-        $type = TicketType::factory()->forProgram($program)->create();
+        $type = TicketType::factory()->forProgram($program)->create(['min_per_purchase' => 1, 'max_per_purchase' => 10]);
 
-        $this->postJson('/api/public/programs/bad-phone/bookings', [
+        $response = $this->postJson('/api/public/programs/phone/bookings', [
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'A',
             'contact_email' => 'a@example.com',
-            'contact_phone' => 'not-a-phone',
+            'contact_phone' => $phone,
             'country' => 'CA',
-        ])->assertUnprocessable()->assertJsonValidationErrors(['contact_phone']);
+        ], ['Accept-Language' => 'fr']);
+
+        if ($isAccepted) {
+            $response->assertCreated();
+        } else {
+            $response->assertUnprocessable()->assertJsonValidationErrors([
+                'contact_phone' => "Entrez 10 chiffres, ou + et l'indicatif du pays.",
+            ]);
+        }
     }
 
     public function test_booking_options_includes_program_booking_questions(): void

@@ -37,7 +37,7 @@
                         v-bind="contactPhoneProps"
                         outlined
                         type="tel"
-                        :label="t('publicBooking.contactPhone')"
+                        :label="t('publicBooking.contactPhoneOptional')"
                         :disable="isSubmitting"
                     />
                     <AppCountrySelect

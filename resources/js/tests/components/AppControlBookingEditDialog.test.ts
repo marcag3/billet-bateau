@@ -385,12 +385,22 @@ describe('AppControlBookingEditDialog', () => {
         await settle();
 
         expect(field(NAME).value).toBe('Marianne');
-        expect(field('Téléphone du contact').value).toBe('514 555-0100');
+        expect(field('Téléphone (facultatif)').value).toBe('514 555-0100');
 
         // The phone number came from the sync: only the name is a change.
         await type(field(NAME), 'Marie L.');
         await press('Fermer');
         expect(open.value).toBe(false);
+    });
+
+    it('refuses a phone number that is too short, with the focus on it', async () => {
+        await openSheet();
+
+        await type(field('Téléphone (facultatif)'), '1234');
+        await press('Enregistrer les modifications');
+
+        expect(text(sheet())).toContain("Entrez 10 chiffres, ou + et l'indicatif du pays.");
+        expect(nameOf(document.activeElement as Element)).toBe('Téléphone (facultatif)');
     });
 
     it('brings back the trip when someone boards on another device', async () => {

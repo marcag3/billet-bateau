@@ -81,13 +81,13 @@
                     </h2>
                     <AppArrivalNotice v-if="selectedTrip" class="mx-4 mt-4"
                         :departure-at="String(selectedTrip.scheduled_departure_at)" :timezone="programTimezone" />
-                    <PublicProgramBookingContactStep v-model:contact-name="contactName"
+                    <PublicProgramBookingContactStep ref="contactStepRef" v-model:contact-name="contactName"
                         v-model:contact-email="contactEmail" v-model:contact-phone="contactPhone"
                         v-model:country="country" :contact-name-props="contactNameProps"
                         :contact-email-props="contactEmailProps" :contact-phone-props="contactPhoneProps"
                         :country-props="countryProps" :submit-error="submitError" v-model:custom-answers="customAnswers"
                         :custom-questions="customQuestions" :custom-answer-errors="customAnswerErrors"
-                        :is-submitting="isSubmitting" :can-submit="canSubmitContactStep" @back="goBackToStep(2)"
+                        :is-submitting="isSubmitting" @back="goBackToStep(2)"
                         @submit="onContactSubmit">
                         <template #summary>
                             <PublicBookingSummary v-if="chosenSummary" is-compact :booking="chosenSummary"
@@ -112,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { bookingOptions, store } from '../actions/App/Http/Controllers/Api/PublicBookingController';
@@ -136,6 +136,7 @@ import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
 import { toPublicBookingPreview } from '../composables/usePublicBookingPreview';
 import { formatIsoInTimezone } from '../utilities/program-timezone-datetime';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
+import { validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
 import { keepPublicBooking, readKeptPublicBooking } from '../utilities/public-booking-storage';
 import {
@@ -198,6 +199,7 @@ const STEP_COUNT = 3;
 
 const isDescriptionOpen = ref(false);
 const tripStepResetKey = ref(0);
+const contactStepRef = useTemplateRef<InstanceType<typeof PublicProgramBookingContactStep>>('contactStepRef');
 /** Of the program whose data is there, empty while it loads. */
 const loadedIdentifier = ref('');
 const isReady = computed(() => loadedIdentifier.value !== '' && loadedIdentifier.value === props.identifier);
@@ -217,7 +219,9 @@ const createdBooking = computed(
 /** Email of the account that the contact and the bookings belong to, null without one, undefined while unknown. */
 const account = ref<string | null | undefined>();
 const customAnswers = ref<string[]>([]);
-const customAnswerErrors = ref<Record<number, string>>({});
+/** From the server, by index of the question. */
+const refusedAnswers = ref<Record<number, string>>({});
+const showsAnswerErrors = ref(false);
 
 const BLANK_CONTACT = {
     contact_name: '',
@@ -225,8 +229,17 @@ const BLANK_CONTACT = {
     contact_phone: '',
     country: DEFAULT_COUNTRY_CODE,
 };
-const contactSchema = createPublicBookingContactFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting, resetForm } = useForm<PublicBookingContactFormValues>({
+const CONTACT_FIELDS = ['contact_name', 'contact_email', 'contact_phone', 'country'] as const;
+/** Made again when the guest changes the language, which its messages are in. */
+const contactSchema = computed(() => createPublicBookingContactFormSchema(t));
+const {
+    handleSubmit,
+    defineField,
+    isSubmitting,
+    resetForm,
+    setErrors,
+    validateField,
+} = useForm<PublicBookingContactFormValues>({
     validationSchema: contactSchema,
     initialValues: BLANK_CONTACT,
 });
@@ -243,6 +256,12 @@ const programTimezone = computed(
 );
 const ticketTypeOptions = computed((): BookingTicketTypeOption[] => bookingOptionsData.value?.ticket_types ?? []);
 const customQuestions = computed((): string[] => bookingOptionsData.value?.booking_questions ?? []);
+const answerValidation = computed(() =>
+    validateBookingCustomAnswers({ questions: customQuestions.value, answers: customAnswers.value, t }),
+);
+const customAnswerErrors = computed(() =>
+    showsAnswerErrors.value ? { ...refusedAnswers.value, ...answerValidation.value.errors } : {},
+);
 const programBannerSrc = computed((): string =>
     programBannerUrlFromUrl(program.value?.banner_url),
 );
@@ -316,16 +335,6 @@ const step = computed((): number => {
 });
 /** Null while the program loads. */
 const currentView = computed(() => (isReady.value ? (createdBooking.value?.id ?? step.value) : null));
-const canSubmitContactStep = computed(() => {
-    if (!meta.value.valid) {
-        return false;
-    }
-
-    return customQuestions.value.every((_, index) => {
-        const answer = customAnswers.value[index];
-        return typeof answer === 'string' && answer.trim().length > 0;
-    });
-});
 
 function formatTicketTypePrice(tt: BookingTicketTypeOption): string {
     return formatTicketTypePriceUtil(tt, String(locale.value), t);
@@ -341,7 +350,6 @@ function applyBookingOptions(
         options.ticket_types.map(({ id }) => [id, normalizePublicBookingTicketQuantity(quantities[id])]),
     );
     customAnswers.value = customQuestions.value.map((question) => answers[question] ?? '');
-    customAnswerErrors.value = {};
 }
 
 function answersByQuestion(): Record<string, string> {
@@ -435,16 +443,20 @@ function keepBooking(): void {
     });
 }
 
+/** What was typed earlier shows its error at once, an empty field only when the guest books. */
 function setContact(contact: typeof BLANK_CONTACT): void {
-    resetForm({ values: contact });
+    const filledFields = CONTACT_FIELDS.filter((field) => contact[field] !== '');
+    resetForm({ values: contact, touched: Object.fromEntries(filledFields.map((field) => [field, true])) });
     // The schema turns an empty phone number into null, which the field refuses.
     contactPhone.value = contact.contact_phone;
+    // The reset ends on the next tick, with a validation that shows nothing.
+    void nextTick(() => Promise.all(filledFields.map((field) => validateField(field))));
 }
 
 function eraseContact(): void {
     setContact(BLANK_CONTACT);
     customAnswers.value = customQuestions.value.map(() => '');
-    customAnswerErrors.value = {};
+    showsAnswerErrors.value = false;
 }
 
 function resetTripFilters(): void {
@@ -484,8 +496,10 @@ function goToContactStep(): void {
     }
 }
 
-const onContactSubmit = handleSubmit(async (values) => {
-    submitError.value = '';
+const book = handleSubmit(async (values) => {
+    if (answerValidation.value.customFieldMap === null) {
+        return;
+    }
     const { identifier } = props;
     const trip = selectedTrip.value;
     if (trip === undefined) {
@@ -511,21 +525,7 @@ const onContactSubmit = handleSubmit(async (values) => {
     };
 
     if (customQuestions.value.length > 0) {
-        const answerErrors: Record<number, string> = {};
-        payload.custom_answers = customQuestions.value.map((question, index) => {
-            const answer = String(customAnswers.value[index] ?? '').trim();
-            if (answer.length === 0) {
-                answerErrors[index] = t('publicBooking.customAnswerRequired', { question });
-            }
-
-            return answer;
-        });
-        customAnswerErrors.value = answerErrors;
-        if (Object.keys(answerErrors).length > 0) {
-            return;
-        }
-    } else {
-        customAnswerErrors.value = {};
+        payload.custom_answers = customQuestions.value.map((_, index) => String(customAnswers.value[index]).trim());
     }
 
     try {
@@ -538,13 +538,43 @@ const onContactSubmit = handleSubmit(async (values) => {
             submitError.value = t('publicBooking.loadOptionsError');
         }
     } catch (e) {
-        if (e instanceof PublicApiRequestError) {
-            submitError.value = e.message.length > 0 ? e.message : t('publicBooking.loadOptionsError');
-        } else {
+        if (!(e instanceof PublicApiRequestError)) {
             submitError.value = t('publicBooking.loadOptionsError');
+        } else if (!showRefusedFields(e.payload.errors ?? {})) {
+            submitError.value = e.message.length > 0 ? e.message : t('publicBooking.loadOptionsError');
         }
     }
 });
+
+/** Shows what the server refused next to its field. False when a part of it has no field here. */
+function showRefusedFields(errors: Record<string, string[]>): boolean {
+    let hasFieldForAll = Object.keys(errors).length > 0;
+    for (const [key, [message]] of Object.entries(errors)) {
+        const field = CONTACT_FIELDS.find((name) => name === key);
+        const answerIndex = /^custom_answers\.(\d+)$/.exec(key)?.[1];
+        if (field !== undefined) {
+            setErrors({ [field]: message });
+        } else if (answerIndex !== undefined && Number(answerIndex) < customQuestions.value.length) {
+            refusedAnswers.value[Number(answerIndex)] = message;
+        } else {
+            hasFieldForAll = false;
+        }
+    }
+    return hasFieldForAll;
+}
+
+/** Shows the errors of the contact and of the questions together. */
+async function onContactSubmit(event?: Event): Promise<void> {
+    if (isSubmitting.value) {
+        return;
+    }
+    submitError.value = '';
+    refusedAnswers.value = {};
+    showsAnswerErrors.value = true;
+    await book(event);
+    // Only now: the fields are disabled while the booking is sent.
+    await contactStepRef.value?.focusFirstError();
+}
 
 function normalizeEmail(email: string): string {
     return email.trim().toLowerCase();
@@ -578,6 +608,14 @@ watch(
         void load();
     },
     { immediate: true },
+);
+
+watch(
+    customAnswers,
+    () => {
+        refusedAnswers.value = {};
+    },
+    { deep: true },
 );
 
 watch(requestedTripId, (id) => {

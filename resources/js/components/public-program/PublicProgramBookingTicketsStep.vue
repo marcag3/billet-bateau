@@ -1,5 +1,5 @@
 <template>
-    <div class="p-4">
+    <q-form ref="formRef" v-bind="{ novalidate: true }" class="p-4" @submit="onSubmit">
         <q-card v-if="hasProductSummary" flat bordered class="mb-4">
             <q-img v-if="productBannerUrl != null" :src="productBannerUrl" :alt="productName ?? ''" height="180px"
                 fit="cover" />
@@ -21,7 +21,7 @@
             :ticket-type-options="ticketTypeOptions"
             :format-ticket-type-price="formatTicketTypePrice"
             :ticket-errors="ticketErrors"
-            :show-errors="showErrors"
+            :show-errors="showErrors || wasSubmitted"
             :maximum-reasons="maximumReasons"
             :free-seats="selectedTrip?.remaining_capacity"
             :max-per-booking="selectedTrip?.ticket_constraints?.max_per_booking"
@@ -31,18 +31,20 @@
         </div>
         <div class="row gap-2 mt-4 justify-between">
             <q-btn flat no-caps color="primary" :label="t('publicBooking.back')" @click="emit('back')" />
-            <q-btn color="primary" no-caps :label="t('publicBooking.continue')" :disable="!props.canContinue"
-                @click="emit('continue')" />
+            <q-btn v-if="ticketTypeOptions.length > 0" color="primary" no-caps type="submit"
+                :label="t('publicBooking.continue')" />
         </div>
-    </div>
+    </q-form>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import type { QForm } from 'quasar';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { BookingTicketTypeOption, BookingTripOption } from '../../models/public-booking/public-booking.types';
 import { pickTripBannerUrl } from '../../utilities/public-booking-trip-display';
 import { ticketTypeMaximumReasons } from '../../utilities/public-booking-validation';
+import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 
 const props = withDefaults(
@@ -93,6 +95,18 @@ const emit = defineEmits<{
 const ticketQuantities = defineModel<Record<string, number>>('ticketQuantities', { required: true });
 
 const { t } = useI18n();
+
+const formRef = useTemplateRef<QForm>('formRef');
+const wasSubmitted = ref(false);
+
+function onSubmit(): void {
+    if (props.canContinue) {
+        emit('continue');
+        return;
+    }
+    wasSubmitted.value = true;
+    void focusFirstInvalidField(formRef.value);
+}
 
 /** What the trip accepts in one booking, empty without a limit. */
 const limitsHint = computed((): string => {

@@ -26,6 +26,7 @@
     "Could not resolve the program for this departure.": "Impossible de déterminer le programme pour ce départ.",
     "Country is required.": "Le pays est requis.",
     "Custom fields must be a valid JSON object.": "Les réponses aux questions doivent être un objet JSON valide.",
+    "Enter 10 digits, or + and the country code.": "Entrez 10 chiffres, ou + et l'indicatif du pays.",
     "Guide assignments cannot change after arrival.": "Les assignations de guides ne peuvent plus changer après l'arrivée.",
     "Guide name is required.": "Le nom du guide est requis.",
     "Invalid ticket dependency configuration.": "Configuration de dépendance de billet invalide.",

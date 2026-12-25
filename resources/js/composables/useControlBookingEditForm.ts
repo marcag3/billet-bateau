@@ -119,7 +119,7 @@ export function useControlBookingEditForm(
 
     const bookingId = computed(() => String(toValue(bookingIdSource) ?? '').trim());
 
-    const schema = createBookingEditFormSchema(t);
+    const schema = createBookingEditFormSchema(t, () => String(currentBooking.value?.contact_phone ?? ''));
     const { handleSubmit, defineField, isSubmitting, resetForm, setFieldValue, values: formValues } =
         useForm<BookingEditFormValues>({
             validationSchema: schema,
@@ -566,7 +566,9 @@ export function useControlBookingEditForm(
         });
     });
 
-    const onSaveSubmit = handleSubmit(async (values: BookingEditFormValues) => {
+    let isRefused = false;
+
+    const save = handleSubmit(async (values: BookingEditFormValues) => {
         if (saveLockReason.value !== '') {
             return;
         }
@@ -576,7 +578,7 @@ export function useControlBookingEditForm(
         const { customFieldMap } = answerValidation.value;
         if (changedAnswers && customFieldMap === null) {
             showsAnswerErrors.value = true;
-            onInvalid();
+            isRefused = true;
             return;
         }
 
@@ -619,7 +621,18 @@ export function useControlBookingEditForm(
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
-    }, onInvalid);
+    }, () => {
+        isRefused = true;
+    });
+
+    async function onSaveSubmit(event?: Event): Promise<void> {
+        isRefused = false;
+        await save(event);
+        // Only now: the fields are disabled while the booking is saved, and could not take the focus.
+        if (isRefused) {
+            onInvalid();
+        }
+    }
 
     async function onConfirmBooking(): Promise<void> {
         if (!canConfirmBooking.value) {

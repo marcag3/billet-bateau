@@ -91,18 +91,26 @@ export function zOptionalTrimmedEmail(invalidMessage: string) {
         .transform((value) => value || null);
 }
 
-const OPTIONAL_PHONE_PATTERN = /^[+\d\s().-]+$/;
+const PHONE_PATTERN = /^[+\d\s().-]{1,40}$/;
 
 /**
- * Optional trimmed phone: empty or missing input becomes null; non-empty must match soft phone chars.
+ * Ten digits, or eight with the « + » of a country code. Same rule as `App\Rules\CallablePhoneNumber`.
  */
-export function zOptionalTrimmedPhone(invalidMessage: string) {
+function isCallablePhone(value: string): boolean {
+    return PHONE_PATTERN.test(value) && value.replace(/\D/g, '').length >= (value.includes('+') ? 8 : 10);
+}
+
+/**
+ * Optional trimmed phone: empty or missing input becomes null; non-empty must be a number that can be called.
+ *
+ * @param savedPhone Gives the number that the record already has, accepted as it is: it may be older than the rule.
+ */
+export function zOptionalTrimmedPhone(invalidMessage: string, savedPhone: () => string = () => '') {
     return z
         .string()
         .trim()
-        .max(40)
         .superRefine((value, context) => {
-            if (value !== '' && !OPTIONAL_PHONE_PATTERN.test(value)) {
+            if (value !== '' && value !== savedPhone().trim() && !isCallablePhone(value)) {
                 context.addIssue({
                     code: 'custom',
                     message: invalidMessage,

@@ -56,7 +56,7 @@
                         outlined
                         type="tel"
                         autocomplete="off"
-                        :label="t('publicBooking.contactPhone')"
+                        :label="t('publicBooking.contactPhoneOptional')"
                     />
 
                     <AppCountrySelect

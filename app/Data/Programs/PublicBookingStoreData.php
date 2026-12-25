@@ -2,6 +2,8 @@
 
 namespace App\Data\Programs;
 
+use App\Rules\CallablePhoneNumber;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Spatie\LaravelData\Attributes\MergeValidationRules;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Support\Validation\ValidationContext;
@@ -25,7 +27,7 @@ final class PublicBookingStoreData extends Data
     ) {}
 
     /**
-     * @return array<string, list<string>>
+     * @return array<string, list<string|ValidationRule>>
      */
     public static function rules(?ValidationContext $context = null): array
     {
@@ -35,7 +37,7 @@ final class PublicBookingStoreData extends Data
             'ticket_quantities.*' => ['integer', 'min:0'],
             'contact_name' => ['required', 'string', 'max:255'],
             'contact_email' => ['required', 'string', 'email', 'max:255'],
-            'contact_phone' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[+\d\s().-]+$/'],
+            'contact_phone' => ['sometimes', 'nullable', 'string', 'max:40', new CallablePhoneNumber],
             'country' => ['required', 'string', 'size:2', 'regex:/^[A-Za-z]{2}$/'],
             'custom_answers' => ['sometimes', 'nullable', 'array', 'max:20'],
             'custom_answers.*' => ['string', 'min:1', 'max:255'],

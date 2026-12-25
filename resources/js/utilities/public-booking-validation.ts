@@ -141,9 +141,9 @@ export function validatePublicBookingTickets(input: {
                 ? t('publicBooking.maxPerBooking', { max: String(constraints.max_per_booking) })
                 : '';
 
-    if (limitMessage !== '') {
-        const chosenTypeId = [...quantityByTicketTypeId.keys()].find((id) => quantityByTicketTypeId.get(id) !== 0);
+    const chosenTypeId = [...quantityByTicketTypeId.keys()].find((id) => quantityByTicketTypeId.get(id) !== 0);
 
+    if (limitMessage !== '') {
         return {
             errors: chosenTypeId === undefined ? {} : { [chosenTypeId]: limitMessage },
             totalSelected,
@@ -152,8 +152,8 @@ export function validatePublicBookingTickets(input: {
     }
 
     if (totalSelected > selectedTrip.remaining_capacity) {
-        if (firstTicketTypeId !== null) {
-            errors[firstTicketTypeId] = t('publicBooking.totalExceedsTrip');
+        if (chosenTypeId !== undefined) {
+            errors[chosenTypeId] = t('publicBooking.totalExceedsTrip');
         }
 
         return {

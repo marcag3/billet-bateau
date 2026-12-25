@@ -11,7 +11,7 @@ export function createPublicBookingContactZodSchema(t: Translator) {
             .string()
             .trim()
             .min(1, t('publicBooking.contactEmailRequired'))
-            .max(255)
+            .max(255, t('publicBooking.contactEmailInvalid'))
             .pipe(z.email(t('publicBooking.contactEmailInvalid'))),
         contact_phone: zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid')),
         country: z

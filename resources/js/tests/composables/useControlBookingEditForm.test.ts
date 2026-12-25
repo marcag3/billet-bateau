@@ -143,6 +143,25 @@ describe('useControlBookingEditForm', () => {
         );
     });
 
+    it('keeps an old phone number that is too short, but refuses to change it to another one', async () => {
+        const bookings = mocks.context.collections as Record<string, unknown>;
+        bookings.bookings = collectionOf([{ ...booking('booking-1', 'trip-1'), contact_phone: '123' }]);
+        const form = await mountForm();
+
+        form.contactName.value = 'Alicia';
+        await form.onSaveSubmit();
+        expect(mocks.updateBooking).toHaveBeenCalledWith(
+            'booking-1',
+            expect.objectContaining({ contactName: 'Alicia', contactPhone: '123' }),
+        );
+
+        mocks.updateBooking.mockClear();
+        form.contactPhone.value = '1234';
+        await form.onSaveSubmit();
+        expect(mocks.updateBooking).not.toHaveBeenCalled();
+        expect(form.contactPhoneProps.value.errorMessage).toBe('publicBooking.contactPhoneInvalid');
+    });
+
     it('saves a booking whose email and phone were cleared', async () => {
         const form = await mountForm();
 
