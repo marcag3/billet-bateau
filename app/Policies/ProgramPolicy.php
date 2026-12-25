@@ -20,7 +20,7 @@ class ProgramPolicy
 
     public function delete(User $user, Program $program): bool
     {
-        return $program->userCanManage((string) $user->getAuthIdentifier());
+        return $program->userIsOwner((string) $user->getAuthIdentifier());
     }
 
     public function manageMembers(User $user, Program $program): bool

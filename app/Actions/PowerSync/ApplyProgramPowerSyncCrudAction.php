@@ -10,6 +10,7 @@ use App\Data\PowerSync\Programs\ProgramResolvedPutData;
 use App\Data\PowerSync\Values\SlugNormalizer;
 use App\Enums\ProgramRole;
 use App\Models\Program;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Str;
@@ -49,7 +50,12 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->ensureUserManagesProgram($program, $userId);
+        if (User::query()->findOrFail($userId)->cannot('delete', $program)) {
+            throw ValidationException::withMessages([
+                'program' => [__('Only the owner of the program can delete it.')],
+            ]);
+        }
+
         $previousBannerKey = $program->banner_object_key;
         $program->delete();
         $this->deleteBanner($previousBannerKey);

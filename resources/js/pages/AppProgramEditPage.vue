@@ -35,6 +35,7 @@
                             :label="t('programsEdit.submit')"
                         />
                         <q-btn
+                            v-if="canDelete"
                             flat
                             color="negative"
                             icon="delete"
@@ -68,6 +69,7 @@ import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppProgramForm from "../components/molecules/AppProgramForm.vue";
+import { useCanDeleteProgram } from "../composables/useCanDeleteProgram";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { useProgram } from "../composables/useProgram";
@@ -83,6 +85,7 @@ const programsCollection = powersync.collections.programs;
 const programId = computed(() => String(route.params.programId ?? "").trim());
 
 const currentProgram = useProgram(programId);
+const canDelete = useCanDeleteProgram(programId);
 
 const errorMessage = ref("");
 

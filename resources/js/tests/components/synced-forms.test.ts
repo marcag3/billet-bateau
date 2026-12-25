@@ -40,11 +40,14 @@ async function mountForm(form: Component, props: Record<string, unknown> = {}) {
             { id: 'two', name: 'Deux', ...waterRoute },
         ]),
         boat_types: localCollection([]),
+        program_user: localCollection([]),
     };
     mocks.route = reactive({ params: { programId: program_id, boatId: 'one' } });
     mocks.context = {
         activeProgramIdRef: ref(program_id),
         hasBootstrappedCollection: ref(true),
+        currentUserIdRef: ref('user'),
+        powerSyncDbRef: shallowRef(null),
         refreshOutboxSnapshot: vi.fn(),
         collections: Object.fromEntries(Object.entries(collections).map(([name, rows]) => [name, shallowRef(rows)])),
     };

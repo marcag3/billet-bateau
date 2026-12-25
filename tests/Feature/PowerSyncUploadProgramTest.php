@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ProgramRole;
+use App\Models\Booking;
 use App\Models\Program;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class PowerSyncUploadProgramTest extends TestCase
@@ -184,6 +187,45 @@ class PowerSyncUploadProgramTest extends TestCase
         ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
 
         $this->assertDatabaseHas('programs', ['id' => $program->getKey()]);
+    }
+
+    #[TestWith(['fr-CA', 'Seul le propriétaire du programme peut le supprimer.'])]
+    #[TestWith(['en-CA', 'Only the owner of the program can delete it.'])]
+    public function test_delete_by_an_administrator_is_refused_and_erases_nothing(string $locale, string $reason): void
+    {
+        $administrator = User::factory()->create();
+        $program = Program::factory()->withOwner(User::factory()->create())->create();
+        $program->users()->attach($administrator, ['role' => ProgramRole::Admin]);
+        $booking = Booking::factory()->create(['program_id' => $program->getKey()]);
+
+        $this->actingAs($administrator)->withHeader('Accept-Language', $locale)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'DELETE',
+                    'type' => 'programs',
+                    'id' => $program->getKey(),
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['program' => [$reason]]);
+
+        $this->assertModelExists($program);
+        $this->assertModelExists($booking);
+    }
+
+    public function test_delete_sent_again_by_the_owner_is_accepted(): void
+    {
+        $owner = User::factory()->create();
+        $program = Program::factory()->withOwner($owner)->create();
+        $booking = Booking::factory()->create(['program_id' => $program->getKey()]);
+        $payload = ['crud' => [['op' => 'DELETE', 'type' => 'programs', 'id' => $program->getKey()]]];
+
+        $this->actingAs($owner)->postJson('/api/powersync/upload', $payload)->assertJsonPath('results.0.status', 'applied');
+        $this->assertModelMissing($program);
+        $this->assertModelMissing($booking);
+
+        $this->postJson('/api/powersync/upload', $payload)->assertJsonPath('results.0.status', 'applied');
     }
 
     public function test_put_program_uses_suffix_when_slug_conflicts_globally(): void
