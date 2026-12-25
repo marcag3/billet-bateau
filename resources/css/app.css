@@ -52,6 +52,12 @@ body {
     outline-color: white !important;
 }
 
+/* Quasar puts notifications (9500) above menus (6000), so one at the bottom hides the entries of a menu that opens there.
+   A dialog opened from a menu still covers it. */
+[id^='q-portal--menu']:not(:has(~ [id^='q-portal--dialog'])) > .q-menu {
+    z-index: 9501;
+}
+
 /* A text on a picture must be readable on any banner and on any program theme, white included. */
 .q-img__content > div {
     background: var(--app-image-overlay);
