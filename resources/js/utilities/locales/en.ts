@@ -1123,6 +1123,7 @@ export default {
         bookingRebooked: "Booking rebooked on the new departure.",
         trip: "Trip",
         tripRequired: "Select a trip.",
+        tripUnavailable: "This trip takes no more bookings. Choose another one.",
         waterRoute: "Water route",
         waterRouteRequired: "Select a water route.",
         totalTickets: "Total tickets",

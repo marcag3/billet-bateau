@@ -1145,6 +1145,7 @@ export default {
         bookingRebooked: "Réservation réaffectée au nouveau départ.",
         trip: "Sortie",
         tripRequired: "Sélectionnez une sortie.",
+        tripUnavailable: "Cette sortie ne prend plus de réservations. Choisissez-en une autre.",
         waterRoute: "Parcours",
         waterRouteRequired: "Sélectionnez un parcours.",
         totalTickets: "Total billets",

@@ -12,6 +12,7 @@ export type Translator = (key: string) => string;
 export function createBookingAdminFormZodSchema(t: Translator) {
     return createWalkInBookingContactZodSchema(t).extend({
         tripId: zRequiredTrimmedString(t('programsControlAdmin.tripRequired')),
+        ticketTypeId: zRequiredTrimmedString(t('programsControl.ticketTypeRequired')),
     });
 }
 

@@ -62,6 +62,7 @@ async function openPage(questions: string[], rows: Record<string, (Record<string
     const wrapper = mount(
         { render: () => h(QLayout, () => h(QPageContainer, () => h(AppControlBookingCreatePage))) },
         {
+            attachTo: document.body,
             global: {
                 plugins: [
                     [Quasar, quasarOptions],
@@ -76,6 +77,8 @@ async function openPage(questions: string[], rows: Record<string, (Record<string
     return {
         wrapper,
         collections,
+        submit: () => wrapper.get('form').trigger('submit'),
+        errors: () => wrapper.findAll('.q-field [role="alert"]').map((error) => error.text()),
         choose: async (label: string, value: string) => {
             wrapper
                 .findAllComponents({ name: 'QSelect' })
@@ -94,21 +97,24 @@ async function openPage(questions: string[], rows: Record<string, (Record<string
 }
 
 /** A page where everything is filled. */
-async function openFilledPage() {
-    const page = await openPage([], TRIP_ROWS);
+async function openFilledPage(rows: Parameters<typeof openPage>[1] = TRIP_ROWS) {
+    const page = await openPage([], rows);
     await page.choose('Sortie', 'trip-1');
     await page.choose('Type de billet', 'adult');
     await page.wrapper.get('input[aria-label="Nom du contact"]').setValue('Sam');
 
     return {
         ...page,
-        submit: () => page.wrapper.get('form').trigger('submit'),
     };
 }
 
 const notices = () => mocks.notify.mock.calls.map(([{ type, message }]) => [type, message]);
 
 describe('AppControlBookingCreatePage', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     beforeEach(() => {
         mocks.push.mockReset();
         mocks.notify.mockReset();
@@ -174,6 +180,72 @@ describe('AppControlBookingCreatePage', () => {
         expect(collections.bookings.value.toArray).toHaveLength(1);
     });
 
+    it('says everything that is missing, and goes to the first field in error', async () => {
+        const { collections, submit, errors } = await openPage(['Allergies ?'], TRIP_ROWS);
+        expect(errors()).toEqual([]);
+
+        await submit();
+
+        await vi.waitFor(() =>
+            expect(errors()).toEqual([
+                'Sélectionnez une sortie.',
+                'Le nom du contact est requis.',
+                'Cette réponse est requise.',
+                'Sélectionnez un type de billet.',
+            ]),
+        );
+        await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Sortie'));
+        expect(collections.bookings.value.toArray).toEqual([]);
+    });
+
+    it('goes to the question when only its answer is missing', async () => {
+        const { collections, choose, wrapper, submit, errors } = await openPage(['Allergies ?'], TRIP_ROWS);
+        await choose('Sortie', 'trip-1');
+        await choose('Type de billet', 'adult');
+        await wrapper.get('input[aria-label="Nom du contact"]').setValue('Sam');
+
+        await submit();
+
+        await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Allergies ?'));
+        expect(errors()).toEqual(['Cette réponse est requise.']);
+        expect(collections.bookings.value.toArray).toEqual([]);
+    });
+
+    it('creates a single booking when the form is sent again before the sheet opens', async () => {
+        const { collections, submit } = await openFilledPage();
+        mocks.push.mockReturnValue(new Promise(() => {}));
+        vi.useFakeTimers();
+
+        for (let press = 0; press < 2; press += 1) {
+            await submit();
+            // The validation has a short timer.
+            await vi.advanceTimersByTimeAsync(100);
+        }
+
+        expect(collections.bookings.value.toArray).toHaveLength(1);
+        expect(notices()).toHaveLength(1);
+    });
+
+    it('refuses a trip that left while the form was filled', async () => {
+        const { collections, submit, choose, errors } = await openFilledPage({
+            ...TRIP_ROWS,
+            trips: [TRIP_ROWS.trips[0], { ...TRIP_ROWS.trips[0], id: 'trip-2' }],
+        });
+        collections.voyages.value.insert({ ...program, id: 'trip-1', trip_id: 'trip-1', status: 'underway' });
+        await flushPromises();
+
+        const reason = "Cette sortie ne prend plus de réservations. Choisissez-en une autre.";
+        expect(errors()).toEqual([reason]);
+        await submit();
+        await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Sortie'));
+        expect(collections.bookings.value.toArray).toEqual([]);
+
+        await choose('Sortie', 'trip-2');
+        expect(errors()).toEqual([]);
+        await submit();
+        await vi.waitFor(() => expect(collections.bookings.value.toArray).toMatchObject([{ trip_id: 'trip-2' }]));
+    });
+
     it('keeps each answer with its question when a sync changes the questions', async () => {
         const { answer, syncQuestions } = await openPage(['Allergies ?', 'Savez-vous nager ?']);
         await answer('Allergies ?').setValue('Noix');
@@ -188,17 +260,12 @@ describe('AppControlBookingCreatePage', () => {
 
     it('warns about a type that the trip does not allow, and still lets staff create the booking', async () => {
         const setup = { policy: 'custom', allowed_ticket_type_ids: ['child'], min_per_booking: 1 };
-        const { wrapper, choose } = await openPage([], {
+        const { wrapper, submit } = await openFilledPage({
             ...TRIP_ROWS,
             trips: [{ ...TRIP_ROWS.trips[0], ticket_setup: JSON.stringify(setup) }],
         });
-        await choose('Sortie', 'trip-1');
-        await choose('Type de billet', 'adult');
-        await wrapper.get('input[aria-label="Nom du contact"]').setValue('Sam');
-
         expect(wrapper.text()).toContain('Type de billet non permis : Adulte.');
-        await vi.waitFor(() =>
-            expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(false),
-        );
+        await submit();
+        await vi.waitFor(() => expect(notices()).toEqual([['positive', 'Réservation créée.']]));
     });
 });
