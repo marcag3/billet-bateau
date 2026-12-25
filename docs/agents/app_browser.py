@@ -40,6 +40,20 @@ CADDY = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../dep
 SCOPE = re.search(r'Service-Worker-Allowed "([^"]+)"', CADDY)[1]
 ASSETS = re.search(r'Cache-Control "([^"]+)"', CADDY)[1]
 
+# The local database runs in a worker: its SQL goes through these messages.
+WRITE_FAULT = """(() => {
+    const isRefused = (value, depth = 0) =>
+        typeof value === 'string' ? new RegExp(window.failingWrite, 'i').test(value)
+        : value !== null && typeof value === 'object' && depth < 7 && Object.values(value).some((part) => isRefused(part, depth + 1));
+    for (const { prototype } of [MessagePort, Worker]) {
+        const { postMessage } = prototype;
+        prototype.postMessage = function (message, ...rest) {
+            if (window.failingWrite && isRefused(message)) throw new Error('Simulated write failure');
+            return postMessage.call(this, message, ...rest);
+        };
+    }
+})()"""
+
 
 class Network:
     """A proxy between the browser and the servers, on the same origin.
@@ -122,6 +136,7 @@ class App:
             args=["--no-sandbox", f"--host-resolver-rules={hosts}"],
             **device,
         )
+        await self.context.add_init_script(WRITE_FAULT)
         self.page = self.context.pages[0]
         self.page.on("pageerror", lambda error: print("page error:", error, flush=True))
 
@@ -162,6 +177,11 @@ class App:
             "(path) => document.querySelector('#app-root').__vue_app__.config.globalProperties.$router.push(path)",
             path.replace("{program}", self.program or ""),
         )
+
+    async def fail_writes(self, table):
+        """Makes the writes to this table fail on the device, until `fail_writes(None)` or a page load."""
+        pattern = rf"^\s*(insert into|update|delete from)\s+\W?{table}\W" if table else None
+        await self.page.evaluate("(pattern) => { window.failingWrite = pattern }", pattern)
 
     def sync_badge(self):
         return self.page.locator("header button[aria-label*='ync'] .q-badge")
