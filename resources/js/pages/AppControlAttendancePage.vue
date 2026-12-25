@@ -4,12 +4,12 @@
             <AppPageHeader :title="t('programsAttendance.title')" />
         </template>
 
-        <div class="row q-gutter-sm q-mb-md">
-            <q-input v-model="startYmd" type="date" :dense="$q.screen.gt.xs" outlined stack-label
-                :label="t('programsAttendance.from')" />
-            <q-input v-model="endYmd" type="date" :dense="$q.screen.gt.xs" outlined stack-label
-                :label="t('programsAttendance.to')" />
-        </div>
+        <AppControlPeriodToolbar
+            :range="range"
+            :shortcut="shortcut"
+            @choose-shortcut="chooseShortcut"
+            @choose-range="chooseRange"
+        />
 
         <div class="row q-gutter-sm q-mb-md">
             <q-chip v-for="item in summary" :key="item.label" outline>
@@ -29,12 +29,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { QTableProps } from 'quasar';
 import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
 import AppControlAdminTable from '../components/control-panel/AppControlAdminTable.vue';
+import AppControlPeriodToolbar from '../components/control-panel/AppControlPeriodToolbar.vue';
+import { useAttendancePeriodRoute } from '../composables/useAttendancePeriodRoute';
 import { usePageLayout } from '../composables/usePageLayout';
 import { useProgramAttendance, type TripAttendanceRow } from '../composables/useProgramAttendance';
 import { absenceRate } from '../utilities/booking-attendance';
@@ -44,18 +46,8 @@ const { t, locale } = useI18n();
 
 usePageLayout({ documentTitleKey: 'programsAttendance.title' });
 
-const startYmd = ref('');
-const endYmd = ref('');
-const { program, programTimezone, rows, totals } = useProgramAttendance(startYmd, endYmd);
-
-watch(
-    () => program.value?.id,
-    () => {
-        startYmd.value = String(program.value?.start_date ?? '').slice(0, 10);
-        endYmd.value = String(program.value?.end_date ?? '').slice(0, 10);
-    },
-    { immediate: true },
-);
+const { range, shortcut, chooseShortcut, chooseRange } = useAttendancePeriodRoute();
+const { programTimezone, rows, totals } = useProgramAttendance(range);
 
 const summary = computed(() => {
     const rate = absenceRate(totals.value);

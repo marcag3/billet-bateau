@@ -11,6 +11,7 @@ import {
     sumAttendanceCounts,
     type AttendanceCounts,
 } from '../utilities/booking-attendance';
+import type { DateRange } from '../utilities/attendance-period-route';
 import { resolveProgramTimezone, toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
 
 type TripRow = { id: string; scheduled_departure_at: Date | string | null; productName: string | null };
@@ -42,8 +43,8 @@ function groupBy<T>(rows: readonly T[], keyOf: (row: T) => string | null): Map<s
     return groups;
 }
 
-/** Attendance per departure of the active program, for an inclusive range of program-local dates. */
-export function useProgramAttendance(startYmd: Ref<string>, endYmd: Ref<string>) {
+/** Attendance per departure of the active program. */
+export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
     const { collections, activeProgramIdRef } = getAppPowerSyncContext();
 
     const { data: programsRaw } = useLiveQuery(
@@ -120,6 +121,7 @@ export function useProgramAttendance(startYmd: Ref<string>, endYmd: Ref<string>)
     const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
     const rows = computed((): TripAttendanceRow[] => {
+        const { startYmd, endYmd } = range.value;
         const voyagesByTrip = groupBy(
             liveQueryRows<VoyageOutput>(voyagesRaw.value),
             (voyage) => voyage.trip_id,
@@ -147,8 +149,8 @@ export function useProgramAttendance(startYmd: Ref<string>, endYmd: Ref<string>)
                 const ymd = toTimezoneDateYmd(departureAt, programTimezone.value);
                 if (
                     ymd == null ||
-                    (startYmd.value.length > 0 && ymd < startYmd.value) ||
-                    (endYmd.value.length > 0 && ymd > endYmd.value)
+                    (startYmd.length > 0 && ymd < startYmd) ||
+                    (endYmd.length > 0 && ymd > endYmd)
                 ) {
                     return [];
                 }
@@ -184,5 +186,5 @@ export function useProgramAttendance(startYmd: Ref<string>, endYmd: Ref<string>)
 
     const totals = computed(() => sumAttendanceCounts(rows.value));
 
-    return { program, programTimezone, rows, totals };
+    return { programTimezone, rows, totals };
 }
