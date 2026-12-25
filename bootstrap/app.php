@@ -49,6 +49,11 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->onOneServer();
 
+        $schedule->command('telescope:prune', ['--hours' => 7 * 24])
+            ->dailyAt('04:00')
+            ->withoutOverlapping()
+            ->onOneServer();
+
         $schedule->command('bookings:send-departure-reminders')
             ->everyFifteenMinutes()
             ->withoutOverlapping(60)

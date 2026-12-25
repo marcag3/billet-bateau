@@ -52,7 +52,7 @@ return [
     // @see: https://docs.sentry.io/platforms/php/guides/laravel/configuration/options/#send_default_pii
     'send_default_pii' => env('SENTRY_SEND_DEFAULT_PII', false),
 
-    // Links sent by email carry a token that signs their holder in.
+    // Request bodies hold passwords, and links sent by email carry a token that signs their holder in.
     'before_send' => [SentryEventScrubber::class, 'scrub'],
     'before_send_transaction' => [SentryEventScrubber::class, 'scrub'],
 
