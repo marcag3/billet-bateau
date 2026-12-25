@@ -33,7 +33,7 @@ use RuntimeException;
  * Data to try the app by hand: a staff account, its own program, a full trip leaving in 5 minutes with
  * nobody checked in, a trip in each other state, an overbooked one, one of 12 seats with a large group,
  * and empty trips to book online. The ticket types show a price, a maximum, a link and a free type, and the
- * program asks a question. Only touches its own records and deletes nothing.
+ * program asks a question and has an address. Only touches its own records and deletes nothing.
  *
  * A booking boarded in part is under both `boarded` and `notBoarded`. `unconfirmed` and `cancelledByGuest`
  * list booking contacts, `released` and `ticketTypes` go by ticket name. A ticket is « Adulte » by default.
@@ -77,6 +77,18 @@ class LocalDemoSeeder extends Seeder
         self::DEFAULT_TICKET_TYPE => ['price_cents' => 2500, 'max_per_purchase' => null],
         'Enfant' => ['price_cents' => 0, 'max_per_purchase' => null],
         'Aîné' => ['price_cents' => 2000, 'max_per_purchase' => 2],
+    ];
+
+    /**
+     * With characters that Markdown reads, for the emails, and a long part without a space, to show a text that
+     * sticks out of the page.
+     */
+    private const array ADDRESS = [
+        'line_1' => '10 rue des Essais *Est*',
+        'line_2' => 'Quai_B_derriere_le_stationnement_du_marche',
+        'city' => 'Québec',
+        'postal_code' => 'G1K 1A1',
+        'country' => 'Canada',
     ];
 
     private const int CHILDREN_PER_ADULT = 2;
@@ -228,6 +240,7 @@ class LocalDemoSeeder extends Seeder
                 'theme_color' => '#5CE1CD',
                 'is_active' => true,
                 'booking_questions' => [self::BOOKING_QUESTION],
+                ...self::ADDRESS,
                 'start_date' => now()->startOfYear()->toDateString(),
                 'end_date' => now()->addYear()->endOfYear()->toDateString(),
             ],
