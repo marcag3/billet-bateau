@@ -76,6 +76,16 @@ class Trip extends Model
     }
 
     /**
+     * The departure that was cancelled with the trip, null while the trip is not cancelled.
+     */
+    public function cancelledVoyage(): ?Voyage
+    {
+        $voyage = $this->currentVoyage();
+
+        return $voyage?->status === VoyageStatus::Cancelled ? $voyage : null;
+    }
+
+    /**
      * Bookings that reserve this concrete trip (see `bookings.trip_id`).
      *
      * @return HasMany<Booking, $this>

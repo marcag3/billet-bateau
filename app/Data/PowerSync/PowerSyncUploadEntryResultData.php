@@ -37,6 +37,11 @@ final class PowerSyncUploadEntryResultData extends Data
         );
     }
 
+    public function withWarning(string $warning): self
+    {
+        return self::applied($this->id, $this->type, $this->op, [...$this->warnings ?? [], $warning]);
+    }
+
     /**
      * @param  array<string, list<string>>  $errors
      */

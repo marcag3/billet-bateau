@@ -122,6 +122,30 @@ class CustomerBookingConcurrencyTest extends TestCase
         }
     }
 
+    public function test_sales_arriving_while_staff_cancel_the_trip_are_all_cancelled_with_it(): void
+    {
+        $trip = $this->trip(capacity: 10);
+        $voyage = Voyage::factory()->forTrip($trip)->create();
+        $movedBooking = $this->booking($this->trip(capacity: 10));
+
+        $applied = $this->race([
+            ...array_map(fn (): Closure => $this->sell($trip), range(1, 4)),
+            self::uploadAll([[
+                'op' => 'PATCH',
+                'type' => 'bookings',
+                'id' => $movedBooking->getKey(),
+                'data' => ['trip_id' => $trip->getKey()],
+            ]], $this->staff),
+            self::cancelVoyage($voyage, $this->staff),
+        ]);
+
+        $this->assertSame(array_fill(0, 6, true), $applied);
+        $bookings = Booking::withTrashed()->whereBelongsTo($trip)->withCount('bookingTickets')->get();
+        $this->assertSame(array_fill(0, 5, $voyage->getKey()), $bookings->pluck('cancelled_by_voyage_id')->all());
+        $this->assertSame(array_fill(0, 5, true), $bookings->map->trashed()->all());
+        $this->assertSame(array_fill(0, 5, 1), $bookings->pluck('booking_tickets_count')->all());
+    }
+
     public function test_guest_cancelling_while_staff_board_them_is_refused_or_reported(): void
     {
         $trip = $this->trip(capacity: 10);
@@ -294,6 +318,39 @@ class CustomerBookingConcurrencyTest extends TestCase
                 }
             }
         };
+    }
+
+    /**
+     * The upload of a device that sold one seat.
+     */
+    private function sell(Trip $trip): Closure
+    {
+        $bookingId = (string) Str::ulid();
+
+        return self::uploadAll([
+            [
+                'op' => 'PUT',
+                'type' => 'bookings',
+                'id' => $bookingId,
+                'data' => [
+                    'program_id' => $trip->program_id,
+                    'trip_id' => $trip->getKey(),
+                    'contact_name' => 'Walk-in',
+                ],
+            ],
+            [
+                'op' => 'PUT',
+                'type' => 'booking_tickets',
+                'id' => (string) Str::ulid(),
+                'data' => [
+                    'booking_id' => $bookingId,
+                    'ticket_type_id' => $this->ticketType->getKey(),
+                    'name' => 'Walk-in',
+                    'country' => 'CA',
+                    'custom_fields' => [],
+                ],
+            ],
+        ], $this->staff);
     }
 
     private static function cancelVoyage(Voyage $voyage, User $staff): Closure

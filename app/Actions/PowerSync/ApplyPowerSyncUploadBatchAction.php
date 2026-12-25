@@ -3,12 +3,16 @@
 namespace App\Actions\PowerSync;
 
 use App\Actions\SendBookingModifiedNotificationAction;
+use App\Actions\SendTripCancellationNotificationAction;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Data\PowerSync\PowerSyncUploadBatchResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryResultData;
+use App\Data\PowerSync\PowerSyncUploadEntryStatus;
+use App\Models\Booking;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncUploadRouter;
 use App\PowerSync\UploadWarnings;
+use App\Support\ProgramTimezone;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -57,6 +61,7 @@ final class ApplyPowerSyncUploadBatchAction
     private function applyEntries(array $crud, string $userId): array
     {
         $results = [];
+        $positionsByCancelledBooking = [];
 
         foreach (array_values($crud) as $position => $entryPayload) {
             if (! is_array($entryPayload)) {
@@ -73,9 +78,54 @@ final class ApplyPowerSyncUploadBatchAction
             }
 
             $results[] = $this->applyEntry($entryPayload, $userId, array_slice($crud, $position + 1));
+
+            if ($results[$position]->status === PowerSyncUploadEntryStatus::Applied) {
+                foreach ($this->uploadWarnings->pullCancelledWithTrip() as $bookingId) {
+                    $positionsByCancelledBooking[$bookingId] ??= $position;
+                }
+            }
+        }
+
+        foreach ($positionsByCancelledBooking as $bookingId => $position) {
+            $warning = $this->cancelledWithTripWarning($bookingId);
+
+            if ($warning !== null) {
+                $results[$position] = $results[$position]->withWarning($warning);
+            }
         }
 
         return $results;
+    }
+
+    /**
+     * Null when nothing is left to say: the booking is no longer cancelled with its trip, or all of its
+     * guests boarded and the warning of each passenger says it.
+     */
+    private function cancelledWithTripWarning(string $bookingId): ?string
+    {
+        $booking = Booking::onlyTrashed()
+            ->whereKey($bookingId)
+            ->with(['program', 'trip'])
+            ->withCount(['bookingTickets', 'passengers'])
+            ->first();
+
+        if (
+            $booking?->trip === null
+            || ! $booking->isCancelledWithTrip()
+            || ($booking->passengers_count > 0 && $booking->passengers_count >= $booking->booking_tickets_count)
+        ) {
+            return null;
+        }
+
+        Log::info('PowerSync upload booking cancelled with its trip.', [
+            'booking_id' => $bookingId,
+            'voyage_id' => $booking->cancelled_by_voyage_id,
+        ]);
+
+        return __('Let :name know: the :time trip had been cancelled, and this booking with it.', [
+            'name' => $booking->contact_name,
+            'time' => ProgramTimezone::formatTime($booking->trip->scheduled_departure_at, app()->getLocale(), $booking->program),
+        ]);
     }
 
     /**
@@ -86,6 +136,17 @@ final class ApplyPowerSyncUploadBatchAction
     {
         foreach ($this->modifiedBookings->pull() as $bookingId) {
             rescue(static fn () => SendBookingModifiedNotificationAction::run($bookingId));
+        }
+
+        foreach ($this->modifiedBookings->pullCancelledWithTrip() as $bookingId) {
+            rescue(static function () use ($bookingId): void {
+                $booking = Booking::onlyTrashed()->whereKey($bookingId)->first();
+
+                // The device may have moved the booking or cancelled it on its own since.
+                if ($booking?->isCancelledWithTrip()) {
+                    SendTripCancellationNotificationAction::run($booking);
+                }
+            });
         }
     }
 
@@ -114,7 +175,10 @@ final class ApplyPowerSyncUploadBatchAction
 
         try {
             $warnings = DB::transaction(function () use ($entry, $userId): array {
-                $this->uploadWarnings->pull(); // Left by an entry that was refused.
+                // Left by an entry that was refused.
+                $this->uploadWarnings->pull();
+                $this->uploadWarnings->pullCancelledWithTrip();
+
                 $this->router->apply($entry, $userId);
 
                 return $this->uploadWarnings->pull();

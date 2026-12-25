@@ -142,6 +142,7 @@
     "This action is unauthorized.": "Cette action n'est pas autorisée.",
     "This booking had been cancelled. This guest stays on the manifest, and the booking stays cancelled.": "Cette réservation avait été annulée. La personne reste au manifeste et la réservation reste annulée.",
     "This booking had been moved to another trip. This guest stays on the manifest without it: change or cancel the booking if they no longer need it.": "Cette réservation avait été déplacée à une autre sortie. La personne reste au manifeste, sans la réservation : modifiez ou annulez celle-ci si elle ne sert plus.",
+    "Let :name know: the :time trip had been cancelled, and this booking with it.": "Prévenez :name : la sortie de :time avait été annulée, et cette réservation avec elle.",
     "This departure had been cancelled. This guest is on its manifest: check where they are.": "Ce départ avait été annulé. La personne est à son manifeste : vérifiez où elle se trouve.",
     "This departure had already arrived. This guest was added to its manifest: check that they were on board.": "Ce départ était déjà arrivé. La personne a été ajoutée à son manifeste : vérifiez qu'elle était à bord.",
     "Guests had boarded this departure from another device. They stay on its manifest: check where they are.": "Des personnes avaient été embarquées sur ce départ depuis un autre appareil. Elles restent à son manifeste : vérifiez où elles se trouvent.",

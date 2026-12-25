@@ -392,7 +392,7 @@ export function useControlBookingEditForm(
             : '';
     });
 
-    /** The server refuses any change to the tickets of a cancelled booking. */
+    /** The server refuses any change to the tickets of a booking cancelled on its own. */
     const areTicketsReadOnly = isCancelled;
 
     const ticketsLockReason = computed((): string => {

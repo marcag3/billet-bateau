@@ -119,6 +119,14 @@ class Booking extends Model
     }
 
     /**
+     * Cancelled because its trip was. Restoring the trip restores the booking, which stays complete until then.
+     */
+    public function isCancelledWithTrip(): bool
+    {
+        return $this->trashed() && $this->cancelled_by_voyage_id !== null;
+    }
+
+    /**
      * Fills the confirmation without saving it. The guest gets an email about the departure right away.
      */
     public function markConfirmed(): void

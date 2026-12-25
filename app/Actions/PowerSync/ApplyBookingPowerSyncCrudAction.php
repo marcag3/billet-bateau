@@ -2,6 +2,7 @@
 
 namespace App\Actions\PowerSync;
 
+use App\Actions\CancelBookingWithTripAction;
 use App\Actions\SendBookingConfirmationNotificationAction;
 use App\Data\PowerSync\Bookings\BookingPatchData;
 use App\Data\PowerSync\Bookings\BookingPutData;
@@ -14,6 +15,7 @@ use App\Models\Voyage;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\UploadWarnings;
 use App\Support\Bookings\BoardedBooking;
+use App\Support\Bookings\GuestBookingLock;
 use App\Support\Trips\TripSeatOccupancy;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
@@ -104,6 +106,8 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         $resolved = BookingResolvedPutData::validateAndCreate($merged);
 
         $trip = $this->resolveTripForBooking($resolved->trip_id, $programId);
+        $existing = $this->lock($id, $existing?->trip_id, (string) $trip->getKey());
+        $cancelledVoyage = $trip->cancelledVoyage();
 
         $attributes = [
             'program_id' => $programId,
@@ -115,6 +119,14 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($existing !== null) {
             $existing->forceFill($attributes);
+
+            // Sent again: whoever cancelled the booking, there is no trip to bring it back to.
+            if ($existing->trashed() && $cancelledVoyage !== null && ! $existing->isDirty('trip_id')) {
+                $existing->save();
+                $this->warnIfCancelledWithTrip($existing);
+
+                return;
+            }
 
             if ($existing->trashed() || $existing->isDirty('trip_id')) {
                 $existing->markConfirmed();
@@ -137,13 +149,17 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
                 $this->modifiedBookings->add($existing);
             }
 
+            $this->cancelWithTrip($existing, $cancelledVoyage);
+
             return;
         }
 
-        Booking::query()->create([
+        $booking = Booking::query()->create([
             'id' => $id,
             ...$attributes,
         ]);
+
+        $this->cancelWithTrip($booking, $cancelledVoyage);
     }
 
     /**
@@ -154,6 +170,9 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         $booking = Booking::withTrashed()->whereKey($id)->firstOrFail();
 
         $this->assertProgramManaged((string) $booking->program_id, $userId);
+
+        $targetTripId = $patch->trip_id instanceof Optional ? null : $patch->trip_id;
+        $booking = $this->lock($id, $booking->trip_id, $targetTripId) ?? $booking;
 
         $wasTrashed = $booking->trashed();
         $tripIdChanged = false;
@@ -178,6 +197,10 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             $booking->trip_id = $patch->trip_id;
         }
 
+        $cancelledVoyage = Trip::query()->whereKey($booking->trip_id)->first()?->cancelledVoyage();
+        // The device did not know that the trip was cancelled, or sends again what it restored.
+        $staysCancelledWithTrip = $cancelledVoyage !== null && ! $tripIdChanged && $booking->isCancelledWithTrip();
+
         if (! ($patch->contact_name instanceof Optional)) {
             if ($patch->contact_name === null || trim($patch->contact_name) === '') {
                 throw ValidationException::withMessages([
@@ -199,7 +222,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
                 : trim($patch->contact_phone);
         }
 
-        if (! ($patch->deleted_at instanceof Optional)) {
+        if (! ($patch->deleted_at instanceof Optional) && ! ($patch->deleted_at === null && $staysCancelledWithTrip)) {
             if ($wasTrashed && $patch->deleted_at === null) {
                 $restoring = true;
             }
@@ -245,8 +268,30 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         $confirming = ! $booking->isConfirmed()
             && ($patch->confirmation_expires_at === null || $tripIdChanged || $restoring);
 
+        // The guest had not confirmed in time, so the cancellation of the trip sent them no email.
+        $wasNotTold = $confirming
+            && $booking->isCancelledWithTrip()
+            && $booking->confirmation_expires_at?->lte($booking->deleted_at);
+
         if ($confirming) {
             $booking->markConfirmed();
+        }
+
+        if ($cancelledVoyage !== null && ! $booking->trashed()) {
+            if ($tripIdChanged || $restoring) {
+                $booking->restartDepartureFollowUp();
+            }
+
+            // No seat to check: the booking gives them up at once.
+            $booking->save();
+
+            if ($tripIdChanged) {
+                $this->joinTrip($booking);
+            }
+
+            $this->cancelWithTrip($booking, $cancelledVoyage);
+
+            return;
         }
 
         if ($tripIdChanged || $restoring) {
@@ -258,25 +303,29 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
                 function () use ($booking, $tripIdChanged): void {
                     $booking->save();
 
-                    // A seat given away on the previous trip is a normal reservation on the new one.
                     if ($tripIdChanged) {
-                        $booking->bookingTickets()->update(['released_at' => null]);
-                        $this->leavePreviousTrips($booking);
+                        $this->joinTrip($booking);
                     }
                 },
             );
         } else {
             // Like boarding, a confirmation on the dock is accepted even over capacity: these guests are
-            // there, and a rejected upload would take them off the list. The lock only makes sure that a
+            // there, and a rejected upload would take them off the list. The lock of the trip makes sure that a
             // guest booking online at the same moment sees their seats as taken.
-            if ($confirming) {
-                Trip::query()->whereKey($booking->trip_id)->lockForUpdate()->first();
-            }
-
             $booking->save();
         }
 
-        if ($booking->trashed() && ! ($patch->deleted_at instanceof Optional) && $booking->passengers()->exists()) {
+        $isPutOnTrip = $targetTripId !== null || $patch->deleted_at === null || $patch->confirmation_expires_at === null;
+
+        if ($isPutOnTrip && $staysCancelledWithTrip) {
+            $this->warnIfCancelledWithTrip($booking);
+        }
+
+        if ($wasNotTold) {
+            $this->modifiedBookings->addCancelledWithTrip($booking);
+        }
+
+        if ($booking->trashed() && is_string($patch->deleted_at) && $booking->passengers()->exists()) {
             $this->uploadWarnings->add(__('Someone had already boarded with this booking. They stay on the manifest.'));
         }
 
@@ -293,6 +342,50 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->modifiedBookings->add($booking);
+    }
+
+    /**
+     * Locks the trips that the booking leaves and joins, like whoever cancels them, then reads the booking
+     * again. In the order of {@see GuestBookingLock}, to avoid deadlocks.
+     */
+    private function lock(string $id, ?string $tripId, ?string $targetTripId): ?Booking
+    {
+        $tripIds = array_filter([$tripId, $targetTripId]);
+
+        Trip::query()->whereKey($tripIds)->orderBy('id')->lockForUpdate()->get(['id']);
+
+        return Booking::withTrashed()->whereKey($id)->lockForUpdate()->first();
+    }
+
+    /**
+     * A device offline did not know that the trip was cancelled. The booking follows it like the others: it
+     * comes back with the trip, and its guest gets the same email.
+     */
+    private function cancelWithTrip(Booking $booking, ?Voyage $cancelledVoyage): void
+    {
+        if ($cancelledVoyage === null) {
+            return;
+        }
+
+        CancelBookingWithTripAction::run($booking, $cancelledVoyage);
+        $this->modifiedBookings->addCancelledWithTrip($booking);
+        $this->uploadWarnings->addCancelledWithTrip($booking);
+    }
+
+    private function warnIfCancelledWithTrip(Booking $booking): void
+    {
+        if ($booking->isCancelledWithTrip()) {
+            $this->uploadWarnings->addCancelledWithTrip($booking);
+        }
+    }
+
+    /**
+     * A seat given away on the previous trip is a normal reservation on the new one.
+     */
+    private function joinTrip(Booking $booking): void
+    {
+        $booking->bookingTickets()->update(['released_at' => null]);
+        $this->leavePreviousTrips($booking);
     }
 
     private function leavePreviousTrips(Booking $booking): void

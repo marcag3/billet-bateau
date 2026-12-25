@@ -9,6 +9,7 @@ use App\Models\Voyage;
 use App\Notifications\BookingReactivationNotification;
 use App\Support\AppLocale;
 use App\Support\Voyages\VoyageProgramResolver;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -44,21 +45,22 @@ final class UncancelVoyageAction
             ]);
         }
 
-        $bookingsToRestore = Booking::onlyTrashed()
-            ->where('cancelled_by_voyage_id', $voyage->getKey())
-            ->with([
-                'program:id,name,email_signature,timezone',
-                'trip:id,scheduled_departure_at,product_id',
-                'trip.product:id,name,description,banner_object_key,boat_type_id',
-                'trip.product.boatType:id,banner_object_key',
-                'bookingTickets.ticketType:id,title',
-            ])
-            ->get();
-
         $createdForTripCancellation = $voyage->cancelled_from_status === null;
 
-        DB::transaction(function () use ($voyage, $trip, $bookingsToRestore, $createdForTripCancellation, $userId): void {
+        $bookingsToRestore = DB::transaction(function () use ($voyage, $trip, $createdForTripCancellation, $userId): Collection {
+            // A sale made offline may be cancelled with the trip until this lock.
             Trip::query()->whereKey($trip->getKey())->lockForUpdate()->first(['id']);
+
+            $bookingsToRestore = Booking::onlyTrashed()
+                ->where('cancelled_by_voyage_id', $voyage->getKey())
+                ->with([
+                    'program:id,name,email_signature,timezone',
+                    'trip:id,scheduled_departure_at,product_id',
+                    'trip.product:id,name,description,banner_object_key,boat_type_id',
+                    'trip.product.boatType:id,banner_object_key',
+                    'bookingTickets.ticketType:id,title',
+                ])
+                ->get();
 
             foreach ($bookingsToRestore as $booking) {
                 $booking->cancelled_by = null;
@@ -71,7 +73,7 @@ final class UncancelVoyageAction
             if ($createdForTripCancellation && $voyage->passengers()->doesntExist()) {
                 $voyage->delete();
 
-                return;
+                return $bookingsToRestore;
             }
 
             $restoredStatus = VoyageStatus::tryFrom((string) $voyage->cancelled_from_status)
@@ -88,6 +90,8 @@ final class UncancelVoyageAction
             $voyage->cancelled_from_status = null;
             $voyage->user_id ??= $userId;
             $voyage->save();
+
+            return $bookingsToRestore;
         });
 
         foreach ($bookingsToRestore as $booking) {

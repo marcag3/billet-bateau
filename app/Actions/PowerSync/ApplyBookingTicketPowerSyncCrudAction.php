@@ -12,6 +12,7 @@ use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\PowerSync\ModifiedBookings;
+use App\PowerSync\UploadWarnings;
 use App\Support\ArrivalDeadline;
 use App\Support\Trips\TripSeatOccupancy;
 use Carbon\CarbonImmutable;
@@ -24,13 +25,17 @@ use Spatie\LaravelData\Optional;
  * Applies PowerSync CRUD for {@see BookingTicket} rows (booking_tickets upload type).
  *
  * Idempotent semantics: {@see PowerSyncCrudEntryData::OP_DELETE} is a no-op when the target row does not exist.
- * So is it when the {@see Booking} of the ticket is cancelled: the cancelled seat is still counted.
+ * So is it when the {@see Booking} of the ticket is cancelled: the cancelled seat is still counted. A booking
+ * cancelled with its trip still takes every change, to be complete when the trip is restored.
  *
  * @extends PowerSyncCrudAction<BookingTicketPutData, BookingTicketPatchData>
  */
 final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
 {
-    public function __construct(private readonly ModifiedBookings $modifiedBookings) {}
+    public function __construct(
+        private readonly ModifiedBookings $modifiedBookings,
+        private readonly UploadWarnings $uploadWarnings,
+    ) {}
 
     protected function tableName(): string
     {
@@ -55,8 +60,8 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $booking = Booking::query()->whereKey($bookingTicket->booking_id)->first();
-        if ($booking === null) {
+        $booking = Booking::withTrashed()->whereKey($bookingTicket->booking_id)->first();
+        if ($booking === null || ($booking->trashed() && ! $booking->isCancelledWithTrip())) {
             return;
         }
 
@@ -125,6 +130,9 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         TripSeatOccupancy::guard((string) $booking->trip_id, 'data', $write);
+
+        // Read under the lock of the trip, which may have been cancelled after the booking was sent.
+        $this->warnIfCancelledWithTrip($booking->refresh());
     }
 
     /**
@@ -245,6 +253,15 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         if (Arr::except($bookingTicket->getChanges(), ['released_at', 'updated_at']) !== []) {
             $this->modifiedBookings->add($booking);
         }
+
+        $this->warnIfCancelledWithTrip($booking);
+    }
+
+    private function warnIfCancelledWithTrip(Booking $booking): void
+    {
+        if ($booking->isCancelledWithTrip()) {
+            $this->uploadWarnings->addCancelledWithTrip($booking);
+        }
     }
 
     /**
@@ -285,7 +302,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
 
     private function assertBookingNotCancelled(Booking $booking): void
     {
-        if ($booking->trashed()) {
+        if ($booking->trashed() && ! $booking->isCancelledWithTrip()) {
             throw ValidationException::withMessages([
                 'booking' => __('This booking has been cancelled and cannot be modified.'),
             ]);
