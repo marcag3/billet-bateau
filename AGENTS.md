@@ -28,7 +28,7 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 
 - In dev, `deploy/config/powersync` is bind-mounted. After you edit the sync config, run `docker compose restart powersync`.
 - In production, PowerSync is embedded in the app image (`Dockerfile`, `powersync_vendor` stage → `/opt/powersync`) and runs as the `powersync` compose service (`start -r unified`). Buckets are compacted daily at 03:00 by `powersync:compact`.
-- Before you open the app in Claude's built-in browser, or to simulate offline or a server error there, read `docs/agents/offline-testing.md`: PowerSync does not start in that browser without its script.
+- Before you try the app in a browser, or simulate offline or a server error, read `docs/agents/offline-testing.md`: a script drives a real Chromium, and PowerSync does not start in Claude's built-in browser without help.
 
 ## Where to look
 
@@ -126,39 +126,9 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 # Laravel Boost
 
-## Tools
-
-- Laravel Boost is an MCP server with tools designed specifically for this application. Prefer Boost tools over manual alternatives like shell commands or file reads.
-- Use `database-query` to run read-only queries against the database instead of writing raw SQL in tinker.
-- Use `database-schema` to inspect table structure before writing migrations or models.
-- Use `get-absolute-url` to resolve the correct scheme, domain, and port for project URLs. Always use this before sharing a URL with the user.
-- Use `browser-logs` to read browser logs, errors, and exceptions. Only recent logs are useful, ignore old entries.
-
-## Searching Documentation (IMPORTANT)
-
-- Use `search-docs` before changes that depend on Laravel ecosystem APIs, behavior, configuration, or version-specific syntax. Skip it for copy-only edits and other changes where package documentation is irrelevant. Reuse sufficient results already in context instead of searching again.
-- Pass a `packages` array to scope results when you know which packages are relevant.
-- Use multiple broad, topic-based queries: `['rate limiting', 'routing rate limiting', 'routing']`. Expect the most relevant results first.
-- Do not add package names to queries because package info is already shared. Use `test resource table`, not `filament 4 test resource table`.
-
-### Search Syntax
-
-1. Use words for auto-stemmed AND logic: `rate limit` matches both "rate" AND "limit".
-2. Use `"quoted phrases"` for exact position matching: `"infinite scroll"` requires adjacent words in order.
-3. Combine words and phrases for mixed queries: `middleware "rate limit"`.
-4. Use multiple queries for OR logic: `queries=["authentication", "middleware"]`.
-
-## Artisan
-
-- Run Artisan commands directly via the command line (e.g., `php artisan route:list`). Use `php artisan list` to discover available commands and `php artisan [command] --help` to check parameters.
-- Inspect routes with `php artisan route:list`. Filter with: `--method=GET`, `--name=users`, `--path=api`, `--except-vendor`, `--only-vendor`.
-- Read configuration values using dot notation: `php artisan config:show app.name`, `php artisan config:show database.default`. Or read config files directly from the `config/` directory.
-
-## Tinker
-
-- Execute PHP in app context for debugging and testing code. Do not create models without user approval, prefer tests with factories instead. Prefer existing Artisan commands over custom tinker code.
-- Always use single quotes to prevent shell expansion: `php artisan tinker --execute 'Your::code();'`
-  - Double quotes for PHP strings inside: `php artisan tinker --execute 'User::where("active", true)->count();'`
+- Read the local database with the `database-query` tool of the `laravel-boost` MCP server.
+- Before a change that depends on the API or the behaviour of a Laravel package, use its `search-docs` tool, unless the results are already in context. Send several short topics at once (`['rate limiting', 'routing']`), without the names of the packages.
+- `php artisan tinker --execute '…'` runs PHP in the app: single quotes outside, double quotes inside. A test with factories proves more than a snippet.
 
 === php rules ===
 

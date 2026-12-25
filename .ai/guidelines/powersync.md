@@ -25,7 +25,7 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 
 - In dev, `deploy/config/powersync` is bind-mounted. After you edit the sync config, run `docker compose restart powersync`.
 - In production, PowerSync is embedded in the app image (`Dockerfile`, `powersync_vendor` stage → `/opt/powersync`) and runs as the `powersync` compose service (`start -r unified`). Buckets are compacted daily at 03:00 by `powersync:compact`.
-- Before you open the app in Claude's built-in browser, or to simulate offline or a server error there, read `docs/agents/offline-testing.md`: PowerSync does not start in that browser without its script.
+- Before you try the app in a browser, or simulate offline or a server error, read `docs/agents/offline-testing.md`: a script drives a real Chromium, and PowerSync does not start in Claude's built-in browser without help.
 
 ## Where to look
 
