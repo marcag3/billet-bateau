@@ -25,7 +25,7 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
         check_ins: collections.check_ins.value,
     }));
 
-    const { data, isReady } = useLiveQuery(
+    const { data, isReady, collection } = useLiveQuery(
         (queryBuilder) => {
             const cols = queryCollections.value;
             return areControlPanelQueryCollectionsReady(cols, programId.value)
@@ -35,8 +35,18 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
         [queryCollections, programId],
     );
 
+    /** Waits for every collection of the query. */
+    async function loadRows(): Promise<ControlPanelTripCardQueryRow[]> {
+        const liveRows = collection.value;
+        if (!liveRows) {
+            throw new Error('Collections not ready.');
+        }
+        return (await liveRows.toArrayWhenReady()) as unknown as ControlPanelTripCardQueryRow[];
+    }
+
     return {
         rows: computed(() => (data.value ?? []) as unknown as ControlPanelTripCardQueryRow[]),
+        loadRows,
         /** False until every collection of the query is loaded: a trip could still miss its departure. */
         isReady,
     };

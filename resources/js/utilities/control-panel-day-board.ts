@@ -251,6 +251,14 @@ export function controlPanelCardOccupiedCount(card: {
         return card.passengers.length;
     }
 
+    return controlPanelCardReservedCount(card);
+}
+
+/** Seats that no other guest can take: after the departure, an absent guest still holds theirs. */
+export function controlPanelCardReservedCount(card: {
+    passengers: readonly unknown[];
+    pendingBookingGroups: readonly { ticketCount: number }[];
+}): number {
     const pending = card.pendingBookingGroups.reduce(
         (sum, group) => sum + group.ticketCount,
         0,

@@ -15,10 +15,11 @@ const Panel = defineComponent({
             { id: 'bob', canBoard: true },
         ]);
         const trips = ref(['t0', 't1', 't2']);
+        const isLocked = ref(false);
         const root = useTemplateRef<HTMLElement>('root');
         const { restoreAfterDialog } = useControlPanelFocus(() => root.value, [lines, trips]);
 
-        return { lines, trips, restoreAfterDialog };
+        return { lines, trips, isLocked, restoreAfterDialog };
     },
     template: `
         <div ref="root">
@@ -32,7 +33,7 @@ const Panel = defineComponent({
                         <button v-if="line.canBoard" :id="'board-' + line.id" />
                     </div>
                 </div>
-                <button :id="'cancel-' + trip" />
+                <button :id="'cancel-' + trip" :disabled="isLocked" />
             </section>
         </div>
     `,
@@ -135,5 +136,19 @@ describe('useControlPanelFocus', () => {
         dialog.remove();
         await panel.restoreAfterDialog();
         expect(document.activeElement?.id).toBe('bob');
+    });
+
+    it('goes to the title of the trip after a dialog that left its button disabled', async () => {
+        const { panel, focus } = mountPanel();
+        focus('cancel-t1');
+        panel.lines = [...panel.lines];
+        await flushPromises();
+        (document.activeElement as HTMLElement).blur();
+
+        panel.isLocked = true;
+        await flushPromises();
+        await panel.restoreAfterDialog();
+
+        expect(document.activeElement?.id).toBe('t1');
     });
 });

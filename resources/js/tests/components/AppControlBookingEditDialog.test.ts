@@ -654,6 +654,66 @@ describe('AppControlBookingEditDialog', () => {
         expect(text(sheet())).toContain('Billets (4)');
     });
 
+    describe('on a trip of three seats', () => {
+        const FULL = 'Cette sortie est complète.';
+        const products = [
+            { id: 'product-1', name: 'Rabaska', boat_type_id: null, water_route_id: 'route-1', capacity: 3 },
+        ];
+        const add = () => button('Ajouter un billet');
+
+        it('says that no ticket can be added once it is full, and still removes one', async () => {
+            useData({ products });
+            await openSheet();
+
+            expect(add().disabled).toBe(true);
+            expect(text(document.getElementById(add().getAttribute('aria-describedby') ?? '') as Element)).toBe(FULL);
+            expect(button('Retirer le billet de Luc').disabled).toBe(false);
+
+            collections().booking_tickets.value.delete('t3');
+            await settle();
+            expect(add().disabled).toBe(false);
+        });
+
+        it('lets staff add a ticket that takes no seat, to a booking that was not confirmed in time', async () => {
+            const [booking] = collections().bookings.value.toArray;
+            useData({
+                products,
+                bookings: [
+                    { ...booking, confirmation_expires_at: '2026-06-15T14:00:00Z' },
+                    { ...booking, id: 'booking-2' },
+                ],
+                booking_tickets: [
+                    ticket('t1', 'Marie'),
+                    ...['t2', 't3', 't4'].map((id) => ticket(id, 'Luc', { booking_id: 'booking-2' })),
+                ],
+            });
+            await openSheet();
+
+            expect(add().disabled).toBe(false);
+        });
+
+        it('refuses the ticket when another device sold the last seat meanwhile, and keeps what is typed', async () => {
+            useData({ products, booking_tickets: [ticket('t1', 'Marie'), ticket('t2', 'Marie')] });
+            await openSheet();
+            await press('Ajouter un billet');
+            const dialog = () => document.querySelector('[aria-labelledby="booking-ticket-title"]') as HTMLElement;
+            field('Type de billet', dialog()).click();
+            await settle();
+            document.querySelector<HTMLElement>('[role="option"]')?.click();
+            await settle();
+            await type(field('Nom', dialog()), 'Zoé');
+
+            collections().booking_tickets.value.insert(ticket('t3', 'Luc'));
+            await settle();
+            dialog().querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+            await settle();
+
+            expect(collections().booking_tickets.value.size).toBe(3);
+            expect(field('Nom', dialog()).value).toBe('Zoé');
+            expect([...document.querySelectorAll('.q-notification__message')].map(text)).toContain(FULL);
+        });
+    });
+
     it('warns outside the constraints of the chosen trip or with another ticket, and saves anyway', async () => {
         const trip = { program_id: 'program-1', product_id: 'product-1' };
         const constraints = { policy: 'custom', allowed_ticket_type_ids: ['adult'], min_per_booking: 1, max_per_booking: 2 };

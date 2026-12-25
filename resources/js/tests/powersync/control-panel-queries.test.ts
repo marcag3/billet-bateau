@@ -629,11 +629,12 @@ describe('control-panel-queries', () => {
         expect(card.passengers.map((passenger) => passenger.name).sort()).toEqual(['Alex', 'Sam']);
     });
 
-    it.each(seatOccupancy.cases)(
-        'counts the same seats as the server: $name',
-        async ({ bookings, passengers, seats }) => {
+    // An absent guest keeps their seat after the departure, until staff give it away.
+    it.each(['ready', 'underway'].flatMap((status) => seatOccupancy.cases.map((example) => ({ ...example, status }))))(
+        'counts the same seats as the server, $status: $name',
+        async ({ status, bookings, passengers, seats }) => {
             const row = await loadTripCardRow({
-                voyages: ['v1', 'v2'].map((id) => ({ id, trip_id: 'trip-1', status: 'ready' })),
+                voyages: ['v1', 'v2'].map((id) => ({ id, trip_id: 'trip-1', status })),
                 bookings: bookings.map(({ id, tickets: _tickets, ...booking }) => ({
                     id,
                     trip_id: 'trip-1',

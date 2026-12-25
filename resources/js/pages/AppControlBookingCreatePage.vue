@@ -16,8 +16,8 @@
                         :options="tripOptions"
                         :label="t('programsControlAdmin.trip')"
                         :disable="isSubmitting"
-                        :error="tripIdProps.error || tripBlockedReason !== ''"
-                        :error-message="tripBlockedReason || tripIdProps.errorMessage"
+                        :error="tripIdProps.error || shownTripBlockedReason !== ''"
+                        :error-message="shownTripBlockedReason || tripIdProps.errorMessage"
                         :display-value="isTripGone ? '' : undefined"
                     />
                     <q-input
@@ -105,6 +105,7 @@ import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useProgram } from '../composables/useProgram';
 import { useProgramTicketTypes } from '../composables/useProgramTicketTypes';
 import { useProgramTripSelectOptions } from '../composables/useProgramTripSelectOptions';
+import { useTripSeats } from '../composables/useTripSeats';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
@@ -150,18 +151,31 @@ const [contactPhone, contactPhoneProps] = quasarField('contact_phone');
 const [country, countryProps] = quasarField('country');
 const [ticketTypeId, ticketTypeIdProps] = quasarField('ticketTypeId');
 
-const { tripOptions, tripRows } = useProgramTripSelectOptions({
+const { tripRows, programTimezone } = useProgramTripSelectOptions({
     onlyScheduledOrBoardingTrips: true,
 });
+
+const { isTripFull, assertSeatForTicket, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef);
+
+/** A full trip stays in the list: staff who look for it see why it is not possible. */
+const tripOptions = computed(() =>
+    tripRows.value.map((trip) => ({ value: String(trip.id), label: tripSelectLabel(trip, programTimezone.value) })),
+);
 
 const selectedTrip = computed(() => tripRows.value.find((trip) => String(trip.id) === tripId.value) ?? null);
 
 /** It left, or was cancelled, since staff chose it. */
 const isTripGone = computed(() => tripId.value !== '' && selectedTrip.value === null);
 
-const tripBlockedReason = computed((): string =>
-    isTripGone.value ? t('programsControlAdmin.tripUnavailable') : '',
-);
+const tripBlockedReason = computed((): string => {
+    if (isTripGone.value) {
+        return t('programsControlAdmin.tripUnavailable');
+    }
+    return isTripFull(tripId.value) ? t('programsControl.capacityFull') : '';
+});
+
+/** Not while the form is sent: the new booking may take the last seat. */
+const shownTripBlockedReason = computed(() => (isSubmitting.value ? '' : tripBlockedReason.value));
 
 const ticketConstraints = computed(() => parseTripTicketConstraints(selectedTrip.value?.ticket_setup));
 
@@ -215,8 +229,10 @@ async function createBooking(
     customFieldMap: Record<string, string>,
 ): Promise<void> {
     const booking = await runWithNotify(
-        () =>
-            createWalkInBooking({
+        async () => {
+            await assertSeatForTicket(values.tripId);
+
+            return createWalkInBooking({
                 programId: programId.value,
                 tripId: values.tripId,
                 ticketQuantities: { [values.ticketTypeId]: 1 },
@@ -225,7 +241,8 @@ async function createBooking(
                 contactPhone: values.contact_phone,
                 country: values.country,
                 customFieldMap,
-            }),
+            });
+        },
         {
             successMessage: t('programsControlAdmin.bookingCreated'),
             errorGeneric: t('programsControl.errorGeneric'),

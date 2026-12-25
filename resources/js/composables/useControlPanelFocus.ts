@@ -6,7 +6,7 @@ const ANCHOR = '[data-focus-anchor]';
  * Keeps the keyboard focus on the control panel. A browser drops the focus when an update removes the
  * focused button (the guest is checked in) or moves its line (guests on board come first).
  *
- * The focus goes back to the same button, else to an element with `data-focus-anchor`: the name or the
+ * The focus goes back to the same button unless it is disabled, else to an element with `data-focus-anchor`: the name or the
  * group before it in the list, else the title of its trip, else the title of the next trip (the
  * previous one after the last), else the message of an empty day. An anchor must do nothing risky,
  * since Enter may be pressed twice. A button outside the cards belongs to the trip whose section id is in
@@ -58,7 +58,7 @@ export function useControlPanelFocus(root: () => HTMLElement | null, changes: Wa
             return;
         }
         const target =
-            [focused, ...fallbacks].find((element) => element.isConnected) ??
+            [focused, ...fallbacks].find((element) => element.isConnected && !element.matches(':disabled')) ??
             root()?.querySelector<HTMLElement>(ANCHOR);
         // Someone who taps or clicks keeps the view where it is.
         target?.focus({ preventScroll: !byKeyboard });

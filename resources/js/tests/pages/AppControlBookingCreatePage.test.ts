@@ -52,6 +52,10 @@ async function openPage(questions: string[], rows: Record<string, (Record<string
         ticket_types: collectionOf('ticket_types'),
         bookings: collectionOf('bookings'),
         booking_tickets: collectionOf('booking_tickets'),
+        passengers: collectionOf('passengers'),
+        check_ins: collectionOf('check_ins'),
+        voyage_boat: collectionOf('voyage_boat'),
+        voyage_guide: collectionOf('voyage_guide'),
     };
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
@@ -244,6 +248,71 @@ describe('AppControlBookingCreatePage', () => {
         expect(errors()).toEqual([]);
         await submit();
         await vi.waitFor(() => expect(collections.bookings.value.toArray).toMatchObject([{ trip_id: 'trip-2' }]));
+    });
+
+    describe('on a trip of one seat', () => {
+        const FULL = 'Cette sortie est complète.';
+        const booking = { ...program, id: 'booking-1', trip_id: 'trip-1', contact_name: 'Alex', deleted_at: null };
+        const ticket = { id: 'ticket-1', booking_id: 'booking-1', name: 'Alex', released_at: null };
+        const rows = { ...TRIP_ROWS, products: [{ ...TRIP_ROWS.products[0], capacity: 1 }] };
+        const tripLabel = (wrapper: Awaited<ReturnType<typeof openPage>>['wrapper']) =>
+            wrapper.findAllComponents({ name: 'QSelect' })[0].props('options')?.[0].label;
+
+        it('says in the list that it is full, and why it cannot be chosen', async () => {
+            const { wrapper, collections, submit, errors } = await openFilledPage({
+                ...rows,
+                bookings: [booking],
+                booking_tickets: [ticket],
+            });
+
+            expect(tripLabel(wrapper)).toMatch(/ · Complet$/);
+            expect(errors()).toEqual([FULL]);
+            await submit();
+            await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Sortie'));
+            expect(collections.bookings.value.toArray).toHaveLength(1);
+        });
+
+        it.each([
+            ['given away', {}, { released_at: '2026-06-15T14:55:00Z' }],
+            ['of a booking that was not confirmed in time', { confirmation_expires_at: '2026-06-15T14:00:00Z' }, {}],
+        ])('counts a seat %s as free', async (_case, bookingChange, ticketChange) => {
+            const { wrapper, collections, submit } = await openFilledPage({
+                ...rows,
+                bookings: [{ ...booking, ...bookingChange }],
+                booking_tickets: [{ ...ticket, ...ticketChange }],
+            });
+
+            expect(tripLabel(wrapper)).toMatch(/ · 1 place libre$/);
+            await submit();
+            await vi.waitFor(() => expect(mocks.push).toHaveBeenCalled());
+            expect(collections.bookings.value.toArray).toHaveLength(2);
+        });
+
+        it('does not call the trip full because of the booking being created', async () => {
+            const { submit, errors } = await openFilledPage(rows);
+            mocks.push.mockReturnValue(new Promise(() => {}));
+
+            await submit();
+            await vi.waitFor(() => expect(mocks.push).toHaveBeenCalled());
+            await flushPromises();
+
+            expect(errors()).toEqual([]);
+        });
+
+        it('refuses when another device sells the last seat while the form is sent', async () => {
+            const { collections, submit, errors } = await openFilledPage(rows);
+            expect(errors()).toEqual([]);
+
+            const sent = submit();
+            collections.bookings.value.insert(booking);
+            collections.booking_tickets.value.insert(ticket);
+            await sent;
+
+            await vi.waitFor(() => expect(errors()).toEqual([FULL]));
+            await flushPromises();
+            expect(collections.bookings.value.toArray).toHaveLength(1);
+            expect(mocks.push).not.toHaveBeenCalled();
+        });
     });
 
     it('keeps each answer with its question when a sync changes the questions', async () => {

@@ -189,6 +189,9 @@
                             @remove="confirmDeleteTicket(line)"
                         />
                     </q-list>
+                    <p v-if="addTicketBlockedReason" id="booking-add-ticket-blocked" class="text-body2 mb-2!">
+                        {{ addTicketBlockedReason }}
+                    </p>
                     <q-btn
                         outline
                         no-caps
@@ -196,8 +199,8 @@
                         icon="add"
                         class="min-h-11!"
                         :label="t('programsControlAdmin.addTicket')"
-                        :disable="ticketsLockReason !== ''"
-                        :aria-describedby="ticketsLockReason ? 'booking-tickets-lock' : undefined"
+                        :disable="ticketsLockReason !== '' || addTicketBlockedReason !== ''"
+                        :aria-describedby="addTicketLockId"
                         @click="openAddTicket"
                     />
                 </section>
@@ -315,6 +318,7 @@ const {
     ticketQuantities,
     ticketQuantitiesWith,
     ticketsLockReason,
+    addTicketBlockedReason,
     areTicketsReadOnly,
     openAddTicket,
     openEditTicket,
@@ -372,6 +376,12 @@ const isBusy = computed(() => isSubmitting.value || isDeleting.value);
 const areFieldsLocked = computed(() => isBusy.value || isCancelledByTrip.value);
 /** The reason is written under the first field. */
 const fieldsLockId = computed(() => (isCancelledByTrip.value ? 'booking-trip-lock' : undefined));
+const addTicketLockId = computed(() => {
+    if (ticketsLockReason.value !== '') {
+        return 'booking-tickets-lock';
+    }
+    return addTicketBlockedReason.value === '' ? undefined : 'booking-add-ticket-blocked';
+});
 const hasNoEmail = computed(() => String(contactEmail.value ?? '').trim() === '');
 
 /** The buttons come and go with the check-in, the status and the tickets. */

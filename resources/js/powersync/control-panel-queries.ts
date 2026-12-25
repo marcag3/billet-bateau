@@ -16,7 +16,7 @@ import {
 import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from './joined-queries';
 import type { ControlPanelQueryCollections } from './control-panel-collection-types';
 import { toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
-import { controlPanelCardOccupiedCount } from '../utilities/control-panel-day-board';
+import { controlPanelCardReservedCount } from '../utilities/control-panel-day-board';
 import { ticketsWithoutPassenger } from '../utilities/booking-attendance';
 import { currentTripVoyage } from '../utilities/trip-voyage';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
@@ -457,7 +457,7 @@ export function mapControlPanelTripCardRow(
     };
 }
 
-/** Seats taken on each trip, as shown on its card. */
+/** Seats taken on each trip, counted like the server does before it accepts a ticket. */
 export function seatsTakenByTripId(
     rows: readonly ControlPanelTripCardQueryRow[],
     nowMs: number,
@@ -465,7 +465,7 @@ export function seatsTakenByTripId(
     return new Map(
         rows.map((row) => [
             String(row.id),
-            controlPanelCardOccupiedCount(mapControlPanelTripCardRow(row, nowMs)),
+            controlPanelCardReservedCount(mapControlPanelTripCardRow(row, nowMs)),
         ]),
     );
 }

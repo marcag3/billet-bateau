@@ -11,13 +11,11 @@ import {
 } from '../models/bookings/bookings.validation';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { DEFAULT_COUNTRY_CODE } from './useCountryOptions';
-import { useCurrentTime } from './useCurrentTime';
-import { useTripCardRows } from './useTripCardRows';
+import { useTripSeats } from './useTripSeats';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import {
     bookingTicketDisplayName,
     mapControlPanelTripCardRow,
-    seatsTakenByTripId,
 } from '../powersync/control-panel-queries';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import type { BookingOutput } from '../powersync/bookings.collection';
@@ -46,7 +44,6 @@ import {
     parseProgramBookingQuestions,
 } from '../utilities/program-booking-questions';
 import { formatDepartureParts, formatSpokenTime } from '../utilities/program-timezone-datetime';
-import { seatsFreeLabel } from '../utilities/seat-labels';
 import { formatTicketTypePrice } from '../utilities/ticket-type-display';
 import { formatTripSelectLabel } from '../utilities/trip-select-label';
 import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
@@ -221,9 +218,9 @@ export function useControlBookingEditForm(
 
     const passengers = computed(() => liveQueryRows<PassengerOutput>(passengersRaw.value));
 
-    const nowMs = useCurrentTime();
-    const { rows: tripCardRows } = useTripCardRows(powersync.activeProgramIdRef);
-    const seatsByTripId = computed(() => seatsTakenByTripId(tripCardRows.value, nowMs.value));
+    const { nowMs, tripCardRows, seatsByTripId, isTripFull, assertSeatForTicket, tripSelectLabel } = useTripSeats(
+        powersync.activeProgramIdRef,
+    );
 
     /** Card of the trip where the booking is saved: the form may hold another one. */
     const tripCard = computed(() => {
@@ -378,6 +375,18 @@ export function useControlBookingEditForm(
             : '';
     });
 
+    /** A new ticket takes a seat, except on a booking that was not confirmed in time. */
+    const takesSeatForTicket = (): boolean =>
+        bookingConfirmationState(currentBooking.value?.confirmation_expires_at, Date.now()) !== 'expired';
+
+    const addTicketBlockedReason = computed((): string =>
+        ticketsLockReason.value === '' &&
+        confirmationState.value !== 'expired' &&
+        isTripFull(String(currentBooking.value?.trip_id ?? ''))
+            ? t('programsControl.capacityFull')
+            : '',
+    );
+
     /** Saving a cancelled booking books it again, on another trip. */
     const saveLockReason = computed((): string => {
         if (isCancelledByTrip.value) {
@@ -400,13 +409,10 @@ export function useControlBookingEditForm(
                 activeBookedTicketCount: activeCount,
                 bookingTicketCount: ticketCount,
             });
-            const baseLabel = formatTripSelectLabel(trip, programTimezone.value, String(locale.value));
-            const seatsLabel = seatsFreeLabel(activeCount, trip.capacity, t);
-            const label = seatsLabel.length > 0 ? `${baseLabel} · ${seatsLabel}` : baseLabel;
 
             return {
                 value: tripIdValue,
-                label,
+                label: tripSelectLabel(trip, programTimezone.value),
                 disable: !hasCapacity && tripIdValue !== currentTripId,
             };
         });
@@ -725,6 +731,9 @@ export function useControlBookingEditForm(
     }
 
     async function onSubmitTicket(values: BookingTicketRowValues): Promise<void> {
+        if (isSavingTicket.value) {
+            return;
+        }
         const ticketId = editedTicketId.value;
         const { customFieldMap } = answerValidation.value;
         const lockReason = ticketId === null || areTicketsReadOnly.value ? ticketsLockReason.value : '';
@@ -742,6 +751,9 @@ export function useControlBookingEditForm(
                 if (ticketId !== null) {
                     await updateBookingTicket(ticketId, values);
                 } else {
+                    if (takesSeatForTicket()) {
+                        await assertSeatForTicket(String(currentBooking.value?.trip_id ?? ''));
+                    }
                     await insertBookingTicket(bookingId.value, {
                         ticketTypeId: values.ticketTypeId,
                         name: values.name,
@@ -855,6 +867,7 @@ export function useControlBookingEditForm(
         ticketQuantities,
         ticketQuantitiesWith,
         ticketsLockReason,
+        addTicketBlockedReason,
         areTicketsReadOnly,
         openAddTicket,
         openEditTicket,
