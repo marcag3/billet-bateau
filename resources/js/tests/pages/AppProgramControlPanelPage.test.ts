@@ -218,6 +218,29 @@ describe('AppProgramControlPanelPage at 14:10', () => {
         expect(dialog.props('open')).toBe(false);
     });
 
+    it('offers only the guides of the open program, and names those of a trip on the water', async () => {
+        Object.assign(mocks.collections, {
+            guides: shallowRef(
+                localCollection([
+                    { id: 'guide-1', program_id: 'p1', name: 'Marie' },
+                    { id: 'guide-2', program_id: 'p2', name: 'Paul' },
+                ]),
+            ),
+        });
+        const onWater = trip('14:00', 'underway');
+        Object.assign(onWater, { initialGuideIds: ['guide-1'] });
+        const { wrapper } = openPanel([onWater, trip('14:30', 'ready')]);
+        await flushPromises();
+        expect(wrapper.get('#trip-14\\:00').find('[title="Marie"]').exists()).toBe(true);
+
+        await wrapper.findAll('section button').find((button) => button.text() === 'Départ')!.trigger('click');
+        await flushPromises();
+
+        expect(wrapper.getComponent(AppControlPanelStartVoyageModal).props('guideOptions')).toEqual([
+            { value: 'guide-1', label: 'Marie' },
+        ]);
+    });
+
     it('goes back to a trip that left the screen when its arrival is undone', async () => {
         const onWater = trip('14:00', 'underway');
         const { wrapper, tripCards, firstInView } = openPanel([onWater, ...upcoming]);
@@ -269,7 +292,7 @@ describe('AppProgramControlPanelPage at 14:10', () => {
             voyage_boat: shallowRef(localCollection([{ id: 'vb-1', voyage_id: 'v-0', boat_id: 'boat-1' }])),
             voyage_guide: shallowRef(localCollection([{ id: 'vg-1', voyage_id: 'v-0', guide_id: 'guide-1' }])),
             boats: shallowRef(localCollection([{ id: 'boat-1', program_id: 'p1', name: 'Rabaska 1', capacity: 4 }])),
-            guides: shallowRef(localCollection([{ id: 'guide-1', name: 'Marie' }])),
+            guides: shallowRef(localCollection([{ id: 'guide-1', program_id: 'p1', name: 'Marie' }])),
             trips: shallowRef(localCollection()),
             products: shallowRef(localCollection()),
         });

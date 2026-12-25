@@ -84,7 +84,6 @@ import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { useQuasar, type QPage } from "quasar";
-import { useLiveQuery } from "@tanstack/vue-db";
 import { usePageLayout } from "../composables/usePageLayout";
 import {
     useControlPanelDayBoard,
@@ -106,8 +105,8 @@ import { useGuestSuggestions } from "../composables/useGuestSuggestions";
 import { useOnWaterVoyages } from "../composables/useOnWaterVoyages";
 import { useOtherDayBoarding } from "../composables/useOtherDayBoarding";
 import { useProgramBoats } from "../composables/useProgramBoats";
+import { useProgramGuides } from "../composables/useProgramGuides";
 import { useProgramTicketTypes } from "../composables/useProgramTicketTypes";
-import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppControlPanelDayToolbar from "../components/control-panel/AppControlPanelDayToolbar.vue";
 import AppControlPanelTripBar from "../components/control-panel/AppControlPanelTripBar.vue";
@@ -145,7 +144,6 @@ const route = useRoute();
 const $q = useQuasar();
 const { confirm } = useConfirmDialog();
 const { confirmCancelTrip, confirmUncancelTrip, confirmRevertDeparture } = useCancellationDialogs();
-const powersync = getAppPowerSyncContext();
 
 usePageLayout({ documentTitleKey: "programsControl.title" });
 
@@ -225,20 +223,9 @@ const { checkInBooking } = useControlPanelCheckIn();
 const { undoCheckInForPassenger } = useControlPanelUndoCheckIn();
 const { releaseSeats } = useControlPanelSeatRelease();
 
-const guidesCollection = powersync.collections.guides;
-
 const { data: boatsRaw } = useProgramBoats(programId);
 
-const { data: guidesRaw } = useLiveQuery(
-    (queryBuilder) => {
-        const col = guidesCollection.value;
-        if (!col) {
-            return undefined;
-        }
-        return queryBuilder.from({ g: col });
-    },
-    [guidesCollection],
-);
+const { data: guidesRaw } = useProgramGuides(programId);
 
 const { data: ticketTypesRaw } = useProgramTicketTypes(programId);
 
