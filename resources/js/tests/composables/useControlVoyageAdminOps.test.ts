@@ -266,3 +266,107 @@ describe('cancelTrip, then the button of its notice', () => {
         expect(notice).toEqual({ type: 'negative', message: 'disk full' });
     });
 });
+
+describe('undoing a departure or an arrival', () => {
+    const showTrip = vi.fn();
+    const undo = { caption: '14 h, Rabaska', showTrip };
+
+    beforeEach(() => {
+        mocks.notify.mockReset();
+        showTrip.mockReset();
+    });
+
+    /** Clears the notices, and returns the last one. */
+    function takeNotice() {
+        const notice = mocks.notify.mock.lastCall?.[0];
+        mocks.notify.mockClear();
+        return notice;
+    }
+
+    async function clickUndo(notice: { actions: { handler: () => void }[] }): Promise<void> {
+        notice.actions[0].handler();
+        await vi.waitFor(() => expect(showTrip).toHaveBeenCalledOnce());
+    }
+
+    it('takes a trip back to boarding from the notice of its departure, with its boats and guides', async () => {
+        const collections = useCollections({ voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status: 'ready' }] });
+        await depart({ undo });
+        const notice = takeNotice();
+        expect(notice).toMatchObject({
+            message: 'programsControl.departSuccess',
+            caption: '14 h, Rabaska',
+            actions: [{ label: 'programsControlAdmin.revertDepart' }, { 'aria-label': 'common.close' }],
+        });
+
+        await clickUndo(notice);
+
+        expect(collections.voyages.toArray).toMatchObject([{ id: 'voyage-1', status: 'ready', started_at: null }]);
+        expect(collections.voyage_boat.size).toBe(2);
+        expect(collections.voyage_guide.size).toBe(1);
+        expect(takeNotice()).toMatchObject({ type: 'positive', message: 'programsControlAdmin.revertDepartSuccess' });
+    });
+
+    it('takes a voyage back on the water from the notice of its arrival', async () => {
+        const collections = useCollections({
+            voyages: [{ id: 'voyage-1', status: 'underway', started_at: 'earlier' }],
+        });
+        await useControlVoyageAdminOps().markArrival('voyage-1', undo);
+        const notice = takeNotice();
+        expect(notice).toMatchObject({
+            caption: '14 h, Rabaska',
+            actions: [{ label: 'programsControlAdmin.revertArrive' }, {}],
+        });
+
+        await clickUndo(notice);
+
+        expect(collections.voyages.toArray).toMatchObject([
+            { status: 'underway', started_at: 'earlier', arrived_at: null },
+        ]);
+    });
+
+    it('counts a double click on the button once', async () => {
+        useCollections();
+        await depart({ undo });
+        const notice = takeNotice();
+
+        notice.actions[0].handler();
+        await clickUndo(notice);
+
+        expect(mocks.notify.mock.calls).toMatchObject([[{ type: 'positive' }]]);
+    });
+
+    it('offers no button where the voyage itself has one', async () => {
+        useCollections();
+
+        await depart();
+
+        expect(takeNotice().actions).toBeUndefined();
+    });
+
+    it.each([
+        ['completed', 'programsControl.revertDepartArrived'],
+        ['ready', 'programsControl.arrivalNotOnWater'],
+        ['cancelled', 'programsControl.arrivalNotOnWater'],
+    ])('leaves a departure whose voyage is %s meanwhile', async (status, message) => {
+        const collections = useCollections({ voyages: [{ id: 'voyage-1', status, started_at: 'earlier' }] });
+
+        await useControlVoyageAdminOps().revertDeparture('voyage-1');
+
+        expect(collections.voyages.toArray).toMatchObject([{ status, started_at: 'earlier' }]);
+        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message }]]);
+    });
+
+    it.each(['underway', 'ready', 'cancelled'])(
+        'leaves an arrival whose voyage is %s meanwhile',
+        async (status) => {
+            const collections = useCollections({ voyages: [{ id: 'voyage-1', status, arrived_at: 'earlier' }] });
+
+            await useControlVoyageAdminOps().revertArrival('voyage-1');
+
+            expect(collections.voyages.toArray).toMatchObject([{ status, arrived_at: 'earlier' }]);
+            expect(mocks.notify.mock.calls).toEqual([
+                [{ type: 'negative', message: 'programsControl.revertArriveGone' }],
+            ]);
+        },
+    );
+});

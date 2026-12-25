@@ -21,6 +21,9 @@ export const TRIP_DISPLAY_STATUS: Record<
     cancelled: { labelKey: 'programsControl.tripStatusCancelled', icon: 'event_busy', color: '#616161' },
 };
 
+/** Shown with the state of a trip that should have left, not instead of it. The same rules of contrast apply. */
+export const TRIP_LATE_DISPLAY = { labelKey: 'programsControl.tripLate', icon: 'schedule', color: '#c2410c' };
+
 /** The state of a trip, from the status of its departure. Without a departure, the trip is scheduled. */
 export function resolveTripDisplayStatus(
     voyageStatus: string | null | undefined,

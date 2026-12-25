@@ -147,6 +147,7 @@
     "This departure had been cancelled. This guest is on its manifest: check where they are.": "Ce départ avait été annulé. La personne est à son manifeste : vérifiez où elle se trouve.",
     "This departure had already arrived. This guest was added to its manifest: check that they were on board.": "Ce départ était déjà arrivé. La personne a été ajoutée à son manifeste : vérifiez qu'elle était à bord.",
     "Guests had boarded this departure from another device. They stay on its manifest: check where they are.": "Des personnes avaient été embarquées sur ce départ depuis un autre appareil. Elles restent à son manifeste : vérifiez où elles se trouvent.",
+    "This departure was cancelled meanwhile: it stays cancelled.": "Ce départ a été annulé entre-temps : il reste annulé.",
     "This departure was cancelled and cannot start. Restore it first.": "Ce départ a été annulé et ne peut pas commencer. Rétablissez-le d'abord.",
     "This departure was cancelled and cannot be deleted: its trip would open to bookings again. To go back, restore the trip.": "Ce départ a été annulé et ne peut pas être supprimé : sa sortie redeviendrait réservable. Pour revenir en arrière, rétablissez la sortie.",
     "This departure was cancelled and cannot move to another trip. Restore it first.": "Ce départ a été annulé et ne peut pas changer de sortie. Rétablissez-le d'abord.",

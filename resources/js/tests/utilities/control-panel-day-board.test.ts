@@ -9,6 +9,7 @@ import {
     normalizeCalendarYmd,
     isControlPanelTripFinished,
     nextTripDateYmd,
+    isTripLate,
     plannedDepartureTimes,
     resolveControlPanelDepartedAssignmentLabels,
     voyageArrivedOnDateYmd,
@@ -420,5 +421,47 @@ describe('plannedDepartureTimes', () => {
 
     it('is absent without a departure', () => {
         expect(plannedDepartureTimes({ scheduled_departure_at: '2026-06-15T15:00:00Z' }, null, 'America/Toronto', 'fr')).toBeNull();
+    });
+});
+
+describe('isTripLate', () => {
+    // 11:00 in Toronto.
+    const DEPARTURE = '2026-06-15T15:00:00Z';
+    const isLateAt = (now: string, status: string | null = null, plannedAt: string | null = null) =>
+        isTripLate(
+            { scheduled_departure_at: DEPARTURE },
+            status === null ? null : { status, scheduled_departure_at: plannedAt },
+            Date.parse(now),
+        );
+
+    it('starts once the clock shows a later minute than the departure', () => {
+        expect(isLateAt('2026-06-15T15:00:59Z')).toBe(false);
+        expect(isLateAt('2026-06-15T15:01:00Z')).toBe(true);
+        expect(isLateAt('2026-06-15T11:01:00-04:00')).toBe(true);
+    });
+
+    it.each([
+        [null, true],
+        ['draft', true],
+        ['ready', true],
+        ['underway', false],
+        ['completed', false],
+        ['cancelled', false],
+    ])('of a trip whose voyage is %s: %s', (status, isLate) => {
+        expect(isLateAt('2026-06-15T19:00:00Z', status)).toBe(isLate);
+    });
+
+    it('lasts on the days after a trip that never left', () => {
+        expect(isLateAt('2026-06-17T12:00:00Z')).toBe(true);
+    });
+
+    it('follows the planned departure when staff set one', () => {
+        expect(isLateAt('2026-06-15T15:10:00Z', 'ready', '2026-06-15T15:15:00Z')).toBe(false);
+        expect(isLateAt('2026-06-15T15:16:00Z', 'ready', '2026-06-15T15:15:00Z')).toBe(true);
+        expect(isLateAt('2026-06-15T14:50:00Z', 'ready', '2026-06-15T14:45:00Z')).toBe(true);
+    });
+
+    it('needs a time', () => {
+        expect(isTripLate({ scheduled_departure_at: null }, null, Date.parse(DEPARTURE))).toBe(false);
     });
 });

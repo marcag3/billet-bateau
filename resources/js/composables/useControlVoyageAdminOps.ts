@@ -24,6 +24,14 @@ export type VoyageUpsertInput = {
     cancellationReason?: string | null;
 };
 
+/** For a place that hides or moves the trip after the action: its notice then has a button to undo it. */
+export type VoyageUndoInput = {
+    /** Names the trip: several of these notices can be on screen. */
+    caption: string;
+    /** Runs after the undo, whether it worked or not. The focus was on the notice, which is gone. */
+    showTrip: () => void;
+};
+
 export function useControlVoyageAdminOps() {
     const powersync = getAppPowerSyncContext();
     const { t, locale } = useI18n();
@@ -173,8 +181,10 @@ export function useControlVoyageAdminOps() {
         existingVoyage: VoyageOutput | null;
         boatIds: string[];
         guideIds: string[];
+        undo?: VoyageUndoInput;
     }): Promise<boolean> {
-        const isStarted = await runWithNotify(
+        const { undo } = input;
+        const startedVoyageId = await runWithNotify(
             async () => {
                 const voyagesCol = powersync.collections.voyages.value;
                 if (!voyagesCol) {
@@ -237,19 +247,24 @@ export function useControlVoyageAdminOps() {
                     startedAt: new Date().toISOString(),
                 });
 
-                return true;
+                return voyageId;
             },
             {
                 successMessage: t('programsControl.departSuccess'),
+                successAction: undo && {
+                    label: t('programsControlAdmin.revertDepart'),
+                    caption: undo.caption,
+                    handler: (voyageId) => void revertDeparture(voyageId).then(undo.showTrip),
+                },
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
 
-        return isStarted === true;
+        return startedVoyageId !== undefined;
     }
 
     /** Returns whether the arrival is saved. If not, staff were told why. */
-    async function markArrival(voyageId: string): Promise<boolean> {
+    async function markArrival(voyageId: string, undo?: VoyageUndoInput): Promise<boolean> {
         const isArrived = await runWithNotify(
             async () => {
                 // Another device may have changed it while the dialog was open.
@@ -266,6 +281,11 @@ export function useControlVoyageAdminOps() {
             },
             {
                 successMessage: t('programsControl.arriveSuccess'),
+                successAction: undo && {
+                    label: t('programsControlAdmin.revertArrive'),
+                    caption: undo.caption,
+                    handler: () => void revertArrival(voyageId).then(undo.showTrip),
+                },
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
@@ -276,6 +296,15 @@ export function useControlVoyageAdminOps() {
     async function revertDeparture(voyageId: string): Promise<void> {
         await runWithNotify(
             async () => {
+                // It may have arrived since, here or on another device.
+                const status = powersync.collections.voyages.value?.get(voyageId)?.status;
+                if (status === 'completed') {
+                    throw new Error(t('programsControl.revertDepartArrived'));
+                }
+                if (status !== 'underway') {
+                    throw new Error(t('programsControl.arrivalNotOnWater'));
+                }
+
                 await updateVoyage(voyageId, {
                     status: 'ready',
                     startedAt: null,
@@ -291,6 +320,11 @@ export function useControlVoyageAdminOps() {
     async function revertArrival(voyageId: string): Promise<void> {
         await runWithNotify(
             async () => {
+                // Another device may have undone it since.
+                if (powersync.collections.voyages.value?.get(voyageId)?.status !== 'completed') {
+                    throw new Error(t('programsControl.revertArriveGone'));
+                }
+
                 await updateVoyage(voyageId, {
                     status: 'underway',
                     arrivedAt: null,

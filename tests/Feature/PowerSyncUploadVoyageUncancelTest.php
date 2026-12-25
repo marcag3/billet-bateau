@@ -260,6 +260,32 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_undoing_a_departure_offline_leaves_a_trip_that_was_cancelled_meanwhile(): void
+    {
+        Notification::fake();
+        [$user, , $voyage, $booking] = $this->readyVoyageWithBooking();
+        CancelVoyageAction::run($voyage, $user->getKey());
+        Notification::fake();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => array_map(
+                static fn (array $data): array => [
+                    'op' => 'PATCH', 'type' => 'voyages', 'id' => $voyage->getKey(), 'data' => $data,
+                ],
+                [
+                    ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.000Z'],
+                    ['status' => 'ready', 'started_at' => null],
+                ],
+            ),
+        ])->assertOk()
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected'])
+            ->assertJsonPath('results.1.errors.voyage', ['This departure was cancelled meanwhile: it stays cancelled.']);
+
+        $this->assertSame(VoyageStatus::Cancelled, $voyage->refresh()->status);
+        $this->assertSoftDeleted($booking);
+        Notification::assertNothingSent();
+    }
+
     public function test_uncancel_phantom_voyage_deletes_voyage_and_restores_bookings(): void
     {
         Notification::fake();

@@ -158,6 +158,25 @@ export function isControlPanelTripFinished(
     return displayStatus === 'returned' || displayStatus === 'cancelled';
 }
 
+/**
+ * Whether a trip should have left by now: its time has passed on the clock, to the minute, and nothing says
+ * that it left or was cancelled. The planned departure counts when staff set one, since the panel shows it.
+ */
+export function isTripLate(
+    trip: { scheduled_departure_at: Date | string | null },
+    voyage: { status?: string | null; scheduled_departure_at?: Date | string | null } | null,
+    nowMs: number,
+): boolean {
+    const departureAt =
+        toIsoOrNull(voyage?.scheduled_departure_at) ?? toIsoOrNull(trip.scheduled_departure_at);
+
+    return (
+        departureAt !== null &&
+        !hasControlPanelTripDeparted(voyage) &&
+        nowMs >= Date.parse(departureAt) + 60_000
+    );
+}
+
 /** Normalize Quasar QDate output (`YYYY/MM/DD` or `YYYY-MM-DD`) to `YYYY-MM-DD`, or `null` when it is not a real date. */
 export function normalizeCalendarYmd(raw: string | null): string | null {
     const ymd = (raw ?? '').trim().replaceAll('/', '-');

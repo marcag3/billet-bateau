@@ -20,12 +20,12 @@
         </template>
 
         <AppControlPanelTripBar v-if="visibleTripCards.length > 1" ref="tripBarRef" class="shrink-0 mb-2"
-            :cards="visibleTripCards" :names="tripNames" :program-timezone="programTimezone"
+            :cards="visibleTripCards" :names="tripNames" :program-timezone="programTimezone" :now-ms="nowMs"
             :visible-section-ids="visibleSectionIds" @go-to-trip="goToTrip" />
 
         <!-- The margin is the height of the app header and of the bar of trips, which stay above the cards. -->
         <div v-if="visibleTripCards.length > 0" ref="laneRef"
-            class="relative min-w-0 w-full overflow-x-auto snap-x snap-mandatory scroll-mt-34"
+            class="relative min-w-0 w-full overflow-x-auto snap-x snap-mandatory scroll-mt-38"
             @scroll.passive="measureAfterScroll">
             <q-resize-observer @resize="measure" />
             <div class="flex no-wrap items-start w-max">
@@ -34,7 +34,8 @@
                     :program-timezone="programTimezone" :boat-names-by-id="boatNamesById"
                     :guide-names-by-id="guideNamesById" :ticket-type-titles-by-id="ticketTypeTitlesById"
                     :now-ms="nowMs" @open-depart="openDepartModal(item)"
-                    @arrive="confirmArrive(item)" @cancel="confirmCancel(item)" @uncancel="confirmUncancel(item)" @open-walk-in="openWalkInModal(item)"
+                    @arrive="confirmArrive(item)" @revert-depart="confirmRevertDepart(item)"
+                    @cancel="confirmCancel(item)" @uncancel="confirmUncancel(item)" @open-walk-in="openWalkInModal(item)"
                     @remove-booking="cancelBooking"
                     @undo-check-in-passenger="(passengerId) => undoCheckInForPassenger(passengerId, item.passengers)"
                     @remove-passenger="(passengerId) => removePassenger(passengerId)"
@@ -78,7 +79,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { useQuasar, type QPage } from "quasar";
@@ -93,6 +94,7 @@ import { useControlPanelFocus } from "../composables/useControlPanelFocus";
 import { useControlPanelTripLane } from "../composables/useControlPanelTripLane";
 import { useOpeningScroll } from "../composables/useOpeningScroll";
 import { useControlPanelVoyageOps } from "../composables/useControlPanelVoyageOps";
+import type { VoyageUndoInput } from "../composables/useControlVoyageAdminOps";
 import { useControlPanelWalkInBooking } from "../composables/useControlPanelWalkInBooking";
 import { useControlPanelCheckIn } from "../composables/useControlPanelCheckIn";
 import { useControlPanelUndoCheckIn } from "../composables/useControlPanelUndoCheckIn";
@@ -139,7 +141,7 @@ const { t, locale } = useI18n();
 const route = useRoute();
 const $q = useQuasar();
 const { confirm } = useConfirmDialog();
-const { confirmCancelTrip, confirmUncancelTrip } = useCancellationDialogs();
+const { confirmCancelTrip, confirmUncancelTrip, confirmRevertDeparture } = useCancellationDialogs();
 const powersync = getAppPowerSyncContext();
 
 usePageLayout({ documentTitleKey: "programsControl.title" });
@@ -213,7 +215,8 @@ const nextTripDay = computed((): { ymd: string; label: string } | null => {
     };
 });
 
-const { startDeparture, markArrival, removePassenger, cancelTrip, uncancelTrip } = useControlPanelVoyageOps();
+const { startDeparture, markArrival, revertDeparture, removePassenger, cancelTrip, uncancelTrip } =
+    useControlPanelVoyageOps();
 const { addWalkInBooking, cancelBooking } = useControlPanelWalkInBooking();
 const { checkInBooking } = useControlPanelCheckIn();
 const { undoCheckInForPassenger } = useControlPanelUndoCheckIn();
@@ -468,6 +471,15 @@ const walkInTripCapacity = computed((): number | null => {
     return Number(cap);
 });
 
+/** For the notice of a departure or an arrival. Once undone, an arrived trip is back among the cards. */
+function undoOf(card: ControlPanelTripCardModel): VoyageUndoInput {
+    const tripId = String(card.trip.id);
+    return {
+        caption: tripNames.value[tripId]?.name ?? "",
+        showTrip: () => void nextTick(() => goToTrip(tripId)),
+    };
+}
+
 function openDepartModal(card: ControlPanelTripCardModel): void {
     departCard.value = card;
     departModalOpen.value = true;
@@ -496,6 +508,7 @@ async function onConfirmDepart(payload: {
             existingVoyage: card.voyage,
             boatIds: payload.boatIds,
             guideIds: payload.guideIds,
+            undo: undoOf(card),
         });
         if (isStarted) {
             departModalOpen.value = false;
@@ -516,7 +529,18 @@ function confirmArrive(card: ControlPanelTripCardModel): void {
         okLabel: t("programsControl.arriveConfirmButton"),
         cancelLabel: t("programsControl.notArrived"),
         isDestructive: false,
-        onOk: () => void markArrival(voyageId),
+        onOk: () => void markArrival(voyageId, undoOf(card)),
+    });
+}
+
+function confirmRevertDepart(card: ControlPanelTripCardModel): void {
+    const { voyage } = card;
+    if (voyage == null) {
+        return;
+    }
+    confirmRevertDeparture({
+        departure: tripNames.value[String(card.trip.id)]?.name,
+        onOk: () => revertDeparture(voyage.id),
     });
 }
 

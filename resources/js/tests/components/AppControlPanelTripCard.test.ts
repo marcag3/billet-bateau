@@ -238,8 +238,20 @@ describe('AppControlPanelTripCard list', () => {
         expect(wrapper.emitted('cancel')).toHaveLength(1);
 
         const menus = 'button[aria-label*="programsControl.moreActions"]';
-        expect(mountGroup(groupCard('underway', 0, [lateTicket])).findAll(menus)).toHaveLength(0);
         expect(mountGroup(groupCard('completed', 1, [])).findAll(menus)).toHaveLength(0);
+    });
+
+    it('offers only to undo the departure in the menu of a trip on the water', async () => {
+        const wrapper = mountGroup(groupCard('underway', 1, []));
+
+        const actions = await openMenu(wrapper, 'programsControl.moreActionsTrip');
+        expect(actions.map((action) => action.getAttribute('aria-label'))).toEqual([
+            forDeparture('programsControlAdmin.revertDepart'),
+        ]);
+        actions[0].click();
+
+        expect(wrapper.emitted('revert-depart')).toHaveLength(1);
+        expect(wrapper.emitted('cancel')).toBeUndefined();
     });
 
     it('offers to restore a cancelled trip until the end of its day', async () => {
@@ -333,6 +345,20 @@ describe('AppControlPanelTripCard times', () => {
         expect(wrapper.text()).not.toContain('programsControl.plannedDeparture');
         expect(shown(wrapper)).not.toContain('programsControlAdmin');
         expect(wrapper.text()).not.toContain('programsControl.tripTime');
+    });
+
+    it('says with the state, once, that the trip is late', async () => {
+        const wrapper = leavingAt(null);
+        expect(wrapper.text()).not.toContain('programsControl.tripLate');
+
+        await wrapper.setProps({ nowMs: minutesBeforeDeparture(-1) });
+        const title = wrapper.get('h2 .sr-only').text();
+        expect(title).toBe('10:00 AM, Rabaska, programsControl.tripStatusBoarding, programsControl.tripLate');
+        expect(shown(wrapper)).toContain('programsControl.tripLate');
+
+        await wrapper.setProps({ nowMs: minutesBeforeDeparture(-60) });
+        expect(wrapper.get('h2 .sr-only').text()).toBe(title);
+        expect(wrapper.find('[aria-live], [role="status"], [role="alert"]').exists()).toBe(false);
     });
 
     it('opens the release of seats on the time of the trip, whatever the planned departure', () => {

@@ -227,6 +227,13 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
+        // Undoing a departure is not restoring its trip, which would email the guests.
+        if ($voyage->status === VoyageStatus::Cancelled && $this->revertsDeparture($patch)) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure was cancelled meanwhile: it stays cancelled.'),
+            ]);
+        }
+
         if (! ($patch->trip_id instanceof Optional)) {
             $this->assertCancellationStaysOnItsTrip($voyage, $patch->trip_id);
             $voyage->trip_id = $patch->trip_id;

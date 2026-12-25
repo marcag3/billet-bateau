@@ -30,6 +30,7 @@ export function useNotifyAsyncAction() {
         try {
             const result = await fn();
             const { successMessage, successAction } = opts;
+            let isActionDone = false;
             if (successMessage) {
                 $q.notify({
                     type: 'positive',
@@ -46,7 +47,13 @@ export function useNotifyAsyncAction() {
                                 color: 'white',
                                 noCaps: true,
                                 class: 'min-h-11!',
-                                handler: () => successAction.handler(result),
+                                // The button stays a moment after a click: a double click counts once.
+                                handler: () => {
+                                    if (!isActionDone) {
+                                        isActionDone = true;
+                                        successAction.handler(result);
+                                    }
+                                },
                             },
                             {
                                 icon: 'close',

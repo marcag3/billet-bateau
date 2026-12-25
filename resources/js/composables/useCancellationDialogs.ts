@@ -129,6 +129,21 @@ export function useCancellationDialogs() {
         });
     }
 
+    /** @param departure Names the trip, when the page shows several. */
+    function confirmRevertDeparture(input: { departure?: string; onOk: OnOk }): void {
+        confirm({
+            title: t('programsControlAdmin.revertDepartTitle'),
+            message: [
+                ...(input.departure === undefined ? [] : [input.departure]),
+                t('programsControlAdmin.revertDepartMessage'),
+            ],
+            okLabel: t('programsControlAdmin.revertDepart'),
+            cancelLabel: t('programsControlAdmin.keepDepart'),
+            isDestructive: true,
+            onOk: input.onOk,
+        });
+    }
+
     /** « Marie · 2 billets · 14 h » */
     function bookingLabel({ name, ticketCount, departure }: BookingScope): string {
         return [name, ticketsLabel(ticketCount), departure].join(' · ');
@@ -166,5 +181,12 @@ export function useCancellationDialogs() {
         });
     }
 
-    return { bookingLabel, confirmCancelTrip, confirmUncancelTrip, confirmCancelBooking, confirmDeleteVoyage };
+    return {
+        bookingLabel,
+        confirmCancelTrip,
+        confirmUncancelTrip,
+        confirmRevertDeparture,
+        confirmCancelBooking,
+        confirmDeleteVoyage,
+    };
 }

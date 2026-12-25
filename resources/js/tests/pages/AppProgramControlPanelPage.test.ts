@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
     board: {} as Record<string, unknown>,
     collections: {} as Record<string, unknown>,
     startDeparture: vi.fn(),
+    markArrival: vi.fn(),
+    revertDeparture: vi.fn(),
     checkInBooking: vi.fn(),
 }));
 
@@ -35,7 +37,11 @@ vi.mock('../../composables/useControlPanelDayBoard', () => ({
 }));
 
 vi.mock('../../composables/useControlPanelVoyageOps', () => ({
-    useControlPanelVoyageOps: () => ({ startDeparture: mocks.startDeparture }),
+    useControlPanelVoyageOps: () => ({
+        startDeparture: mocks.startDeparture,
+        markArrival: mocks.markArrival,
+        revertDeparture: mocks.revertDeparture,
+    }),
 }));
 
 vi.mock('../../composables/useControlPanelCheckIn', () => ({
@@ -121,6 +127,7 @@ describe('AppProgramControlPanelPage at 14:10', () => {
     });
 
     afterEach(() => {
+        document.body.innerHTML = '';
         mocks.collections = {};
         vi.useRealTimers();
         vi.restoreAllMocks();
@@ -210,6 +217,47 @@ describe('AppProgramControlPanelPage at 14:10', () => {
 
         await confirmDeparture(true);
         expect(dialog.props('open')).toBe(false);
+    });
+
+    it('goes back to a trip that left the screen when its arrival is undone', async () => {
+        const onWater = trip('14:00', 'underway');
+        const { wrapper, tripCards, firstInView } = openPanel([onWater, ...upcoming]);
+        await flushPromises();
+        await wrapper.get('#trip-14\\:00').findAll('button').find((item) => item.text() === 'Arrivée')!.trigger('click');
+        await flushPromises();
+        button(fr.programsControl.arriveConfirmButton).click();
+        await flushPromises();
+        const [voyageId, undo] = mocks.markArrival.mock.lastCall!;
+        expect([voyageId, undo.caption]).toEqual(['14:00', '14 h, Rabaska']);
+        tripCards.value = [trip('14:00', 'completed'), ...upcoming];
+        await flushPromises();
+        expect(wrapper.find('#trip-14\\:00').exists()).toBe(false);
+
+        tripCards.value = [onWater, ...upcoming];
+        undo.showTrip();
+        await flushPromises();
+
+        expect(firstInView()).toBe('trip-14:00');
+        expect(document.activeElement?.id).toBe('trip-14:00-title');
+    });
+
+    it('names the trip and asks before it undoes a departure from the menu', async () => {
+        const { wrapper } = openPanel([trip('14:00', 'underway')]);
+        await flushPromises();
+        await wrapper.get('[aria-label="Plus d\'actions pour cette sortie, départ de 14 h"]').trigger('click');
+        await flushPromises();
+        document.querySelector<HTMLElement>('.q-menu .q-item')!.click();
+        await flushPromises();
+        expect(question()?.textContent).toContain('14 h, Rabaska');
+        expect(mocks.revertDeparture).not.toHaveBeenCalled();
+
+        // Its red button does nothing until the dialog has opened.
+        await vi.waitFor(() => {
+            button(fr.programsControlAdmin.revertDepart)?.click();
+            expect(question()).toBeNull();
+        });
+
+        expect(mocks.revertDeparture.mock.calls).toEqual([['14:00']]);
     });
 
     it('asks before a departure with a boat of the plan that is on the water since another day', async () => {

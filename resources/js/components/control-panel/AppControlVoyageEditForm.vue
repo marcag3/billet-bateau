@@ -236,7 +236,7 @@ const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
 const $q = useQuasar();
 const { confirm } = useConfirmDialog();
-const { confirmCancelTrip, confirmUncancelTrip, confirmDeleteVoyage } = useCancellationDialogs();
+const { confirmCancelTrip, confirmUncancelTrip, confirmRevertDeparture, confirmDeleteVoyage } = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
 const { runWithNotify } = useNotifyAsyncAction();
 const {
@@ -596,14 +596,7 @@ async function onArrive(): Promise<void> {
 }
 
 function onRevertDepart(): void {
-    confirm({
-        title: t('programsControlAdmin.revertDepartTitle'),
-        message: t('programsControlAdmin.revertDepartMessage'),
-        okLabel: t('programsControlAdmin.revertDepart'),
-        cancelLabel: t('programsControlAdmin.keepDepart'),
-        isDestructive: true,
-        onOk: () => revertDeparture(voyageId.value),
-    });
+    confirmRevertDeparture({ onOk: () => revertDeparture(voyageId.value) });
 }
 
 function onRevertArrive(): void {

@@ -27,7 +27,11 @@
                 <div v-if="overbooked.length > 0" class="text-body2 text-weight-medium text-negative">
                     {{ overbooked }}
                 </div>
-                <AppTripStatusChip :voyage-status="card.voyage?.status" aria-hidden="true" />
+                <div aria-hidden="true">
+                    <AppTripStatusChip :voyage-status="card.voyage?.status" />
+                    <q-chip v-if="isLate" dense :icon="TRIP_LATE_DISPLAY.icon" :label="t(TRIP_LATE_DISPLAY.labelKey)"
+                        :style="{ backgroundColor: TRIP_LATE_DISPLAY.color }" text-color="white" />
+                </div>
                 <div v-if="attendanceCounts.length > 0" class="text-body2">
                     {{ attendanceCounts.join(' · ') }}
                 </div>
@@ -82,9 +86,16 @@
                     {{ departedBoatLabel }}
                 </div>
             </template>
-            <AppMoreActionsMenu v-if="showCancel" :name="forDeparture(t('programsControl.moreActionsTrip'))"
+            <AppMoreActionsMenu v-if="showCancel || showArrive" :name="forDeparture(t('programsControl.moreActionsTrip'))"
                 :label="t('programsControl.moreActions')">
-                <q-item clickable class="text-negative" :aria-label="forDeparture(t('programsControl.cancelTrip'))"
+                <q-item v-if="showArrive" clickable class="text-negative"
+                    :aria-label="forDeparture(t('programsControlAdmin.revertDepart'))" @click="emit('revert-depart')">
+                    <q-item-section avatar>
+                        <q-icon name="undo" />
+                    </q-item-section>
+                    <q-item-section>{{ t('programsControlAdmin.revertDepart') }}</q-item-section>
+                </q-item>
+                <q-item v-else clickable class="text-negative" :aria-label="forDeparture(t('programsControl.cancelTrip'))"
                     @click="emit('cancel')">
                     <q-item-section avatar>
                         <q-icon name="cancel" />
@@ -118,6 +129,7 @@ import {
     controlPanelCardOccupiedCount,
     controlPanelProductTitle,
     hasControlPanelTripDeparted,
+    isTripLate,
     otherDayOfTrip,
     plannedDepartureTimes,
     resolveControlPanelDepartedAssignmentLabels,
@@ -135,6 +147,7 @@ import { overbookedLabel, seatsFreeLabel, seatsTakenLabel } from '../../utilitie
 import {
     resolveTripDisplayStatus,
     TRIP_DISPLAY_STATUS,
+    TRIP_LATE_DISPLAY,
     tripDisplayStatusLabel,
 } from '../../utilities/trip-display-status';
 import { canRestoreTrip } from '../../utilities/trip-voyage';
@@ -160,6 +173,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     'open-depart': [];
     arrive: [];
+    'revert-depart': [];
     cancel: [];
     uncancel: [];
     'open-walk-in': [];
@@ -184,6 +198,8 @@ const productTitle = computed(() => controlPanelProductTitle(props.card.trip));
 
 const statusLabel = computed(() => tripDisplayStatusLabel(props.card.voyage?.status, t));
 
+const isLate = computed(() => isTripLate(props.card.trip, props.card.voyage, props.nowMs));
+
 const plannedDeparture = computed(() =>
     plannedDepartureTimes(props.card.trip, props.card.voyage, props.programTimezone, String(locale.value)),
 );
@@ -197,7 +213,8 @@ const accessibleTitle = computed((): string => {
                   t('programsControl.tripTime', { time: name }),
                   t('programsControl.plannedDeparture', { time: plannedDeparture.value.spoken }),
               ];
-    return [...times, statusLabel.value].join(', ');
+    const late = isLate.value ? [t(TRIP_LATE_DISPLAY.labelKey)] : [];
+    return [...times, statusLabel.value, ...late].join(', ');
 });
 
 const timeOnWaterLabel = computed((): string => {

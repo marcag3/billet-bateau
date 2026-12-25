@@ -15,6 +15,8 @@
                                 <q-icon :name="item.status.icon" size="16px" :style="{ color: item.status.color }" />
                                 <span :class="{ 'text-negative text-weight-bold': item.isOverbooked }">{{ item.seats }}</span>
                             </span>
+                            <span v-if="item.isLate" class="text-caption leading-tight text-weight-bold whitespace-nowrap"
+                                :style="{ color: TRIP_LATE_DISPLAY.color }">{{ t(TRIP_LATE_DISPLAY.labelKey) }}</span>
                         </span>
                     </q-btn>
                 </li>
@@ -30,6 +32,7 @@ import type { ControlPanelTripCardModel } from '../../composables/useControlPane
 import { useHorizontalScrollAnchor } from '../../composables/useHorizontalScrollAnchor';
 import {
     controlPanelCardOccupiedCount,
+    isTripLate,
     plannedDepartureTimes,
     type ControlPanelTripNames,
 } from '../../utilities/control-panel-day-board';
@@ -40,6 +43,7 @@ import { overbookedLabel, seatsTakenLabel, seatsTakenShortLabel } from '../../ut
 import {
     resolveTripDisplayStatus,
     TRIP_DISPLAY_STATUS,
+    TRIP_LATE_DISPLAY,
     tripDisplayStatusLabel,
 } from '../../utilities/trip-display-status';
 
@@ -47,6 +51,7 @@ const props = defineProps<{
     cards: readonly ControlPanelTripCardModel[];
     names: Readonly<Record<string, ControlPanelTripNames>>;
     programTimezone: string;
+    nowMs: number;
     /** Section ids of the trips whose card is on the screen. */
     visibleSectionIds: readonly string[];
 }>();
@@ -74,6 +79,7 @@ const items = computed(() =>
             { hour: '2-digit', minute: '2-digit' },
         );
         const name = props.names[id]?.name;
+        const isLate = isTripLate(card.trip, card.voyage, props.nowMs);
 
         return {
             id,
@@ -82,6 +88,7 @@ const items = computed(() =>
             status: TRIP_DISPLAY_STATUS[resolveTripDisplayStatus(card.voyage?.status)],
             seats: seatsTakenShortLabel(taken, capacity),
             isOverbooked: overbooked.length > 0,
+            isLate,
             isVisible: props.visibleSectionIds.includes(sectionId),
             isAdded: addedTripIds.value.has(id),
             name: [
@@ -92,6 +99,7 @@ const items = computed(() =>
                           t('programsControl.plannedDeparture', { time: planned.spoken }),
                       ]),
                 tripDisplayStatusLabel(card.voyage?.status, t),
+                isLate ? t(TRIP_LATE_DISPLAY.labelKey) : '',
                 seatsTakenLabel(taken, capacity, t),
                 overbooked,
             ]

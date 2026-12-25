@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { TRIP_DISPLAY_STATUS } from '../../utilities/trip-display-status';
+import { TRIP_DISPLAY_STATUS, TRIP_LATE_DISPLAY } from '../../utilities/trip-display-status';
 
 type Color = [red: number, green: number, blue: number];
 
@@ -132,7 +132,7 @@ describe('colors stay readable', () => {
         expect(contrast(white, mix([0, 0, 0], opacity, hexColor(theme)))).toBeGreaterThanOrEqual(TEXT);
     });
 
-    it.each(Object.entries(TRIP_DISPLAY_STATUS))('white text on the status %s', (_status, { color }) => {
+    it.each(Object.entries({ ...TRIP_DISPLAY_STATUS, late: TRIP_LATE_DISPLAY }))('white and the color of the state %s, either way', (_status, { color }) => {
         expect(contrast(hexColor(color), white)).toBeGreaterThanOrEqual(TEXT);
     });
 });

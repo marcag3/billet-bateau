@@ -6,6 +6,7 @@ export function useControlPanelVoyageOps() {
     return {
         startDeparture: ops.startDeparture,
         markArrival: ops.markArrival,
+        revertDeparture: ops.revertDeparture,
         addPassenger: ops.addPassenger,
         removePassenger: ops.removePassenger,
         cancelTrip: ops.cancelTrip,
