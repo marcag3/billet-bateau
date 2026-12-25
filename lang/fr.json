@@ -47,6 +47,7 @@
     "Service date is required.": "La date est requise.",
     "Template day is required.": "La journée type est requise.",
     "The :attribute is required.": "Le champ :attribute est requis.",
+    "The product of this slot no longer exists. Choose another one in the template day.": "Le produit de ce créneau n'existe plus. Choisissez-en un autre dans la journée type.",
     "The :attribute must be a GeoJSON LineString string.": "Le champ :attribute doit être une ligne GeoJSON (LineString) sous forme de texte.",
     "The :attribute must be a GeoJSON LineString.": "Le champ :attribute doit être une ligne GeoJSON (LineString).",
     "The :attribute must be a valid timezone.": "Le champ :attribute doit être un fuseau horaire valide.",

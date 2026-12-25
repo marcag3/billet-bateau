@@ -18,6 +18,7 @@ class TemplateDaySlot extends Model
     protected $fillable = [
         'id',
         'template_day_id',
+        'product_id',
         'sort_order',
         'departure_time',
         'capacity',
@@ -43,6 +44,16 @@ class TemplateDaySlot extends Model
     public function templateDay(): BelongsTo
     {
         return $this->belongsTo(TemplateDay::class, 'template_day_id');
+    }
+
+    /**
+     * What the trips made from this slot sell. Without it, applying the template day skips the slot.
+     *
+     * @return BelongsTo<Product, $this>
+     */
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class, 'product_id');
     }
 
     public function boatType(): BelongsTo

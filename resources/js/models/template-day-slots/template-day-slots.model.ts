@@ -1,27 +1,40 @@
 import { ulid } from "ulid";
+import type { ProductOutput } from "../../powersync/products.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 
 const powersync = getAppPowerSyncContext();
+
+/** What a slot keeps of its product. */
+type SlotProduct = Pick<ProductOutput, "id" | "capacity" | "boat_type_id" | "water_route_id">;
 
 export interface CreateTemplateDaySlotParams {
     templateDayId: string;
     sortOrder: number;
     departureTime: string;
-    capacity: number;
-    boatTypeId: string | null;
-    waterRouteId: string | null;
+    product: SlotProduct;
     ticketSetup: string | null;
     internalNotes: string | null;
 }
 
 export interface PatchTemplateDaySlotParams {
     departureTime?: string;
-    capacity?: number;
-    boatTypeId?: string | null;
-    waterRouteId?: string | null;
+    product?: SlotProduct;
     ticketSetup?: string | null;
     internalNotes?: string | null;
     sortOrder?: number;
+}
+
+/**
+ * The product decides of the trips. The other columns are a copy from when it was chosen: devices that still
+ * run an older app read them, and they describe the slot once its product is deleted.
+ */
+function productColumns(product: SlotProduct) {
+    return {
+        product_id: product.id,
+        capacity: product.capacity,
+        boat_type_id: product.boat_type_id,
+        water_route_id: product.water_route_id,
+    };
 }
 
 /**
@@ -41,9 +54,7 @@ export async function createTemplateDaySlotRow(
             template_day_id: params.templateDayId,
             sort_order: params.sortOrder,
             departure_time: params.departureTime,
-            capacity: params.capacity,
-            boat_type_id: params.boatTypeId,
-            water_route_id: params.waterRouteId,
+            ...productColumns(params.product),
             ticket_setup: params.ticketSetup,
             internal_notes: params.internalNotes,
         })
@@ -68,14 +79,9 @@ export async function patchTemplateDaySlotRow(
             if (params.departureTime !== undefined) {
                 draft.departure_time = params.departureTime;
             }
-            if (params.capacity !== undefined) {
-                draft.capacity = params.capacity;
-            }
-            if (params.boatTypeId !== undefined) {
-                draft.boat_type_id = params.boatTypeId;
-            }
-            if (params.waterRouteId !== undefined) {
-                draft.water_route_id = params.waterRouteId;
+            // Without a new product, the server would read a change of these columns as one from an older app.
+            if (params.product !== undefined && params.product.id !== draft.product_id) {
+                Object.assign(draft, productColumns(params.product));
             }
             if (params.ticketSetup !== undefined) {
                 draft.ticket_setup = params.ticketSetup;

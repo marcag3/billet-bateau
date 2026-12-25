@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\BoatType;
+use App\Models\Product;
 use App\Models\Program;
 use App\Models\TemplateDay;
 use App\Models\TemplateDaySlot;
@@ -66,12 +67,20 @@ class TemplateDaySlotSnapshotSeeder extends Seeder
                 throw new \RuntimeException("Missing water route: {$routeName}");
             }
 
+            $product = Product::query()
+                ->where('program_id', $program->getKey())
+                ->where('capacity', 10)
+                ->where('boat_type_id', $boatType->getKey())
+                ->where('water_route_id', $waterRouteId)
+                ->firstOrFail();
+
             TemplateDaySlot::query()->updateOrCreate(
                 [
                     'template_day_id' => $templateDay->getKey(),
                     'sort_order' => $row['sort_order'],
                 ],
                 [
+                    'product_id' => $product->getKey(),
                     'departure_time' => $row['departure_time'],
                     'capacity' => 10,
                     'boat_type_id' => $boatType->getKey(),

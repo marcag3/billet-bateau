@@ -7,9 +7,11 @@ use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotPutData;
 use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotPutPayloadResolver;
 use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotResolvedPutData;
 use App\Data\PowerSync\Values\TicketSetupParser;
+use App\Models\Product;
 use App\Models\TemplateDay;
 use App\Models\TemplateDaySlot;
 use App\Models\WaterRoute;
+use App\PowerSync\UploadWarnings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -20,6 +22,8 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
 {
+    public function __construct(private readonly UploadWarnings $uploadWarnings) {}
+
     protected function tableName(): string
     {
         return 'template_day_slots';
@@ -90,10 +94,20 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
         $this->assertWaterRouteBelongsToProgram($resolved->water_route_id, $programId);
         $this->assertBoatTypeBelongsToProgram($resolved->boat_type_id, $programId);
 
+        $productId = $dto->product_id instanceof Optional
+            ? $existing->product_id ?? $this->matchingProductId(
+                $programId,
+                $resolved->capacity,
+                $resolved->boat_type_id,
+                $resolved->water_route_id,
+            )
+            : $this->chosenProductId($dto->product_id, $programId);
+
         TemplateDaySlot::query()->updateOrCreate(
             ['id' => $id],
             [
                 'template_day_id' => $templateDayId,
+                'product_id' => $productId,
                 'sort_order' => $resolved->sort_order,
                 'departure_time' => $resolved->departure_time,
                 'capacity' => $resolved->capacity,
@@ -149,6 +163,17 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
             $slot->ticket_setup = TicketSetupParser::parse($patch->ticket_setup);
         }
 
+        if (! ($patch->product_id instanceof Optional)) {
+            $slot->product_id = $this->chosenProductId($patch->product_id, $programId);
+        } elseif ($slot->isDirty(['capacity', 'boat_type_id', 'water_route_id'])) {
+            $slot->product_id = $this->matchingProductId(
+                $programId,
+                $slot->capacity,
+                $slot->boat_type_id,
+                $slot->water_route_id,
+            );
+        }
+
         $slot->save();
     }
 
@@ -167,6 +192,49 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
         $programId = TemplateDay::query()->whereKey($templateDayId)->value('program_id');
 
         return $programId !== null ? (string) $programId : null;
+    }
+
+    /**
+     * A product deleted while the write was in the queue leaves the slot without one, rather than losing the slot.
+     *
+     * @throws ValidationException
+     */
+    private function chosenProductId(?string $productId, string $programId): ?string
+    {
+        if ($productId === null) {
+            return null;
+        }
+
+        $product = Product::query()->whereKey($productId)->first();
+
+        if ($product === null) {
+            $this->uploadWarnings->add(__('The product of this slot no longer exists. Choose another one in the template day.'));
+
+            return null;
+        }
+
+        if ((string) $product->program_id !== $programId) {
+            throw ValidationException::withMessages([
+                'data.product_id' => __('Product must belong to the same program.'),
+            ]);
+        }
+
+        return $productId;
+    }
+
+    /**
+     * For the writes queued before slots had a product: the one that the app picked for them at the time, the
+     * first by id, which it sorts without regard to case.
+     */
+    private function matchingProductId(string $programId, int $capacity, ?string $boatTypeId, ?string $waterRouteId): ?string
+    {
+        return Product::query()
+            ->where('program_id', $programId)
+            ->where('capacity', $capacity)
+            ->where('boat_type_id', $boatTypeId)
+            ->where('water_route_id', $waterRouteId)
+            ->orderByRaw('lower(id)')
+            ->value('id');
     }
 
     private function assertWaterRouteBelongsToProgram(?string $waterRouteId, string $programId): void

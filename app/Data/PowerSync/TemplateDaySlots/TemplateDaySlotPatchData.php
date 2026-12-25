@@ -17,6 +17,8 @@ final class TemplateDaySlotPatchData extends Data
         public string|Optional|null $water_route_id = new Optional,
         public string|Optional|null $internal_notes = new Optional,
         public string|array|Optional|null $ticket_setup = new Optional,
+        /** Left out by the writes queued before slots had a product. */
+        public string|Optional|null $product_id = new Optional,
     ) {}
 
     /**
@@ -32,6 +34,7 @@ final class TemplateDaySlotPatchData extends Data
             'water_route_id' => ['sometimes', 'nullable', 'ulid', 'exists:water_routes,id'],
             'internal_notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'ticket_setup' => ['sometimes', 'nullable'],
+            'product_id' => ['sometimes', 'nullable', 'ulid'],
         ];
     }
 }

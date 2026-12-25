@@ -4,18 +4,28 @@ import { defineComponent, ref, shallowRef } from 'vue';
 import { useTripsCalendar } from '../../composables/useTripsCalendar';
 import { localCollection } from '../mocks/local-collection';
 
-const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, view: 'week' }));
+const mocks = vi.hoisted(() => ({
+    context: {} as Record<string, unknown>,
+    view: 'week',
+    notify: vi.fn(),
+    push: vi.fn(),
+}));
+
+/** The key, then what it is about: « tripsCalendar.prev(date=…) ». */
+const translate = vi.hoisted(() => (key: string, params?: Record<string, unknown>) =>
+    params === undefined ? key : `${key}(${Object.entries(params).map(([name, value]) => `${name}=${value}`).join(' ')})`,
+);
 
 vi.mock('vue-i18n', () => ({
-    useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key }),
+    useI18n: () => ({ locale: { value: 'en' }, t: translate }),
 }));
 vi.mock('vue-router', () => ({
     useRoute: () => ({ name: 'trips', params: { programId: 'program-1' }, query: { view: mocks.view } }),
-    useRouter: () => ({ replace: vi.fn() }),
+    useRouter: () => ({ replace: vi.fn(), push: mocks.push }),
 }));
 vi.mock('quasar', async (importOriginal) => ({
     ...(await importOriginal<typeof import('quasar')>()),
-    useQuasar: () => ({ notify: vi.fn(), screen: { lt: { sm: false } } }),
+    useQuasar: () => ({ notify: mocks.notify, screen: { lt: { sm: false } } }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => mocks.context,
@@ -126,9 +136,7 @@ describe('useTripsCalendar on a device in Tokyo', () => {
     it('copies the constraints of each slot onto the trip that it creates', async () => {
         const slot = {
             template_day_id: 'template-day-1',
-            capacity: 12,
-            boat_type_id: null,
-            water_route_id: null,
+            product_id: 'product-1',
         };
         const constraints = JSON.stringify({ policy: 'custom', allowed_ticket_type_ids: ['adult'], min_per_booking: 2 });
         const calendar = await mountCalendar({
@@ -145,6 +153,90 @@ describe('useTripsCalendar on a device in Tokyo', () => {
 
         const { trips } = mocks.context.collections as { trips: ReturnType<typeof collectionOf> };
         expect(trips.value.toArray.map((trip) => trip.ticket_setup)).toEqual([constraints, null]);
+    });
+
+    describe('applying a template day', () => {
+        const slot = { template_day_id: 'template-day-1', sort_order: 0, ticket_setup: null };
+
+        async function apply(slots: Record<string, unknown>[], failingTimes: string[] = []) {
+            mocks.notify.mockClear();
+            const calendar = await mountCalendar({
+                endDate: '2026-12-31',
+                trips: [],
+                slots: slots.map((row, index) => ({ ...slot, id: `slot-${index}`, ...row })),
+            });
+            const { trips } = mocks.context.collections as { trips: ReturnType<typeof collectionOf> };
+            const insert = trips.value.insert.bind(trips.value);
+            vi.spyOn(trips.value, 'insert').mockImplementation((row, config) => {
+                if (failingTimes.some((time) => String((row as typeof TRIP).scheduled_departure_at).includes(time))) {
+                    throw new Error('Disk full');
+                }
+                return insert(row, config);
+            });
+            calendar.onApplyTemplateDay('template-day-1', '2026-07-01');
+            await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledOnce());
+
+            return {
+                notice: mocks.notify.mock.calls[0][0],
+                trips: trips.value.toArray as unknown as Record<string, unknown>[],
+            };
+        }
+
+        it('creates trips of the product of the slot, whatever its former capacity', async () => {
+            const { notice, trips } = await apply([
+                { departure_time: '10:00:00', product_id: 'product-1', capacity: 99, boat_type_id: 'gone' },
+            ]);
+
+            expect(trips).toMatchObject([
+                { product_id: 'product-1', scheduled_departure_at: '2026-07-01T14:00:00.000Z' },
+            ]);
+            expect(notice).toMatchObject({
+                type: 'positive',
+                message: 'tripsCalendar.applyTemplateDaySuccess(created=1)',
+            });
+        });
+
+        it('names the times without a product, in order, and leads to the template day until it is closed', async () => {
+            const { notice, trips } = await apply([
+                { departure_time: '15:30:00', product_id: 'deleted-product' },
+                { departure_time: '10:00:00', product_id: 'product-1' },
+                // Would match the product by its details: only a choice counts.
+                { departure_time: '09:00:00', product_id: null, capacity: 12, boat_type_id: null, water_route_id: null },
+            ]);
+
+            expect(trips).toHaveLength(1);
+            expect(notice).toMatchObject({ type: 'warning', timeout: 0 });
+            expect(notice.message).toBe(
+                'tripsCalendar.applyTemplateDaySkipped(date=Wednesday, July 1 created=1 skipped=2)',
+            );
+            expect(notice.caption.replace(/[\u00a0\u202f]/g, ' ').split('\n')).toEqual([
+                'tripsCalendar.applyTemplateDayNoProduct(times=9:00 a.m., 3:30 p.m. name=templateDaysList.untitled)',
+                'tripsCalendar.applyTemplateDayThenAddByHand',
+            ]);
+
+            notice.actions[0].handler();
+            expect(mocks.push).toHaveBeenCalledWith({
+                name: 'template-days.edit',
+                params: { programId: 'program-1', templateDayId: 'template-day-1' },
+            });
+        });
+
+        it('tells a failed write apart from a missing product', async () => {
+            const { notice } = await apply(
+                [
+                    { departure_time: '10:00:00', product_id: 'product-1' },
+                    { departure_time: '11:00:00', product_id: null },
+                ],
+                ['T14:00'],
+            );
+
+            expect(notice.message).toContain('created=0 skipped=2');
+            expect(notice.caption.replace(/[\u00a0\u202f]/g, ' ').split('\n')).toEqual([
+                'tripsCalendar.applyTemplateDayNoProduct(times=11:00 a.m. name=templateDaysList.untitled)',
+                'tripsCalendar.applyTemplateDayNotSaved(times=10:00 a.m.)',
+                'tripsCalendar.applyTemplateDayThenApplyAgain',
+            ]);
+        });
     });
 
     it('sums up a trip without the details that it does not have', async () => {

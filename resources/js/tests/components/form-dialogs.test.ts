@@ -113,6 +113,7 @@ function useData(): void {
             {
                 id: 'slot-1',
                 template_day_id: 'day-1',
+                product_id: 'product-1',
                 sort_order: 0,
                 departure_time: '10:00:00',
                 capacity: 10,
@@ -316,7 +317,7 @@ const cases: Case[] = [
         content: withRef(AppTemplateDayEditPage),
         path: '/program-1/day-1',
         open: () => document.querySelector<HTMLElement>('[data-testid="slot-calendar"] button')?.click(),
-        change: () => type(fr.templateDaysList.capacity, '12'),
+        change: () => type(fr.templateDaysList.departureTime, '12:00'),
         closeButton: fr.templateDaysList.cancel,
     },
 ];

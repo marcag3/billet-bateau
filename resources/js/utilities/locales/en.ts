@@ -655,8 +655,15 @@ export default {
         applyTemplateDayNoTemplates: "No template days yet.",
         applyTemplateDayEmptySlots: "This template day has no usable slots.",
         applyTemplateDaySuccess: "Created {created} trip(s).",
-        applyTemplateDayPartialSkipped:
-            "Created {created} trip(s); skipped {skipped} (invalid data or error).",
+        applyTemplateDaySkipped:
+            "{date}: {created} trip(s) created, {skipped} slot(s) skipped.",
+        applyTemplateDayNoProduct:
+            'Without a product: {times}. Choose a product for these slots in the template day "{name}".',
+        applyTemplateDayNotSaved: "Not saved on this device: {times}.",
+        applyTemplateDayThenAddByHand:
+            "Then add these trips one by one: applying the template day again would duplicate the others.",
+        applyTemplateDayThenApplyAgain: "Then apply the template day again.",
+        openTemplateDay: "Open the template day",
         applyTemplateDayErrorGeneric:
             "Could not apply template day. Please try again.",
     },
@@ -1150,12 +1157,15 @@ export default {
         cancel: "Cancel",
         departureTime: "Departure time",
         departureTimeRequired: "Departure time is required.",
-        capacity: "Capacity",
-        capacityRequired: "Capacity is required.",
-        boatType: "Boat type",
-        boatTypeHint: "Any boat type",
-        waterRoute: "Water route",
-        waterRouteHint: "No route",
+        product: "Product",
+        productRequired: "Product is required.",
+        productMissing: "Product to choose",
+        productMissingNotice:
+            "This slot has no product: applying the template day does not create its trip. Choose a product.",
+        productMissingDetails: "Planned until now: {value}",
+        noProducts:
+            "This program has no product yet. Add one first: it gives trips their capacity, boat type and route.",
+        goToProducts: "Go to products",
         ticketSetup: "Ticket setup",
         ticketPolicyDefaults: "Use program defaults",
         ticketPolicyCustom: "Custom constraints",

@@ -138,6 +138,7 @@ const templateDaysTable = new Table({
 const templateDaySlotsTable = new Table({
     id: column.text,
     template_day_id: column.text,
+    product_id: column.text,
     sort_order: column.integer,
     departure_time: column.text,
     capacity: column.integer,

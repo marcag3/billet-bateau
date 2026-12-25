@@ -9,9 +9,7 @@ export interface TicketSetupFormState {
 
 export interface SlotFormState extends TicketSetupFormState {
     departureTime: string;
-    capacity: number | null;
-    boatTypeId: string | null;
-    waterRouteId: string | null;
+    productId: string | null;
     internalNotes: string;
 }
 
@@ -28,9 +26,7 @@ export function createEmptyTicketSetup(): TicketSetupFormState {
 export function createEmptySlotForm(): SlotFormState {
     return {
         departureTime: "",
-        capacity: null,
-        boatTypeId: null,
-        waterRouteId: null,
+        productId: null,
         ...createEmptyTicketSetup(),
         internalNotes: "",
     };

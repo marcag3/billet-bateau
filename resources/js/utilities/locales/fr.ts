@@ -674,8 +674,15 @@ export default {
         applyTemplateDayEmptySlots:
             "Cette journée type n'a pas de créneaux utilisables.",
         applyTemplateDaySuccess: "{created} sortie(s) créée(s).",
-        applyTemplateDayPartialSkipped:
-            "{created} sortie(s) créée(s) ; {skipped} ignorée(s) (données invalides ou erreur).",
+        applyTemplateDaySkipped:
+            "{date} : {created} sortie(s) créée(s), {skipped} créneau(x) ignoré(s).",
+        applyTemplateDayNoProduct:
+            "Sans produit : {times}. Choisissez un produit pour ces créneaux dans la journée type «\u00a0{name}\u00a0».",
+        applyTemplateDayNotSaved: "Non enregistré sur cet appareil : {times}.",
+        applyTemplateDayThenAddByHand:
+            "Ajoutez ensuite ces sorties une à une : appliquer de nouveau la journée type créerait les autres en double.",
+        applyTemplateDayThenApplyAgain: "Appliquez ensuite la journée type de nouveau.",
+        openTemplateDay: "Ouvrir la journée type",
         applyTemplateDayErrorGeneric:
             "Impossible d'appliquer la journée type. Veuillez réessayer.",
     },
@@ -1176,12 +1183,15 @@ export default {
         cancel: "Annuler",
         departureTime: "Heure de départ",
         departureTimeRequired: "L'heure de départ est obligatoire.",
-        capacity: "Capacité",
-        capacityRequired: "La capacité est obligatoire.",
-        boatType: "Type d'embarcation",
-        boatTypeHint: "Tout type d'embarcation",
-        waterRoute: "Parcours",
-        waterRouteHint: "Aucun parcours",
+        product: "Produit",
+        productRequired: "Le produit est obligatoire.",
+        productMissing: "Produit à choisir",
+        productMissingNotice:
+            "Ce créneau n'a pas de produit : appliquer la journée type ne crée pas sa sortie. Choisissez un produit.",
+        productMissingDetails: "Prévu jusqu'ici : {value}",
+        noProducts:
+            "Ce programme n'a pas encore de produit. Ajoutez-en un d'abord : il donne la capacité, le type d'embarcation et le parcours des sorties.",
+        goToProducts: "Aller aux produits",
         ticketSetup: "Configuration des billets",
         ticketPolicyDefaults: "Utiliser les valeurs par défaut",
         ticketPolicyCustom: "Contraintes personnalisées",

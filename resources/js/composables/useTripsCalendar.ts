@@ -13,6 +13,7 @@ import {
     reduceBookedTripIds,
     type BookedTripIdRow,
 } from "../powersync/trips-queries";
+import type { ProductOutput } from "../powersync/products.collection";
 import type { ProgramOutput } from "../powersync/programs.collection";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
 import { useConfirmDialog } from "./useConfirmDialog";
@@ -32,7 +33,7 @@ import {
 } from "../utilities/program-timezone-datetime";
 import { resolveTripDisplayStatus, tripDisplayStatusLabel } from "../utilities/trip-display-status";
 import { currentVoyageByTripId } from "../utilities/trip-voyage";
-import { isValidTimeHm } from "../utilities/trip-departure-query";
+import { formatSlotTime, slotProduct, slotTimeHm } from "../utilities/template-day-slot";
 import {
     assignOverlappingIntervalColumnLayout,
     calendarOpeningTime,
@@ -57,13 +58,6 @@ export interface TripCalendarRow {
     waterRouteName?: unknown;
     waterRouteDurationMinutes?: unknown;
     productBannerObjectKey?: unknown;
-}
-
-export interface ProductLookupRow {
-    id: unknown;
-    capacity?: unknown;
-    boat_type_id?: unknown;
-    water_route_id?: unknown;
 }
 
 export interface TripCalendarEventBase {
@@ -186,7 +180,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         [voyagesCollection, powersync.activeProgramIdRef],
     );
 
-    const { data: productsRaw } = useLiveQuery(
+    const { data: productsRaw, isReady: areProductsReady } = useLiveQuery(
         (queryBuilder) => {
             const col = productsCollection.value;
             const pid = powersync.activeProgramIdRef.value.trim();
@@ -337,7 +331,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
     }
 
     const programProducts = computed(() =>
-        liveQueryRows<ProductLookupRow>(productsRaw.value),
+        liveQueryRows<ProductOutput>(productsRaw.value),
     );
 
     function productDisplayName(tr: TripCalendarRow): string {
@@ -669,63 +663,6 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         return trimmed >= startYmd && trimmed <= endYmd;
     }
 
-    function slotDepartureTimeToHm(raw: unknown): string {
-        if (raw == null) {
-            return "";
-        }
-        const t = String(raw).trim();
-        if (t.length >= 5 && t[2] === ":") {
-            return t.slice(0, 5);
-        }
-        return t;
-    }
-
-    function normalizeRefId(raw: unknown): string | null {
-        if (raw == null || String(raw).trim() === "") {
-            return null;
-        }
-        return String(raw);
-    }
-
-    function normalizeCapacity(raw: unknown): number | null {
-        if (raw == null || raw === "") {
-            return null;
-        }
-        const n = Number(raw);
-        if (!Number.isFinite(n)) {
-            return null;
-        }
-        return n;
-    }
-
-    function findMatchingProductIdForSlot(slot: TemplateDaySlotOutput): string | null {
-        const slotCapacity = normalizeCapacity(slot.capacity);
-        const slotBoatTypeId = normalizeRefId(slot.boat_type_id);
-        const slotWaterRouteId = normalizeRefId(slot.water_route_id);
-
-        if (slotCapacity == null || slotCapacity < 1) {
-            return null;
-        }
-
-        const matchingProduct = programProducts.value.find((product) => {
-            const capacity = normalizeCapacity(product.capacity);
-            const boatTypeId = normalizeRefId(product.boat_type_id);
-            const waterRouteId = normalizeRefId(product.water_route_id);
-
-            return (
-                capacity === slotCapacity &&
-                boatTypeId === slotBoatTypeId &&
-                waterRouteId === slotWaterRouteId
-            );
-        });
-
-        if (!matchingProduct || String(matchingProduct.id).trim() === "") {
-            return null;
-        }
-
-        return String(matchingProduct.id);
-    }
-
     function onApplyTemplateDay(
         templateDayId: string,
         serviceDateRaw: unknown,
@@ -762,7 +699,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             return;
         }
         const col = tripsCollection.value;
-        if (!col) {
+        if (!col || !areProductsReady.value) {
             $q.notify({
                 type: "negative",
                 message: t("tripsCalendar.applyTemplateDayErrorGeneric"),
@@ -771,71 +708,39 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         }
 
         let createdCount = 0;
-        let skippedCount = 0;
+        const withoutProduct: TemplateDaySlotOutput[] = [];
+        const notSaved: TemplateDaySlotOutput[] = [];
 
         for (const slot of slots) {
-            const timeHm = slotDepartureTimeToHm(slot.departure_time);
-            if (!isValidTimeHm(timeHm)) {
-                skippedCount += 1;
-                continue;
-            }
-            const cap = slot.capacity;
-            if (
-                cap == null ||
-                typeof cap !== "number" ||
-                !Number.isInteger(cap) ||
-                cap < 1
-            ) {
-                skippedCount += 1;
-                continue;
-            }
-            const iso = programWallClockToIso(serviceDate, timeHm, programTimezone.value);
-            const tripId = ulid();
-            const productId = findMatchingProductIdForSlot(slot);
-            if (productId == null) {
-                skippedCount += 1;
+            const product = slotProduct(slot, programProducts.value);
+            if (product === undefined) {
+                withoutProduct.push(slot);
                 continue;
             }
             try {
                 await col
                     .insert({
-                        id: tripId,
+                        id: ulid(),
                         program_id: pid,
-                        product_id: productId,
-                        scheduled_departure_at: iso,
+                        product_id: product.id,
+                        scheduled_departure_at: programWallClockToIso(
+                            serviceDate,
+                            slotTimeHm(slot.departure_time),
+                            programTimezone.value,
+                        ),
                         ticket_setup: slot.ticket_setup,
                     })
                     .isPersisted.promise;
                 createdCount += 1;
             } catch {
-                skippedCount += 1;
+                notSaved.push(slot);
             }
         }
 
         void powersync.refreshOutboxSnapshot();
 
-        if (createdCount === 0) {
-            $q.notify({
-                type: skippedCount > 0 ? "warning" : "info",
-                message:
-                    skippedCount > 0
-                        ? t("tripsCalendar.applyTemplateDayPartialSkipped", {
-                            created: createdCount,
-                            skipped: skippedCount,
-                        })
-                        : t("tripsCalendar.applyTemplateDayEmptySlots"),
-            });
-            return;
-        }
-
-        if (skippedCount > 0) {
-            $q.notify({
-                type: "warning",
-                message: t("tripsCalendar.applyTemplateDayPartialSkipped", {
-                    created: createdCount,
-                    skipped: skippedCount,
-                }),
-            });
+        if (withoutProduct.length + notSaved.length > 0) {
+            notifySkippedSlots({ templateDayId, serviceDate, createdCount, withoutProduct, notSaved });
             return;
         }
 
@@ -844,6 +749,70 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             message: t("tripsCalendar.applyTemplateDaySuccess", {
                 created: createdCount,
             }),
+        });
+    }
+
+    /** « 9 h 00, 15 h 30 » */
+    function slotTimes(slots: TemplateDaySlotOutput[]): string {
+        return slots
+            .map((slot) => slotTimeHm(slot.departure_time))
+            .sort()
+            .map((time) => formatSlotTime(time, dateLocale.value))
+            .join(", ");
+    }
+
+    /** Stays until closed: staff correct the slots from it. */
+    function notifySkippedSlots(result: {
+        templateDayId: string;
+        serviceDate: string;
+        createdCount: number;
+        withoutProduct: TemplateDaySlotOutput[];
+        notSaved: TemplateDaySlotOutput[];
+    }): void {
+        const { templateDayId, serviceDate, createdCount, withoutProduct, notSaved } = result;
+        const name = templateDayMenuOptions.value.find(({ id }) => id === templateDayId)?.name ?? "";
+
+        $q.notify({
+            type: "warning",
+            timeout: 0,
+            group: false,
+            multiLine: true,
+            message: t("tripsCalendar.applyTemplateDaySkipped", {
+                date: dayLabel(serviceDate),
+                created: createdCount,
+                skipped: withoutProduct.length + notSaved.length,
+            }),
+            caption: [
+                ...(withoutProduct.length > 0
+                    ? [t("tripsCalendar.applyTemplateDayNoProduct", { times: slotTimes(withoutProduct), name })]
+                    : []),
+                ...(notSaved.length > 0
+                    ? [t("tripsCalendar.applyTemplateDayNotSaved", { times: slotTimes(notSaved) })]
+                    : []),
+                createdCount > 0
+                    ? t("tripsCalendar.applyTemplateDayThenAddByHand")
+                    : t("tripsCalendar.applyTemplateDayThenApplyAgain"),
+            ].join("\n"),
+            classes: "whitespace-pre-line",
+            actions: [
+                ...(withoutProduct.length > 0
+                    ? [
+                          {
+                              label: t("tripsCalendar.openTemplateDay"),
+                              color: "dark",
+                              noCaps: true,
+                              class: "min-h-11!",
+                              handler: () => {
+                                  void router.push({
+                                      name: "template-days.edit",
+                                      params: { programId: programId.value, templateDayId },
+                                  });
+                              },
+                          },
+                      ]
+                    : []),
+                { label: t("common.close"), color: "dark", noCaps: true, class: "min-h-11!" },
+            ],
         });
     }
 

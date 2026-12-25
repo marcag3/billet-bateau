@@ -177,6 +177,7 @@ streams:
         SELECT
           template_day_slots.id,
           template_day_slots.template_day_id,
+          template_day_slots.product_id,
           template_day_slots.sort_order,
           template_day_slots.departure_time,
           template_day_slots.capacity,

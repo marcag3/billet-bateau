@@ -22,6 +22,7 @@ class TemplateDaySlotFactory extends Factory
         return [
             'id' => (string) Str::ulid(),
             'template_day_id' => TemplateDay::factory(),
+            'product_id' => null,
             'sort_order' => 0,
             'departure_time' => '09:30:00',
             'capacity' => fake()->numberBetween(4, 60),

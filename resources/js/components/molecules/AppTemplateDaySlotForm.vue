@@ -1,6 +1,6 @@
 <template>
     <q-form @submit.prevent="onFormSubmit">
-        <div class="column gap-4">
+        <div class="column no-wrap gap-4">
             <q-input
                 ref="slotDepartureTimeInputRef"
                 :model-value="modelValue.departureTime"
@@ -17,42 +17,33 @@
                 "
             />
 
-            <q-input
-                :model-value="modelValue.capacity"
-                outlined
-                type="number"
-                min="1"
-                :label="t('templateDaysList.capacity')"
-                :rules="[
-                    (val: number) =>
-                        (val != null && val >= 1) ||
-                        t('templateDaysList.capacityRequired'),
-                ]"
-                @update:model-value="
-                    patchModel({
-                        capacity:
-                            $event === '' || $event === null
-                                ? null
-                                : Number($event),
-                    })
-                "
-            />
-
-            <AppBoatTypeSelectField
-                :model-value="modelValue.boatTypeId"
-                :program-id="programId"
-                :label="t('templateDaysList.boatType')"
-                :hint="t('templateDaysList.boatTypeHint')"
-                @update:model-value="patchModel({ boatTypeId: $event })"
-            />
-
-            <AppWaterRouteSelectField
-                :model-value="modelValue.waterRouteId"
-                :program-id="programId"
-                :label="t('templateDaysList.waterRoute')"
-                :hint="t('templateDaysList.waterRouteHint')"
-                @update:model-value="patchModel({ waterRouteId: $event })"
-            />
+            <AppAlertBanner v-if="areProductsReady && products.length === 0" class="mb-0!">
+                {{ t("templateDaysList.noProducts") }}
+                <template #action>
+                    <q-btn flat no-caps color="primary" class="min-h-11!" :label="t('templateDaysList.goToProducts')"
+                        :to="{ name: 'products.list', params: { programId } }" />
+                </template>
+            </AppAlertBanner>
+            <template v-else>
+                <AppAlertBanner v-if="editingSlotId && modelValue.productId === null" class="mb-0!">
+                    {{ t("templateDaysList.productMissingNotice") }}
+                    <div v-if="formerDetails">
+                        {{ t("templateDaysList.productMissingDetails", { value: formerDetails }) }}
+                    </div>
+                </AppAlertBanner>
+                <div>
+                    <AppProductSelectField
+                        :model-value="modelValue.productId"
+                        :program-id="programId"
+                        :label="t('templateDaysList.product')"
+                        v-bind="productFieldProps"
+                        @update:model-value="patchModel({ productId: $event })"
+                    />
+                    <div v-if="product" class="text-caption text-grey-9 px-3" data-testid="product-details">
+                        {{ shapeDetails(product) }}
+                    </div>
+                </div>
+            </template>
 
             <AppTicketSetupFields
                 :model-value="modelValue"
@@ -119,17 +110,21 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SlotFormState } from "../../models/template-day-slots/template-day-slot-form";
-import AppBoatTypeSelectField from "../ui/AppBoatTypeSelectField.vue";
+import { useProgramProductDetails } from "../../composables/useProgramProductDetails";
+import { slotProduct } from "../../utilities/template-day-slot";
+import AppProductSelectField from "../organisms/AppProductSelectField.vue";
+import AppAlertBanner from "../ui/AppAlertBanner.vue";
 import AppTicketSetupFields from "./AppTicketSetupFields.vue";
-import AppWaterRouteSelectField from "../organisms/AppWaterRouteSelectField.vue";
 
 const props = defineProps<{
     modelValue: SlotFormState;
     programId: string;
     editingSlotId: string | null;
+    /** Its capacity, boat type and route when it was saved, to choose a product again. */
+    formerDetails: string;
     isSavingSlot: boolean;
     isDeletingSlot: boolean;
 }>();
@@ -141,6 +136,15 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+const { products, areProductsReady, shapeDetails } = useProgramProductDetails(() => props.programId);
+const product = computed(() => slotProduct({ product_id: props.modelValue.productId }, products.value));
+
+const productFieldProps = {
+    hideBottomSpace: true,
+    lazyRules: true,
+    rules: [(value: string | null) => value !== null || t("templateDaysList.productRequired")],
+};
 
 function patchModel(partial: Partial<SlotFormState>): void {
     emit("update:modelValue", { ...props.modelValue, ...partial });

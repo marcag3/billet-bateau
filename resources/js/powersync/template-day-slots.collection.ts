@@ -6,6 +6,7 @@ import { appTemplateDaySlotsPowerSyncTable } from './app.powersync-schema';
 export const templateDaySlotsSchema = z.object({
     id: z.string(),
     template_day_id: z.string().nullable().default(null),
+    product_id: z.string().nullable().default(null),
     sort_order: z.number().int().min(0, 'Sort order cannot be negative').nullable().default(null),
     departure_time: z
         .string()
