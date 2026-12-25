@@ -32,7 +32,6 @@ async function openMenu(isPhone: boolean) {
 
 afterEach(() => {
     Screen.lt.sm = false;
-    document.body.innerHTML = '';
 });
 
 describe('AppUserMenu', () => {

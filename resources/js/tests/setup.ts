@@ -1,0 +1,20 @@
+import type { App } from 'vue';
+import { afterEach } from 'vitest';
+
+type AppElement = Element & { __vue_app__?: App };
+
+/**
+ * Every test starts on an empty page. Runs after the `afterEach` of the test files.
+ *
+ * `$q.dialog()` mounts an app of its own, that `enableAutoUnmount` does not know: a question that a test leaves
+ * open keeps its 300 ms transition, which then fires in a later test or after the end of the DOM.
+ */
+afterEach(() => {
+    for (const element of [...document.body.children] as AppElement[]) {
+        // Quasar mounts the notifications once for the whole file.
+        if (element.id !== 'q-notify') {
+            element.__vue_app__?.unmount();
+            element.remove();
+        }
+    }
+});

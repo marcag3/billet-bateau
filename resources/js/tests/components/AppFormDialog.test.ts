@@ -60,7 +60,6 @@ describe('AppFormDialog', () => {
     });
 
     afterEach(() => {
-        document.body.innerHTML = '';
         vi.useRealTimers();
     });
 

@@ -162,7 +162,6 @@ describe('AppControlBookingEditDialog', () => {
     });
 
     afterEach(() => {
-        document.body.innerHTML = '';
         vi.useRealTimers();
     });
 

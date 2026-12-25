@@ -88,7 +88,6 @@ async function clickInDialog(selector: string): Promise<void> {
 describe('PublicCustomerBookingsPage', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        document.body.innerHTML = '';
     });
 
     it('offers changes only for upcoming bookings that are still open', async () => {

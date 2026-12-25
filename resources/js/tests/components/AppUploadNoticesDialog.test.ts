@@ -29,7 +29,6 @@ afterEach(() => {
     uploadNotices.value = [];
     isUploadNoticesDialogOpen.value = false;
     powerSyncDbRef.value = null;
-    document.body.innerHTML = '';
 });
 
 describe('AppUploadNoticesDialog', () => {

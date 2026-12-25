@@ -905,7 +905,6 @@ export default {
         walkInAdded: "Client sans réservation ajouté.",
         walkInCheckedIn: "Client sans réservation ajouté et embarqué.",
         walkInNotCheckedIn: "Vente enregistrée, mais l'embarquement a échoué. {reason} Ne refaites pas la vente : la réservation est dans la liste de la sortie.",
-        walkInRemoved: "Client sans réservation retiré.",
         bookingCancelled: "Réservation annulée.",
         ticketType: "Type de billet",
         ticketTypeRequired: "Sélectionnez un type de billet.",

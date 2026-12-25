@@ -64,7 +64,6 @@ describe('AppLayout contexts', () => {
         vi.runOnlyPendingTimers();
         vi.useRealTimers();
         Screen.lt.md = false;
-        document.body.innerHTML = '';
     });
 
     it('names the switcher after the current context', async () => {

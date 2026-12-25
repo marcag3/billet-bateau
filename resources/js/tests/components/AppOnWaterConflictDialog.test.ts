@@ -106,7 +106,6 @@ describe('AppOnWaterConflictDialog', () => {
     });
 
     afterEach(() => {
-        document.body.innerHTML = '';
         vi.useRealTimers();
     });
 

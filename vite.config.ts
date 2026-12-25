@@ -136,6 +136,7 @@ export default defineConfig(({ mode }) => {
             // simulate DOM with happy-dom, and fail on the timers that outlive their test
             // (requires installing happy-dom as a peer dependency)
             environment: './resources/js/tests/late-timers.environment.ts',
+            setupFiles: './resources/js/tests/setup.ts',
             include: ['resources/js/**/*.{test,spec}.{ts,js}'],
             env: {
                 VITE_MEDIA_PUBLIC_BASE_URL: 'http://localhost:9000/app',

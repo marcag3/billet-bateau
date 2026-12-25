@@ -7,7 +7,8 @@ const happyDom = builtinEnvironments['happy-dom'];
  *
  * A timer that outlives its test (such as the 155 ms one of QLayout) fails with `document is not defined`
  * only when it fires between the end of the DOM and the end of the process: a rare, random failure.
- * This wait makes it fail on every run, with the name of its test file.
+ * This wait, longer than the 300 ms transition of a Quasar dialog, makes it fail on every run, with the name of
+ * its test file.
  */
 export default {
     ...happyDom,
@@ -18,7 +19,7 @@ export default {
             async teardown(global) {
                 await teardown(global);
                 // eslint-disable-next-line no-restricted-globals -- No result to wait for: this gives the late timers time to fire.
-                await new Promise((resolve) => setTimeout(resolve, 200));
+                await new Promise((resolve) => setTimeout(resolve, 400));
             },
         };
     },

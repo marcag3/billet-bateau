@@ -61,7 +61,6 @@ describe('AppControlPanelStartVoyageModal', () => {
     });
 
     afterEach(() => {
-        document.body.innerHTML = '';
         vi.useRealTimers();
     });
 

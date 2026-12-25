@@ -883,7 +883,6 @@ export default {
         walkInAdded: "Walk-in booking added.",
         walkInCheckedIn: "Walk-in booking added and checked in.",
         walkInNotCheckedIn: "Sale saved, but the check-in failed. {reason} Do not sell again: the booking is in the list of the trip.",
-        walkInRemoved: "Walk-in booking removed.",
         bookingCancelled: "Booking cancelled.",
         ticketType: "Ticket type",
         ticketTypeRequired: "Select a ticket type.",

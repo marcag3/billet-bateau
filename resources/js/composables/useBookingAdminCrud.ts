@@ -297,22 +297,6 @@ export function useBookingAdminCrud() {
         );
     }
 
-    async function removeWalkInBookingTicket(
-        ticketId: string,
-        bookingId: string,
-        ticketsForBookingCount: number,
-    ): Promise<void> {
-        await runWithNotify(
-            async () => {
-                await removeBookingTicket(ticketId, bookingId, ticketsForBookingCount);
-            },
-            {
-                successMessage: t('programsControl.walkInRemoved'),
-                errorGeneric: t('programsControl.errorGeneric'),
-            },
-        );
-    }
-
     return {
         createBooking,
         updateBooking,
@@ -326,6 +310,5 @@ export function useBookingAdminCrud() {
         createWalkInBooking,
         addWalkInBooking,
         cancelWalkInBooking,
-        removeWalkInBookingTicket,
     };
 }

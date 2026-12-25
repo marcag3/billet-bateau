@@ -127,7 +127,6 @@ describe('AppProgramControlPanelPage at 14:10', () => {
     });
 
     afterEach(() => {
-        document.body.innerHTML = '';
         mocks.collections = {};
         vi.useRealTimers();
         vi.restoreAllMocks();
@@ -357,7 +356,6 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
     });
 
     afterEach(() => {
-        document.body.innerHTML = '';
         mocks.collections = {};
         vi.useRealTimers();
         vi.restoreAllMocks();
