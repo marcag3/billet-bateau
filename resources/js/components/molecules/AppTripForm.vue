@@ -42,7 +42,7 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed } from "vue";
+import { computed, nextTick } from "vue";
 import { useI18n } from "vue-i18n";
 import { createEmptyTicketSetup, serializeTicketSetup } from "../../models/template-day-slots/template-day-slot-form";
 import {
@@ -104,5 +104,15 @@ useSavedValues(form, () => ({ id: "", values: { ...emptyValues(), ...props.seed 
 
 defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
 
-const onValidSubmit = handleSubmit((values) => props.submitFn(values));
+const submit = handleSubmit((values) => props.submitFn(values));
+
+async function onValidSubmit(event?: Event): Promise<void> {
+    const focused = document.activeElement;
+    await submit(event);
+    await nextTick();
+    // Disabled while the form saves, it could not take the focus back from a confirmation.
+    if (document.activeElement === document.body && focused instanceof HTMLElement) {
+        focused.focus();
+    }
+}
 </script>

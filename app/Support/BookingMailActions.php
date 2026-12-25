@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Actions\CancelPublicBookingAction;
 use App\Models\Booking;
+use App\Models\Program;
 use App\Support\Trips\PublicTripOptions;
 use Illuminate\Notifications\Messages\MailMessage;
 
@@ -13,6 +14,17 @@ use Illuminate\Notifications\Messages\MailMessage;
  */
 final class BookingMailActions
 {
+    /**
+     * Where a guest whose booking is cancelled can book again. The home page lists the other programs: better
+     * than a program with nothing left to book.
+     */
+    public static function otherTripsUrl(?Program $program): string
+    {
+        $hasTrips = $program?->isPublished() === true && $program->trips()->publiclyBookable()->exists();
+
+        return url($hasTrips ? '/programs/'.$program->slug : '/');
+    }
+
     public static function addTo(MailMessage $message, Booking $booking, bool $asksAttendance = false): MailMessage
     {
         $canChange = app(CancelPublicBookingAction::class)->cancellationBlockReason($booking) === null;

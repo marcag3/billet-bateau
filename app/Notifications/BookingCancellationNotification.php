@@ -2,7 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
+use App\Support\BookingMailActions;
 use App\Support\BookingMailFormatter;
 use App\Support\Calendar\BookingIcsGenerator;
 use App\Support\ProgramTimezone;
@@ -11,6 +13,10 @@ use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
+/**
+ * The guest or staff cancelled the booking, and not the trip: see {@see TripCancellationNotification}. The email
+ * says which of the two did.
+ */
 class BookingCancellationNotification extends Notification implements ShouldQueueAfterCommit
 {
     use Queueable;
@@ -33,30 +39,47 @@ class BookingCancellationNotification extends Notification implements ShouldQueu
     }
 
     /**
-     * Read when the email leaves: staff may have brought the booking back since.
+     * Read when the email leaves: staff may have brought the booking back since. A guest who cancelled gets
+     * their receipt even late.
      */
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return $this->booking->fresh()?->trashed() === true;
+        $booking = $this->booking->fresh();
+
+        if ($booking?->trashed() !== true) {
+            return false;
+        }
+
+        return $booking->cancelled_by !== BookingCancelledBy::Staff
+            || (! $booking->isCancelledWithTrip() && $booking->isAwaitingDeparture());
     }
 
     public function toMail(object $notifiable): MailMessage
     {
         $locale = app()->getLocale();
-        $programName = $this->booking->program->name ?? __('Program');
+        $program = $this->booking->program;
+        $programName = $program->name ?? __('Program');
+        $isByStaff = $this->booking->cancelled_by === BookingCancelledBy::Staff;
         $departure = $this->booking->trip?->scheduled_departure_at;
         $departureLabel = ProgramTimezone::formatDeparture(
             $departure,
             $locale,
-            $this->booking->program,
+            $program,
         );
         $productName = $this->booking->trip?->product?->name;
         $ticketSummary = BookingMailFormatter::formatTicketSummary($this->booking);
 
         $message = (new MailMessage)
-            ->subject(__('Annulation confirmée — :program', ['program' => $programName]))
+            ->subject($isByStaff && $departure !== null
+                ? __('Votre réservation du :date à :time est annulée', [
+                    'date' => ProgramTimezone::formatDay($departure, $locale, $program),
+                    'time' => ProgramTimezone::formatTime($departure, $locale, $program),
+                ])
+                : __('Annulation confirmée — :program', ['program' => $programName]))
             ->greeting(__('Bonjour :name,', ['name' => $this->booking->contact_name]))
-            ->line(__('Votre réservation pour :program a été annulée.', ['program' => $programName]))
+            ->line($isByStaff
+                ? __("L'équipe de :program a annulé votre réservation.", ['program' => $programName])
+                : __('Votre réservation pour :program a été annulée.', ['program' => $programName]))
             ->line(__('Référence de réservation : :id', ['id' => $this->booking->getKey()]));
 
         if ($productName !== null && $productName !== '') {
@@ -67,8 +90,17 @@ class BookingCancellationNotification extends Notification implements ShouldQueu
             ->line(__('Départ : :departure', ['departure' => $departureLabel]))
             ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
 
-        return app(BookingIcsGenerator::class)->attachTo($message, $this->booking)
-            ->line(__('Cette sortie est dans votre agenda ? Ouvrez le fichier joint pour la retirer, ou supprimez-la vous-même.'))
-            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program));
+        app(BookingIcsGenerator::class)->attachTo($message, $this->booking)
+            ->line(__('Cette sortie est dans votre agenda ? Ouvrez le fichier joint pour la retirer, ou supprimez-la vous-même.'));
+
+        if ($isByStaff) {
+            $message->action(__('Voir les autres sorties'), BookingMailActions::otherTripsUrl($program));
+
+            if (trim((string) $program?->email_signature) !== '') {
+                $message->line(__("Une question ? Adressez-vous à l'équipe ci-dessous."));
+            }
+        }
+
+        return $message->salutation(BookingMailFormatter::formatSalutation($program));
     }
 }

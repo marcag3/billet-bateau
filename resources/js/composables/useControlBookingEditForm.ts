@@ -640,6 +640,7 @@ export function useControlBookingEditForm(
             (row) => String(row.id) === String(currentBooking.value?.trip_id ?? ''),
         );
         return {
+            bookingId: bookingId.value,
             name: contactNameSaved.value,
             ticketCount: tickets.value.length,
             departure: trip == null ? '—' : formatTripSelectLabel(trip),
@@ -680,7 +681,7 @@ export function useControlBookingEditForm(
     }
 
     function confirmCancelBooking(): void {
-        openCancelBookingDialog({
+        void openCancelBookingDialog({
             ...bookingScope(),
             onOk: async () => {
                 isCancelling.value = true;
@@ -810,7 +811,7 @@ export function useControlBookingEditForm(
             removeBookingTicket(String(ticket.id), bookingId.value, remaining + 1);
 
         if (remaining === 0) {
-            openCancelBookingDialog({ ...bookingScope(), onOk });
+            void openCancelBookingDialog({ ...bookingScope(), onOk });
             return;
         }
 

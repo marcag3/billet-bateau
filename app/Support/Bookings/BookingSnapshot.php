@@ -3,6 +3,7 @@
 namespace App\Support\Bookings;
 
 use App\Models\Booking;
+use App\Models\Trip;
 use App\Support\BookingMailFormatter;
 use Carbon\CarbonImmutable;
 
@@ -12,6 +13,13 @@ use Carbon\CarbonImmutable;
  */
 final readonly class BookingSnapshot
 {
+    /** @var list<string> */
+    private const array RELATIONS = [
+        'trip:id,scheduled_departure_at,product_id',
+        'trip.product:id,name',
+        'bookingTickets.ticketType:id,title',
+    ];
+
     /**
      * @param  array<string, int>  $quantities  By ticket type id.
      */
@@ -20,6 +28,7 @@ final readonly class BookingSnapshot
         public ?string $productName,
         public array $quantities,
         public string $ticketSummary,
+        public bool $isCancelled,
     ) {}
 
     /**
@@ -27,11 +36,22 @@ final readonly class BookingSnapshot
      */
     public static function of(string $bookingId): ?self
     {
-        $booking = Booking::withTrashed()
-            ->with(['trip:id,scheduled_departure_at,product_id', 'trip.product:id,name', 'bookingTickets.ticketType:id,title'])
-            ->find($bookingId);
+        $booking = Booking::withTrashed()->with(self::RELATIONS)->find($bookingId);
 
         return $booking === null ? null : self::fromLoaded($booking);
+    }
+
+    /**
+     * @return array<string, self> By booking id, for the confirmed bookings of the trip.
+     */
+    public static function ofTrip(Trip $trip): array
+    {
+        return $trip->bookings()
+            ->whereNull('confirmation_expires_at')
+            ->with(self::RELATIONS)
+            ->get()
+            ->mapWithKeys(static fn (Booking $booking): array => [(string) $booking->getKey() => self::fromLoaded($booking)])
+            ->all();
     }
 
     public function hasOtherDepartureThan(Booking $booking): bool
@@ -60,6 +80,7 @@ final readonly class BookingSnapshot
             productName: $booking->trip?->product?->name,
             quantities: $booking->bookingTickets->countBy('ticket_type_id')->all(),
             ticketSummary: BookingMailFormatter::formatTicketSummary($booking),
+            isCancelled: $booking->trashed(),
         );
     }
 }

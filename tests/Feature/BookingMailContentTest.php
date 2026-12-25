@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\CancelBookingWithTripAction;
 use App\Actions\SendBookingModifiedNotificationAction;
+use App\Enums\BookingCancelledBy;
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Models\BookingTicket;
@@ -227,8 +228,25 @@ class BookingMailContentTest extends TestCase
     {
         $serialized = serialize(new BookingModifiedNotification($this->booking));
         $this->assertStringNotContainsString('before', $serialized);
+        $this->assertStringNotContainsString('isAboutTripTime', $serialized);
 
         $this->assertStringContainsString('Départ : jeudi 24 décembre', $this->text(unserialize($serialized)));
+    }
+
+    public function test_modification_queued_before_the_deploy_still_gives_what_changed(): void
+    {
+        $before = BookingSnapshot::of($this->booking->getKey());
+        $this->booking->update(['trip_id' => $this->trip('2026-12-26 19:00:00')->getKey()]);
+        $serialized = serialize(new BookingModifiedNotification($this->booking->fresh(), $before));
+        $snapshot = serialize($before);
+        // Jobs of the previous version have a snapshot of four properties, without `isCancelled`.
+        $oldSnapshot = str_replace([':5:{', 's:11:"isCancelled";b:0;'], [':4:{', ''], $snapshot);
+        $this->assertNotSame($snapshot, $oldSnapshot);
+
+        $text = $this->text(unserialize(str_replace($snapshot, $oldSnapshot, $serialized)));
+
+        $this->assertStringContainsString('Nouveau départ : samedi 26 décembre', $text);
+        $this->assertStringContainsString('Ancien départ : jeudi 24 décembre', $text);
     }
 
     /**
@@ -262,7 +280,11 @@ class BookingMailContentTest extends TestCase
     public static function cancellationMails(): array
     {
         return [
-            'by the guest' => [static fn (Booking $booking) => new BookingCancellationNotification($booking)],
+            'by the guest' => [static function (Booking $booking): BookingCancellationNotification {
+                $booking->update(['cancelled_by' => BookingCancelledBy::Customer, 'cancelled_by_voyage_id' => null]);
+
+                return new BookingCancellationNotification($booking);
+            }],
             'with the trip' => [static fn (Booking $booking) => new TripCancellationNotification($booking)],
         ];
     }

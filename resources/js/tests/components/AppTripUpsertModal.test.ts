@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import AppTripUpsertModal from '../../components/organisms/AppTripUpsertModal.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
-import { button, question, settleDialogs } from '../mocks/dialogs';
+import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
@@ -24,13 +24,17 @@ const STORED =
 
 const beforeUpdate = vi.fn(async () => {});
 
-async function openTrip(ticketSetup: string | null, voyageRows: { id: string; status: string }[] = []) {
+async function openTrip(
+    ticketSetup: string | null,
+    voyageRows: { id: string; status: string }[] = [],
+    { departure = '2026-06-15T15:00:00Z', bookings = [] }: { departure?: string; bookings?: Record<string, unknown>[] } = {},
+) {
     const collection = (rows: { id: string }[] = []) => shallowRef(localCollection(rows, beforeUpdate));
     const row = (id: string, rest: object) => ({ id, program_id: PROGRAM_ID, ...rest });
     const trips = collection([
         row('trip-1', {
             product_id: PRODUCT_ID,
-            scheduled_departure_at: '2026-06-15T15:00:00Z',
+            scheduled_departure_at: departure,
             ticket_setup: ticketSetup,
         }),
         row('trip-2', { product_id: PRODUCT_ID, scheduled_departure_at: '2026-06-16T18:00:00Z', ticket_setup: null }),
@@ -48,6 +52,9 @@ async function openTrip(ticketSetup: string | null, voyageRows: { id: string; st
             ticket_types: collection([row('adult', { title: 'Adulte' }), row('child', { title: 'Enfant' })]),
             trips,
             voyages,
+            bookings: collection(bookings.map((booking, index) => row(`booking-${index}`, booking))),
+            check_ins: collection([row('check-in-1', { booking_id: 'booking-boarded' })]),
+            passengers: collection(),
         },
     };
     const router = createRouter({
@@ -285,4 +292,80 @@ it('keeps what is typed, and says so, when the device cannot save it', async () 
 
     await submit();
     expect(trip().scheduled_departure_at).toBe('2026-06-15T20:30:00.000Z');
+});
+
+const guest = (contact_email: string | null, rest: object = {}) => ({
+    trip_id: 'trip-1',
+    contact_email,
+    deleted_at: null,
+    confirmation_expires_at: null,
+    ...rest,
+});
+const questionLines = () => [...(question()?.querySelectorAll('p') ?? [])].map((line) => line.textContent);
+
+it('says how many guests get an email before it saves another time', async () => {
+    const { trip } = await openTrip(null, [], {
+        bookings: [
+            guest('a@example.com'),
+            guest('b@example.com'),
+            guest(null),
+            guest('hold@example.com', { confirmation_expires_at: '2026-06-15T15:00:00Z' }),
+            guest('cancelled@example.com', { deleted_at: '2026-06-14T15:00:00Z' }),
+            guest('boarded@example.com', { id: 'booking-boarded' }),
+            guest('elsewhere@example.com', { trip_id: 'trip-2' }),
+        ],
+    });
+    await type(fr.tripsList.scheduledDepartureTime, '16:30');
+    await submit();
+
+    expect(questionLines()).toEqual([
+        expect.stringMatching(/^15 juin 2026, 11\D+00 · Rabaska$/),
+        expect.stringMatching(/^Nouveau départ : 15 juin 2026, 16\D+30$/),
+        '2 courriels partiront aux clients dès que cet appareil sera synchronisé.',
+        "1 réservation n'a pas d'adresse courriel : avertissez ce client.",
+    ]);
+    expect(trip().scheduled_departure_at).toBe('2026-06-15T15:00:00Z');
+
+    button(fr.tripsList.reschedule).click();
+    await settleDialogs();
+    expect(trip().scheduled_departure_at).toBe('2026-06-15T20:30:00.000Z');
+});
+
+it('leaves the form as it was when the new time is given up', async () => {
+    const { trip } = await openTrip(null, [], { bookings: [guest('a@example.com')] });
+    await type(fr.tripsList.scheduledDepartureTime, '16:30');
+    save().focus();
+    await submit();
+    pressEscape();
+    await settleDialogs();
+
+    expect(question()).toBeNull();
+    expect(trip().scheduled_departure_at).toBe('2026-06-15T15:00:00Z');
+    expect(field(fr.tripsList.scheduledDepartureTime)?.value).toBe('16:30');
+    expect(document.activeElement).toBe(save());
+
+    await submit();
+    expect(question()).not.toBeNull();
+});
+
+it('asks nothing when the new time is past: nobody gets an email', async () => {
+    const { trip } = await openTrip(null, [], { bookings: [guest('a@example.com')] });
+    await type(fr.tripsList.scheduledDepartureTime, '10:00');
+    await submit();
+
+    expect(question()).toBeNull();
+    expect(trip().scheduled_departure_at).toBe('2026-06-15T14:00:00.000Z');
+});
+
+it('keeps the seconds of a time that nobody changed, and asks nothing', async () => {
+    const { trip } = await openTrip(STORED, [], {
+        departure: '2026-06-15T15:00:42Z',
+        bookings: [guest('a@example.com')],
+    });
+    await type(fr.templateDaysList.minPerBooking, '3');
+    await submit();
+
+    expect(question()).toBeNull();
+    expect(JSON.parse(trip().ticket_setup!)).toMatchObject({ min_per_booking: 3 });
+    expect(trip().scheduled_departure_at).toBe('2026-06-15T15:00:42Z');
 });

@@ -28,14 +28,20 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
     /** Not promoted: a job queued before this property existed leaves it out, and needs the default. */
     public ?BookingSnapshot $before = null;
 
+    /** Not promoted either, for the same reason. */
+    public bool $isAboutTripTime = false;
+
     /**
      * @param  BookingSnapshot|null  $before  Null when unknown: the email then gives the current state only.
+     * @param  bool  $isAboutTripTime  Only the time of the trip changed: nobody needs to read it after the departure.
      */
     public function __construct(
         public Booking $booking,
         ?BookingSnapshot $before = null,
+        bool $isAboutTripTime = false,
     ) {
         $this->before = $before;
+        $this->isAboutTripTime = $isAboutTripTime;
     }
 
     /**
@@ -51,7 +57,9 @@ class BookingModifiedNotification extends Notification implements ShouldQueueAft
      */
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return $this->booking->fresh()?->trashed() === false;
+        $booking = $this->booking->fresh();
+
+        return $booking?->trashed() === false && (! $this->isAboutTripTime || $booking->isAwaitingDeparture());
     }
 
     public function toMail(object $notifiable): MailMessage

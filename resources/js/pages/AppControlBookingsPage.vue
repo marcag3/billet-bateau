@@ -493,7 +493,8 @@ function canCancelBooking(row: BookingTableRow): boolean {
 }
 
 function confirmCancelBooking(row: BookingTableRow): void {
-    openCancelBookingDialog({
+    void openCancelBookingDialog({
+        bookingId: String(row.id),
         name: row.contact_name ?? '—',
         ticketCount: row.ticketCount,
         departure: row.departure,

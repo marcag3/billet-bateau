@@ -9,6 +9,7 @@ use App\Data\PowerSync\Trips\TripResolvedPutData;
 use App\Data\PowerSync\Values\TicketSetupParser;
 use App\Models\Product;
 use App\Models\Trip;
+use App\PowerSync\ModifiedBookings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -21,6 +22,10 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 {
+    public function __construct(
+        private readonly ModifiedBookings $modifiedBookings,
+    ) {}
+
     protected function tableName(): string
     {
         return 'trips';
@@ -88,17 +93,15 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertProductBelongsToProgram($resolved->product_id, $programId);
 
-        $trip = Trip::query()->updateOrCreate(
-            ['id' => $id],
-            [
-                'program_id' => $programId,
-                'product_id' => $resolved->product_id,
-                'scheduled_departure_at' => $resolved->scheduled_departure_at,
-                'ticket_setup' => $resolved->ticket_setup,
-            ],
-        );
+        $trip = $existing ?? new Trip(['id' => $id]);
+        $trip->fill([
+            'program_id' => $programId,
+            'product_id' => $resolved->product_id,
+            'scheduled_departure_at' => $resolved->scheduled_departure_at,
+            'ticket_setup' => $resolved->ticket_setup,
+        ]);
 
-        $this->restartRemindersIfRescheduled($trip);
+        $this->save($trip);
     }
 
     /**
@@ -130,18 +133,24 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
             $trip->ticket_setup = TicketSetupParser::parse($patch->ticket_setup);
         }
 
-        $trip->save();
-
-        $this->restartRemindersIfRescheduled($trip);
+        $this->save($trip);
     }
 
     /**
-     * Guests get no email when a trip changes time: they are reminded again, with the new time, and
-     * their "I'm coming" answers for the old time no longer count.
+     * When a trip changes time, its guests get an email once the batch ends, then their reminders again, for
+     * the new time. Their "I'm coming" answers for the old time no longer count.
      */
-    private function restartRemindersIfRescheduled(Trip $trip): void
+    private function save(Trip $trip): void
     {
-        if (! $trip->wasChanged('scheduled_departure_at')) {
+        $isRescheduled = $trip->exists && $trip->isDirty('scheduled_departure_at');
+
+        if ($isRescheduled) {
+            $this->modifiedBookings->addRescheduled($trip);
+        }
+
+        $trip->save();
+
+        if (! $isRescheduled) {
             return;
         }
 

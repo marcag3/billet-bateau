@@ -19,6 +19,7 @@ import {
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from "../powersync/joined-queries";
 import { liveQueryRows, queryRef } from "../powersync/live-query-casts";
+import { useCancellationDialogs } from "./useCancellationDialogs";
 import { useConfirmDialog } from "./useConfirmDialog";
 import { useNotifyAsyncAction } from "./useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "./useNotifyErrorFromCatch";
@@ -59,6 +60,7 @@ export function useTripModalUpsert(
     const programsCollection = powersync.collections.programs;
     const { runWithNotify } = useNotifyAsyncAction();
     const { confirm } = useConfirmDialog();
+    const { confirmReschedule } = useCancellationDialogs();
     const { notifyError } = useNotifyErrorFromCatch();
 
     const isDeleting = ref(false);
@@ -420,20 +422,25 @@ export function useTripModalUpsert(
         values: TripUpsertFormValues,
     ): Promise<void> {
         const id = editTripId.value;
-        if (id.length === 0) {
+        const tr = currentTrip.value;
+        if (id.length === 0 || tr === null) {
+            return;
+        }
+        const timezone = programTimezone.value;
+        const saved = isoToProgramDateAndTime(String(tr.scheduled_departure_at ?? ""), timezone);
+        // The fields have no seconds: writing a time that nobody changed could move the trip, and tell its guests.
+        const newDepartureAt =
+            saved.date === values.scheduledDepartureDate && saved.time === values.scheduledDepartureTime
+                ? null
+                : programWallClockToIso(values.scheduledDepartureDate, values.scheduledDepartureTime, timezone);
+        if (
+            newDepartureAt !== null &&
+            !(await confirmReschedule({ trip: tr, departureAt: newDepartureAt, timezone }))
+        ) {
             return;
         }
         await runWithNotify(
             async () => {
-                const tr = currentTrip.value;
-                if (tr === null) {
-                    throw new Error("Trip not found.");
-                }
-                const iso = programWallClockToIso(
-                    values.scheduledDepartureDate,
-                    values.scheduledDepartureTime,
-                    programTimezone.value,
-                );
                 const nextProductId = String(values.productId ?? "").trim();
                 if (nextProductId.length === 0) {
                     throw new Error("Product is required.");
@@ -447,7 +454,9 @@ export function useTripModalUpsert(
                 const isTicketSetupChanged =
                     ticketSetup !== serializeTicketSetup(parseTicketSetup(tr.ticket_setup));
                 await col.update(id, (draft) => {
-                    draft.scheduled_departure_at = iso;
+                    if (newDepartureAt !== null) {
+                        draft.scheduled_departure_at = newDepartureAt;
+                    }
                     draft.product_id = nextProductId;
                     if (isTicketSetupChanged) {
                         draft.ticket_setup = ticketSetup;

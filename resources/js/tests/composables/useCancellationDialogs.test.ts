@@ -13,7 +13,12 @@ const mocks = vi.hoisted(() => ({ rows: {} as Record<string, Record<string, unkn
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => ({
-        collections: new Proxy({}, { get: (_target, name: string) => ({ value: { toArray: mocks.rows[name] ?? [] } }) }),
+        collections: new Proxy({}, { get: (_target, name: string) => ({
+                value: {
+                    toArray: mocks.rows[name] ?? [],
+                    toArrayWhenReady: async () => mocks.rows[name] ?? [],
+                },
+            }), }),
     }),
 }));
 
@@ -202,19 +207,47 @@ describe('useCancellationDialogs', () => {
         expect(buttons().map((button) => button.textContent)).toEqual(['Laisser annulée', 'Rétablir la sortie']);
     });
 
-    it('says that a whole group is cancelled, without an email', async () => {
-        await open(({ confirmCancelBooking }) =>
-            confirmCancelBooking({ name: 'asd', ticketCount: 2, departure: '14 h', onOk }),
+    const cancelBooking = (ticketCount = 2) =>
+        open(({ confirmCancelBooking }) =>
+            void confirmCancelBooking({ bookingId: 'b1', name: 'asd', ticketCount, departure: '14 h', onOk }),
         );
+
+    it('says that a whole group is cancelled, and that its guest gets an email', async () => {
+        mocks.rows = { trips: [{ ...trip }], bookings: [booking('b1'), booking('b2')] };
+        await cancelBooking();
 
         expect(lines()).toEqual([
             'asd · 2 billets · 14 h',
             "Toute la réservation sera annulée. Vous pourrez la rétablir s'il reste des places.",
-            'Aucun courriel ne sera envoyé : avertissez le client.',
+            '1 courriel partira au client dès que cet appareil sera synchronisé.',
         ]);
         expect(buttons().map((button) => button.textContent)).toEqual([
             'Garder la réservation',
             'Annuler la réservation',
         ]);
+    });
+
+    const TELL_THE_GUEST = 'Aucun courriel ne sera envoyé : avertissez le client.';
+    const NOBODY_TO_TELL = 'Aucun courriel ne sera envoyé.';
+
+    it.each<[string, Record<string, Record<string, unknown>[]>, string]>([
+        ['no address', { bookings: [booking('b1', { contact_email: ' ' })] }, TELL_THE_GUEST],
+        ['on hold', { bookings: [booking('b1', { confirmation_expires_at: '2026-06-15T12:10:00Z' })] }, TELL_THE_GUEST],
+        ['past trip', { trips: [{ ...trip, scheduled_departure_at: new Date('2026-06-15T11:59:00Z') }] }, NOBODY_TO_TELL],
+        ['on the water', { voyages: [{ id: 'v', trip_id: 'trip-1', status: 'underway' }] }, NOBODY_TO_TELL],
+        ['checked in', { check_ins: [{ booking_id: 'b1' }] }, NOBODY_TO_TELL],
+        ['boarded', { passengers: [{ booking_id: 'b1' }] }, NOBODY_TO_TELL],
+    ])('promises no email when the server sends none: %s', async (_case, rows, expected) => {
+        mocks.rows = { trips: [{ ...trip }], bookings: [booking('b1')], ...rows };
+        await cancelBooking();
+
+        expect(lines().at(-1)).toBe(expected);
+    });
+
+    it('promises no email for a booking without a ticket', async () => {
+        mocks.rows = { trips: [{ ...trip }], bookings: [booking('b1')] };
+        await cancelBooking(0);
+
+        expect(lines().at(-1)).toBe(TELL_THE_GUEST);
     });
 });

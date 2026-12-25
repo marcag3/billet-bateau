@@ -367,7 +367,8 @@ function onRemoveBooking(entry: ManifestEntry): void {
     if (bookingId == null) {
         return;
     }
-    confirmCancelBooking({
+    void confirmCancelBooking({
+        bookingId,
         name: entry.name,
         ticketCount: entry.people.length,
         departure: props.names.departure,

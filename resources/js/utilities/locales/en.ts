@@ -672,6 +672,10 @@ export default {
         nextTrip: "Next trip",
         positionInList: "{index} of {total}",
         editSection: "Trip details",
+        rescheduleConfirmTitle: "Change the departure of this trip?",
+        rescheduleNewDeparture: "New departure: {departure}",
+        reschedule: "Change departure",
+        keepEditing: "Back to the form",
         openVoyage: "Open the voyage",
     },
     tripsCalendar: {
@@ -985,6 +989,7 @@ export default {
         emailsToSend: "{count} email will go to the guest as soon as this device syncs. | {count} emails will go to the guests as soon as this device syncs.",
         bookingsWithoutEmail: "{count} booking has no email address: tell this guest yourself. | {count} bookings have no email address: tell these guests yourself.",
         cancelsWholeBooking: "The whole booking will be cancelled. You can restore it later if seats are left.",
+        noEmail: "No email will be sent.",
         noEmailToGuest: "No email will be sent: tell the guest yourself.",
         cancellationReason: "Reason (optional)",
         cancellationReasonHint: "Guests will read it in their email.",

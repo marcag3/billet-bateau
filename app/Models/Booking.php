@@ -142,6 +142,19 @@ class Booking extends Model
     }
 
     /**
+     * Whether the guest still waits for the departure: once it is past, or once they boarded, an email about a
+     * change by staff tells them nothing. The app of the staff applies the same rule to say who gets one
+     * (`resources/js/utilities/guest-email-scope.ts`).
+     */
+    public function isAwaitingDeparture(): bool
+    {
+        return $this->trip()->where('scheduled_departure_at', '>', now())->exists()
+            && ! $this->hasDeparted()
+            && $this->checkIn()->doesntExist()
+            && $this->passengers()->doesntExist();
+    }
+
+    /**
      * Cancelled because its trip was. Restoring the trip restores the booking, which stays complete until then.
      */
     public function isCancelledWithTrip(): bool

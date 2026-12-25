@@ -28,6 +28,8 @@
     "This booking can no longer be cancelled because the trip has already departed.": "This booking can no longer be cancelled because the trip has already departed.",
     "This booking can no longer be cancelled because the trip has already started.": "This booking can no longer be cancelled because the trip has already started.",
     "This cancellation link is invalid.": "This cancellation link is invalid.",
+    "Votre réservation du :date à :time est annulée": "Your booking on :date at :time is cancelled",
+    "L'équipe de :program a annulé votre réservation.": "The :program team cancelled your booking.",
     "Votre réservation pour :program a été annulée.": "Your booking with :program has been cancelled.",
     "Votre réservation pour :program est de nouveau active.": "Your booking with :program is active again.",
     "Soyez au quai au plus tard 5 minutes avant le départ. Après, votre place pourra être cédée.": "Be at the dock no later than 5 minutes before departure. After that, your spot may be given away.",

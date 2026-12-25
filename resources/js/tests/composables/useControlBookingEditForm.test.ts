@@ -223,6 +223,7 @@ describe('useControlBookingEditForm', () => {
         booking_tickets.value.delete('ticket-2');
         await flushPromises();
         form.confirmDeleteTicket(line);
+        await flushPromises();
         const [{ okLabel, message, onOk }] = mocks.confirm.mock.lastCall ?? [];
 
         expect(okLabel).toBe('programsControlAdmin.cancelBooking');

@@ -331,6 +331,10 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             $this->uploadWarnings->add(__('Someone had already boarded with this booking. They stay on the manifest.'));
         }
 
+        if ($booking->trashed() && ! $wasTrashed) {
+            $this->modifiedBookings->addCancelledByStaff($booking);
+        }
+
         if (! $booking->wasChanged() || $booking->trashed()) {
             return;
         }

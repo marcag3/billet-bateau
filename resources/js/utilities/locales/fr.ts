@@ -689,6 +689,10 @@ export default {
         nextTrip: "Sortie suivante",
         positionInList: "{index} sur {total}",
         editSection: "Détails de la sortie",
+        rescheduleConfirmTitle: "Changer le départ de cette sortie ?",
+        rescheduleNewDeparture: "Nouveau départ : {departure}",
+        reschedule: "Changer le départ",
+        keepEditing: "Revenir au formulaire",
         openVoyage: "Ouvrir le voyage",
     },
     tripsCalendar: {
@@ -1007,6 +1011,7 @@ export default {
         emailsToSend: "{count} courriel partira au client dès que cet appareil sera synchronisé. | {count} courriels partiront aux clients dès que cet appareil sera synchronisé.",
         bookingsWithoutEmail: "{count} réservation n'a pas d'adresse courriel : avertissez ce client. | {count} réservations n'ont pas d'adresse courriel : avertissez ces clients.",
         cancelsWholeBooking: "Toute la réservation sera annulée. Vous pourrez la rétablir s'il reste des places.",
+        noEmail: "Aucun courriel ne sera envoyé.",
         noEmailToGuest: "Aucun courriel ne sera envoyé : avertissez le client.",
         cancellationReason: "Motif (facultatif)",
         cancellationReasonHint: "Les clients le liront dans leur courriel.",

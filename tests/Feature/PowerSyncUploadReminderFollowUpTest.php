@@ -61,7 +61,7 @@ class PowerSyncUploadReminderFollowUpTest extends TestCase
         ]);
 
         $this->assertFollowUpReset();
-        $this->assertNull($this->booking->departure_informed_at);
+        $this->assertTrue(now()->equalTo($this->booking->departure_informed_at));
     }
 
     public function test_other_edits_keep_the_reminders_and_the_answer(): void

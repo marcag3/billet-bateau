@@ -2,6 +2,7 @@
 
 namespace App\Actions\PowerSync;
 
+use App\Actions\SendBookingCancelledByStaffNotificationAction;
 use App\Actions\SendBookingModifiedNotificationAction;
 use App\Actions\SendTripCancellationNotificationAction;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
@@ -135,8 +136,14 @@ final class ApplyPowerSyncUploadBatchAction
      */
     private function notifyModifiedBookings(): void
     {
-        foreach ($this->modifiedBookings->pull() as $bookingId => $before) {
-            rescue(static fn () => SendBookingModifiedNotificationAction::run($bookingId, $before));
+        foreach ($this->modifiedBookings->pull() as $bookingId => ['before' => $before, 'isOnlyRescheduled' => $isOnlyRescheduled]) {
+            rescue(static fn () => $isOnlyRescheduled
+                ? SendBookingModifiedNotificationAction::make()->handleRescheduled($bookingId, $before)
+                : SendBookingModifiedNotificationAction::run($bookingId, $before));
+        }
+
+        foreach ($this->modifiedBookings->pullCancelledByStaff() as $bookingId) {
+            rescue(static fn () => SendBookingCancelledByStaffNotificationAction::run($bookingId));
         }
 
         foreach ($this->modifiedBookings->pullCancelledWithTrip() as $bookingId) {
