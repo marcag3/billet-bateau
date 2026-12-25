@@ -27,4 +27,18 @@ class OctaneCaddyServiceWorkerDirectivesTest extends TestCase
         $this->assertStringStartsWith($matches[1], '/app/');
         $this->assertStringStartsWith($matches[1], '/build/');
     }
+
+    /**
+     * Caddy serves the files of /build without PHP, so these headers have to come from it.
+     */
+    public function test_every_answer_gets_the_security_headers(): void
+    {
+        $directives = (string) file_get_contents(base_path('deploy/config/caddy/server-extra-directives'));
+
+        $this->assertStringContainsString('header X-Content-Type-Options "nosniff"', $directives);
+        $this->assertStringContainsString('header X-Frame-Options "SAMEORIGIN"', $directives);
+        $this->assertStringContainsString('header Referrer-Policy "strict-origin-when-cross-origin"', $directives);
+        $this->assertStringContainsString('header ?Content-Security-Policy "frame-ancestors \'self\'"', $directives);
+        $this->assertStringContainsString("@https header X-Forwarded-Proto https\nheader @https Strict-Transport-Security \"max-age=31536000\"", $directives);
+    }
 }

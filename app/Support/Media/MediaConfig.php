@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\Media;
 
+use App\Support\UrlOrigin;
+
 final class MediaConfig
 {
     /**
@@ -25,7 +27,7 @@ final class MediaConfig
 
         $base = self::publicBaseUrl();
         if ($base !== '') {
-            $origin = self::originFromUrl($base);
+            $origin = UrlOrigin::of($base);
             if ($origin !== null) {
                 $origins[] = $origin;
             }
@@ -40,7 +42,7 @@ final class MediaConfig
                 }
 
                 $origin = str_contains($trimmed, '://')
-                    ? self::originFromUrl($trimmed)
+                    ? UrlOrigin::of($trimmed)
                     : $trimmed;
 
                 if ($origin !== null) {
@@ -61,20 +63,5 @@ final class MediaConfig
             'publicBaseUrl' => self::publicBaseUrl(),
             'trustedImageOrigins' => self::trustedImageOrigins(),
         ];
-    }
-
-    private static function originFromUrl(string $url): ?string
-    {
-        $parts = parse_url($url);
-        if ($parts === false || ! isset($parts['scheme'], $parts['host'])) {
-            return null;
-        }
-
-        $origin = $parts['scheme'].'://'.$parts['host'];
-        if (isset($parts['port'])) {
-            $origin .= ':'.$parts['port'];
-        }
-
-        return $origin;
     }
 }

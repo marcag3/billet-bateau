@@ -268,7 +268,8 @@ Usually omit from `.env`:
 | `SENTRY_RELEASE`               | image `github.sha`      | `config/sentry.php`      |
 | `SENTRY_ENVIRONMENT`           | `production` in image   | `config/sentry.php`      |
 | `SENTRY_TRACES_SAMPLE_RATE`    | —                       | `config/sentry.php`      |
-| `VITE_SENTRY_DSN`              | disabled                | `resources/js/sentry.ts` |
+| `VITE_SENTRY_DSN`              | disabled; build argument of the image | `resources/js/sentry.ts`, `config/csp.php` |
+| `CSP_ENFORCE`                  | `false` (reported in the browser console only) | `config/csp.php` |
 | `VITE_SENTRY_RELEASE`          | image `github.sha`      | `resources/js/sentry.ts` |
 | `VITE_SENTRY_SEND_DEFAULT_PII` | `true`                  | `resources/js/sentry.ts` |
 | `MEDIA_TRUSTED_ORIGINS`        | —                       | `config/media.php` (extra SW image origins) |

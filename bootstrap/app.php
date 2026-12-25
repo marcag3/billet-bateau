@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AddContentSecurityPolicy;
 use App\Http\Middleware\SetRequestLocale;
 use App\Models\CustomerLink;
 use Illuminate\Console\Scheduling\Schedule;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // The proxies themselves are in config/trustedproxy.php.
         $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
+        $middleware->append(AddContentSecurityPolicy::class);
         $middleware->statefulApi();
         $middleware->redirectGuestsTo('/app/login');
         $middleware->redirectUsersTo('/app');
