@@ -62,7 +62,8 @@ WRITE_FAULT = """(() => {
 class Network:
     """A proxy between the browser and the servers, on the same origin.
 
-    It adds the headers of deploy/config/caddy, which the dev server leaves out.
+    It adds the headers of deploy/config/caddy that the server leaves out: a container created before compose.yaml
+    mounted them has none.
     """
 
     MODES = ("up", "refuse", "hang", "503")
@@ -111,8 +112,11 @@ class Network:
         try:
             while data := await reader.read(65536):
                 if is_answer and data.startswith(b"HTTP/1.1 "):
-                    extra = f"\r\nService-Worker-Allowed: {SCOPE}\r\n"
-                    if b"application/wasm" in data[:1000]:
+                    head = data.split(b"\r\n\r\n", 1)[0].lower()
+                    extra = "\r\n"
+                    if b"service-worker-allowed:" not in head:
+                        extra += f"Service-Worker-Allowed: {SCOPE}\r\n"
+                    if b"application/wasm" in head and b"cache-control:" not in head:
                         extra += f"Cache-Control: {ASSETS}\r\n"
                     data = data.replace(b"\r\n", extra.encode(), 1)
                 writer.write(data)
