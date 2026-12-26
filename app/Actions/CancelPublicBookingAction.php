@@ -3,16 +3,14 @@
 namespace App\Actions;
 
 use App\Data\Programs\PublicBookingCancelPreviewData;
-use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
 use App\Models\Trip;
 use App\Notifications\BookingCancellationNotification;
 use App\Support\AppLocale;
 use App\Support\BookingMailFormatter;
-use App\Support\Bookings\GuestBookingLock;
+use App\Support\Bookings\BookingLifecycle;
 use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
@@ -33,6 +31,8 @@ final class CancelPublicBookingAction
         'passengers:id,booking_id',
         'bookingTickets.ticketType',
     ];
+
+    public function __construct(private readonly BookingLifecycle $lifecycle) {}
 
     public static function hashToken(string $token): string
     {
@@ -90,20 +90,13 @@ final class CancelPublicBookingAction
      */
     public function cancelBooking(Booking $booking, string $errorKey): PublicBookingCancelPreviewData
     {
-        $cancelled = DB::transaction(function () use ($booking, $errorKey): Booking {
-            $locked = GuestBookingLock::acquire($booking, $errorKey)->load(self::PREVIEW_RELATIONS);
-
-            $blockReason = $this->cancellationBlockReason($locked);
+        $cancelled = $this->lifecycle->cancelByGuest($booking, $errorKey, function (Booking $locked) use ($errorKey): void {
+            $blockReason = $this->cancellationBlockReason($locked->load(self::PREVIEW_RELATIONS));
             if ($blockReason !== null) {
                 throw ValidationException::withMessages([
                     $errorKey => [$this->blockReasonMessage($blockReason)],
                 ]);
             }
-
-            $locked->update(['cancelled_by' => BookingCancelledBy::Customer]);
-            $locked->delete();
-
-            return $locked;
         });
 
         Notification::route('mail', $cancelled->contact_email)

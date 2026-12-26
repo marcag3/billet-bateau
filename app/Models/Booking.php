@@ -39,8 +39,6 @@ class Booking extends Model
         'morning_reminder_sent_at',
         'departure_informed_at',
         'attendance_confirmed_at',
-        'cancelled_by',
-        'cancelled_by_voyage_id',
         'confirmation_expires_at',
         'customer_id',
         'created_at',
@@ -163,15 +161,6 @@ class Booking extends Model
     }
 
     /**
-     * Fills the confirmation without saving it. The guest gets an email about the departure right away.
-     */
-    public function markConfirmed(): void
-    {
-        $this->confirmation_expires_at = null;
-        $this->departure_informed_at = now();
-    }
-
-    /**
      * @param  Builder<Booking>  $query
      */
     public function scopeWithContactEmail(Builder $query): void
@@ -213,18 +202,6 @@ class Booking extends Model
             ->whereHas('trip', static function (Builder $query): void {
                 $query->where('scheduled_departure_at', '>', now());
             });
-    }
-
-    /**
-     * Starts reminders over after the booking moved to another trip or was reactivated. The guest gets
-     * an email about it right away, so reminders that were due before now are not sent.
-     */
-    public function restartDepartureFollowUp(): void
-    {
-        $this->early_reminder_sent_at = null;
-        $this->morning_reminder_sent_at = null;
-        $this->attendance_confirmed_at = null;
-        $this->departure_informed_at = now();
     }
 
     /**

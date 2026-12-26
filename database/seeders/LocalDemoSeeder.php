@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Enums\BookingCancelledBy;
 use App\Enums\ProgramRole;
 use App\Enums\VoyageStatus;
 use App\Models\Boat;
@@ -20,6 +19,7 @@ use App\Models\User;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
 use App\Support\ArrivalDeadline;
+use App\Support\Bookings\BookingLifecycle;
 use Carbon\CarbonInterface;
 use Clickbar\Magellan\Data\Geometries\LineString;
 use Clickbar\Magellan\Data\Geometries\Point;
@@ -403,17 +403,12 @@ class LocalDemoSeeder extends Seeder
             }
 
             if (in_array($contactName, $demoTrip['cancelledByGuest'] ?? [], true)) {
-                $booking->update(['cancelled_by' => BookingCancelledBy::Customer]);
-                $booking->delete();
+                app(BookingLifecycle::class)->cancelByGuest($booking, 'booking', static fn () => null);
             }
+        }
 
-            if ($status === VoyageStatus::Cancelled) {
-                $booking->update([
-                    'cancelled_by' => BookingCancelledBy::Staff,
-                    'cancelled_by_voyage_id' => $voyage->getKey(),
-                ]);
-                $booking->delete();
-            }
+        if ($status === VoyageStatus::Cancelled) {
+            app(BookingLifecycle::class)->cancelAllWithTrip($voyage);
         }
     }
 

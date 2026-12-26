@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Actions\CancelBookingWithTripAction;
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Models\Customer;
@@ -22,6 +21,7 @@ use App\Notifications\CustomerLoginLinkNotification;
 use App\Notifications\EmailChangeRequestedNotification;
 use App\Notifications\ProgramInvitationNotification;
 use App\Notifications\TripCancellationNotification;
+use App\Support\Bookings\BookingLifecycle;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -85,7 +85,7 @@ class NotificationMailLocaleTest extends TestCase
                 return new BookingCancellationNotification($booking);
             }],
             'trip cancellation' => [static function (Booking $booking): TripCancellationNotification {
-                CancelBookingWithTripAction::run($booking, Voyage::factory()->forTrip($booking->trip)->create());
+                $booking = app(BookingLifecycle::class)->cancelAllWithTrip(Voyage::factory()->forTrip($booking->trip)->create())->sole();
 
                 return new TripCancellationNotification($booking);
             }],

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Actions\CancelBookingWithTripAction;
 use App\Actions\SendBookingModifiedNotificationAction;
 use App\Enums\BookingCancelledBy;
 use App\Enums\DepartureReminder;
@@ -22,6 +21,7 @@ use App\Notifications\BookingModifiedNotification;
 use App\Notifications\BookingReactivationNotification;
 use App\Notifications\CustomerLoginLinkNotification;
 use App\Notifications\TripCancellationNotification;
+use App\Support\Bookings\BookingLifecycle;
 use App\Support\Bookings\BookingSnapshot;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -257,7 +257,7 @@ class BookingMailContentTest extends TestCase
     {
         $confirmed = $this->calendar(new BookingConfirmationNotification($this->booking));
         $this->travel(1)->minutes();
-        CancelBookingWithTripAction::run($this->booking, Voyage::factory()->forTrip($this->booking->trip)->create());
+        app(BookingLifecycle::class)->cancelAllWithTrip(Voyage::factory()->forTrip($this->booking->trip)->create());
         $cancelled = $this->calendar($makeNotification($this->booking->fresh()));
         $this->travel(1)->minutes();
         $this->booking->fresh()->restore();
@@ -281,7 +281,7 @@ class BookingMailContentTest extends TestCase
     {
         return [
             'by the guest' => [static function (Booking $booking): BookingCancellationNotification {
-                $booking->update(['cancelled_by' => BookingCancelledBy::Customer, 'cancelled_by_voyage_id' => null]);
+                $booking->forceFill(['cancelled_by' => BookingCancelledBy::Customer, 'cancelled_by_voyage_id' => null])->save();
 
                 return new BookingCancellationNotification($booking);
             }],

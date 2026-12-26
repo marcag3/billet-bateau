@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Actions\CancelBookingWithTripAction;
 use App\Enums\BookingCancelledBy;
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
@@ -25,6 +24,7 @@ use App\Notifications\CustomerLoginLinkNotification;
 use App\Notifications\EmailChangeRequestedNotification;
 use App\Notifications\ProgramInvitationNotification;
 use App\Notifications\TripCancellationNotification;
+use App\Support\Bookings\BookingLifecycle;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -178,13 +178,13 @@ class NotificationMailFreeTextTest extends TestCase
             'reminder' => static fn (Booking $booking) => new BookingDepartureReminderNotification($booking, DepartureReminder::Early),
             'modification' => static fn (Booking $booking) => new BookingModifiedNotification($booking),
             'cancellation' => static function (Booking $booking): BookingCancellationNotification {
-                $booking->update(['cancelled_by' => BookingCancelledBy::Staff]);
+                $booking->forceFill(['cancelled_by' => BookingCancelledBy::Staff])->save();
                 $booking->delete();
 
                 return new BookingCancellationNotification($booking);
             },
             'trip cancellation' => static function (Booking $booking): TripCancellationNotification {
-                CancelBookingWithTripAction::run($booking, Voyage::factory()->forTrip($booking->trip)->create());
+                $booking = app(BookingLifecycle::class)->cancelAllWithTrip(Voyage::factory()->forTrip($booking->trip)->create())->sole();
 
                 return new TripCancellationNotification($booking);
             },

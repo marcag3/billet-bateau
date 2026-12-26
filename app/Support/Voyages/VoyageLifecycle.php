@@ -2,16 +2,15 @@
 
 namespace App\Support\Voyages;
 
-use App\Actions\CancelBookingWithTripAction;
 use App\Actions\SendTripCancellationNotificationAction;
 use App\Data\PowerSync\Voyages\VoyagePatchData;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
-use App\Models\Trip;
 use App\Models\Voyage;
 use App\Notifications\BookingReactivationNotification;
 use App\Support\AppLocale;
 use App\Support\BookingMailFormatter;
+use App\Support\Bookings\BookingLifecycle;
 use App\Support\ProgramTimezone;
 use Carbon\CarbonInterface;
 use Closure;
@@ -33,6 +32,8 @@ use Spatie\LaravelData\Optional;
  */
 final class VoyageLifecycle
 {
+    public function __construct(private readonly BookingLifecycle $bookings) {}
+
     /**
      * @param  (Closure(): void)|null  $edit  Fills and checks the other columns of the change. It is not called when
      *                                        the change is refused, nor for a departure that has arrived.
@@ -389,21 +390,12 @@ final class VoyageLifecycle
         }
 
         DB::transaction(function () use ($voyage, $reason, $isCreatedForIt): void {
-            // Bookings are made, moved and cancelled under this lock: none can join or leave the trip meanwhile.
-            Trip::query()->whereKey($voyage->trip_id)->lockForUpdate()->first();
-
-            $bookings = Booking::query()
-                ->where('trip_id', $voyage->trip_id)
-                ->with(SendTripCancellationNotificationAction::RELATIONS)
-                ->get();
-
             $voyage->cancelled_from_status = $isCreatedForIt ? null : $voyage->status->value;
             $voyage->cancellation_reason = Str::squish((string) $reason) ?: null;
 
-            foreach ($bookings as $booking) {
-                CancelBookingWithTripAction::run($booking, $voyage);
-                SendTripCancellationNotificationAction::run($booking);
-            }
+            $this->bookings->cancelAllWithTrip($voyage)
+                ->loadMissing(SendTripCancellationNotificationAction::RELATIONS)
+                ->each(static fn (Booking $booking) => SendTripCancellationNotificationAction::run($booking));
 
             $voyage->status = VoyageStatus::Cancelled;
             $voyage->save();
@@ -427,21 +419,8 @@ final class VoyageLifecycle
             $this->refuse(__('The day of this trip is over: it can no longer be uncancelled.'));
         }
 
-        $bookings = DB::transaction(function () use ($voyage, $trip): Collection {
-            // A sale made offline may be cancelled with the trip until this lock.
-            Trip::query()->whereKey($trip->getKey())->lockForUpdate()->first(['id']);
-
-            $bookings = Booking::onlyTrashed()
-                ->where('cancelled_by_voyage_id', $voyage->getKey())
-                ->with(BookingMailFormatter::RELATIONS)
-                ->get();
-
-            foreach ($bookings as $booking) {
-                $booking->cancelled_by = null;
-                $booking->cancelled_by_voyage_id = null;
-                $booking->restartDepartureFollowUp();
-                $booking->restore();
-            }
+        $bookings = DB::transaction(function () use ($voyage): Collection {
+            $bookings = $this->bookings->restoreAllWithTrip($voyage)->load(BookingMailFormatter::RELATIONS);
 
             // It was created to cancel the trip. Another device may have boarded someone on it since: they stay
             // on the manifest.

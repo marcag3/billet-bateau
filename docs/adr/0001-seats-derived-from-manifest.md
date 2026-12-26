@@ -26,17 +26,18 @@ Devices check people in and give seats away offline, then upload in any order. W
 
 ## Where the calculation lives
 
-A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupancy-cases.json` holds the shared cases: PHPUnit (`TripSeatOccupancyTest`) and Vitest (`control-panel-queries.test.ts`) both run them, so add the new case there first. Every writer takes its locks in the order given in `app/Support/Bookings/GuestBookingLock.php`: the trips by id, the booking, then the voyages.
+A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupancy-cases.json` holds the shared cases: PHPUnit (`TripSeatOccupancyTest`) and Vitest (`control-panel-queries.test.ts`) both run them, so add the new case there first. Every writer of a booking takes its locks through `app/Support/Bookings/BookingLock.php`, which holds their order.
 
 | Side   | File                                                                 | Role                                                                                           |
 | ------ | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Server | `app/Support/Trips/TripSeatOccupancy.php`                            | Seats taken, and the capacity guard around writes                                              |
 | Server | `app/Actions/CreatePublicBookingAction.php`                          | Public booking, checks capacity and starts the hold                                            |
 | Server | `app/Actions/UseCustomerLinkAction.php`                              | Guest confirming, refused once the hold expired                                                |
-| Server | `app/Actions/ChangeCustomerBookingTripAction.php`                    | Guest moving their booking, guarded, with both trips locked                                    |
-| Server | `app/Support/Bookings/GuestBookingLock.php`                          | Locks taken before a guest changes or cancels their booking                                    |
-| Server | `app/Support/Voyages/VoyageLifecycle.php`                            | Staff cancelling a trip and its bookings, with the trip locked                                 |
-| Server | `app/Actions/PowerSync/ApplyBooking{,Ticket}PowerSyncCrudAction.php` | Staff bookings and tickets, guarded, except a confirmation                                     |
+| Server | `app/Support/Bookings/BookingLifecycle.php`                          | Every booking cancelled, restored, moved or confirmed, guarded, except a confirmation          |
+| Server | `app/Actions/ChangeCustomerBookingTripAction.php`                    | Which trips a guest may move their booking to                                                  |
+| Server | `app/Support/Bookings/BookingLock.php`                               | Locks of whoever changes a booking, in the only order that avoids deadlocks                    |
+| Server | `app/Support/Voyages/VoyageLifecycle.php`                            | Staff cancelling or restoring a trip, and its bookings with it                                 |
+| Server | `app/Actions/PowerSync/ApplyBooking{,Ticket}PowerSyncCrudAction.php` | Staff bookings, through `BookingLifecycle`, and tickets, guarded                               |
 | Server | `app/Actions/PowerSync/ApplyPassengerPowerSyncCrudAction.php`        | Boarding, unguarded on purpose                                                                 |
 | Server | `app/Support/Bookings/BoardedBooking.php`                            | Booking of whoever boarded, cancelled or moved meanwhile                                       |
 | Server | `app/Support/Voyages/ArrivedManifest.php`                            | What can still change on a manifest after the arrival                                          |
