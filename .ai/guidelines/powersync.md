@@ -7,7 +7,7 @@
 - **`user_scope`** (`auto_subscribe: true`): the user's programs. Always subscribed.
 - **`program_scope`**: program-scoped data (template days, boats, trips, …). Needs a `program_id`.
 
-`activeProgramIdRef` in `resources/js/powersync/app-powersync.runtime.ts` drives the `program_scope` subscription. The router guard in `resources/js/router/index.ts` sets it on routes with `meta.requiresSelectedProgram`.
+`activeProgramIdRef` in `resources/js/powersync/powersync-runtime-state.ts` drives the `program_scope` subscription, in `streams.ts`. The router guard in `resources/js/router/index.ts` sets it on routes with `meta.requiresSelectedProgram`.
 
 **Symptom: no program-scoped data appears, even though PostgreSQL has it.** That means `program_scope` was never subscribed. Check that `activeProgramIdRef` is set and that the `accessible_program_ids` CTE includes the user's programs.
 
