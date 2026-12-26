@@ -67,13 +67,12 @@ import AppGuideForm from "../molecules/AppGuideForm.vue";
 import type { GuideFormValues } from "../../models/guides/guides.validation";
 import type { GuideOutput } from "../../powersync/guides.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { writeLocally } from "../../powersync/local-writes";
 import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
 
 const { t } = useI18n();
 const powersync = getAppPowerSyncContext();
 const { runWithNotify } = useNotifyAsyncAction();
-
-const guidesCollection = powersync.collections.guides;
 
 const dialogModel = ref(false);
 const formRef = useTemplateRef<InstanceType<typeof AppGuideForm>>("formRef");
@@ -121,33 +120,29 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
 
     await runWithNotify(
         async () => {
-            const col = guidesCollection.value;
-            if (!col) {
-                throw new Error("Guides collection is not ready.");
-            }
             const trimmedName = String(values.name).trim();
             const name =
                 trimmedName.length > 0 ? trimmedName : "Untitled";
 
             if (wasEditing) {
-                await col.update(idSnapshot, (draft) => {
-                    draft.name = name;
-                }).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("guides", (guides) =>
+                    guides.update(idSnapshot, (draft) => {
+                        draft.name = name;
+                    }),
+                );
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();
                 if (programId.length === 0) {
                     throw new Error("No active program.");
                 }
-                await col
-                    .insert({
+                await writeLocally("guides", (guides) =>
+                    guides.insert({
                         id: ulid(),
                         program_id: programId,
                         name,
                         staff_user_id: null,
-                    })
-                    .isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                    }),
+                );
             }
             closeModal();
         },

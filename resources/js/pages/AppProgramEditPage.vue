@@ -62,6 +62,7 @@ import {
 } from "../models/programs/program-form";
 import type { ProgramFormSubmitPayload } from "../models/programs/program-form";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 import { describeError } from "../utilities/describe-error";
 import { programBannerPreviewUrlFromObjectKey } from "../utilities/program-banner-url";
 import { parseProgramBookingQuestions } from "../utilities/program-booking-questions";
@@ -81,7 +82,6 @@ const $q = useQuasar();
 const { confirm } = useConfirmDialog();
 const { notifyError } = useNotifyErrorFromCatch();
 const powersync = getAppPowerSyncContext();
-const programsCollection = powersync.collections.programs;
 const programId = computed(() => String(route.params.programId ?? "").trim());
 
 const currentProgram = useProgram(programId);
@@ -157,18 +157,13 @@ async function onUpdateProgram({
     }
 
     try {
-        const col = programsCollection.value;
-        if (!col) {
-            throw new Error("Programs collection is not ready.");
-        }
-
         const formValues = values as ProgramEditFormValues;
 
-        await col.update(id, (draft) => {
-            Object.assign(draft, toProgramDraftPatch(formValues, bookingQuestions, draft.booking_questions));
-        }).isPersisted.promise;
-
-        void powersync.refreshOutboxSnapshot();
+        await writeLocally("programs", (programs) =>
+            programs.update(id, (draft) => {
+                Object.assign(draft, toProgramDraftPatch(formValues, bookingQuestions, draft.booking_questions));
+            }),
+        );
 
         return id;
     } catch (error) {
@@ -203,13 +198,7 @@ function confirmDelete(): void {
 
             isDeleting.value = true;
             try {
-                const col = programsCollection.value;
-                if (!col) {
-                    throw new Error("Programs collection is not ready.");
-                }
-
-                await col.delete(id).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("programs", (programs) => programs.delete(id));
 
                 $q.notify({
                     type: "positive",

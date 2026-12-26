@@ -16,7 +16,8 @@ const translate = vi.hoisted(() => (key: string, params?: Record<string, unknown
     params === undefined ? key : `${key}(${Object.entries(params).map(([name, value]) => `${name}=${value}`).join(' ')})`,
 );
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({ locale: { value: 'en' }, t: translate }),
 }));
 vi.mock('vue-router', () => ({
@@ -55,7 +56,6 @@ async function mountCalendar({
     slots?: Record<string, unknown>[];
 }) {
     mocks.context = {
-        refreshOutboxSnapshot: vi.fn(),
         activeProgramIdRef: ref('program-1'),
         collections: {
             programs: collectionOf([

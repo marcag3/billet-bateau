@@ -84,7 +84,6 @@ function useData(data: Data = {}): void {
     ];
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
-        refreshOutboxSnapshot: vi.fn(),
         collections: Object.fromEntries(names.map((name) => [name, collectionOf(rows[name] ?? [])])),
     };
 }

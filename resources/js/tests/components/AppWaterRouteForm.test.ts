@@ -31,7 +31,8 @@ const tMap = vi.hoisted(
         }) as Record<string, string>,
 );
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({
         t: (key: string, named: Record<string, unknown> = {}) =>
             [tMap[key] ?? key, ...Object.values(named)].join(' '),
@@ -48,7 +49,6 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
         collections: {
             water_routes: mockCollectionRef,
         },
-        refreshOutboxSnapshot: vi.fn(),
     }),
 }));
 

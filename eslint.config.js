@@ -45,7 +45,11 @@ const restrictedSyntax = [
     {
         selector:
             'ExpressionStatement > CallExpression[callee.property.name=/^(insert|update|delete)$/]:matches([callee.object.name=/[cC]ol(lection)?$/], [callee.object.property.name=/[cC]ol(lection)?$/])',
-        message: 'The write may still fail on this device, and the page would announce a success. Use `await ….isPersisted.promise`.',
+        message: 'The write may still fail on this device, and the page would announce a success. Use `await writeLocally()`.',
+    },
+    {
+        selector: 'ExpressionStatement > CallExpression[callee.name=/^write(Locally|Together)$/]',
+        message: 'The write may still fail on this device, and nobody would know. Await it.',
     },
     {
         selector: 'CallExpression[callee.name=/^watch(Effect)?$/] CallExpression[callee.name="resetForm"]',
@@ -63,6 +67,11 @@ const loadedRowsSyntax = {
     selector:
         'MemberExpression[property.name="toArray"]:matches([object.property.name="value"], [object.expression.property.name="value"])',
     message: 'This reads the rows loaded so far, which may be none, and the count is then wrong. Use `await ….toArrayWhenReady()`.',
+};
+
+const localWriteSyntax = {
+    selector: 'Identifier[name="isPersisted"]',
+    message: 'Write with `writeLocally()` of `powersync/local-writes.ts`: it also says when the data is not ready.',
 };
 
 const shownErrorSyntax = {
@@ -240,9 +249,9 @@ export default tseslint.config(
         rules: {
             // `npm run typecheck` finds unknown names, in templates too. This rule does not know the types of the browser.
             'no-undef': 'off',
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax],
             // The core rule does not read Vue templates.
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, ...restrictedTemplateSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, ...restrictedTemplateSyntax],
             'vue/no-bare-strings-in-template': bareStringsInTemplate,
             'no-restricted-properties': [
                 'error',
@@ -264,8 +273,8 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, shownErrorSyntax, voyageStatusSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, shownErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, shownErrorSyntax, voyageStatusSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, shownErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
         },
     },
     {

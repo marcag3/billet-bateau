@@ -1,3 +1,4 @@
+import type { CommonPowerSyncDatabase } from "@powersync/common";
 import { computed } from "vue";
 import {
     outboxCommitError,
@@ -85,22 +86,47 @@ export function resolveOutboxCommitError(
     return formattedMessage;
 }
 
-export async function refreshOutboxSnapshot(): Promise<void> {
-    const db = powerSyncDbRef.value;
+/** A burst of writes counts the queue once per interval, not once per row. */
+const COUNT_INTERVAL_MS = 100;
 
-    if (!db) {
+/**
+ * Keeps `outboxPendingCount` right, whoever writes or sends: this tab, another one, or PowerSync.
+ *
+ * @param db
+ * @param signal stops following the queue
+ */
+export function watchOutbox(
+    db: CommonPowerSyncDatabase,
+    signal: AbortSignal,
+): void {
+    signal.addEventListener("abort", () => {
         outboxPendingCount.value = 0;
-        return;
-    }
+    });
 
-    try {
-        const stats = await db.getUploadQueueStats(false);
-        outboxPendingCount.value =
-            typeof stats?.count === "number" ? stats.count : 0;
-    } catch (error) {
-        console.error("PowerSync outbox stats refresh failed:", error);
-        outboxPendingCount.value = 0;
-    }
+    db.watch(
+        "SELECT count(*) AS count FROM ps_crud",
+        [],
+        {
+            onResult: (result) => {
+                if (!signal.aborted) {
+                    outboxPendingCount.value = Number(
+                        result.array[0]?.count ?? 0,
+                    );
+                }
+            },
+            onError: (error) => {
+                console.error("The upload queue could not be counted:", error);
+            },
+        },
+        { signal, tables: ["ps_crud"], throttleMs: COUNT_INTERVAL_MS },
+    );
+}
+
+/** The exact count, for a decision that could lose writes: `outboxPendingCount` follows a moment later. */
+export async function countOutboxWrites(): Promise<number> {
+    const stats = await powerSyncDbRef.value?.getUploadQueueStats();
+
+    return stats?.count ?? 0;
 }
 
 export function useAppPowerSyncOutbox() {
@@ -113,7 +139,6 @@ export function useAppPowerSyncOutbox() {
         dismissOutboxCommitError: () => {
             outboxCommitError.value = "";
         },
-        refreshOutbox: refreshOutboxSnapshot,
         hasPendingOutboxWrites: computed(() => outboxPendingCount.value > 0),
     };
 }

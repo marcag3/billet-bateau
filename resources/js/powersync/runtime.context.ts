@@ -1,7 +1,7 @@
 import type { Ref, ShallowRef } from "vue";
 import type { PowerSyncDatabase } from "@powersync/web";
 import { bootstrapAppPowerSync, teardownAppPowerSync } from "./bootstrap";
-import { refreshOutboxSnapshot, useAppPowerSyncOutbox } from "./outbox";
+import { countOutboxWrites, useAppPowerSyncOutbox } from "./outbox";
 import {
     activeProgramIdRef,
     collectionRefs,
@@ -32,7 +32,7 @@ export type AppPowerSyncContext = {
     getActiveProgramIdRef: typeof getActiveProgramIdRef;
     bootstrapAppPowerSync: typeof bootstrapAppPowerSync;
     teardownAppPowerSync: typeof teardownAppPowerSync;
-    refreshOutboxSnapshot: typeof refreshOutboxSnapshot;
+    countOutboxWrites: typeof countOutboxWrites;
     useAppPowerSyncOutbox: typeof useAppPowerSyncOutbox;
     useSyncHealth: typeof useSyncHealth;
     syncHealthSnapshot: ShallowRef<SyncHealthSnapshot>;
@@ -57,7 +57,7 @@ const appPowerSyncContext: AppPowerSyncContext = {
     getActiveProgramIdRef,
     bootstrapAppPowerSync,
     teardownAppPowerSync,
-    refreshOutboxSnapshot,
+    countOutboxWrites,
     useAppPowerSyncOutbox,
     useSyncHealth,
     syncHealthSnapshot,

@@ -51,7 +51,6 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
         collections: {
             boat_types: mockCollectionRef,
         },
-        refreshOutboxSnapshot: vi.fn(),
     }),
 }));
 

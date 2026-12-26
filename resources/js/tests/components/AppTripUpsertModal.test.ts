@@ -44,7 +44,6 @@ async function openTrip(
     mocks.context = {
         activeProgramIdRef: ref(PROGRAM_ID),
         hasBootstrappedCollection: ref(true),
-        refreshOutboxSnapshot: vi.fn(),
         collections: {
             programs: collection([row(PROGRAM_ID, { timezone: 'America/Toronto' })]),
             products: collection([row(PRODUCT_ID, { name: 'Rabaska', capacity: 10 })]),

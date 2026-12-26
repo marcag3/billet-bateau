@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
-import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { readyCollection, writeLocally } from '../powersync/local-writes';
 import type { PassengerOutput } from '../powersync/passengers.collection';
 import {
     ticketBoardingBlock,
@@ -32,24 +32,10 @@ const boardingTicketIds = new Set<string>();
  * while a dialog was open, and tells staff the result or why nothing changed. None of them throws.
  */
 export function useManifest() {
-    const powersync = getAppPowerSyncContext();
     const { t } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
     const { confirmBooking, createWalkInBooking } = useBookingAdminCrud();
     const { voyageFieldsOf, createVoyage } = useControlVoyageAdminOps();
-
-    function manifestCollections() {
-        const { voyages, passengers, check_ins: checkIns, booking_tickets: tickets } = powersync.collections;
-        if (!voyages.value || !passengers.value || !checkIns.value || !tickets.value) {
-            throw new Error('Collections not ready.');
-        }
-        return {
-            voyages: voyages.value,
-            passengers: passengers.value,
-            checkIns: checkIns.value,
-            tickets: tickets.value,
-        };
-    }
 
     /** @param block Of `voyageActionBlock()`. */
     function assertPossible(block: string | null): void {
@@ -63,12 +49,11 @@ export function useManifest() {
      * failure halfway finds what the first one wrote.
      */
     async function writeBoarding({ card, bookingId, tickets: chosenTickets }: BoardingInput): Promise<void> {
-        const collections = manifestCollections();
         const { trip } = card;
         const [voyages, checkIns, passengers] = await Promise.all([
-            collections.voyages.toArrayWhenReady(),
-            collections.checkIns.toArrayWhenReady(),
-            collections.passengers.toArrayWhenReady(),
+            readyCollection('voyages').toArrayWhenReady(),
+            readyCollection('check_ins').toArrayWhenReady(),
+            readyCollection('passengers').toArrayWhenReady(),
         ]);
 
         // The server would accept the guests on a departure that has arrived, for devices that boarded
@@ -97,14 +82,14 @@ export function useManifest() {
         // part of the same group then upload the same row instead of rejecting one another.
         const checkInId = existingCheckIn?.id ?? bookingId;
         if (existingCheckIn == null) {
-            await collections.checkIns
-                .insert({
+            await writeLocally('check_ins', (collection) =>
+                collection.insert({
                     id: checkInId,
                     booking_id: bookingId,
                     voyage_id: voyageId,
                     notes: null,
-                })
-                .isPersisted.promise;
+                }),
+            );
         }
 
         for (const ticket of tickets) {
@@ -112,8 +97,8 @@ export function useManifest() {
             if (name.length === 0) {
                 continue;
             }
-            await collections.passengers
-                .insert({
+            await writeLocally('passengers', (collection) =>
+                collection.insert({
                     id: ulid(),
                     voyage_id: voyageId,
                     name,
@@ -121,8 +106,8 @@ export function useManifest() {
                     booking_ticket_id: ticket.id,
                     check_in_id: checkInId,
                     notes: null,
-                })
-                .isPersisted.promise;
+                }),
+            );
         }
 
         // Whoever boards is confirmed. Sent last: the server then sees the check-in and does not
@@ -130,8 +115,6 @@ export function useManifest() {
         if (tickets.some((ticket) => ticket.awaiting_confirmation)) {
             await confirmBooking(bookingId);
         }
-
-        void powersync.refreshOutboxSnapshot();
     }
 
     /**
@@ -139,26 +122,23 @@ export function useManifest() {
      * booking count as boarded.
      */
     async function writeRemoval(leaving: PassengerOutput[]): Promise<void> {
-        const { passengers, checkIns } = manifestCollections();
-        const savedCheckIns = await checkIns.toArrayWhenReady();
+        const savedCheckIns = await readyCollection('check_ins').toArrayWhenReady();
 
         for (const { id } of leaving) {
-            await passengers.delete(id).isPersisted.promise;
+            await writeLocally('passengers', (passengers) => passengers.delete(id));
         }
 
         // Read after the deletions: another device may have boarded the rest of the group meanwhile.
-        const staying = await passengers.toArrayWhenReady();
+        const staying = await readyCollection('passengers').toArrayWhenReady();
         const isOn = (checkIn: (typeof savedCheckIns)[number]) => (passenger: PassengerOutput) =>
             passenger.check_in_id === checkIn.id ||
             (checkIn.booking_id !== null && passenger.booking_id === checkIn.booking_id);
 
         for (const checkIn of savedCheckIns) {
             if (leaving.some(isOn(checkIn)) && !staying.some(isOn(checkIn))) {
-                await checkIns.delete(checkIn.id).isPersisted.promise;
+                await writeLocally('check_ins', (checkIns) => checkIns.delete(checkIn.id));
             }
         }
-
-        void powersync.refreshOutboxSnapshot();
     }
 
     /**
@@ -199,10 +179,9 @@ export function useManifest() {
     async function remove(who: { passengerId: string } | { bookingId: string }): Promise<void> {
         await runWithNotify(
             async () => {
-                const collections = manifestCollections();
                 const [passengers, voyages] = await Promise.all([
-                    collections.passengers.toArrayWhenReady(),
-                    collections.voyages.toArrayWhenReady(),
+                    readyCollection('passengers').toArrayWhenReady(),
+                    readyCollection('voyages').toArrayWhenReady(),
                 ]);
 
                 const leaving = passengers.filter((passenger) =>
@@ -250,9 +229,11 @@ export function useManifest() {
 
         await runWithNotify(
             async () => {
-                const { tickets, voyages } = manifestCollections();
                 if (card !== null) {
-                    const voyage = findTripVoyage(await voyages.toArrayWhenReady(), String(card.trip.id));
+                    const voyage = findTripVoyage(
+                        await readyCollection('voyages').toArrayWhenReady(),
+                        String(card.trip.id),
+                    );
                     const moment = { trip: card.trip, nowMs: Date.now() };
                     assertPossible(voyageActionBlock(voyage, 'releaseSeats', moment));
                 }
@@ -265,13 +246,13 @@ export function useManifest() {
                 }
 
                 const releasedAt = new Date().toISOString();
-                await tickets.update(expectedIds, (drafts) => {
-                    for (const draft of drafts) {
-                        draft.released_at = releasedAt;
-                    }
-                }).isPersisted.promise;
-
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally('booking_tickets', (bookingTickets) =>
+                    bookingTickets.update(expectedIds, (drafts) => {
+                        for (const draft of drafts) {
+                            draft.released_at = releasedAt;
+                        }
+                    }),
+                );
 
                 return expectedIds.length;
             },
@@ -294,7 +275,7 @@ export function useManifest() {
                     throw new Error(t('programsControl.walkInTripGone'));
                 }
                 const tripId = String(card.trip.id);
-                const voyages = await manifestCollections().voyages.toArrayWhenReady();
+                const voyages = await readyCollection('voyages').toArrayWhenReady();
                 assertPossible(voyageActionBlock(findTripVoyage(voyages, tripId), 'addBooking'));
                 const soldCount = Object.values(sale.ticketQuantities).reduce((sum, quantity) => sum + quantity, 0);
                 if (!hasSeatsForTickets(card.seats, soldCount)) {

@@ -260,6 +260,7 @@ export default {
     },
     sync: {
         preparingLocal: "Preparing local data…",
+        dataNotReady: "The data on this device is not ready. Try again in a moment.",
         preparingLocalHint:
             "Setting up offline storage and sync. This only takes a moment on first launch.",
         startFailed: {

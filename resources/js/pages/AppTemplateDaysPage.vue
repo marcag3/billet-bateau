@@ -34,6 +34,7 @@ import { useRoute } from "vue-router";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 
 const powersync = getAppPowerSyncContext();
 import { useConfirmDialog } from "../composables/useConfirmDialog";
@@ -80,11 +81,8 @@ function confirmDeleteTemplateDay(td: TemplateDayOutput) {
         cancelLabel: t("common.keep"),
         isDestructive: true,
         onOk: async () => {
-            const col = templateDaysCollection.value;
-            if (!col) return;
             try {
-                await col.delete(String(td.id)).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("template_days", (templateDays) => templateDays.delete(String(td.id)));
             } catch (e) {
                 notifyError(e, t("templateDaysList.errorGeneric"));
             }

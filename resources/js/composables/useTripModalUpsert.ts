@@ -17,6 +17,7 @@ import {
     toIsoOrNull,
 } from "../utilities/program-timezone-datetime";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 import {
     joinTripsWithRelationsFrom,
     selectTripWithRelationsProjection,
@@ -354,10 +355,6 @@ export function useTripModalUpsert(
     ): Promise<void> {
         await runWithNotify(
             async () => {
-                const col = tripsCollection.value;
-                if (!col) {
-                    throw new Error("Trips collection not ready.");
-                }
                 const pid = powersync.activeProgramIdRef.value.trim();
                 if (pid.length === 0) {
                     throw new Error("Select a program before adding trips.");
@@ -373,16 +370,15 @@ export function useTripModalUpsert(
                     programTimezone.value,
                 );
 
-                await col
-                    .insert({
+                await writeLocally("trips", (trips) =>
+                    trips.insert({
                         id: tripId,
                         program_id: pid,
                         product_id: productId,
                         scheduled_departure_at: iso,
                         ticket_setup: serializeTicketSetup(values.ticketSetup),
-                    })
-                    .isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                    }),
+                );
                 await closeModal();
             },
             {
@@ -424,24 +420,21 @@ export function useTripModalUpsert(
                 if (nextProductId.length === 0) {
                     throw new Error("Product is required.");
                 }
-                const col = tripsCollection.value;
-                if (!col) {
-                    throw new Error("Trips collection not ready.");
-                }
                 const ticketSetup = serializeTicketSetup(values.ticketSetup);
                 // The server writes the same JSON in another order: that is not a change to upload.
                 const isTicketSetupChanged =
                     ticketSetup !== serializeTicketSetup(parseTicketSetup(tr.ticket_setup));
-                await col.update(id, { metadata }, (draft) => {
-                    if (newDepartureAt !== null) {
-                        draft.scheduled_departure_at = newDepartureAt;
-                    }
-                    draft.product_id = nextProductId;
-                    if (isTicketSetupChanged) {
-                        draft.ticket_setup = ticketSetup;
-                    }
-                }).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("trips", (trips) =>
+                    trips.update(id, { metadata }, (draft) => {
+                        if (newDepartureAt !== null) {
+                            draft.scheduled_departure_at = newDepartureAt;
+                        }
+                        draft.product_id = nextProductId;
+                        if (isTicketSetupChanged) {
+                            draft.ticket_setup = ticketSetup;
+                        }
+                    }),
+                );
             },
             {
                 successMessage: t("tripsList.changesSaved"),
@@ -464,12 +457,7 @@ export function useTripModalUpsert(
             onOk: async () => {
                 isDeleting.value = true;
                 try {
-                    const col = tripsCollection.value;
-                    if (!col) {
-                        return;
-                    }
-                    await col.delete(String(tr.id)).isPersisted.promise;
-                    void powersync.refreshOutboxSnapshot();
+                    await writeLocally("trips", (trips) => trips.delete(String(tr.id)));
                     $q.notify({
                         type: "positive",
                         message: t("tripsList.deleted"),

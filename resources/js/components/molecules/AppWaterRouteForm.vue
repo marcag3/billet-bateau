@@ -76,6 +76,7 @@ import {
 } from '../../models/water-routes/water-routes.validation';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
+import { writeLocally } from '../../powersync/local-writes';
 import type { WaterRouteOutput } from '../../powersync/water-routes.collection';
 import { liveQueryRow } from '../../powersync/live-query-casts';
 import { useSavedValues } from '../../composables/useSavedValues';
@@ -211,10 +212,6 @@ const onSubmit = handleSubmit(async (submitted: WaterRouteFormValues) => {
         if (programId.length === 0) {
             throw new Error('Select a program before saving water routes.');
         }
-        const col = waterRoutesCollection.value;
-        if (!col) {
-            throw new Error('Water routes collection is not ready.');
-        }
         const displayName = String(submitted.name ?? '').trim();
         const duration = Number.parseInt(String(submitted.durationMinutes), 10);
         if (!Number.isFinite(duration) || duration < 1) {
@@ -234,29 +231,31 @@ const onSubmit = handleSubmit(async (submitted: WaterRouteFormValues) => {
             // Shown by default, but the server may have another one that this device has not received.
             const isPreparationUnknown =
                 editedRoute.value?.preparation_minutes == null && !isFieldDirty('preparationMinutes');
-            await col.update(id, (draft) => {
-                draft.name = displayName.length > 0 ? displayName : 'Untitled';
-                draft.duration_minutes = duration;
-                if (!isPreparationUnknown) {
-                    draft.preparation_minutes = submitted.preparationMinutes;
-                }
-                draft.trace = traceResolved;
-            }).isPersisted.promise;
-            void powersync.refreshOutboxSnapshot();
+            await writeLocally('water_routes', (waterRoutes) =>
+                waterRoutes.update(id, (draft) => {
+                    draft.name = displayName.length > 0 ? displayName : 'Untitled';
+                    draft.duration_minutes = duration;
+                    if (!isPreparationUnknown) {
+                        draft.preparation_minutes = submitted.preparationMinutes;
+                    }
+                    draft.trace = traceResolved;
+                }),
+            );
             emit('success', { id, mode: 'edit' });
             return;
         }
 
         const id = ulid();
-        await col.insert({
-            id,
-            program_id: programId,
-            name: displayName.length > 0 ? displayName : 'Untitled',
-            trace: traceResolved,
-            duration_minutes: duration,
-            preparation_minutes: submitted.preparationMinutes,
-        }).isPersisted.promise;
-        void powersync.refreshOutboxSnapshot();
+        await writeLocally('water_routes', (waterRoutes) =>
+            waterRoutes.insert({
+                id,
+                program_id: programId,
+                name: displayName.length > 0 ? displayName : 'Untitled',
+                trace: traceResolved,
+                duration_minutes: duration,
+                preparation_minutes: submitted.preparationMinutes,
+            }),
+        );
         resetForm({ values: createEmptyWaterRouteFormValues() });
         emit('success', { id, mode: 'create' });
     } catch (e) {

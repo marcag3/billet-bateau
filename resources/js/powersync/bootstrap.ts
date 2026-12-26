@@ -5,8 +5,8 @@ import { createAppPowerSyncConnector } from "../services/powersync.connector";
 import { wirePowerSyncCollections } from "./collections.registry";
 import {
     formatPowerSyncUploadError,
-    refreshOutboxSnapshot,
     resolveOutboxCommitError,
+    watchOutbox,
 } from "./outbox";
 import {
     attachProgramScopeStreamSubscription,
@@ -153,7 +153,6 @@ function handlePowerSyncStatusChanged(status: SyncStatus): void {
         uploadError,
         formatted,
     );
-    void refreshOutboxSnapshot();
 }
 
 function applyCurrentPowerSyncStatus(db: PowerSyncDatabase): void {
@@ -200,7 +199,6 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     runtimeState.persistenceUnavailable.value = false;
     runtimeState.errorMessage.value = "";
     runtimeState.outboxCommitError.value = "";
-    runtimeState.outboxPendingCount.value = 0;
     resetSyncHealthSnapshot();
 }
 
@@ -261,6 +259,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     wirePowerSyncCollections(db);
 
     uploadWatchers = new AbortController();
+    watchOutbox(db, uploadWatchers.signal);
     watchUploadNotices(db, uploadWatchers.signal);
     watchUploadQueueBlock(db, uploadWatchers.signal);
 
@@ -278,7 +277,6 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     runtimeState.errorMessage.value = "";
     publishSyncHealthSnapshot();
     applyCurrentPowerSyncStatus(db);
-    await refreshOutboxSnapshot();
 }
 
 async function startAppPowerSync(): Promise<void> {

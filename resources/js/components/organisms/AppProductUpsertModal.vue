@@ -75,13 +75,12 @@ import AppProductForm from "../molecules/AppProductForm.vue";
 import type { ProductUpsertFormValues } from "../../models/products/products.validation";
 import type { ProductOutput } from "../../powersync/products.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { writeLocally } from "../../powersync/local-writes";
 import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
 
 const { t } = useI18n();
 const powersync = getAppPowerSyncContext();
 const { runWithNotify } = useNotifyAsyncAction();
-
-const productsCollection = powersync.collections.products;
 
 const dialogModel = ref(false);
 const formRef = useTemplateRef<InstanceType<typeof AppProductForm>>("formRef");
@@ -160,27 +159,23 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
 
     const savedId = await runWithNotify(
         async () => {
-            const col = productsCollection.value;
-            if (!col) {
-                throw new Error("Products collection not ready.");
-            }
-
             const name = String(values.name ?? "").trim();
             if (name.length === 0) {
                 throw new Error("Product name is required.");
             }
 
             if (wasEditing) {
-                await col.update(idSnapshot, (draft) => {
-                    draft.name = name;
-                    draft.description = descriptionForPersistence(
-                        values.description,
-                    );
-                    draft.capacity = values.capacity;
-                    draft.boat_type_id = values.boatTypeId;
-                    draft.water_route_id = values.waterRouteId;
-                }).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("products", (products) =>
+                    products.update(idSnapshot, (draft) => {
+                        draft.name = name;
+                        draft.description = descriptionForPersistence(
+                            values.description,
+                        );
+                        draft.capacity = values.capacity;
+                        draft.boat_type_id = values.boatTypeId;
+                        draft.water_route_id = values.waterRouteId;
+                    }),
+                );
                 return idSnapshot;
             }
 
@@ -190,8 +185,8 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
             }
 
             const id = ulid();
-            await col
-                .insert({
+            await writeLocally("products", (products) =>
+                products.insert({
                     id,
                     program_id: programId,
                     name,
@@ -204,9 +199,8 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
                     banner_size_bytes: null,
                     banner_etag: null,
                     banner_uploaded_at: null,
-                })
-                .isPersisted.promise;
-            void powersync.refreshOutboxSnapshot();
+                }),
+            );
             return id;
         },
         {

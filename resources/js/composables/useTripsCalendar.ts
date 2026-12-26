@@ -6,6 +6,7 @@ import { eq } from "@tanstack/db";
 import { ulid } from "ulid";
 import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import { joinTripsWithRelationsFrom, selectTripWithRelationsProjection } from "../powersync/joined-queries";
 import {
@@ -665,8 +666,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             });
             return;
         }
-        const col = tripsCollection.value;
-        if (!col || !areProductsReady.value) {
+        if (!tripsCollection.value || !areProductsReady.value) {
             $q.notify({
                 type: "negative",
                 message: t("tripsCalendar.applyTemplateDayErrorGeneric"),
@@ -685,8 +685,8 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
                 continue;
             }
             try {
-                await col
-                    .insert({
+                await writeLocally("trips", (trips) =>
+                    trips.insert({
                         id: ulid(),
                         program_id: pid,
                         product_id: product.id,
@@ -696,15 +696,13 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
                             programTimezone.value,
                         ),
                         ticket_setup: slot.ticket_setup,
-                    })
-                    .isPersisted.promise;
+                    }),
+                );
                 createdCount += 1;
             } catch {
                 notSaved.push(slot);
             }
         }
-
-        void powersync.refreshOutboxSnapshot();
 
         if (withoutProduct.length + notSaved.length > 0) {
             notifySkippedSlots({ templateDayId, serviceDate, createdCount, withoutProduct, notSaved });
@@ -871,8 +869,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
 
     /** Only the trips that the dialog counted, without those booked or moved since then. */
     async function clearTrips(date: string, announcedIds: string[]): Promise<void> {
-        const col = tripsCollection.value;
-        if (!col) {
+        if (!tripsCollection.value) {
             $q.notify({ type: "negative", message: t("tripsCalendar.clearTripsError") });
             return;
         }
@@ -882,13 +879,12 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         let failed = 0;
         for (const id of announcedIds.filter((announcedId) => removable.has(announcedId))) {
             try {
-                await col.delete(id).isPersisted.promise;
+                await writeLocally("trips", (trips) => trips.delete(id));
                 deleted += 1;
             } catch {
                 failed += 1;
             }
         }
-        void powersync.refreshOutboxSnapshot();
 
         if (failed > 0) {
             $q.notify({

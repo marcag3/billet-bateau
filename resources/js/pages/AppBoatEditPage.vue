@@ -73,6 +73,7 @@ import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 
 const powersync = getAppPowerSyncContext();
 import { useConfirmDialog } from "../composables/useConfirmDialog";
@@ -243,15 +244,14 @@ const onSaveSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
                 nextType != null && String(nextType).length > 0
                     ? String(nextType)
                     : null;
-            const col = boatsCollection.value;
-            if (!col) throw new Error("Boats collection not ready.");
-            await col.update(id, (draft) => {
-                draft.name = String(values.name).trim();
-                draft.capacity = cap;
-                draft.notes = notes.length > 0 ? notes : null;
-                draft.boat_type_id = nextTypeId;
-            }).isPersisted.promise;
-            void powersync.refreshOutboxSnapshot();
+            await writeLocally("boats", (boats) =>
+                boats.update(id, (draft) => {
+                    draft.name = String(values.name).trim();
+                    draft.capacity = cap;
+                    draft.notes = notes.length > 0 ? notes : null;
+                    draft.boat_type_id = nextTypeId;
+                }),
+            );
         },
         {
             successMessage: t("boatsList.changesSaved"),
@@ -276,10 +276,7 @@ function confirmDelete() {
         onOk: async () => {
             isDeleting.value = true;
             try {
-                const col = boatsCollection.value;
-                if (!col) return;
-                await col.delete(String(b.id)).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("boats", (boats) => boats.delete(String(b.id)));
                 $q.notify({
                     type: "positive",
                     message: t("boatsList.deleted"),

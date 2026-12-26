@@ -47,7 +47,6 @@ function useData(rows: Record<string, Row[]> = {}, overrides: Record<string, unk
     };
     mocks.context = {
         activeProgramIdRef: ref(program_id),
-        refreshOutboxSnapshot: vi.fn(),
         collections: {
             ...Object.fromEntries(TABLES.map((name) => [name, shallowRef(localCollection(data[name] ?? []))])),
             ...overrides,

@@ -43,7 +43,6 @@ function onDevice(rows: Partial<Record<Table, Row[]>> = {}) {
     }
     writes.length = 0;
     mocks.context = {
-        refreshOutboxSnapshot: vi.fn(),
         powerSyncDbRef: shallowRef({}),
         collections: Object.fromEntries(TABLES.map((table) => [table, shallowRef(collections[table])])),
     };

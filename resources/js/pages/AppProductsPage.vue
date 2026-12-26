@@ -38,6 +38,7 @@ import { useQuasar } from "quasar";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 import type { ProductOutput } from "../powersync/products.collection";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
@@ -151,12 +152,7 @@ function confirmDelete(row: ProductListRow): void {
         isDestructive: true,
         onOk: async () => {
             try {
-                const col = productsCollection.value;
-                if (!col) {
-                    return;
-                }
-                await col.delete(String(row.id ?? "")).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("products", (products) => products.delete(String(row.id ?? "")));
                 $q.notify({
                     type: "positive",
                     message: t("productsList.deleted"),

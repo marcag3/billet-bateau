@@ -39,7 +39,7 @@ import {
 import { useSavedValues } from "../../composables/useSavedValues";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
-import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { writeLocally } from "../../powersync/local-writes";
 import { mediaObjectPublicUrl } from "../../utilities/media-url";
 import AppBoatTypeSelectField from "../ui/AppBoatTypeSelectField.vue";
 import AppWaterRouteSelectField from "../organisms/AppWaterRouteSelectField.vue";
@@ -61,7 +61,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const { notifyError } = useNotifyErrorFromCatch();
-const powersync = getAppPowerSyncContext();
 
 const bannerUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
 const isClearingBanner = ref(false);
@@ -102,23 +101,20 @@ useSavedValues(
 );
 
 async function finalizeBannerAfterPersistence(productId: string): Promise<void> {
-    const col = powersync.collections.products.value;
-    if (!col) {
-        return;
-    }
     const result = await bannerUploadField.value?.uploadIfNeeded();
     if (result == null) {
         return;
     }
-    await col.update(productId, (draft) => {
-        draft.banner_object_key = result.objectKey;
-        draft.banner_mime_type = result.mimeType;
-        draft.banner_size_bytes = result.sizeBytes;
-        draft.banner_etag = result.etag;
-        draft.banner_uploaded_at = new Date().toISOString();
-    }).isPersisted.promise;
+    await writeLocally("products", (products) =>
+        products.update(productId, (draft) => {
+            draft.banner_object_key = result.objectKey;
+            draft.banner_mime_type = result.mimeType;
+            draft.banner_size_bytes = result.sizeBytes;
+            draft.banner_etag = result.etag;
+            draft.banner_uploaded_at = new Date().toISOString();
+        }),
+    );
     bannerUploadField.value?.clearSelection();
-    void powersync.refreshOutboxSnapshot();
 }
 
 async function onRemovePersistedBanner(): Promise<void> {
@@ -126,20 +122,17 @@ async function onRemovePersistedBanner(): Promise<void> {
     if (id.length === 0 || fieldsDisabled.value) {
         return;
     }
-    const col = powersync.collections.products.value;
-    if (!col) {
-        return;
-    }
     isClearingBanner.value = true;
     try {
-        await col.update(id, (draft) => {
-            draft.banner_object_key = null;
-            draft.banner_mime_type = null;
-            draft.banner_size_bytes = null;
-            draft.banner_etag = null;
-            draft.banner_uploaded_at = null;
-        }).isPersisted.promise;
-        void powersync.refreshOutboxSnapshot();
+        await writeLocally("products", (products) =>
+            products.update(id, (draft) => {
+                draft.banner_object_key = null;
+                draft.banner_mime_type = null;
+                draft.banner_size_bytes = null;
+                draft.banner_etag = null;
+                draft.banner_uploaded_at = null;
+            }),
+        );
     } catch (e) {
         notifyError(e, t("productsList.errorGeneric"));
     } finally {

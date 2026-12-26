@@ -269,6 +269,7 @@ export default {
     },
     sync: {
         preparingLocal: "Préparation des données locales…",
+        dataNotReady: "Les données de cet appareil ne sont pas prêtes. Réessayez dans un instant.",
         preparingLocalHint:
             "Configuration du stockage hors ligne et de la synchronisation. Un court instant seulement au premier lancement.",
         startFailed: {

@@ -15,6 +15,7 @@ import { OPEN_TIMEOUT_MS } from "../../powersync/open-database";
 import {
     currentUserIdRef,
     hasBootstrappedCollection,
+    outboxPendingCount,
     persistenceUnavailable,
     powerSyncDbRef,
 } from "../../powersync/powersync-runtime-state";
@@ -35,6 +36,8 @@ function createFakeDatabase(logger: PowerSyncLogger) {
     const db = {
         logger,
         signals: [] as AbortSignal[],
+        /** What follows each query, by its SQL. */
+        watchers: new Map<string, { onResult: (result: { array: unknown[] }) => void }>(),
         listeners: 0,
         init: vi.fn(async () => undefined),
         close: vi.fn(async () => db.init()),
@@ -48,11 +51,14 @@ function createFakeDatabase(logger: PowerSyncLogger) {
             return () => db.listeners--;
         },
         watch: (
-            _sql: string,
+            sql: string,
             _parameters: unknown[],
-            _handler: unknown,
+            handler: { onResult: (result: { array: unknown[] }) => void },
             options: { signal: AbortSignal },
-        ) => db.signals.push(options.signal),
+        ) => {
+            db.watchers.set(sql, handler);
+            db.signals.push(options.signal);
+        },
         syncStream: () => ({ subscribe: async () => ({ unsubscribe: vi.fn() }) }),
         getUploadQueueStats: vi.fn(async () => ({ count: 0 })),
         getCrudBatch: vi.fn(async () => null),
@@ -170,7 +176,7 @@ describe("a start that fails", () => {
 
         const [db] = databases;
         expect(persistenceUnavailable.value).toBe(true);
-        expect(db.signals.map((signal) => signal.aborted)).toEqual([true, true]);
+        expect(db.signals.map((signal) => signal.aborted)).toEqual([true, true, true]);
         expect(db.listeners).toBe(0);
         expect(db.close).toHaveBeenCalledOnce();
         expect(db.disconnectAndClear).not.toHaveBeenCalled();
@@ -186,7 +192,7 @@ describe("a start that fails", () => {
         expect(persistenceUnavailable.value).toBe(false);
         expect(hasBootstrappedCollection.value).toBe(true);
         expect(databases[1].listeners).toBe(1);
-        expect(databases[1].signals).toHaveLength(2);
+        expect(databases[1].signals).toHaveLength(3);
     });
 
     it("reports the failure when the user is not known", async () => {
@@ -353,6 +359,24 @@ describe("a start without the server", () => {
 });
 
 describe("the count of the unsent writes", () => {
+    it("follows the queue without being asked, until the database closes", async () => {
+        await bootstrapAppPowerSync();
+        const [, queue] = [...databases[0].watchers].find(([sql]) => sql.includes("ps_crud"))!;
+
+        queue.onResult({ array: [{ count: 3 }] });
+        expect(outboxPendingCount.value).toBe(3);
+
+        queue.onResult({ array: [{ count: 0 }] });
+        expect(outboxPendingCount.value).toBe(0);
+
+        queue.onResult({ array: [{ count: 2 }] });
+        await teardownAppPowerSync();
+        expect(outboxPendingCount.value).toBe(0);
+
+        queue.onResult({ array: [{ count: 2 }] });
+        expect(outboxPendingCount.value).toBe(0);
+    });
+
     it("reads a closed database, and leaves it closed with its data", async () => {
         window.localStorage.setItem(OWNER_KEY, "user-a");
         setUp.next = (db) => db.getUploadQueueStats.mockResolvedValue({ count: 2 });

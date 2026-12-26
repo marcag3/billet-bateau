@@ -128,7 +128,6 @@ function useData(): void {
     Object.assign(mocks.context, {
         activeProgramIdRef: ref(program_id),
         hasBootstrappedCollection: ref(true),
-        refreshOutboxSnapshot: vi.fn(),
         collections: Object.fromEntries(
             Object.entries(rows).map(([name, list]) => [name, shallowRef(localCollection(list))]),
         ),

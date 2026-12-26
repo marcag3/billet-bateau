@@ -1,8 +1,6 @@
 import { ulid } from "ulid";
 import type { ProductOutput } from "../../powersync/products.collection";
-import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
-
-const powersync = getAppPowerSyncContext();
+import { writeLocally } from "../../powersync/local-writes";
 
 /** What a slot keeps of its product. */
 type SlotProduct = Pick<ProductOutput, "id" | "capacity" | "boat_type_id" | "water_route_id">;
@@ -43,13 +41,9 @@ function productColumns(product: SlotProduct) {
 export async function createTemplateDaySlotRow(
     params: CreateTemplateDaySlotParams,
 ): Promise<string> {
-    const col = powersync.collections.template_day_slots.value;
-    if (!col) {
-        throw new Error("Template day slots collection not ready.");
-    }
     const id = ulid();
-    await col
-        .insert({
+    await writeLocally("template_day_slots", (templateDaySlots) =>
+        templateDaySlots.insert({
             id,
             template_day_id: params.templateDayId,
             sort_order: params.sortOrder,
@@ -57,9 +51,8 @@ export async function createTemplateDaySlotRow(
             ...productColumns(params.product),
             ticket_setup: params.ticketSetup,
             internal_notes: params.internalNotes,
-        })
-        .isPersisted.promise;
-    void powersync.refreshOutboxSnapshot();
+        }),
+    );
     return id;
 }
 
@@ -70,12 +63,8 @@ export async function patchTemplateDaySlotRow(
     id: string,
     params: PatchTemplateDaySlotParams,
 ): Promise<void> {
-    const col = powersync.collections.template_day_slots.value;
-    if (!col) {
-        throw new Error("Template day slots collection not ready.");
-    }
-    await col
-        .update(id, (draft) => {
+    await writeLocally("template_day_slots", (templateDaySlots) =>
+        templateDaySlots.update(id, (draft) => {
             if (params.departureTime !== undefined) {
                 draft.departure_time = params.departureTime;
             }
@@ -92,19 +81,13 @@ export async function patchTemplateDaySlotRow(
             if (params.sortOrder !== undefined) {
                 draft.sort_order = params.sortOrder;
             }
-        })
-        .isPersisted.promise;
-    void powersync.refreshOutboxSnapshot();
+        }),
+    );
 }
 
 /**
  * Delete a template day slot row.
  */
 export async function deleteTemplateDaySlotRow(id: string): Promise<void> {
-    const col = powersync.collections.template_day_slots.value;
-    if (!col) {
-        throw new Error("Template day slots collection not ready.");
-    }
-    await col.delete(id).isPersisted.promise;
-    void powersync.refreshOutboxSnapshot();
+    await writeLocally("template_day_slots", (templateDaySlots) => templateDaySlots.delete(id));
 }

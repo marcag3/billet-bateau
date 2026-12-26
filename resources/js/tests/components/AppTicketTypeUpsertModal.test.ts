@@ -35,7 +35,6 @@ async function openModal({ editing, locale = 'fr' }: { editing?: number | null; 
     const ticketTypes = localCollection(row ? [row] : []);
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
-        refreshOutboxSnapshot: vi.fn(),
         collections: { ticket_types: shallowRef(ticketTypes) },
     };
     const modal = ref<{ openCreateModal: () => void; openEditModal: (row: unknown) => void } | null>(null);

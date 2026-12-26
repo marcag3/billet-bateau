@@ -26,7 +26,6 @@ function useCollections(rows: { voyages?: Row[]; voyage_boat?: Row[]; voyage_gui
         voyage_guide: localCollection(rows.voyage_guide),
     };
     mocks.context = {
-        refreshOutboxSnapshot: vi.fn(),
         collections: Object.fromEntries(
             Object.entries(collections).map(([name, collection]) => [name, shallowRef(collection)]),
         ),

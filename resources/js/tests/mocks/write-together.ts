@@ -3,7 +3,7 @@ import { createTransaction } from '@tanstack/db';
 type LocalUtils = { acceptMutations: (transaction: unknown) => void };
 
 /** `writeTogether()` for the collections in memory of `localCollection()`. */
-export async function writeTogetherInMemory(_database: unknown, mutate: () => unknown): Promise<void> {
+export async function writeTogetherInMemory(mutate: () => unknown): Promise<void> {
     const transaction = createTransaction({
         autoCommit: false,
         mutationFn: async ({ transaction: { mutations, ...rest } }) => {

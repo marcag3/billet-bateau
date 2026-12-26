@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
-import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { readyCollection, writeLocally } from '../powersync/local-writes';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
@@ -33,17 +33,12 @@ export type VoyageUndoInput = {
 };
 
 export function useControlVoyageAdminOps() {
-    const powersync = getAppPowerSyncContext();
     const { t, locale } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
 
     /** The departures as they are now: another device may have changed them since the page or the dialog opened. */
     async function savedVoyages(): Promise<VoyageOutput[]> {
-        const voyagesCol = powersync.collections.voyages.value;
-        if (!voyagesCol) {
-            throw new Error('Collections not ready.');
-        }
-        return voyagesCol.toArrayWhenReady();
+        return readyCollection('voyages').toArrayWhenReady();
     }
 
     async function savedVoyage(voyageId: string): Promise<VoyageOutput | null> {
@@ -59,48 +54,41 @@ export function useControlVoyageAdminOps() {
 
     /** Writes only what differs from the device, so a try after a failure adds nothing twice. */
     async function syncVoyagePivots(voyageId: string, pivots: VoyagePivotInput): Promise<void> {
-        const voyageBoatCol = powersync.collections.voyage_boat.value;
-        const voyageGuideCol = powersync.collections.voyage_guide.value;
-
-        if (!voyageBoatCol || !voyageGuideCol) {
-            throw new Error('Collections not ready.');
-        }
-
-        const savedBoats = voyageBoatCol.toArray.filter((row) => row.voyage_id === voyageId);
-        const savedGuides = voyageGuideCol.toArray.filter((row) => row.voyage_id === voyageId);
+        const savedBoats = readyCollection('voyage_boat').toArray.filter((row) => row.voyage_id === voyageId);
+        const savedGuides = readyCollection('voyage_guide').toArray.filter((row) => row.voyage_id === voyageId);
 
         for (const row of savedBoats.filter(({ boat_id }) => !pivots.boatIds.includes(String(boat_id)))) {
-            await voyageBoatCol.delete(row.id).isPersisted.promise;
+            await writeLocally('voyage_boat', (voyageBoat) => voyageBoat.delete(row.id));
         }
 
         for (const row of savedGuides.filter(({ guide_id }) => !pivots.guideIds.includes(String(guide_id)))) {
-            await voyageGuideCol.delete(row.id).isPersisted.promise;
+            await writeLocally('voyage_guide', (voyageGuide) => voyageGuide.delete(row.id));
         }
 
         for (const boatId of pivots.boatIds) {
             if (savedBoats.some((row) => row.boat_id === boatId)) {
                 continue;
             }
-            await voyageBoatCol
-                .insert({
+            await writeLocally('voyage_boat', (voyageBoat) =>
+                voyageBoat.insert({
                     id: ulid(),
                     voyage_id: voyageId,
                     boat_id: boatId,
-                })
-                .isPersisted.promise;
+                }),
+            );
         }
 
         for (const guideId of pivots.guideIds) {
             if (savedGuides.some((row) => row.guide_id === guideId)) {
                 continue;
             }
-            await voyageGuideCol
-                .insert({
+            await writeLocally('voyage_guide', (voyageGuide) =>
+                voyageGuide.insert({
                     id: ulid(),
                     voyage_id: voyageId,
                     guide_id: guideId,
-                })
-                .isPersisted.promise;
+                }),
+            );
         }
     }
 
@@ -126,19 +114,14 @@ export function useControlVoyageAdminOps() {
         input: ReturnType<typeof voyageFieldsOf> & Partial<VoyageUpsertInput>,
         pivots?: VoyagePivotInput,
     ): Promise<string> {
-        const voyagesCol = powersync.collections.voyages.value;
-        if (!voyagesCol) {
-            throw new Error('Collections not ready.');
-        }
-
-        const voyages = await voyagesCol.toArrayWhenReady();
+        const voyages = await savedVoyages();
         if (findTripVoyage(voyages, input.tripId) != null) {
             throw new Error(t('programsControlAdmin.tripAlreadyHasVoyage'));
         }
 
         const voyageId = newTripVoyageId(voyages, input.tripId);
-        await voyagesCol
-            .insert({
+        await writeLocally('voyages', (collection) =>
+            collection.insert({
                 id: voyageId,
                 program_id: input.programId,
                 user_id: null,
@@ -149,14 +132,13 @@ export function useControlVoyageAdminOps() {
                 arrived_at: input.arrivedAt ?? null,
                 status: input.status ?? 'ready',
                 cancellation_reason: input.cancellationReason ?? null,
-            })
-            .isPersisted.promise;
+            }),
+        );
 
         if (pivots != null) {
             await syncVoyagePivots(voyageId, pivots);
         }
 
-        void powersync.refreshOutboxSnapshot();
         return voyageId;
     }
 
@@ -165,57 +147,47 @@ export function useControlVoyageAdminOps() {
         input: Partial<VoyageUpsertInput>,
         pivots?: VoyagePivotInput,
     ): Promise<void> {
-        const voyagesCol = powersync.collections.voyages.value;
-        if (!voyagesCol) {
-            throw new Error('Collections not ready.');
-        }
-
-        await voyagesCol.update(voyageId, (draft) => {
-            if (input.programId != null) {
-                draft.program_id = input.programId;
-            }
-            if (input.tripId != null) {
-                draft.trip_id = input.tripId;
-            }
-            if (input.waterRouteId != null) {
-                draft.water_route_id = input.waterRouteId;
-            }
-            if (input.scheduledDepartureAt !== undefined) {
-                draft.scheduled_departure_at = input.scheduledDepartureAt;
-            }
-            if (input.startedAt !== undefined) {
-                draft.started_at = input.startedAt;
-            }
-            if (input.arrivedAt !== undefined) {
-                draft.arrived_at = input.arrivedAt;
-            }
-            if (input.status != null) {
-                draft.status = input.status;
-            }
-            if (input.cancellationReason !== undefined) {
-                draft.cancellation_reason = input.cancellationReason;
-            }
-        }).isPersisted.promise;
+        await writeLocally('voyages', (voyages) =>
+            voyages.update(voyageId, (draft) => {
+                if (input.programId != null) {
+                    draft.program_id = input.programId;
+                }
+                if (input.tripId != null) {
+                    draft.trip_id = input.tripId;
+                }
+                if (input.waterRouteId != null) {
+                    draft.water_route_id = input.waterRouteId;
+                }
+                if (input.scheduledDepartureAt !== undefined) {
+                    draft.scheduled_departure_at = input.scheduledDepartureAt;
+                }
+                if (input.startedAt !== undefined) {
+                    draft.started_at = input.startedAt;
+                }
+                if (input.arrivedAt !== undefined) {
+                    draft.arrived_at = input.arrivedAt;
+                }
+                if (input.status != null) {
+                    draft.status = input.status;
+                }
+                if (input.cancellationReason !== undefined) {
+                    draft.cancellation_reason = input.cancellationReason;
+                }
+            }),
+        );
 
         if (pivots != null) {
             await syncVoyagePivots(voyageId, pivots);
         }
-
-        void powersync.refreshOutboxSnapshot();
     }
 
     async function deleteVoyage(voyageId: string): Promise<void> {
-        const voyagesCol = powersync.collections.voyages.value;
-        if (!voyagesCol) {
-            throw new Error('Collections not ready.');
-        }
         const voyage = await savedVoyage(voyageId);
         if (voyage === null) {
             return; // Another device deleted it.
         }
         assertPossible(voyageActionBlock(voyage, 'delete'));
-        await voyagesCol.delete(voyageId).isPersisted.promise;
-        void powersync.refreshOutboxSnapshot();
+        await writeLocally('voyages', (voyages) => voyages.delete(voyageId));
     }
 
     /** Returns whether the departure started. If not, staff were told why. */

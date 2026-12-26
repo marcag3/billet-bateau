@@ -11,7 +11,7 @@ import { localCollection } from '../mocks/local-collection';
 const mocks = vi.hoisted(() => ({ collections: {} as Record<string, { value: unknown }> }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ collections: mocks.collections, refreshOutboxSnapshot: vi.fn() }),
+    getAppPowerSyncContext: () => ({ collections: mocks.collections }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: ({ onOk }: { onOk: () => void }) => onOk() }),

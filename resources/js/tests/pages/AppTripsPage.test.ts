@@ -56,7 +56,6 @@ async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[]
     const voyages = collection(rows.voyages);
     mocks.context = {
         activeProgramIdRef: ref(PROGRAM_ID),
-        refreshOutboxSnapshot: vi.fn(),
         collections: {
             programs: collection([
                 {

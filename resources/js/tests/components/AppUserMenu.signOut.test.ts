@@ -8,10 +8,12 @@ import { ServerUnreachableError } from '../../services/http.client';
 import { i18n } from '../../utilities/i18n';
 import { button, question, settleDialogs } from '../mocks/dialogs';
 
-const { logout, replace, outboxPendingCount } = vi.hoisted(() => ({
+const { logout, replace, outboxPendingCount, countOutboxWrites } = vi.hoisted(() => ({
     logout: vi.fn<() => Promise<void>>(),
     replace: vi.fn(),
+    /** What the badge shows, which may be a moment late. */
     outboxPendingCount: { value: 0 },
+    countOutboxWrites: vi.fn<() => Promise<number>>(),
 }));
 
 const authStore = reactive({
@@ -23,7 +25,7 @@ const authStore = reactive({
 
 vi.mock('../../store/auth.store', () => ({ useAuthStore: () => authStore }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ outboxPendingCount }),
+    getAppPowerSyncContext: () => ({ outboxPendingCount, countOutboxWrites }),
 }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
@@ -51,6 +53,7 @@ beforeEach(() => {
     logout.mockReset().mockResolvedValue();
     replace.mockReset();
     outboxPendingCount.value = 0;
+    countOutboxWrites.mockReset().mockImplementation(async () => outboxPendingCount.value);
     authStore.requiresReauthentication = false;
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
     wrapper = mount(AppUserMenu, {
@@ -122,6 +125,18 @@ describe('signing out from the user menu', () => {
 
         expect(logout).toHaveBeenCalledOnce();
         expect(messages()).toContain('Your unsent changes are kept.');
+    });
+
+    it.each([
+        ['a write that the badge does not count yet', async () => 1],
+        ['a queue that cannot be read', () => Promise.reject(new Error('locked'))],
+    ])('asks before it loses %s', async (_name, count) => {
+        countOutboxWrites.mockImplementation(count);
+
+        await chooseDisconnect();
+
+        expect(question()?.textContent).toContain('Changes have not been sent yet and will be lost');
+        expect(logout).not.toHaveBeenCalled();
     });
 
     it('shows that it waits, and ignores a second request meanwhile', async () => {

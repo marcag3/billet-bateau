@@ -38,6 +38,7 @@ import { useQuasar } from "quasar";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import type { GuideOutput } from "../powersync/guides.collection";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
@@ -97,12 +98,7 @@ function confirmDelete(row: GuideOutput): void {
         isDestructive: true,
         onOk: async () => {
             try {
-                const col = guidesCollection.value;
-                if (!col) {
-                    return;
-                }
-                await col.delete(String(row.id)).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("guides", (guides) => guides.delete(String(row.id)));
                 $q.notify({
                     type: "positive",
                     message: t("guidesList.deleted"),

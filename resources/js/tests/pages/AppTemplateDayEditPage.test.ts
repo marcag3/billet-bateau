@@ -46,7 +46,6 @@ async function mountPage({ slot = {}, products = [RABASKA, SUNSET] }: { slot?: P
     Object.assign(context, {
         activeProgramIdRef: ref(program_id),
         hasBootstrappedCollection: ref(true),
-        refreshOutboxSnapshot: vi.fn(),
     });
     // The slots model keeps the collections object that it gets first.
     Object.assign(context.collections as object, {

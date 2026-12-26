@@ -64,7 +64,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useAuthStore } from "../store/auth.store";
 import { useSyncHealth } from "../composables/useSyncHealth";
@@ -83,7 +83,6 @@ const {
     outboxCommitError,
     hasOutboxCommitError,
     dismissOutboxCommitError,
-    refreshOutbox,
 } = getAppPowerSyncContext().useAppPowerSyncOutbox();
 
 const showErrorBadge = computed(
@@ -138,11 +137,5 @@ const connectionIconColor = computed(() => {
         return "positive";
     }
     return "grey-7";
-});
-
-onMounted(() => {
-    if (authStore.canAccessProtectedRoute()) {
-        void refreshOutbox();
-    }
 });
 </script>

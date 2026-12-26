@@ -48,7 +48,6 @@ async function mountForm(form: Component, props: Record<string, unknown> = {}) {
         hasBootstrappedCollection: ref(true),
         currentUserIdRef: ref('user'),
         powerSyncDbRef: shallowRef(null),
-        refreshOutboxSnapshot: vi.fn(),
         collections: Object.fromEntries(Object.entries(collections).map(([name, rows]) => [name, shallowRef(rows)])),
     };
     // A page shows nothing out of a layout.

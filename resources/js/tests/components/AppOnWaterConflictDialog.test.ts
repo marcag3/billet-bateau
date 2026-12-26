@@ -45,7 +45,6 @@ function open() {
         guides: localCollection<Row>([{ id: 'guide-1', name: 'Marie' }]),
     };
     mocks.context = {
-        refreshOutboxSnapshot: vi.fn(),
         collections: Object.fromEntries(Object.entries(collections).map(([name, col]) => [name, shallowRef(col)])),
     };
 

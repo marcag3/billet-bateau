@@ -34,6 +34,7 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 
 | Concern                    | File                                                     |
 | -------------------------- | -------------------------------------------------------- |
+| Local writes (`writeLocally()`) | `resources/js/powersync/local-writes.ts`                |
 | Connector (client upload)  | `resources/js/services/powersync.connector.ts`           |
 | Refused writes, warnings, blocked queue | `resources/js/powersync/upload-{notices,queue-block}.ts` |
 | Upload controller          | `app/Http/Controllers/Api/PowerSyncUploadController.php` |

@@ -54,9 +54,7 @@
 import { computed, nextTick, ref, toRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
-import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
-
-const powersync = getAppPowerSyncContext();
+import { writeLocally } from '../../powersync/local-writes';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import { useProgramBoats } from '../../composables/useProgramBoats';
@@ -91,8 +89,6 @@ const { t } = useI18n();
 const $q = useQuasar();
 const { confirm } = useConfirmDialog();
 const { notifyError } = useNotifyErrorFromCatch();
-
-const boatTypesCollection = powersync.collections.boat_types;
 
 const programIdRef = toRef(props, 'programId');
 const { data: boatTypes } = useProgramBoatTypes(programIdRef);
@@ -174,10 +170,7 @@ function onDelete(option: { value: string; label: string }) {
         isDestructive: true,
         onOk: async () => {
             try {
-                const col = boatTypesCollection.value;
-                if (!col) return;
-                await col.delete(option.value).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally('boat_types', (boatTypes) => boatTypes.delete(option.value));
                 emit('update:modelValue', null);
                 // The button that had the focus is gone.
                 void nextTick(() => selectRef.value?.focus());
