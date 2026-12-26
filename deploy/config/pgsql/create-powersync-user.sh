@@ -11,8 +11,10 @@ if [ "$role_exists" != "1" ]; then
 	psql -v ON_ERROR_STOP=1 \
 		--username "$POSTGRES_USER" \
 		--dbname "$POSTGRES_DB" \
-		-v powersync_password="$POSTGRES_PASSWORD" \
-		-c "CREATE ROLE powersync WITH LOGIN PASSWORD :'powersync_password' REPLICATION BYPASSRLS;"
+		-v powersync_password="$POSTGRES_PASSWORD" <<-'EOSQL'
+			-- Not with -c, which leaves the variables of psql as they are.
+			CREATE ROLE powersync WITH LOGIN PASSWORD :'powersync_password' REPLICATION BYPASSRLS;
+		EOSQL
 else
 	psql -v ON_ERROR_STOP=1 \
 		--username "$POSTGRES_USER" \
