@@ -18,7 +18,7 @@ Postgres image: the `postgis/postgis` one of `deploy/compose.yaml`, with logical
 
 ## Prerequisites
 
-- Commands run from the compose project directory (e.g. `/srv/docker/billet-bateau-staging` or your production path).
+- Commands run from the compose project directory (e.g. `/opt/billet-bateau/deploy`).
 - `deploy/.env` present with at least:
 
 ```env
@@ -210,8 +210,6 @@ Rebuild from scratch on a new host when the server, volume, or region is lost.
 git clone <repo> /opt/billet-bateau   # or copy deploy/ tree only
 cd /opt/billet-bateau/deploy
 cp /secure/backup/.env .env           # must include same APP_KEY and POWERSYNC_JWT_SECRET
-mkdir -p config/pgsql
-cp config/pgsql/create-powersync-user.sh config/pgsql/   # required on first empty volume
 ```
 
 ### 3. Start infrastructure
