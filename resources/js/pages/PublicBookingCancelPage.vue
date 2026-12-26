@@ -72,6 +72,7 @@ import {
     show as cancelPreview,
 } from '../actions/App/Http/Controllers/Api/PublicBookingCancelController';
 import { usePublicBookingPreview } from '../composables/usePublicBookingPreview';
+import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { postPublicJson, PublicApiRequestError } from '../services/publicApi';
 
 const { t } = useI18n();
@@ -80,6 +81,7 @@ const router = useRouter();
 
 const isSubmitting = ref(false);
 const cancelled = ref<{ id: string; otherTrips: RouteLocationRaw } | null>(null);
+usePublicPageTitle(() => t(cancelled.value ? 'publicBookingCancel.successTitle' : 'publicBookingCancel.title'));
 
 const token = computed(() => String(route.params.token ?? '').trim());
 

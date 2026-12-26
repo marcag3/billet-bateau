@@ -59,6 +59,7 @@
 import { onMounted, ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
+import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { fetchPublicJson } from '../services/publicApi';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 
@@ -77,6 +78,7 @@ type PublicProgramCard = {
 };
 
 const { t } = useI18n();
+usePublicPageTitle(() => null);
 
 const isLoading = ref(true);
 const errorMessage = ref('');

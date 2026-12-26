@@ -57,6 +57,7 @@ import PublicErrorCard from '../components/molecules/PublicErrorCard.vue';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { toPublicBookingPreview, type PublicBookingPreview } from '../composables/usePublicBookingPreview';
+import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { postPublicJson, PublicApiRequestError } from '../services/publicApi';
 
 /**
@@ -94,6 +95,7 @@ const title = computed(() => {
     }
     return t(isDone.value ? 'publicCustomerLink.confirmedTitle' : 'publicCustomerLink.confirmTitle');
 });
+usePublicPageTitle(() => title.value);
 
 const offersNewLink = computed(() => reason.value === 'expired' || reason.value === 'used');
 

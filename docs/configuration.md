@@ -43,7 +43,7 @@ Dev: copy `.env.example` → `.env`, which works as it is, then run `composer se
 
 | Variable                       | Default                 | Config                   |
 | ------------------------------ | ----------------------- | ------------------------ |
-| `APP_NAME`                     | `Laravel`               | `config/app.php`         |
+| `APP_NAME`                     | `Laravel` (`Billet Bateau` in both examples) | `config/app.php` ([the name of the app](#the-name-of-the-app)) |
 | `APP_ENV`                      | `production` (`local` in `.env.example`) | `config/app.php`         |
 | `APP_DEBUG`                    | `false`                 | `config/app.php`         |
 | `APP_URL`                      | `http://localhost`      | `config/app.php`         |
@@ -93,6 +93,19 @@ Dev: copy `.env.example` → `.env`, which works as it is, then run `composer se
 | `MEDIA_TRUSTED_ORIGINS`        | —                       | `config/media.php` (extra SW image origins) |
 
 Apart from those that Compose sets in the containers, the other variables that `config/*.php` reads are standard ones of Laravel and its packages.
+
+## The name of the app
+
+`APP_NAME` is in the page titles, the previews of shared links and the emails. The Redis prefix, the cache prefix and the session cookie are also made from it, unless they have their own variable. On a server that runs already, adding or changing it alone signs everyone out and leaves the queued emails under the old prefix, never sent. Keep the present values in `deploy/.env` at the same time. For a server that had no `APP_NAME`:
+
+```dotenv
+APP_NAME="Billet Bateau"
+REDIS_PREFIX=laravel-database-
+CACHE_PREFIX=laravel-cache-
+SESSION_COOKIE=laravel-session
+```
+
+With an earlier name, replace `laravel` with that name in lower case, with hyphens for the spaces (`Billet Bateau` → `billet-bateau`).
 
 ## Compose-only (not Laravel)
 

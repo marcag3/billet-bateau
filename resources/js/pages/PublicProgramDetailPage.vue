@@ -107,6 +107,7 @@ import {
 } from '../services/publicApi';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
+import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
@@ -164,6 +165,7 @@ const isLoading = ref(true);
 const errorMessage = ref('');
 const isLoadFailed = ref(false);
 const program = ref<PublicProgram | null>(null);
+usePublicPageTitle(() => (isLoading.value ? undefined : (program.value?.name ?? null)));
 
 const bookingOptionsData = ref<BookingOptionsPayload | null>(null);
 

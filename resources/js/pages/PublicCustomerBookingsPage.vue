@@ -64,6 +64,7 @@ import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import { useConfirmDialog } from '../composables/useConfirmDialog';
 import { useCustomerBookings, type CustomerBooking } from '../composables/useCustomerBookings';
 import { useCustomerSession } from '../composables/useCustomerSession';
+import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import type { BookingTripOption } from '../models/public-booking/public-booking.types';
 import { PublicApiRequestError, publicApiErrorStatus } from '../services/publicApi';
 import { formatDepartureLabel } from '../utilities/program-timezone-datetime';
@@ -75,6 +76,7 @@ const router = useRouter();
 const { confirm } = useConfirmDialog();
 const { customer, setFromPayload } = useCustomerSession();
 const { bookings, load, loadTrips, changeTrip, reduce, cancel } = useCustomerBookings();
+usePublicPageTitle(() => t('publicCustomerBookings.title'));
 
 const isLoading = ref(true);
 const isLoadFailed = ref(false);

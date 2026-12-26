@@ -197,5 +197,8 @@
     "This password reset link will expire in :count minutes.": "Ce lien expirera dans :count minutes.",
     "If you did not request a password reset, no further action is required.": "Si vous n'avez pas fait cette demande, vous n'avez rien à faire.",
     "This link no longer works. Use the one in the latest email, or change your address again in your profile.": "Ce lien ne fonctionne plus. Utilisez celui du dernier courriel, ou changez de nouveau votre adresse dans votre profil.",
-    "Another account already uses this address.": "Un autre compte utilise déjà cette adresse."
+    "Another account already uses this address.": "Un autre compte utilise déjà cette adresse.",
+    "Boat tours": "Sorties en bateau",
+    ":start to :end": "Du :start au :end",
+    "Choose a boat tour and book your seats online.": "Choisissez une sortie en bateau et réservez vos places en ligne."
 }

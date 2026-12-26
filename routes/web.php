@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\InstallController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\ProgramInvitationAcceptController;
 use App\Http\Controllers\Auth\SessionController;
+use App\Http\Controllers\PublicPageController;
 use App\Http\Middleware\EnsureApplicationIsInstalled;
 use Illuminate\Support\Facades\Route;
 
@@ -79,6 +80,6 @@ Route::middleware('auth:sanctum')->group(function (): void {
     })->where('any', '.*');
 });
 
-Route::fallback(function () {
-    return view('public');
-})->name('public.spa');
+Route::get('/programs/{identifier}', [PublicPageController::class, 'program'])->name('public.program');
+
+Route::fallback([PublicPageController::class, 'show'])->name('public.spa');

@@ -21,11 +21,13 @@ import { useI18n } from 'vue-i18n';
 import { send as sendLink } from '../actions/App/Http/Controllers/Api/CustomerLinkController';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
+import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { createForgotPasswordFormSchema, type ForgotPasswordFormValues } from '../models/auth.validation';
 import { postPublicJson, PublicApiRequestError } from '../services/publicApi';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 
 const { t, locale } = useI18n();
+usePublicPageTitle(() => t('publicCustomerLogin.title'));
 
 const errorMessage = ref('');
 const sentTo = ref('');
