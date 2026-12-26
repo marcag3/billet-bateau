@@ -22,9 +22,11 @@ import os
 import re
 import shutil
 import sys
+import time
 import urllib.parse
 import urllib.request
 
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import async_playwright, expect
 
 __all__ = ["DEMO_NAME", "ORIGIN", "expect", "mails", "re", "run", "sys"]
@@ -201,8 +203,18 @@ class App:
         await expect(self.sync_badge()).to_have_text(re.compile("[↑!]"), timeout=timeout)
 
     async def wait_until_sent(self, timeout=START_TIMEOUT_MS):
-        """Until the sync button has no badge: connected, with nothing left to send or receive."""
-        await expect(self.sync_badge()).to_have_count(0, timeout=timeout)
+        """Until the sync button has had no badge for a second: connected, with nothing left to send or receive.
+
+        The badge appears a moment after the click that writes, so its absence right after proves nothing.
+        """
+        deadline = time.monotonic() + timeout / 1000
+        while True:
+            left = max(1, (deadline - time.monotonic()) * 1000)
+            await expect(self.sync_badge()).to_have_count(0, timeout=left)
+            try:
+                await self.sync_badge().first.wait_for(state="attached", timeout=1000)
+            except PlaywrightTimeoutError:
+                return
 
 
 def mails(to, limit=20):
