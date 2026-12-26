@@ -1,61 +1,10 @@
 # Billet Bateau
 
-Local-first **program operations + public booking** platform for seasonal boat activities. Staff use an offline-capable admin PWA (Quasar + TanStack DB + PowerSync); guests use a public catalog and checkout without payment in v1.
+Local-first **program operations + public booking** platform for seasonal boat activities. Staff use an offline-capable admin PWA (Quasar + TanStack DB + PowerSync); guests use a public catalog and checkout without payment.
 
 **Stack:** Laravel 13 API · Vue 3 · Quasar · PostgreSQL + PostGIS · Redis · PowerSync · RustFS (dev) / Cloudflare R2 (prod) · Docker Compose (Sail dev / `deploy/` prod).
 
-**Health (2026-05-31):** `191` PHPUnit tests passing. **Target launch:** week of 2026-06-07 (staging install in progress). Schema changes are **new migrations only** (live DB).
-
----
-
-## Project status (PM view)
-
-### v1 launch decisions (locked 2026-05-31)
-
-| Topic              | Decision                                                                                                                                              |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Launch**         | Next week; **staging** environment being installed now (`deploy/` + CI images)                                                                        |
-| **Locales**        | **English + French** (UI + booking confirmation email follow active locale)                                                                             |
-| **Tenancy**        | **Multi-program** — users see programs via `program_user`; no change needed for v1                                                                    |
-| **Payment**        | **None** — reservations only                                                                                                                          |
-| **Admin contexts** | **Two for v1:** **Edit** (catalog/schedule) + **Control** (day ops). **No separate check-in context** — routes/layout may remain but are out of v1 UX |
-| **Check-in UX**    | Lives in **Control** only: associate bookings to a _Départ_ via **QR scan** or **manual check-in** button                                             |
-| **Guides**         | **Required for v1** — admin CRUD + PowerSync uplink (sync down already exists)                                                                        |
-| **`check_ins`**    | **Required** — one row per booking per voyage; PowerSync sync + uplink; backs control-panel check-in                                                  |
-| **Staff roles**    | **None** — any authenticated program member can do all admin ops                                                                                      |
-| **Voyage start**   | **Manual only** — staff start a _Départ_ from the control board                                                                                       |
-| **Offline**        | Control + edit must work offline for synced data via PowerSync                                                                                        |
-
-### What “v1” means (technical)
-
-| Decision            | Choice                                                                         |
-| ------------------- | ------------------------------------------------------------------------------ |
-| Check-in data model | `check_ins` (booking ↔ voyage) + `passengers` (one row per person on manifest) |
-| Voyage lifecycle    | Client → PowerSync upload (no REST `startVoyage` / `markArrived`)              |
-
-### Feature matrix
-
-| Area                                 | Status                 | Notes                                                                                                                  |
-| ------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **Public catalog**                   | Done                   | `GET /api/public/programs`, program detail by `slug`                                                                   |
-| **Public booking (no payment)**      | Done                   | Trip → tickets → contact; capacity, ticket min/max, dependency ratio, custom questions; confirmation email (EN/FR)     |
-| **Program edit context**             | Done                   | Program, boats, guides, **products** (catalog SKU: boat type + _parcours_ + media), ticket types, template days, trip calendar |
-| **_Parcours_ (water routes)**        | Done                   | Leaflet polyline editor in product/water-route dialogs; PowerSync sync + uplink                                        |
-| **PowerSync (sync + uplink)**        | Mostly done            | See [Synced data](#synced-data) — `check_ins` uplink not wired; guides uplink + edit-context CRUD done                  |
-| **Control context (ops + check-in)** | In progress            | Day board, _Départ_, manifest, walk-ins — **missing:** QR check-in, manual check-in button, `check_ins` workflow       |
-| **Check-in context (separate)**      | **Dropped v1**         | Do not ship; hide nav links if needed — all check-in in Control                                                        |
-| **Guides**                           | Done                   | Edit-context list/create/edit; PowerSync sync + uplink (`guides`)                                                      |
-| **`check_ins` + QR**                 | **Blocked for launch** | DB exists; not in PowerSync; no QR encode/scan on booking reference yet                                                |
-| **HTTP voyage API**                  | Not in v1              | Voyage lifecycle via PowerSync upload                                                                                  |
-| **i18n**                             | Mostly done            | EN/FR via vue-i18n + Laravel JSON lang; finish any new control/guide screens as they ship                              |
-| **Payment / PWYC amounts**           | Out of v1              | PWYC label only; no amount capture                                                                                     |
-
-### Reference plans
-
-| Document                                                                                                                                     | Purpose                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| [`docs/superpowers/plans/2026-05-27-public-booking-flow-completion.md`](docs/superpowers/plans/2026-05-27-public-booking-flow-completion.md) | Public booking — **complete** (phases 0–3)                |
-| [`AGENTS.md`](AGENTS.md)                                                                                                                     | Agent/dev conventions (Laravel Boost, PowerSync pitfalls) |
+What is planned and in progress: [GitHub issues](https://github.com/marcag3/billet-bateau/issues). Conventions for contributors: [`AGENTS.md`](AGENTS.md).
 
 ---
 
@@ -74,61 +23,60 @@ flowchart LR
   API[Laravel API]
   PS[PowerSync]
   PG[(PostgreSQL)]
-  public -->|read-only REST| API
+  public -->|REST| API
   admin -->|Sanctum + upload| API
   admin <-->|sync| PS
   PS --> PG
   API --> PG
-  CC -->|QR or manual check-in| CC
 ```
 
-| Bundle     | Entry                              | Auth            |
-| ---------- | ---------------------------------- | --------------- |
-| **Public** | `/`, `/programs/:slug`             | None            |
-| **Admin**  | `/programs`, program-scoped routes | Sanctum session |
+| Bundle     | Entry                                  | Auth                                                   |
+| ---------- | -------------------------------------- | ------------------------------------------------------ |
+| **Public** | `/`, `/programs/:slug`                 | None (a link sent by email opens `/customer/bookings`) |
+| **Admin**  | `/app/programs`, program-scoped routes | Sanctum session                                        |
 
 **PowerSync streams** (`deploy/config/powersync/sync-config.yaml`):
 
-- `user_scope` (auto) — programs list, `guides` (read)
+- `user_scope` (auto) — programs list, and the role of the user in each (`program_user`)
 - `program_scope` — requires `program_id` from router (`activeProgramIdRef`); all program ops data
 
-If `program_scope` never subscribes, program data stays empty — see `resources/js/powersync/app-powersync.runtime.ts` and router guard `meta.requiresSelectedProgram`.
+If `program_scope` never subscribes, program data stays empty — see `resources/js/powersync/streams.ts` and router guard `meta.requiresSelectedProgram`.
 
 ### Synced data
 
-**Downlink (representative):** `programs`, `boat_types`, `boats`, `products`, `trips`, `water_routes`, template stack, `ticket_types`, `bookings`, `booking_tickets`, `voyages`, `voyage_boat`, `voyage_guide`, `passengers`, `check_ins`, `guides`.
+**Downlink:** `programs`, `program_user`, `boat_types`, `boats`, `products`, `trips`, `water_routes`, `template_days`, `template_day_slots`, `template_day_dates`, `ticket_types`, `bookings`, `booking_tickets`, `voyages`, `voyage_boat`, `voyage_guide`, `passengers`, `check_ins`, `guides`.
 
 **Uplink** (`POST /api/powersync/upload`, types in `App\PowerSync\PowerSyncCrudType`): programs, products, boats, boat types, trips, water routes, templates, ticket types, **bookings**, booking tickets, **voyages**, voyage_boat, voyage_guide, **passengers**, **guides**, **check_ins**.
 
-Staff walk-ins and check-in bookings use uplink `bookings` from control panel; public guests use `POST /api/public/…/bookings`.
+Bookings made by staff, walk-ins included, use uplink `bookings`; public guests use `POST /api/public/…/bookings`.
 
-### Program admin contexts (v1)
+### Program admin contexts
 
 After selecting a program, staff use **two** contexts:
 
-| Context     | URL                           | Purpose                                                                                      |
-| ----------- | ----------------------------- | -------------------------------------------------------------------------------------------- |
-| **Edit**    | `/programs/:id/edit-context/` | Catalog & schedule: program, boats, products, **guides**, ticket types, template days, trips |
-| **Control** | `…/control-context/control`   | Day ops: board, _Départs_, **check-in** (QR + manual), manifest, walk-ins                    |
+| Context     | URL                               | Purpose                                                                                      |
+| ----------- | --------------------------------- | -------------------------------------------------------------------------------------------- |
+| **Edit**    | `/app/programs/:id/edit-context/` | Catalog & schedule: program, boats, products, **guides**, ticket types, template days, trips |
+| **Control** | `…/control-context/control`       | Day ops: board, _Départs_, **check-in**, manifest, walk-ins                                  |
 
-Check-in happens only inside Control. Old `checkin-context` links redirect to the control panel.
+Check-in happens only inside Control. Old `checkin-context` links redirect to the control panel. Staff start each _Départ_ by hand.
 
-Context layouts set shell behavior (nav, program switch policy) via Pinia `appLayout` while mounted.
+Each context layout adds its own navigation to the shell.
 
 ### Domain model (short)
 
 - **Program** — season/event container; `slug` for public URLs; `booking_questions` JSON for checkout.
-- **Product** — sellable offering: links `boat_type_id` + `water_route_id` (+ banner). **Trip** references `product_id` (not boat type directly).
-- **Trip** (_Sortie_) — concrete departure: `scheduled_departure_at`, capacity; optional `ticket_setup`, copied from the template day slot when the trip is created from one: it blocks online bookings and only warns staff.
+- **Product** — sellable offering: links `boat_type_id` + `water_route_id` (+ banner), and sets the capacity. **Trip** references `product_id` (not boat type directly).
+- **Trip** (_Sortie_) — concrete departure: `scheduled_departure_at`; optional `ticket_setup`, copied from the template day slot when the trip is created from one: online bookings must respect it, and staff are only warned.
 - **WaterRoute** (_Parcours_) — reusable PostGIS `LineString` + `duration_minutes`.
-- **Voyage** (_Départ_) — on-water execution, one per trip and sharing its id; optional `trip_id`; required `water_route_id` (may differ from trip’s planned route).
+- **Voyage** (_Départ_) — on-water execution, one per trip and sharing its id ([why](docs/adr/0001-seats-derived-from-manifest.md)); optional `trip_id`; required `water_route_id` (may differ from trip’s planned route).
 - **Booking** / **booking_tickets** — reservation + line items; ticket dependency rules on `ticket_types`.
 
 **Bilingual UI terms (code stays English; labels in `resources/js/utilities/locales/`):**
 
 | Model        | Fr (i18n)          |
 | ------------ | ------------------ |
-| `Boat`       | Embarcation        |
+| `Boat`       | Bateau             |
 | `BoatType`   | Type d'embarcation |
 | `WaterRoute` | Parcours           |
 | `Trip`       | Sortie             |
@@ -136,7 +84,7 @@ Context layouts set shell behavior (nav, program switch policy) via Pinia `appLa
 
 ### Ticket dependency ratio
 
-Configured per `ticket_types` (`depends_on_ticket_type_id`, `max_per_reference_ticket`). Validated in `CreatePublicBookingAction` and `public-booking-validation.ts`. Example: max 2 child tickets per 1 adult in cart.
+Configured per `ticket_types` (`depends_on_ticket_type_id`, `max_per_reference_ticket`). Validated for guests in `TicketTypeDependencies` and `public-booking-validation.ts`. Example: max 2 child tickets per 1 adult in cart.
 
 ---
 
@@ -216,20 +164,20 @@ Copy `.env.example` → `.env` (Sail). Copy `deploy/.env.example` → `deploy/.e
 | `POWERSYNC_PUBLIC_URL`     |     | ✓          | Browser PowerSync URL               |
 | `POWERSYNC_JWT_SECRET`     |     | ✓          | HS256; must match PowerSync service |
 | `POWERSYNC_ADMIN_API_TOKEN` |     | ✓          | **Required.** Bearer token for Diagnostics API; shared by Laravel and `service.yaml` `api.tokens` |
-| `MAIL_HOST`                |     | ✓          | Booking confirmation email          |
+| `MAIL_MAILER`              |     | ✓          | Emails to guests and staff: `resend` with `RESEND_API_KEY`, or `smtp` with `MAIL_HOST` |
 
-### Injected by Docker Compose
+### Hosts of the containers
 
-Usually omit from `.env`:
+Production: `deploy/compose.yaml` sets `DB_HOST` and `REDIS_HOST`, so leave them out of `deploy/.env`. Dev: `compose.yaml` sets none of these, and the defaults of `DB_HOST` and `REDIS_HOST` do not reach the containers, so set both in `.env`.
 
-| Variable       | Dev (`laravel.test`) | Production (`production`\*)         |
-| -------------- | -------------------- | ----------------------------------- |
-| `DB_HOST`      | `pgsql`              | `pgsql`                             |
-| `REDIS_HOST`   | `redis`              | `redis`                             |
-| `AWS_ENDPOINT` | `http://rustfs:9000` | R2 endpoint in `deploy/.env`        |
-| `MAIL_*`       | Mailpit              | —                                   |
+| Variable       | Dev (`.env`)                   | Production (`production`\*)  |
+| -------------- | ------------------------------ | ---------------------------- |
+| `DB_HOST`      | `pgsql`                        | `pgsql`                      |
+| `REDIS_HOST`   | `redis`                        | `redis`                      |
+| `AWS_ENDPOINT` | `http://rustfs:9000` (default) | R2 endpoint in `deploy/.env` |
+| `MAIL_*`       | Mailpit (in `.env.example`)    | In `deploy/.env`             |
 
-\*Also `production-schedule`, `production-queue`, `powersync`. The `powersync` service gets `PS_*` URIs from Compose (defaulting from `DB_*`). `laravel.test` and `production-schedule` read PowerSync settings from Laravel config (`.env`); see optional `POWERSYNC_*_URI` overrides below. `laravel.test` also bind-mounts `deploy/config/powersync` at `/config` for `powersync:compact`.
+\*Also `production-schedule`, `production-queue`. The `powersync` service gets `PS_*` URIs from Compose (defaulting from `DB_*`). `laravel.test` and `production-schedule` read PowerSync settings from Laravel config (`.env`); see optional `POWERSYNC_*_URI` overrides below. `laravel.test` also bind-mounts `deploy/config/powersync` at `/config` for `powersync:compact`.
 
 ### Optional overrides
 
@@ -247,7 +195,7 @@ Usually omit from `.env`:
 | `CACHE_STORE`                  | `redis`                 | `config/cache.php`       |
 | `FILESYSTEM_DISK`              | `s3`                    | `config/filesystems.php` |
 | `REDIS_HOST`                   | `127.0.0.1`             | `config/database.php`    |
-| `AWS_DEFAULT_REGION`           | `us-east-1` (dev) / `auto` (R2) | `config/filesystems.php` |
+| `AWS_DEFAULT_REGION`           | `auto` (`us-east-1` in `.env.example`) | `config/filesystems.php` |
 | `AWS_BUCKET`                   | `app`                   | `config/filesystems.php` |
 | `AWS_USE_PATH_STYLE_ENDPOINT`  | `true`                  | `config/filesystems.php` |
 | `AWS_CORS_ALLOWED_ORIGINS`     | `*`                     | `config/filesystems.php` |
@@ -293,7 +241,7 @@ Root `compose.yaml` port forwards:
 
 Dev: `php artisan storage:configure` creates the RustFS bucket, public read policy, and CORS after `compose up` (also run from `.devcontainer/post-create.sh`). Console: `http://localhost:9001` (`rustfsadmin` / `rustfsadmin` unless overridden via `AWS_*`).
 
-Tests: `DB_DATABASE=testing`; DB created by `deploy/config/pgsql/create-testing-databases.sql` — run `CREATE EXTENSION postgis;` there if geometry tests fail.
+Tests: `DB_DATABASE=testing`; DB created by `deploy/config/pgsql/create-testing-databases.sql` — the migrations enable PostGIS in it.
 
 ---
 
@@ -308,25 +256,6 @@ Tests: `DB_DATABASE=testing`; DB created by `deploy/config/pgsql/create-testing-
 | Control panel    | `AppProgramControlPanelPage.vue`, `useControlPanel*` composables       |
 | Public checkout  | `PublicProgramDetailPage.vue`, `public-booking-validation.ts`          |
 | Collections      | `resources/js/powersync/*.collection.ts`                               |
-
----
-
-## Backlog (condensed)
-
-### Done (high level)
-
-- Architecture: edit + control contexts (+ legacy check-in routes unused in v1)
-- PowerSync infrastructure + program-scoped sync for catalog and ops entities
-- Public read-only catalog + guest booking + confirmation email
-- Admin: programs, boats, products, ticket types, templates, trip calendar, water routes (map editor)
-- Control panel: day board, voyage start/arrive, walk-ins, passenger manifest on trip cards
-- PHPUnit: PostGIS, PowerSync upload suites, public API/policy tests
-
-### Later
-
-- Payment (Stripe), PWYC amounts, per-passenger checkout fields
-- Schedule overrides (holidays), extras (e-ticket, thank-you mail)
-- Formal policy matrix on every route (today: guest vs staff + program membership on upload)
 
 ---
 
