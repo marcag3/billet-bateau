@@ -30,7 +30,7 @@ from playwright.async_api import async_playwright, expect
 __all__ = ["DEMO_NAME", "ORIGIN", "expect", "mails", "re", "run", "sys"]
 
 ORIGIN = "http://127.0.0.1"
-DEMO_NAME = "Essai local"  # the account and the program of LocalDemoSeeder
+DEMO_NAME = "Essai local"  # the main program of LocalDemoSeeder, which has a second one: « Essai Paris »
 EMAIL, PASSWORD = "local-demo@example.com", "local-demo"
 MAILPIT = "http://127.0.0.1:8025/api/v1"
 PROFILE = "/tmp/profile"
@@ -158,13 +158,14 @@ class App:
 
         return page
 
-    async def sign_in(self, email=EMAIL, password=PASSWORD):
-        """Signs in to the staff app, and waits for the list of programs and the end of the sync."""
+    async def sign_in(self, email=EMAIL, password=PASSWORD, program=DEMO_NAME):
+        """Signs in to the staff app, and waits for this program and the end of the sync. Another account needs its `program`."""
         await self.page.goto(f"{ORIGIN}/app/login")
         await self.page.fill("input[type=email]", email)
         await self.page.fill("input[type=password]", password)
         await self.page.click("button[type=submit]")
-        link = self.page.locator("main a[href*='/programs/'][href*='-context']").first
+        card = self.page.locator("main .q-card").filter(has=self.page.get_by_text(program, exact=True))
+        link = card.locator("a[href*='/programs/'][href*='-context']").first
         await link.wait_for(timeout=START_TIMEOUT_MS)
         self.program = re.search(r"/programs/([^/]+)/", await link.get_attribute("href"))[1]
         await self.wait_until_sent()

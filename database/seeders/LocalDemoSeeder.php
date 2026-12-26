@@ -33,7 +33,8 @@ use RuntimeException;
  * Data to try the app by hand: a staff account, its own program, a full trip leaving in 5 minutes with
  * nobody checked in, a trip in each other state, an overbooked one, one of 12 seats with a large group,
  * and empty trips to book online. The ticket types show a price, a maximum, a link and a free type, and the
- * program asks a question and has an address. Only touches its own records and deletes nothing.
+ * program asks a question and has an address. A second, smaller program in another time zone shows what mixes
+ * the data of two programs: all its names say « Paris ». Only touches its own records and deletes nothing.
  *
  * A booking boarded in part is under both `boarded` and `notBoarded`. `unconfirmed` and `cancelledByGuest`
  * list booking contacts, `released` and `ticketTypes` go by ticket name. A ticket is « Adulte » by default.
@@ -56,6 +57,8 @@ class LocalDemoSeeder extends Seeder
     public const string PASSWORD = 'local-demo';
 
     public const string PROGRAM_SLUG = 'essai-local';
+
+    public const string SECOND_PROGRAM_SLUG = 'essai-paris';
 
     /**
      * One empty trip for each. They share a product, so a booking can move from one to the other.
@@ -190,57 +193,112 @@ class LocalDemoSeeder extends Seeder
         ],
     ];
 
+    private const string SECOND_TICKET_TYPE = 'Adulte Paris';
+
+    /**
+     * The only trip of the second program: a booking, nobody checked in, and seats left.
+     *
+     * @var DemoTrip
+     */
+    private const array SECOND_PROGRAM_TRIP = [
+        'minutes' => 30,
+        'status' => null,
+        'boarded' => [],
+        'notBoarded' => ['Alix Paris' => ['Alix Paris', 'Lou Paris']],
+        'ticketTypes' => ['Alix Paris' => self::SECOND_TICKET_TYPE, 'Lou Paris' => self::SECOND_TICKET_TYPE],
+    ];
+
     public function run(): void
     {
         if (! app()->environment('local', 'testing')) {
             throw new RuntimeException('LocalDemoSeeder only runs in the local environment.');
         }
 
-        $program = DB::transaction(function (): Program {
-            $program = $this->program();
-            $product = $this->product($program, 'Rabaska', self::CAPACITY);
-            $groupProduct = $this->product($program, 'Grand rabaska', self::GROUP_CAPACITY);
-            Guide::query()->updateOrCreate(['program_id' => $program->getKey(), 'name' => 'Guide Essai']);
+        $programs = DB::transaction(function (): array {
+            // Hashing the password again would sign the account out of every open session.
+            $user = User::query()->firstOrCreate(
+                ['email' => self::EMAIL],
+                ['name' => 'Essai local', 'password' => self::PASSWORD],
+            );
 
-            $this->ticketTypes($program);
-
-            foreach (self::TRIPS as $demoTrip) {
-                $this->tripWithBookings($product, $demoTrip);
-            }
-
-            $this->tripWithBookings($groupProduct, self::GROUP_TRIP);
-            $this->emptyTrips($product);
-
-            return $program;
+            return [$this->mainProgram($user), $this->secondProgram($user)];
         });
 
-        $this->showAccess($program);
+        $this->showAccess($programs);
     }
 
-    private function showAccess(Program $program): void
+    private function mainProgram(User $user): Program
+    {
+        $program = $this->program($user, self::PROGRAM_SLUG, [
+            'name' => 'Essai local',
+            'theme_color' => '#5CE1CD',
+            'booking_questions' => [self::BOOKING_QUESTION],
+            ...self::ADDRESS,
+        ]);
+        $product = $this->product($program, 'Rabaska', self::CAPACITY);
+        $groupProduct = $this->product($program, 'Grand rabaska', self::GROUP_CAPACITY);
+        Guide::query()->updateOrCreate(['program_id' => $program->getKey(), 'name' => 'Guide Essai']);
+
+        $this->ticketTypes($program);
+
+        foreach (self::TRIPS as $demoTrip) {
+            $this->tripWithBookings($product, $demoTrip);
+        }
+
+        $this->tripWithBookings($groupProduct, self::GROUP_TRIP);
+        $this->emptyTrips($product);
+
+        return $program;
+    }
+
+    private function secondProgram(User $user): Program
+    {
+        $program = $this->program($user, self::SECOND_PROGRAM_SLUG, [
+            'name' => 'Essai Paris',
+            'theme_color' => '#F2B84B',
+            // Six hours ahead of the first program for most of the year, so often on another day in the evening.
+            'timezone' => 'Europe/Paris',
+            'booking_questions' => ['Avez-vous le mal de mer à Paris ?'],
+            'line_1' => '1 quai de Paris',
+            'city' => 'Paris',
+            'postal_code' => '75004',
+            'country' => 'France',
+        ]);
+        $product = $this->product($program, 'Péniche Paris', self::CAPACITY, 'Boucle Paris');
+        Guide::query()->updateOrCreate(['program_id' => $program->getKey(), 'name' => 'Guide Paris']);
+        TicketType::query()->updateOrCreate(
+            ['program_id' => $program->getKey(), 'title' => self::SECOND_TICKET_TYPE],
+            ['price_cents' => 0, 'is_pay_what_you_can' => false, 'min_per_purchase' => 0, 'max_per_purchase' => null],
+        );
+        $this->tripWithBookings($product, self::SECOND_PROGRAM_TRIP);
+
+        return $program;
+    }
+
+    /**
+     * @param  list<Program>  $programs
+     */
+    private function showAccess(array $programs): void
     {
         $this->command?->info('Account: '.self::EMAIL);
         $this->command?->info('Password: LocalDemoSeeder::PASSWORD');
-        $this->command?->info("Program: /programs/{$program->slug} (public), /app/programs/{$program->getKey()}/edit-context/edit (staff)");
-        $this->command?->info("Control panel: /app/programs/{$program->getKey()}/control-context/control");
+
+        foreach ($programs as $program) {
+            $staffUrl = "/app/programs/{$program->getKey()}";
+            $this->command?->info("{$program->name}: /programs/{$program->slug} (public), {$staffUrl}/edit-context/edit (staff), {$staffUrl}/control-context/control (control panel)");
+        }
     }
 
-    private function program(): Program
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function program(User $user, string $slug, array $attributes): Program
     {
-        // Hashing the password again would sign the account out of every open session.
-        $user = User::query()->firstOrCreate(
-            ['email' => self::EMAIL],
-            ['name' => 'Essai local', 'password' => self::PASSWORD],
-        );
-
         $program = Program::query()->updateOrCreate(
-            ['slug' => self::PROGRAM_SLUG],
+            ['slug' => $slug],
             [
-                'name' => 'Essai local',
-                'theme_color' => '#5CE1CD',
+                ...$attributes,
                 'is_active' => true,
-                'booking_questions' => [self::BOOKING_QUESTION],
-                ...self::ADDRESS,
                 'start_date' => now()->startOfYear()->toDateString(),
                 'end_date' => now()->addYear()->endOfYear()->toDateString(),
             ],
@@ -272,13 +330,13 @@ class LocalDemoSeeder extends Seeder
         ]);
     }
 
-    private function product(Program $program, string $boatTypeName, int $capacity): Product
+    private function product(Program $program, string $boatTypeName, int $capacity, string $routeName = 'Boucle'): Product
     {
         $ownedByProgram = ['program_id' => $program->getKey()];
 
         $boatType = BoatType::query()->updateOrCreate([...$ownedByProgram, 'name' => $boatTypeName]);
         $waterRoute = WaterRoute::query()->updateOrCreate(
-            [...$ownedByProgram, 'name' => 'Boucle'],
+            [...$ownedByProgram, 'name' => $routeName],
             [
                 'trace' => LineString::make([
                     Point::makeGeodetic(45.6091, -73.6399),
@@ -294,7 +352,7 @@ class LocalDemoSeeder extends Seeder
         );
 
         return Product::query()->updateOrCreate(
-            [...$ownedByProgram, 'name' => "{$boatTypeName} · Boucle"],
+            [...$ownedByProgram, 'name' => "{$boatTypeName} · {$routeName}"],
             [
                 'boat_type_id' => $boatType->getKey(),
                 'water_route_id' => $waterRoute->getKey(),
@@ -321,7 +379,7 @@ class LocalDemoSeeder extends Seeder
                 ->whereRelation('booking', 'trip_id', $trip->getKey())
                 ->whereNotNull('released_at')
                 ->update(['released_at' => ArrivalDeadline::forDeparture($departure)]);
-            $this->answerQuestion($trip);
+            $this->answerQuestions($trip);
 
             if ($status !== null) {
                 $trip->currentVoyage()?->update($this->voyageTimes($status, $departure));
@@ -362,15 +420,24 @@ class LocalDemoSeeder extends Seeder
     /**
      * An earlier version of this seeder asked no question, and staff cannot save a booking without its answer.
      */
-    private function answerQuestion(Trip $trip): void
+    private function answerQuestions(Trip $trip): void
     {
+        $answers = $this->answers($trip);
+
         BookingTicket::query()
             ->whereIn('booking_id', $trip->bookings()->withTrashed()->select('id'))
             ->get()
-            ->reject(static fn (BookingTicket $ticket): bool => isset($ticket->custom_fields[self::BOOKING_QUESTION]))
             ->each(static fn (BookingTicket $ticket): bool => $ticket->update([
-                'custom_fields' => [...$ticket->custom_fields ?? [], self::BOOKING_QUESTION => self::BOOKING_ANSWER],
+                'custom_fields' => [...$answers, ...$ticket->custom_fields ?? []],
             ]));
+    }
+
+    /**
+     * @return array<string, string> By question of the program.
+     */
+    private function answers(Trip $trip): array
+    {
+        return array_fill_keys($trip->program->booking_questions ?? [], self::BOOKING_ANSWER);
     }
 
     /**
@@ -521,7 +588,7 @@ class LocalDemoSeeder extends Seeder
                 'ticket_type_id' => $ticketTypeIds[$demoTrip['ticketTypes'][$ticketName] ?? self::DEFAULT_TICKET_TYPE],
                 'name' => $ticketName,
                 'country' => 'CA',
-                'custom_fields' => [self::BOOKING_QUESTION => self::BOOKING_ANSWER],
+                'custom_fields' => $this->answers($trip),
                 'released_at' => in_array($ticketName, $demoTrip['released'] ?? [], true) ? ArrivalDeadline::forDeparture($departure) : null,
             ]);
         }
