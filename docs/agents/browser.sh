@@ -8,14 +8,14 @@
 set -euo pipefail
 
 version=1.57.0
-image="billet-bateau-browser:$version"
+image="billet-bateau-browser:$version-pillow"
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 scenario=$(realpath "$1")
 shift
 
 docker image inspect "$image" >/dev/null 2>&1 || docker build -q -t "$image" - >/dev/null <<DOCKERFILE
 FROM mcr.microsoft.com/playwright/python:v$version-noble
-RUN pip install -q --break-system-packages playwright==$version
+RUN pip install -q --break-system-packages playwright==$version pillow==12.0.0
 DOCKERFILE
 
 work=(-v "$(dirname "$scenario"):/work")

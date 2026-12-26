@@ -13,7 +13,8 @@ Write a scenario outside the repo and run it with `docs/agents/browser.sh <scena
 
     run(scenario)
 
-Pass `phone=True` or `locale="en-CA"` to `run()`. The files of the folder of the scenario are in /work.
+Pass `phone=True` or `locale="en-CA"` to `run()`, `scale=2` for sharp pictures, and `servers` for another stack
+than the one of the working tree. The files of the folder of the scenario are in /work.
 """
 
 import asyncio
@@ -37,6 +38,7 @@ EMAIL, PASSWORD = "local-demo@example.com", "local-demo"
 MAILPIT = "http://127.0.0.1:8025/api/v1"
 PROFILE = "/tmp/profile"
 START_TIMEOUT_MS = 30_000
+SERVERS = {"app": 80, "sync": 6080}  # their ports on the host
 
 CADDY = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/config/caddy/server-extra-directives")).read()
 SCOPE = re.search(r'Service-Worker-Allowed "([^"]+)"', CADDY)[1]
@@ -65,13 +67,14 @@ class Network:
 
     MODES = ("up", "refuse", "hang", "503")
 
-    def __init__(self):
+    def __init__(self, servers=SERVERS):
+        self.servers = servers
         self.app = self.sync = "up"
         self.open = {"app": set(), "sync": set()}
         self.ports = {}  # free ones, so that several scenarios can run at once
 
     async def start(self):
-        for target, name in ((80, "app"), (6080, "sync")):
+        for name, target in self.servers.items():
             server = await asyncio.start_server(lambda r, w, t=target, n=name: self.serve(r, w, t, n), "127.0.0.1", 0)
             self.ports[name] = server.sockets[0].getsockname()[1]
 
@@ -121,13 +124,15 @@ class Network:
 
 
 class App:
-    def __init__(self, playwright, network, phone, locale, profile=PROFILE):
+    def __init__(self, playwright, network, phone, locale, profile=PROFILE, scale=1):
         self.playwright, self.network, self.phone, self.locale, self.profile = playwright, network, phone, locale, profile
+        self.scale = scale
         self.context = self.page = self.program = self.second = None
 
     async def open(self):
         """Opens the browser on its profile: after `close()`, a cold start with the same local data."""
-        device = {**self.playwright.devices["Pixel 7"], "viewport": {"width": 375, "height": 812}, "device_scale_factor": 1} if self.phone else {}
+        device = {**self.playwright.devices["Pixel 7"], "viewport": {"width": 375, "height": 812}} if self.phone else {}
+        device["device_scale_factor"] = self.scale
         device.pop("default_browser_type", None)
         ports = self.network.ports
         hosts = f"MAP 127.0.0.1:80 127.0.0.1:{ports['app']}, MAP localhost:6080 127.0.0.1:{ports['sync']}"
@@ -149,9 +154,9 @@ class App:
 
     async def second_device(self):
         """Opens another browser, to sign in on too. It has its own local data and its own `network` to cut."""
-        network = Network()
+        network = Network(self.network.servers)
         await network.start()
-        self.second = App(self.playwright, network, self.phone, self.locale, f"{self.profile}-2")
+        self.second = App(self.playwright, network, self.phone, self.locale, f"{self.profile}-2", self.scale)
         await self.second.open()
 
         return self.second
@@ -228,12 +233,12 @@ def mails(to, limit=20):
     return [read(f"/message/{message['ID']}") for message in read(f"/search?{query}")["messages"]]
 
 
-def run(scenario, phone=False, locale="fr-CA"):
+def run(scenario, phone=False, locale="fr-CA", scale=1, servers=SERVERS):
     async def main():
-        network = Network()
+        network = Network(servers)
         await network.start()
         async with async_playwright() as playwright:
-            app = App(playwright, network, phone, locale)
+            app = App(playwright, network, phone, locale, scale=scale)
             await app.open()
             try:
                 return await scenario(app)

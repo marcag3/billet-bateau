@@ -10,3 +10,5 @@ docker-*.yml
 .spin*
 .infrastructure
 !.infrastructure/**/local-ca.pem
+docs/captures
+docs/images
