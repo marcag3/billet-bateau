@@ -33,3 +33,5 @@ The `production` container runs the migrations each time it starts (`AUTORUN_ENA
 `.github/workflows/test.yml`: push to `staging`, or a pull request → ESLint, typecheck, Vitest, Pint, PHPStan and PHPUnit, then a check that the generated Wayfinder and Boost files are up to date.
 
 `.github/workflows/audit.yml`: push to `staging` or `main`, a pull request, and every day → known vulnerabilities in the production dependencies of Composer and npm.
+
+`.github/workflows/quick-start.yml`: push to `staging` that changes the setup → plays the commands of « Try it on your computer » in `README.md` on an empty machine.
