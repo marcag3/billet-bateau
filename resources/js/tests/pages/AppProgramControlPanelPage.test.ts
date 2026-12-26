@@ -36,16 +36,16 @@ vi.mock('../../composables/useControlPanelDayBoard', () => ({
     useControlPanelDayBoard: () => mocks.board,
 }));
 
-vi.mock('../../composables/useControlPanelVoyageOps', () => ({
-    useControlPanelVoyageOps: () => ({
+vi.mock('../../composables/useControlVoyageAdminOps', () => ({
+    useControlVoyageAdminOps: () => ({
         startDeparture: mocks.startDeparture,
         markArrival: mocks.markArrival,
         revertDeparture: mocks.revertDeparture,
     }),
 }));
 
-vi.mock('../../composables/useControlPanelCheckIn', () => ({
-    useControlPanelCheckIn: () => ({ checkInBooking: mocks.checkInBooking }),
+vi.mock('../../composables/useManifest', () => ({
+    useManifest: () => ({ board: mocks.checkInBooking, sellWalkIn: vi.fn() }),
 }));
 
 enableAutoUnmount(afterEach);

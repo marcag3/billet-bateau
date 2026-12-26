@@ -104,8 +104,26 @@ export function useControlVoyageAdminOps() {
         }
     }
 
+    /** What a new departure takes from its trip. */
+    function voyageFieldsOf(
+        trip: Pick<TripWithRelationsRow, 'id' | 'program_id' | 'water_route_id'>,
+    ): Pick<VoyageUpsertInput, 'programId' | 'tripId' | 'waterRouteId'> {
+        const waterRouteId = String(trip.water_route_id ?? '').trim();
+        if (waterRouteId.length === 0) {
+            throw new Error(t('programsControl.missingWaterRoute'));
+        }
+
+        const programId = String(trip.program_id ?? '').trim();
+        if (programId.length === 0) {
+            throw new Error(t('programsControl.missingProgram'));
+        }
+
+        return { programId, tripId: String(trip.id), waterRouteId };
+    }
+
+    /** Creates the departure of a trip, ready for its first guest unless `input` says otherwise. */
     async function createVoyage(
-        input: VoyageUpsertInput,
+        input: ReturnType<typeof voyageFieldsOf> & Partial<VoyageUpsertInput>,
         pivots?: VoyagePivotInput,
     ): Promise<string> {
         const voyagesCol = powersync.collections.voyages.value;
@@ -126,10 +144,10 @@ export function useControlVoyageAdminOps() {
                 user_id: null,
                 trip_id: input.tripId,
                 water_route_id: input.waterRouteId,
-                scheduled_departure_at: input.scheduledDepartureAt,
-                started_at: input.startedAt,
-                arrived_at: input.arrivedAt,
-                status: input.status,
+                scheduled_departure_at: input.scheduledDepartureAt ?? null,
+                started_at: input.startedAt ?? null,
+                arrived_at: input.arrivedAt ?? null,
+                status: input.status ?? 'ready',
                 cancellation_reason: input.cancellationReason ?? null,
             })
             .isPersisted.promise;
@@ -212,18 +230,10 @@ export function useControlVoyageAdminOps() {
         const { undo } = input;
         const startedVoyageId = await runWithNotify(
             async () => {
-                const waterRouteId = String(input.trip.water_route_id ?? '').trim();
-                if (waterRouteId.length === 0) {
-                    throw new Error(t('programsControl.missingWaterRoute'));
-                }
+                const voyageFields = voyageFieldsOf(input.trip);
 
                 if (input.boatIds.length === 0) {
                     throw new Error(t('programsControl.boatsRequired'));
-                }
-
-                const programId = String(input.trip.program_id ?? '').trim();
-                if (programId.length === 0) {
-                    throw new Error(t('programsControl.missingProgram'));
                 }
 
                 // Another device, or a first try that failed halfway, may have changed or created it since.
@@ -232,21 +242,9 @@ export function useControlVoyageAdminOps() {
 
                 let voyageId = voyage?.id ?? '';
                 if (voyageId.length === 0) {
-                    voyageId = await createVoyage({
-                        programId,
-                        tripId: String(input.trip.id),
-                        waterRouteId,
-                        scheduledDepartureAt: null,
-                        status: 'ready',
-                        startedAt: null,
-                        arrivedAt: null,
-                    });
+                    voyageId = await createVoyage(voyageFields);
                 } else {
-                    await updateVoyage(voyageId, {
-                        programId,
-                        tripId: String(input.trip.id),
-                        waterRouteId,
-                    });
+                    await updateVoyage(voyageId, voyageFields);
                 }
 
                 await syncVoyagePivots(voyageId, {
@@ -336,33 +334,6 @@ export function useControlVoyageAdminOps() {
         );
     }
 
-    async function addPassenger(voyageId: string, name: string): Promise<void> {
-        await runWithNotify(
-            async () => {
-                const col = powersync.collections.passengers.value;
-                if (!col) {
-                    throw new Error('Collections not ready.');
-                }
-                await col
-                    .insert({
-                        id: ulid(),
-                        voyage_id: voyageId,
-                        name: name.trim(),
-                        booking_id: null,
-                        booking_ticket_id: null,
-                        check_in_id: null,
-                        notes: null,
-                    })
-                    .isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
-            },
-            {
-                successMessage: t('programsControl.passengerAdded'),
-                errorGeneric: t('programsControl.errorGeneric'),
-            },
-        );
-    }
-
     async function cancelTrip(input: {
         trip: TripWithRelationsRow;
         /** On the page of one departure, which may not be the current one of the trip. */
@@ -381,15 +352,7 @@ export function useControlVoyageAdminOps() {
 
         await runWithNotify(
             async () => {
-                const waterRouteId = String(input.trip.water_route_id ?? '').trim();
-                if (waterRouteId.length === 0) {
-                    throw new Error(t('programsControl.missingWaterRoute'));
-                }
-
-                const programId = String(input.trip.program_id ?? '').trim();
-                if (programId.length === 0) {
-                    throw new Error(t('programsControl.missingProgram'));
-                }
+                const voyageFields = voyageFieldsOf(trip);
 
                 // Another device may have created or changed it while the dialog was open.
                 const voyage = findTripVoyage(await savedVoyages(), String(input.trip.id), input.voyageId);
@@ -399,13 +362,8 @@ export function useControlVoyageAdminOps() {
                     // The server deletes this voyage once the trip is restored. Until then, a draft shows
                     // the trip as scheduled, like before.
                     const voyageId = await createVoyage({
-                        programId,
-                        tripId: String(input.trip.id),
-                        waterRouteId,
-                        scheduledDepartureAt: null,
+                        ...voyageFields,
                         status: 'cancelled',
-                        startedAt: null,
-                        arrivedAt: null,
                         cancellationReason,
                     });
                     return { voyageId, restoredStatus: 'draft' };
@@ -453,6 +411,7 @@ export function useControlVoyageAdminOps() {
     }
 
     return {
+        voyageFieldsOf,
         createVoyage,
         updateVoyage,
         deleteVoyage,
@@ -461,7 +420,6 @@ export function useControlVoyageAdminOps() {
         markArrival,
         revertDeparture,
         revertArrival,
-        addPassenger,
         cancelTrip,
         uncancelTrip,
     };

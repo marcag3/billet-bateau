@@ -13,9 +13,8 @@ import {
 import { voyageActionBlock } from '../utilities/trip-voyage';
 import { useCheckInDialog } from './useCheckInDialog';
 import { useConfirmDialog } from './useConfirmDialog';
-import { useControlPanelCheckIn } from './useControlPanelCheckIn';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
-import { useControlPanelUndoCheckIn } from './useControlPanelUndoCheckIn';
+import { useManifest } from './useManifest';
 import { useOtherDayBoarding } from './useOtherDayBoarding';
 
 /**
@@ -34,8 +33,7 @@ export function useControlBookingCheckIn(booking: {
 }) {
     const { t } = useI18n();
     const { confirm } = useConfirmDialog();
-    const { checkInBooking } = useControlPanelCheckIn();
-    const { undoCheckInForBooking } = useControlPanelUndoCheckIn();
+    const manifest = useManifest();
 
     const { otherDayNotice: noticeOf, confirmOtherDay } = useOtherDayBoarding(
         booking.programTimezone,
@@ -117,7 +115,7 @@ export function useControlBookingCheckIn(booking: {
         }
         isCheckingIn.value = true;
         try {
-            await checkInBooking({ card, bookingId: booking.id.value, tickets });
+            await manifest.board({ card, bookingId: booking.id.value, tickets });
         } finally {
             isCheckingIn.value = false;
         }
@@ -154,7 +152,7 @@ export function useControlBookingCheckIn(booking: {
             okLabel: t('programsControl.undoCheckIn'),
             cancelLabel: t('programsControl.keepCheckIn'),
             isDestructive: true,
-            onOk: () => undoCheckInForBooking(booking.id.value, booking.passengers.value),
+            onOk: () => manifest.remove({ bookingId: booking.id.value }),
         });
     }
 

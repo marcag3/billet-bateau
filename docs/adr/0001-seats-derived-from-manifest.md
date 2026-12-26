@@ -46,5 +46,6 @@ A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupanc
 | Client | `resources/js/utilities/control-panel-manifest.ts`                   | Pending and released tickets, lines of the manifest, capacity check at boarding                |
 | Client | `resources/js/powersync/control-panel-queries.ts`                    | Trip card: leaves out cancelled and expired bookings, except whoever boarded. `seatsTakenByTripId()` counts every trip |
 | Client | `resources/js/utilities/control-panel-day-board.ts`                  | Seats shown on the card, without the absent guests after the departure, and seats reserved, with them |
+| Client | `resources/js/composables/useManifest.ts`                          | Every write that boards someone, takes them off or gives seats away: the order of the writes, the check-in that leaves with the last guest |
 | Client | `resources/js/composables/useTripSeats.ts` | Uses `seatsTakenByTripId()` to show the seats left, and to refuse a new ticket on a full trip before it is written |
 | Client | `resources/js/composables/useControlBookingEditForm.ts`              | Uses `seatsTakenByTripId()` to move, restore or confirm a booking                              |

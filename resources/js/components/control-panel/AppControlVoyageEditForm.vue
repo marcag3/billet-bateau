@@ -197,8 +197,8 @@ import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import { liveQueryRows } from '../../powersync/live-query-casts';
 import type { VoyageOutput } from '../../powersync/voyages.collection';
 import type { PassengerOutput } from '../../powersync/passengers.collection';
-import { useControlPanelUndoCheckIn } from '../../composables/useControlPanelUndoCheckIn';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
+import { useManifest } from '../../composables/useManifest';
 import { useProgramBoats } from '../../composables/useProgramBoats';
 import { useProgramGuides } from '../../composables/useProgramGuides';
 import { useProgramTripSelectOptions } from '../../composables/useProgramTripSelectOptions';
@@ -249,7 +249,7 @@ const {
     cancelTrip,
     uncancelTrip,
 } = useControlVoyageAdminOps();
-const { removePassenger } = useControlPanelUndoCheckIn();
+const manifest = useManifest();
 
 const nowMs = useCurrentTime();
 const isDeleting = ref(false);
@@ -631,7 +631,7 @@ function onRemovePassenger(passenger: PassengerOutput): void {
     confirmRemovePassenger({
         name: passenger.name ?? '—',
         hasBooking: passenger.booking_id !== null,
-        onOk: () => removePassenger(passenger.id),
+        onOk: () => manifest.remove({ passengerId: passenger.id }),
     });
 }
 </script>

@@ -3,7 +3,8 @@ import { useI18n } from 'vue-i18n';
 import { describeError } from '../utilities/describe-error';
 
 export type NotifyAsyncActionOptions<T = unknown> = {
-    successMessage?: string;
+    /** Or what makes it from the result of the work. */
+    successMessage?: string | ((result: T) => string);
     /** A button on the success notification, which then stays longer. */
     successAction?: {
         label: string;
@@ -35,7 +36,7 @@ export function useNotifyAsyncAction() {
             if (successMessage) {
                 $q.notify({
                     type: 'positive',
-                    message: successMessage,
+                    message: typeof successMessage === 'function' ? successMessage(result) : successMessage,
                     ...(successAction && {
                         caption: successAction.caption,
                         timeout: ACTION_TIMEOUT_MS,

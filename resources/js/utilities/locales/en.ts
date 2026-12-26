@@ -939,7 +939,6 @@ export default {
         notArrived: "Not yet",
         departSuccess: "Departure started.",
         arriveSuccess: "Arrival recorded.",
-        passengerAdded: "Passenger added.",
         passengerRemoved: "Passenger removed.",
         passengerAlreadyRemoved: "This person is no longer on the manifest.",
         addWalkIn: "Add walk-in",
@@ -1001,6 +1000,7 @@ export default {
         releaseSeatsMessage:
             "These guests have not checked in. Uncheck anyone who is on their way: the other seats become free right away. A latecomer can be let back in while there is room.",
         releaseSeatsTooEarly: "It is too early to give away the seats of this trip.",
+        releaseSeatsNobodyLeft: "These guests are no longer expected. No seat was given away.",
         seatsReleased: "Seats given away: {count}",
         awaitingConfirmation: "Email not confirmed yet",
         attendanceConfirmed: "Answered “I'm coming”",

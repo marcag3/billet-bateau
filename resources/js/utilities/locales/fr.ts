@@ -961,7 +961,6 @@ export default {
         notArrived: "Pas encore",
         departSuccess: "Départ lancé.",
         arriveSuccess: "Arrivée enregistrée.",
-        passengerAdded: "Passager ajouté.",
         passengerRemoved: "Passager retiré.",
         passengerAlreadyRemoved: "Cette personne n'est plus sur le manifeste.",
         addWalkIn: "Ajouter un client sans réservation",
@@ -1023,6 +1022,7 @@ export default {
         releaseSeatsMessage:
             "Ces clients n'ont pas embarqué. Décochez les personnes qui arrivent : les autres places se libèrent aussitôt. Un retardataire peut être réadmis s'il reste de la place.",
         releaseSeatsTooEarly: "Il est trop tôt pour céder les places de cette sortie.",
+        releaseSeatsNobodyLeft: "Ces personnes ne sont plus attendues. Aucune place n'a été cédée.",
         seatsReleased: "Places cédées : {count}",
         awaitingConfirmation: "Courriel pas encore confirmé",
         attendanceConfirmed: "A répondu « Je viens »",

@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
     programTimezone: { value: '' },
     tripRows: [] as Record<string, unknown>[],
     updateVoyage: vi.fn(),
-    removePassenger: vi.fn(),
+    remove: vi.fn(),
     startDeparture: vi.fn(),
     confirm: vi.fn(),
 }));
@@ -43,8 +43,8 @@ vi.mock('../../composables/useControlVoyageAdminOps', () => ({
         startDeparture: mocks.startDeparture,
     }),
 }));
-vi.mock('../../composables/useControlPanelUndoCheckIn', () => ({
-    useControlPanelUndoCheckIn: () => ({ removePassenger: mocks.removePassenger }),
+vi.mock('../../composables/useManifest', () => ({
+    useManifest: () => ({ remove: mocks.remove }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: mocks.confirm }),
@@ -293,7 +293,7 @@ describe('taking someone off the manifest', () => {
         expect(message).toBe(question);
         expect(isDestructive).toBe(true);
         onOk();
-        expect(mocks.removePassenger).toHaveBeenLastCalledWith(id);
+        expect(mocks.remove).toHaveBeenLastCalledWith({ passengerId: id });
     });
 
     it.each([
