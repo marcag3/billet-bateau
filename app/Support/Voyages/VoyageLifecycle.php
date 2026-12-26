@@ -207,6 +207,18 @@ final class VoyageLifecycle
             ]));
         }
 
+        if ($this->replacesAnotherTime($voyage, $change, $voyage->started_at, $change->started_at, $change->replaced_started_at)) {
+            $this->refuse(__('The departure time was also recorded or corrected on another device: it stays at :time. If it is wrong, correct it again.', [
+                'time' => ProgramTimezone::formatTime($voyage->started_at, app()->getLocale(), $voyage->program),
+            ]));
+        }
+
+        if ($this->replacesAnotherTime($voyage, $change, $voyage->arrived_at, $change->arrived_at, $change->replaced_arrived_at)) {
+            $this->refuse(__('The arrival time was also recorded or corrected on another device: it stays at :time. If it is wrong, correct it again.', [
+                'time' => ProgramTimezone::formatTime($voyage->arrived_at, app()->getLocale(), $voyage->program),
+            ]));
+        }
+
         if ($voyage->status !== VoyageStatus::Cancelled) {
             return;
         }
@@ -224,6 +236,25 @@ final class VoyageLifecycle
         ) {
             $this->refuse(__('This departure was cancelled and cannot move to another trip. Restore it first.'));
         }
+    }
+
+    /**
+     * Whether staff corrected a time without knowing the recorded one. Once it holds the corrected time, the change
+     * was sent before. A departure that has arrived takes no correction at all, and says so itself.
+     *
+     * @phpstan-assert-if-true CarbonInterface $recordedAt
+     */
+    private function replacesAnotherTime(
+        Voyage $voyage,
+        VoyagePatchData $change,
+        ?CarbonInterface $recordedAt,
+        CarbonInterface|Optional|null $correctedAt,
+        CarbonInterface|Optional|null $replacedAt,
+    ): bool {
+        return $voyage->status !== VoyageStatus::Completed
+            && $change->status instanceof Optional
+            && ($replacedAt === null || $this->isAnotherTime($recordedAt, $replacedAt))
+            && $this->isAnotherTime($recordedAt, $correctedAt);
     }
 
     /**
@@ -280,7 +311,9 @@ final class VoyageLifecycle
 
         return $isPastStatus && $voyage->replicate()
             ->syncOriginal()
-            ->fill(Arr::except($change->toArray(), ['status', 'undone_started_at', 'undone_arrived_at']))
+            ->fill(Arr::except($change->toArray(), [
+                'status', 'undone_started_at', 'undone_arrived_at', 'replaced_started_at', 'replaced_arrived_at',
+            ]))
             ->isClean();
     }
 

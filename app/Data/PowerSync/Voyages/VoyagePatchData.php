@@ -25,6 +25,10 @@ final class VoyagePatchData extends Data
         public CarbonImmutable|Optional|null $undone_started_at = new Optional,
         /** The same for an arrival. */
         public CarbonImmutable|Optional|null $undone_arrived_at = new Optional,
+        /** The time that a correction replaces, null when the device had none. Older devices leave it out. */
+        public CarbonImmutable|Optional|null $replaced_started_at = new Optional,
+        /** The same for an arrival. */
+        public CarbonImmutable|Optional|null $replaced_arrived_at = new Optional,
     ) {}
 
     /**
@@ -43,6 +47,8 @@ final class VoyagePatchData extends Data
             'cancellation_reason' => ['sometimes', 'nullable', 'string', 'max:'.Voyage::CANCELLATION_REASON_MAX_LENGTH],
             'undone_started_at' => ['sometimes', 'nullable', 'date'],
             'undone_arrived_at' => ['sometimes', 'nullable', 'date'],
+            'replaced_started_at' => ['sometimes', 'nullable', 'date'],
+            'replaced_arrived_at' => ['sometimes', 'nullable', 'date'],
         ];
     }
 }

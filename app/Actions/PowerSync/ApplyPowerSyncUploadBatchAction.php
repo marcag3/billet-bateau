@@ -9,13 +9,16 @@ use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Data\PowerSync\PowerSyncUploadBatchResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryStatus;
+use App\Enums\VoyageStatus;
 use App\Models\Booking;
+use App\Models\Voyage;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\PowerSyncUploadRouter;
 use App\PowerSync\UnsentEmailWarnings;
 use App\PowerSync\UploadWarnings;
 use App\Support\ProgramTimezone;
+use App\Support\Voyages\VoyageAlias;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -218,8 +221,8 @@ final class ApplyPowerSyncUploadBatchAction
                 );
             }
 
-            if ($exception instanceof ValidationException && $this->isRecordedAgainLater($entry, $laterEntries)) {
-                Log::info('PowerSync upload undo skipped: the same batch records the departure or arrival again.', [
+            if ($exception instanceof ValidationException && $this->isTimeChangedAgainLater($entry, $laterEntries)) {
+                Log::info('PowerSync upload patch skipped: the same batch changes the departure or arrival time again.', [
                     'user_id' => $userId,
                     'errors' => $exception->errors(),
                     'entry' => $entryPayload,
@@ -294,19 +297,47 @@ final class ApplyPowerSyncUploadBatchAction
     }
 
     /**
-     * Whether the entry undoes a departure or an arrival that the device records again further in the batch.
-     * Sent again, the undo finds the second one, and is refused although it had worked: nothing is lost.
+     * Whether the device changes the same departure or arrival time again further in the batch. Sent again, the
+     * first change finds the result of the last one, and is refused although it had worked. When it is another
+     * device that recorded the time, the last change is refused too, and staff read one reason instead of two.
+     *
+     * A first departure or arrival only counts once the trip is completed: before that, it is refused for a reason
+     * that the later changes do not repeat.
      *
      * @param  array<array-key, mixed>  $laterEntries
      */
-    private function isRecordedAgainLater(PowerSyncCrudEntryData $entry, array $laterEntries): bool
+    private function isTimeChangedAgainLater(PowerSyncCrudEntryData $entry, array $laterEntries): bool
     {
-        return $entry->type === PowerSyncCrudType::Voyages
-            && array_any(['started_at', 'arrived_at'], static fn (string $column): bool => isset($entry->data["undone_{$column}"])
-                && array_any($laterEntries, static fn (mixed $later): bool => is_array($later)
-                    && ($later['type'] ?? null) === $entry->type->value
-                    && ($later['id'] ?? null) === $entry->id
-                    && isset($later['data'][$column], $later['data']['status'])));
+        if ($entry->type !== PowerSyncCrudType::Voyages) {
+            return false;
+        }
+
+        $data = $entry->data ?? [];
+
+        return array_any(['started_at', 'arrived_at'], fn (string $column): bool => array_key_exists($column, $data)
+            && array_any($laterEntries, fn (mixed $later): bool => is_array($later)
+                && ($later['type'] ?? null) === $entry->type->value
+                && ($later['id'] ?? null) === $entry->id
+                && is_array($later['data'] ?? null)
+                && array_key_exists($column, $later['data'])
+                && (isset($later['data']['status']) || $this->saysWhichTimeItChanges($later['data'], $column)))
+            && ($this->saysWhichTimeItChanges($data, $column) || $this->hasArrived($entry)));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     */
+    private function saysWhichTimeItChanges(array $data, string $column): bool
+    {
+        return isset($data["undone_{$column}"]) || array_key_exists("replaced_{$column}", $data);
+    }
+
+    private function hasArrived(PowerSyncCrudEntryData $entry): bool
+    {
+        return Voyage::query()
+            ->whereKey(VoyageAlias::resolve($entry)->id)
+            ->where('status', VoyageStatus::Completed)
+            ->exists();
     }
 
     /**

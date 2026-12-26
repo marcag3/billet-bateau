@@ -180,6 +180,8 @@
     "This departure left before this change: it stays under way.": "Ce départ a eu lieu avant ce changement : il reste en cours.",
     "This departure was also recorded or corrected on another device, at :time: it stays under way. If it is wrong, undo it again.": "Ce départ a aussi été noté ou corrigé sur un autre appareil, à :time : il reste en cours. S'il est faux, annulez-le de nouveau.",
     "This arrival was also recorded or corrected on another device, at :time: the trip stays completed. If it is wrong, undo it again.": "Cette arrivée a aussi été notée ou corrigée sur un autre appareil, à :time : la sortie reste terminée. Si elle est fausse, annulez-la de nouveau.",
+    "The departure time was also recorded or corrected on another device: it stays at :time. If it is wrong, correct it again.": "L'heure de départ a aussi été notée ou corrigée sur un autre appareil : elle reste à :time. Si elle est fausse, corrigez-la de nouveau.",
+    "The arrival time was also recorded or corrected on another device: it stays at :time. If it is wrong, correct it again.": "L'heure d'arrivée a aussi été notée ou corrigée sur un autre appareil : elle reste à :time. Si elle est fausse, corrigez-la de nouveau.",
     "Application is already installed.": "L'application est déjà installée.",
     "Your password has been changed.": "Votre mot de passe a été modifié.",
     "Your password has been reset.": "Votre mot de passe a été réinitialisé.",

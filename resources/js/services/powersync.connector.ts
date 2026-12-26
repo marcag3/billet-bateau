@@ -17,22 +17,29 @@ import {
 import { toIsoOrNull } from "../utilities/program-timezone-datetime";
 
 /**
- * The departure or arrival that this change undoes, by its time on this device: the server keeps one that
- * another device recorded meanwhile.
+ * The departure or arrival time that this change undoes or corrects, as this device knew it: the server keeps
+ * one that another device recorded meanwhile. A first departure or arrival comes with its status, and replaces
+ * nothing.
  */
-function undoneTimes({ table, opData, previousValues }: CrudEntry): Record<string, string> {
+function timesBeforeChange({ table, opData, previousValues }: CrudEntry): Record<string, string | null> {
     if (table !== "voyages") {
         return {};
     }
 
     return Object.fromEntries(
         ["started_at", "arrived_at"].flatMap((column) => {
-            const undone =
-                opData?.[column] === null
-                    ? toIsoOrNull(previousValues?.[column])
-                    : null;
+            const value = opData?.[column];
+            const previous = previousValues?.[column];
+            if (value === undefined || previous === undefined) {
+                return [];
+            }
 
-            return undone === null ? [] : [[`undone_${column}`, undone]];
+            const before = toIsoOrNull(previous);
+            if (value === null) {
+                return before === null ? [] : [[`undone_${column}`, before]];
+            }
+
+            return opData?.status === undefined ? [[`replaced_${column}`, before]] : [];
         }),
     );
 }
@@ -40,7 +47,7 @@ function undoneTimes({ table, opData, previousValues }: CrudEntry): Record<strin
 /** The previous values name a refused deletion on this device; `undefined` leaves them out of the JSON. */
 function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
     const extra: Record<string, unknown> = {
-        ...undoneTimes(entry),
+        ...timesBeforeChange(entry),
         ...(entry.metadata != null && (JSON.parse(entry.metadata) as Record<string, unknown>)),
     };
 

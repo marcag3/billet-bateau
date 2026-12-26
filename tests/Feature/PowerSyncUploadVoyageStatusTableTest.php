@@ -58,6 +58,8 @@ class PowerSyncUploadVoyageStatusTableTest extends TestCase
 
     private const string ANOTHER_DEPARTURE = 'This departure was also recorded or corrected on another device, at 10:10 AM: it stays under way. If it is wrong, undo it again.';
 
+    private const string ANOTHER_START = 'The departure time was also recorded or corrected on another device: it stays at 10:10 AM. If it is wrong, correct it again.';
+
     private const string ANOTHER_ARRIVAL = 'This arrival was also recorded or corrected on another device, at 11:10 AM: the trip stays completed. If it is wrong, undo it again.';
 
     /**
@@ -72,6 +74,22 @@ class PowerSyncUploadVoyageStatusTableTest extends TestCase
         'another start time' => [
             ['started_at' => self::ANOTHER_TIME],
             [VoyageStatus::Draft, VoyageStatus::Ready, VoyageStatus::Underway, self::ARRIVED, VoyageStatus::Cancelled],
+        ],
+        'another start time, replacing the recorded one' => [
+            ['started_at' => self::ANOTHER_TIME, 'replaced_started_at' => self::STARTED_AT],
+            [VoyageStatus::Draft, VoyageStatus::Ready, VoyageStatus::Underway, self::ARRIVED, VoyageStatus::Cancelled],
+        ],
+        'another start time, replacing one that is not recorded' => [
+            ['started_at' => self::ARRIVED_AT, 'replaced_started_at' => self::ANOTHER_TIME],
+            [VoyageStatus::Draft, VoyageStatus::Ready, self::ANOTHER_START, self::ARRIVED, VoyageStatus::Cancelled],
+        ],
+        'a start time where the device saw none' => [
+            ['started_at' => self::ANOTHER_TIME, 'replaced_started_at' => null],
+            [VoyageStatus::Draft, VoyageStatus::Ready, self::ANOTHER_START, self::ARRIVED, VoyageStatus::Cancelled],
+        ],
+        'the recorded start time, replacing another one' => [
+            ['started_at' => self::STARTED_AT, 'replaced_started_at' => self::ANOTHER_TIME],
+            [VoyageStatus::Draft, VoyageStatus::Ready, self::DONE, self::DONE, VoyageStatus::Cancelled],
         ],
         'no start time' => [
             ['started_at' => null],
