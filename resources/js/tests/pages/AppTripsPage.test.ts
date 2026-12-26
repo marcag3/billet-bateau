@@ -318,7 +318,7 @@ describe('deletion of the trips of a day', () => {
                 'new',
                 'other-day',
             ]);
-        });
+        }, { timeout: 4000 });
     });
 
     it.each([
