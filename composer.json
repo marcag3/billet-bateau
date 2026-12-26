@@ -1,11 +1,19 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "marcag3/billet-bateau",
     "type": "project",
-    "description": "A fullstack Laravel API and Vue local-first, fully offline PWA for program, boat, trip, and booking management.",
+    "description": "Run boat tours from the dock, even when the network drops. Online booking and offline check-in.",
     "keywords": [
+        "offline-first",
+        "local-first",
+        "pwa",
+        "booking-system",
+        "boat-tours",
         "laravel",
-        "framework"
+        "vue",
+        "quasar",
+        "powersync",
+        "postgis"
     ],
     "license": "AGPL-3.0-or-later",
     "require": {
