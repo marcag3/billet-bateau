@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CancelVoyageAction;
+use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
@@ -11,9 +13,12 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\BookingReactivationNotification;
+use App\Notifications\TripCancellationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class PowerSyncUploadVoyageUncancelTest extends TestCase
@@ -74,6 +79,7 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
         $this->assertSoftDeleted('bookings', ['id' => $booking->getKey()]);
         $this->assertDatabaseHas('bookings', [
             'id' => $booking->getKey(),
+            'cancelled_by' => BookingCancelledBy::Staff->value,
             'cancelled_by_voyage_id' => $voyage->getKey(),
         ]);
 
@@ -97,6 +103,7 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
         $this->assertSame(VoyageStatus::Ready, $voyage->status);
         $this->assertNull($voyage->cancelled_from_status);
         $this->assertFalse($booking->trashed());
+        $this->assertNull($booking->cancelled_by);
         $this->assertNull($booking->cancelled_by_voyage_id);
 
         Notification::assertSentOnDemand(
@@ -105,6 +112,23 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
                 return $notification->booking->getKey() === $booking->getKey();
             },
         );
+    }
+
+    public function test_guests_who_never_confirmed_get_no_email_about_the_trip(): void
+    {
+        Notification::fake();
+        [$user, , $voyage, $booking] = $this->readyVoyageWithBooking();
+        $booking->update(['confirmation_expires_at' => now()->subMinute()]);
+
+        foreach (['cancelled', 'ready'] as $status) {
+            $this->actingAs($user)->postJson('/api/powersync/upload', [
+                'crud' => [['op' => 'PATCH', 'type' => 'voyages', 'id' => $voyage->getKey(), 'data' => ['status' => $status]]],
+            ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+            $this->assertSame($status === 'cancelled', $booking->refresh()->trashed());
+        }
+
+        Notification::assertNothingSent();
     }
 
     public function test_uncancel_leaves_user_cancelled_bookings_deleted(): void
@@ -164,35 +188,101 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
         $this->assertNull($bookingB->cancelled_by_voyage_id);
     }
 
-    public function test_uncancel_past_departure_is_rejected(): void
-    {
+    #[DataProvider('restorationCasesSharedWithTheClient')]
+    public function test_a_trip_can_be_restored_until_the_end_of_its_day(
+        string $timezone,
+        string $departure,
+        string $now,
+        bool $restorable,
+    ): void {
         Notification::fake();
+        [$user, $trip, $voyage, $booking] = $this->readyVoyageWithBooking();
+        $trip->program->update(['timezone' => $timezone]);
+        $trip->update(['scheduled_departure_at' => $departure]);
+        $this->travelTo($now);
+        CancelVoyageAction::run($voyage, (string) $user->getKey());
 
-        $user = User::factory()->create();
-        $program = Program::factory()->withOwner($user)->create();
-        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create([
-            'scheduled_departure_at' => now()->subHour(),
-        ]);
-        $voyage = Voyage::factory()->forTrip($trip)->create([
-            'status' => VoyageStatus::Cancelled,
-            'cancelled_from_status' => VoyageStatus::Ready->value,
-        ]);
+        $response = $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [['op' => 'PATCH', 'type' => 'voyages', 'id' => $voyage->getKey(), 'data' => ['status' => 'ready']]],
+        ])->assertOk();
+
+        $response->assertJsonPath('results.0.status', $restorable ? 'applied' : 'rejected');
+        $this->assertSame($restorable ? VoyageStatus::Ready : VoyageStatus::Cancelled, $voyage->refresh()->status);
+        $this->assertSame(! $restorable, $booking->refresh()->trashed());
+        Notification::assertSentOnDemandTimes(BookingReactivationNotification::class, $restorable ? 1 : 0);
+    }
+
+    public function test_a_trip_restored_after_its_time_stays_closed_to_guests_and_sends_no_reminder(): void
+    {
+        $this->travelTo('2026-06-15T18:15:00Z');
+        [$user, $trip, $booking] = $this->tripWithBooking();
+        $trip->update(['scheduled_departure_at' => now()->subMinutes(15)]);
+        $booking->update(['cancel_token_hash' => hash('sha256', 'token')]);
+        Notification::fake();
 
         $this->actingAs($user)->postJson('/api/powersync/upload', [
             'crud' => [
-                [
-                    'op' => 'PATCH',
-                    'type' => 'voyages',
-                    'id' => $voyage->getKey(),
-                    'data' => [
-                        'status' => 'ready',
-                    ],
-                ],
+                ['op' => 'PUT', 'type' => 'voyages', 'id' => $trip->getKey(), 'data' => [
+                    'trip_id' => $trip->getKey(),
+                    'water_route_id' => $trip->product->water_route_id,
+                    'status' => 'cancelled',
+                ]],
+                ['op' => 'PATCH', 'type' => 'voyages', 'id' => $trip->getKey(), 'data' => ['status' => 'draft']],
             ],
-        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+        ])->assertOk()->assertJsonPath('results.*.status', ['applied', 'applied']);
+        $this->artisan('bookings:send-departure-reminders')->assertSuccessful();
 
-        $voyage->refresh();
-        $this->assertSame(VoyageStatus::Cancelled, $voyage->status);
+        $this->assertDatabaseMissing('voyages', ['trip_id' => $trip->getKey()]);
+        $this->assertFalse($booking->refresh()->trashed());
+        $this->assertFalse($trip->refresh()->isPubliclyBookable());
+        Notification::assertSentOnDemandTimes(TripCancellationNotification::class, 1);
+        Notification::assertSentOnDemandTimes(BookingReactivationNotification::class, 1);
+        Notification::assertCount(2);
+    }
+
+    public function test_undoing_a_cancellation_offline_leaves_a_departure_that_left_meanwhile(): void
+    {
+        Notification::fake();
+        [$user, , $voyage] = $this->readyVoyageWithBooking();
+        $voyage->update(['status' => VoyageStatus::Underway, 'started_at' => now()]);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => array_map(
+                static fn (string $status): array => [
+                    'op' => 'PATCH', 'type' => 'voyages', 'id' => $voyage->getKey(), 'data' => ['status' => $status],
+                ],
+                ['cancelled', 'ready'],
+            ),
+        ])->assertOk()->assertJsonPath('results.*.status', ['rejected', 'rejected']);
+
+        $this->assertSame(VoyageStatus::Underway, $voyage->refresh()->status);
+        $this->assertNotNull($voyage->started_at);
+        Notification::assertNothingSent();
+    }
+
+    public function test_undoing_a_departure_offline_leaves_a_trip_that_was_cancelled_meanwhile(): void
+    {
+        Notification::fake();
+        [$user, , $voyage, $booking] = $this->readyVoyageWithBooking();
+        CancelVoyageAction::run($voyage, $user->getKey());
+        Notification::fake();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => array_map(
+                static fn (array $data): array => [
+                    'op' => 'PATCH', 'type' => 'voyages', 'id' => $voyage->getKey(), 'data' => $data,
+                ],
+                [
+                    ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.000Z'],
+                    ['status' => 'ready', 'started_at' => null],
+                ],
+            ),
+        ])->assertOk()
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected'])
+            ->assertJsonPath('results.1.errors.voyage', ['This departure was cancelled meanwhile: it stays cancelled.']);
+
+        $this->assertSame(VoyageStatus::Cancelled, $voyage->refresh()->status);
+        $this->assertSoftDeleted($booking);
         Notification::assertNothingSent();
     }
 
@@ -251,6 +341,20 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
             function (BookingReactivationNotification $notification) use ($booking): bool {
                 return $notification->booking->getKey() === $booking->getKey();
             },
+        );
+    }
+
+    /**
+     * @return array<string, array{timezone: string, departure: string, now: string, restorable: bool}>
+     */
+    public static function restorationCasesSharedWithTheClient(): array
+    {
+        $json = file_get_contents(__DIR__.'/../Fixtures/trip-restoration-cases.json');
+        ['cases' => $cases] = json_decode((string) $json, true, flags: JSON_THROW_ON_ERROR);
+
+        return array_map(
+            static fn (array $case): array => Arr::except($case, 'name'),
+            array_column($cases, null, 'name'),
         );
     }
 

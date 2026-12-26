@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
+use App\Models\BookingTicket;
 use App\Models\CheckIn;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
@@ -107,7 +109,7 @@ class PowerSyncUploadCheckInTest extends TestCase
         $this->assertDatabaseMissing('check_ins', ['id' => $checkIn->getKey()]);
     }
 
-    public function test_put_check_in_rejects_wrong_trip(): void
+    public function test_put_check_in_of_a_booking_moved_to_another_trip_saves_nothing(): void
     {
         $user = User::factory()->create();
         $program = Program::factory()->withOwner($user)->create();
@@ -131,7 +133,7 @@ class PowerSyncUploadCheckInTest extends TestCase
                     ],
                 ],
             ],
-        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
 
         $this->assertDatabaseMissing('check_ins', ['id' => $checkInId]);
     }
@@ -149,35 +151,6 @@ class PowerSyncUploadCheckInTest extends TestCase
         $checkInId = (string) Str::ulid();
 
         $this->actingAs($intruder)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'PUT',
-                    'type' => 'check_ins',
-                    'id' => $checkInId,
-                    'data' => [
-                        'booking_id' => $booking->getKey(),
-                        'voyage_id' => $voyage->getKey(),
-                    ],
-                ],
-            ],
-        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
-
-        $this->assertDatabaseMissing('check_ins', ['id' => $checkInId]);
-    }
-
-    public function test_put_check_in_rejects_completed_voyage(): void
-    {
-        $user = User::factory()->create();
-        $program = Program::factory()->withOwner($user)->create();
-        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
-        $booking = Booking::factory()->forTrip($trip)->create();
-        $voyage = Voyage::factory()->forTrip($trip)->create([
-            'status' => VoyageStatus::Completed,
-            'arrived_at' => now(),
-        ]);
-        $checkInId = (string) Str::ulid();
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
             'crud' => [
                 [
                     'op' => 'PUT',
@@ -290,5 +263,120 @@ class PowerSyncUploadCheckInTest extends TestCase
         ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
 
         $this->assertDatabaseHas('check_ins', ['id' => $checkIn->getKey()]);
+    }
+
+    /**
+     * @return array{0: User, 1: Voyage, 2: Booking}
+     */
+    private function readyVoyageWithBooking(): array
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
+        $booking = Booking::factory()->forTrip($trip)->create();
+        $voyage = Voyage::factory()->forTrip($trip)->create([
+            'status' => VoyageStatus::Ready,
+        ]);
+
+        return [$user, $voyage, $booking];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function passengerPut(Voyage $voyage, Booking $booking, string $passengerId, string $ticketId): array
+    {
+        return [
+            'op' => 'PUT',
+            'type' => 'passengers',
+            'id' => $passengerId,
+            'data' => [
+                'voyage_id' => $voyage->getKey(),
+                'name' => 'Guest',
+                'booking_id' => $booking->getKey(),
+                'booking_ticket_id' => $ticketId,
+            ],
+        ];
+    }
+
+    public function test_two_devices_can_each_check_in_part_of_the_same_group(): void
+    {
+        [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
+        $tickets = BookingTicket::factory()->count(2)->create(['booking_id' => $booking->getKey()]);
+
+        foreach ($tickets as $ticket) {
+            $this->actingAs($user)->postJson('/api/powersync/upload', [
+                'crud' => [
+                    [
+                        'op' => 'PUT',
+                        'type' => 'check_ins',
+                        'id' => $booking->getKey(),
+                        'data' => [
+                            'booking_id' => $booking->getKey(),
+                            'voyage_id' => $voyage->getKey(),
+                        ],
+                    ],
+                    $this->passengerPut($voyage, $booking, (string) Str::ulid(), $ticket->getKey()),
+                ],
+            ])->assertOk()
+                ->assertJsonPath('results.0.status', 'applied')
+                ->assertJsonPath('results.1.status', 'applied');
+        }
+
+        $this->assertDatabaseCount('check_ins', 1);
+        $this->assertEqualsCanonicalizing(
+            $tickets->modelKeys(),
+            Passenger::query()->pluck('booking_ticket_id')->all(),
+        );
+    }
+
+    public function test_put_passenger_rejects_ticket_already_checked_in(): void
+    {
+        [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
+        $ticket = BookingTicket::factory()->create(['booking_id' => $booking->getKey()]);
+        Passenger::factory()->forVoyage($voyage)->create([
+            'booking_id' => $booking->getKey(),
+            'booking_ticket_id' => $ticket->getKey(),
+        ]);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                $this->passengerPut($voyage, $booking, (string) Str::ulid(), $ticket->getKey()),
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertDatabaseCount('passengers', 1);
+    }
+
+    public function test_put_passenger_rejects_ticket_of_another_booking(): void
+    {
+        [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
+        $otherTicket = BookingTicket::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                $this->passengerPut($voyage, $booking, (string) Str::ulid(), $otherTicket->getKey()),
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertDatabaseCount('passengers', 0);
+    }
+
+    public function test_put_passenger_stays_on_manifest_when_ticket_is_missing(): void
+    {
+        [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
+        $passengerId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                $this->passengerPut($voyage, $booking, $passengerId, (string) Str::ulid()),
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertDatabaseHas('passengers', [
+            'id' => $passengerId,
+            'booking_id' => $booking->getKey(),
+            'booking_ticket_id' => null,
+        ]);
     }
 }

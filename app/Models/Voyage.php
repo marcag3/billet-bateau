@@ -18,6 +18,9 @@ class Voyage extends Model
 
     use HasUlids;
 
+    /** Also the limit of the field in `useCancellationDialogs.ts`. */
+    public const int CANCELLATION_REASON_MAX_LENGTH = 150;
+
     protected $fillable = [
         'id',
         'program_id',
@@ -29,6 +32,7 @@ class Voyage extends Model
         'arrived_at',
         'status',
         'cancelled_from_status',
+        'cancellation_reason',
         'created_at',
         'updated_at',
     ];

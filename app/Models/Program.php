@@ -80,6 +80,14 @@ class Program extends Model
         $query->where('is_active', true);
     }
 
+    /**
+     * Whether guests can open its public page, see {@see self::resolveRouteBinding()}.
+     */
+    public function isPublished(): bool
+    {
+        return $this->is_active && $this->end_date->toDateString() >= now()->toDateString();
+    }
+
     /** @return BelongsToMany<User, $this, ProgramUser> */
     public function users(): BelongsToMany
     {

@@ -6,25 +6,40 @@ use App\Data\Programs\PublicBookingCreatedData;
 use App\Data\Programs\PublicBookingStoreData;
 use App\Models\Booking;
 use App\Models\BookingTicket;
+use App\Models\Customer;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
-use App\Notifications\BookingConfirmationNotification;
 use App\Support\AppLocale;
+use App\Support\Bookings\GuestBookingLimit;
+use App\Support\Bookings\TicketTypeDependencies;
+use App\Support\Bookings\TripTicketConstraints;
+use App\Support\Trips\TripSeatOccupancy;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class CreatePublicBookingAction
 {
+    public function __construct(private readonly CancelPublicBookingAction $cancelAction) {}
+
     /**
+     * The booking is confirmed right away for a customer signed in with the same email address.
+     * Otherwise it is on hold until the guest confirms the address.
+     *
      * @throws ValidationException
      */
-    public function handle(Program $program, PublicBookingStoreData $data): PublicBookingCreatedData
+    public function handle(Program $program, PublicBookingStoreData $data, ?Customer $signedInCustomer = null): PublicBookingCreatedData
     {
-        $created = DB::transaction(function () use ($program, $data): PublicBookingCreatedData {
+        $email = Customer::normalizeEmail($data->contact_email);
+        $customer = $signedInCustomer?->email === $email ? $signedInCustomer : null;
+
+        $guestToken = Str::random(64);
+
+        $booking = DB::transaction(function () use ($program, $data, $email, $customer, $guestToken): Booking {
+            GuestBookingLimit::assertNotReached($email, AppLocale::normalize($data->locale));
+
             /** @var array<string, int> $normalizedQuantities */
             $normalizedQuantities = [];
             foreach ($data->ticket_quantities as $typeId => $quantity) {
@@ -115,7 +130,9 @@ final class CreatePublicBookingAction
                 }
             }
 
-            $this->assertTicketDependencyConstraints($normalizedQuantities, $ticketTypes);
+            TripTicketConstraints::forTrip($trip)?->assertAccepts($nonZeroQuantities, $ticketTypes, 'ticket_quantities');
+
+            TicketTypeDependencies::assertSatisfied($normalizedQuantities, $ticketTypes);
 
             $configuredQuestions = collect($program->booking_questions ?? [])
                 ->map(static fn ($question): string => trim((string) $question))
@@ -145,11 +162,7 @@ final class CreatePublicBookingAction
                 $customFieldMap[$question] = $answer;
             }
 
-            $usedSeats = BookingTicket::query()
-                ->whereHas('booking', static function ($query) use ($trip): void {
-                    $query->where('trip_id', $trip->getKey());
-                })
-                ->count();
+            $usedSeats = TripSeatOccupancy::forTrip((string) $trip->getKey());
 
             if ($usedSeats + $totalTickets > (int) $product->capacity) {
                 throw ValidationException::withMessages([
@@ -163,7 +176,7 @@ final class CreatePublicBookingAction
                 ? null
                 : trim($data->contact_phone);
 
-            Booking::query()->create([
+            $booking = Booking::query()->create([
                 'id' => $bookingId,
                 'program_id' => $program->getKey(),
                 'trip_id' => $trip->getKey(),
@@ -173,6 +186,11 @@ final class CreatePublicBookingAction
                 'contact_locale' => AppLocale::normalize($data->locale),
                 'cancel_token_hash' => CancelPublicBookingAction::hashToken($plainCancelToken),
                 'cancel_token' => $plainCancelToken,
+                'guest_token_hash' => Booking::hashGuestToken($guestToken),
+                'customer_id' => $customer?->getKey(),
+                'confirmation_expires_at' => $customer === null
+                    ? now()->addMinutes((int) config('bookings.hold_minutes'))->min($trip->scheduled_departure_at)
+                    : null,
             ]);
 
             foreach ($nonZeroQuantities as $ticketTypeId => $quantity) {
@@ -190,91 +208,17 @@ final class CreatePublicBookingAction
                 }
             }
 
-            return new PublicBookingCreatedData(
-                id: $bookingId,
-                trip_id: (string) $trip->getKey(),
-                total_tickets: $totalTickets,
-                contact_name: $data->contact_name,
-                contact_email: $data->contact_email,
-                cancel_token: $plainCancelToken,
-            );
+            return $booking;
         });
 
-        $booking = Booking::query()
-            ->with([
-                'program:id,name,email_signature,line_1,line_2,city,postal_code,country,timezone',
-                'trip:id,scheduled_departure_at,product_id',
-                'trip.product:id,name,description,water_route_id',
-                'trip.product.waterRoute:id,duration_minutes',
-                'bookingTickets.ticketType:id,title',
-            ])
-            ->findOrFail($created->id);
-        $locale = AppLocale::normalize($data->locale);
-
-        Notification::route('mail', $created->contact_email)
-            ->notify(new BookingConfirmationNotification(
-                $booking,
-                mailLocale: $locale,
-                plainCancelToken: $created->cancel_token,
-            ));
-
-        return $created;
-    }
-
-    /**
-     * @param  array<string, int>  $quantities
-     * @param  Collection<string, TicketType>  $ticketTypes
-     *
-     * @throws ValidationException
-     */
-    private function assertTicketDependencyConstraints(array $quantities, Collection $ticketTypes): void
-    {
-        foreach ($ticketTypes as $ticketType) {
-            $dependsOnTicketTypeId = $ticketType->depends_on_ticket_type_id;
-            $maxPerReferenceTicket = $ticketType->max_per_reference_ticket;
-
-            if ($dependsOnTicketTypeId === null || $maxPerReferenceTicket === null) {
-                continue;
-            }
-
-            $dependentTicketTypeId = (string) $ticketType->getKey();
-            $dependentQuantity = (int) ($quantities[$dependentTicketTypeId] ?? 0);
-
-            if ($dependentQuantity <= 0) {
-                continue;
-            }
-
-            $referenceTicketType = $ticketTypes->get((string) $dependsOnTicketTypeId)
-                ?? TicketType::query()->whereKey($dependsOnTicketTypeId)->first();
-
-            if ($referenceTicketType === null) {
-                throw ValidationException::withMessages([
-                    "ticket_quantities.{$dependentTicketTypeId}" => [__('Invalid ticket dependency configuration.')],
-                ]);
-            }
-
-            $referenceQuantity = (int) ($quantities[(string) $dependsOnTicketTypeId] ?? 0);
-
-            if ($referenceQuantity <= 0) {
-                throw ValidationException::withMessages([
-                    "ticket_quantities.{$dependentTicketTypeId}" => [__('Select at least one :reference ticket before adding :dependent tickets.', [
-                        'reference' => $referenceTicketType->title,
-                        'dependent' => $ticketType->title,
-                    ])],
-                ]);
-            }
-
-            $allowedDependentQuantity = $referenceQuantity * (int) $maxPerReferenceTicket;
-
-            if ($dependentQuantity > $allowedDependentQuantity) {
-                throw ValidationException::withMessages([
-                    "ticket_quantities.{$dependentTicketTypeId}" => [__('You may select at most :max :dependent ticket(s) per :reference ticket.', [
-                        'max' => $maxPerReferenceTicket,
-                        'dependent' => $ticketType->title,
-                        'reference' => $referenceTicketType->title,
-                    ])],
-                ]);
-            }
+        if ($booking->isConfirmed()) {
+            SendBookingConfirmationNotificationAction::run($booking);
+        } else {
+            SendBookingEmailLinkAction::dispatch($booking);
         }
+
+        $booking->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
+
+        return PublicBookingCreatedData::forBooking($booking, $this->cancelAction->toPreviewData($booking), $guestToken);
     }
 }

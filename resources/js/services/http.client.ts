@@ -1,5 +1,6 @@
 import { readCookieValue } from '../utilities/cookies';
 import { APP_AUTH_EXPIRED_EVENT } from '../utilities/events';
+import { i18n, translate } from '../utilities/i18n';
 import { csrfCookie } from '../routes/sanctum';
 
 const API_HEADERS = {
@@ -39,20 +40,18 @@ function setCsrfTokenMeta(token: string) {
     document.head.append(metaTag);
 }
 
+/**
+ * The cookie follows the session. The meta tag keeps the token of the page load, which is stale once
+ * someone signs in, here or in another tab; Laravel would read it first if both were sent.
+ */
 export function getCsrfHeaders(): Record<string, string> {
-    const headers: Record<string, string> = {};
-    const csrfToken = getCsrfTokenFromMeta();
     const xsrfToken = readCookieValue('XSRF-TOKEN');
-
-    if (csrfToken.length > 0) {
-        headers['X-CSRF-TOKEN'] = csrfToken;
-    }
-
     if (xsrfToken.length > 0) {
-        headers['X-XSRF-TOKEN'] = xsrfToken;
+        return { 'X-XSRF-TOKEN': xsrfToken };
     }
 
-    return headers;
+    const csrfToken = getCsrfTokenFromMeta();
+    return csrfToken.length > 0 ? { 'X-CSRF-TOKEN': csrfToken } : {};
 }
 
 export function buildJsonHeaders(
@@ -61,6 +60,8 @@ export function buildJsonHeaders(
 ) {
     return {
         ...API_HEADERS,
+        // The server words its messages in the language of the app.
+        'Accept-Language': i18n.global.locale.value,
         ...(includeRequestedWith ? { 'X-Requested-With': 'XMLHttpRequest' } : {}),
         ...extraHeaders,
     };
@@ -131,6 +132,31 @@ export async function parseJsonPayload(response: Response): Promise<Record<strin
 }
 
 /**
+ * `fetch`, except that a request without an answer rejects with a `ServerUnreachableError`: the error of the
+ * browser has another text in each one, and none for people.
+ */
+export async function fetchFromServer(url: string, init: RequestInit = {}): Promise<Response> {
+    try {
+        return await fetch(url, init);
+    } catch (cause) {
+        throw new ServerUnreachableError(url, { cause });
+    }
+}
+
+/** To call before a request that changes something: the server then accepts it. */
+export async function ensureCsrfCookie(): Promise<void> {
+    const response = await fetchFromServer(csrfCookie.url(), {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: buildJsonHeaders({}, { includeRequestedWith: true }),
+    });
+
+    if (!response.ok) {
+        throw new JsonRequestError(translate('auth.unableInitCsrf'), response.status);
+    }
+}
+
+/**
  * Same-origin fetch with a single 419 CSRF retry (mirrors Sanctum / meta refresh flow).
  *
  * @param {string} url
@@ -139,7 +165,7 @@ export async function parseJsonPayload(response: Response): Promise<Record<strin
  * @returns {Promise<Response>}
  */
 export async function fetchWith419Retry(url: string, init: RequestInit = {}, hasRetried = false) {
-    const response = await fetch(url, {
+    const response = await fetchFromServer(url, {
         credentials: 'same-origin',
         ...init,
     });
@@ -147,7 +173,7 @@ export async function fetchWith419Retry(url: string, init: RequestInit = {}, has
     if (response.status === 419 && !hasRetried) {
         const csrfWasRefreshed = await refreshCsrfSource();
         if (csrfWasRefreshed) {
-            return fetchWith419Retry(url, init, true);
+            return fetchWith419Retry(url, withFreshCsrfHeaders(init), true);
         }
     }
 
@@ -165,6 +191,47 @@ function headersInitToRecord(headers: HeadersInit | undefined): Record<string, s
         return Object.fromEntries(headers);
     }
     return { ...headers };
+}
+
+function withFreshCsrfHeaders(init: RequestInit): RequestInit {
+    const headers = headersInitToRecord(init.headers);
+    delete headers['X-CSRF-TOKEN'];
+    delete headers['X-XSRF-TOKEN'];
+
+    return { ...init, headers: { ...headers, ...getCsrfHeaders() } };
+}
+
+/** The server answered, with an error. A device that is offline gets a `ServerUnreachableError` instead. */
+export class JsonRequestError extends Error {
+    readonly status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = 'JsonRequestError';
+        this.status = status;
+    }
+}
+
+/** Nothing answered for the app: no network, no answer in time, or only a gateway or a Wi-Fi login page. */
+export class ServerUnreachableError extends Error {
+    constructor(url: string, options?: ErrorOptions) {
+        super(`Failed to fetch ${url}`, options);
+        this.name = 'ServerUnreachableError';
+    }
+}
+
+const GATEWAY_STATUSES = [502, 503, 504];
+
+export function isGatewayError(response: Response): boolean {
+    return GATEWAY_STATUSES.includes(response.status);
+}
+
+/** Whether the request may succeed as it is once the network is back, or the server behind its gateway. */
+export function isServerUnreachable(error: unknown): boolean {
+    return (
+        error instanceof ServerUnreachableError ||
+        (error instanceof JsonRequestError && GATEWAY_STATUSES.includes(error.status))
+    );
 }
 
 export async function requestJson(url: string, options: JsonRequestOptions = {}) {
@@ -188,7 +255,7 @@ export async function requestJson(url: string, options: JsonRequestOptions = {})
         const message = String(
             (payload as { message?: unknown })?.message ?? `Request to ${url} failed with ${response.status}`,
         );
-        throw new Error(message);
+        throw new JsonRequestError(message, response.status);
     }
 
     return payload;
@@ -231,7 +298,7 @@ export async function requestFormData(
         const message = String(
             (payload as { message?: unknown })?.message ?? `Request to ${url} failed with ${response.status}`,
         );
-        throw new Error(message);
+        throw new JsonRequestError(message, response.status);
     }
 
     return payload;

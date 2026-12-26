@@ -2,7 +2,7 @@
     <q-list
         bordered
         separator
-        class="bg-white rounded-borders border-[hsla(226,97%,12%,0.12)]"
+        class="bg-white rounded-borders border-[color-mix(in_srgb,var(--q-primary)_12%,transparent)]"
         :class="listClass"
     >
         <slot />

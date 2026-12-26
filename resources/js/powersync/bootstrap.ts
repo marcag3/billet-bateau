@@ -1,8 +1,7 @@
-import { PowerSyncDatabase } from "@powersync/web";
-import { fetchCurrentSession } from "../models/auth.api";
+import * as Sentry from "@sentry/vue";
+import type { PowerSyncDatabase } from "@powersync/web";
 import { useAuthStore } from "../store/auth.store";
 import { createAppPowerSyncConnector } from "../services/powersync.connector";
-import { appPowerSyncSchema } from "./app.powersync-schema";
 import { wirePowerSyncCollections } from "./collections.registry";
 import {
     formatPowerSyncUploadError,
@@ -26,28 +25,29 @@ import {
     trackBrowserOnlineForSyncHealth,
 } from "./sync-health-state";
 import { logSyncStatusErrors } from "./powersync-sync-error-logger";
-import { createPowerSyncLogger } from "./powersync-logger";
+import { announceLostWrites } from "./lost-writes";
+import { readLocalDataOwner, writeLocalDataOwner } from "./local-data-owner";
+import { openAppDatabase } from "./open-database";
+import { watchUploadNotices } from "./upload-notices";
+import { watchUploadQueueBlock } from "./upload-queue-block";
 
-const LOCAL_DATA_OWNER_STORAGE_KEY = "billbateau.powersync.owner";
+/** Past this, the start stops waiting for the connection: PowerSync keeps trying in the background. */
+const CONNECT_TIMEOUT_MS = 10_000;
 
-function readLocalDataOwner(): string | null {
-    try {
-        return window.localStorage.getItem(LOCAL_DATA_OWNER_STORAGE_KEY);
-    } catch {
-        return null;
-    }
-}
+let uploadWatchers: AbortController | null = null;
 
-function writeLocalDataOwner(userId: string | null): void {
-    try {
-        if (userId === null) {
-            window.localStorage.removeItem(LOCAL_DATA_OWNER_STORAGE_KEY);
-        } else {
-            window.localStorage.setItem(LOCAL_DATA_OWNER_STORAGE_KEY, userId);
-        }
-    } catch {
-        // Storage may be unavailable (private mode); the logout wipe still applies.
-    }
+/** Starts and teardowns run one at a time, in the order they were asked for. */
+let lifecycle: Promise<void> = Promise.resolve();
+
+/** The last start asked for, until it settles or a teardown is asked for. */
+let pendingStart: { userId: string | null; promise: Promise<void> } | null =
+    null;
+
+function runInTurn(task: () => Promise<void>): Promise<void> {
+    const turn = lifecycle.then(task);
+    lifecycle = turn.catch(() => undefined);
+
+    return turn;
 }
 
 /**
@@ -60,30 +60,77 @@ async function clearLocalDataOwnedByAnotherUser(
 ): Promise<void> {
     const owner = readLocalDataOwner();
     if (owner !== null && owner !== authenticatedUserId) {
+        const { count } = await db.getUploadQueueStats();
         await db.disconnectAndClear();
+        announceLostWrites(count);
     }
     writeLocalDataOwner(authenticatedUserId);
 }
 
 async function resolveAuthenticatedUserId(): Promise<string> {
     const authStore = useAuthStore();
-    const existing = authStore.user?.id;
-    if (existing !== undefined && existing !== null) {
-        return String(existing);
+
+    if (authStore.localUserId() === null) {
+        await authStore.verifySession();
     }
 
-    const session = await fetchCurrentSession();
-    const u = session.user as { id?: string | number } | null | undefined;
-    if (
-        !session.isAuthenticated ||
-        u == null ||
-        u.id === undefined ||
-        u.id === null
-    ) {
+    const userId = authStore.localUserId();
+    if (userId === null) {
         throw new Error("Missing authenticated user id.");
     }
 
-    return String(u.id);
+    return userId;
+}
+
+/**
+ * Nothing goes to or comes from the server unless the session belongs to the user whose data is open.
+ * After a start without the server, this is what checks the session: PowerSync calls it on each attempt.
+ */
+async function requireSessionOf(userId: string): Promise<void> {
+    const authStore = useAuthStore();
+
+    if (
+        authStore.offlineOwnerId !== null ||
+        authStore.requiresReauthentication
+    ) {
+        await authStore.verifySession();
+    }
+
+    if (!authStore.isAuthenticated || authStore.localUserId() !== userId) {
+        throw new Error("Unauthenticated as the owner of the local data.");
+    }
+}
+
+/**
+ * Connects without holding the start for longer than needed: the local data is usable before.
+ */
+async function connectToServer(
+    db: PowerSyncDatabase,
+    userId: string,
+): Promise<void> {
+    const connecting = db.connect(
+        createAppPowerSyncConnector(() => requireSessionOf(userId)),
+    );
+
+    if (useAuthStore().offlineOwnerId !== null) {
+        connecting.catch((error: unknown) => {
+            console.error("PowerSync connection failed:", error);
+            Sentry.captureException(error);
+        });
+
+        return;
+    }
+
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const patience = new Promise<void>((resolve) => {
+        timeout = setTimeout(resolve, CONNECT_TIMEOUT_MS);
+    });
+
+    try {
+        await Promise.race([connecting, patience]);
+    } finally {
+        clearTimeout(timeout);
+    }
 }
 
 function applyReadinessFromStatus(status: SyncStatus): void {
@@ -113,21 +160,7 @@ function applyCurrentPowerSyncStatus(db: PowerSyncDatabase): void {
     handlePowerSyncStatusChanged(db.currentStatus);
 }
 
-/**
- * @param options.clearLocalData wipe synced rows and the unsent upload queue (used on logout).
- */
-export async function teardownAppPowerSync(
-    options: { clearLocalData?: boolean } = {},
-): Promise<void> {
-    if (runtimeState.bootstrapPromise !== null) {
-        try {
-            await runtimeState.bootstrapPromise;
-        } catch {
-            // Bootstrap may have failed; still tear down partial state.
-        }
-    }
-
-    runtimeState.setBootstrapPromise(null);
+async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     runtimeState.hasBootstrappedCollection.value = false;
     runtimeState.initialUserScopeSyncComplete.value = false;
     runtimeState.initialProgramScopeSyncComplete.value = false;
@@ -139,10 +172,13 @@ export async function teardownAppPowerSync(
     runtimeState.powerSyncStatusUnsubscribe?.();
     runtimeState.setPowerSyncStatusUnsubscribe(null);
 
+    uploadWatchers?.abort();
+    uploadWatchers = null;
+
     const dbToClose = runtimeState.powerSyncDbRef.value;
     runtimeState.powerSyncDbRef.value = null;
     if (dbToClose) {
-        if (options.clearLocalData === true) {
+        if (clearLocalData) {
             try {
                 await dbToClose.disconnectAndClear();
                 writeLocalDataOwner(null);
@@ -161,101 +197,146 @@ export async function teardownAppPowerSync(
         ref.value = null;
     }
 
-    resetSyncHealthSnapshot();
+    runtimeState.persistenceUnavailable.value = false;
     runtimeState.errorMessage.value = "";
     runtimeState.outboxCommitError.value = "";
     runtimeState.outboxPendingCount.value = 0;
+    resetSyncHealthSnapshot();
 }
 
-export async function bootstrapAppPowerSync(): Promise<void> {
+/**
+ * Closes the local database, once a start in progress has settled.
+ *
+ * @param options.clearLocalData wipe synced rows and the unsent upload queue (used on logout).
+ */
+export function teardownAppPowerSync(
+    options: { clearLocalData?: boolean } = {},
+): Promise<void> {
+    // A start asked for from now on must come after this teardown.
+    pendingStart = null;
+
+    return runInTurn(() => closeAppPowerSync(options.clearLocalData === true));
+}
+
+/**
+ * How many writes wait on this device, even when nobody's data is open. Connects to nothing and shows nothing.
+ */
+export async function countUnsentWrites(): Promise<number> {
+    if (readLocalDataOwner() === null) {
+        return 0;
+    }
+
+    let unsentCount = 0;
+
+    await runInTurn(async () => {
+        const openDatabase = runtimeState.powerSyncDbRef.value;
+        const db = openDatabase ?? (await openAppDatabase());
+
+        try {
+            unsentCount = (await db.getUploadQueueStats()).count;
+        } finally {
+            if (openDatabase === null) {
+                await db.close();
+            }
+        }
+    });
+
+    return unsentCount;
+}
+
+async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
+    const db = await openAppDatabase();
+    runtimeState.powerSyncDbRef.value = db;
+
+    await clearLocalDataOwnedByAnotherUser(db, authenticatedUserId);
+
+    runtimeState.currentUserIdRef.value = authenticatedUserId;
+
+    runtimeState.setPowerSyncStatusUnsubscribe(
+        db.registerListener({
+            statusChanged: handlePowerSyncStatusChanged,
+        }),
+    );
+
+    wirePowerSyncCollections(db);
+
+    uploadWatchers = new AbortController();
+    watchUploadNotices(db, uploadWatchers.signal);
+    watchUploadQueueBlock(db, uploadWatchers.signal);
+
+    await connectToServer(db, authenticatedUserId);
+
+    await attachUserScopeStream(db);
+
+    applyCurrentPowerSyncStatus(db);
+
+    runtimeState.setPowerSyncConnectorConnected(true);
+
+    attachProgramScopeStreamSubscription();
+
+    runtimeState.hasBootstrappedCollection.value = true;
+    runtimeState.errorMessage.value = "";
+    publishSyncHealthSnapshot();
+    applyCurrentPowerSyncStatus(db);
+    await refreshOutboxSnapshot();
+}
+
+async function startAppPowerSync(): Promise<void> {
+    runtimeState.persistenceUnavailable.value = false;
+    runtimeState.errorMessage.value = "";
+    publishSyncHealthSnapshot();
+
+    try {
+        const authenticatedUserId = await resolveAuthenticatedUserId();
+
+        if (
+            runtimeState.hasBootstrappedCollection.value &&
+            runtimeState.powerSyncDbRef.value &&
+            runtimeState.currentUserIdRef.value === authenticatedUserId
+        ) {
+            applyCurrentPowerSyncStatus(runtimeState.powerSyncDbRef.value);
+            return;
+        }
+
+        await closeAppPowerSync(false);
+        await openAppPowerSync(authenticatedUserId);
+    } catch (error) {
+        console.error("PowerSync bootstrap failed:", error);
+        Sentry.captureException(error);
+
+        // Closes what was opened, without touching the rows nor the unsent writes.
+        await closeAppPowerSync(false);
+        runtimeState.persistenceUnavailable.value = true;
+        runtimeState.errorMessage.value =
+            error instanceof Error
+                ? error.message
+                : runtimeState.loadFailedMessage;
+        markSyncHealthUnavailable(runtimeState.errorMessage.value);
+    } finally {
+        runtimeState.isLoading.value = false;
+    }
+}
+
+/**
+ * Opens the local database and connects it for the signed-in user. Never rejects: a failure sets
+ * `persistenceUnavailable`, and calling this again retries.
+ */
+export function bootstrapAppPowerSync(): Promise<void> {
     trackBrowserOnlineForSyncHealth();
 
-    const authenticatedUserId = await resolveAuthenticatedUserId();
+    const userId = useAuthStore().localUserId();
 
-    if (
-        runtimeState.hasBootstrappedCollection.value &&
-        runtimeState.powerSyncDbRef.value &&
-        runtimeState.currentUserIdRef.value === authenticatedUserId
-    ) {
-        runtimeState.errorMessage.value = "";
-        publishSyncHealthSnapshot();
-        applyCurrentPowerSyncStatus(runtimeState.powerSyncDbRef.value);
-        return;
+    // Several callers start the app at once. Only a start for another account is worth another turn.
+    if (pendingStart !== null && pendingStart.userId === userId) {
+        return pendingStart.promise;
     }
 
-    if (runtimeState.powerSyncDbRef.value !== null) {
-        await teardownAppPowerSync();
-    }
-
-    if (runtimeState.bootstrapPromise !== null) {
-        await runtimeState.bootstrapPromise;
-        return;
-    }
-
-    const promise = (async () => {
-        try {
-            resetSyncHealthSnapshot();
-            trackBrowserOnlineForSyncHealth();
-            runtimeState.setPowerSyncConnectorConnected(false);
-            runtimeState.initialUserScopeSyncComplete.value = false;
-            runtimeState.initialProgramScopeSyncComplete.value = false;
-            runtimeState.currentUserIdRef.value = authenticatedUserId;
-
-            const db = new PowerSyncDatabase({
-                schema: appPowerSyncSchema,
-                database: {
-                    dbFilename: runtimeState.DB_FILENAME,
-                    ...(import.meta.env.DEV ? { useWebWorker: false } : {}),
-                },
-                logger: createPowerSyncLogger(),
-            });
-
-            await db.init();
-
-            await clearLocalDataOwnedByAnotherUser(db, authenticatedUserId);
-
-            runtimeState.powerSyncDbRef.value = db;
-
-            runtimeState.setPowerSyncStatusUnsubscribe(
-                db.registerListener({
-                    statusChanged: handlePowerSyncStatusChanged,
-                }),
-            );
-
-            wirePowerSyncCollections(db);
-
-            const connector = createAppPowerSyncConnector();
-
-            await db.connect(connector);
-
-            await attachUserScopeStream(db);
-
-            applyCurrentPowerSyncStatus(db);
-
-            runtimeState.setPowerSyncConnectorConnected(true);
-
-            attachProgramScopeStreamSubscription();
-
-            runtimeState.hasBootstrappedCollection.value = true;
-            runtimeState.errorMessage.value = "";
-            runtimeState.persistenceUnavailable.value = false;
-            publishSyncHealthSnapshot();
-            applyCurrentPowerSyncStatus(db);
-            await refreshOutboxSnapshot();
-        } catch (error) {
-            console.error("PowerSync bootstrap failed:", error);
-            await teardownAppPowerSync();
-            runtimeState.persistenceUnavailable.value = true;
-            runtimeState.errorMessage.value =
-                error instanceof Error
-                    ? error.message
-                    : runtimeState.loadFailedMessage;
-            markSyncHealthUnavailable(runtimeState.errorMessage.value);
-        } finally {
-            runtimeState.isLoading.value = false;
+    const promise = runInTurn(startAppPowerSync).finally(() => {
+        if (pendingStart?.promise === promise) {
+            pendingStart = null;
         }
-    })();
+    });
+    pendingStart = { userId, promise };
 
-    runtimeState.setBootstrapPromise(promise);
-    await promise;
+    return promise;
 }

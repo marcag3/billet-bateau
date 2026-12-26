@@ -31,4 +31,14 @@ class BookingTicketFactory extends Factory
             'waiver_confirmation_id' => null,
         ];
     }
+
+    /**
+     * As the tickets made before prices were recorded.
+     */
+    public function withoutRecordedPrice(): static
+    {
+        return $this->afterCreating(static function (BookingTicket $ticket): void {
+            $ticket->forceFill(['price_cents' => null, 'is_pay_what_you_can' => null])->save();
+        });
+    }
 }

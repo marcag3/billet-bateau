@@ -34,6 +34,19 @@ describe('image-crop utilities', () => {
         expect(normalizeOutputMimeType('application/octet-stream')).toBe('image/jpeg');
     });
 
+    it('gives the file the type that the browser really encoded', async () => {
+        // Safari has no WebP encoder, and answers with a PNG.
+        const toBlob = (callback: BlobCallback) => callback(new Blob(['x'], { type: 'image/png' }));
+        const selection = { $toCanvas: async () => ({ toBlob }) };
+
+        const croppedFile = await exportCroppedFileFromSelection(selection as never, {
+            fileName: 'photo.webp',
+            mimeType: 'image/webp',
+        });
+
+        expect(croppedFile.type).toBe('image/png');
+    });
+
     it('exports a cropped file from cropper selection canvas output', async () => {
         const toBlob = vi.fn((callback: BlobCallback) => {
             callback(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));

@@ -15,6 +15,7 @@ export type BookedTripIdRow = {
     trip_id: string | null;
 };
 
+/** Trips with a booking, cancelled ones too: the server refuses to delete them. */
 export function buildProgramBookedTripIdsQuery(
     qb: InitialQueryBuilder,
     bookingsCollection: Collection<any, any>,
@@ -28,11 +29,6 @@ export function buildProgramBookedTripIdsQuery(
     return qb
         .from({ b: bookingsCollection })
         .where(({ b }) => eq(queryRef(b).program_id, pid))
-        .fn.where((row) => {
-            const deletedAt = (row.b as { deleted_at?: string | null }).deleted_at;
-
-            return deletedAt == null || String(deletedAt).trim() === '';
-        })
         .select(({ b }) => ({ trip_id: queryRef(b).trip_id }));
 }
 

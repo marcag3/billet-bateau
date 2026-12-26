@@ -50,25 +50,6 @@ Local-first **program operations + public booking** platform for seasonal boat a
 | **i18n**                             | Mostly done            | EN/FR via vue-i18n + Laravel JSON lang; finish any new control/guide screens as they ship                              |
 | **Payment / PWYC amounts**           | Out of v1              | PWYC label only; no amount capture                                                                                     |
 
-### Sprint backlog (launch week)
-
-Priority order for **staging → production** next week:
-
-| #   | Work item                                                                                                                               | Owner hint |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| 1   | **Staging smoke** — compose up, migrate, `storage:configure`, PowerSync URL, mail test booking                                          | Ops        |
-| 2   | **`check_ins` PowerSync** — add to `sync-config.yaml`, client collection, `ApplyCheckInPowerSyncCrudAction`, tests                      | Backend    |
-| 3   | **Control: manual check-in** — pick booking on trip card → create `check_ins` + manifest `passengers` from `booking_tickets`            | Frontend   |
-| 4   | **Control: QR check-in** — booking reference in confirmation (email/UI); scanner on control board resolves booking → same check-in path | Full stack |
-| 5   | ~~**Guides CRUD**~~ — edit-context list/create/edit, uplink `guides`, EN/FR copy                                                        | Full stack |
-| 6   | **Hide check-in context** — remove/hide `checkin-context` nav; document two-context v1                                                  | Frontend   |
-| 7   | **i18n sweep** — control, guides, check-in: add keys to `en.ts` / `fr.ts` for any new screens                                         | Frontend   |
-| 8   | **E2E dry run** — public book → control board → QR or manual check-in → _Départ_ → arrive; offline replay                               | QA         |
-
-**Launch gate:** items 1–5 + 8 green on staging; 6–7 before prod cutover.
-
-Deferred past v1: separate check-in context, payment, PWYC amounts, per-passenger checkout, schedule overrides.
-
 ### Reference plans
 
 | Document                                                                                                                                     | Purpose                                                   |
@@ -130,7 +111,7 @@ After selecting a program, staff use **two** contexts:
 | **Edit**    | `/programs/:id/edit-context/` | Catalog & schedule: program, boats, products, **guides**, ticket types, template days, trips |
 | **Control** | `…/control-context/control`   | Day ops: board, _Départs_, **check-in** (QR + manual), manifest, walk-ins                    |
 
-`checkin-context` routes exist in code but are **not part of v1** — check-in ships only inside Control.
+Check-in happens only inside Control. Old `checkin-context` links redirect to the control panel.
 
 Context layouts set shell behavior (nav, program switch policy) via Pinia `appLayout` while mounted.
 
@@ -138,9 +119,9 @@ Context layouts set shell behavior (nav, program switch policy) via Pinia `appLa
 
 - **Program** — season/event container; `slug` for public URLs; `booking_questions` JSON for checkout.
 - **Product** — sellable offering: links `boat_type_id` + `water_route_id` (+ banner). **Trip** references `product_id` (not boat type directly).
-- **Trip** (_Sortie_) — concrete departure: `scheduled_departure_at`, capacity; optional `template_day_slot_id` (provenance only).
+- **Trip** (_Sortie_) — concrete departure: `scheduled_departure_at`, capacity; optional `ticket_setup`, copied from the template day slot when the trip is created from one: it blocks online bookings and only warns staff.
 - **WaterRoute** (_Parcours_) — reusable PostGIS `LineString` + `duration_minutes`.
-- **Voyage** (_Départ_) — on-water execution; optional `trip_id`; required `water_route_id` (may differ from trip’s planned route).
+- **Voyage** (_Départ_) — on-water execution, one per trip and sharing its id; optional `trip_id`; required `water_route_id` (may differ from trip’s planned route).
 - **Booking** / **booking_tickets** — reservation + line items; ticket dependency rules on `ticket_types`.
 
 **Bilingual UI terms (code stays English; labels in `resources/js/utilities/locales/`):**
@@ -193,14 +174,15 @@ Copy `deploy/.env.example` → `deploy/.env`, set `PRODUCTION_IMAGE`, R2 credent
 
 ```bash
 docker compose pull && docker compose up -d
-docker compose exec production php artisan migrate --force
 ```
 
-**Later deploys:** pull the new image and restart — no config copy unless you are reprovisioning Postgres.
+The `production` container runs the migrations each time it starts (`AUTORUN_ENABLED`), and `powersync` waits until it is healthy.
+
+**Later deploys:** run the same command — no config copy unless you are reprovisioning Postgres.
 
 **Disaster recovery:** [`docs/disaster-recovery.md`](docs/disaster-recovery.md) — backups, PostgreSQL restore, full server rebuild, PostGIS + PowerSync pitfalls.
 
-**Object storage (R2):** create a bucket, enable public access (custom domain or `r2.dev`), set bucket CORS (`GET`, `HEAD`, `PUT`; expose `ETag`; your SPA origin). All object-storage settings live in `deploy/.env`.
+**Object storage (R2):** create a bucket, enable public access (custom domain or `r2.dev`), set bucket CORS (`GET`, `HEAD`, `PUT`; allow the headers `Content-Type` and `Cache-Control`; expose `ETag`; your SPA origin). All object-storage settings live in `deploy/.env`.
 
 ### CI (`.github/workflows/build.yml`)
 
@@ -229,6 +211,7 @@ Copy `.env.example` → `.env` (Sail). Copy `deploy/.env.example` → `deploy/.e
 | `AWS_ENDPOINT_PUBLIC`      | ✓   | ✓          | Presigned upload host               |
 | `PRODUCTION_IMAGE`         |     | ✓          | `deploy/.env` only                  |
 | `APP_URL`                  |     | ✓          | HTTPS                               |
+| `TRUSTED_PROXIES`          |     | ✓          | Addresses or CIDR ranges of the proxies in front of the app, comma-separated (`config/trustedproxy.php`). Without it, all visitors share the same request limits |
 | `SANCTUM_STATEFUL_DOMAINS` |     | ✓          | SPA host(s), comma-separated        |
 | `POWERSYNC_PUBLIC_URL`     |     | ✓          | Browser PowerSync URL               |
 | `POWERSYNC_JWT_SECRET`     |     | ✓          | HS256; must match PowerSync service |
@@ -285,9 +268,10 @@ Usually omit from `.env`:
 | `SENTRY_RELEASE`               | image `github.sha`      | `config/sentry.php`      |
 | `SENTRY_ENVIRONMENT`           | `production` in image   | `config/sentry.php`      |
 | `SENTRY_TRACES_SAMPLE_RATE`    | —                       | `config/sentry.php`      |
-| `VITE_SENTRY_DSN`              | disabled                | `resources/js/sentry.ts` |
+| `VITE_SENTRY_DSN`              | disabled; build argument of the image | `resources/js/sentry.ts`, `config/csp.php` |
+| `CSP_ENFORCE`                  | `false` (reported in the browser console only) | `config/csp.php` |
 | `VITE_SENTRY_RELEASE`          | image `github.sha`      | `resources/js/sentry.ts` |
-| `VITE_SENTRY_SEND_DEFAULT_PII` | `true`                  | `resources/js/sentry.ts` |
+| `VITE_SENTRY_SEND_DEFAULT_PII` | `false`; build argument of the image | `resources/js/sentry.ts` (`true` sends IP addresses, cookies and request bodies) |
 | `MEDIA_TRUSTED_ORIGINS`        | —                       | `config/media.php` (extra SW image origins) |
 
 ### Compose-only (not Laravel)
@@ -343,3 +327,13 @@ Tests: `DB_DATABASE=testing`; DB created by `deploy/config/pgsql/create-testing-
 - Payment (Stripe), PWYC amounts, per-passenger checkout fields
 - Schedule overrides (holidays), extras (e-ticket, thank-you mail)
 - Formal policy matrix on every route (today: guest vs staff + program membership on upload)
+
+---
+
+## License
+
+Copyright (C) 2026 Marc-Antoine Gallant
+
+Billet Bateau is free software under the [GNU Affero General Public License](LICENSE), version 3 or (at your option) any later version. If you run a modified version that people use over a network, you must offer them its source code.
+
+The production image also contains the [PowerSync Service](https://github.com/powersync-ja/powersync-service), a separate program under its own license: FSL-1.1-ALv2 for the version set in the `Dockerfile` (1.27.2).

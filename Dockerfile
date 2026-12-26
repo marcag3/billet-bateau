@@ -1,7 +1,8 @@
 ############################################
 # PowerSync service runtime (vendor)
 ############################################
-ARG POWERSYNC_VERSION=1.27.1
+# 1.28+ ships an Alpine (musl) node binary and native modules, which cannot run in the Debian base image.
+ARG POWERSYNC_VERSION=1.27.2
 FROM journeyapps/powersync-service:${POWERSYNC_VERSION} AS powersync_vendor
 
 ############################################
@@ -111,7 +112,12 @@ FROM node:24-bookworm-slim AS frontend_assets
 
 WORKDIR /var/www/html
 
-COPY package.json package-lock.json vite.config.ts ./
+COPY package.json package-lock.json .npmrc ./
+
+# Apart from the build, so that no package install can read the Sentry token.
+RUN npm ci
+
+COPY vite.config.ts ./
 COPY resources/js/ resources/js/
 COPY resources/css/ resources/css/
 COPY public/ public/
@@ -120,7 +126,7 @@ ENV DISABLE_WAYFINDER=true
 
 ARG VITE_SENTRY_DSN=
 ARG VITE_SENTRY_RELEASE=
-ARG VITE_SENTRY_SEND_DEFAULT_PII=true
+ARG VITE_SENTRY_SEND_DEFAULT_PII=false
 ARG SENTRY_UPLOAD=false
 ARG SENTRY_ORG=
 ARG SENTRY_PROJECT=
@@ -132,7 +138,7 @@ ENV SENTRY_ORG=$SENTRY_ORG
 ENV SENTRY_PROJECT=$SENTRY_PROJECT
 
 RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
-    npm ci && npm run build
+    npm run build
 
 ############################################
 # Production runtime target
@@ -144,6 +150,10 @@ WORKDIR /var/www/html
 ARG SENTRY_RELEASE=
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
 ENV SENTRY_ENVIRONMENT=production
+
+# Built into the frontend above: the content security policy has to allow it.
+ARG VITE_SENTRY_DSN=
+ENV VITE_SENTRY_DSN=$VITE_SENTRY_DSN
 
 ENV S6_CMD_WAIT_FOR_SERVICES=1
 ENV OCTANE_SERVER=frankenphp

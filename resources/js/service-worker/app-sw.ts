@@ -1,6 +1,8 @@
 // @ts-nocheck — build-time `self` is a service worker; project `lib` is DOM, not webworker
 import { clientsClaim } from 'workbox-core';
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
+import { WORKER_ASSETS_SCOPE } from '../pwa/constants';
+import { respondWithShell } from './app-shell';
 
 declare const __APP_BUILD_ID__: string;
 
@@ -139,7 +141,7 @@ async function respondWithAppShell(event) {
     const { request } = event;
     const shellCache = await caches.open(SHELL_CACHE);
 
-    try {
+    async function fetchPage() {
         const networkResponse = await fetch(request, { cache: 'no-store' });
 
         if (networkResponse.ok) {
@@ -147,64 +149,90 @@ async function respondWithAppShell(event) {
         }
 
         return networkResponse;
-    } catch {
-        return (
-            (await shellCache.match('/app/')) ||
-            (await shellCache.match('/app')) ||
-            fetch(request)
-        );
     }
+
+    return respondWithShell(
+        fetchPage,
+        async () => (await shellCache.match('/app/')) || (await shellCache.match('/app')),
+    );
 }
 
-// Static assets: Workbox precache handles /build/** at install time.
-self.skipWaiting();
-clientsClaim();
-cleanupOutdatedCaches();
-precacheAndRoute(self.__WB_MANIFEST || []);
+/**
+ * Second registration of this script, for the web workers of the app: see `WORKER_ASSETS_SCOPE`. It stores
+ * nothing, and reads what the first one has precached. Asset names carry a hash, so a stored one is never stale.
+ */
+function serveWorkerAssets() {
+    self.addEventListener('fetch', (event) => {
+        const { request } = event;
 
-self.addEventListener('install', (event) => {
-    event.waitUntil(cacheAppShell());
-});
-
-self.addEventListener('activate', (event) => {
-    event.waitUntil(
-        (async () => {
-            await ensureMediaConfigReady();
-            await deleteStaleCaches(await caches.keys());
-        })(),
-    );
-});
-
-self.addEventListener('fetch', (event) => {
-    const { request } = event;
-
-    if (request.method !== 'GET') {
-        return;
-    }
-
-    const url = new URL(request.url);
-
-    if (url.origin !== self.location.origin) {
-        if (request.destination !== 'image') {
+        if (request.method !== 'GET' || !new URL(request.url).pathname.startsWith('/build/assets/')) {
             return;
         }
 
-        event.respondWith(respondWithCachedImage(event));
+        event.respondWith(
+            caches.match(request, { ignoreVary: true }).then((stored) => stored ?? fetch(request)),
+        );
+    });
+}
 
-        return;
-    }
+function serveApp() {
+    // Static assets: Workbox precache handles /build/** at install time.
+    cleanupOutdatedCaches();
+    precacheAndRoute(self.__WB_MANIFEST || []);
 
-    if (
-        url.pathname.startsWith('/api/') ||
-        url.pathname.startsWith('/powersync/') ||
-        AUTH_PATH_PATTERN.test(url.pathname) ||
-        BYPASS_PATHS.has(url.pathname) ||
-        url.pathname.startsWith('/build/')
-    ) {
-        return;
-    }
+    self.addEventListener('install', (event) => {
+        event.waitUntil(cacheAppShell());
+    });
 
-    if (request.mode === 'navigate' && url.pathname.startsWith('/app')) {
-        event.respondWith(respondWithAppShell(event));
-    }
-});
+    self.addEventListener('activate', (event) => {
+        event.waitUntil(
+            (async () => {
+                await ensureMediaConfigReady();
+                await deleteStaleCaches(await caches.keys());
+            })(),
+        );
+    });
+
+    self.addEventListener('fetch', (event) => {
+        const { request } = event;
+
+        if (request.method !== 'GET') {
+            return;
+        }
+
+        const url = new URL(request.url);
+
+        if (url.origin !== self.location.origin) {
+            if (request.destination !== 'image') {
+                return;
+            }
+
+            event.respondWith(respondWithCachedImage(event));
+
+            return;
+        }
+
+        if (
+            url.pathname.startsWith('/api/') ||
+            url.pathname.startsWith('/powersync/') ||
+            AUTH_PATH_PATTERN.test(url.pathname) ||
+            BYPASS_PATHS.has(url.pathname) ||
+            url.pathname.startsWith('/build/')
+        ) {
+            return;
+        }
+
+        if (request.mode === 'navigate' && url.pathname.startsWith('/app')) {
+            event.respondWith(respondWithAppShell(event));
+        }
+    });
+}
+
+self.skipWaiting();
+clientsClaim();
+
+if (new URL(self.registration.scope).pathname === WORKER_ASSETS_SCOPE) {
+    serveWorkerAssets();
+} else {
+    serveApp();
+}

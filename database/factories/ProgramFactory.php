@@ -35,7 +35,8 @@ class ProgramFactory extends Factory
             'slug' => function (array $attributes): string {
                 $id = (string) ($attributes['id'] ?? Str::ulid());
 
-                return 'p-'.Str::lower(substr(str_replace('-', '', $id), 0, 16));
+                // The whole id: two programs created in the same millisecond share its first characters.
+                return 'p-'.Str::lower($id);
             },
             'start_date' => now()->startOfMonth()->toDateString(),
             'end_date' => now()->addMonths(6)->endOfMonth()->toDateString(),

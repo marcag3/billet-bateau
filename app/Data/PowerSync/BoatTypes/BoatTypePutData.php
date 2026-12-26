@@ -41,7 +41,7 @@ final class BoatTypePutData extends Data
                 ImageUpload::objectKeyValidationRule(),
             ],
             'banner_mime_type' => ['nullable', 'string', Rule::in(ImageUpload::ALLOWED_MIME_TYPES)],
-            'banner_size_bytes' => ['nullable', 'integer', 'min:1', 'max:12582912'],
+            'banner_size_bytes' => ['nullable', 'integer', 'min:1', 'max:'.ImageUpload::MAX_SIZE_BYTES],
             'banner_etag' => ['nullable', 'string', 'max:128'],
             'banner_uploaded_at' => ['nullable', 'string', 'max:64'],
         ];

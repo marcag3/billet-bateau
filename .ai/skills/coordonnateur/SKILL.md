@@ -1,0 +1,71 @@
+---
+name: coordonnateur
+description: Corriger les tickets un par un, chacun par un nouveau sous-agent, avec rétro, validation et fermeture.
+disable-model-invocation: true
+---
+
+# Coordinator
+
+You decide, brief and verify. One fresh subagent at a time writes the code, because they all share this working tree. The arguments name the tickets; without any, take every open one.
+
+Running this skill is the user's go-ahead to spawn the subagents, push to `staging`, and comment on and close the tickets of the batch.
+
+## 1. Fix the batch
+
+Read every ticket in full, comments and blockers included (`docs/agents/issue-tracker.md`). The batch is fixed now: a ticket opened later is reported at the end, not started. A `needs-triage`, `needs-info`, `ready-for-human` or `wontfix` ticket joins only if the user named it.
+
+Order it: blockers first, then small and clear tickets, then the ones waiting for a decision.
+
+Done when each ticket is in the batch with a place, or left out with a reason.
+
+## 2. Settle the decisions
+
+Find where each ticket is ambiguous, risky, or marked as to be discussed. Search and read excerpts: the subagent reads the files in full, and your context must last the whole batch. Ask the user everything at once, within the number of questions their instructions allow, each with your recommendation and what it changes for a guest or for staff. Settle the rest yourself and say so in the final report.
+
+Start the tickets that wait for no answer.
+
+## 3. Run each ticket
+
+Finish a ticket before the next one starts.
+
+### Brief
+
+Spawn a new subagent. Its prompt has:
+
+- "Read `.ai/skills/coordonnateur/BRIEF.md` first and follow it."
+- the ticket word for word, with its number;
+- the user's decisions, marked as such, apart from your own suggestions;
+- the paths and lines you already found, without their content, and related closed tickets;
+- the expected behaviour, with the cases a hurried reader would miss: offline devices, old queued uploads, existing rows, staff against guests, keyboard and phone;
+- what done looks like, and the attribution line for its commits.
+
+If it stops on a product question, take it to the user and continue the same subagent with the answer.
+
+### Verify
+
+A report is a claim. Check it yourself:
+
+- `git log origin/staging..` lists only this ticket's commits, and the tree holds nothing else of it. Files changed by another session stay as they are.
+- Read every page of `docs/agents/review-diff.sh <page>`, up to « the end »: the code first, then the tests, to skim for the behaviour they claim. Any other way to shorten a diff hides its end.
+- Run `docs/agents/check-commit.sh`: it checks the last commit alone, whatever else is in the tree.
+- Try whatever the report says was not tried and that a user would see: the phone size is the usual gap.
+- The retro was done, and its commits are justified by something that happened.
+- Each idea that the retro left out goes in a tally, with its ticket. A subagent sees a cost once and calls it small: the second time it appears, fix it yourself or put it in the next brief.
+- What the deploy needs is in a `Deploy:` trailer of the commit (`AGENTS.md`, Commits).
+
+Send a defect back to the same subagent, which still has the context.
+
+### Close
+
+Push `staging`. Comment on the ticket in the user's language: what changed for people, the commit, what to do when deploying, what was not tried. Then close it, and tell the user in two or three lines.
+
+Done when the ticket is closed and `git status` shows `staging` level with `origin/staging`.
+
+## 4. Report
+
+- Wait for the CI of the last push and give its result.
+- One line per ticket, then the steps for deploying, from the `Deploy:` trailers, the decisions you or a subagent took, and what nobody tried.
+- Give the tally of retro ideas that are still open.
+- Name the follow-ups and the tickets opened meanwhile, and ask whether to go on.
+
+If you are cut short, stop the running subagent, and commit or describe what it left in the tree. Say which tickets are closed and which have not started.

@@ -31,6 +31,7 @@ class WaterRouteSnapshotSeeder extends Seeder
             [
                 'trace' => $pie9,
                 'duration_minutes' => 60,
+                'preparation_minutes' => 15,
             ],
         );
 
@@ -52,6 +53,7 @@ class WaterRouteSnapshotSeeder extends Seeder
             [
                 'trace' => $olivier,
                 'duration_minutes' => 120,
+                'preparation_minutes' => 15,
             ],
         );
     }

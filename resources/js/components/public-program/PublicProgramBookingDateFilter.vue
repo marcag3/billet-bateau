@@ -1,20 +1,21 @@
 <template>
     <div>
-        <q-btn no-caps outline :color="isActive ? 'secondary' : 'primary'"
+        <q-btn no-caps outline color="primary"
             :class="{ 'text-weight-bold': isActive, 'bg-blue-1': isActive }" :label="triggerLabel"
             @click="dialogOpen = true" icon="event" :disable="!hasSelectableDates" />
 
         <q-dialog v-model="dialogOpen" :position="isDesktopSidePanel ? 'right' : 'standard'"
-            transition-show="slide-left" transition-hide="slide-right">
+            transition-show="slide-left" transition-hide="slide-right"
+            aria-labelledby="date-filter-title">
             <q-card class="column no-wrap" :class="isDesktopSidePanel
                 ? 'w-[min(440px,100vw)] max-w-screen h-screen max-h-screen'
                 : 'w-[min(420px,100vw)]'">
                 <q-card-section class="row items-center pb-0">
-                    <div class="col text-h6">{{ t('publicBooking.dateFilterModalTitle') }}</div>
+                    <h2 id="date-filter-title" class="text-h6 m-0 col">{{ t('publicBooking.dateFilterModalTitle') }}</h2>
                     <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.dismiss')" />
                 </q-card-section>
 
-                <q-card-section v-if="!hasSelectableDates" class="text-body2 text-grey-7">
+                <q-card-section v-if="!hasSelectableDates" class="text-body2 text-grey-9">
                     {{ t('publicBooking.noDatesWithTrips') }}
                 </q-card-section>
 
@@ -24,17 +25,17 @@
                         :navigation-min-year-month="navigationMinYearMonth"
                         :navigation-max-year-month="navigationMaxYearMonth" @update:model-value="onDatePicked" />
 
-                    <div class="row gap-4 text-caption text-grey-8 mt-4">
+                    <div class="row gap-4 text-caption text-grey-9 mt-4">
                         <div class="row items-center gap-1">
-                            <span class="size-2.5 rounded-full inline-flex bg-[#d32f2f]" />
+                            <span class="size-2.5 rounded-full inline-flex bg-grey-6" />
                             <span>{{ t('publicBooking.availabilityLegendFull') }}</span>
                         </div>
                         <div class="row items-center gap-1">
-                            <span class="size-2.5 rounded-full inline-flex bg-[#f9a825]" />
+                            <span class="size-2.5 rounded-full inline-flex bg-amber-8" />
                             <span>{{ t('publicBooking.availabilityLegendLow') }}</span>
                         </div>
                         <div class="row items-center gap-1">
-                            <span class="size-2.5 rounded-full inline-flex bg-[#2e7d32]" />
+                            <span class="size-2.5 rounded-full inline-flex bg-positive" />
                             <span>{{ t('publicBooking.availabilityLegendGood') }}</span>
                         </div>
                     </div>
@@ -53,6 +54,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
+import { formatYmd, programTodayYmd } from '../../utilities/program-timezone-datetime';
 import type { PublicBookingDailyAvailability } from '../../utilities/public-booking-filters';
 import {
     isPublicBookingDayHashSelectable,
@@ -85,12 +87,7 @@ const triggerLabel = computed((): string => {
     if (selectedDateYmd.value.trim().length === 0) {
         return t('publicBooking.dateFilterButton');
     }
-    try {
-        const parsed = new Date(`${selectedDateYmd.value}T00:00:00`);
-        return new Intl.DateTimeFormat(String(locale.value), { dateStyle: 'medium' }).format(parsed);
-    } catch {
-        return selectedDateYmd.value;
-    }
+    return formatYmd(selectedDateYmd.value, String(locale.value), { dateStyle: 'medium' });
 });
 
 const qDateModel = computed<string | null>({
@@ -132,8 +129,7 @@ const defaultYearMonth = computed((): string => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(ps)) {
         return ymdToYearMonth(ps) ?? `${ps.slice(0, 4)}/${ps.slice(5, 7)}`;
     }
-    const now = new Date();
-    return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return programTodayYmd(null).slice(0, 7).replace('-', '/');
 });
 
 const navigationMinYearMonth = computed((): string | undefined => {
@@ -171,16 +167,13 @@ function hasAvailabilityEvent(dayHash: string): boolean {
 function availabilityEventColor(dayHash: string): string {
     const ymd = qDateDayHashToIsoYmd(dayHash);
     const dot = props.dailyAvailabilityByDate[ymd]?.dotColor;
-    if (dot === 'red') {
-        return 'negative';
-    }
     if (dot === 'yellow') {
-        return 'warning';
+        return 'amber-8';
     }
     if (dot === 'green') {
         return 'positive';
     }
-    return 'grey';
+    return 'grey-6';
 }
 
 function onDatePicked(value: string | null): void {

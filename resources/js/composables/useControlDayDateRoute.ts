@@ -1,98 +1,72 @@
-import { computed, watch } from 'vue';
-import { useRoute } from 'vue-router';
-import { useControlContextStore } from '../store/control-context.store';
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { addDaysToYmd } from '../utilities/control-panel-day-board';
 import {
-    normalizeCalendarYmd,
-    todayLocalDateYmd,
-} from '../utilities/control-panel-day-board';
+    readControlDayView,
+    withControlDayView,
+    type ControlDayView,
+} from '../utilities/control-context-route';
+import { useProgramTimezone } from './useProgramTimezone';
+import { useProgramToday } from './useProgramToday';
 
+/** Reads the day and the filters from the URL, and changes them by navigating. */
 export function useControlDayDateRoute() {
     const route = useRoute();
-    const store = useControlContextStore();
+    const router = useRouter();
 
     const programId = computed(() => String(route.params.programId ?? '').trim());
+    const programTimezone = useProgramTimezone(programId);
+    const todayYmd = useProgramToday(programTimezone);
+    const view = computed(() => readControlDayView(route.query));
 
-    watch(
-        [programId, () => route.query.date],
-        ([pid, routeDate]) => {
-            if (pid.length === 0) {
-                return;
-            }
-            store.ensureProgram(pid, routeDate);
-        },
-        { immediate: true },
-    );
+    /** The Back button returns to the previous day, so only another day adds a history entry. */
+    function updateView(changes: Partial<ControlDayView>): void {
+        const next = { ...view.value, ...changes };
+        const isSameDay = (next.dateYmd ?? todayYmd.value) === selectedDateYmd.value;
 
+        void router[isSameDay ? 'replace' : 'push']({
+            query: withControlDayView(route.query, next),
+        });
+    }
+
+    /** Choosing today follows it: the date moves on at midnight. Any other date stays. */
     const selectedDateYmd = computed({
-        get(): string {
-            const pid = programId.value;
-            if (pid.length === 0) {
-                return todayLocalDateYmd();
-            }
-            return store.getProgramState(pid).selectedDateYmd;
-        },
-        set(ymd: string): void {
-            const pid = programId.value;
-            if (pid.length === 0) {
-                return;
-            }
-            const next = normalizeCalendarYmd(ymd) ?? todayLocalDateYmd();
-            store.setSelectedDateYmd(pid, next);
+        get: (): string => view.value.dateYmd ?? todayYmd.value,
+        set: (ymd: string) => {
+            updateView({ dateYmd: ymd === todayYmd.value ? null : ymd, showAllDates: false });
         },
     });
 
     const showAllDates = computed({
-        get(): boolean {
-            const pid = programId.value;
-            if (pid.length === 0) {
-                return false;
-            }
-            return store.getProgramState(pid).showAllDates;
-        },
-        set(value: boolean): void {
-            const pid = programId.value;
-            if (pid.length === 0) {
-                return;
-            }
-            store.setShowAllDates(pid, value);
-        },
+        get: (): boolean => view.value.showAllDates,
+        set: (value: boolean) => updateView({ showAllDates: value }),
     });
 
     const showFinishedTrips = computed({
-        get(): boolean {
-            const pid = programId.value;
-            if (pid.length === 0) {
-                return false;
-            }
-            return store.getProgramState(pid).showFinishedTrips;
-        },
-        set(value: boolean): void {
-            const pid = programId.value;
-            if (pid.length === 0) {
-                return;
-            }
-            store.setShowFinishedTrips(pid, value);
-        },
+        get: (): boolean => view.value.showFinishedTrips,
+        set: (value: boolean) => updateView({ showFinishedTrips: value }),
     });
 
+    function shiftSelectedDay(deltaDays: number): void {
+        selectedDateYmd.value = addDaysToYmd(selectedDateYmd.value, deltaDays);
+    }
+
     function goPrevDay(): void {
-        store.goPrevDay(programId.value);
+        shiftSelectedDay(-1);
     }
 
     function goNextDay(): void {
-        store.goNextDay(programId.value);
+        shiftSelectedDay(1);
     }
 
     function goToday(): void {
-        store.goToday(programId.value);
-    }
-
-    function shiftSelectedDay(deltaDays: number): void {
-        store.shiftSelectedDay(programId.value, deltaDays);
+        selectedDateYmd.value = todayYmd.value;
     }
 
     return {
         programId,
+        programTimezone,
+        todayYmd,
         selectedDateYmd,
         showAllDates,
         showFinishedTrips,

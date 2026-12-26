@@ -1,5 +1,5 @@
 <template>
-    <div class="row items-center gap-2 mb-4 flex-nowrap overflow-x-auto">
+    <div class="row items-center gap-2 mb-4 overflow-x-auto">
         <div class="col-auto row items-center gap-1">
             <q-btn
                 flat
@@ -28,7 +28,7 @@
 
         <div class="col-auto">
             <q-btn outline no-caps icon="event" :label="dateLabel" @click="dateDialogOpen = true" />
-            <q-dialog v-model="dateDialogOpen">
+            <q-dialog v-model="dateDialogOpen" :aria-label="t('common.chooseDate')">
                 <q-card>
                     <q-card-section>
                         <q-date
@@ -40,7 +40,6 @@
                             :options="isDaySelectable"
                             :navigation-min-year-month="navigationMinYearMonth"
                             :navigation-max-year-month="navigationMaxYearMonth"
-                            @update:model-value="onDatePicked"
                         />
                     </q-card-section>
                 </q-card>
@@ -51,7 +50,7 @@
             <q-toggle
                 v-model="showFinishedTrips"
                 dense
-                :label="t('programsControl.showFinishedTrips')"
+                :label="t('programsControl.showFinishedTripsCount', { count: finishedTripCount })"
             />
         </div>
 
@@ -60,14 +59,13 @@
         <div class="col-auto shrink-0">
             <q-chip
                 outline
-                :style="controlPanelStatChipStyle('totalPassengers')"
+                color="primary"
                 :clickable="statsDetailsOnClick"
-                :aria-label="t('programsControl.statsDayTotal')"
                 :aria-haspopup="statsDetailsOnClick ? 'true' : undefined"
                 :aria-expanded="statsDetailsOnClick && statsMenuOpen ? 'true' : undefined"
             >
                 {{ t('programsControl.statsDayTotal') }}:
-                {{ stats.totalPassengers }}/{{ stats.places }}
+                {{ seatsTakenLabel(stats.totalPassengers, stats.places, t) }}
                 <q-tooltip v-if="!statsDetailsOnClick">
                     <div v-for="row in statDetailRows" :key="row.key">
                         {{ row.label }}: {{ row.value }}
@@ -97,15 +95,18 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import {
-    controlPanelStatChipStyle,
     normalizeCalendarYmd,
     type ControlPanelDayStats,
 } from '../../utilities/control-panel-day-board';
+import { formatYmd, programTodayYmd } from '../../utilities/program-timezone-datetime';
 import { qDateDayHashToIsoYmd } from '../../utilities/public-booking-filters';
+import { seatsTakenLabel } from '../../utilities/seat-labels';
 
 const props = defineProps<{
     stats: ControlPanelDayStats;
     tripDateYmds: readonly string[];
+    /** Completed and cancelled trips of the day, shown or not. */
+    finishedTripCount: number;
     programStartDateYmd?: string;
     programEndDateYmd?: string;
 }>();
@@ -140,14 +141,7 @@ const dateLabel = computed((): string => {
     if (ymd.length === 0) {
         return t('programsControl.today');
     }
-    try {
-        const parsed = new Date(`${ymd}T00:00:00`);
-        return new Intl.DateTimeFormat(String(locale.value), { dateStyle: 'full' }).format(
-            parsed,
-        );
-    } catch {
-        return ymd;
-    }
+    return formatYmd(ymd, String(locale.value), { dateStyle: 'full' });
 });
 
 const qDateModel = computed<string | null>({
@@ -160,6 +154,7 @@ const qDateModel = computed<string | null>({
             return;
         }
         selectedDateYmd.value = ymd;
+        dateDialogOpen.value = false;
     },
 });
 
@@ -193,8 +188,7 @@ const defaultYearMonth = computed((): string => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(ps)) {
         return ymdToYearMonth(ps) ?? `${ps.slice(0, 4)}/${ps.slice(5, 7)}`;
     }
-    const now = new Date();
-    return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return programTodayYmd(null).slice(0, 7).replace('-', '/');
 });
 
 const navigationMinYearMonth = computed((): string | undefined => {
@@ -235,14 +229,5 @@ function isDaySelectable(dayHash: string): boolean {
 function hasTripOnDay(dayHash: string): boolean {
     const ymd = qDateDayHashToIsoYmd(dayHash);
     return tripDateYmdSet.value.has(ymd);
-}
-
-function onDatePicked(value: string | null): void {
-    const ymd = normalizeCalendarYmd(value);
-    if (ymd == null) {
-        return;
-    }
-    selectedDateYmd.value = ymd;
-    dateDialogOpen.value = false;
 }
 </script>

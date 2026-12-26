@@ -1,4 +1,5 @@
-import { requestJson } from '../services/http.client';
+import { fetchFromServer, requestJson } from '../services/http.client';
+import { translate } from './i18n';
 
 type PresignResponse = {
     url: string;
@@ -45,7 +46,7 @@ export async function uploadImageViaPresignedPut(
     const presignPayload = await requestJson(presignUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mime_type: mimeType }),
+        body: JSON.stringify({ mime_type: mimeType, size_bytes: file.size }),
         withCsrf: true,
     });
 
@@ -63,14 +64,14 @@ export async function uploadImageViaPresignedPut(
         }
     }
 
-    const putResponse = await fetch(data.url, {
+    const putResponse = await fetchFromServer(data.url, {
         method: 'PUT',
         headers: putHeaders,
         body: file,
     });
 
     if (!putResponse.ok) {
-        throw new Error(`Direct upload failed with status ${String(putResponse.status)}.`);
+        throw new Error(translate('imageUploadField.uploadFailed'));
     }
 
     const etag = putResponse.headers.get('etag');

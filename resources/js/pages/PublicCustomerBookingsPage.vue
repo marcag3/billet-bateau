@@ -1,0 +1,221 @@
+<template>
+    <q-page class="max-w-[560px] mx-auto p-4 column gap-4">
+        <h1 class="text-h5 text-weight-bold mb-0">{{ t('publicCustomerBookings.title') }}</h1>
+
+        <div v-if="isLoading" class="row justify-center p-8">
+            <q-spinner color="primary" size="48px" />
+        </div>
+
+        <AppAlertBanner v-else-if="isLoadFailed" variant="error">
+            {{ t('publicCustomerBookings.loadFailed') }}
+            <template #action>
+                <q-btn flat no-caps :label="t('publicCustomerBookings.retry')" @click="refresh" />
+            </template>
+        </AppAlertBanner>
+
+        <template v-else>
+            <h2 class="text-subtitle1 text-weight-medium mb-0">{{ t('publicCustomerBookings.upcoming') }}</h2>
+            <PublicCustomerBookingCard v-for="booking in upcoming" :key="booking.summary.id" :booking="booking"
+                @change-trip="openTrips(booking)" @reduce="openSeats(booking)" @cancel="onCancel(booking)" />
+            <div v-if="upcoming.length === 0" class="column items-start gap-2">
+                <p class="mb-0!">{{ t('publicCustomerBookings.noUpcoming') }}</p>
+                <q-btn color="primary" no-caps :label="t('publicCustomerBookings.seePrograms')"
+                    :to="{ name: 'public.home' }" />
+            </div>
+
+            <template v-if="history.length > 0">
+                <h2 class="text-subtitle1 text-weight-medium mb-0">{{ t('publicCustomerBookings.history') }}</h2>
+                <q-list bordered separator class="bg-white rounded-borders" data-testid="history">
+                    <q-item v-for="booking in history" :key="booking.summary.id">
+                        <q-item-section>
+                            <q-item-label>{{ booking.summary.productName || booking.summary.programName }}</q-item-label>
+                            <q-item-label class="whitespace-pre-line">{{ departureLabel(booking) }}</q-item-label>
+                            <q-item-label caption>{{ booking.summary.ticketSummary }}</q-item-label>
+                            <q-item-label v-if="booking.total !== null" caption>
+                                {{ t('publicCustomerBookings.total', { total: formatBookingTotal(booking.total, String(locale), t) }) }}
+                            </q-item-label>
+                        </q-item-section>
+                        <q-item-section v-if="booking.status === 'cancelled'" side>
+                            <q-badge color="grey-7" :label="t('publicCustomerBookings.cancelled')" />
+                        </q-item-section>
+                    </q-item>
+                </q-list>
+            </template>
+        </template>
+
+        <template v-if="selected !== null">
+            <PublicCustomerBookingSeatsDialog v-if="openDialog === 'seats'" v-model="isDialogOpen" :booking="selected"
+                :is-saving="isSaving" @confirm="onReduce" />
+            <PublicCustomerBookingTripDialog v-if="openDialog === 'trip'" v-model="isDialogOpen" :booking="selected"
+                :trips="trips" :is-saving="isSaving" :error-message="dialogError" @confirm="onChangeTrip" />
+        </template>
+    </q-page>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue';
+import { useQuasar } from 'quasar';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
+import PublicCustomerBookingCard from '../components/public-customer/PublicCustomerBookingCard.vue';
+import PublicCustomerBookingSeatsDialog from '../components/public-customer/PublicCustomerBookingSeatsDialog.vue';
+import PublicCustomerBookingTripDialog from '../components/public-customer/PublicCustomerBookingTripDialog.vue';
+import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
+import { useConfirmDialog } from '../composables/useConfirmDialog';
+import { useCustomerBookings, type CustomerBooking } from '../composables/useCustomerBookings';
+import { useCustomerSession } from '../composables/useCustomerSession';
+import type { BookingTripOption } from '../models/public-booking/public-booking.types';
+import { PublicApiRequestError, publicApiErrorStatus } from '../services/publicApi';
+import { formatDepartureLabel } from '../utilities/program-timezone-datetime';
+import { formatBookingTotal } from '../utilities/ticket-type-display';
+
+const { t, locale } = useI18n();
+const $q = useQuasar();
+const router = useRouter();
+const { confirm } = useConfirmDialog();
+const { customer, setFromPayload } = useCustomerSession();
+const { bookings, load, loadTrips, changeTrip, reduce, cancel } = useCustomerBookings();
+
+const isLoading = ref(true);
+const isLoadFailed = ref(false);
+const isSaving = ref(false);
+
+const openDialog = ref<'seats' | 'trip' | null>(null);
+const selectedId = ref('');
+const trips = ref<BookingTripOption[] | null>(null);
+const dialogError = ref('');
+
+const isDialogOpen = computed({
+    get: () => openDialog.value !== null,
+    set: (isOpen) => {
+        if (!isOpen) {
+            openDialog.value = null;
+        }
+    },
+});
+
+const upcoming = computed(() => bookings.value.filter((booking) => booking.status === 'upcoming'));
+const selected = computed(() => upcoming.value.find((booking) => booking.summary.id === selectedId.value) ?? null);
+/** Latest departure first. */
+const history = computed(() => bookings.value.filter((booking) => booking.status !== 'upcoming').reverse());
+
+function departureLabel(booking: CustomerBooking): string {
+    const { departureAt, timezone } = booking.summary;
+    return departureAt === '' ? '—' : formatDepartureLabel(departureAt, timezone, String(locale.value));
+}
+
+/** Whether the session ended, in which case the customer signs in again. */
+function leaveIfSignedOut(error: unknown): boolean {
+    if (publicApiErrorStatus(error) !== 401) {
+        return false;
+    }
+
+    setFromPayload({ customer: null });
+    void router.replace({ name: 'public.customer.login' });
+    return true;
+}
+
+async function refresh(): Promise<void> {
+    isLoadFailed.value = false;
+
+    try {
+        await load();
+    } catch (error) {
+        isLoadFailed.value = !leaveIfSignedOut(error);
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+/** Runs a change, then shows the bookings as the server has them now, whether it was accepted or not. */
+async function save(change: () => Promise<void>, successMessage: string): Promise<void> {
+    isSaving.value = true;
+    dialogError.value = '';
+
+    try {
+        await change();
+        openDialog.value = null;
+        $q.notify({ type: 'positive', message: successMessage });
+        await refresh();
+    } catch (error) {
+        if (!leaveIfSignedOut(error)) {
+            await refresh();
+            await showRefusal(error);
+        }
+    } finally {
+        isSaving.value = false;
+    }
+}
+
+async function showRefusal(error: unknown): Promise<void> {
+    if (error instanceof PublicApiRequestError && error.payload.errors?.trip_id !== undefined) {
+        dialogError.value = t('publicCustomerBookings.tripRefused');
+        await refreshTrips();
+        return;
+    }
+
+    const status = publicApiErrorStatus(error);
+    openDialog.value = null;
+    $q.notify({
+        type: 'negative',
+        message: t(
+            status === 422 || status === 404
+                ? 'publicCustomerBookings.changeRefused'
+                : 'publicCustomerBookings.changeFailed',
+        ),
+    });
+}
+
+function openSeats(booking: CustomerBooking): void {
+    selectedId.value = booking.summary.id;
+    dialogError.value = '';
+    openDialog.value = 'seats';
+}
+
+async function openTrips(booking: CustomerBooking): Promise<void> {
+    selectedId.value = booking.summary.id;
+    dialogError.value = '';
+    openDialog.value = 'trip';
+    await refreshTrips();
+}
+
+async function refreshTrips(): Promise<void> {
+    trips.value = null;
+
+    try {
+        trips.value = await loadTrips(selectedId.value);
+    } catch (error) {
+        if (!leaveIfSignedOut(error)) {
+            dialogError.value ||= t('publicCustomerBookings.tripsFailed');
+        }
+    }
+}
+
+function onReduce(quantitiesToKeep: Record<string, number>): Promise<void> {
+    return save(() => reduce(selectedId.value, quantitiesToKeep), t('publicCustomerBookings.seatsReduced'));
+}
+
+function onChangeTrip(tripId: string): Promise<void> {
+    return save(() => changeTrip(selectedId.value, tripId), t('publicCustomerBookings.tripChanged'));
+}
+
+function onCancel(booking: CustomerBooking): void {
+    confirm({
+        title: t('publicCustomerBookings.cancel'),
+        message: t('publicCustomerBookings.cancelConfirm', { departure: departureLabel(booking).replace('\n', ', ') }),
+        okLabel: t('publicCustomerBookings.cancel'),
+        cancelLabel: t('publicBookingCancel.keepBooking'),
+        isDestructive: true,
+        onOk: () => save(() => cancel(booking.summary.id), t('publicCustomerBookings.cancelDone')),
+    });
+}
+
+onMounted(() => void refresh());
+
+// Signed out from the menu: the bookings leave the screen too.
+watch(customer, (current) => {
+    if (current === null) {
+        void router.replace({ name: 'public.customer.login' });
+    }
+});
+</script>

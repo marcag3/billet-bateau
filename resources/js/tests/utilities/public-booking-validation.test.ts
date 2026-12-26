@@ -34,13 +34,10 @@ const trip: BookingTripOption = {
     product_name: 'Tour',
     product_description: null,
     product_banner_url: null,
-    boat_type_id: null,
-    boat_type_name: null,
     boat_type_banner_url: null,
-    water_route_id: null,
     water_route_name: null,
     water_route_duration_minutes: null,
-    water_route_trace_geojson: null,
+    ticket_constraints: null,
 };
 
 function t(key: string, params?: Record<string, string>): string {
@@ -117,6 +114,30 @@ describe('validatePublicBookingTickets', () => {
         expect(result.canContinue).toBe(false);
         expect(result.errors).toEqual({
             adult: 'publicBooking.totalExceedsTrip',
+        });
+    });
+
+    it('says that there are not enough seats next to a type that was chosen', () => {
+        const result = validatePublicBookingTickets({
+            ticketTypeOptions: ticketTypes.map((type) => ({ ...type, depends_on_ticket_type_id: null })),
+            ticketQuantities: { adult: 0, child: 1 },
+            selectedTrip: { ...trip, remaining_capacity: 0 },
+            t,
+        });
+
+        expect(result.errors).toEqual({ child: 'publicBooking.totalExceedsTrip' });
+    });
+
+    it('never shows the id of a reference ticket type that is missing', () => {
+        const result = validatePublicBookingTickets({
+            ticketTypeOptions: ticketTypes.filter(({ id }) => id !== 'adult'),
+            ticketQuantities: { child: 1 },
+            selectedTrip: trip,
+            t,
+        });
+
+        expect(result.errors).toEqual({
+            child: 'publicBooking.dependencyRequiresReference:{"reference":"common.unknownTicketType","dependent":"Child"}',
         });
     });
 
@@ -203,5 +224,36 @@ describe('validatePublicBookingTickets', () => {
 
         expect(result.canContinue).toBe(true);
         expect(result.errors).toEqual({});
+    });
+});
+
+describe('validatePublicBookingTickets on a trip with constraints', () => {
+    const [adult] = ticketTypes;
+    const student = { ...adult, id: 'student', title: 'Student', min_per_purchase: 0 };
+    const validate = (ticketQuantities: Record<string, number>) =>
+        validatePublicBookingTickets({
+            ticketTypeOptions: [adult, student],
+            ticketQuantities,
+            selectedTrip: {
+                remaining_capacity: 10,
+                ticket_constraints: { allowed_ticket_type_ids: ['adult', 'student'], min_per_booking: 3, max_per_booking: 4 },
+            },
+            t,
+        });
+
+    it('counts all the types together', () => {
+        expect(validate({ adult: 2, student: 1 }).canContinue).toBe(true);
+        expect(validate({ adult: 2, student: 2 }).canContinue).toBe(true);
+    });
+
+    it('blocks a booking outside the limits, next to a type that was chosen', () => {
+        expect(validate({ adult: 0, student: 2 })).toMatchObject({
+            canContinue: false,
+            errors: { student: 'publicBooking.minPerBooking:{"min":"3"}' },
+        });
+        expect(validate({ adult: 2, student: 3 })).toMatchObject({
+            canContinue: false,
+            errors: { adult: 'publicBooking.maxPerBooking:{"max":"4"}' },
+        });
     });
 });

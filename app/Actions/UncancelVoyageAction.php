@@ -4,10 +4,13 @@ namespace App\Actions;
 
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
+use App\Models\Trip;
 use App\Models\Voyage;
 use App\Notifications\BookingReactivationNotification;
 use App\Support\AppLocale;
+use App\Support\BookingMailFormatter;
 use App\Support\Voyages\VoyageProgramResolver;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -37,35 +40,35 @@ final class UncancelVoyageAction
             ]);
         }
 
-        if ($trip->scheduled_departure_at->isPast()) {
+        if (! $trip->isRestorable()) {
             throw ValidationException::withMessages([
-                'voyage' => __('This trip cannot be uncancelled after departure.'),
+                'voyage' => __('The day of this trip is over: it can no longer be uncancelled.'),
             ]);
         }
 
-        $bookingsToRestore = Booking::onlyTrashed()
-            ->where('cancelled_by_voyage_id', $voyage->getKey())
-            ->with([
-                'program:id,name,email_signature,timezone',
-                'trip:id,scheduled_departure_at,product_id',
-                'trip.product:id,name,description,banner_object_key,boat_type_id',
-                'trip.product.boatType:id,banner_object_key',
-                'bookingTickets.ticketType:id,title',
-            ])
-            ->get();
-
         $createdForTripCancellation = $voyage->cancelled_from_status === null;
 
-        DB::transaction(function () use ($voyage, $bookingsToRestore, $createdForTripCancellation, $userId): void {
+        $bookingsToRestore = DB::transaction(function () use ($voyage, $trip, $createdForTripCancellation, $userId): Collection {
+            // A sale made offline may be cancelled with the trip until this lock.
+            Trip::query()->whereKey($trip->getKey())->lockForUpdate()->first(['id']);
+
+            $bookingsToRestore = Booking::onlyTrashed()
+                ->where('cancelled_by_voyage_id', $voyage->getKey())
+                ->with(BookingMailFormatter::RELATIONS)
+                ->get();
+
             foreach ($bookingsToRestore as $booking) {
+                $booking->cancelled_by = null;
                 $booking->cancelled_by_voyage_id = null;
+                $booking->restartDepartureFollowUp();
                 $booking->restore();
             }
 
-            if ($createdForTripCancellation) {
+            // Another device may have boarded someone on it since: they stay on the manifest.
+            if ($createdForTripCancellation && $voyage->passengers()->doesntExist()) {
                 $voyage->delete();
 
-                return;
+                return $bookingsToRestore;
             }
 
             $restoredStatus = VoyageStatus::tryFrom((string) $voyage->cancelled_from_status)
@@ -80,21 +83,24 @@ final class UncancelVoyageAction
 
             $voyage->status = $restoredStatus;
             $voyage->cancelled_from_status = null;
+            $voyage->cancellation_reason = null;
             $voyage->user_id ??= $userId;
             $voyage->save();
+
+            return $bookingsToRestore;
         });
 
         foreach ($bookingsToRestore as $booking) {
             $contactEmail = $booking->contact_email;
 
-            if ($contactEmail === null || trim($contactEmail) === '') {
+            if ($contactEmail === null || trim($contactEmail) === '' || $booking->isConfirmationExpired()) {
                 continue;
             }
 
             $locale = AppLocale::normalize($booking->contact_locale);
 
             Notification::route('mail', $contactEmail)
-                ->notify(new BookingReactivationNotification($booking, mailLocale: $locale));
+                ->notify((new BookingReactivationNotification($booking))->locale($locale));
         }
 
         return $voyage->fresh() ?? $voyage;

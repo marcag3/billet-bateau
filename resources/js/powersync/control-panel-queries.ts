@@ -1,15 +1,13 @@
 /**
  * Control panel live queries (TanStack DB).
  *
- * Day-scoped joins, includes, and aggregates for the program control panel.
+ * Joins and includes for the program control panel.
  * Prefer composing queries here over hand-rolled Maps in Vue composables.
  *
- * @see docs/liveQuery.md
  * @see https://tanstack.com/db/latest/docs/guides/live-queries
  */
 
 import {
-    count,
     eq,
     toArray,
     type InitialQueryBuilder,
@@ -18,38 +16,31 @@ import {
 import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from './joined-queries';
 import type { ControlPanelQueryCollections } from './control-panel-collection-types';
 import { toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
-import { resolveControlPanelTripDisplayStatus } from '../utilities/control-panel-day-board';
+import { controlPanelCardReservedCount } from '../utilities/control-panel-day-board';
+import { ticketsWithoutPassenger } from '../utilities/booking-attendance';
+import { currentTripVoyage } from '../utilities/trip-voyage';
+import { bookingConfirmationState } from '../utilities/booking-confirmation';
+import { timeOnWaterMinutes } from '../utilities/water-route-times';
 import type { VoyageOutput } from './voyages.collection';
 import type { PassengerOutput } from './passengers.collection';
 import type { BookingTicketOutput } from './booking-tickets.collection';
-import type { CheckInOutput } from './check-ins.collection';
 import { isBookingCancelled } from '../composables/useBookingAdminCrud';
 import {
-    derivePendingBookingGroups,
+    groupTicketsByBookingId,
+    splitUnboardedTickets,
+    type ControlPanelBookingTicketRow,
     type ControlPanelPendingBookingGroup,
 } from '../utilities/control-panel-manifest';
 
-function isActiveBookingRow(booking: { deleted_at?: unknown }): boolean {
-    return !isBookingCancelled(
-        booking.deleted_at == null ? null : String(booking.deleted_at),
-    );
-}
-
 export type { ControlPanelQueryCollections } from './control-panel-collection-types';
-
-export type ControlPanelDayStatsRow = {
-    metric: 'booked' | 'manifestCount' | 'returned';
-    value: number;
-};
-
-const DAY_STATS_METRICS = ['booked', 'manifestCount', 'returned'] as const;
 
 type VoyageBoatPivotRow = { id: string; boat_id: string | null };
 type VoyageGuidePivotRow = { id: string; guide_id: string | null };
 
 type VoyageIncludeRow = VoyageOutput & {
+    routeDurationMinutes: number | null | undefined;
+    routePreparationMinutes: number | null | undefined;
     passengers: PassengerOutput[];
-    checkIns: CheckInOutput[];
     voyageBoatPivotIds: VoyageBoatPivotRow[];
     voyageGuidePivotIds: VoyageGuidePivotRow[];
 };
@@ -64,10 +55,6 @@ export function tripDepartureMatchesLocalDateYmd(
     }
     const local = toTimezoneDateYmd(String(scheduledDepartureAt), timezone);
     return local != null && local === dateYmd.trim();
-}
-
-export function passengerOnReturnedVoyage(voyage: Pick<VoyageOutput, 'status'>): boolean {
-    return resolveControlPanelTripDisplayStatus(voyage) === 'returned';
 }
 
 function programTripWhere(
@@ -101,113 +88,22 @@ export function buildProgramTripsJoinedSubquery(
             product_id: trip.product_id,
             product_name: product.name,
             scheduled_departure_at: trip.scheduled_departure_at,
+            ticket_setup: trip.ticket_setup,
             boat_type_id: product.boat_type_id,
             water_route_id: product.water_route_id,
             capacity: product.capacity,
             boatTypeName: boatType.name,
             waterRouteName: waterRoute.name,
             waterRouteDurationMinutes: waterRoute.duration_minutes,
+            waterRoutePreparationMinutes: waterRoute.preparation_minutes,
             productBannerObjectKey: product.banner_object_key,
         }));
 }
 
-/** Used by day-stats union query only; trip cards filter by date in Vue. */
-export function buildTripsForProgramDayQuery(
-    qb: InitialQueryBuilder,
-    cols: ControlPanelQueryCollections,
-    programId: string,
-    dateYmd: string,
-    timezone: string,
-) {
-    const ymd = dateYmd.trim();
-    return buildProgramTripsJoinedSubquery(qb, cols, programId).fn.where((row) => {
-        const tripRow = row as unknown as TripWithRelationsRow & {
-            trip?: { scheduled_departure_at?: unknown };
-        };
-        const dep =
-            tripRow.trip?.scheduled_departure_at ?? tripRow.scheduled_departure_at;
-        return tripDepartureMatchesLocalDateYmd(dep, ymd, timezone);
-    });
-}
-
 /**
- * Day-level counts via unionAll of three aggregate branches (requires @tanstack/db >= 0.6.7).
- */
-export function buildControlPanelDayStatsQuery(
-    qb: InitialQueryBuilder,
-    cols: ControlPanelQueryCollections,
-    programId: string,
-    dateYmd: string,
-    timezone: string,
-) {
-    const tripsForDay = buildTripsForProgramDayQuery(qb, cols, programId, dateYmd, timezone);
-    const bookedBranch = qb
-        .from({ ticket: cols.booking_tickets })
-        .innerJoin({ booking: cols.bookings }, ({ ticket, booking }) =>
-            eq(ticket.booking_id, booking.id),
-        )
-        .innerJoin({ bookedDayTrip: tripsForDay }, ({ booking, bookedDayTrip }) =>
-            eq(booking.trip_id, bookedDayTrip.id),
-        )
-        .fn.where((row) => isActiveBookingRow(row.booking as { deleted_at?: unknown }))
-        .select(({ ticket }) => ({
-            metric: 'booked' as const,
-            value: count(ticket.id),
-        }));
-
-    const manifestBranch = qb
-        .from({ manifestPassenger: cols.passengers })
-        .innerJoin({ manifestVoyage: cols.voyages }, ({ manifestPassenger, manifestVoyage }) =>
-            eq(manifestPassenger.voyage_id, manifestVoyage.id),
-        )
-        .innerJoin({ manifestDayTrip: tripsForDay }, ({ manifestVoyage, manifestDayTrip }) =>
-            eq(manifestVoyage.trip_id, manifestDayTrip.id),
-        )
-        .select(({ manifestPassenger }) => ({
-            metric: 'manifestCount' as const,
-            value: count(manifestPassenger.id),
-        }));
-
-    const returnedBranch = qb
-        .from({ returnedPassenger: cols.passengers })
-        .innerJoin({ returnedVoyage: cols.voyages }, ({ returnedPassenger, returnedVoyage }) =>
-            eq(returnedPassenger.voyage_id, returnedVoyage.id),
-        )
-        .innerJoin({ returnedDayTrip: tripsForDay }, ({ returnedVoyage, returnedDayTrip }) =>
-            eq(returnedVoyage.trip_id, returnedDayTrip.id),
-        )
-        .fn.where((row) =>
-            passengerOnReturnedVoyage(row.returnedVoyage as unknown as VoyageOutput),
-        )
-        .select(({ returnedPassenger }) => ({
-            metric: 'returned' as const,
-            value: count(returnedPassenger.id),
-        }));
-
-    return qb.unionAll(bookedBranch, manifestBranch, returnedBranch);
-}
-
-export function reduceDayStatsRows(
-    rows: ControlPanelDayStatsRow[] | undefined,
-): { booked: number; manifestCount: number; returned: number } {
-    const totals = {
-        booked: 0,
-        manifestCount: 0,
-        returned: 0,
-    };
-    for (const row of rows ?? []) {
-        const metric = row.metric;
-        if (!DAY_STATS_METRICS.includes(metric)) {
-            continue;
-        }
-        totals[metric] = Number(row.value ?? 0);
-    }
-    return totals;
-}
-
-/**
- * Day trips with nested includes: booking tickets and voyage (passengers + pivots).
- * Booking include correlates from `bookings` (`eq(booking.trip_id, trip.id)`), not via a join alias.
+ * Day trips with nested includes: booking tickets and voyages (passengers + pivots).
+ * The booking include starts from `booking_tickets`: rows are keyed by the `from` source, and starting
+ * from `bookings` makes the whole query fail as soon as one booking has several tickets.
  */
 export function buildControlPanelTripCardsQuery(
     qb: InitialQueryBuilder,
@@ -225,20 +121,22 @@ export function buildControlPanelTripCardsQuery(
             product_id: trip.product_id,
             product_name: trip.product_name,
             scheduled_departure_at: trip.scheduled_departure_at,
+            ticket_setup: trip.ticket_setup,
             boat_type_id: trip.boat_type_id,
             water_route_id: trip.water_route_id,
             capacity: trip.capacity,
             boatTypeName: trip.boatTypeName,
             waterRouteName: trip.waterRouteName,
             waterRouteDurationMinutes: trip.waterRouteDurationMinutes,
+            waterRoutePreparationMinutes: trip.waterRoutePreparationMinutes,
             productBannerObjectKey: trip.productBannerObjectKey,
             bookingTickets: toArray(
                 qb
-                    .from({ booking: cols.bookings })
-                    .where(({ booking }) => eq(booking.trip_id, trip.id))
-                    .innerJoin({ ticket: cols.booking_tickets }, ({ booking, ticket }) =>
-                        eq(booking.id, ticket.booking_id),
+                    .from({ ticket: cols.booking_tickets })
+                    .innerJoin({ booking: cols.bookings }, ({ ticket, booking }) =>
+                        eq(ticket.booking_id, booking.id),
                     )
+                    .where(({ booking }) => eq(booking.trip_id, trip.id))
                     .select(({ ticket, booking }) => ({
                         id: ticket.id,
                         booking_id: ticket.booking_id,
@@ -248,16 +146,20 @@ export function buildControlPanelTripCardsQuery(
                         country: ticket.country,
                         custom_fields: ticket.custom_fields,
                         waiver_confirmation_id: ticket.waiver_confirmation_id,
+                        released_at: ticket.released_at,
                         booking_deleted_at: booking.deleted_at,
+                        booking_attendance_confirmed_at: booking.attendance_confirmed_at,
+                        booking_confirmation_expires_at: booking.confirmation_expires_at,
                     })),
             ),
-            voyage: toArray(
+            voyages: toArray(
                 qb
                     .from({ voyage: cols.voyages })
+                    .leftJoin({ voyageRoute: cols.water_routes }, ({ voyage, voyageRoute }) =>
+                        eq(voyage.water_route_id, voyageRoute.id),
+                    )
                     .where(({ voyage }) => eq(voyage.trip_id, trip.id))
-                    .orderBy(({ voyage }) => voyage.id, 'asc')
-                    .limit(1)
-                    .select(({ voyage }) => ({
+                    .select(({ voyage, voyageRoute }) => ({
                         id: voyage.id,
                         program_id: voyage.program_id,
                         user_id: voyage.user_id,
@@ -267,6 +169,8 @@ export function buildControlPanelTripCardsQuery(
                         started_at: voyage.started_at,
                         arrived_at: voyage.arrived_at,
                         status: voyage.status,
+                        routeDurationMinutes: voyageRoute.duration_minutes,
+                        routePreparationMinutes: voyageRoute.preparation_minutes,
                         passengers: toArray(
                             qb
                                 .from({ passenger: cols.passengers })
@@ -276,19 +180,9 @@ export function buildControlPanelTripCardsQuery(
                                     voyage_id: passenger.voyage_id,
                                     name: passenger.name,
                                     booking_id: passenger.booking_id,
+                                    booking_ticket_id: passenger.booking_ticket_id,
                                     check_in_id: passenger.check_in_id,
                                     notes: passenger.notes,
-                                })),
-                        ),
-                        checkIns: toArray(
-                            qb
-                                .from({ checkIn: cols.check_ins })
-                                .where(({ checkIn }) => eq(checkIn.voyage_id, voyage.id))
-                                .select(({ checkIn }) => ({
-                                    id: checkIn.id,
-                                    booking_id: checkIn.booking_id,
-                                    voyage_id: checkIn.voyage_id,
-                                    notes: checkIn.notes,
                                 })),
                         ),
                         voyageBoatPivotIds: toArray(
@@ -314,20 +208,6 @@ export function buildControlPanelTripCardsQuery(
         }));
 }
 
-function firstRowOrValue<T>(value: T | T[] | { toArray: T[] } | null | undefined): T | null {
-    if (value == null) {
-        return null;
-    }
-    if (Array.isArray(value)) {
-        return value[0] ?? null;
-    }
-    if (typeof value === 'object' && 'toArray' in value) {
-        const rows = (value as { toArray: T[] }).toArray;
-        return rows[0] ?? null;
-    }
-    return value;
-}
-
 function asArray<T>(value: T[] | { toArray?: T[] | (() => T[]) } | null | undefined): T[] {
     if (value == null) {
         return [];
@@ -347,6 +227,8 @@ function asArray<T>(value: T[] | { toArray?: T[] | (() => T[]) } | null | undefi
 
 type BookingTicketIncludeRow = BookingTicketOutput & {
     booking_deleted_at?: string | null;
+    booking_attendance_confirmed_at?: string | null;
+    booking_confirmation_expires_at?: string | null;
 };
 
 function normalizeBookingTicketRow(raw: unknown): BookingTicketIncludeRow {
@@ -407,37 +289,44 @@ function normalizeBookingTicketRow(raw: unknown): BookingTicketIncludeRow {
                 : row.waiver_confirmation_id != null
                   ? String(row.waiver_confirmation_id)
                   : null,
+        released_at:
+            ticket.released_at != null
+                ? String(ticket.released_at)
+                : row.released_at != null
+                  ? String(row.released_at)
+                  : null,
         booking_deleted_at: bookingDeletedAt,
+        booking_attendance_confirmed_at:
+            ticket.booking_attendance_confirmed_at != null
+                ? String(ticket.booking_attendance_confirmed_at)
+                : null,
+        booking_confirmation_expires_at:
+            ticket.booking_confirmation_expires_at != null
+                ? String(ticket.booking_confirmation_expires_at)
+                : null,
     };
 }
 
-function cancelledBookingIdsFromTickets(
-    tickets: readonly BookingTicketIncludeRow[],
-): Set<string> {
-    const ids = new Set<string>();
-    for (const ticket of tickets) {
-        const bookingId = String(ticket.booking_id ?? '').trim();
-        if (bookingId.length === 0) {
-            continue;
-        }
-        if (isBookingCancelled(ticket.booking_deleted_at)) {
-            ids.add(bookingId);
-        }
-    }
-    return ids;
-}
+/**
+ * Leaves out the tickets of bookings that were not confirmed in time: they hold no seat, and nobody
+ * expects these guests. Whoever boarded with such a booking stays.
+ */
+function withoutExpiredTickets(
+    tickets: BookingTicketIncludeRow[],
+    passengers: readonly PassengerOutput[],
+    nowMs: number,
+): BookingTicketIncludeRow[] {
+    const expiredTicketIds = new Set(
+        ticketsWithoutPassenger(tickets, passengers)
+            .filter(
+                (ticket) =>
+                    bookingConfirmationState(ticket.booking_confirmation_expires_at, nowMs) ===
+                    'expired',
+            )
+            .map((ticket) => ticket.id),
+    );
 
-function passengersExcludingCancelledBookings(
-    passengers: PassengerOutput[],
-    cancelledBookingIds: ReadonlySet<string>,
-): PassengerOutput[] {
-    return passengers.filter((passenger) => {
-        const bookingId = String(passenger.booking_id ?? '').trim();
-        if (bookingId.length === 0) {
-            return true;
-        }
-        return !cancelledBookingIds.has(bookingId);
-    });
+    return tickets.filter((ticket) => !expiredTicketIds.has(ticket.id));
 }
 
 function isTripCancelled(voyage: VoyageOutput | null): boolean {
@@ -465,37 +354,8 @@ function activeBookingTickets(
     );
 }
 
-function passengersForTripCard(
-    passengers: PassengerOutput[],
-    cancelledBookingIds: ReadonlySet<string>,
-    voyage: VoyageOutput | null,
-): PassengerOutput[] {
-    if (isTripCancelled(voyage)) {
-        return passengers;
-    }
-
-    return passengersExcludingCancelledBookings(passengers, cancelledBookingIds);
-}
-
-function checkedInBookingIdsForTripCard(
-    checkIns: CheckInOutput[],
-    cancelledBookingIds: ReadonlySet<string>,
-    voyage: VoyageOutput | null,
-): string[] {
-    return checkIns
-        .map((checkIn) => String(checkIn.booking_id ?? '').trim())
-        .filter((id) => {
-            if (id.length === 0) {
-                return false;
-            }
-            if (isTripCancelled(voyage)) {
-                return true;
-            }
-            return !cancelledBookingIds.has(id);
-        });
-}
-
-function bookingTicketDisplayName(ticket: BookingTicketOutput): string {
+/** Name on the manifest, « — » when nothing names the guest. */
+export function bookingTicketDisplayName(ticket: Pick<BookingTicketOutput, 'name' | 'email'>): string {
     const name = String(ticket.name ?? '').trim();
     if (name.length > 0) {
         return name;
@@ -507,21 +367,22 @@ function bookingTicketDisplayName(ticket: BookingTicketOutput): string {
     return '—';
 }
 
-function extractVoyageInclude(voyage: ControlPanelTripCardQueryRow['voyage']): VoyageIncludeRow | null {
-    return firstRowOrValue(
-        voyage as unknown as
-            | VoyageIncludeRow
-            | VoyageIncludeRow[]
-            | { toArray: VoyageIncludeRow[] }
-            | null
-            | undefined,
-    );
+function toBookingTicketRow(ticket: BookingTicketIncludeRow): ControlPanelBookingTicketRow {
+    return {
+        id: String(ticket.id),
+        name: bookingTicketDisplayName(ticket),
+        booking_id: String(ticket.booking_id ?? ''),
+        ticket_type_id: ticket.ticket_type_id,
+        attendance_confirmed: ticket.booking_attendance_confirmed_at != null,
+        awaiting_confirmation: ticket.booking_confirmation_expires_at != null,
+    };
 }
 
 function stripVoyageInclude(voyageInclude: VoyageIncludeRow): VoyageOutput {
     const {
+        routeDurationMinutes: _routeDurationMinutes,
+        routePreparationMinutes: _routePreparationMinutes,
         passengers: _passengers,
-        checkIns: _checkIns,
         voyageBoatPivotIds: _voyageBoatPivotIds,
         voyageGuidePivotIds: _voyageGuidePivotIds,
         ...voyage
@@ -531,99 +392,62 @@ function stripVoyageInclude(voyageInclude: VoyageIncludeRow): VoyageOutput {
 
 export function mapControlPanelTripCardRow(
     row: ControlPanelTripCardQueryRow,
+    nowMs: number,
 ): {
     trip: TripWithRelationsRow;
     voyage: VoyageOutput | null;
+    /** On the route of the departure, else the one of the product. */
+    timeOnWaterMinutes: number | null;
+    /**
+     * Whoever boarded stays here, even if their booking was cancelled meanwhile, or if they are on
+     * another departure of the trip.
+     */
     passengers: PassengerOutput[];
-    bookedTicketNames: string[];
     bookedCount: number;
     activeBookedCount: number;
-    bookingTickets: { id: string; name: string; booking_id: string }[];
-    checkedInBookingIds: string[];
     pendingBookingGroups: ControlPanelPendingBookingGroup[];
-    activePassengers: PassengerOutput[];
+    /** Not checked in, seat given away: they take no seat unless they are readmitted. */
+    releasedBookingGroups: ControlPanelPendingBookingGroup[];
     activePendingBookingGroups: ControlPanelPendingBookingGroup[];
-    voyageBoatPivotIds: string[];
-    voyageGuidePivotIds: string[];
+    /** Covers cancelled bookings too, for whoever boarded with one. */
+    ticketTypeIdsByTicketId: Record<string, string | null>;
     initialBoatIds: string[];
     initialGuideIds: string[];
 } {
-    const voyageInclude = extractVoyageInclude(row.voyage);
+    const voyageIncludes = asArray(row.voyages) as unknown as VoyageIncludeRow[];
+    const voyageInclude = currentTripVoyage(voyageIncludes);
     const voyage: VoyageOutput | null = voyageInclude
         ? stripVoyageInclude(voyageInclude)
         : null;
-    const allTickets = asArray(row.bookingTickets).map(normalizeBookingTicketRow);
-    const cancelledBookingIds = cancelledBookingIdsFromTickets(allTickets);
+    const passengers = voyageIncludes.flatMap((include) => asArray(include.passengers));
+    const ticketRows = asArray(row.bookingTickets).map(normalizeBookingTicketRow);
+    const allTickets = withoutExpiredTickets(ticketRows, passengers, nowMs);
     const tickets = bookingTicketsForTripCard(allTickets, voyage);
     const activeTickets = activeBookingTickets(allTickets);
-    const names: string[] = [];
-    for (const bt of tickets) {
-        const label = bookingTicketDisplayName(bt);
-        if (label !== '—') {
-            names.push(label);
-        }
-    }
 
-    const allPassengers = asArray(voyageInclude?.passengers);
-    const passengers = passengersForTripCard(
-        allPassengers,
-        cancelledBookingIds,
-        voyage,
-    );
-    const activePassengers = passengersExcludingCancelledBookings(
-        allPassengers,
-        cancelledBookingIds,
-    );
-    const checkIns = asArray(voyageInclude?.checkIns);
     const voyageBoatPivots = asArray(voyageInclude?.voyageBoatPivotIds);
     const voyageGuidePivots = asArray(voyageInclude?.voyageGuidePivotIds);
 
-    const bookingTickets = tickets.map((bt) => ({
-        id: String(bt.id),
-        name: bookingTicketDisplayName(bt),
-        booking_id: String(bt.booking_id ?? ''),
-    }));
-
-    const checkedInBookingIds = checkedInBookingIdsForTripCard(
-        checkIns,
-        cancelledBookingIds,
-        voyage,
-    );
-
-    const pendingBookingGroups = derivePendingBookingGroups(
-        bookingTickets,
-        checkedInBookingIds,
-    );
-
-    const activeBookingTicketsForGroups = activeTickets.map((bt) => ({
-        id: String(bt.id),
-        name: bookingTicketDisplayName(bt),
-        booking_id: String(bt.booking_id ?? ''),
-    }));
-    const activeCheckedInBookingIds = checkedInBookingIdsForTripCard(
-        checkIns,
-        cancelledBookingIds,
-        null,
-    );
-    const activePendingBookingGroups = derivePendingBookingGroups(
-        activeBookingTicketsForGroups,
-        activeCheckedInBookingIds,
-    );
+    const unboarded = splitUnboardedTickets(tickets, passengers);
+    const activeUnboarded = splitUnboardedTickets(activeTickets, passengers);
 
     return {
         trip: row as unknown as TripWithRelationsRow,
         voyage,
+        timeOnWaterMinutes:
+            timeOnWaterMinutes(voyageInclude?.routeDurationMinutes, voyageInclude?.routePreparationMinutes) ??
+            timeOnWaterMinutes(row.waterRouteDurationMinutes, row.waterRoutePreparationMinutes),
         passengers,
-        activePassengers,
-        bookedTicketNames: names,
-        bookedCount: tickets.length,
-        activeBookedCount: activeTickets.length,
-        bookingTickets,
-        checkedInBookingIds,
-        pendingBookingGroups,
-        activePendingBookingGroups,
-        voyageBoatPivotIds: voyageBoatPivots.map((p) => String(p.id)),
-        voyageGuidePivotIds: voyageGuidePivots.map((p) => String(p.id)),
+        bookedCount: tickets.length - unboarded.released.length,
+        activeBookedCount: activeTickets.length - activeUnboarded.released.length,
+        pendingBookingGroups: groupTicketsByBookingId(unboarded.pending.map(toBookingTicketRow)),
+        releasedBookingGroups: groupTicketsByBookingId(unboarded.released.map(toBookingTicketRow)),
+        activePendingBookingGroups: groupTicketsByBookingId(
+            activeUnboarded.pending.map(toBookingTicketRow),
+        ),
+        ticketTypeIdsByTicketId: Object.fromEntries(
+            ticketRows.map((ticket) => [ticket.id, ticket.ticket_type_id]),
+        ),
         initialBoatIds: voyageBoatPivots
             .map((p) => String(p.boat_id ?? '').trim())
             .filter((id) => id.length > 0),
@@ -631,6 +455,19 @@ export function mapControlPanelTripCardRow(
             .map((p) => String(p.guide_id ?? '').trim())
             .filter((id) => id.length > 0),
     };
+}
+
+/** Seats taken on each trip, counted like the server does before it accepts a ticket. */
+export function seatsTakenByTripId(
+    rows: readonly ControlPanelTripCardQueryRow[],
+    nowMs: number,
+): Map<string, number> {
+    return new Map(
+        rows.map((row) => [
+            String(row.id),
+            controlPanelCardReservedCount(mapControlPanelTripCardRow(row, nowMs)),
+        ]),
+    );
 }
 
 function isLiveQueryCollectionPresent(

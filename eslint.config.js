@@ -4,6 +4,204 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import vueParser from 'vue-eslint-parser';
 
+const idPattern = '/(^id|Id)$/';
+const namePattern = '/(name|title)$/i';
+const idFallback = `:matches(${[
+    `[right.name=${idPattern}]`,
+    `[right.property.name=${idPattern}]`,
+    `[right.expression.property.name=${idPattern}]`,
+    `[right.arguments.0.name=${idPattern}]`,
+    `[right.arguments.0.property.name=${idPattern}]`,
+    `[right.arguments.0.expression.property.name=${idPattern}]`,
+].join(', ')})`;
+const nameOrLookup = `:matches(${[
+    `[left.name=${namePattern}]`,
+    `[left.property.name=${namePattern}]`,
+    `[left.expression.property.name=${namePattern}]`,
+    '[left.callee.property.name="get"]',
+    '[left.expression.callee.property.name="get"]',
+].join(', ')})`;
+
+const hasOption = (pattern) => `:has(> ObjectExpression:has(> Property[key.name=${pattern}]))`;
+const withoutTimeZone = `:not(${hasOption('"timeZone"')})`;
+const dateOptions = '/^(dateStyle|timeStyle|weekday|era|year|month|day|dayPeriod|hour|minute|second|timeZoneName)$/';
+const deviceTimezoneMessage =
+    'This uses the timezone of the device. Use `useProgramToday()` or `utilities/program-timezone-datetime.ts`, and UTC to calculate on a date without a time.';
+
+const restrictedSyntax = [
+    'error',
+    {
+        selector: `LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/]${nameOrLookup}${idFallback}`,
+        message: 'Do not show a technical id in place of a missing name or title. Show a neutral text instead.',
+    },
+    ...[
+        'CallExpression[callee.property.name=/^[gs]et(Hours|Minutes|Date|Month|FullYear)$|^getDay$/]',
+        `:matches(NewExpression, CallExpression)[callee.object.name="Intl"][callee.property.name="DateTimeFormat"]${withoutTimeZone}`,
+        `CallExpression[callee.property.name=/^toLocale(Date|Time)String$/]${withoutTimeZone}`,
+        // Numbers have `toLocaleString()` too: only a call that is clearly on a date counts.
+        `CallExpression[callee.property.name="toLocaleString"]:matches([callee.object.callee.name="Date"], ${hasOption(dateOptions)})${withoutTimeZone}`,
+        'ImportDeclaration[source.value="@timestamp-js/core"] > ImportSpecifier[imported.name="today"]',
+    ].map((selector) => ({ selector, message: deviceTimezoneMessage })),
+    {
+        selector:
+            'ExpressionStatement > CallExpression[callee.property.name=/^(insert|update|delete)$/]:matches([callee.object.name=/[cC]ol(lection)?$/], [callee.object.property.name=/[cC]ol(lection)?$/])',
+        message: 'The write may still fail on this device, and the page would announce a success. Use `await ….isPersisted.promise`.',
+    },
+    {
+        selector: 'CallExpression[callee.name=/^watch(Effect)?$/] CallExpression[callee.name="resetForm"]',
+        message: 'A sync that changes the watched row then erases what is typed. Fill the form with `useSavedValues()`.',
+    },
+    {
+        selector:
+            'CallExpression[callee.property.name=/^(where|orderBy|select|groupBy|having|join|(left|right|inner|full)Join)$/] > ArrowFunctionExpression > ObjectPattern[typeAnnotation]',
+        message: 'This type hides the real one, so TypeScript misses a wrong alias or column. Remove it: the query gives the type.',
+    },
+];
+
+const loadedRowsSyntax = {
+    // `value` as a property: a plain variable named `value` holds something else than a collection.
+    selector:
+        'MemberExpression[property.name="toArray"]:matches([object.property.name="value"], [object.expression.property.name="value"])',
+    message: 'This reads the rows loaded so far, which may be none, and the count is then wrong. Use `await ….toArrayWhenReady()`.',
+};
+
+const shownErrorSyntax = {
+    selector: 'ConditionalExpression[test.operator="instanceof"][consequent.property.name="message"]',
+    message: 'Without a network, this shows the text of the browser (« Failed to fetch »). Use `describeError()`.',
+};
+
+// `Literal` and `TemplateElement` are the texts inside a bound attribute, such as `:class="isDark && '…'"`.
+const inTemplateAttribute = (pattern, name) => {
+    const plain = name ? `[key.name="${name}"]` : '';
+    const bound = name ? `[key.argument.name="${name}"]` : '';
+
+    return [
+        `VAttribute[directive=false]${plain} > VLiteral[value=${pattern}]`,
+        `VAttribute[directive=true]${bound} Literal[value=${pattern}]`,
+        `VAttribute[directive=true]${bound} TemplateElement[value.raw=${pattern}]`,
+    ].join(', ');
+};
+
+// Lookaheads for a class attribute. A variant such as `sm:flex` is not the `flex` class that Quasar styles, and
+// `!flex-nowrap` wins over Quasar.
+const withClass = (name) => `(?=.*(?<![\\w:-])${name}(?![\\w-]))`;
+const withClassOrVariant = (name) => `(?=.*(?<![\\w!-])${name}(?![\\w-]))`;
+const withoutClass = (name) => `(?!.*(?<![\\w:-])${name}(?![\\w-]))`;
+const verticalMargin = '(?<![\\w!-])-?m[ytb]?-(?!\\S*!)';
+
+const withAttribute = (pattern) =>
+    `:has(> VAttribute[directive=false][key.name=${pattern}], > VAttribute[directive=true][key.name.name="bind"][key.argument.name=${pattern}])`;
+// These children of a button add nothing to its name.
+const withContent = ':has(> VText[value=/\\S/], > VExpressionContainer, > VElement:not([name=/^q-(badge|menu|popup-proxy|tooltip)$/]))';
+// `:has()` only takes one `>`, so each level has its own.
+const clickableItem = `VElement[name="q-item"]:has(> VStartTag${withAttribute('/^(clickable|to|href)$/')})`;
+
+const restrictedTemplateSyntax = [
+    {
+        selector: inTemplateAttribute('/#[0-9a-f]{6}|\\b(rgb|hsl)a?\\(/i'),
+        message: 'Do not hardcode a color. Use a Quasar or Tailwind color, or a variable of `resources/css/tokens.css`.',
+    },
+    {
+        selector: inTemplateAttribute('/^(secondary|red)/', 'color'),
+        message: 'Red is kept for destructive actions and errors: use `color="negative"` for them, another color for the rest.',
+    },
+    {
+        selector: inTemplateAttribute('/\\btext-grey(-[1-8])?(?![\\w-])/', 'class'),
+        message: 'This grey is too pale to be read on the page background. Use `text-grey-9`.',
+    },
+    {
+        selector: `VElement[name="q-icon"] > VStartTag :matches(${inTemplateAttribute('/^(grey(-[1-6])?|amber(-\\d+)?|warning)$/', 'color')})`,
+        message: 'This color is too pale for an icon on white. Use `grey-7`, or `orange-10` for a warning.',
+    },
+    {
+        selector: inTemplateAttribute(`/^${withClass('flex')}${withClassOrVariant('flex-col')}${withoutClass('no-wrap')}/s`, 'class'),
+        message: 'Quasar makes `flex` wrap, so this column can push its content off the screen. Add `no-wrap`.',
+    },
+    {
+        selector: inTemplateAttribute(`/^${withClass('(flex|row|column)')}${withClassOrVariant('flex-nowrap')}/s`, 'class'),
+        message: '`flex-nowrap` does nothing here: the `flex-wrap` of Quasar wins. Use `no-wrap` from Quasar.',
+    },
+    {
+        selector: `VElement[name="p"] > VStartTag :matches(${inTemplateAttribute(`/${verticalMargin}/`, 'class')})`,
+        message: 'This margin does nothing: the `p { margin: 0 0 16px }` of Quasar wins. Add `!` (`mb-2!`), or remove the class.',
+    },
+    {
+        selector: inTemplateAttribute('/\\[&(\\[[^\\]\\s]*\\]|[^\\]\\s])*__/', 'class'),
+        message: 'Tailwind reads each `_` as a space here, so this class styles nothing. Write `\\_\\_`, or remove the class.',
+    },
+    {
+        selector: `VElement[name="q-icon"] > VStartTag > :matches(${[
+            'VAttribute[directive=false][key.name=/^(aria-label|role)$/]',
+            'VAttribute[directive=true][key.name.name="bind"][key.argument.name=/^(aria-label|role)$/]',
+        ].join(', ')})`,
+        message: 'Quasar hides every icon from screen readers, so this is never read. Add a `sr-only` text next to the icon.',
+    },
+    {
+        selector: `VElement[name=/^q-?dialog$/] > VStartTag:not(:has(> ${[
+            'VAttribute[directive=false][key.name=/^aria-label(ledby)?$/]',
+            'VAttribute[directive=true][key.name.name="bind"][key.argument.name=/^aria-label(ledby)?$/]',
+        ].join(', > ')}))`,
+        message: 'A screen reader announces a dialog by its name. Give its title an `id` for `aria-labelledby`, or add an `aria-label`.',
+    },
+    {
+        selector: `VElement[name="q-dialog"] > VStartTag${withAttribute('/^(persistent|no-esc-dismiss)$/')}`,
+        message: 'Escape has to close every dialog. Use `AppFormDialog`, which asks before it loses changes.',
+    },
+    {
+        selector: `VElement[name="q-btn"]:not(${withContent}) > VStartTag${withAttribute('"icon"')}:not(${withAttribute('/^(label|aria-label)$/')})`,
+        message: 'A screen reader announces this button without a name. Add an `aria-label`, such as `common.actionNamed` for a button of a row.',
+    },
+    {
+        selector: `${clickableItem} VElement[name=/^(q-btn|q-btn-dropdown|button|a|router-link)$/]`,
+        message: 'A button or a link inside another one cannot be reached by every screen reader. Put it next to the item, or use `AppEntityListItem`.',
+    },
+    {
+        selector: `VElement[name="q-list"]:not(:has(> VStartTag${withAttribute('/^(role|tag)$/')})) ${clickableItem}`,
+        message: 'A list may only hold list items, not buttons or links. Use `tag="ul"` with each item in a `<li>`, or `role="none"`.',
+    },
+    {
+        // `@click.stop` without a handler does nothing by itself, so it passes.
+        selector: [
+            'VElement[name=/^(div|span|li|p|td|tr|img|q-img|q-card|q-card-section|q-item-section|q-item-label)$/]',
+            'VStartTag:not(:has(> VAttribute[key.name="role"]))',
+            'VAttribute[directive=true][key.name.name="on"][key.argument.name="click"][value!=null]',
+        ].join(' > '),
+        message: 'A keyboard cannot reach this click. Use a button or a link, or add `role="button"`, `tabindex="0"` and the Enter and Space keys.',
+    },
+];
+
+const bareStringsInTemplate = [
+    'error',
+    {
+        // A text without a letter (`↕`, `!`, `24`) has nothing to translate.
+        allowlist: ['/\\P{L}+/u'],
+        // The rule does not merge this list with its default one, so the HTML attributes are repeated here.
+        attributes: {
+            '/.+/': [
+                'title',
+                'alt',
+                'placeholder',
+                'aria-label',
+                'aria-placeholder',
+                'aria-roledescription',
+                'aria-valuetext',
+                // Quasar props
+                'label',
+                'subtitle',
+                'caption',
+                'hint',
+                'error-message',
+                'prefix',
+                'suffix',
+                'no-data-label',
+                'no-results-label',
+                'loading-label',
+                'rows-per-page-label',
+            ],
+        },
+    },
+];
+
 export default tseslint.config(
     {
         ignores: ['vendor/**', 'public/build/**', 'node_modules/**'],
@@ -29,12 +227,78 @@ export default tseslint.config(
             globals: { ...globals.browser },
         },
         rules: {
+            // `npm run typecheck` finds unknown names, in templates too. This rule does not know the types of the browser.
+            'no-undef': 'off',
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax],
+            // The core rule does not read Vue templates.
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, ...restrictedTemplateSyntax],
+            'vue/no-bare-strings-in-template': bareStringsInTemplate,
+            'no-restricted-properties': [
+                'error',
+                ...[{ object: '$q', property: 'dialog' }, { object: 'Dialog', property: 'create' }].map((access) => ({
+                    ...access,
+                    message: 'Its buttons say OK and Cancel. Use `useConfirmDialog()`, which asks for precise labels.',
+                })),
+            ],
             '@typescript-eslint/no-unused-vars': [
                 'error',
                 {
                     argsIgnorePattern: '^_',
                     varsIgnorePattern: '^_',
                     caughtErrorsIgnorePattern: '^_',
+                },
+            ],
+        },
+    },
+    {
+        files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
+        rules: {
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax, ...restrictedTemplateSyntax],
+        },
+    },
+    {
+        files: ['resources/js/**/*.{ts,vue}'],
+        ignores: ['resources/js/services/http.client.ts', 'resources/js/service-worker/**', 'resources/js/tests/**'],
+        rules: {
+            'no-restricted-globals': [
+                'error',
+                {
+                    name: 'fetch',
+                    message: 'Use `fetchFromServer()` or `requestJson()`: their errors tell a missing network from the rest.',
+                },
+            ],
+        },
+    },
+    {
+        files: ['resources/js/tests/**/*.ts'],
+        ignores: ['resources/js/tests/mocks/local-collection.ts'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    name: '@tanstack/db',
+                    importNames: ['localOnlyCollectionOptions'],
+                    message: 'Without the indexes of the app, joins print warnings. Use `localCollection()` from `tests/mocks/local-collection.ts`.',
+                },
+            ],
+        },
+    },
+    {
+        files: ['resources/js/tests/**/*.ts'],
+        rules: {
+            // The rows of the tests are in memory: they are always loaded.
+            'no-restricted-syntax': restrictedSyntax,
+            'no-restricted-globals': [
+                'error',
+                {
+                    globals: [
+                        {
+                            name: 'setTimeout',
+                            message: 'A wait of a fixed length fails on a busy machine. Wait for the result with `vi.waitFor(() => expect(…))`.',
+                        },
+                    ],
+                    checkGlobalObject: true,
                 },
             ],
         },

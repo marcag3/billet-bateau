@@ -1,8 +1,5 @@
 import { useQuasar } from 'quasar';
-
-export function getErrorMessageForNotify(error: unknown, genericMessage: string): string {
-    return error instanceof Error ? error.message : genericMessage;
-}
+import { describeError } from '../utilities/describe-error';
 
 export function useNotifyErrorFromCatch() {
     const $q = useQuasar();
@@ -10,7 +7,7 @@ export function useNotifyErrorFromCatch() {
     function notifyError(error: unknown, genericMessage: string): void {
         $q.notify({
             type: 'negative',
-            message: getErrorMessageForNotify(error, genericMessage),
+            message: describeError(error, genericMessage),
         });
     }
 

@@ -1,21 +1,79 @@
 import type {
     CommonPowerSyncDatabase,
+    CrudEntry,
     PowerSyncBackendConnector,
 } from "@powersync/common";
 import { credentials, upload } from "../routes/api/powersync";
-import { requestJson } from "./http.client";
+import { JsonRequestError, requestJson } from "./http.client";
+import { recordUploadNotices } from "../powersync/upload-notices";
 import {
+    clearUploadBlock,
+    recordUploadFailure,
+} from "../powersync/upload-queue-block";
+import {
+    announceUploadNotices,
     parseUploadResults,
-    publishUploadRejections,
 } from "../powersync/upload-results";
+import { toIsoOrNull } from "../utilities/program-timezone-datetime";
 
-export function createAppPowerSyncConnector(): PowerSyncBackendConnector {
+/**
+ * The departure or arrival that this change undoes, by its time on this device: the server keeps one that
+ * another device recorded meanwhile.
+ */
+function undoneTimes({ table, opData, previousValues }: CrudEntry): Record<string, string> {
+    if (table !== "voyages") {
+        return {};
+    }
+
+    return Object.fromEntries(
+        ["started_at", "arrived_at"].flatMap((column) => {
+            const undone =
+                opData?.[column] === null
+                    ? toIsoOrNull(previousValues?.[column])
+                    : null;
+
+            return undone === null ? [] : [[`undone_${column}`, undone]];
+        }),
+    );
+}
+
+/** The previous values name a refused deletion on this device; `undefined` leaves them out of the JSON. */
+function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
+    const undone = undoneTimes(entry);
+
+    return {
+        ...(entry.toJSON() as Record<string, unknown>),
+        ...(Object.keys(undone).length > 0 && {
+            data: { ...entry.opData, ...undone },
+        }),
+        old: undefined,
+    };
+}
+
+/**
+ * The server words its 401 in the language of the app. PowerSync only passes on the text of an error, by which
+ * `sync-health.ts` recognizes an expired session.
+ */
+function rethrowForPowerSync(error: unknown): never {
+    throw error instanceof JsonRequestError && error.status === 401
+        ? new JsonRequestError("Unauthenticated.", error.status)
+        : error;
+}
+
+/**
+ * @param requireSession rejects unless the session belongs to the user whose data is open
+ */
+export function createAppPowerSyncConnector(
+    requireSession: () => Promise<void>,
+): PowerSyncBackendConnector {
     return {
         async fetchCredentials() {
+            await requireSession();
+
             const res = await requestJson(credentials.url(), {
                 method: "GET",
                 withCsrf: true,
-            });
+            }).catch(rethrowForPowerSync);
 
             const endpoint =
                 typeof res?.endpoint === "string" ? res.endpoint : "";
@@ -29,20 +87,41 @@ export function createAppPowerSyncConnector(): PowerSyncBackendConnector {
         },
 
         async uploadData(database: CommonPowerSyncDatabase) {
+            await requireSession();
+
             let batch = await database.getCrudBatch(100);
 
             while (batch !== null) {
+                const body = JSON.stringify({
+                    crud: batch.crud.map(toUploadPayload),
+                });
                 const payload = await requestJson(upload.url(), {
                     method: "POST",
                     withCsrf: true,
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        crud: batch.crud.map((entry) => entry.toJSON()),
-                    }),
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body,
+                }).catch(async (error: unknown) => {
+                    await recordUploadFailure(database, error);
+                    return rethrowForPowerSync(error);
                 });
 
+                // A captive portal can answer 200 with its login page. Keep the queue
+                // unless the server accounted for every entry we sent.
+                const results = parseUploadResults(payload);
+                if (results.length !== batch.crud.length) {
+                    throw new Error(
+                        "Upload response does not match the entries sent.",
+                    );
+                }
+
+                // Before the queue moves on: PowerSync then restores the server state, and a row
+                // created offline disappears with its name.
+                await recordUploadNotices(database, batch.crud, results);
                 await batch.complete();
-                publishUploadRejections(parseUploadResults(payload));
+                await clearUploadBlock(database);
+                announceUploadNotices(results);
                 batch = await database.getCrudBatch(100);
             }
         },

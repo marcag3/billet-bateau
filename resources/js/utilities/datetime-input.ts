@@ -1,27 +1,37 @@
-/**
- * Map stored ISO timestamps to `datetime-local` input values (local wall time).
- */
-export function isoToLocalDatetimeInputValue(iso: string): string {
-    const date = new Date(String(iso).trim());
-    if (Number.isNaN(date.getTime())) {
-        return "";
-    }
+import { isoToProgramDateAndTime, programWallClockToIso } from './program-timezone-datetime';
 
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+/**
+ * Map a stored instant to a `datetime-local` input value, in the program's timezone.
+ */
+export function instantToProgramInputValue(
+    instant: Date | string | null | undefined,
+    timezone: string,
+): string {
+    const { date, time } = isoToProgramDateAndTime(String(instant ?? ''), timezone);
+
+    return date === '' ? '' : `${date}T${time}`;
 }
 
 /**
- * Parse a `datetime-local` value to the same string shape as `Date.prototype.toISOString()`
- * (RFC 3339 UTC, milliseconds, `Z`), matching Spatie Laravel Data `config('data.date_format')`.
+ * Instant to save for a `datetime-local` value read in the program's timezone: `null` when the
+ * field was emptied, `undefined` when it still shows the stored instant. The input stops at the
+ * minute, so converting an untouched value would lose the stored seconds.
  */
-export function localDatetimeInputValueToIso(local: string): string {
-    const date = new Date(String(local).trim());
-    if (Number.isNaN(date.getTime())) {
-        return String(local).trim();
+export function changedProgramInputToIso(
+    value: string | null | undefined,
+    storedInstant: Date | string | null | undefined,
+    timezone: string,
+): string | null | undefined {
+    const input = String(value ?? '').trim();
+    if (input === instantToProgramInputValue(storedInstant, timezone)) {
+        return undefined;
     }
+    if (input === '') {
+        return null;
+    }
+    const { date, time } = splitLocalDatetimeInputToDateAndTime(input);
 
-    return date.toISOString();
+    return programWallClockToIso(date, time, timezone);
 }
 
 /**

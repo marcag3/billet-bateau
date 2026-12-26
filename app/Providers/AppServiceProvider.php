@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\Customer;
 use App\Models\User;
+use App\PowerSync\ModifiedBookings;
+use App\PowerSync\UploadWarnings;
 use App\Services\PowerSyncTokenIssuer;
 use App\Support\ObjectStorage\ObjectStorage;
 use Carbon\CarbonImmutable;
@@ -30,6 +33,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ObjectStorage::class, fn ($app): ObjectStorage => new ObjectStorage(
             $app->make(FilesystemManager::class),
         ));
+
+        $this->app->scoped(ModifiedBookings::class);
+        $this->app->scoped(UploadWarnings::class);
     }
 
     /**
@@ -50,13 +56,21 @@ class AppServiceProvider extends ServiceProvider
         }
 
         RateLimiter::for('login', fn (Request $request): array => [
-            Limit::perMinute(5)->by(Str::lower(trim((string) $request->input('email'))).'|'.$request->ip()),
+            Limit::perMinute(5)->by(User::normalizeEmail($request->string('email')->value()).'|'.$request->ip()),
             Limit::perMinute(20)->by($request->ip()),
         ]);
 
         RateLimiter::for('public-booking', fn (Request $request): array => [
             Limit::perMinute(10)->by('ip|'.$request->ip()),
             Limit::perHour(5)->by('email|'.Str::lower(trim((string) $request->input('contact_email')))),
+        ]);
+
+        // The limits by booking and by address are in BookingEmailLimit: this request only holds a secret.
+        RateLimiter::for('booking-email', fn (Request $request): Limit => Limit::perMinute(10)->by('ip|'.$request->ip()));
+
+        RateLimiter::for('customer-link-request', fn (Request $request): array => [
+            Limit::perMinute(5)->by('ip|'.$request->ip()),
+            Limit::perHour(5)->by('email|'.Customer::normalizeEmail($request->string('email')->value())),
         ]);
 
         ResetPassword::createUrlUsing(fn (User $user, string $token): string => url(

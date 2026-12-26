@@ -2,6 +2,18 @@
 
 Local-first, fully offline PWA for running boat-tour operations (programs, trips, voyages, bookings, check-in) over unstable networks. A Laravel API serves one caller: the Vue 3 + Quasar app in `resources/js`.
 
+For now, every product is free, and trips run in the summer: price and payment work has a low priority.
+
+## Running commands
+
+PHP, Composer and npm run inside the `laravel.test` container. These instructions write commands bare: prefix each one with `docker compose exec -T laravel.test`. Git runs on the host.
+
+Before every push, `composer check` must pass, along with the PHP tests your change affects. It runs Pint, PHPStan, typecheck, ESLint and Vitest without changing a file, and its final table shows which one failed.
+
+When another session has changes in the tree, they can fail these checks or hide a failure. `docs/agents/check-commit.sh`, run on the host, does the same checks and the PHP suite on a clean copy of the last commit.
+
+To try the app by hand, run `php artisan db:seed --class=LocalDemoSeeder`: it adds a full trip leaving in 5 minutes, a trip in each other state (boarding, on the water, completed, cancelled), an overbooked one, and two empty trips to book online (in 3 and 24 hours); `database/seeders/LocalDemoSeeder.php` holds the login. Sign in on `http://127.0.0.1/app/login`: `localhost` may hold someone else's session, with unsent data.
+
 ## Breaking changes
 
 Prefer clean breaking changes: change the API and its one caller together, without shims, aliases or dual paths.
@@ -19,3 +31,7 @@ Build from Quasar components and rely on Quasar's default styling. Before writin
 ## Commits
 
 `<gitmoji> [scope] message`: a unicode emoji from gitmoji.dev, an optional scope, and a short "what" (no "why").
+
+When a commit needs something at the deploy (a migration that runs before the new code, a restart, a setting, a check of the live data, a change of habit for staff), add a `Deploy: <what to do>` trailer next to the attribution line. `git log origin/main..origin/staging --reverse --format='%(trailers:key=Deploy,valueonly,separator=%x0A)' | grep .` lists what the next deploy needs.
+
+Other agent sessions may be editing this same working tree. Commit your own files by explicit path (`git commit -- <paths>`), and leave the rest of the tree as you found it.

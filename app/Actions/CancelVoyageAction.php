@@ -4,12 +4,11 @@ namespace App\Actions;
 
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
+use App\Models\Trip;
 use App\Models\Voyage;
-use App\Notifications\BookingCancellationNotification;
-use App\Support\AppLocale;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Lorisleiva\Actions\Concerns\AsAction;
 
@@ -17,8 +16,16 @@ final class CancelVoyageAction
 {
     use AsAction;
 
-    public function handle(Voyage $voyage, string $userId, bool $createdForTripCancellation = false): Voyage
-    {
+    /**
+     * Whoever had boarded stays on the manifest. The guests read the reason in their email. A trip that is
+     * already cancelled keeps its own.
+     */
+    public function handle(
+        Voyage $voyage,
+        string $userId,
+        bool $createdForTripCancellation = false,
+        ?string $reason = null,
+    ): Voyage {
         $voyage = Voyage::query()->whereKey($voyage->getKey())->firstOrFail();
 
         VoyageProgramResolver::assertProgramManaged($voyage, $userId);
@@ -44,35 +51,25 @@ final class CancelVoyageAction
             ]);
         }
 
-        $bookings = Booking::query()
-            ->where('trip_id', $tripId)
-            ->with([
-                'program:id,name,email_signature,timezone',
-                'trip:id,scheduled_departure_at,product_id',
-                'trip.product:id,name,description,banner_object_key,boat_type_id',
-                'trip.product.boatType:id,banner_object_key',
-                'bookingTickets.ticketType:id,title',
-            ])
-            ->get();
+        DB::transaction(function () use ($voyage, $tripId, $userId, $createdForTripCancellation, $reason): void {
+            // Bookings are made, moved and cancelled under this lock: none can join or leave the trip meanwhile.
+            Trip::query()->whereKey($tripId)->lockForUpdate()->first();
 
-        DB::transaction(function () use ($voyage, $bookings, $userId, $createdForTripCancellation): void {
+            $bookings = Booking::query()
+                ->where('trip_id', $tripId)
+                ->with(SendTripCancellationNotificationAction::RELATIONS)
+                ->get();
+
             $voyage->cancelled_from_status = $createdForTripCancellation
                 ? null
                 : $voyage->status->value;
+            $voyage->cancellation_reason = Str::squish((string) $reason) ?: null;
 
             foreach ($bookings as $booking) {
-                $locale = AppLocale::normalize($booking->contact_locale);
-                $contactEmail = $booking->contact_email;
-
-                $booking->cancelled_by_voyage_id = $voyage->getKey();
-                $booking->save();
-                $booking->delete();
-
-                Notification::route('mail', $contactEmail)
-                    ->notify(new BookingCancellationNotification($booking, mailLocale: $locale));
+                CancelBookingWithTripAction::run($booking, $voyage);
+                SendTripCancellationNotificationAction::run($booking);
             }
 
-            $voyage->passengers()->delete();
             $voyage->status = VoyageStatus::Cancelled;
             $voyage->user_id ??= $userId;
             $voyage->save();

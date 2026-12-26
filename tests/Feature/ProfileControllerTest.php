@@ -45,20 +45,16 @@ class ProfileControllerTest extends TestCase
             ->actingAs($user)
             ->putJson('/api/auth/profile', [
                 'name' => 'Jane Doe',
-                'email' => 'jane@example.com',
-                'current_password' => 'password',
+                'email' => 'john@example.com',
             ]);
 
         $response
             ->assertOk()
             ->assertJsonPath('user.id', $user->getAuthIdentifier())
             ->assertJsonPath('user.name', 'Jane Doe')
-            ->assertJsonPath('user.email', 'jane@example.com');
+            ->assertJsonPath('user.email', 'john@example.com');
 
-        $user->refresh();
-
-        $this->assertSame('Jane Doe', $user->name);
-        $this->assertSame('jane@example.com', $user->email);
+        $this->assertSame('Jane Doe', $user->refresh()->name);
     }
 
     public function test_profile_email_change_requires_current_password(): void
@@ -166,7 +162,8 @@ class ProfileControllerTest extends TestCase
             ->actingAs($user)
             ->putJson('/api/auth/profile', [
                 'name' => $user->name,
-                'email' => 'taken@example.com',
+                'email' => 'Taken@Example.com',
+                'current_password' => 'password',
             ]);
 
         $response

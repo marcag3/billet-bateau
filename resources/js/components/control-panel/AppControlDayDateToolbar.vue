@@ -4,7 +4,7 @@
             <q-btn
                 flat
                 round
-                dense
+                class="min-h-11! min-w-11!"
                 icon="chevron_left"
                 :aria-label="t('programsControl.prevDay')"
                 :disable="showAllDates"
@@ -12,8 +12,8 @@
             />
             <q-btn
                 flat
-                dense
                 no-caps
+                class="min-h-11!"
                 :label="t('programsControl.today')"
                 :disable="showAllDates"
                 @click="emit('go-today')"
@@ -21,7 +21,7 @@
             <q-btn
                 flat
                 round
-                dense
+                class="min-h-11! min-w-11!"
                 icon="chevron_right"
                 :aria-label="t('programsControl.nextDay')"
                 :disable="showAllDates"
@@ -33,18 +33,18 @@
             <q-btn
                 outline
                 no-caps
+                class="min-h-11!"
                 icon="event"
                 :label="dateLabel"
                 :disable="showAllDates"
                 @click="dateDialogOpen = true"
             />
-            <q-dialog v-model="dateDialogOpen">
+            <q-dialog v-model="dateDialogOpen" :aria-label="t('common.chooseDate')">
                 <q-card>
                     <q-card-section>
                         <q-date
                             v-model="qDateModel"
                             mask="YYYY-MM-DD"
-                            @update:model-value="onDatePicked"
                         />
                     </q-card-section>
                 </q-card>
@@ -55,6 +55,7 @@
             <q-toggle
                 v-model="showAllDates"
                 dense
+                class="min-h-11"
                 :label="t('programsControlAdmin.showAllDates')"
             />
         </div>
@@ -69,6 +70,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { normalizeCalendarYmd } from '../../utilities/control-panel-day-board';
+import { formatYmd } from '../../utilities/program-timezone-datetime';
 
 const selectedDateYmd = defineModel<string>('selectedDateYmd', { required: true });
 const showAllDates = defineModel<boolean>('showAllDates', { default: false });
@@ -90,14 +92,7 @@ const dateLabel = computed((): string => {
     if (ymd.length === 0) {
         return t('programsControl.today');
     }
-    try {
-        const parsed = new Date(`${ymd}T00:00:00`);
-        return new Intl.DateTimeFormat(String(locale.value), { dateStyle: 'full' }).format(
-            parsed,
-        );
-    } catch {
-        return ymd;
-    }
+    return formatYmd(ymd, String(locale.value), { dateStyle: 'full' });
 });
 
 const qDateModel = computed<string | null>({
@@ -110,16 +105,7 @@ const qDateModel = computed<string | null>({
             return;
         }
         selectedDateYmd.value = ymd;
+        dateDialogOpen.value = false;
     },
 });
-
-function onDatePicked(value: string | null): void {
-    const ymd = normalizeCalendarYmd(value);
-    if (ymd == null) {
-        return;
-    }
-    selectedDateYmd.value = ymd;
-    showAllDates.value = false;
-    dateDialogOpen.value = false;
-}
 </script>

@@ -28,6 +28,12 @@ final class StartVoyageAction
             return $voyage;
         }
 
+        if ($voyage->status === VoyageStatus::Cancelled) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure was cancelled and cannot start. Restore it first.'),
+            ]);
+        }
+
         if ($voyage->boats_count < 1) {
             throw ValidationException::withMessages([
                 'voyage' => __('At least one boat must be assigned before departure.'),

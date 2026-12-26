@@ -6,6 +6,7 @@
                     <q-btn
                         color="primary"
                         icon="add"
+                        class="min-h-11!"
                         :label="t('programsControlAdmin.addBooking')"
                         :to="controlContextNamedRoute(route, 'control.bookings.create')"
                     />
@@ -24,6 +25,7 @@
                 <q-toggle
                     v-model="showCancelledBookings"
                     dense
+                    class="min-h-11"
                     :label="t('programsControlAdmin.showCancelledBookings')"
                 />
                 <q-chip outline>
@@ -32,20 +34,25 @@
             </template>
         </AppControlDayDateToolbar>
 
+        <AppProgramTimezoneNotice :timezone="programTimezone" />
+
         <AppControlAdminTable
+            ref="table"
             v-model:search="searchText"
             :rows="tableRows"
             :columns="tableColumns"
-            :no-data-label="t('programsControlAdmin.bookingsEmpty')"
+            :no-data-label="noDataLabel"
+            :hidden-matches="hiddenMatches"
             :search-placeholder="t('programsControlAdmin.searchBookingsPlaceholder')"
             default-sort-column="departure"
+            :row-name="bookingRowName"
             :row-class="bookingRowClass"
             @row-click="onBookingRowClick"
         >
             <template #filters>
                 <q-select
                     :model-value="selectedCheckInStates"
-                    dense
+                    :dense="$q.screen.gt.xs"
                     outlined
                     multiple
                     clearable
@@ -58,48 +65,41 @@
                 />
             </template>
 
-            <template #body-cell-contact_name="props">
-                <q-td :props="props">
-                    {{ props.row.contact_name ?? '—' }}
-                </q-td>
+            <template #cell-contact_name="{ row }">
+                {{ row.contact_name ?? '—' }}
             </template>
 
-            <template #body-cell-contact_phone="props">
-                <q-td :props="props">
-                    {{ props.row.contact_phone ?? '—' }}
-                </q-td>
+            <template #cell-contact_phone="{ row }">
+                {{ row.contact_phone ?? '—' }}
             </template>
 
-            <template #body-cell-checkIn="props">
-                <q-td :props="props">
-                    {{ props.row.isCheckedIn
-                        ? t('programsControlAdmin.checkedIn')
-                        : t('programsControlAdmin.notCheckedIn') }}
-                </q-td>
+            <template #cell-checkIn="{ row }">
+                {{ checkInFilterLabel(row.isCheckedIn ? 'checked_in' : 'not_checked_in') }}
+                <template v-if="row.isCheckedIn && row.boardedCount < row.ticketCount">
+                    ({{ row.boardedCount }}/{{ row.ticketCount }})
+                </template>
             </template>
 
             <template
                 v-for="question in bookingQuestions"
                 :key="question"
-                #[`body-cell-${questionColumnName(question)}`]="props"
+                #[`cell-${questionColumnName(question)}`]="{ row }"
             >
-                <q-td :props="props">
-                    {{ customAnswerLabel(props.row, question) }}
-                </q-td>
+                {{ customAnswerLabel(row, question) }}
             </template>
 
-            <template #body-cell-actions="props">
-                <q-td :props="props" class="text-right" @click.stop>
-                    <q-btn
-                        v-if="canCancelBooking(props.row)"
-                        flat
-                        dense
-                        color="negative"
-                        icon="cancel"
-                        :label="t('common.cancel')"
-                        @click="() => confirmCancelBooking(props.row)"
-                    />
-                </q-td>
+            <template #cell-actions="{ row }">
+                <q-btn
+                    v-if="canCancelBooking(row)"
+                    flat
+                    dense
+                    no-wrap
+                    color="negative"
+                    icon="cancel"
+                    :label="t('common.cancel')"
+                    :aria-label="t('common.actionNamed', { action: t('common.cancel'), name: bookingRowName(row) })"
+                    @click="() => confirmCancelBooking(row)"
+                />
             </template>
 
         </AppControlAdminTable>
@@ -112,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useRoute } from 'vue-router';
@@ -122,16 +122,18 @@ import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { isBookingCancelled, useBookingAdminCrud } from '../composables/useBookingAdminCrud';
-import { useConfirmDialog } from '../composables/useConfirmDialog';
+import { useCurrentTime } from '../composables/useCurrentTime';
+import { useCancellationDialogs } from '../composables/useCancellationDialogs';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
-import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
-import { resolveProgramTimezone } from '../utilities/program-timezone-datetime';
+import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
+import { useProgram } from '../composables/useProgram';
+import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
+import { bookingConfirmationState, type BookingConfirmationState } from '../utilities/booking-confirmation';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import {
     CHECK_IN_FILTER_VALUES,
     filterRowsByCheckIn,
-    filterRowsBySearch,
 } from '../utilities/control-admin-table-filters';
 import {
     parseBookingTicketCustomFields,
@@ -140,6 +142,7 @@ import {
 import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
 import AppControlDayDateToolbar from '../components/control-panel/AppControlDayDateToolbar.vue';
+import AppProgramTimezoneNotice from '../components/molecules/AppProgramTimezoneNotice.vue';
 import AppControlAdminTable from '../components/control-panel/AppControlAdminTable.vue';
 import AppControlBookingEditDialog from '../components/control-panel/AppControlBookingEditDialog.vue';
 
@@ -149,26 +152,36 @@ type BookingTableRow = {
     contact_email: string | null;
     contact_phone: string | null;
     trip_id: string | null;
-    tripDepartureAt: string | null;
+    tripDepartureAt: Date | string | null;
+    departureAt: string | null;
     departure: string;
     deleted_at: string | null;
     isCancelled: boolean;
     ticketCount: number;
     isCheckedIn: boolean;
+    boardedCount: number;
+    confirmation_expires_at: string | null;
+    confirmation: BookingConfirmationState;
     customAnswers: Record<string, string>;
 };
 
 type TableColumn = NonNullable<QTableProps['columns']>[number];
 
+const CONFIRMATION_LABEL_KEYS: Record<BookingConfirmationState, string> = {
+    confirmed: 'programsControlAdmin.confirmationConfirmed',
+    pending: 'programsControlAdmin.confirmationPending',
+    expired: 'programsControlAdmin.confirmationExpired',
+};
+
+const nowMs = useCurrentTime();
 const powersync = getAppPowerSyncContext();
 const { t, locale } = useI18n();
 const $q = useQuasar();
 const route = useRoute();
-const { confirm } = useConfirmDialog();
+const { confirmCancelBooking: openCancelBookingDialog } = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
 const { cancelBooking } = useBookingAdminCrud();
 const showCancelledBookings = ref(false);
-const searchText = ref('');
 const selectedCheckInStates = ref<string[]>([]);
 
 function onCheckInFilterUpdate(value: string[] | null): void {
@@ -183,41 +196,20 @@ const checkInFilterOptions = computed(() =>
 );
 const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
-const { selectedDateYmd, showAllDates, goPrevDay, goNextDay, goToday } =
-    useControlDayDateRoute();
+const dayView = useControlDayDateRoute();
+const {
+    selectedDateYmd,
+    showAllDates,
+    programTimezone,
+    goPrevDay,
+    goNextDay,
+    goToday,
+} = dayView;
 
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
-const { data: programRow } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.programs.value;
-        const pid = activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb
-            .from({ p: col })
-            .where(({ p }) => eq(p.id, pid))
-            .select(({ p }) => ({
-                timezone: p.timezone,
-                booking_questions: p.booking_questions,
-            }));
-    },
-    [powersync.collections.programs, activeProgramIdRef],
-);
-
-const programTimezone = computed(() =>
-    resolveProgramTimezone(
-        liveQueryRows<{ timezone: string | null }>(programRow.value)[0]?.timezone,
-    ),
-);
-
-const bookingQuestions = computed(() =>
-    parseProgramBookingQuestions(
-        liveQueryRows<{ booking_questions: unknown }>(programRow.value)[0]
-            ?.booking_questions,
-    ),
-);
+const program = useProgram(activeProgramIdRef);
+const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
 const { data: bookingsRaw } = useLiveQuery(
     (qb) => {
@@ -239,6 +231,7 @@ const { data: bookingsRaw } = useLiveQuery(
                 trip_id: b.trip_id,
                 tripDepartureAt: trip.scheduled_departure_at,
                 deleted_at: b.deleted_at,
+                confirmation_expires_at: b.confirmation_expires_at,
             }));
     },
     [powersync.collections.bookings, powersync.collections.trips, activeProgramIdRef],
@@ -285,6 +278,26 @@ const { data: checkInsRaw } = useLiveQuery(
     [powersync.collections.check_ins, powersync.collections.bookings, activeProgramIdRef],
 );
 
+const { data: passengersRaw } = useLiveQuery(
+    (qb) => {
+        const col = powersync.collections.passengers.value;
+        return col
+            ? qb.from({ pa: col }).select(({ pa }) => ({ bookingId: pa.booking_id }))
+            : undefined;
+    },
+    [powersync.collections.passengers],
+);
+
+const boardedCountByBookingId = computed(() => {
+    const map = new Map<string, number>();
+    for (const { bookingId } of liveQueryRows<{ bookingId: string | null }>(passengersRaw.value)) {
+        if (bookingId != null) {
+            map.set(bookingId, (map.get(bookingId) ?? 0) + 1);
+        }
+    }
+    return map;
+});
+
 const ticketCountByBookingId = computed(() => {
     const map = new Map<string, number>();
     for (const row of liveQueryRows<{ bookingId: string }>(ticketsRaw.value)) {
@@ -324,57 +337,72 @@ const checkedInBookingIds = computed(() => {
 });
 
 const bookings = computed((): BookingTableRow[] =>
-    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'customAnswers' | 'departure'>>(bookingsRaw.value)
+    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'boardedCount' | 'confirmation' | 'customAnswers' | 'departureAt' | 'departure'>>(bookingsRaw.value)
         .map((row) => ({
             ...row,
-            departure: departureLabel(row.tripDepartureAt),
+            departureAt: toIsoOrNull(row.tripDepartureAt),
+            departure: departureLabel(toIsoOrNull(row.tripDepartureAt)),
             isCancelled: isBookingCancelled(row.deleted_at),
             ticketCount: ticketCountByBookingId.value.get(String(row.id)) ?? 0,
             isCheckedIn: checkedInBookingIds.value.has(String(row.id)),
+            boardedCount: boardedCountByBookingId.value.get(String(row.id)) ?? 0,
+            confirmation: bookingConfirmationState(row.confirmation_expires_at, nowMs.value),
             customAnswers: customAnswersByBookingId.value.get(String(row.id)) ?? {},
-        }))
-        .filter((row) =>
-            showCancelledBookings.value ? row.isCancelled : !row.isCancelled,
-        ),
+        })),
 );
 
-const dateFilteredBookings = computed(() => {
-    const rows = bookings.value;
-    if (showAllDates.value) {
-        return rows;
-    }
-    const ymd = selectedDateYmd.value.trim();
-    const tz = programTimezone.value;
-    return rows.filter((row) =>
-        tripDepartureMatchesLocalDateYmd(row.tripDepartureAt, ymd, tz),
-    );
-});
-
-const checkInFilteredBookings = computed(() =>
-    filterRowsByCheckIn(dateFilteredBookings.value, selectedCheckInStates.value),
-);
-
-const tableRows = computed(() =>
-    filterRowsBySearch(checkInFilteredBookings.value, searchText.value, [
+const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSearch<BookingTableRow>({
+    rows: bookings,
+    table: useTemplateRef<InstanceType<typeof AppControlAdminTable>>('table'),
+    searchableFields: [
         (row) => row.contact_name,
         (row) => row.contact_email,
         (row) => row.contact_phone,
         (row) => row.departure,
         (row) => Object.values(row.customAnswers).join(' '),
-    ]),
-);
+    ],
+    phoneField: (row) => row.contact_phone,
+    filters: [
+        dayFilter(dayView, (count) => t('programsControlAdmin.hiddenByDate', count)),
+        choiceFilter(selectedCheckInStates, filterRowsByCheckIn, (count) => t('programsControlAdmin.hiddenByCheckIn', count)),
+        {
+            apply: (rows) => rows.filter((row) => row.isCancelled === showCancelledBookings.value),
+            reveal: () => {
+                const isShown = showCancelledBookings.value;
+                showCancelledBookings.value = !isShown;
+                return () => {
+                    showCancelledBookings.value = isShown;
+                };
+            },
+            reason: (count) =>
+                showCancelledBookings.value
+                    ? t('programsControlAdmin.hiddenAsNotCancelled', count)
+                    : t('programsControlAdmin.hiddenAsCancelled', count),
+        },
+    ],
+    foundLabel: (count, reasons) => t('programsControlAdmin.bookingsFoundHidden', { count, reasons }, count),
+    emptyLabel: () => t('programsControlAdmin.bookingsEmpty'),
+    notFoundLabel: () => t('programsControlAdmin.bookingsNotFound'),
+});
 
+/** Bookings that were not confirmed in time only count whoever boarded anyway. */
 const totalFilteredTickets = computed(() =>
-    tableRows.value.reduce((sum, row) => sum + row.ticketCount, 0),
+    tableRows.value.reduce(
+        (sum, row) => sum + (row.confirmation === 'expired' ? row.boardedCount : row.ticketCount),
+        0,
+    ),
 );
 
 const tableColumns = computed((): TableColumn[] => {
     const questionColumns: TableColumn[] = bookingQuestions.value.map((question) => ({
         name: questionColumnName(question),
         label: question,
-        field: (row: BookingTableRow) => customAnswerLabel(row, question),
+        field: (row: BookingTableRow) => row.customAnswers[question] || null,
         align: 'left',
         sortable: true,
+        sort: (a: string, b: string) => a.localeCompare(b, String(locale.value), { numeric: true }),
+        headerClasses: 'whitespace-normal!',
+        headerStyle: 'min-width: 10rem',
     }));
 
     return [
@@ -402,15 +430,23 @@ const tableColumns = computed((): TableColumn[] => {
         {
             name: 'departure',
             label: t('programsControlAdmin.columnDeparture'),
-            field: 'departure',
+            field: 'departureAt',
             align: 'left',
             sortable: true,
+            format: departureLabel,
         },
         {
             name: 'ticketCount',
             label: t('programsControlAdmin.columnTickets'),
             field: 'ticketCount',
             align: 'right',
+            sortable: true,
+        },
+        {
+            name: 'confirmation',
+            label: t('programsControlAdmin.columnConfirmation'),
+            field: (row: BookingTableRow) => t(CONFIRMATION_LABEL_KEYS[row.confirmation]),
+            align: 'left',
             sortable: true,
         },
         {
@@ -437,9 +473,11 @@ function canCancelBooking(row: BookingTableRow): boolean {
 }
 
 function confirmCancelBooking(row: BookingTableRow): void {
-    confirm({
-        title: t('programsControlAdmin.cancelBookingTitle'),
-        message: t('programsControlAdmin.cancelBookingMessage'),
+    void openCancelBookingDialog({
+        bookingId: String(row.id),
+        name: row.contact_name ?? '—',
+        ticketCount: row.ticketCount,
+        departure: row.departure,
         onOk: async () => {
             try {
                 await cancelBooking(String(row.id));
@@ -467,21 +505,18 @@ function customAnswerLabel(row: BookingTableRow, question: string): string {
 }
 
 function departureLabel(dep: string | null): string {
-    if (dep == null || String(dep).trim() === '') {
-        return '—';
-    }
-    try {
-        return new Intl.DateTimeFormat(String(locale.value), {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-        }).format(new Date(String(dep)));
-    } catch {
-        return String(dep);
-    }
+    return formatIsoInTimezone(dep ?? '', programTimezone.value, String(locale.value), {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    });
 }
 
 function bookingRowClass(row: Record<string, unknown>): string {
-    return row.isCancelled === true ? 'opacity-60' : '';
+    return row.isCancelled === true || row.confirmation === 'expired' ? 'bg-grey-2 text-grey-9' : '';
+}
+
+function bookingRowName(row: Record<string, unknown>): string {
+    return [row.contact_name ?? row.contact_email, row.departure].filter(Boolean).join(', ');
 }
 
 function onBookingRowClick(row: Record<string, unknown>): void {

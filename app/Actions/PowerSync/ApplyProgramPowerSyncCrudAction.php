@@ -2,7 +2,7 @@
 
 namespace App\Actions\PowerSync;
 
-use App\Actions\Media\TryDeleteStoredObjectAction;
+use App\Actions\PowerSync\Concerns\ReplacesBanner;
 use App\Data\PowerSync\Programs\ProgramPatchData;
 use App\Data\PowerSync\Programs\ProgramPutData;
 use App\Data\PowerSync\Programs\ProgramPutPayloadResolver;
@@ -10,6 +10,8 @@ use App\Data\PowerSync\Programs\ProgramResolvedPutData;
 use App\Data\PowerSync\Values\SlugNormalizer;
 use App\Enums\ProgramRole;
 use App\Models\Program;
+use App\Models\User;
+use App\Support\BookingQuestions;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Str;
@@ -24,6 +26,8 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
 {
+    use ReplacesBanner;
+
     protected function tableName(): string
     {
         return 'programs';
@@ -47,10 +51,15 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->ensureUserManagesProgram($program, $userId);
+        if (User::query()->findOrFail($userId)->cannot('delete', $program)) {
+            throw ValidationException::withMessages([
+                'program' => [__('Only the owner of the program can delete it.')],
+            ]);
+        }
+
         $previousBannerKey = $program->banner_object_key;
         $program->delete();
-        TryDeleteStoredObjectAction::run($previousBannerKey);
+        $this->deleteBanner($previousBannerKey);
     }
 
     /**
@@ -68,6 +77,10 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
 
         $merged = ProgramPutPayloadResolver::resolve($dto, $existing);
         $resolved = ProgramResolvedPutData::validateAndCreate($merged);
+        BookingQuestions::ensureWithinLimits(
+            $resolved->booking_questions,
+            ProgramPutPayloadResolver::normalizeBookingQuestions($existing?->booking_questions),
+        );
 
         $attributes = [
             'name' => $resolved->name,
@@ -85,9 +98,8 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             'timezone' => $resolved->timezone,
             'email_signature' => $resolved->email_signature,
             'booking_questions' => $resolved->booking_questions,
+            ...$this->bannerAttributes($resolved, $id, $previousBannerKey),
         ];
-
-        $attributes = array_merge($attributes, $this->resolvedProgramBannerAttributes($resolved));
 
         Program::query()->updateOrCreate(
             ['id' => $id],
@@ -100,10 +112,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
-        $newKey = Program::query()->whereKey($id)->value('banner_object_key');
-        if ($this->shouldDeleteReplacedBannerObject($previousBannerKey, $newKey)) {
-            TryDeleteStoredObjectAction::run($previousBannerKey);
-        }
+        $this->deleteReplacedBanner($previousBannerKey, $resolved->banner_object_key);
     }
 
     /**
@@ -111,11 +120,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $program = Program::query()->whereKey($id)->first();
-
-        if ($program === null) {
-            return;
-        }
+        $program = Program::query()->whereKey($id)->firstOrFail();
 
         $this->ensureUserManagesProgram($program, $userId);
 
@@ -168,7 +173,12 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($patch->booking_questions instanceof Optional)) {
-            $program->booking_questions = ProgramPutPayloadResolver::normalizeBookingQuestions($patch->booking_questions);
+            $bookingQuestions = ProgramPutPayloadResolver::normalizeBookingQuestions($patch->booking_questions);
+            BookingQuestions::ensureWithinLimits(
+                $bookingQuestions,
+                ProgramPutPayloadResolver::normalizeBookingQuestions($program->booking_questions),
+            );
+            $program->booking_questions = $bookingQuestions;
         }
 
         if (! ($patch->email_signature instanceof Optional)) {
@@ -185,82 +195,15 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($program->start_date->gt($program->end_date)) {
             throw ValidationException::withMessages([
-                'end_date' => ['The end date must be on or after the start date.'],
+                'end_date' => [__('The end date must be on or after the start date.')],
             ]);
         }
 
-        if (! ($patch->banner_object_key instanceof Optional)) {
-            $program->banner_object_key = $patch->banner_object_key === '' ? null : $patch->banner_object_key;
-        }
-
-        if (! ($patch->banner_mime_type instanceof Optional)) {
-            $program->banner_mime_type = $patch->banner_mime_type;
-        }
-
-        if (! ($patch->banner_size_bytes instanceof Optional)) {
-            $program->banner_size_bytes = $patch->banner_size_bytes;
-        }
-
-        if (! ($patch->banner_etag instanceof Optional)) {
-            $program->banner_etag = $patch->banner_etag;
-        }
-
-        if (! ($patch->banner_uploaded_at instanceof Optional)) {
-            $program->banner_uploaded_at = $patch->banner_uploaded_at !== null && $patch->banner_uploaded_at !== ''
-                ? CarbonImmutable::parse($patch->banner_uploaded_at)
-                : null;
-        }
-
-        if ($program->banner_object_key === null || $program->banner_object_key === '') {
-            $program->banner_mime_type = null;
-            $program->banner_size_bytes = null;
-            $program->banner_etag = null;
-            $program->banner_uploaded_at = null;
-        }
+        $this->patchBanner($program, $patch);
 
         $program->save();
 
-        $newKey = $program->banner_object_key;
-        if ($this->shouldDeleteReplacedBannerObject($previousBannerKey, $newKey)) {
-            TryDeleteStoredObjectAction::run($previousBannerKey);
-        }
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function resolvedProgramBannerAttributes(ProgramResolvedPutData $resolved): array
-    {
-        $key = $resolved->banner_object_key;
-
-        if ($key === null || $key === '') {
-            return [
-                'banner_object_key' => null,
-                'banner_mime_type' => null,
-                'banner_size_bytes' => null,
-                'banner_etag' => null,
-                'banner_uploaded_at' => null,
-            ];
-        }
-
-        return [
-            'banner_object_key' => $key,
-            'banner_mime_type' => $resolved->banner_mime_type,
-            'banner_size_bytes' => $resolved->banner_size_bytes,
-            'banner_etag' => $resolved->banner_etag,
-            'banner_uploaded_at' => $resolved->banner_uploaded_at !== null && $resolved->banner_uploaded_at !== ''
-                ? CarbonImmutable::parse($resolved->banner_uploaded_at)
-                : null,
-        ];
-    }
-
-    private function shouldDeleteReplacedBannerObject(?string $previousKey, ?string $newKey): bool
-    {
-        if ($previousKey === null || $previousKey === '') {
-            return false;
-        }
-
-        return $previousKey !== $newKey;
+        $this->deleteReplacedBanner($previousBannerKey, $program->banner_object_key);
     }
 
     private function ensureUserManagesProgram(Program $program, string $userId): void

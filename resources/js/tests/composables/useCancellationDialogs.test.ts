@@ -1,0 +1,368 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { Quasar } from 'quasar';
+import { defineComponent, h } from 'vue';
+import { createI18n } from 'vue-i18n';
+import { useCancellationDialogs } from '../../composables/useCancellationDialogs';
+import type { TripWithRelationsRow } from '../../powersync/joined-queries';
+import type { VoyageOutput } from '../../powersync/voyages.collection';
+import { quasarOptions } from '../../quasar.options';
+import fr from '../../utilities/locales/fr';
+
+const mocks = vi.hoisted(() => ({
+    rows: {} as Record<string, Record<string, unknown>[]>,
+    load: async (): Promise<void> => {},
+}));
+
+vi.mock('../../powersync/app-powersync.runtime', () => ({
+    getAppPowerSyncContext: () => ({
+        collections: new Proxy({}, { get: (_target, name: string) => ({
+                value: {
+                    // The rows are not loaded: only a read that waits finds them.
+                    toArray: [],
+                    toArrayWhenReady: async () => {
+                        await mocks.load();
+                        return mocks.rows[name] ?? [];
+                    },
+                },
+            }), }),
+    }),
+}));
+
+enableAutoUnmount(afterEach);
+
+const trip = {
+    id: 'trip-1',
+    scheduled_departure_at: '2026-06-15T18:00:00Z',
+    product_name: 'Rabaska',
+} as TripWithRelationsRow;
+const voyage = { id: 'voyage-1', status: 'ready' } as VoyageOutput;
+
+function booking(id: string, overrides: Record<string, unknown> = {}) {
+    return { id, trip_id: 'trip-1', contact_email: `${id}@example.com`, deleted_at: null, ...overrides };
+}
+
+function tickets(bookingId: string, count: number) {
+    return Array.from({ length: count }, () => ({ booking_id: bookingId }));
+}
+
+const onOk = vi.fn();
+let opener: HTMLElement;
+
+async function open(show: (dialogs: ReturnType<typeof useCancellationDialogs>) => unknown): Promise<VueWrapper> {
+    const wrapper = mount(
+        defineComponent({
+            setup() {
+                const dialogs = useCancellationDialogs();
+                return () => h('button', { onClick: () => show(dialogs) });
+            },
+        }),
+        {
+            attachTo: document.body,
+            global: {
+                plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })],
+            },
+        },
+    );
+    opener = wrapper.element as HTMLElement;
+    opener.focus();
+    opener.click();
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(400);
+    return wrapper;
+}
+
+const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+const lines = () => [...(dialog()?.querySelectorAll('p') ?? [])].map((line) => line.textContent);
+const buttons = () => [...(dialog()?.querySelectorAll<HTMLElement>('.q-btn') ?? [])];
+
+/** What the page shows of the trip, at any time. */
+let current: { trip: TripWithRelationsRow; voyage: VoyageOutput | null } | null;
+
+const cancelTrip = () =>
+    open(({ confirmCancelTrip }) => confirmCancelTrip({ currentTrip: () => current, timezone: 'America/Toronto', onOk }));
+
+const uncancelTrip = () => {
+    current = { trip, voyage: { ...voyage, status: 'cancelled' } };
+    return open(({ confirmUncancelTrip }) =>
+        confirmUncancelTrip({ currentTrip: () => current, timezone: 'America/Toronto', onOk }),
+    );
+};
+
+beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-06-15T12:00:00Z') });
+    onOk.mockReset();
+    mocks.rows = {};
+    mocks.load = async () => {};
+    current = { trip, voyage };
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe('useCancellationDialogs', () => {
+    it('counts what cancelling the trip reaches, and only that', async () => {
+        mocks.rows = {
+            bookings: [
+                booking('b1'),
+                booking('b2', { confirmation_expires_at: '2026-06-15T12:10:00Z' }),
+                booking('b3', { contact_email: null }),
+                booking('expired', { confirmation_expires_at: '2026-06-15T11:50:00Z' }),
+                booking('cancelled', { deleted_at: '2026-06-14T12:00:00Z' }),
+                booking('elsewhere', { trip_id: 'trip-2' }),
+            ],
+            booking_tickets: [
+                ...tickets('b1', 4),
+                ...tickets('b2', 3),
+                ...tickets('b3', 1),
+                ...tickets('expired', 2),
+                ...tickets('cancelled', 2),
+                ...tickets('elsewhere', 2),
+            ],
+            passengers: [{ voyage_id: 'voyage-1' }, { voyage_id: 'voyage-1' }, { voyage_id: 'voyage-2' }],
+        };
+        await cancelTrip();
+
+        expect(lines()).toEqual([
+            expect.stringMatching(/^15 juin 2026, 14\D+00 · Rabaska$/),
+            '3 réservations seront annulées (8 billets).',
+            '2 personnes déjà à bord resteront sur le manifeste.',
+            '2 courriels partiront aux clients dès que cet appareil sera synchronisé.',
+            "1 réservation n'a pas d'adresse courriel : avertissez ce client.",
+        ]);
+        expect(buttons().map((button) => button.textContent)).toEqual(['Garder la sortie', 'Annuler la sortie']);
+        expect(buttons()[1].className).toContain('bg-negative');
+    });
+
+    it('warns that deleting the departure takes everyone off its manifest', async () => {
+        await open(({ confirmDeleteVoyage }) => confirmDeleteVoyage({ passengerCount: 2, onOk }));
+
+        expect(lines()[0]).toBe('2 personnes embarquées seront retirées du manifeste.');
+    });
+
+    it('gives the planned departure too when it is not the time of the trip', async () => {
+        await open(({ confirmCancelTrip }) =>
+            confirmCancelTrip({
+                currentTrip: () => ({
+                    trip,
+                    voyage: { ...voyage, scheduled_departure_at: new Date('2026-06-15T18:15:00Z') },
+                }),
+                timezone: 'America/Toronto',
+                onOk,
+            }),
+        );
+
+        expect(lines()[1]).toBe('Départ prévu : 14 h 15');
+    });
+
+    it('promises no email for a trip without a booking', async () => {
+        await cancelTrip();
+
+        expect(lines().slice(1)).toEqual(['Aucune réservation à annuler.']);
+    });
+
+    it('names the dialog and starts on the button that gives up', async () => {
+        await cancelTrip();
+
+        expect(document.getElementById(dialog()?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
+            'Annuler cette sortie ?',
+        );
+        expect(document.activeElement).toBe(buttons()[0]);
+    });
+
+    it('closes with Escape without doing anything, and gives the focus back', async () => {
+        await cancelTrip();
+
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27 }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', keyCode: 27 }));
+        await vi.advanceTimersByTimeAsync(400);
+
+        expect(dialog()).toBeNull();
+        expect(onOk).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(opener);
+    });
+
+    it('acts once on the red button', async () => {
+        await cancelTrip();
+
+        buttons()[1].click();
+        await vi.advanceTimersByTimeAsync(400);
+
+        expect(onOk).toHaveBeenCalledOnce();
+        expect(dialog()).toBeNull();
+    });
+
+    it.each([
+        ['  Vents trop forts ', 'Vents trop forts'],
+        ['', ''],
+    ])('gives the reason that guests will read: "%s"', async (typed, reason) => {
+        await cancelTrip();
+
+        const field = dialog()?.querySelector<HTMLInputElement>('input');
+        expect(field?.maxLength).toBe(150);
+        expect(dialog()?.textContent).toContain('Les clients le liront dans leur courriel.');
+        expect(document.activeElement).toBe(buttons()[0]);
+        field!.value = typed;
+        field!.dispatchEvent(new Event('input'));
+        await flushPromises();
+        buttons()[1].click();
+        await vi.advanceTimersByTimeAsync(400);
+
+        expect(onOk).toHaveBeenCalledExactlyOnceWith(reason);
+    });
+
+    it('counts the bookings that come back with the trip', async () => {
+        mocks.rows = {
+            bookings: [
+                booking('b1', { deleted_at: '2026-06-15T10:00:00Z', cancelled_by_voyage_id: 'voyage-1' }),
+                booking('not-synced-yet'),
+                booking('by-guest', { deleted_at: '2026-06-14T12:00:00Z' }),
+            ],
+            booking_tickets: [...tickets('b1', 2), ...tickets('not-synced-yet', 1), ...tickets('by-guest', 5)],
+        };
+        await uncancelTrip();
+
+        expect(lines()[1]).toBe('2 réservations seront rétablies (3 billets).');
+        expect(buttons().map((button) => button.textContent)).toEqual(['Laisser annulée', 'Rétablir la sortie']);
+    });
+
+    describe('while the bookings load', () => {
+        let finishLoading: () => void;
+        const settle = async () => {
+            await flushPromises();
+            await vi.advanceTimersByTimeAsync(400);
+        };
+        const notices = () =>
+            [...document.querySelectorAll('.q-notification__message')].map((notice) => notice.textContent);
+
+        beforeEach(() => {
+            const loading = new Promise<void>((resolve) => (finishLoading = resolve));
+            mocks.load = () => loading;
+        });
+
+        it.each([
+            ['cancel', cancelTrip],
+            ['restore', uncancelTrip],
+        ])('opens a single dialog on a double click: %s', async (_action, ask) => {
+            await ask();
+            opener.click();
+            await settle();
+            expect(dialog()).toBeNull();
+
+            finishLoading();
+            await settle();
+            opener.click();
+            await settle();
+            expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(1);
+
+            buttons()[0].click();
+            await settle();
+            expect(dialog()).toBeNull();
+
+            opener.click();
+            await settle();
+            expect(dialog()).not.toBeNull();
+        });
+
+        it('asks nothing about a trip that another device just cancelled', async () => {
+            await cancelTrip();
+            current = { trip, voyage: { ...voyage, status: 'cancelled' } };
+            finishLoading();
+            await settle();
+
+            expect(dialog()).toBeNull();
+            expect(notices()).toContain(fr.programsControl.cancelTripBlocked);
+        });
+
+        it.each([
+            ['restored', () => ({ trip, voyage })],
+            ['deleted', () => null],
+        ])('asks nothing about a trip that another device just %s', async (_change, change) => {
+            await uncancelTrip();
+            current = change();
+            finishLoading();
+            await settle();
+
+            expect(dialog()).toBeNull();
+            expect(notices()).toContain(fr.programsControl.uncancelTripBlocked);
+        });
+
+        it('opens nothing over the page that staff went to', async () => {
+            const wrapper = await cancelTrip();
+            wrapper.unmount();
+            finishLoading();
+            await settle();
+
+            expect(dialog()).toBeNull();
+        });
+
+        it('says when the bookings cannot be read, and answers the next click', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            mocks.load = async () => {
+                throw new Error('collection in error');
+            };
+            await cancelTrip();
+            expect(dialog()).toBeNull();
+            expect(notices()).toContain(fr.programsControl.errorGeneric);
+
+            mocks.load = async () => {};
+            opener.click();
+            await settle();
+            expect(dialog()).not.toBeNull();
+        });
+
+        it('answers the next click when the first read never ends', async () => {
+            await cancelTrip();
+            mocks.load = async () => {};
+            opener.click();
+            await settle();
+
+            expect(dialog()).not.toBeNull();
+        });
+    });
+
+    const cancelBooking = (ticketCount = 2) =>
+        open(({ confirmCancelBooking }) =>
+            void confirmCancelBooking({ bookingId: 'b1', name: 'asd', ticketCount, departure: '14 h', onOk }),
+        );
+
+    it('says that a whole group is cancelled, and that its guest gets an email', async () => {
+        mocks.rows = { trips: [{ ...trip }], bookings: [booking('b1'), booking('b2')] };
+        await cancelBooking();
+
+        expect(lines()).toEqual([
+            'asd · 2 billets · 14 h',
+            "Toute la réservation sera annulée. Vous pourrez la rétablir s'il reste des places.",
+            '1 courriel partira au client dès que cet appareil sera synchronisé.',
+        ]);
+        expect(buttons().map((button) => button.textContent)).toEqual([
+            'Garder la réservation',
+            'Annuler la réservation',
+        ]);
+    });
+
+    const TELL_THE_GUEST = 'Aucun courriel ne sera envoyé : avertissez le client.';
+    const NOBODY_TO_TELL = 'Aucun courriel ne sera envoyé.';
+
+    it.each<[string, Record<string, Record<string, unknown>[]>, string]>([
+        ['no address', { bookings: [booking('b1', { contact_email: ' ' })] }, TELL_THE_GUEST],
+        ['on hold', { bookings: [booking('b1', { confirmation_expires_at: '2026-06-15T12:10:00Z' })] }, TELL_THE_GUEST],
+        ['past trip', { trips: [{ ...trip, scheduled_departure_at: new Date('2026-06-15T11:59:00Z') }] }, NOBODY_TO_TELL],
+        ['on the water', { voyages: [{ id: 'v', trip_id: 'trip-1', status: 'underway' }] }, NOBODY_TO_TELL],
+        ['checked in', { check_ins: [{ booking_id: 'b1' }] }, NOBODY_TO_TELL],
+        ['boarded', { passengers: [{ booking_id: 'b1' }] }, NOBODY_TO_TELL],
+    ])('promises no email when the server sends none: %s', async (_case, rows, expected) => {
+        mocks.rows = { trips: [{ ...trip }], bookings: [booking('b1')], ...rows };
+        await cancelBooking();
+
+        expect(lines().at(-1)).toBe(expected);
+    });
+
+    it('promises no email for a booking without a ticket', async () => {
+        mocks.rows = { trips: [{ ...trip }], bookings: [booking('b1')] };
+        await cancelBooking(0);
+
+        expect(lines().at(-1)).toBe(TELL_THE_GUEST);
+    });
+});

@@ -24,9 +24,9 @@ class ProgramInvitationController extends Controller
 
         $this->authorize('addAdmin', $program);
 
-        $email = Str::lower(trim($request->validated('email')));
+        $email = User::normalizeEmail($request->validated('email'));
 
-        $existingUser = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+        $existingUser = User::query()->where('email', $email)->first();
         if ($existingUser !== null && $program->userCanManage((string) $existingUser->getAuthIdentifier())) {
             throw ValidationException::withMessages([
                 'email' => [__('This user is already a member of the program.')],
@@ -60,7 +60,7 @@ class ProgramInvitationController extends Controller
         $mailLocale = AppLocale::normalize($request->validated('locale'));
 
         Notification::route('mail', $email)->notify(
-            new ProgramInvitationNotification($invitation, $plainToken, mailLocale: $mailLocale),
+            (new ProgramInvitationNotification($invitation, $plainToken))->locale($mailLocale),
         );
 
         return response()->json([

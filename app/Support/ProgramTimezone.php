@@ -45,6 +45,43 @@ final class ProgramTimezone
             );
     }
 
+    /**
+     * « 24 décembre », with the year only when it is not the current one.
+     */
+    public static function formatDay(CarbonInterface $instant, string $locale, ?Program $program): string
+    {
+        $timezone = self::resolve($program);
+        $day = $instant->toImmutable()->setTimezone($timezone)->locale($locale);
+        $format = $locale === 'fr' ? 'Do MMMM' : 'MMMM D';
+
+        if ($day->year !== now($timezone)->year) {
+            $format .= $locale === 'fr' ? ' YYYY' : ', YYYY';
+        }
+
+        return $day->isoFormat($format);
+    }
+
+    /**
+     * « jeudi 24 décembre »
+     */
+    public static function formatWeekdayAndDay(CarbonInterface $instant, string $locale, ?Program $program): string
+    {
+        return $instant
+            ->toImmutable()
+            ->setTimezone(self::resolve($program))
+            ->locale($locale)
+            ->isoFormat($locale === 'fr' ? 'dddd Do MMMM' : 'dddd, MMMM D');
+    }
+
+    public static function formatTime(CarbonInterface $instant, string $locale, ?Program $program): string
+    {
+        return $instant
+            ->toImmutable()
+            ->setTimezone(self::resolve($program))
+            ->locale($locale)
+            ->isoFormat($locale === 'fr' ? 'H [h] mm' : 'h:mm A');
+    }
+
     public static function formatDateTime(
         ?CarbonInterface $instant,
         string $locale,

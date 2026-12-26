@@ -31,6 +31,23 @@ export function wallClockHmAfterMinutes(time: string, minutes: number): string {
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+const OPENING_MINUTES_BEFORE_FIRST_EVENT = 60;
+const OPENING_TIME_WITHOUT_EVENT = "08:00";
+
+/**
+ * Where a grid of hours opens: an hour before its earliest event (`HH:mm`), whatever its day, but not
+ * before midnight.
+ */
+export function calendarOpeningTime(eventTimes: readonly string[]): string {
+    const earliest = [...eventTimes].sort()[0];
+    if (earliest === undefined) {
+        return OPENING_TIME_WITHOUT_EVENT;
+    }
+    return earliest < "01:00"
+        ? "00:00"
+        : wallClockHmAfterMinutes(earliest, -OPENING_MINUTES_BEFORE_FIRST_EVENT);
+}
+
 /**
  * Event bar height in pixels using the same scale as {@link DayCalendarEventPositionScope.timeStartPos}.
  * Prefer this over {@link DayCalendarEventPositionScope.timeDurationHeight} so bar height matches
@@ -241,39 +258,6 @@ export function assignOverlappingIntervalColumnLayout<
         columnIndex: columnIndexByIdx[idx],
         columnCount: columnCountByIdx[idx],
     }));
-}
-
-/**
- * Groups by `date` + `time` (tab-separated key). Preserves input order for
- * column indices within each group.
- *
- * @template T Must include `date` (`YYYY-MM-DD`) and `time` (`HH:mm`).
- */
-export function assignSameTimeColumnLayout<
-    T extends { date: string; time: string },
->(events: readonly T[]): Array<T & DayCalendarLayoutColumns> {
-    const countByKey = new Map<string, number>();
-    for (const ev of events) {
-        const key = `${ev.date}\t${ev.time}`;
-        countByKey.set(key, (countByKey.get(key) ?? 0) + 1);
-    }
-
-    const indexByKey = new Map<string, number>();
-    const out: Array<T & DayCalendarLayoutColumns> = [];
-
-    for (const ev of events) {
-        const key = `${ev.date}\t${ev.time}`;
-        const columnIndex = indexByKey.get(key) ?? 0;
-        indexByKey.set(key, columnIndex + 1);
-        const columnCount = countByKey.get(key) ?? 1;
-        out.push({
-            ...ev,
-            columnIndex,
-            columnCount,
-        });
-    }
-
-    return out;
 }
 
 /**

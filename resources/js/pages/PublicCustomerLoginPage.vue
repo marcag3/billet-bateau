@@ -1,0 +1,56 @@
+<template>
+    <AppAuthFormLayout :title="t('publicCustomerLogin.title')" :subtitle="t('publicCustomerLogin.subtitle')"
+        :error-message="errorMessage">
+        <AppAlertBanner v-if="sentTo" variant="info">
+            {{ t('publicCustomerLogin.sent', { email: sentTo }) }}
+        </AppAlertBanner>
+
+        <q-form v-else class="column gap-4" @submit.prevent="onSubmit">
+            <q-input v-model="email" v-bind="emailProps" type="email" outlined dense autocomplete="email"
+                :label="t('auth.email')" :disable="isSubmitting" />
+            <q-btn type="submit" color="primary" no-caps class="full-width" :label="t('publicCustomerLogin.submit')"
+                :loading="isSubmitting" />
+        </q-form>
+    </AppAuthFormLayout>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue';
+import { useForm } from 'vee-validate';
+import { useI18n } from 'vue-i18n';
+import { send as sendLink } from '../actions/App/Http/Controllers/Api/CustomerLinkController';
+import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
+import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
+import { createForgotPasswordFormSchema, type ForgotPasswordFormValues } from '../models/auth.validation';
+import { postPublicJson, PublicApiRequestError } from '../services/publicApi';
+import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
+
+const { t, locale } = useI18n();
+
+const errorMessage = ref('');
+const sentTo = ref('');
+
+const { handleSubmit, defineField, isSubmitting } = useForm<ForgotPasswordFormValues>({
+    validationSchema: createForgotPasswordFormSchema(t),
+    initialValues: { email: '' },
+});
+const [email, emailProps] = createQuasarFieldBinder(defineField)('email');
+
+const onSubmit = handleSubmit(async (values) => {
+    errorMessage.value = '';
+
+    try {
+        await postPublicJson(sendLink.url(), {
+            email: values.email.trim(),
+            locale: String(locale.value) === 'fr' ? 'fr' : 'en',
+        });
+        sentTo.value = values.email.trim();
+    } catch (error) {
+        errorMessage.value = t(
+            error instanceof PublicApiRequestError && error.status === 429
+                ? 'publicCustomerLogin.tooMany'
+                : 'publicCustomerLogin.failed',
+        );
+    }
+});
+</script>

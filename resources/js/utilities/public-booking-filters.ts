@@ -8,7 +8,7 @@ export type PublicBookingTripFilterInput = {
     product_id: string;
 };
 
-export type PublicBookingAvailabilityDotColor = 'red' | 'yellow' | 'green';
+export type PublicBookingAvailabilityDotColor = 'grey' | 'yellow' | 'green';
 
 export type PublicBookingDailyAvailability = {
     dateYmd: string;
@@ -51,19 +51,6 @@ export function isPublicBookingDayHashSelectable(
 
 export function publicBookingTripHasAvailability(trip: PublicBookingTripFilterInput): boolean {
     return Math.max(0, Number(trip.remaining_capacity) || 0) > 0;
-}
-
-export function toBrowserLocalDateYmd(isoDatetime: string): string | null {
-    const departure = new Date(isoDatetime);
-    if (Number.isNaN(departure.getTime())) {
-        return null;
-    }
-
-    const year = departure.getFullYear();
-    const month = String(departure.getMonth() + 1).padStart(2, '0');
-    const day = String(departure.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
 }
 
 /**
@@ -110,7 +97,7 @@ export function buildDailyAvailabilityMap(
 
         let dotColor: PublicBookingAvailabilityDotColor = 'green';
         if (totalRemaining <= 0) {
-            dotColor = 'red';
+            dotColor = 'grey';
         } else if (remainingRatio < 0.4) {
             dotColor = 'yellow';
         }

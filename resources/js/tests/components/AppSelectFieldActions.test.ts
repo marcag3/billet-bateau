@@ -1,0 +1,95 @@
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { Quasar } from 'quasar';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { shallowRef } from 'vue';
+import AppWaterRouteSelectField from '../../components/organisms/AppWaterRouteSelectField.vue';
+import AppBoatTypeSelectField from '../../components/ui/AppBoatTypeSelectField.vue';
+import { quasarOptions } from '../../quasar.options';
+import { i18n } from '../../utilities/i18n';
+import { localCollection } from '../mocks/local-collection';
+
+const mocks = vi.hoisted(() => ({ collections: {} as Record<string, { value: unknown }> }));
+
+vi.mock('../../powersync/app-powersync.runtime', () => ({
+    getAppPowerSyncContext: () => ({ collections: mocks.collections, refreshOutboxSnapshot: vi.fn() }),
+}));
+vi.mock('../../composables/useConfirmDialog', () => ({
+    useConfirmDialog: () => ({ confirm: ({ onOk }: { onOk: () => void }) => onOk() }),
+}));
+
+enableAutoUnmount(afterEach);
+
+const programId = 'program-1';
+const records = [
+    { id: 'used', program_id: programId, name: 'Loop' },
+    { id: 'unused', program_id: programId, name: 'Harbour' },
+];
+
+beforeEach(() => {
+    Object.assign(mocks.collections, {
+        water_routes: shallowRef(localCollection(records)),
+        products: shallowRef(localCollection([{ id: 'product-1', program_id: programId, water_route_id: 'used' }])),
+        boat_types: shallowRef(localCollection(records)),
+        boats: shallowRef(localCollection([{ id: 'boat-1', program_id: programId, boat_type_id: 'used' }])),
+    });
+});
+
+describe.each([
+    { field: AppWaterRouteSelectField, collection: 'water_routes', form: 'AppWaterRouteForm', addLabel: 'New water route' },
+    { field: AppBoatTypeSelectField, collection: 'boat_types', form: 'AppBoatTypeForm', addLabel: 'New boat type' },
+])('the actions next to the $collection field', ({ field, collection, form, addLabel }) => {
+    async function mountField(modelValue: string | null) {
+        const wrapper = mount(field, {
+            props: {
+                modelValue,
+                programId,
+                label: 'Field',
+                'onUpdate:modelValue': (value: string | null) => wrapper.setProps({ modelValue: value }),
+            },
+            attachTo: document.body,
+            global: { plugins: [[Quasar, quasarOptions], i18n], stubs: { [form]: true } },
+        });
+        await flushPromises();
+        const actions = () => wrapper.findAll('button[aria-label]').map((button) => button.attributes('aria-label'));
+
+        return { wrapper, actions };
+    }
+
+    it('name the chosen record, and delete only one that nothing uses', async () => {
+        const { wrapper, actions } = await mountField(null);
+        expect(actions()).toEqual([addLabel]);
+
+        await wrapper.setProps({ modelValue: 'used' });
+        expect(actions()).toEqual(['Edit: Loop', addLabel]);
+
+        await wrapper.setProps({ modelValue: 'unused' });
+        expect(actions()).toEqual(['Edit: Harbour', 'Delete: Harbour', addLabel]);
+    });
+
+    it('open the form of the chosen record', async () => {
+        const { wrapper } = await mountField('used');
+
+        await wrapper.get('[aria-label="Edit: Loop"]').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.getComponent({ name: form }).props()).toMatchObject(
+            collection === 'water_routes' ? { waterRouteId: 'used' } : { boatTypeId: 'used', initialName: 'Loop' },
+        );
+    });
+
+    it('delete the chosen record, empty the field and give it the focus', async () => {
+        const { wrapper, actions } = await mountField('unused');
+        const remove = wrapper.get<HTMLElement>('[aria-label="Delete: Harbour"]');
+        remove.element.focus();
+
+        await remove.trigger('click');
+        await flushPromises();
+
+        const { value } = mocks.collections[collection] as { value: ReturnType<typeof localCollection> };
+        expect([...value.keys()]).toEqual(['used']);
+        expect(wrapper.props('modelValue')).toBeNull();
+        expect(actions()).toEqual([addLabel]);
+        expect(wrapper.get('.q-select').element.contains(document.activeElement)).toBe(true);
+        expect(document.activeElement?.getAttribute('role')).toBe('combobox');
+    });
+});

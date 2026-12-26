@@ -1,6 +1,6 @@
 <template>
     <div class="min-w-0 overflow-x-hidden">
-        <div v-if="bookableTripOptions.length === 0" class="text-body1 text-grey-8">
+        <div v-if="bookableTripOptions.length === 0" class="text-body1 text-grey-9">
             {{ t('publicBooking.noTrips') }}
         </div>
         <template v-else>
@@ -16,8 +16,8 @@
                     :label="t('publicBooking.clearAllFilters')" @click="clearAllFilters" />
             </div>
 
-            <q-banner v-if="filteredTripOptions.length === 0 && hasActiveTripFilters" rounded outline
-                class="text-grey-8 mb-4">
+            <q-banner v-if="filteredTripOptions.length === 0 && hasActiveTripFilters" rounded
+                class="text-grey-9 mb-4">
                 {{ t('publicBooking.noTripsForFilters') }}
             </q-banner>
 
@@ -30,10 +30,12 @@
                 <template v-slot:before>
                     <thead class="thead-sticky text-left ">
                         <tr class="bg-accent">
-                            <th class="text-center w-10 sm:w-14" />
+                            <th class="text-center w-10 sm:w-14">
+                                <span class="sr-only">{{ t('publicBooking.tripImageColumn') }}</span>
+                            </th>
                             <th style="width: 1%">{{ t('publicBooking.departure') }}</th>
                             <th>{{ t('publicBooking.tripColumn') }}</th>
-                            <th style="width: 1%">{{ t('publicBooking.tripAvailabilityColumn') }}</th>
+                            <th style="width: 1%">{{ t('publicBooking.tripSeatsColumn') }}</th>
                         </tr>
                     </thead>
                 </template>
@@ -43,9 +45,10 @@
                         <td colspan="4" class="text-weight-medium" style="height: 80px">{{ row.dateLabel }}</td>
                     </tr>
                     <PublicProgramBookingTripListRow v-else :key="`trip-${row.id}`" :trip="row.trip"
-                        :departure-date-label="showDaySeparators ? null : formatDeparturePartsForTrip(row.trip.scheduled_departure_at).date"
+                        :departure-date-label="formatDeparturePartsForTrip(row.trip.scheduled_departure_at).date"
+                        :show-departure-date="!showDaySeparators"
                         :departure-time-label="formatDeparturePartsForTrip(row.trip.scheduled_departure_at).time"
-                        :availability-label="formatTripPlacesRatio(row.trip)"
+                        :availability-label="tripSeatsLabel(row.trip)" :is-selected="row.trip.id === selectedTripId"
                         @select="emit('continue', row.trip.id)" />
                 </template>
             </q-virtual-scroll>
@@ -68,6 +71,7 @@ import {
 } from '../../utilities/public-booking-filters';
 import { pickTripBannerUrl } from '../../utilities/public-booking-trip-display';
 import { formatDepartureParts, toTimezoneDateYmd } from '../../utilities/program-timezone-datetime';
+import { seatsFreeLabel } from '../../utilities/seat-labels';
 
 type TripListDayItem = {
     kind: 'day';
@@ -86,6 +90,8 @@ type TripListItem = TripListDayItem | TripListTripItem;
 const props = defineProps<{
     tripOptions: BookingTripOption[];
     programTimezone: string;
+    /** The trip chosen earlier, when the visitor comes back to this step. */
+    selectedTripId?: string;
     /** Inclusive program bounds (`YYYY-MM-DD`) for the date filter. */
     programStartDateYmd?: string;
     programEndDateYmd?: string;
@@ -208,8 +214,8 @@ const hasActiveTripFilters = computed(
     () => selectedProductId.value.trim().length > 0 || selectedDateYmd.value.trim().length > 0,
 );
 
-function formatTripPlacesRatio(trip: BookingTripOption): string {
-    return `${trip.remaining_capacity}/${trip.capacity}`;
+function tripSeatsLabel(trip: BookingTripOption): string {
+    return seatsFreeLabel(trip.capacity - trip.remaining_capacity, trip.capacity, t);
 }
 
 function formatDeparturePartsForTrip(iso: string): { date: string; time: string } {

@@ -13,12 +13,12 @@ import {
     PROGRAM_WORKSPACE_CONTEXTS,
     resolveProgramWorkspaceContextFromMatched,
     type ProgramWorkspaceContext,
+    type ProgramWorkspaceContextOption,
 } from "../utilities/program-workspace-context";
 
 const WORKSPACE_CONTEXT_LABEL_KEYS: Record<ProgramWorkspaceContext, string> = {
     edit: "common.workspaceContext.edit",
     control: "common.workspaceContext.control",
-    checkin: "common.workspaceContext.checkin",
 };
 
 type UseProgramWorkspaceLayoutOptions = {
@@ -73,39 +73,17 @@ export function useProgramWorkspaceLayout({
         return set;
     });
 
-    const programLabelById = computed(() => {
-        const map = new Map<string, string>();
-        for (const p of programsList.value) {
-            if (p.id != null && String(p.id).length > 0) {
-                map.set(String(p.id), String(p.name ?? p.id));
-            }
-        }
-        return map;
-    });
-
     const currentContext = computed(() =>
         resolveProgramWorkspaceContextFromMatched(route.matched),
     );
 
-    const contextSwitcherOptions = computed(() =>
+    const contextSwitcherOptions = computed((): ProgramWorkspaceContextOption[] =>
         PROGRAM_WORKSPACE_CONTEXTS.map((value) => ({
             value,
             label: t(WORKSPACE_CONTEXT_LABEL_KEYS[value]),
             icon: PROGRAM_WORKSPACE_CONTEXT_ICONS[value],
         })),
     );
-
-    const currentContextLabel = computed(() => {
-        const ctx = currentContext.value;
-        if (ctx != null) {
-            return t(WORKSPACE_CONTEXT_LABEL_KEYS[ctx]);
-        }
-        const id = workspaceProgramId.value;
-        if (id.length === 0) {
-            return t("common.programs");
-        }
-        return programLabelById.value.get(id) ?? id;
-    });
 
     const workspaceProgram = computed((): ProgramOutput | null => {
         const id = workspaceProgramId.value;
@@ -120,16 +98,21 @@ export function useProgramWorkspaceLayout({
         );
     });
 
+    /** A neutral word until the program is loaded. */
     const workspaceProgramName = computed(() => {
-        const program = workspaceProgram.value;
-        if (program?.name != null && String(program.name).trim().length > 0) {
-            return String(program.name);
-        }
-        const id = workspaceProgramId.value;
-        if (id.length === 0) {
+        if (workspaceProgramId.value.length === 0) {
             return "";
         }
-        return programLabelById.value.get(id) ?? id;
+        const name = String(workspaceProgram.value?.name ?? "").trim();
+        return name.length > 0 ? name : t("common.program");
+    });
+
+    const currentContextLabel = computed(() => {
+        const ctx = currentContext.value;
+        if (ctx != null) {
+            return t(WORKSPACE_CONTEXT_LABEL_KEYS[ctx]);
+        }
+        return workspaceProgramName.value || t("common.programs");
     });
 
     const workspaceProgramBannerUrl = computed(() =>
@@ -184,7 +167,7 @@ export function useProgramWorkspaceLayout({
      *
      * @param context
      */
-    function onSwitchContext(context: string) {
+    async function onSwitchContext(context: string): Promise<void> {
         if (!isProgramWorkspaceContext(context)) {
             return;
         }
@@ -196,7 +179,7 @@ export function useProgramWorkspaceLayout({
             return;
         }
         const name = PROGRAM_CONTEXT_HOME_ROUTE_NAMES[context];
-        void router.push({
+        await router.push({
             name,
             params: { programId },
         });

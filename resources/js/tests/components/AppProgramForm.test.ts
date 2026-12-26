@@ -1,0 +1,130 @@
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { Quasar } from 'quasar';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ref, shallowRef } from 'vue';
+import { createI18n } from 'vue-i18n';
+import AppProgramForm from '../../components/molecules/AppProgramForm.vue';
+import { createEmptyProgramEditFormValues } from '../../models/programs/programs.validation';
+import { quasarOptions } from '../../quasar.options';
+import fr from '../../utilities/locales/fr';
+
+vi.mock('../../powersync/app-powersync.runtime', () => ({
+    getAppPowerSyncContext: () => ({ collections: { programs: shallowRef(null) }, isServerOutOfReach: ref(false) }),
+}));
+vi.mock('../../composables/useServerOutOfReach', () => ({ useServerOutOfReach: () => ref(false) }));
+
+enableAutoUnmount(afterEach);
+
+const TOO_LONG = '255 caractères au maximum : raccourcissez cette question.';
+const TOO_MANY = '20 questions au maximum : retirez celle-ci.';
+const ADD_STOPPED = '20 questions au maximum : retirez-en une pour en ajouter une autre.';
+
+const questions = (count: number): string[] => Array.from({ length: count }, (_, index) => `Question no ${index + 1} ?`);
+
+async function mountForm(savedQuestions: string[] | null = null) {
+    const submitFn = vi.fn().mockResolvedValue('program-1');
+    const wrapper = mount(AppProgramForm, {
+        attachTo: document.body,
+        props: {
+            submitFn,
+            ...(savedQuestions === null
+                ? { mode: 'create' as const }
+                : {
+                      mode: 'edit' as const,
+                      programId: 'program-1',
+                      seed: {
+                          ...createEmptyProgramEditFormValues(),
+                          name: 'Avant',
+                          slug: 'avant',
+                          startDate: '2026-06-01',
+                          endDate: '2026-09-01',
+                      },
+                      bookingQuestionSeed: savedQuestions,
+                  }),
+        },
+        global: { plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })] },
+    });
+    await flushPromises();
+
+    return { wrapper, submitFn };
+}
+
+const nameInput = (wrapper: VueWrapper) => wrapper.findAll<HTMLInputElement>('input')[0]!;
+const questionInputs = (wrapper: VueWrapper) =>
+    wrapper.findAll<HTMLInputElement>('input').filter((input) => /^Question \d+$/.test(input.attributes('aria-label') ?? ''));
+const addButton = (wrapper: VueWrapper) =>
+    wrapper.findAll('button').find((button) => button.text().includes(fr.programsCreate.addBookingQuestion))!;
+
+async function submit(wrapper: VueWrapper): Promise<void> {
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+}
+
+describe('the limits of the booking questions of a program', () => {
+    it('are announced before any question is typed', async () => {
+        const { wrapper } = await mountForm();
+
+        expect(wrapper.text()).toContain('Au plus 20 questions, de 255 caractères chacune.');
+    });
+
+    it('refuse a question that is too long, next to it, and move the focus there', async () => {
+        const { wrapper, submitFn } = await mountForm();
+        await nameInput(wrapper).setValue('Quai');
+        await addButton(wrapper).trigger('click');
+        const [first, second] = questionInputs(wrapper);
+        await first!.setValue('Repas ?');
+        await second!.setValue('é'.repeat(256));
+        await submit(wrapper);
+
+        expect(submitFn).not.toHaveBeenCalled();
+        expect(second!.element.closest('.q-field')?.textContent).toContain(TOO_LONG);
+        expect(first!.element.closest('.q-field')?.textContent).not.toContain(TOO_LONG);
+        expect(document.activeElement).toBe(second!.element);
+
+        await second!.setValue(` ${'🚤'.repeat(255)} `);
+        await submit(wrapper);
+        expect(submitFn).toHaveBeenCalledWith(expect.objectContaining({ bookingQuestions: ['Repas ?', '🚤'.repeat(255)] }));
+    });
+
+    it('stop the button that adds a question at 20, and say why', async () => {
+        const { wrapper } = await mountForm(questions(19));
+        const button = addButton(wrapper);
+        expect(button.attributes('aria-disabled')).toBeUndefined();
+        expect(wrapper.text()).not.toContain(ADD_STOPPED);
+
+        await button.trigger('click');
+        expect(button.attributes('aria-disabled')).toBe('true');
+        expect(document.getElementById(button.attributes('aria-describedby')!)?.textContent).toContain(ADD_STOPPED);
+
+        await button.trigger('click');
+        expect(questionInputs(wrapper)).toHaveLength(20);
+    });
+
+    it('let a program already over them save its other fields', async () => {
+        const saved = [...questions(21), 'a'.repeat(300)];
+        const { wrapper, submitFn } = await mountForm(saved);
+        await nameInput(wrapper).setValue('Après');
+        await submit(wrapper);
+
+        expect(wrapper.text()).not.toContain(TOO_MANY);
+        expect(submitFn).toHaveBeenCalledWith(
+            expect.objectContaining({ values: expect.objectContaining({ name: 'Après' }), bookingQuestions: saved }),
+        );
+    });
+
+    it('apply to a program already over them once its questions change, without the empty rows and the repeats', async () => {
+        const { wrapper, submitFn } = await mountForm(questions(22));
+        const inputs = questionInputs(wrapper);
+        await inputs[0]!.setValue('Autre ?');
+        await submit(wrapper);
+
+        expect(submitFn).not.toHaveBeenCalled();
+        const refused = questionInputs(wrapper).filter((input) => input.element.closest('.q-field')?.textContent?.includes(TOO_MANY));
+        expect(refused.map((input) => input.element.value)).toEqual(['Question no 21 ?', 'Question no 22 ?']);
+
+        await inputs[1]!.setValue('  ');
+        await inputs[2]!.setValue('Autre ?');
+        await submit(wrapper);
+        expect(submitFn).toHaveBeenCalledOnce();
+    });
+});

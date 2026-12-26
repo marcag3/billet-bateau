@@ -20,12 +20,14 @@ class PresignUploadController extends Controller
     {
         $validated = $request->validate([
             'mime_type' => ['required', 'string', Rule::in(ImageUpload::ALLOWED_MIME_TYPES)],
+            'size_bytes' => ['required', 'integer', 'min:1', 'max:'.ImageUpload::MAX_SIZE_BYTES],
         ]);
 
         $objectKey = ImageUpload::objectKeyForMime($validated['mime_type']);
 
         $signed = $this->objectStorage->temporaryPutUrl($objectKey, [
             'ContentType' => $validated['mime_type'],
+            'ContentLength' => (int) $validated['size_bytes'],
             'CacheControl' => ImageUpload::IMMUTABLE_CACHE_CONTROL,
         ]);
 

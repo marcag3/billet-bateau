@@ -2,7 +2,7 @@
     <q-page class="p-4">
         <AppPageHeader :title="t('programsList.title')">
             <template #actions>
-                <q-btn color="secondary" icon="add" :label="t('programsList.addProgram')"
+                <q-btn color="primary" icon="add" :label="t('programsList.addProgram')"
                     :to="{ name: 'programs.create' }" />
             </template>
         </AppPageHeader>
@@ -11,7 +11,8 @@
             :ready="!sync.isBootstrapping"
             :loading-title="t('sync.preparingLocal')"
             :loading-subcopy="t('sync.preparingLocalHint')"
-            :error-message="sync.errorMessage"
+            :failed="sync.hasStartFailed"
+            @retry="sync.retryStart"
         >
             <q-tabs v-model="programTab" class="mb-4" active-color="primary" align="left" dense no-caps>
                 <q-tab name="active" :label="t('programsList.tabActive')" />
@@ -53,7 +54,7 @@
 
                             <q-card-section class="col-grow">
                                 <div v-if="addressDisplayLines(program).length"
-                                    class="row no-wrap items-start text-body2 text-grey-7 gap-2">
+                                    class="row no-wrap items-start text-body2 text-grey-9 gap-2">
                                     <q-icon name="place" size="sm" class="pt-1" />
                                     <div>
                                         <div v-for="(line, i) in addressDisplayLines(
@@ -63,25 +64,20 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div v-else class="text-caption text-grey-6">
+                                <div v-else class="text-caption text-grey-9">
                                     {{ t("programsList.noAddress") }}
                                 </div>
                             </q-card-section>
                             <q-separator />
                             <q-card-actions align="evenly">
-                                <q-btn icon="edit" color="secondary" flat no-caps :label="t('programsList.editProgram')"
+                                <q-btn icon="edit" color="primary" flat no-caps :label="t('programsList.editProgram')"
                                     :to="{
                                         name: 'programs.edit',
                                         params: { programId: String(program.id) },
                                     }" />
-                                <q-btn icon="dashboard" color="secondary" flat no-caps
+                                <q-btn icon="dashboard" color="primary" flat no-caps
                                     :label="t('programsList.controlPanel')" :to="{
                                         name: 'programs.control',
-                                        params: { programId: String(program.id) },
-                                    }" />
-                                <q-btn icon="confirmation_number" color="secondary" flat no-caps
-                                    :label="t('programsList.checkinManager')" :to="{
-                                        name: 'programs.checkin',
                                         params: { programId: String(program.id) },
                                     }" />
                             </q-card-actions>
@@ -181,17 +177,13 @@ const filteredPrograms = computed((): ProgramOutput[] => {
         return list.filter(
             (p) =>
                 p != null &&
-                !isProgramArchivedByEndDateYmd(
-                    typeof p.end_date === "string" ? p.end_date : undefined,
-                ),
+                !isProgramArchivedByEndDateYmd(p.end_date, p.timezone),
         ) as unknown as ProgramOutput[];
     }
     return list.filter(
         (p) =>
             p != null &&
-            isProgramArchivedByEndDateYmd(
-                typeof p.end_date === "string" ? p.end_date : undefined,
-            ),
+            isProgramArchivedByEndDateYmd(p.end_date, p.timezone),
     ) as unknown as ProgramOutput[];
 });
 

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Runs a browser scenario written with app_browser.py, in a throwaway container.
+#
+#   docs/agents/browser.sh <scenario.py> [arguments]     run it on the host
+#
+# The app serves the last build: run `npm run build` first if the frontend changed. Give each scenario a
+# folder of its own: the container can write there, and only read the repo.
+set -euo pipefail
+
+version=1.57.0
+image="billet-bateau-browser:$version"
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+scenario=$(realpath "$1")
+shift
+
+docker image inspect "$image" >/dev/null 2>&1 || docker build -q -t "$image" - >/dev/null <<DOCKERFILE
+FROM mcr.microsoft.com/playwright/python:v$version-noble
+RUN pip install -q --break-system-packages playwright==$version
+DOCKERFILE
+
+work=(-v "$(dirname "$scenario"):/work")
+case "$scenario" in "$root"/*) work=() ; target="/repo/${scenario#"$root"/}" ;; *) target="/work/$(basename "$scenario")" ;; esac
+
+exec docker run --rm --init --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+    -e PYTHONPATH=/repo/docs/agents -v "$root:/repo:ro" "${work[@]}" "$image" python3 "$target" "$@"

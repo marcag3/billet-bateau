@@ -1,30 +1,37 @@
 <template>
-    <q-dialog v-model="dialogModel" persistent @hide="onDialogHide">
+    <AppFormDialog
+        v-model="dialogModel"
+        aria-labelledby="product-form-title"
+        :has-changes="formRef?.hasChanges ?? false"
+        :is-saving="formRef?.isSaving ?? false"
+        @hide="onDialogHide"
+    >
         <q-card
             class="p-0"
             style="width: min(680px, 94vw); max-width: 100%"
         >
             <q-card-section class="row items-center pb-0">
-                <div class="text-h6">
+                <h2 id="product-form-title" class="text-h6 m-0">
                     {{
                         modalMode === "edit"
                             ? t("productsList.editTitle")
                             : t("productsList.createTitle")
                     }}
-                </div>
+                </h2>
                 <q-space />
                 <q-btn
+                    v-close-popup
                     flat
                     round
                     dense
                     icon="close"
                     :aria-label="t('productsList.cancel')"
-                    @click="closeModal"
                 />
             </q-card-section>
 
             <q-card-section>
                 <AppProductForm
+                    ref="formRef"
                     :program-id="activeProgramId"
                     :seed="formSeed"
                     :persisted-product-id="editingId"
@@ -35,10 +42,10 @@
                     <template #actions="{ meta, isSubmitting: formSubmitting }">
                         <div class="row justify-end gap-2 mt-4">
                             <q-btn
+                                v-close-popup
                                 flat
                                 :label="t('productsList.cancel')"
                                 :disable="formSubmitting"
-                                @click="closeModal"
                             />
                             <q-btn
                                 color="primary"
@@ -56,13 +63,14 @@
                 </AppProductForm>
             </q-card-section>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
+import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppProductForm from "../molecules/AppProductForm.vue";
 import type { ProductUpsertFormValues } from "../../models/products/products.validation";
 import type { ProductOutput } from "../../powersync/products.collection";
@@ -76,6 +84,7 @@ const { runWithNotify } = useNotifyAsyncAction();
 const productsCollection = powersync.collections.products;
 
 const dialogModel = ref(false);
+const formRef = useTemplateRef<InstanceType<typeof AppProductForm>>("formRef");
 const modalMode = ref<"create" | "edit">("create");
 const editingId = ref("");
 const existingBannerKey = ref<string | null>(null);
@@ -145,12 +154,11 @@ function openEditModal(row: ProductOutput): void {
     dialogModel.value = true;
 }
 
-async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string> {
+async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string | null> {
     const idSnapshot = editingId.value.trim();
     const wasEditing = idSnapshot.length > 0;
-    let persistedId = "";
 
-    await runWithNotify(
+    const savedId = await runWithNotify(
         async () => {
             const col = productsCollection.value;
             if (!col) {
@@ -163,7 +171,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string>
             }
 
             if (wasEditing) {
-                col.update(idSnapshot, (draft) => {
+                await col.update(idSnapshot, (draft) => {
                     draft.name = name;
                     draft.description = descriptionForPersistence(
                         values.description,
@@ -171,10 +179,9 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string>
                     draft.capacity = values.capacity;
                     draft.boat_type_id = values.boatTypeId;
                     draft.water_route_id = values.waterRouteId;
-                });
-                persistedId = idSnapshot;
+                }).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
-                return;
+                return idSnapshot;
             }
 
             const programId = activeProgramId.value;
@@ -183,7 +190,6 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string>
             }
 
             const id = ulid();
-            persistedId = id;
             await col
                 .insert({
                     id,
@@ -201,6 +207,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string>
                 })
                 .isPersisted.promise;
             void powersync.refreshOutboxSnapshot();
+            return id;
         },
         {
             successMessage: wasEditing
@@ -210,11 +217,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string>
         },
     );
 
-    if (persistedId.length === 0) {
-        throw new Error("Unable to determine product id.");
-    }
-
-    return persistedId;
+    return savedId ?? null;
 }
 
 function onProductFormSubmitted(): void {

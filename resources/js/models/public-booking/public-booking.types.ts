@@ -1,3 +1,13 @@
+import type { BookingTotal } from '../../utilities/ticket-type-display';
+
+/** What a trip accepts in one booking, all the ticket types together for the minimum and the maximum. */
+export type TripTicketConstraints = {
+    /** Some may have been deleted since. */
+    allowed_ticket_type_ids: string[];
+    min_per_booking: number;
+    max_per_booking: number | null;
+};
+
 export type BookingTripOption = {
     id: string;
     scheduled_departure_at: string;
@@ -7,13 +17,10 @@ export type BookingTripOption = {
     product_name: string;
     product_description: string | null;
     product_banner_url: string | null;
-    boat_type_id: string | null;
-    boat_type_name: string | null;
     boat_type_banner_url: string | null;
-    water_route_id: string | null;
     water_route_name: string | null;
     water_route_duration_minutes: number | null;
-    water_route_trace_geojson: string | null;
+    ticket_constraints: TripTicketConstraints | null;
 };
 
 export type BookingTicketTypeOption = {
@@ -33,12 +40,24 @@ export type BookingOptionsPayload = {
     booking_questions: string[];
 };
 
+export type PublicBookingStatus = 'pending' | 'confirmed' | 'expired' | 'cancelled' | 'trip_cancelled' | 'departed';
+
 export type CreatedBookingPayload = {
     id: string;
+    /** Absent from a booking kept by an older version of the page, as is the secret. */
+    status?: PublicBookingStatus;
+    /** Proves to the server that this device made the booking. Only in the answer to the booking itself. */
+    guest_token?: string | null;
     trip_id: string;
     total_tickets: number;
     contact_name: string;
     contact_email: string;
+    /** End of the hold while the guest confirms their email address; null once confirmed. */
+    confirmation_expires_at: string | null;
+    /** See `toPublicBookingPreview()`. */
+    summary: Record<string, unknown>;
+    /** Null when it is not known, absent from a booking kept by an older version of the page. */
+    total?: BookingTotal | null;
 };
 
 export type PublicBookingProductFilterOption = {

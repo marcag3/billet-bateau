@@ -13,20 +13,29 @@
 
 ## Uploads
 
-Client mutations are batched to `POST /api/powersync/upload`. `PowerSyncUploadRouter` dispatches each entry `type` to an `App\Actions\PowerSync\Apply{Entity}PowerSyncCrudAction`. To add a synced table, add a router entry and an applier (not a REST controller). Each entry is either applied or rejected on its own, in its own transaction.
+Client mutations are batched to `POST /api/powersync/upload`. `PowerSyncUploadRouter` dispatches each entry `type` to an `App\Actions\PowerSync\Apply{Entity}PowerSyncCrudAction`. To add a synced table, add a router entry and an applier (not a REST controller). Each entry runs in its own transaction and ends one of three ways:
+
+- **Applied**, sometimes with `warnings`: accepted, but staff should know something, such as a guest who boarded with a cancelled booking. Add them to `App\PowerSync\UploadWarnings`. The client keeps a notice of them, like for a refusal.
+- **Rejected**, when retrying can never succeed (validation, authorization, constraint violation, PATCH on a missing row). The client drops the entry and keeps a notice of it on the device, with its name and reason, until staff dismiss it. Word the reason with `__()`: staff read it.
+- **Failed**, on any other exception (database down, deadlock, bug). The request returns a 5xx, and the client keeps its queue and replays the whole batch, so appliers must be idempotent. Staff see since when the queue is blocked.
+
+Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send turns a mail outage into a failed upload.
 
 ## Runtime
 
 - In dev, `deploy/config/powersync` is bind-mounted. After you edit the sync config, run `docker compose restart powersync`.
 - In production, PowerSync is embedded in the app image (`Dockerfile`, `powersync_vendor` stage → `/opt/powersync`) and runs as the `powersync` compose service (`start -r unified`). Buckets are compacted daily at 03:00 by `powersync:compact`.
+- Before you try the app in a browser, or simulate offline or a server error, read `docs/agents/offline-testing.md`: a script drives a real Chromium, and PowerSync does not start in Claude's built-in browser without help.
 
 ## Where to look
 
 | Concern                    | File                                                     |
 | -------------------------- | -------------------------------------------------------- |
 | Connector (client upload)  | `resources/js/services/powersync.connector.ts`           |
+| Refused writes, warnings, blocked queue | `resources/js/powersync/upload-{notices,queue-block}.ts` |
 | Upload controller          | `app/Http/Controllers/Api/PowerSyncUploadController.php` |
 | Per-entity CRUD appliers   | `app/Actions/PowerSync/Apply*PowerSyncCrudAction.php`    |
+| Synced columns             | `deploy/config/powersync/sync-config.yaml`               |
 | Collection definitions     | `resources/js/powersync/*.collection.ts`                 |
 | Client schema              | `resources/js/powersync/app.powersync-schema.ts`         |
 | Compact command            | `app/Console/Commands/PowerSyncCompactCommand.php`       |

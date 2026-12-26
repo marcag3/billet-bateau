@@ -2,6 +2,8 @@
 
 namespace App\Data\Programs;
 
+use App\Models\Booking;
+use App\Models\BookingTicket;
 use App\Models\TicketType;
 use Spatie\LaravelData\Data;
 
@@ -17,6 +19,22 @@ final class PublicBookingTicketTypeOptionData extends Data
         public ?string $depends_on_ticket_type_id,
         public ?int $max_per_reference_ticket,
     ) {}
+
+    /**
+     * The types that the booking has tickets of, at their price of today. {@see BookingTotalData} has what the guest pays.
+     *
+     * @return list<self>
+     */
+    public static function forBooking(Booking $booking): array
+    {
+        return $booking->bookingTickets
+            ->map(static fn (BookingTicket $ticket) => $ticket->ticketType)
+            ->unique('id')
+            ->sortBy('title')
+            ->map(static fn ($type): self => self::fromModel($type))
+            ->values()
+            ->all();
+    }
 
     public static function fromModel(TicketType $ticketType): self
     {

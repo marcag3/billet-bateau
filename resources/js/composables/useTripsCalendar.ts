@@ -4,33 +4,40 @@ import { useRoute, useRouter } from "vue-router";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { ulid } from "ulid";
-import { today } from "@timestamp-js/core";
 import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import { liveQueryRow, liveQueryRows, queryRef } from "../powersync/live-query-casts";
-import { joinTripsWithRelationsFrom } from "../powersync/joined-queries";
+import { liveQueryRows } from "../powersync/live-query-casts";
+import { joinTripsWithRelationsFrom, selectTripWithRelationsProjection } from "../powersync/joined-queries";
 import {
     buildProgramBookedTripIdsQuery,
     reduceBookedTripIds,
     type BookedTripIdRow,
 } from "../powersync/trips-queries";
-import type { ProgramOutput } from "../powersync/programs.collection";
+import type { ProductOutput } from "../powersync/products.collection";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
 import { useConfirmDialog } from "./useConfirmDialog";
+import { useProgram } from "./useProgram";
+import { useProgramToday } from "./useProgramToday";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
 import type { TemplateDayOutput } from "../powersync/template-days.collection";
+import { addDaysToYmd } from "../utilities/control-panel-day-board";
+import { readProgramDateBounds } from "../utilities/program-date-bounds";
 import {
     formatIsoInTimezone,
+    formatYmd,
+    isoToProgramDateAndTime,
+    isValidCalendarDateYmd,
     programWallClockToIso,
     resolveProgramTimezone,
+    toTimezoneDateYmd,
+    utcDateToYmd,
 } from "../utilities/program-timezone-datetime";
-import {
-    isValidCalendarDateYmd,
-    isValidTimeHm,
-    roundDepartureToNearestMinutes,
-} from "../utilities/trip-departure-query";
+import { resolveTripDisplayStatus, tripDisplayStatusLabel } from "../utilities/trip-display-status";
+import { currentVoyageByTripId } from "../utilities/trip-voyage";
+import { formatSlotTime, slotProduct, slotTimeHm } from "../utilities/template-day-slot";
 import {
     assignOverlappingIntervalColumnLayout,
+    calendarOpeningTime,
     computeDayCalendarEventPositionStyle,
     normalizeCalendarEventDurationMinutes,
     type DayCalendarLayoutColumns,
@@ -42,7 +49,7 @@ export interface TripUpsertModalHandle {
     openEditModal: (tripId: string) => void;
 }
 
-/** Row shape from `joinTripsWithRelations` live query (virtual columns included). */
+/** What the calendar reads from its live query of trips, built on `joinTripsWithRelationsFrom`. */
 export interface TripCalendarRow {
     id: unknown;
     product_name?: unknown;
@@ -54,21 +61,20 @@ export interface TripCalendarRow {
     productBannerObjectKey?: unknown;
 }
 
-export interface ProductLookupRow {
-    id: unknown;
-    capacity?: unknown;
-    boat_type_id?: unknown;
-    water_route_id?: unknown;
-}
-
 export interface TripCalendarEventBase {
     id: string;
+    /** The time, « Annulé » for a cancelled trip, then the product and its details. */
     title: string;
-    /** Local calendar date `YYYY-MM-DD`. */
+    /** The time in the language of the page. */
+    timeLabel: string;
+    productName: string;
+    /** The product and its details, then « Annulé » for a cancelled trip. */
+    description: string;
+    isCancelled: boolean;
+    /** Calendar date `YYYY-MM-DD` in the program's timezone. */
     date: string;
-    /** `HH:mm` (24h) for QCalendar interval positioning. */
+    /** `HH:mm` (24h) in the program's timezone, for QCalendar interval positioning. */
     time: string;
-    start: Date;
     /** Epoch ms at departure (for overlap column layout). */
     startMs: number;
     /** Bar height in minutes (from water route duration). */
@@ -76,6 +82,12 @@ export interface TripCalendarEventBase {
 }
 
 export type TripCalendarEvent = TripCalendarEventBase & DayCalendarLayoutColumns;
+
+/** Trips of a day without a booking, and with one. */
+export interface ClearableTrips {
+    removable: number;
+    booked: number;
+}
 
 /** QCalendar `#day-body` slot scope helpers (see `getScopeForSlot` in QCalendar). */
 export interface DayBodyScope {
@@ -85,11 +97,6 @@ export interface DayBodyScope {
 }
 
 export type TripsViewMode = "day" | "week" | "month" | "list";
-
-/** QCalendar `click-time` payload (interval cell). */
-export interface CalendarClickTimePayload {
-    scope?: { timestamp?: Record<string, unknown> };
-}
 
 /** QCalendar month `click-day` payload. */
 export interface MonthClickDayPayload {
@@ -116,37 +123,17 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
     const bookingsCollection = powersync.collections.bookings;
     const templateDaysCollection = powersync.collections.template_days;
     const templateDaySlotsCollection = powersync.collections.template_day_slots;
-    const programsCollection = powersync.collections.programs;
+    const voyagesCollection = powersync.collections.voyages;
 
-    const { data: programRowsRaw } = useLiveQuery(
-        (queryBuilder) => {
-            const col = programsCollection.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return queryBuilder.from({ p: col }).where(({ p }) => eq(p.id, pid));
-        },
-        [programsCollection, powersync.activeProgramIdRef],
+    const program = useProgram(powersync.activeProgramIdRef);
+
+    const programDateBounds = computed(
+        () => readProgramDateBounds(program.value) ?? { startYmd: "1970-01-01", endYmd: "9999-12-31" },
     );
 
-    const programDateBounds = computed((): { startYmd: string; endYmd: string } => {
-        const row = liveQueryRow<ProgramOutput>((programRowsRaw.value ?? [])[0]);
-        const s = row != null ? String(row.start_date ?? "").trim() : "";
-        const e = row != null ? String(row.end_date ?? "").trim() : "";
-        if (/^\d{4}-\d{2}-\d{2}$/.test(s) && /^\d{4}-\d{2}-\d{2}$/.test(e)) {
-            return { startYmd: s, endYmd: e };
-        }
-        return { startYmd: "1970-01-01", endYmd: "9999-12-31" };
-    });
+    const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
-    const programTimezone = computed((): string => {
-        const row = liveQueryRow<ProgramOutput>((programRowsRaw.value ?? [])[0]);
-
-        return resolveProgramTimezone(row?.timezone);
-    });
-
-    const { data: bookedTripIdRows } = useLiveQuery(
+    const { data: bookedTripIdRows, isReady: areBookingsReady } = useLiveQuery(
         (queryBuilder) => {
             const col = bookingsCollection.value;
             const pid = powersync.activeProgramIdRef.value.trim();
@@ -158,7 +145,22 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         [bookingsCollection, powersync.activeProgramIdRef],
     );
 
-    const { data: productsRaw } = useLiveQuery(
+    const { data: voyageRowsRaw, isReady: areVoyagesReady } = useLiveQuery(
+        (queryBuilder) => {
+            const col = voyagesCollection.value;
+            const pid = powersync.activeProgramIdRef.value.trim();
+            if (!col || pid.length === 0) {
+                return undefined;
+            }
+            return queryBuilder
+                .from({ v: col })
+                .where(({ v }) => eq(v.program_id, pid))
+                .select(({ v }) => ({ id: v.id, trip_id: v.trip_id, status: v.status }));
+        },
+        [voyagesCollection, powersync.activeProgramIdRef],
+    );
+
+    const { data: productsRaw, isReady: areProductsReady } = useLiveQuery(
         (queryBuilder) => {
             const col = productsCollection.value;
             const pid = powersync.activeProgramIdRef.value.trim();
@@ -177,7 +179,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         reduceBookedTripIds(liveQueryRows<BookedTripIdRow>(bookedTripIdRows.value)),
     );
 
-    const { data: tripsRaw } = useLiveQuery(
+    const { data: tripsRaw, isReady: areTripsReady } = useLiveQuery(
         (queryBuilder) => {
             const col = tripsCollection.value;
             const pCol = productsCollection.value;
@@ -187,29 +189,10 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             const pid = powersync.activeProgramIdRef.value.trim();
             if (!col || !pCol || !btCol || !wrCol || pid.length === 0) return undefined;
             return joinTripsWithRelationsFrom(queryBuilder, col, pCol, btCol, wrCol)
-                .where(({ trip }: Record<string, Record<string, unknown>>) =>
-                    eq(trip.program_id, pid),
-                )
-                .select(({ trip, product, boatType, waterRoute }) => ({
-                    id: queryRef(trip).id,
-                    program_id: queryRef(trip).program_id,
-                    product_id: queryRef(trip).product_id,
-                    product_name: queryRef(product).name,
-                    scheduled_departure_at: queryRef(trip).scheduled_departure_at,
-                    boat_type_id: queryRef(product).boat_type_id,
-                    water_route_id: queryRef(product).water_route_id,
-                    capacity: queryRef(product).capacity,
-                    boatTypeName: queryRef(boatType).name,
-                    waterRouteName: queryRef(waterRoute).name,
-                    waterRouteDurationMinutes: queryRef(waterRoute).duration_minutes,
-                    productBannerObjectKey: queryRef(product).banner_object_key,
-                }))
-                .orderBy(
-                    ({ scheduled_departure_at }: Record<string, unknown>) =>
-                        scheduled_departure_at,
-                    "desc",
-                )
-                .orderBy(({ id }: Record<string, unknown>) => id, "desc");
+                .where(({ trip }) => eq(trip.program_id, pid))
+                .select(selectTripWithRelationsProjection)
+                .orderBy(({ trip }) => trip.scheduled_departure_at, "asc")
+                .orderBy(({ trip }) => trip.id, "asc");
         },
         [
             tripsCollection,
@@ -257,7 +240,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
     const templateDayMenuOptions = computed(() => {
         const list = templateDaysList.value.map((td) => ({
             id: String(td.id),
-            name: String(td.name ?? "Untitled"),
+            name: String(td.name ?? t("templateDaysList.untitled")),
         }));
         list.sort((a, b) =>
             a.name.localeCompare(b.name, locale.value, { sensitivity: "base" }),
@@ -299,16 +282,23 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             if (raw == null || String(raw).trim() === "") {
                 return true;
             }
-            const d = new Date(String(raw));
-            if (Number.isNaN(d.getTime())) {
-                return true;
-            }
-            const y = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-            return y >= startYmd && y <= endYmd;
+            const ymd = toTimezoneDateYmd(String(raw), programTimezone.value);
+            return ymd == null || (ymd >= startYmd && ymd <= endYmd);
         });
     });
+
+    const voyageByTripId = computed(() =>
+        currentVoyageByTripId(
+            liveQueryRows<{ id: string; trip_id: string | null; status: string | null }>(voyageRowsRaw.value),
+        ),
+    );
+
+    function isCancelledTrip(tripId: string): boolean {
+        return resolveTripDisplayStatus(voyageByTripId.value.get(tripId)?.status) === "cancelled";
+    }
+
     const programProducts = computed(() =>
-        liveQueryRows<ProductLookupRow>(productsRaw.value),
+        liveQueryRows<ProductOutput>(productsRaw.value),
     );
 
     function productDisplayName(tr: TripCalendarRow): string {
@@ -344,6 +334,11 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         return String(raw ?? "").trim();
     }
 
+    /** The seven columns of a week are too narrow to read on a phone. */
+    function defaultTripsView(): TripsViewMode {
+        return $q.screen.lt.sm ? "day" : "week";
+    }
+
     function normalizeTripsView(raw: unknown): TripsViewMode {
         const v = queryParamToString(raw).toLowerCase();
         if (
@@ -354,7 +349,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         ) {
             return v;
         }
-        return "week";
+        return defaultTripsView();
     }
 
     const tripsViewMode = computed({
@@ -383,23 +378,13 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             }
             const str = queryParamToString(route.query.view).toLowerCase();
             const allowed: TripsViewMode[] = ["day", "week", "month", "list"];
-            if (str === "") {
-                void router.replace({
-                    name: "trips",
-                    params: {
-                        programId: String(route.params.programId ?? "").trim(),
-                    },
-                    query: { ...route.query, view: "week" },
-                });
-                return;
-            }
             if (!allowed.includes(str as TripsViewMode)) {
                 void router.replace({
                     name: "trips",
                     params: {
                         programId: String(route.params.programId ?? "").trim(),
                     },
-                    query: { ...route.query, view: "week" },
+                    query: { ...route.query, view: defaultTripsView() },
                 });
             }
         },
@@ -417,15 +402,17 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         return ymd;
     }
 
-    const selectedDateStr = ref(clampProgramYmd(today()));
+    const todayYmd = useProgramToday(programTimezone);
 
-    watch(
-        () => [programDateBounds.value.startYmd, programDateBounds.value.endYmd] as const,
-        () => {
-            selectedDateStr.value = clampProgramYmd(selectedDateStr.value);
+    /** `null` follows today, also past midnight or once the program is loaded. */
+    const pickedDateYmd = ref<string | null>(null);
+
+    const selectedDateStr = computed({
+        get: (): string => clampProgramYmd(pickedDateYmd.value ?? todayYmd.value),
+        set: (ymd: string) => {
+            pickedDateYmd.value = ymd === todayYmd.value ? null : ymd;
         },
-    );
-
+    });
 
     const viewToggleOptions = computed(() => [
         { label: t("tripsCalendar.viewDay"), value: "day" as const },
@@ -436,49 +423,40 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
 
     const mondayFirstWeek = computed(() => locale.value === "fr");
 
-    function parseYmd(ymd: string): Date {
-        const [y, m, d] = ymd.split("-").map((x) => Number(x));
-        return new Date(y, m - 1, d);
-    }
-
-    function startOfWeekDate(d: Date, mondayFirst: boolean): Date {
-        const x = new Date(d);
-        const day = x.getDay();
+    function startOfWeekYmd(ymd: string, mondayFirst: boolean): string {
+        const day = new Date(`${ymd}T00:00:00Z`).getUTCDay();
         const offset = mondayFirst ? (day === 0 ? -6 : 1 - day) : -day;
-        x.setDate(x.getDate() + offset);
-        x.setHours(0, 0, 0, 0);
-        return x;
+        return addDaysToYmd(ymd, offset);
     }
 
-    function endOfWeekDate(start: Date): Date {
-        const e = new Date(start);
-        e.setDate(start.getDate() + 6);
-        return e;
+    /** « jeudi 24 décembre » */
+    function dayLabel(ymd: string): string {
+        return formatYmd(ymd, dateLocale.value, { weekday: "long", month: "long", day: "numeric" });
     }
 
     const calendarTitle = computed(() => {
         if (tripsViewMode.value === "list") {
             return "";
         }
-        const d = parseYmd(selectedDateStr.value);
-        const fmt = new Intl.DateTimeFormat(dateLocale.value, { dateStyle: "medium" });
+        const ymd = selectedDateStr.value;
         if (tripsViewMode.value === "day") {
-            return new Intl.DateTimeFormat(dateLocale.value, {
+            return formatYmd(ymd, dateLocale.value, {
                 weekday: "long",
                 month: "long",
                 day: "numeric",
                 year: "numeric",
-            }).format(d);
+            });
         }
         if (tripsViewMode.value === "week") {
-            const s = startOfWeekDate(d, mondayFirstWeek.value);
-            const e = endOfWeekDate(s);
-            return `${fmt.format(s)} – ${fmt.format(e)}`;
+            const start = startOfWeekYmd(ymd, mondayFirstWeek.value);
+            return [start, addDaysToYmd(start, 6)]
+                .map((day) => formatYmd(day, dateLocale.value, { dateStyle: "medium" }))
+                .join(" – ");
         }
-        return new Intl.DateTimeFormat(dateLocale.value, {
+        return formatYmd(ymd, dateLocale.value, {
             month: "long",
             year: "numeric",
-        }).format(d);
+        });
     });
 
     function formatDeparture(tr: { scheduled_departure_at?: unknown }): string {
@@ -492,6 +470,21 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         });
     }
 
+    /** The line under the name of a trip in the list view. */
+    function tripSummary(tr: TripCalendarRow): string {
+        const parts = [
+            [t("tripsList.scheduledDeparture"), formatDeparture(tr)],
+            [t("tripsList.capacity"), tr.capacity],
+            [t("tripsList.boatType"), tr.boatTypeName],
+            [t("tripsList.waterRoute"), tr.waterRouteName],
+        ];
+
+        return parts
+            .filter(([, value]) => value != null && value !== "")
+            .map(([label, value]) => `${label}: ${value}`)
+            .join(" · ");
+    }
+
     function parseDepartureDate(raw: unknown): Date | null {
         if (raw == null || String(raw).trim() === "") {
             return null;
@@ -503,23 +496,9 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         return d;
     }
 
-    function toYmd(d: Date): string {
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, "0");
-        const day = String(d.getDate()).padStart(2, "0");
-        return `${y}-${m}-${day}`;
-    }
-
-    function toHHmm(d: Date): string {
-        const h = String(d.getHours()).padStart(2, "0");
-        const mm = String(d.getMinutes()).padStart(2, "0");
-        return `${h}:${mm}`;
-    }
-
     function addMonthsClampYmd(ymd: string, delta: number): string {
-        const d = parseYmd(ymd);
-        d.setMonth(d.getMonth() + delta);
-        return clampProgramYmd(toYmd(d));
+        const [y, m, d] = ymd.split("-").map((x) => Number(x));
+        return clampProgramYmd(utcDateToYmd(new Date(Date.UTC(y, m - 1 + delta, d))));
     }
 
     function stepProgramCalendar(direction: -1 | 1): string {
@@ -529,14 +508,10 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         }
         const cur = selectedDateStr.value;
         if (mode === "day") {
-            const d = parseYmd(cur);
-            d.setDate(d.getDate() + direction);
-            return clampProgramYmd(toYmd(d));
+            return clampProgramYmd(addDaysToYmd(cur, direction));
         }
         if (mode === "week") {
-            const d = parseYmd(cur);
-            d.setDate(d.getDate() + 7 * direction);
-            return clampProgramYmd(toYmd(d));
+            return clampProgramYmd(addDaysToYmd(cur, 7 * direction));
         }
         return addMonthsClampYmd(cur, direction);
     }
@@ -571,7 +546,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         if (tripsViewMode.value === "list") {
             return;
         }
-        selectedDateStr.value = clampProgramYmd(today());
+        pickedDateYmd.value = null;
     }
 
     const tripEvents = computed<TripCalendarEventBase[]>(() => {
@@ -581,12 +556,17 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             if (start == null) {
                 continue;
             }
+            const [timeLabel, ...details] = eventTitleParts(tr, start);
+            const isCancelled = isCancelledTrip(String(tr.id));
+            const state = isCancelled ? [tripDisplayStatusLabel("cancelled", t)] : [];
             out.push({
                 id: String(tr.id),
-                title: buildEventTitle(tr, start),
-                date: toYmd(start),
-                time: toHHmm(start),
-                start,
+                title: [timeLabel, ...state, ...details].join(" · "),
+                timeLabel,
+                productName: productDisplayName(tr),
+                description: [...details, ...state].join(" · "),
+                isCancelled,
+                ...isoToProgramDateAndTime(start.toISOString(), programTimezone.value),
                 startMs: start.getTime(),
                 durationMinutes: normalizeCalendarEventDurationMinutes(
                     tr.waterRouteDurationMinutes,
@@ -604,7 +584,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             map.set(ev.date, list);
         }
         for (const list of map.values()) {
-            list.sort((a, b) => a.start.getTime() - b.start.getTime());
+            list.sort((a, b) => a.startMs - b.startMs);
         }
         return map;
     });
@@ -613,6 +593,30 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         const list = eventsByDate.value.get(date) ?? [];
         return assignOverlappingIntervalColumnLayout(list);
     }
+
+    /** The days on the grid of hours. The month and the list have none. */
+    const gridDays = computed((): string[] => {
+        if (tripsViewMode.value === "day") {
+            return [selectedDateStr.value];
+        }
+        if (tripsViewMode.value === "week") {
+            const start = startOfWeekYmd(selectedDateStr.value, mondayFirstWeek.value);
+            return Array.from({ length: 7 }, (_, index) => addDaysToYmd(start, index));
+        }
+        return [];
+    });
+
+    const gridPeriodKey = computed(() => `${programId.value}:${gridDays.value.join()}`);
+
+    /** `null` until the trips and the timezone of the program are known. */
+    const gridOpeningTime = computed((): string | null => {
+        if (!areTripsReady.value || program.value === null) {
+            return null;
+        }
+        return calendarOpeningTime(
+            gridDays.value.flatMap((day) => (eventsByDate.value.get(day) ?? []).map((ev) => ev.time)),
+        );
+    });
 
     function isValidServiceDateYmd(raw: unknown): boolean {
         if (raw == null || typeof raw !== "string") {
@@ -624,63 +628,6 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         }
         const { startYmd, endYmd } = programDateBounds.value;
         return trimmed >= startYmd && trimmed <= endYmd;
-    }
-
-    function slotDepartureTimeToHm(raw: unknown): string {
-        if (raw == null) {
-            return "";
-        }
-        const t = String(raw).trim();
-        if (t.length >= 5 && t[2] === ":") {
-            return t.slice(0, 5);
-        }
-        return t;
-    }
-
-    function normalizeRefId(raw: unknown): string | null {
-        if (raw == null || String(raw).trim() === "") {
-            return null;
-        }
-        return String(raw);
-    }
-
-    function normalizeCapacity(raw: unknown): number | null {
-        if (raw == null || raw === "") {
-            return null;
-        }
-        const n = Number(raw);
-        if (!Number.isFinite(n)) {
-            return null;
-        }
-        return n;
-    }
-
-    function findMatchingProductIdForSlot(slot: TemplateDaySlotOutput): string | null {
-        const slotCapacity = normalizeCapacity(slot.capacity);
-        const slotBoatTypeId = normalizeRefId(slot.boat_type_id);
-        const slotWaterRouteId = normalizeRefId(slot.water_route_id);
-
-        if (slotCapacity == null || slotCapacity < 1) {
-            return null;
-        }
-
-        const matchingProduct = programProducts.value.find((product) => {
-            const capacity = normalizeCapacity(product.capacity);
-            const boatTypeId = normalizeRefId(product.boat_type_id);
-            const waterRouteId = normalizeRefId(product.water_route_id);
-
-            return (
-                capacity === slotCapacity &&
-                boatTypeId === slotBoatTypeId &&
-                waterRouteId === slotWaterRouteId
-            );
-        });
-
-        if (!matchingProduct || String(matchingProduct.id).trim() === "") {
-            return null;
-        }
-
-        return String(matchingProduct.id);
     }
 
     function onApplyTemplateDay(
@@ -719,7 +666,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             return;
         }
         const col = tripsCollection.value;
-        if (!col) {
+        if (!col || !areProductsReady.value) {
             $q.notify({
                 type: "negative",
                 message: t("tripsCalendar.applyTemplateDayErrorGeneric"),
@@ -728,70 +675,39 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         }
 
         let createdCount = 0;
-        let skippedCount = 0;
+        const withoutProduct: TemplateDaySlotOutput[] = [];
+        const notSaved: TemplateDaySlotOutput[] = [];
 
         for (const slot of slots) {
-            const timeHm = slotDepartureTimeToHm(slot.departure_time);
-            if (!isValidTimeHm(timeHm)) {
-                skippedCount += 1;
-                continue;
-            }
-            const cap = slot.capacity;
-            if (
-                cap == null ||
-                typeof cap !== "number" ||
-                !Number.isInteger(cap) ||
-                cap < 1
-            ) {
-                skippedCount += 1;
-                continue;
-            }
-            const iso = programWallClockToIso(serviceDate, timeHm, programTimezone.value);
-            const tripId = ulid();
-            const productId = findMatchingProductIdForSlot(slot);
-            if (productId == null) {
-                skippedCount += 1;
+            const product = slotProduct(slot, programProducts.value);
+            if (product === undefined) {
+                withoutProduct.push(slot);
                 continue;
             }
             try {
                 await col
                     .insert({
-                        id: tripId,
+                        id: ulid(),
                         program_id: pid,
-                        product_id: productId,
-                        scheduled_departure_at: iso,
+                        product_id: product.id,
+                        scheduled_departure_at: programWallClockToIso(
+                            serviceDate,
+                            slotTimeHm(slot.departure_time),
+                            programTimezone.value,
+                        ),
+                        ticket_setup: slot.ticket_setup,
                     })
                     .isPersisted.promise;
                 createdCount += 1;
             } catch {
-                skippedCount += 1;
+                notSaved.push(slot);
             }
         }
 
         void powersync.refreshOutboxSnapshot();
 
-        if (createdCount === 0) {
-            $q.notify({
-                type: skippedCount > 0 ? "warning" : "info",
-                message:
-                    skippedCount > 0
-                        ? t("tripsCalendar.applyTemplateDayPartialSkipped", {
-                            created: createdCount,
-                            skipped: skippedCount,
-                        })
-                        : t("tripsCalendar.applyTemplateDayEmptySlots"),
-            });
-            return;
-        }
-
-        if (skippedCount > 0) {
-            $q.notify({
-                type: "warning",
-                message: t("tripsCalendar.applyTemplateDayPartialSkipped", {
-                    created: createdCount,
-                    skipped: skippedCount,
-                }),
-            });
+        if (withoutProduct.length + notSaved.length > 0) {
+            notifySkippedSlots({ templateDayId, serviceDate, createdCount, withoutProduct, notSaved });
             return;
         }
 
@@ -803,10 +719,78 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         });
     }
 
-    function buildEventTitle(tr: TripCalendarRow, departure: Date): string {
-        const timeFmt = new Intl.DateTimeFormat(dateLocale.value, {
-            timeStyle: "short",
-        }).format(departure);
+    /** « 9 h 00, 15 h 30 » */
+    function slotTimes(slots: TemplateDaySlotOutput[]): string {
+        return slots
+            .map((slot) => slotTimeHm(slot.departure_time))
+            .sort()
+            .map((time) => formatSlotTime(time, dateLocale.value))
+            .join(", ");
+    }
+
+    /** Stays until closed: staff correct the slots from it. */
+    function notifySkippedSlots(result: {
+        templateDayId: string;
+        serviceDate: string;
+        createdCount: number;
+        withoutProduct: TemplateDaySlotOutput[];
+        notSaved: TemplateDaySlotOutput[];
+    }): void {
+        const { templateDayId, serviceDate, createdCount, withoutProduct, notSaved } = result;
+        const name = templateDayMenuOptions.value.find(({ id }) => id === templateDayId)?.name ?? "";
+
+        $q.notify({
+            type: "warning",
+            timeout: 0,
+            group: false,
+            multiLine: true,
+            message: t("tripsCalendar.applyTemplateDaySkipped", {
+                date: dayLabel(serviceDate),
+                created: createdCount,
+                skipped: withoutProduct.length + notSaved.length,
+            }),
+            caption: [
+                ...(withoutProduct.length > 0
+                    ? [t("tripsCalendar.applyTemplateDayNoProduct", { times: slotTimes(withoutProduct), name })]
+                    : []),
+                ...(notSaved.length > 0
+                    ? [t("tripsCalendar.applyTemplateDayNotSaved", { times: slotTimes(notSaved) })]
+                    : []),
+                createdCount > 0
+                    ? t("tripsCalendar.applyTemplateDayThenAddByHand")
+                    : t("tripsCalendar.applyTemplateDayThenApplyAgain"),
+            ].join("\n"),
+            classes: "whitespace-pre-line",
+            actions: [
+                ...(withoutProduct.length > 0
+                    ? [
+                          {
+                              label: t("tripsCalendar.openTemplateDay"),
+                              color: "dark",
+                              noCaps: true,
+                              class: "min-h-11!",
+                              handler: () => {
+                                  void router.push({
+                                      name: "template-days.edit",
+                                      params: { programId: programId.value, templateDayId },
+                                  });
+                              },
+                          },
+                      ]
+                    : []),
+                { label: t("common.close"), color: "dark", noCaps: true, class: "min-h-11!" },
+            ],
+        });
+    }
+
+    /** The time comes first. */
+    function eventTitleParts(tr: TripCalendarRow, departure: Date): string[] {
+        const timeFmt = formatIsoInTimezone(
+            departure.toISOString(),
+            programTimezone.value,
+            dateLocale.value,
+            { timeStyle: "short" },
+        );
 
         const parts: string[] = [timeFmt, productDisplayName(tr)];
 
@@ -816,7 +800,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
                 ? null
                 : Number(rawCap);
         if (capNum != null && !Number.isNaN(capNum)) {
-            parts.push(t("tripsCalendar.eventCapacity", { cap: capNum }));
+            parts.push(t("seats.capacity", { cap: capNum }));
         }
 
         if (tr.boatTypeName != null && String(tr.boatTypeName).trim() !== "") {
@@ -827,7 +811,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             parts.push(String(tr.waterRouteName));
         }
 
-        return parts.join(" · ");
+        return parts;
     }
 
     function eventPositionStyle(
@@ -842,126 +826,85 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         });
     }
 
-    function confirmClearUnbookedForDay(dateStr: string): void {
-        const pid = programId.value.trim();
-        if (pid.length === 0) {
+    function removableTripIds(date: string): string[] {
+        return (eventsByDate.value.get(date) ?? [])
+            .map((ev) => ev.id)
+            .filter((id) => !bookedTripIds.value.has(id));
+    }
+
+    /** What « Supprimer les sorties » reaches on a day, or `null` until the bookings are known. */
+    function clearableTrips(date: string): ClearableTrips | null {
+        if (!areTripsReady.value || !areBookingsReady.value || !areVoyagesReady.value) {
+            return null;
+        }
+        const removable = removableTripIds(date).length;
+
+        return { removable, booked: (eventsByDate.value.get(date) ?? []).length - removable };
+    }
+
+    function confirmClearDay(date: string): void {
+        const announcedIds = removableTripIds(date);
+        const count = announcedIds.length;
+        if (count === 0) {
             return;
         }
-        if (!isValidCalendarDateYmd(dateStr)) {
-            return;
-        }
+        const booked = clearableTrips(date)?.booked ?? 0;
+        const withVoyage = announcedIds.filter((id) => voyageByTripId.value.has(id)).length;
+
         confirm({
-            title: t("tripsCalendar.clearUnbookedConfirmTitle"),
-            message: t("tripsCalendar.clearUnbookedConfirmMessage", {
-                date: dateStr,
-            }),
-            onOk: async () => {
-                const col = tripsCollection.value;
-                if (!col) {
-                    $q.notify({
-                        type: "negative",
-                        message: t("tripsCalendar.clearUnbookedErrorGeneric"),
-                    });
-                    return;
-                }
-
-                const dayTripIds = tripEvents.value
-                    .filter((ev) => ev.date === dateStr)
-                    .map((ev) => ev.id);
-
-                if (dayTripIds.length === 0) {
-                    $q.notify({
-                        type: "info",
-                        message: t("tripsCalendar.clearUnbookedNothingToDo"),
-                    });
-                    return;
-                }
-
-                const booked = bookedTripIds.value;
-                const toDelete = dayTripIds.filter((id) => !booked.has(id));
-                const skippedCount = dayTripIds.length - toDelete.length;
-
-                let deletedCount = 0;
-                let failedCount = 0;
-
-                try {
-                    for (const id of toDelete) {
-                        try {
-                            await col.delete(id).isPersisted.promise;
-                            deletedCount += 1;
-                        } catch {
-                            failedCount += 1;
-                        }
-                    }
-                    void powersync.refreshOutboxSnapshot();
-
-                    if (failedCount > 0) {
-                        $q.notify({
-                            type: "warning",
-                            message: t(
-                                "tripsCalendar.clearUnbookedSomeDeletesFailed",
-                                {
-                                    deleted: deletedCount,
-                                    skipped: skippedCount,
-                                    failed: failedCount,
-                                },
-                            ),
-                        });
-                        return;
-                    }
-
-                    $q.notify({
-                        type: "positive",
-                        message: t("tripsCalendar.clearUnbookedSuccess", {
-                            deleted: deletedCount,
-                            skipped: skippedCount,
-                        }),
-                    });
-                } catch (e) {
-                    console.error(e);
-                    $q.notify({
-                        type: "negative",
-                        message: t("tripsCalendar.clearUnbookedErrorGeneric"),
-                    });
-                }
-            },
+            title: t("tripsCalendar.clearTripsConfirmTitle", { count, date: dayLabel(date) }, count),
+            message: [
+                ...(booked > 0
+                    ? [t("tripsCalendar.clearTripsKeepsBooked", { count: booked }, booked)]
+                    : []),
+                ...(withVoyage > 0
+                    ? [t("tripsCalendar.clearTripsKeepsVoyages", { count: withVoyage }, withVoyage)]
+                    : []),
+                t("tripsCalendar.clearTripsNoEmail"),
+            ],
+            okLabel: t("tripsCalendar.clearTripsConfirm", { count }, count),
+            cancelLabel: t("tripsCalendar.clearTripsCancel"),
+            isDestructive: true,
+            onOk: () => clearTrips(date, announcedIds),
         });
     }
 
+    /** Only the trips that the dialog counted, without those booked or moved since then. */
+    async function clearTrips(date: string, announcedIds: string[]): Promise<void> {
+        const col = tripsCollection.value;
+        if (!col) {
+            $q.notify({ type: "negative", message: t("tripsCalendar.clearTripsError") });
+            return;
+        }
 
-    function timestampToDepartureParts(
-        ts: Record<string, unknown>,
-    ): { date: string; time: string } | null {
-        const dateRaw =
-            ts.date != null && String(ts.date).trim() !== ""
-                ? String(ts.date).trim()
-                : "";
-        if (!isValidCalendarDateYmd(dateRaw)) {
-            return null;
-        }
-        let timeStr = "";
-        if (
-            ts.hasTime === true &&
-            ts.time != null &&
-            String(ts.time).trim() !== ""
-        ) {
-            const t = String(ts.time).trim().slice(0, 5);
-            timeStr = isValidTimeHm(t) ? t : "";
-        }
-        if (timeStr === "") {
-            const h = typeof ts.hour === "number" ? ts.hour : null;
-            const m = typeof ts.minute === "number" ? ts.minute : null;
-            if (h != null && m != null) {
-                const hh = String(Math.max(0, Math.min(23, h))).padStart(2, "0");
-                const mm = String(Math.max(0, Math.min(59, m))).padStart(2, "0");
-                timeStr = `${hh}:${mm}`;
+        const removable = new Set(removableTripIds(date));
+        let deleted = 0;
+        let failed = 0;
+        for (const id of announcedIds.filter((announcedId) => removable.has(announcedId))) {
+            try {
+                await col.delete(id).isPersisted.promise;
+                deleted += 1;
+            } catch {
+                failed += 1;
             }
         }
-        if (!isValidTimeHm(timeStr)) {
-            return null;
-        }
+        void powersync.refreshOutboxSnapshot();
 
-        return roundDepartureToNearestMinutes(dateRaw, timeStr, 15);
+        if (failed > 0) {
+            $q.notify({
+                type: "warning",
+                message: t("tripsCalendar.clearTripsSomeFailed", { deleted, failed }),
+            });
+            return;
+        }
+        $q.notify(
+            deleted > 0
+                ? {
+                      type: "positive",
+                      message: t("tripsCalendar.clearTripsSuccess", { count: deleted }, deleted),
+                  }
+                : { type: "info", message: t("tripsCalendar.clearTripsNothingToDo") },
+        );
     }
 
     function onTripClick(id: string): void {
@@ -971,17 +914,9 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         tripModalRef.value?.openEditModal(id);
     }
 
-    function onDayCalendarClickTime(payload: CalendarClickTimePayload): void {
-        const rawTs = payload.scope?.timestamp;
-        if (rawTs == null || typeof rawTs !== "object") {
-            return;
-        }
-        const parts = timestampToDepartureParts(rawTs);
-        if (parts == null) {
-            return;
-        }
+    function onDayCalendarClickTime({ date, time }: { date: string; time: string }): void {
         const { startYmd, endYmd } = programDateBounds.value;
-        if (parts.date < startYmd || parts.date > endYmd) {
+        if (date < startYmd || date > endYmd) {
             return;
         }
         const pid = programId.value;
@@ -989,8 +924,8 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
             return;
         }
         tripModalRef.value?.openCreateModal({
-            departureDate: parts.date,
-            departureTime: parts.time,
+            departureDate: date,
+            departureTime: time,
         });
     }
 
@@ -1012,13 +947,14 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
 
     return {
         t,
-        programId,
         trips,
         templateDayMenuOptions,
         dateLocale,
         calendarWeekdays,
         tripsViewMode,
         selectedDateStr,
+        todayYmd,
+        programTimezone,
         viewToggleOptions,
         calendarTitle,
         canCalendarPrev,
@@ -1028,12 +964,17 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         calendarToday,
         productDisplayName,
         tripListProductImageUrl,
-        formatDeparture,
+        tripSummary,
+        isCancelledTrip,
         eventsForDay,
         eventPositionStyle,
         isValidServiceDateYmd,
         onApplyTemplateDay,
-        confirmClearUnbookedForDay,
+        clearableTrips,
+        confirmClearDay,
+        dayLabel,
+        gridPeriodKey,
+        gridOpeningTime,
         onTripClick,
         onDayCalendarClickTime,
         onMonthCalendarClickDay,

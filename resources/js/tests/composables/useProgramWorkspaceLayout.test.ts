@@ -8,7 +8,7 @@ let currentRouterPush = vi.fn();
 type MockMatchedRecord = {
     meta: {
         requiresSelectedProgram?: boolean;
-        programContext?: "edit" | "control" | "checkin";
+        programContext?: "edit" | "control";
     };
 };
 
@@ -238,17 +238,15 @@ describe("useProgramWorkspaceLayout context switcher", () => {
         });
     }
 
-    test("exposes three context options in stable order", () => {
+    test("exposes the context options in stable order", () => {
         const { contextSwitcherOptions } = callComposable();
         expect(contextSwitcherOptions.value.map((o) => o.value)).toEqual([
             "edit",
             "control",
-            "checkin",
         ]);
         expect(contextSwitcherOptions.value.map((o) => o.icon)).toEqual([
             "edit",
             "dashboard",
-            "confirmation_number",
         ]);
     });
 
@@ -282,5 +280,18 @@ describe("useProgramWorkspaceLayout context switcher", () => {
         ] as MockMatchedRecord[];
         const { currentContext } = callComposable();
         expect(currentContext.value).toBe("control");
+    });
+
+    test("never shows the program id while the program is loading", () => {
+        mockRoute.matched = [
+            { meta: { requiresSelectedProgram: true } },
+        ] as MockMatchedRecord[];
+        const { workspaceProgramName, currentContextLabel } = callComposable();
+        expect(workspaceProgramName.value).toBe("common.program");
+        expect(currentContextLabel.value).toBe("common.program");
+
+        mockProgramsData.value = [{ id: "test-program-123", name: "My Program" }];
+        expect(workspaceProgramName.value).toBe("My Program");
+        expect(currentContextLabel.value).toBe("My Program");
     });
 });

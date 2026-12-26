@@ -57,8 +57,9 @@ final class ProgramResolvedPutData extends Data
             'country' => ['nullable', 'string', 'max:120'],
             'timezone' => ['required', 'string', Rule::in(timezone_identifiers_list())],
             'email_signature' => ['nullable', 'string', 'max:1000'],
-            'booking_questions' => ['sometimes', 'array', 'max:20'],
-            'booking_questions.*' => ['string', 'min:1', 'max:255'],
+            // Their limits depend on the saved ones: see BookingQuestions::ensureWithinLimits().
+            'booking_questions' => ['sometimes', 'array'],
+            'booking_questions.*' => ['string', 'min:1'],
             'banner_object_key' => [
                 'nullable',
                 'string',
@@ -71,7 +72,7 @@ final class ProgramResolvedPutData extends Data
                 Rule::in(ImageUpload::ALLOWED_MIME_TYPES),
                 'required_with:banner_object_key',
             ],
-            'banner_size_bytes' => ['nullable', 'integer', 'min:1', 'max:12582912', 'required_with:banner_object_key'],
+            'banner_size_bytes' => ['nullable', 'integer', 'min:1', 'max:'.ImageUpload::MAX_SIZE_BYTES, 'required_with:banner_object_key'],
             'banner_etag' => ['nullable', 'string', 'max:128'],
             'banner_uploaded_at' => ['nullable', 'string', 'max:64', 'required_with:banner_object_key'],
         ];

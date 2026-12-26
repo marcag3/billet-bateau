@@ -1,10 +1,16 @@
 <?php
 
+use App\Http\Middleware\AddContentSecurityPolicy;
+use App\Http\Middleware\SetRequestLocale;
+use App\Models\CustomerLink;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Sentry\Laravel\Integration;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -14,9 +20,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // The proxies themselves are in config/trustedproxy.php.
+        $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
+        $middleware->append(AddContentSecurityPolicy::class);
         $middleware->statefulApi();
         $middleware->redirectGuestsTo('/app/login');
         $middleware->redirectUsersTo('/app');
+        $middleware->web(prepend: SetRequestLocale::class);
+        $middleware->api(prepend: SetRequestLocale::class);
     })
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('powersync:compact')
@@ -33,11 +44,37 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->onOneServer();
 
-        $schedule->command('bookings:send-departure-reminders')
-            ->hourly()
+        $schedule->command('model:prune', ['--model' => [CustomerLink::class]])
+            ->dailyAt('03:45')
             ->withoutOverlapping()
+            ->onOneServer();
+
+        $schedule->command('telescope:prune', ['--hours' => 7 * 24])
+            ->dailyAt('04:00')
+            ->withoutOverlapping()
+            ->onOneServer();
+
+        $schedule->command('bookings:send-departure-reminders')
+            ->everyFifteenMinutes()
+            ->withoutOverlapping(60)
             ->onOneServer();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         Integration::handles($exceptions);
+
+        $exceptions->respond(function (Response $response): Response {
+            $message = $response instanceof JsonResponse ? match ($response->getStatusCode()) {
+                401 => __('Unauthenticated.'),
+                403 => __('This action is unauthorized.'),
+                404 => __('This item was not found on the server. It may have been deleted.'),
+                419 => __('CSRF token mismatch.'),
+                429 => __('Too many requests. Please try again later.'),
+                500 => config('app.debug') ? null : __('Server Error'),
+                default => null,
+            } : null;
+
+            return $message === null
+                ? $response
+                : $response->setData([...$response->getData(true), 'message' => $message]);
+        });
     })->create();

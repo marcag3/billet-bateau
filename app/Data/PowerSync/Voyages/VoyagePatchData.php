@@ -2,6 +2,7 @@
 
 namespace App\Data\PowerSync\Voyages;
 
+use App\Models\Voyage;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -19,6 +20,11 @@ final class VoyagePatchData extends Data
         public CarbonImmutable|Optional|null $started_at = new Optional,
         public CarbonImmutable|Optional|null $arrived_at = new Optional,
         public string|Optional|null $status = new Optional,
+        public string|Optional|null $cancellation_reason = new Optional,
+        /** The time of the departure that an undo is about. Devices that queued theirs before this field leave it out. */
+        public CarbonImmutable|Optional|null $undone_started_at = new Optional,
+        /** The same for an arrival. */
+        public CarbonImmutable|Optional|null $undone_arrived_at = new Optional,
     ) {}
 
     /**
@@ -34,6 +40,9 @@ final class VoyagePatchData extends Data
             'started_at' => ['sometimes', 'nullable', 'date'],
             'arrived_at' => ['sometimes', 'nullable', 'date'],
             'status' => ['sometimes', 'nullable', 'string', Rule::in(['draft', 'ready', 'underway', 'completed', 'cancelled'])],
+            'cancellation_reason' => ['sometimes', 'nullable', 'string', 'max:'.Voyage::CANCELLATION_REASON_MAX_LENGTH],
+            'undone_started_at' => ['sometimes', 'nullable', 'date'],
+            'undone_arrived_at' => ['sometimes', 'nullable', 'date'],
         ];
     }
 }

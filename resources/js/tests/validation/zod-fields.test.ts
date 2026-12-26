@@ -1,6 +1,49 @@
 import { describe, expect, it } from 'vitest';
+import type { ZodType } from 'zod';
+import * as zodFields from '../../validation/zod-fields';
 import { powerSyncNullableIsoDate } from '../../validation/zod-fields';
 import { voyagesSchema } from '../../powersync/voyages.collection';
+
+describe('optional fields', () => {
+    const optionalFields: Record<string, { field: ZodType; filled: unknown; empty: unknown }> = {
+        zOptionalTrimmedEmail: {
+            field: zodFields.zOptionalTrimmedEmail('Invalid'),
+            filled: ' alex@example.com ',
+            empty: '',
+        },
+        zOptionalTrimmedPhone: {
+            field: zodFields.zOptionalTrimmedPhone('Invalid'),
+            filled: ' (514) 555-1234 ',
+            empty: '',
+        },
+        powerSyncNullableIsoDate: {
+            field: zodFields.powerSyncNullableIsoDate(),
+            filled: '2026-05-31T14:30:00.000Z',
+            empty: '',
+        },
+        powerSyncCollectionNullableIsoDate: {
+            field: zodFields.powerSyncCollectionNullableIsoDate(),
+            filled: '2026-05-31T14:30:00.000Z',
+            empty: '',
+        },
+        powerSyncIntegerBoolean: { field: zodFields.powerSyncIntegerBoolean(false), filled: 1, empty: null },
+    };
+
+    it('lists every optional field', () => {
+        const exported = Object.keys(zodFields).filter((name) => /^(zOptional|powerSync)/.test(name));
+
+        expect(Object.keys(optionalFields).sort()).toEqual(exported.sort());
+    });
+
+    // vee-validate parses the initial values of a form, then parses the result again.
+    it.each(Object.entries(optionalFields))('%s accepts its own output', (_name, { field, filled, empty }) => {
+        for (const input of [filled, empty, undefined]) {
+            const output = field.parse(input);
+
+            expect(field.parse(output)).toEqual(output);
+        }
+    });
+});
 
 describe('powerSyncNullableIsoDate', () => {
     const field = powerSyncNullableIsoDate();

@@ -5,7 +5,7 @@
         </div>
         <div
             ref="mapContainerRef"
-            class="w-full min-h-[75vh] rounded overflow-hidden border border-black/12 [&_.app-polyline-trace-field__endpoint-marker]:bg-transparent [&_.app-polyline-trace-field__endpoint-marker]:border-0"
+            class="w-full min-h-[75vh] rounded overflow-hidden border border-black/12"
             :class="disable && 'opacity-65 pointer-events-none'"
             data-testid="polyline-trace-map"
         />
@@ -38,7 +38,7 @@
         >
             {{ errorMessage }}
         </div>
-        <div v-else-if="hint.length > 0" class="text-caption text-grey-7 mt-1">
+        <div v-else-if="hint.length > 0" class="text-caption text-grey-9 mt-1">
             {{ hint }}
         </div>
     </div>

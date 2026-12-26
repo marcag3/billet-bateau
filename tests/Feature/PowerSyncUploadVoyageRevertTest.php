@@ -3,11 +3,17 @@
 namespace Tests\Feature;
 
 use App\Enums\VoyageStatus;
+use App\Models\Boat;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class PowerSyncUploadVoyageRevertTest extends TestCase
@@ -76,6 +82,190 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
         $this->assertNotNull($voyage->started_at);
     }
 
+    public function test_a_departure_and_an_arrival_undone_offline_leave_the_voyage_boarding(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $passenger = Passenger::factory()->create(['voyage_id' => $voyage->getKey()]);
+        $changes = self::departureAndArrivalUndone();
+
+        // The departure had been sent alone, then the device lost the answer and sends everything, twice.
+        $this->upload($user, $voyage, $changes[0]);
+        foreach (range(1, 2) as $ignored) {
+            $this->upload($user, $voyage, ...$changes)
+                ->assertJsonPath('results.*.status', ['applied', 'applied', 'applied', 'applied']);
+        }
+
+        $voyage->refresh();
+        $this->assertSame(VoyageStatus::Ready, $voyage->status);
+        $this->assertNull($voyage->started_at);
+        $this->assertNull($voyage->arrived_at);
+        $this->assertSame(1, $voyage->boats()->count());
+        $this->assertModelExists($passenger);
+    }
+
+    #[DataProvider('mistakesUndoneOffline')]
+    public function test_undoing_a_mistake_offline_keeps_what_another_device_recorded(array $recorded, array $mistake, array $undo, string $reason): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update($recorded);
+
+        $this->upload($user, $voyage, $mistake);
+        $this->upload($user, $voyage, $undo)
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors.voyage', [$reason]);
+
+        $this->assertEquals($recorded, $voyage->refresh()->only(array_keys($recorded)));
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, array<string, mixed>, array<string, mixed>, string}>
+     */
+    public static function mistakesUndoneOffline(): array
+    {
+        $startedAt = CarbonImmutable::parse('2026-07-01T14:10:00Z');
+        $arrivedAt = CarbonImmutable::parse('2026-07-01T15:10:00Z');
+
+        return [
+            'a departure' => [
+                ['status' => VoyageStatus::Underway, 'started_at' => $startedAt, 'arrived_at' => null],
+                ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.000Z'],
+                ['status' => 'ready', 'started_at' => null, 'undone_started_at' => '2026-07-01T14:00:00.000Z'],
+                'This departure was also recorded or corrected on another device, at 10:10 AM: it stays under way. If it is wrong, undo it again.',
+            ],
+            'an arrival' => [
+                ['status' => VoyageStatus::Completed, 'started_at' => $startedAt, 'arrived_at' => $arrivedAt],
+                ['status' => 'completed', 'arrived_at' => '2026-07-01T15:00:00.000Z'],
+                ['status' => 'underway', 'arrived_at' => null, 'undone_arrived_at' => '2026-07-01T15:00:00.000Z'],
+                'This arrival was also recorded or corrected on another device, at 11:10 AM: the trip stays completed. If it is wrong, undo it again.',
+            ],
+        ];
+    }
+
+    public function test_a_departure_and_an_arrival_undone_offline_keep_the_departure_of_another_device(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update(['status' => VoyageStatus::Underway, 'started_at' => '2026-07-01T14:10:00Z']);
+
+        $this->upload($user, $voyage, ...self::departureAndArrivalUndone())
+            ->assertJsonPath('results.*.status', ['applied', 'applied', 'applied', 'rejected']);
+
+        $voyage->refresh();
+        $this->assertSame(VoyageStatus::Underway, $voyage->status);
+        $this->assertTrue($voyage->started_at->equalTo('2026-07-01T14:10:00Z'));
+        $this->assertNull($voyage->arrived_at);
+    }
+
+    public function test_a_departure_undone_then_recorded_again_is_not_refused_when_it_is_sent_again(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $changes = [
+            ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.000Z'],
+            ['status' => 'ready', 'started_at' => null, 'undone_started_at' => '2026-07-01T14:00:00.000Z'],
+            ['status' => 'underway', 'started_at' => '2026-07-01T14:20:00.000Z'],
+        ];
+
+        foreach (range(1, 2) as $ignored) {
+            $this->upload($user, $voyage, ...$changes)
+                ->assertJsonPath('results.*.status', ['applied', 'applied', 'applied']);
+
+            $this->assertSame(VoyageStatus::Underway, $voyage->refresh()->status);
+            $this->assertTrue($voyage->started_at->equalTo('2026-07-01T14:20:00Z'));
+        }
+    }
+
+    public function test_a_departure_sent_again_keeps_the_time_that_staff_corrected_since(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $departure = ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.000Z'];
+
+        $this->upload($user, $voyage, $departure);
+        $this->upload($user, $voyage, ['started_at' => '2026-07-01T13:55:00.000Z'])
+            ->assertJsonPath('results.0.status', 'applied');
+        $this->upload($user, $voyage, $departure)->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertTrue($voyage->refresh()->started_at->equalTo('2026-07-01T13:55:00Z'));
+    }
+
+    public function test_an_undo_queued_before_the_undone_time_was_sent_is_still_accepted(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update(['status' => VoyageStatus::Underway, 'started_at' => '2026-07-01T14:10:00Z']);
+
+        $this->upload($user, $voyage, ['status' => 'ready', 'started_at' => null])
+            ->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertSame(VoyageStatus::Ready, $voyage->refresh()->status);
+    }
+
+    /**
+     * Milliseconds as a device writes them, which the database does not keep.
+     *
+     * @return list<array<string, ?string>>
+     */
+    private static function departureAndArrivalUndone(): array
+    {
+        return [
+            ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.789Z'],
+            ['status' => 'completed', 'arrived_at' => '2026-07-01T14:01:00.789Z'],
+            ['status' => 'underway', 'arrived_at' => null, 'undone_arrived_at' => '2026-07-01T14:01:00.789Z'],
+            ['status' => 'ready', 'started_at' => null, 'undone_started_at' => '2026-07-01T14:00:00.789Z'],
+        ];
+    }
+
+    /**
+     * @return array{User, Voyage}
+     */
+    private function boardingVoyage(): array
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create(['timezone' => 'America/Toronto']);
+        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
+        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
+        $voyage->boats()->attach(
+            Boat::factory()->create(['program_id' => $program->getKey()]),
+            ['id' => (string) Str::ulid()],
+        );
+
+        return [$user, $voyage];
+    }
+
+    /**
+     * @param  array<string, ?string>  ...$changes
+     */
+    private function upload(User $user, Voyage $voyage, array ...$changes): TestResponse
+    {
+        return $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => array_map(static fn (array $data): array => [
+                'op' => 'PATCH', 'type' => 'voyages', 'id' => $voyage->getKey(), 'data' => $data,
+            ], $changes),
+        ])->assertOk();
+    }
+
+    public function test_undoing_a_departure_offline_leaves_a_voyage_that_arrived_meanwhile(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
+        $voyage = Voyage::factory()->forTrip($trip)->create([
+            'status' => VoyageStatus::Completed,
+            'started_at' => now()->subHour(),
+            'arrived_at' => now(),
+        ]);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [[
+                'op' => 'PATCH',
+                'type' => 'voyages',
+                'id' => $voyage->getKey(),
+                'data' => ['status' => 'ready', 'started_at' => null],
+            ]],
+        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+
+        $voyage->refresh();
+        $this->assertSame(VoyageStatus::Completed, $voyage->status);
+        $this->assertNotNull($voyage->started_at);
+    }
+
     public function test_patch_ready_voyage_to_ready_is_not_a_revert(): void
     {
         $user = User::factory()->create();
@@ -134,6 +324,7 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
         $user = User::factory()->create();
         $program = Program::factory()->withOwner($user)->create();
         $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
+        $otherTrip = Trip::factory()->withWaterRoute()->forProgram($program)->create();
         $voyage = Voyage::factory()->forTrip($trip)->create([
             'status' => VoyageStatus::Completed,
             'started_at' => now()->subHour(),
@@ -147,10 +338,12 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
                     'type' => 'voyages',
                     'id' => $voyage->getKey(),
                     'data' => [
-                        'trip_id' => $trip->getKey(),
+                        'trip_id' => $otherTrip->getKey(),
                     ],
                 ],
             ],
         ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertSame($trip->getKey(), $voyage->fresh()->trip_id);
     }
 }

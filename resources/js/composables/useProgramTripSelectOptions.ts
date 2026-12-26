@@ -2,6 +2,7 @@ import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useLiveQuery } from '@tanstack/vue-db';
 import { eq } from '@tanstack/db';
+import { currentVoyageByTripId } from '../utilities/trip-voyage';
 import { isTripSelectableForBooking } from '../utilities/booking-admin-validation';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import {
@@ -10,32 +11,14 @@ import {
     type TripWithRelationsRow,
 } from '../powersync/joined-queries';
 import { liveQueryRows } from '../powersync/live-query-casts';
-import {
-    formatDepartureParts,
-    resolveProgramTimezone,
-} from '../utilities/program-timezone-datetime';
+import { formatTripSelectLabel } from '../utilities/trip-select-label';
+import { useProgramTimezone } from './useProgramTimezone';
 
 export type ProgramTripSelectOption = {
     value: string;
     label: string;
     waterRouteId?: string;
 };
-
-function formatTripSelectLabel(
-    trip: Pick<TripWithRelationsRow, 'scheduled_departure_at' | 'product_name'>,
-    timezone: string,
-    locale: string,
-): string {
-    const product = String(trip.product_name ?? '—');
-    const dep = trip.scheduled_departure_at;
-    if (dep == null || String(dep).trim() === '') {
-        return `— · ${product}`;
-    }
-
-    const { date, time } = formatDepartureParts(String(dep), timezone, locale);
-
-    return `${date} ${time} · ${product}`;
-}
 
 export function useProgramTripSelectOptions(options?: {
     includeWaterRouteId?: boolean;
@@ -48,26 +31,7 @@ export function useProgramTripSelectOptions(options?: {
     const { locale } = useI18n();
     const activeProgramIdRef = powersync.activeProgramIdRef;
 
-    const { data: programRow } = useLiveQuery(
-        (qb) => {
-            const col = powersync.collections.programs.value;
-            const pid = activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return qb
-                .from({ p: col })
-                .where(({ p }) => eq(p.id, pid))
-                .select(({ p }) => ({ timezone: p.timezone }));
-        },
-        [powersync.collections.programs, activeProgramIdRef],
-    );
-
-    const programTimezone = computed(() =>
-        resolveProgramTimezone(
-            liveQueryRows<{ timezone: string | null }>(programRow.value)[0]?.timezone,
-        ),
-    );
+    const programTimezone = useProgramTimezone(activeProgramIdRef);
 
     const { data: tripsRaw } = useLiveQuery(
         (qb) => {
@@ -110,6 +74,7 @@ export function useProgramTripSelectOptions(options?: {
                 .from({ v: voyagesCol })
                 .where(({ v }) => eq(v.program_id, pid))
                 .select(({ v }) => ({
+                    id: v.id,
                     trip_id: v.trip_id,
                     status: v.status,
                 }));
@@ -117,19 +82,11 @@ export function useProgramTripSelectOptions(options?: {
         [powersync.collections.voyages, activeProgramIdRef],
     );
 
-    const voyageStatusByTripId = computed(() => {
-        const map = new Map<string, string | null>();
-        for (const row of liveQueryRows<{ trip_id: string | null; status: string | null }>(
-            voyagesRaw.value,
-        )) {
-            const tripId = String(row.trip_id ?? '').trim();
-            if (tripId.length === 0 || map.has(tripId)) {
-                continue;
-            }
-            map.set(tripId, row.status);
-        }
-        return map;
-    });
+    const voyageByTripId = computed(() =>
+        currentVoyageByTripId(
+            liveQueryRows<{ id: string; trip_id: string | null; status: string | null }>(voyagesRaw.value),
+        ),
+    );
 
     const allTripRows = computed(() => liveQueryRows<TripWithRelationsRow>(tripsRaw.value));
 
@@ -150,10 +107,7 @@ export function useProgramTripSelectOptions(options?: {
                 return true;
             }
 
-            const status = voyageStatusByTripId.value.get(tripId);
-            const voyage = status === undefined ? null : { status };
-
-            return isTripSelectableForBooking(voyage);
+            return isTripSelectableForBooking(voyageByTripId.value.get(tripId) ?? null);
         });
     });
 

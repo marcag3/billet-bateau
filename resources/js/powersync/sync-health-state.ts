@@ -9,7 +9,10 @@ import { isProgramScopePrioritySynced } from "./program-scope-sync-status";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
 import {
     formatSyncErrorMessage,
+    isBenignNetworkErrorMessage,
+    STUCK_CHANGES_MS,
     SYNC_CONNECTING_GRACE_MS,
+    SYNC_ERROR_GRACE_MS,
     type SyncHealthSnapshot,
 } from "./sync-health";
 
@@ -38,6 +41,8 @@ function createDefaultSnapshot(): SyncHealthSnapshot {
         userScopeHasSynced: false,
         programScopeHasSynced: false,
         connectingSinceMs: null,
+        troubleSinceMs: null,
+        downloadFaultSinceMs: null,
     };
 }
 
@@ -47,49 +52,80 @@ export const syncHealthSnapshot = shallowRef<SyncHealthSnapshot>(
 
 let connectingSinceMs: number | null = null;
 let browserOnlineTrackingStarted = false;
-let graceExpiryTimer: ReturnType<typeof setTimeout> | null = null;
+let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
 
-function clearConnectingGraceExpiryTimer(): void {
-    if (graceExpiryTimer != null) {
-        clearTimeout(graceExpiryTimer);
-        graceExpiryTimer = null;
+function clearDeadlineTimer(): void {
+    if (deadlineTimer != null) {
+        clearTimeout(deadlineTimer);
+        deadlineTimer = null;
     }
 }
 
 function expireConnectingGraceIfElapsed(nowMs: number = Date.now()): void {
-    if (connectingSinceMs == null) {
-        return;
+    if (
+        connectingSinceMs != null &&
+        nowMs - connectingSinceMs >= SYNC_CONNECTING_GRACE_MS
+    ) {
+        connectingSinceMs = null;
     }
-
-    if (nowMs - connectingSinceMs < SYNC_CONNECTING_GRACE_MS) {
-        return;
-    }
-
-    connectingSinceMs = null;
-    publishSyncHealthSnapshot({ connectingSinceMs: null });
 }
 
-function syncConnectingGraceExpiryTimer(nowMs: number = Date.now()): void {
-    clearConnectingGraceExpiryTimer();
+/** What staff see also changes with time alone: publishes again when the next delay is over. */
+function scheduleNextDeadline(nowMs: number): void {
+    clearDeadlineTimer();
 
-    if (connectingSinceMs == null || typeof setTimeout === "undefined") {
+    const { troubleSinceMs, downloadFaultSinceMs } = syncHealthSnapshot.value;
+    const deadlines = [
+        ...(connectingSinceMs != null
+            ? [connectingSinceMs + SYNC_CONNECTING_GRACE_MS]
+            : []),
+        ...(troubleSinceMs != null
+            ? [
+                  troubleSinceMs + SYNC_ERROR_GRACE_MS,
+                  troubleSinceMs + STUCK_CHANGES_MS,
+              ]
+            : []),
+        ...(downloadFaultSinceMs != null
+            ? [downloadFaultSinceMs + SYNC_ERROR_GRACE_MS]
+            : []),
+    ].filter((deadline) => deadline > nowMs);
+
+    if (deadlines.length === 0) {
         return;
     }
 
-    const remainingMs =
-        connectingSinceMs + SYNC_CONNECTING_GRACE_MS - nowMs;
-
-    const fire = (): void => {
-        graceExpiryTimer = null;
+    deadlineTimer = setTimeout(() => {
+        deadlineTimer = null;
         expireConnectingGraceIfElapsed();
-    };
+        publishSyncHealthSnapshot({ connectingSinceMs });
+    }, Math.min(...deadlines) - nowMs);
+}
 
-    if (remainingMs <= 0) {
-        fire();
-        return;
-    }
+function resolveTroubleSince(
+    snapshot: SyncHealthSnapshot,
+    nowMs: number,
+): number | null {
+    const hasTrouble =
+        snapshot.hasBootstrapped &&
+        snapshot.browserOnline &&
+        (!snapshot.connected ||
+            snapshot.downloadError.length > 0 ||
+            snapshot.uploadError.length > 0);
 
-    graceExpiryTimer = setTimeout(fire, remainingMs);
+    return hasTrouble ? (snapshot.troubleSinceMs ?? nowMs) : null;
+}
+
+/** Apart from the trouble: after a long cut, the first answer is often that the token expired. */
+function resolveDownloadFaultSince(
+    snapshot: SyncHealthSnapshot,
+    nowMs: number,
+): number | null {
+    const hasFault =
+        snapshot.browserOnline &&
+        snapshot.downloadError.length > 0 &&
+        !isBenignNetworkErrorMessage(snapshot.downloadError);
+
+    return hasFault ? (snapshot.downloadFaultSinceMs ?? nowMs) : null;
 }
 
 function resolveHasSynced(status: SyncStatus): boolean {
@@ -111,18 +147,24 @@ function mergeBootstrapSnapshot(
 
 export function publishSyncHealthSnapshot(
     partial: Partial<SyncHealthSnapshot> = {},
+    nowMs: number = Date.now(),
 ): void {
-    syncHealthSnapshot.value = mergeBootstrapSnapshot(partial);
+    const snapshot = mergeBootstrapSnapshot(partial);
+    syncHealthSnapshot.value = {
+        ...snapshot,
+        troubleSinceMs: resolveTroubleSince(snapshot, nowMs),
+        downloadFaultSinceMs: resolveDownloadFaultSince(snapshot, nowMs),
+    };
+    scheduleNextDeadline(nowMs);
 }
 
 export function resetSyncHealthSnapshot(): void {
-    clearConnectingGraceExpiryTimer();
+    clearDeadlineTimer();
     connectingSinceMs = null;
     syncHealthSnapshot.value = createDefaultSnapshot();
 }
 
 export function markSyncHealthUnavailable(message: string): void {
-    clearConnectingGraceExpiryTimer();
     connectingSinceMs = null;
     publishSyncHealthSnapshot({
         bootstrapError: message,
@@ -150,11 +192,7 @@ export function applySyncHealthFromStatus(
         connectingSinceMs = null;
     }
 
-    if (!connecting && !status.connected && connectingSinceMs != null) {
-        if (nowMs - connectingSinceMs >= SYNC_CONNECTING_GRACE_MS) {
-            connectingSinceMs = null;
-        }
-    }
+    expireConnectingGraceIfElapsed(nowMs);
 
     publishSyncHealthSnapshot({
         connected: status.connected === true,
@@ -172,9 +210,7 @@ export function applySyncHealthFromStatus(
         userScopeHasSynced: isUserScopePrioritySynced(status),
         programScopeHasSynced: isProgramScopePrioritySynced(status),
         connectingSinceMs,
-    });
-
-    syncConnectingGraceExpiryTimer(nowMs);
+    }, nowMs);
 }
 
 export function trackBrowserOnlineForSyncHealth(): void {
@@ -192,8 +228,4 @@ export function trackBrowserOnlineForSyncHealth(): void {
 
     window.addEventListener("online", refresh);
     window.addEventListener("offline", refresh);
-}
-
-export function getConnectingSinceMs(): number | null {
-    return connectingSinceMs;
 }

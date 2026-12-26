@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n';
-import { ulid } from 'ulid';
+import { monotonicFactory, ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { writeTogether } from '../powersync/write-together';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 
 export type BookingUpsertInput = {
@@ -28,6 +29,19 @@ export type BookingTicketUpsertInput = {
     customFieldMap: Record<string, string>;
 };
 
+export type WalkInBookingUpsertInput = {
+    programId: string;
+    tripId: string;
+    ticketQuantities: Record<string, number>;
+    contactName: string;
+    contactEmail: string | null;
+    contactPhone: string | null;
+    country: string;
+    customFieldMap: Record<string, string>;
+};
+
+type WalkInBookingIds = { bookingId: string; ticketIds: string[] };
+
 function normalizeOptionalEmail(email: string | null): string | null {
     const trimmed = String(email ?? '').trim();
 
@@ -40,33 +54,26 @@ function normalizeOptionalPhone(phone: string | null): string | null {
     return trimmed === '' ? null : trimmed;
 }
 
+function newBookingTicket(id: string, bookingId: string, input: BookingTicketUpsertInput) {
+    return {
+        id,
+        booking_id: bookingId,
+        ticket_type_id: input.ticketTypeId.trim(),
+        name: input.name.trim(),
+        email: normalizeOptionalEmail(input.email),
+        country: input.country.trim().toUpperCase(),
+        custom_fields: JSON.stringify(input.customFieldMap),
+        waiver_confirmation_id: null,
+    };
+}
+
+/** In the order of the calls, even within a millisecond: tickets are listed by id. */
+const nextTicketId = monotonicFactory();
+
 export function useBookingAdminCrud() {
     const powersync = getAppPowerSyncContext();
     const { t } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
-
-    async function createBooking(input: BookingUpsertInput): Promise<string> {
-        const bookingsCol = powersync.collections.bookings.value;
-        if (!bookingsCol) {
-            throw new Error('Collections not ready.');
-        }
-
-        const bookingId = ulid();
-        await bookingsCol
-            .insert({
-                id: bookingId,
-                program_id: input.programId.trim(),
-                trip_id: input.tripId.trim(),
-                contact_name: input.contactName.trim(),
-                contact_email: normalizeOptionalEmail(input.contactEmail),
-                contact_phone: normalizeOptionalPhone(input.contactPhone),
-                deleted_at: null,
-            })
-            .isPersisted.promise;
-
-        void powersync.refreshOutboxSnapshot();
-        return bookingId;
-    }
 
     async function updateBooking(
         bookingId: string,
@@ -77,7 +84,13 @@ export function useBookingAdminCrud() {
             throw new Error('Collections not ready.');
         }
 
-        bookingsCol.update(bookingId, (draft) => {
+        await bookingsCol.update(bookingId, (draft) => {
+            const isMoved =
+                input.tripId != null && input.tripId.trim() !== String(draft.trip_id ?? '').trim();
+            if (isMoved || input.deletedAt === null) {
+                // The server does the same: staff who move or restore a booking vouch for the guest.
+                draft.confirmation_expires_at = null;
+            }
             if (input.programId != null) {
                 draft.program_id = input.programId.trim();
             }
@@ -95,8 +108,23 @@ export function useBookingAdminCrud() {
             }
             if (input.deletedAt !== undefined) {
                 draft.deleted_at = input.deletedAt;
+                draft.cancelled_by = input.deletedAt == null ? null : 'staff';
             }
-        });
+        }).isPersisted.promise;
+
+        void powersync.refreshOutboxSnapshot();
+    }
+
+    /** Staff confirm for a guest who has not confirmed their email address. */
+    async function confirmBooking(bookingId: string): Promise<void> {
+        const bookingsCol = powersync.collections.bookings.value;
+        if (!bookingsCol) {
+            throw new Error('Collections not ready.');
+        }
+
+        await bookingsCol.update(bookingId, (draft) => {
+            draft.confirmation_expires_at = null;
+        }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
     }
@@ -107,9 +135,10 @@ export function useBookingAdminCrud() {
             throw new Error('Collections not ready.');
         }
 
-        bookingsCol.update(bookingId, (draft) => {
+        await bookingsCol.update(bookingId, (draft) => {
             draft.deleted_at = softDeleteTimestamp();
-        });
+            draft.cancelled_by = 'staff';
+        }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
     }
@@ -127,18 +156,9 @@ export function useBookingAdminCrud() {
             throw new Error('Collections not ready.');
         }
 
-        const ticketId = ulid();
+        const ticketId = nextTicketId();
         await ticketsCol
-            .insert({
-                id: ticketId,
-                booking_id: bookingId,
-                ticket_type_id: input.ticketTypeId.trim(),
-                name: input.name.trim(),
-                email: normalizeOptionalEmail(input.email),
-                country: input.country.trim().toUpperCase(),
-                custom_fields: JSON.stringify(input.customFieldMap),
-                waiver_confirmation_id: null,
-            })
+            .insert(newBookingTicket(ticketId, bookingId, input))
             .isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
@@ -154,7 +174,7 @@ export function useBookingAdminCrud() {
             throw new Error('Collections not ready.');
         }
 
-        ticketsCol.update(ticketId, (draft) => {
+        await ticketsCol.update(ticketId, (draft) => {
             if (input.ticketTypeId != null) {
                 draft.ticket_type_id = input.ticketTypeId.trim();
             }
@@ -170,7 +190,26 @@ export function useBookingAdminCrud() {
             if (input.customFieldMap != null) {
                 draft.custom_fields = JSON.stringify(input.customFieldMap);
             }
-        });
+        }).isPersisted.promise;
+
+        void powersync.refreshOutboxSnapshot();
+    }
+
+    /** A booking moved to another trip reserves its seats there again. */
+    async function clearSeatReleases(ticketIds: string[]): Promise<void> {
+        const ticketsCol = powersync.collections.booking_tickets.value;
+        if (!ticketsCol) {
+            throw new Error('Collections not ready.');
+        }
+        if (ticketIds.length === 0) {
+            return;
+        }
+
+        await ticketsCol.update(ticketIds, (drafts) => {
+            for (const draft of drafts) {
+                draft.released_at = null;
+            }
+        }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
     }
@@ -180,66 +219,59 @@ export function useBookingAdminCrud() {
         bookingId: string,
         ticketsForBookingCount: number,
     ): Promise<void> {
-        const bookingsCol = powersync.collections.bookings.value;
-        const ticketsCol = powersync.collections.booking_tickets.value;
+        // The last ticket stays on the cancelled booking, so the cancelled seat is still counted.
+        if (ticketsForBookingCount <= 1) {
+            await cancelBooking(bookingId);
+            return;
+        }
 
-        if (!bookingsCol || !ticketsCol) {
+        const ticketsCol = powersync.collections.booking_tickets.value;
+        if (!ticketsCol) {
             throw new Error('Collections not ready.');
         }
 
         await ticketsCol.delete(ticketId).isPersisted.promise;
 
-        if (ticketsForBookingCount <= 1) {
-            bookingsCol.update(bookingId, (draft) => {
-                draft.deleted_at = softDeleteTimestamp();
-            });
-        }
-
         void powersync.refreshOutboxSnapshot();
     }
 
-    async function addWalkInBooking(input: {
-        programId: string;
-        tripId: string;
-        ticketQuantities: Record<string, number>;
-        contactName: string;
-        contactEmail: string | null;
-        contactPhone: string | null;
-        country: string;
-        customFieldMap: Record<string, string>;
-    }): Promise<{ bookingId: string; ticketIds: string[] } | undefined> {
-        return runWithNotify(
-            async () => {
-                const bookingId = await createBooking({
-                    programId: input.programId,
-                    tripId: input.tripId,
-                    contactName: input.contactName,
-                    contactEmail: input.contactEmail,
-                    contactPhone: input.contactPhone,
-                });
+    /** Without a notice: it throws when the booking is not saved, and then nothing of it is. */
+    async function createWalkInBooking(input: WalkInBookingUpsertInput): Promise<WalkInBookingIds> {
+        const bookingsCol = powersync.collections.bookings.value;
+        const ticketsCol = powersync.collections.booking_tickets.value;
+        const database = powersync.powerSyncDbRef.value;
+        if (!bookingsCol || !ticketsCol || !database) {
+            throw new Error('Collections not ready.');
+        }
 
-                const ticketIds: string[] = [];
-                for (const [ticketTypeId, quantityRaw] of Object.entries(input.ticketQuantities)) {
-                    const quantity = Math.max(0, Math.floor(Number(quantityRaw)));
-                    for (let index = 0; index < quantity; index++) {
-                        const ticketId = await insertBookingTicket(bookingId, {
-                            ticketTypeId,
-                            name: input.contactName,
-                            email: input.contactEmail,
-                            country: input.country,
-                            customFieldMap: input.customFieldMap,
-                        });
-                        ticketIds.push(ticketId);
-                    }
-                }
-
-                return { bookingId, ticketIds };
-            },
-            {
-                successMessage: t('programsControl.walkInAdded'),
-                errorGeneric: t('programsControl.errorGeneric'),
-            },
+        const bookingId = ulid();
+        const tickets = Object.entries(input.ticketQuantities).flatMap(([ticketTypeId, quantity]) =>
+            Array.from({ length: Math.max(0, Math.floor(Number(quantity))) }, () =>
+                newBookingTicket(nextTicketId(), bookingId, {
+                    ticketTypeId,
+                    name: input.contactName,
+                    email: input.contactEmail,
+                    country: input.country,
+                    customFieldMap: input.customFieldMap,
+                }),
+            ),
         );
+
+        await writeTogether(database, () => [
+            bookingsCol.insert({
+                id: bookingId,
+                program_id: input.programId.trim(),
+                trip_id: input.tripId.trim(),
+                contact_name: input.contactName.trim(),
+                contact_email: normalizeOptionalEmail(input.contactEmail),
+                contact_phone: normalizeOptionalPhone(input.contactPhone),
+                deleted_at: null,
+            }),
+            ticketsCol.insert(tickets),
+        ]);
+
+        void powersync.refreshOutboxSnapshot();
+        return { bookingId, ticketIds: tickets.map(({ id }) => id) };
     }
 
     async function cancelWalkInBooking(bookingId: string): Promise<void> {
@@ -254,32 +286,16 @@ export function useBookingAdminCrud() {
         );
     }
 
-    async function removeWalkInBookingTicket(
-        ticketId: string,
-        bookingId: string,
-        ticketsForBookingCount: number,
-    ): Promise<void> {
-        await runWithNotify(
-            async () => {
-                await removeBookingTicket(ticketId, bookingId, ticketsForBookingCount);
-            },
-            {
-                successMessage: t('programsControl.walkInRemoved'),
-                errorGeneric: t('programsControl.errorGeneric'),
-            },
-        );
-    }
-
     return {
-        createBooking,
         updateBooking,
+        confirmBooking,
         cancelBooking,
         deleteBooking,
         insertBookingTicket,
         updateBookingTicket,
+        clearSeatReleases,
         removeBookingTicket,
-        addWalkInBooking,
+        createWalkInBooking,
         cancelWalkInBooking,
-        removeWalkInBookingTicket,
     };
 }

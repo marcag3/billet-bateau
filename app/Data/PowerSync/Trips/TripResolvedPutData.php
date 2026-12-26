@@ -12,9 +12,13 @@ use Spatie\LaravelData\Data;
  */
 final class TripResolvedPutData extends Data
 {
+    /**
+     * @param  array<string, mixed>|null  $ticket_setup
+     */
     public function __construct(
         public CarbonImmutable $scheduled_departure_at,
         public string $product_id,
+        public ?array $ticket_setup,
     ) {}
 
     /**
@@ -25,6 +29,7 @@ final class TripResolvedPutData extends Data
         return [
             'scheduled_departure_at' => ['required', 'date'],
             'product_id' => ['required', 'ulid', 'exists:products,id'],
+            'ticket_setup' => ['nullable', 'array'],
         ];
     }
 }

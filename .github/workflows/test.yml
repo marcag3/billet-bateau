@@ -3,19 +3,43 @@ name: tests and analysis
 on:
   workflow_dispatch:
   pull_request:
+  push:
+    branches:
+      - "staging"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A push keeps its own run: a later push must not hide which commit broke.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: npm run typecheck
+
+      - name: Vitest
+        if: ${{ !cancelled() }}
+        run: npm test -- --run
+
   laravel-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    container: ubuntu:24.04
-    env:
-      extensions: mbstring, dom, fileinfo, pgsql, redis, bcmath, gd
-      extension-cache-key: php-extensions-v1
     services:
       postgres:
         image: postgis/postgis:18-3.6
@@ -23,11 +47,13 @@ jobs:
           POSTGRES_USER: root
           POSTGRES_PASSWORD: root
           POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
         options: --health-cmd="pg_isready -U root -d postgres" --health-interval=10s --health-timeout=5s --health-retries=5
       redis:
         image: redis:alpine
         ports:
-          - 6379/tcp
+          - 6379:6379
         options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
 
     strategy:
@@ -35,58 +61,38 @@ jobs:
         php-version: ["8.5"]
 
     steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup extension cache environment
-        id: extcache
-        uses: shivammathur/cache-extensions@v1
-        with:
-          php-version: ${{ matrix.php-version }}
-          extensions: ${{ env.extensions }}
-          key: ${{ env.extension-cache-key }}
-
-      - name: Cache PHP extensions
-        uses: actions/cache@v5
-        with:
-          path: ${{ steps.extcache.outputs.dir }}
-          key: ${{ steps.extcache.outputs.key }}
-          restore-keys: ${{ steps.extcache.outputs.key }}
+      - uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php-version }}
-          tools: overtrue/phplint,
-          extensions: ${{ env.extensions }}
+          extensions: mbstring, dom, fileinfo, pgsql, redis, bcmath, gd
+          coverage: none
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify PostgreSQL and create test databases
         run: |
-          apt-get update
-          apt-get install -y postgresql-client
-          PGPASSWORD=root psql -h postgres -U root -d postgres -c "SELECT datname FROM pg_database"
-          PGPASSWORD=root psql -h postgres -U root -d postgres -c "CREATE DATABASE testing"
-          PGPASSWORD=root psql -h postgres -U root -d postgres -c "CREATE DATABASE testing_mom"
-          PGPASSWORD=root psql -h postgres -U root -d testing -c "CREATE EXTENSION IF NOT EXISTS postgis"
-          PGPASSWORD=root psql -h postgres -U root -d testing_mom -c "CREATE EXTENSION IF NOT EXISTS postgis"
+          PGPASSWORD=root psql -h 127.0.0.1 -U root -d postgres -c "SELECT datname FROM pg_database"
+          PGPASSWORD=root psql -h 127.0.0.1 -U root -d postgres -c "CREATE DATABASE testing"
+          PGPASSWORD=root psql -h 127.0.0.1 -U root -d postgres -c "CREATE DATABASE testing_mom"
+          PGPASSWORD=root psql -h 127.0.0.1 -U root -d testing -c "CREATE EXTENSION IF NOT EXISTS postgis"
+          PGPASSWORD=root psql -h 127.0.0.1 -U root -d testing_mom -c "CREATE EXTENSION IF NOT EXISTS postgis"
 
-      - name: Check PHP syntax
-        run: phplint .
-
-      - uses: ramsey/composer-install@v4
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
         name: Install Composer & Dependencies
         with:
           composer-options: "--no-scripts --prefer-dist"
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
 
       - name: Cache node modules
         id: node-modules-cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -98,12 +104,15 @@ jobs:
         run: npm ci
 
       - run: npm run build
+        env:
+          # Build the committed Wayfinder files; the last step checks them.
+          DISABLE_WAYFINDER: "true"
 
       - name: Copy .env
         run: php -r "file_exists('.env') || copy('.env.example', '.env');"
 
       - name: Check code style
-        run: ./vendor/bin/pint --test
+        run: ./vendor/bin/pint --test --parallel
 
       - name: Phpstan static analysis
         run: ./vendor/bin/phpstan analyse --memory-limit=512M
@@ -120,9 +129,35 @@ jobs:
       - name: Execute tests (Unit and Feature tests) via PHPUnit
         env:
           DB_CONNECTION: pgsql
-          DB_HOST: postgres
+          DB_HOST: 127.0.0.1
           DB_PORT: "5432"
           DB_DATABASE: testing
           DB_USERNAME: root
           DB_PASSWORD: root
         run: vendor/bin/phpunit --testsuite Unit,Feature
+
+      # Wayfinder reads column types from the database, which PHPUnit has just migrated.
+      - name: Check that the committed Wayfinder files are up to date
+        env:
+          APP_ENV: local # Boost registers its route only here.
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          DB_DATABASE: testing
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          mkdir "$RUNNER_TEMP/wayfinder"
+          cp -r resources/js/actions resources/js/routes "$RUNNER_TEMP/wayfinder"
+          php artisan wayfinder:generate
+          diff -r "$RUNNER_TEMP/wayfinder/actions" resources/js/actions
+          diff -r "$RUNNER_TEMP/wayfinder/routes" resources/js/routes
+
+      - name: Check that the committed Boost guidelines and skills are up to date
+        env:
+          APP_ENV: local # Boost registers its commands only here.
+          TELESCOPE_ENABLED: "false" # Its tables are not in the default database.
+        run: |
+          php artisan boost:update --no-discover
+          git add --intent-to-add AGENTS.md .claude/skills
+          git diff --exit-code -- AGENTS.md .claude/skills

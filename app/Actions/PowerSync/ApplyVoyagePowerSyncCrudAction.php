@@ -16,9 +16,13 @@ use App\Enums\VoyageStatus;
 use App\Models\Trip;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
+use App\PowerSync\UploadWarnings;
+use App\Support\ProgramTimezone;
+use App\Support\Voyages\VoyageAlias;
 use App\Support\Voyages\VoyageProgramResolver;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -28,6 +32,8 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 {
+    public function __construct(private readonly UploadWarnings $uploadWarnings) {}
+
     protected function tableName(): string
     {
         return 'voyages';
@@ -59,6 +65,13 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
+        // Without its trip, a cancelled departure has nothing left to reopen or to restore.
+        if ($voyage->status === VoyageStatus::Cancelled && $voyage->trip_id !== null) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure was cancelled and cannot be deleted: its trip would open to bookings again. To go back, restore the trip.'),
+            ]);
+        }
+
         $voyage->delete();
     }
 
@@ -85,25 +98,26 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         VoyageProgramResolver::assertProgramManagedById($resolved->program_id, $userId);
 
         $status = VoyageStatus::from($resolved->status);
+        $departure = $this->existingDeparture($id, $resolved->trip_id);
 
-        if ($existing !== null) {
-            VoyageProgramResolver::assertProgramManaged($existing, $userId);
-            $this->guardImmutableLifecycleFields($existing, $status);
+        if ($departure !== null) {
+            VoyageProgramResolver::assertProgramManaged($departure, $userId);
+            $this->joinExistingDeparture($departure, $status, $userId, $this->cancellationReason($dto));
+
+            return;
         }
 
-        $persistedStatus = $this->persistedStatusBeforeTransition($status, $existing?->status);
+        $persistedStatus = $this->isLifecycleTransitionStatus($status) ? VoyageStatus::Draft : $status;
 
-        $voyage = Voyage::query()->updateOrCreate(
-            ['id' => $id],
-            [
-                'program_id' => $resolved->program_id,
-                'user_id' => $userId,
-                'trip_id' => $resolved->trip_id,
-                'water_route_id' => $resolved->water_route_id,
-                'scheduled_departure_at' => $resolved->scheduled_departure_at,
-                'status' => $persistedStatus,
-            ],
-        );
+        $voyage = new Voyage([
+            'id' => $id,
+            'program_id' => $resolved->program_id,
+            'user_id' => $userId,
+            'trip_id' => $resolved->trip_id,
+            'water_route_id' => $resolved->water_route_id,
+            'scheduled_departure_at' => $resolved->scheduled_departure_at,
+            'status' => $persistedStatus,
+        ]);
 
         if (! ($dto->started_at instanceof Optional)) {
             $voyage->started_at = $this->patchTimestamp($dto->started_at);
@@ -117,21 +131,71 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         $voyage->save();
 
         if ($status !== $persistedStatus) {
-            $currentStatus = $existing === null
-                ? $persistedStatus
-                : $existing->status;
-            $createdForTripCancellation = $existing === null && $status === VoyageStatus::Cancelled;
+            $this->applyStatusTransition(
+                $voyage->fresh() ?? $voyage,
+                $status,
+                $userId,
+                createdForTripCancellation: $status === VoyageStatus::Cancelled,
+                cancellationReason: $this->cancellationReason($dto),
+            );
+        }
+    }
 
-            if ($this->isRevertTransition($currentStatus, $status)) {
-                $this->applyRevertTransition($voyage->fresh() ?? $voyage, $status, $userId);
-            } else {
-                $this->applyStatusTransition(
-                    $voyage->fresh() ?? $voyage,
-                    $status,
-                    $userId,
-                    $createdForTripCancellation,
-                );
-            }
+    /**
+     * The departure a device creates may exist already: it is sent again, or another device created it.
+     * The trip stays locked, so that two devices syncing at once do not both create it.
+     *
+     * @throws ValidationException
+     */
+    private function existingDeparture(string $id, ?string $tripId): ?Voyage
+    {
+        $trip = $tripId === null ? null : Trip::query()->whereKey($tripId)->lockForUpdate()->first();
+        $voyage = Voyage::query()->whereKey($id)->first();
+
+        if ($voyage !== null) {
+            return $voyage;
+        }
+
+        // Devices give a departure the id of its trip. Taken by another one, that trip could not depart.
+        if ($id !== $tripId && Trip::query()->whereKey($id)->exists()) {
+            throw ValidationException::withMessages([
+                'trip_id' => __('The selected departure is invalid.'),
+            ]);
+        }
+
+        $departure = $trip?->currentVoyage();
+
+        if ($departure !== null) {
+            VoyageAlias::remember($id, $departure);
+        }
+
+        return $departure;
+    }
+
+    /**
+     * The device did not know what happened to the departure since, so it never sets it back. Only a
+     * cancellation applies, and warns about whoever boarded meanwhile: its dialog could not count them.
+     */
+    private function joinExistingDeparture(
+        Voyage $departure,
+        VoyageStatus $status,
+        string $userId,
+        ?string $cancellationReason,
+    ): void {
+        if ($status === VoyageStatus::Ready && $departure->status === VoyageStatus::Draft) {
+            $departure->update(['status' => VoyageStatus::Ready]);
+        }
+
+        if ($status !== VoyageStatus::Cancelled) {
+            return;
+        }
+
+        CancelVoyageAction::run($departure, $userId, reason: $cancellationReason);
+
+        if ($departure->passengers()->exists()) {
+            $this->uploadWarnings->add(
+                __('Guests had boarded this departure from another device. They stay on its manifest: check where they are.'),
+            );
         }
     }
 
@@ -140,30 +204,41 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $voyage = Voyage::query()->whereKey($id)->first();
-
-        if ($voyage === null) {
-            return;
-        }
+        $voyage = Voyage::query()->whereKey($id)->firstOrFail();
 
         VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
-        $targetStatusForGuard = $voyage->status;
+        if ($voyage->status === VoyageStatus::Completed && ! $this->revertsArrival($patch)) {
+            if ($this->isAlreadyApplied($patch, $voyage)) {
+                return;
+            }
 
-        if (! ($patch->status instanceof Optional) && $patch->status !== null) {
-            $targetStatusForGuard = VoyageStatus::from($patch->status);
-        }
-
-        if (
-            $voyage->status === VoyageStatus::Completed
-            && ! $this->isRevertArrivalTransition($voyage->status, $targetStatusForGuard)
-        ) {
             throw ValidationException::withMessages([
                 'voyage' => __('A completed departure cannot be modified.'),
             ]);
         }
 
+        if (
+            $voyage->status === VoyageStatus::Underway
+            && $patch->status === VoyageStatus::Ready->value
+            && ! $this->revertsDeparture($patch)
+        ) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure left before this change: it stays under way.'),
+            ]);
+        }
+
+        // Undoing a departure is not restoring its trip, which would email the guests.
+        if ($voyage->status === VoyageStatus::Cancelled && $this->revertsDeparture($patch)) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure was cancelled meanwhile: it stays cancelled.'),
+            ]);
+        }
+
+        $this->assertUndoesWhatTheDeviceSaw($voyage, $patch);
+
         if (! ($patch->trip_id instanceof Optional)) {
+            $this->assertCancellationStaysOnItsTrip($voyage, $patch->trip_id);
             $voyage->trip_id = $patch->trip_id;
         }
 
@@ -175,7 +250,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             $voyage->scheduled_departure_at = $patch->scheduled_departure_at;
         }
 
-        if (! ($patch->started_at instanceof Optional)) {
+        if (! ($patch->started_at instanceof Optional) && ! $this->startsAgain($voyage, $patch)) {
             $voyage->started_at = $this->patchTimestamp($patch->started_at);
         }
 
@@ -188,11 +263,11 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             || ! ($patch->water_route_id instanceof Optional)
             || ! ($patch->program_id instanceof Optional)
         ) {
-            $voyage->program_id = $this->resolveProgramId(
+            $this->assertProgramUnchanged($voyage->program_id, $this->resolveProgramId(
                 ! ($patch->program_id instanceof Optional) ? $patch->program_id : (string) $voyage->program_id,
                 $voyage->trip_id !== null ? (string) $voyage->trip_id : null,
                 (string) $voyage->water_route_id,
-            );
+            ));
         }
 
         $this->assertTripAndRouteBelongToProgram(
@@ -215,7 +290,12 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             if ($this->isRevertTransition($voyage->status, $targetStatus)) {
                 $this->applyRevertTransition($voyage->fresh() ?? $voyage, $targetStatus, $userId);
             } elseif ($this->isLifecycleTransitionStatus($targetStatus)) {
-                $this->applyStatusTransition($voyage->fresh() ?? $voyage, $targetStatus, $userId);
+                $this->applyStatusTransition(
+                    $voyage->fresh() ?? $voyage,
+                    $targetStatus,
+                    $userId,
+                    cancellationReason: $this->cancellationReason($patch),
+                );
             } else {
                 $voyage->status = $targetStatus;
                 $voyage->save();
@@ -223,15 +303,117 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         }
     }
 
-    private function persistedStatusBeforeTransition(
-        VoyageStatus $targetStatus,
-        ?VoyageStatus $existingStatus,
-    ): VoyageStatus {
-        if (! $this->isLifecycleTransitionStatus($targetStatus)) {
-            return $targetStatus;
+    /**
+     * A device offline may move a departure that was cancelled since: its trip would open to bookings again.
+     *
+     * @throws ValidationException
+     */
+    private function assertCancellationStaysOnItsTrip(Voyage $voyage, ?string $tripId): void
+    {
+        if (
+            $voyage->status === VoyageStatus::Cancelled
+            && $voyage->trip_id !== null
+            && $voyage->trip_id !== $tripId
+        ) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure was cancelled and cannot move to another trip. Restore it first.'),
+            ]);
+        }
+    }
+
+    /**
+     * Another device may have recorded the real departure or arrival, or corrected its time, before the undo
+     * of this one arrives. The database keeps whole seconds, and a device milliseconds.
+     *
+     * @throws ValidationException
+     */
+    private function assertUndoesWhatTheDeviceSaw(Voyage $voyage, VoyagePatchData $patch): void
+    {
+        if (
+            $voyage->status === VoyageStatus::Underway
+            && $this->revertsDeparture($patch)
+            && $this->isAnotherTime($voyage->started_at, $patch->undone_started_at)
+        ) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This departure was also recorded or corrected on another device, at :time: it stays under way. If it is wrong, undo it again.', [
+                    'time' => ProgramTimezone::formatTime($voyage->started_at, app()->getLocale(), $voyage->program),
+                ]),
+            ]);
         }
 
-        return $existingStatus ?? VoyageStatus::Draft;
+        if (
+            $voyage->status === VoyageStatus::Completed
+            && $this->revertsArrival($patch)
+            && $this->isAnotherTime($voyage->arrived_at, $patch->undone_arrived_at)
+        ) {
+            throw ValidationException::withMessages([
+                'voyage' => __('This arrival was also recorded or corrected on another device, at :time: the trip stays completed. If it is wrong, undo it again.', [
+                    'time' => ProgramTimezone::formatTime($voyage->arrived_at, app()->getLocale(), $voyage->program),
+                ]),
+            ]);
+        }
+    }
+
+    /**
+     * @phpstan-assert-if-true CarbonInterface $recordedAt
+     */
+    private function isAnotherTime(?CarbonInterface $recordedAt, CarbonInterface|Optional|null $undoneAt): bool
+    {
+        return $recordedAt !== null
+            && $undoneAt instanceof CarbonInterface
+            && $recordedAt->getTimestamp() !== $undoneAt->getTimestamp();
+    }
+
+    /**
+     * Whether a departure that already left is started once more, by a second device or an upload sent again:
+     * the time received first stays. Staff who correct the time do not send the status.
+     */
+    private function startsAgain(Voyage $voyage, VoyagePatchData $patch): bool
+    {
+        return $voyage->status === VoyageStatus::Underway
+            && $patch->status === VoyageStatus::Underway->value;
+    }
+
+    /**
+     * Staff who revert a departure clear its time. A device offline that cancels a trip, then restores it,
+     * does not: the departure may have left meanwhile.
+     */
+    private function revertsDeparture(VoyagePatchData $patch): bool
+    {
+        return $patch->started_at === null;
+    }
+
+    /**
+     * Staff who revert an arrival clear its time. A device offline that starts the departure late does not.
+     */
+    private function revertsArrival(VoyagePatchData $patch): bool
+    {
+        return $patch->status === VoyageStatus::Underway->value && $patch->arrived_at === null;
+    }
+
+    /**
+     * Whether a departure that has arrived went through this change already: it is sent again.
+     */
+    private function isAlreadyApplied(VoyagePatchData $patch, Voyage $voyage): bool
+    {
+        $isPastStatus = match ($patch->status) {
+            VoyageStatus::Completed->value => true,
+            VoyageStatus::Underway->value => ! ($patch->started_at instanceof Optional),
+            default => $patch->status instanceof Optional,
+        };
+
+        return $isPastStatus && $voyage->replicate()
+            ->syncOriginal()
+            ->fill(Arr::except($patch->toArray(), ['status', 'undone_started_at', 'undone_arrived_at']))
+            ->isClean();
+    }
+
+    /**
+     * Only a cancellation that applies saves it. Devices that queued theirs before the field existed leave it out.
+     */
+    private function cancellationReason(VoyagePutData|VoyagePatchData $data): ?string
+    {
+        return $data->cancellation_reason instanceof Optional ? null : $data->cancellation_reason;
     }
 
     private function patchTimestamp(?CarbonInterface $value): ?CarbonImmutable
@@ -270,6 +452,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         VoyageStatus $status,
         string $userId,
         bool $createdForTripCancellation = false,
+        ?string $cancellationReason = null,
     ): void {
         if ($status === VoyageStatus::Underway) {
             StartVoyageAction::run($voyage, $userId);
@@ -284,7 +467,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if ($status === VoyageStatus::Cancelled) {
-            CancelVoyageAction::run($voyage, $userId, $createdForTripCancellation);
+            CancelVoyageAction::run($voyage, $userId, $createdForTripCancellation, $cancellationReason);
         }
     }
 

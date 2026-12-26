@@ -1,16 +1,17 @@
 <template>
-    <q-dialog v-model="dialogOpen" persistent @show="onDialogShow" @hide="onDialogHide">
+    <AppFormDialog :model-value="dialogOpen" aria-labelledby="image-crop-title" :has-changes="isAdjusted"
+        :is-saving="isApplying" @update:model-value="close" @show="onDialogShow" @hide="onDialogHide">
         <q-card class="w-[min(920px,96vw)] max-w-full">
             <q-card-section class="row items-center pb-0">
-                <div class="text-h6">{{ t('imageUploadField.cropTitle') }}</div>
+                <h2 id="image-crop-title" class="text-h6 m-0">{{ t('imageUploadField.cropTitle') }}</h2>
                 <q-space />
                 <q-btn
+                    v-close-popup
                     flat
                     round
                     dense
                     icon="close"
                     :aria-label="t('common.cancel')"
-                    @click="close"
                 />
             </q-card-section>
 
@@ -21,7 +22,7 @@
                 />
 
                 <div class="mt-4">
-                    <div class="text-caption text-grey-7 mb-1">
+                    <div class="text-caption text-grey-9 mb-1">
                         {{ t('imageUploadField.cropZoom') }}
                     </div>
                     <q-slider
@@ -38,7 +39,7 @@
             </q-card-section>
 
             <q-card-actions align="right">
-                <q-btn flat no-caps :label="t('common.cancel')" @click="close" />
+                <q-btn v-close-popup flat no-caps :label="t('common.cancel')" />
                 <q-btn
                     color="primary"
                     no-caps
@@ -49,13 +50,14 @@
                 />
             </q-card-actions>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useImageCropper } from '../../composables/useImageCropper';
+import AppFormDialog from './AppFormDialog.vue';
 import { exportCroppedFileFromSelection } from '../../utilities/image-crop';
 
 const props = defineProps<{
@@ -71,6 +73,7 @@ const emit = defineEmits<{
     apply: [file: File];
     cancel: [];
     hidden: [];
+    unreadable: [];
 }>();
 
 const { t } = useI18n();
@@ -81,6 +84,7 @@ const localImageUrl = ref('');
 
 const {
     isReady,
+    isAdjusted,
     zoom,
     minZoomMultiplier,
     maxZoomMultiplier,
@@ -143,7 +147,11 @@ async function onDialogShow(): Promise<void> {
     try {
         await mountCropper(file);
     } catch {
-        close();
+        // Closing the dialog while the image loads also ends up here.
+        if (dialogOpen.value) {
+            close();
+            emit('unreadable');
+        }
     }
 }
 

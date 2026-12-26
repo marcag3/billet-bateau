@@ -246,6 +246,28 @@ class PowerSyncUploadBoatTest extends TestCase
         ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
     }
 
+    public function test_patch_boat_type_without_a_name_is_rejected_with_a_message(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $boatType = BoatType::factory()->create(['program_id' => $program->getKey(), 'name' => 'Zodiac']);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PATCH',
+                    'type' => 'boat_types',
+                    'id' => $boatType->getKey(),
+                    'data' => ['name' => null],
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['data.name' => ['Name is required.']]);
+
+        $this->assertDatabaseHas('boat_types', ['id' => $boatType->getKey(), 'name' => 'Zodiac']);
+    }
+
     public function test_patch_boat_rejects_negative_capacity_returns_unprocessable(): void
     {
         $user = User::factory()->create();

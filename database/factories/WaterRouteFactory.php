@@ -32,6 +32,7 @@ class WaterRouteFactory extends Factory
             'name' => fake()->words(3, true),
             'trace' => $trace,
             'duration_minutes' => fake()->numberBetween(30, 240),
+            'preparation_minutes' => 15,
         ];
     }
 }

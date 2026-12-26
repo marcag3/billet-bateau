@@ -6,6 +6,7 @@ import {
 import { bootstrapDomainModels } from "../models/model.registry";
 import { setActiveProgramId } from "../powersync/app-powersync.runtime";
 import { useAuthStore } from "../store/auth.store";
+import { controlContextNamedRoute } from "../utilities/control-context-route";
 
 const scopedProgramMeta = {
     requiresAuth: true,
@@ -176,6 +177,13 @@ const programScopeChildren: RouteRecordRaw[] = [
                 meta: scopedProgramMeta,
             },
             {
+                path: "attendance",
+                name: "control.attendance",
+                component: () =>
+                    import("../pages/AppControlAttendancePage.vue"),
+                meta: scopedProgramMeta,
+            },
+            {
                 path: "bookings/create",
                 name: "control.bookings.create",
                 component: () =>
@@ -198,31 +206,10 @@ const programScopeChildren: RouteRecordRaw[] = [
             },
         ],
     },
+    // Old links: check-in happens in the control panel.
     {
-        path: "checkin-context",
-        component: () =>
-            import("../layouts/AppProgramCheckinContextLayout.vue"),
-        meta: {
-            ...scopedProgramMeta,
-            programContext: "checkin",
-        },
-        children: [
-            {
-                path: "",
-                meta: scopedProgramMeta,
-                redirect: (to) => ({
-                    name: "programs.checkin",
-                    params: { programId: String(to.params.programId ?? "") },
-                }),
-            },
-            {
-                path: "checkin",
-                name: "programs.checkin",
-                component: () =>
-                    import("../pages/AppProgramCheckinManagerPage.vue"),
-                meta: scopedProgramMeta,
-            },
-        ],
+        path: "checkin-context/:rest(.*)*",
+        redirect: (to) => controlContextNamedRoute(to, "programs.control"),
     },
 ];
 
@@ -292,6 +279,14 @@ const routes: RouteRecordRaw[] = [
         path: "/profile",
         name: "profile",
         component: () => import("../pages/AppProfilePage.vue"),
+        meta: {
+            requiresAuth: true,
+        },
+    },
+    {
+        path: "/confirm-email/:token",
+        name: "profile.confirmEmail",
+        component: () => import("../pages/AppConfirmEmailPage.vue"),
         meta: {
             requiresAuth: true,
         },

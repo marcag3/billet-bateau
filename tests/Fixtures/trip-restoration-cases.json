@@ -1,0 +1,54 @@
+{
+    "description": "Whether staff can still restore a cancelled trip: until the end of its day, in the timezone of the program. PHPUnit and Vitest both run every case.",
+    "cases": [
+        {
+            "name": "15 minutes after its time",
+            "timezone": "America/Toronto",
+            "departure": "2026-06-15T18:00:00Z",
+            "now": "2026-06-15T18:15:00Z",
+            "restorable": true
+        },
+        {
+            "name": "the week before",
+            "timezone": "America/Toronto",
+            "departure": "2026-06-15T18:00:00Z",
+            "now": "2026-06-08T18:00:00Z",
+            "restorable": true
+        },
+        {
+            "name": "at 23:59, already the next day in UTC",
+            "timezone": "America/Toronto",
+            "departure": "2026-06-15T18:00:00Z",
+            "now": "2026-06-16T03:59:59Z",
+            "restorable": true
+        },
+        {
+            "name": "at midnight",
+            "timezone": "America/Toronto",
+            "departure": "2026-06-15T18:00:00Z",
+            "now": "2026-06-16T04:00:00Z",
+            "restorable": false
+        },
+        {
+            "name": "at midnight, for a trip that left at 23:50, the same day in UTC",
+            "timezone": "America/Toronto",
+            "departure": "2026-06-16T03:50:00Z",
+            "now": "2026-06-16T04:05:00Z",
+            "restorable": false
+        },
+        {
+            "name": "at 21:30 in Vancouver, already the next day in Toronto",
+            "timezone": "America/Vancouver",
+            "departure": "2026-06-15T18:00:00Z",
+            "now": "2026-06-16T04:30:00Z",
+            "restorable": true
+        },
+        {
+            "name": "at 23:30 on the day of 25 hours",
+            "timezone": "America/Toronto",
+            "departure": "2026-11-01T14:00:00Z",
+            "now": "2026-11-02T04:30:00Z",
+            "restorable": true
+        }
+    ]
+}

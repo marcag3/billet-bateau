@@ -35,6 +35,7 @@
                             :label="t('programsEdit.submit')"
                         />
                         <q-btn
+                            v-if="canDelete"
                             flat
                             color="negative"
                             icon="delete"
@@ -54,8 +55,6 @@ import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { computed, ref, watch } from "vue";
-import { useLiveQuery } from "@tanstack/vue-db";
-import { eq } from "@tanstack/db";
 import type { ProgramEditFormValues } from "../models/programs/programs.validation";
 import {
     programToFormValues,
@@ -63,15 +62,17 @@ import {
 } from "../models/programs/program-form";
 import type { ProgramFormSubmitPayload } from "../models/programs/program-form";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import type { ProgramOutput } from "../powersync/programs.collection";
+import { describeError } from "../utilities/describe-error";
 import { programBannerPreviewUrlFromObjectKey } from "../utilities/program-banner-url";
 import { parseProgramBookingQuestions } from "../utilities/program-booking-questions";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppProgramForm from "../components/molecules/AppProgramForm.vue";
+import { useCanDeleteProgram } from "../composables/useCanDeleteProgram";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
+import { useProgram } from "../composables/useProgram";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -83,35 +84,14 @@ const powersync = getAppPowerSyncContext();
 const programsCollection = powersync.collections.programs;
 const programId = computed(() => String(route.params.programId ?? "").trim());
 
-const { data: programs } = useLiveQuery(
-    (queryBuilder) => {
-        const col = programsCollection.value;
-        const pid = programId.value;
-        if (!col || pid.length === 0) return undefined;
-        return queryBuilder.from({ p: col }).where(({ p }) => eq(p.id, pid));
-    },
-    [programsCollection, programId],
-);
+const currentProgram = useProgram(programId);
+const canDelete = useCanDeleteProgram(programId);
 
 const errorMessage = ref("");
 
 const isDeleting = ref(false);
 
 const hasBootstrapped = powersync.hasBootstrappedCollection;
-const currentProgram = computed<ProgramOutput | null>(() => {
-    const id = programId.value;
-    if (id.length === 0) {
-        return null;
-    }
-    const row = (programs.value ?? []).find((candidateRow) => {
-        if (candidateRow == null) {
-            return false;
-        }
-        const candidate = candidateRow as unknown as ProgramOutput;
-        return String(candidate.id) === id;
-    });
-    return row ? (row as unknown as ProgramOutput) : null;
-});
 
 const showNotFound = computed(() => {
     if (!hasBootstrapped.value) {
@@ -183,18 +163,16 @@ async function onUpdateProgram({
         }
 
         const formValues = values as ProgramEditFormValues;
-        const patch = toProgramDraftPatch(formValues, bookingQuestions);
 
-        col.update(id, (draft) => {
-            Object.assign(draft, patch);
-        });
+        await col.update(id, (draft) => {
+            Object.assign(draft, toProgramDraftPatch(formValues, bookingQuestions, draft.booking_questions));
+        }).isPersisted.promise;
 
         void powersync.refreshOutboxSnapshot();
 
         return id;
     } catch (error) {
-        errorMessage.value =
-            error instanceof Error ? error.message : String(error);
+        errorMessage.value = describeError(error, t("programsEdit.errorGeneric"));
         throw error;
     }
 }
@@ -214,6 +192,9 @@ function confirmDelete(): void {
         message: t("programsEdit.deleteConfirmMessage", {
             name: String(program.name ?? ""),
         }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             const id = programId.value;
             if (id.length === 0) {
@@ -227,7 +208,7 @@ function confirmDelete(): void {
                     throw new Error("Programs collection is not ready.");
                 }
 
-                col.delete(id);
+                await col.delete(id).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
 
                 $q.notify({

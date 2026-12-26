@@ -4,8 +4,6 @@ namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\TemplateDayDates\TemplateDayDatePatchData;
 use App\Data\PowerSync\TemplateDayDates\TemplateDayDatePutData;
-use App\Data\PowerSync\TemplateDayDates\TemplateDayDatePutPayloadResolver;
-use App\Data\PowerSync\TemplateDayDates\TemplateDayDateResolvedPutData;
 use App\Models\TemplateDay;
 use App\Models\TemplateDayDate;
 use Carbon\CarbonImmutable;
@@ -47,26 +45,38 @@ final class ApplyTemplateDayDatePowerSyncCrudAction extends PowerSyncCrudAction
         $dateRow->delete();
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return TemplateDayDate::query()->whereKey($id)->exists();
+    }
+
     /**
      * @param  TemplateDayDatePutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $existing = TemplateDayDate::query()->whereKey($id)->first();
+        $this->assertFilled('template_day_id', $dto->template_day_id, __('Template day is required.'));
+        $this->assertFilled('service_date', $dto->service_date, __('Service date is required.'));
 
-        $merged = TemplateDayDatePutPayloadResolver::resolve($dto, $existing);
-        $resolved = TemplateDayDateResolvedPutData::validateAndCreate($merged);
+        $programId = (string) TemplateDay::query()->whereKey($dto->template_day_id)->value('program_id');
 
-        $this->assertProgramManaged($resolved->program_id, $userId);
+        if ($dto->program_id !== null && $dto->program_id !== $programId) {
+            throw ValidationException::withMessages([
+                'data.program_id' => __('Program must match the template day program.'),
+            ]);
+        }
 
-        $this->assertUniqueTemplateDayDate($id, $resolved->template_day_id, $resolved->service_date);
+        $this->assertProgramManaged($programId, $userId);
+
+        $serviceDate = CarbonImmutable::parse($dto->service_date)->startOfDay();
+        $this->assertUniqueTemplateDayDate($id, $dto->template_day_id, $serviceDate);
 
         TemplateDayDate::query()->updateOrCreate(
             ['id' => $id],
             [
-                'program_id' => $resolved->program_id,
-                'template_day_id' => $resolved->template_day_id,
-                'service_date' => $resolved->service_date->toDateString(),
+                'program_id' => $programId,
+                'template_day_id' => $dto->template_day_id,
+                'service_date' => $serviceDate->toDateString(),
             ],
         );
     }
@@ -76,13 +86,13 @@ final class ApplyTemplateDayDatePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $dateRow = TemplateDayDate::query()->whereKey($id)->first();
-
-        if ($dateRow === null) {
-            return;
-        }
+        $dateRow = TemplateDayDate::query()->whereKey($id)->firstOrFail();
 
         $this->assertProgramManaged($dateRow->program_id, $userId);
+
+        if (! ($patch->program_id instanceof Optional)) {
+            $this->assertProgramUnchanged($dateRow->program_id, $patch->program_id);
+        }
 
         $templateDayId = (string) $dateRow->template_day_id;
 
@@ -130,7 +140,7 @@ final class ApplyTemplateDayDatePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($exists) {
             throw ValidationException::withMessages([
-                'data.service_date' => 'This template day already has an entry for this date.',
+                'data.service_date' => __('This template day already has an entry for this date.'),
             ]);
         }
     }

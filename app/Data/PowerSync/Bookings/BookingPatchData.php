@@ -25,6 +25,8 @@ final class BookingPatchData extends Data
         public string|Optional|null $contact_phone = new Optional,
         public string|Optional|null $deleted_at = new Optional,
         public string|Optional|null $cancelled_by_voyage_id = new Optional,
+        /** Null confirms the booking. Any other value is ignored: a device cannot put it back on hold. */
+        public string|Optional|null $confirmation_expires_at = new Optional,
     ) {}
 
     /**
@@ -40,6 +42,7 @@ final class BookingPatchData extends Data
             'contact_phone' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[+\d\s().-]+$/'],
             'deleted_at' => ['sometimes', 'nullable', 'date'],
             'cancelled_by_voyage_id' => ['sometimes', 'nullable', 'ulid', 'exists:voyages,id'],
+            'confirmation_expires_at' => ['sometimes', 'nullable', 'string'],
         ];
     }
 }

@@ -30,6 +30,61 @@ describe('control-admin-table-filters', () => {
         ).toEqual(rows);
     });
 
+    it('filterRowsBySearch ignores accents, in the search and in the rows', () => {
+        const rows = [{ name: 'Hélène' }, { name: 'Helene' }, { name: 'Bob' }];
+
+        expect(filterRowsBySearch(rows, 'helene', [(row) => row.name])).toEqual([rows[0], rows[1]]);
+        expect(filterRowsBySearch(rows, 'HÉLÈNE', [(row) => row.name])).toEqual([rows[0], rows[1]]);
+    });
+
+    describe('filterRowsBySearch by phone number', () => {
+        const guest = { name: 'Julie', phone: '+15145550100', departure: '25 déc. 2026, 14:30' };
+        const find = (text: string, rows = [guest]) =>
+            filterRowsBySearch(rows, text, [(row) => row.name, (row) => row.phone, (row) => row.departure], (row) => row.phone);
+
+        it.each([
+            '514 555-0100',
+            '(514) 555-0100',
+            '514.555.0100',
+            '1 514 555 0100',
+            '+1 (514) 555-0100',
+            '555-0100',
+            '5145550100',
+            ' 514 555-01',
+        ])('finds the number typed « %s »', (text) => {
+            expect(find(text)).toEqual([guest]);
+        });
+
+        it('finds a number stored with separators and without its country code', () => {
+            const row = { ...guest, phone: '(514) 555-0100' };
+
+            expect(find('+1 514 555 0100', [row])).toEqual([row]);
+        });
+
+        it.each(['514 555-0199', '55 01', '11 h', '15:14', 'Julie 514 555-0100', '514 555-0100 x'])(
+            'does not find « %s »',
+            (text) => {
+                expect(find(text)).toEqual([]);
+            },
+        );
+
+        it.each(['2026-12-25', '25-12-2026', '25.12.2026', '2026 12 25'])('does not read the date « %s » as a number', (text) => {
+            const rows = [{ ...guest, phone: '+12026122500' }, { ...guest, phone: '+12512202600' }, { ...guest, phone: '+15202612250' }];
+
+            expect(find(text, rows)).toEqual([]);
+        });
+
+        it('compares the number with the phone only', () => {
+            expect(find('555-0100', [{ ...guest, name: '5550100', phone: '' }])).toEqual([]);
+        });
+
+        it('still finds the text on screen', () => {
+            expect(find('14:30')).toEqual([guest]);
+            expect(find('25 déc')).toEqual([guest]);
+            expect(find('0100')).toEqual([guest]);
+        });
+    });
+
     it('filterRowsByVoyageStatus returns all rows when no statuses selected', () => {
         const rows = [
             { status: 'draft' },

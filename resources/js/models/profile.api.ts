@@ -1,13 +1,15 @@
 import { translate } from '../utilities/i18n';
-import { csrfCookie } from '../routes/sanctum';
+import { confirm as emailChangeConfirm } from '../actions/App/Http/Controllers/Auth/EmailChangeController';
 import {
     update as profileUpdate,
     updatePassword as profileUpdatePassword,
 } from '../actions/App/Http/Controllers/Auth/ProfileController';
 import {
     buildJsonHeaders,
+    ensureCsrfCookie,
     fetchWith419Retry,
     getCsrfHeaders,
+    JsonRequestError,
     parseJsonPayload,
 } from '../services/http.client';
 
@@ -20,19 +22,9 @@ type AuthUser = {
     id: string;
     name: string;
     email: string;
+    /** The new address, until the link sent to it is used. */
+    pending_email: string | null;
 };
-
-async function ensureCsrfCookie(): Promise<void> {
-    const response = await fetch(csrfCookie.url(), {
-        method: 'GET',
-        credentials: 'same-origin',
-        headers: buildJsonHeaders({}, { includeRequestedWith: true }),
-    });
-
-    if (!response.ok) {
-        throw new Error(translate('auth.unableInitCsrf'));
-    }
-}
 
 function extractErrorMessage(
     payload: unknown,
@@ -80,12 +72,13 @@ export async function updateProfile({
     const payload = await parseJsonPayload(response);
 
     if (!response.ok) {
-        throw new Error(
+        throw new JsonRequestError(
             extractErrorMessage(payload, translate('profile.unableUpdateProfile'), [
                 'name',
                 'email',
                 'current_password',
             ]),
+            response.status,
         );
     }
 
@@ -93,6 +86,40 @@ export async function updateProfile({
 
     if (user == null) {
         throw new Error(translate('profile.unableUpdateProfile'));
+    }
+
+    return user;
+}
+
+/** Uses the link sent to the new address of the signed-in account. */
+export async function confirmEmailChange(token: string): Promise<AuthUser> {
+    await ensureCsrfCookie();
+
+    const response = await fetchWith419Retry(emailChangeConfirm.url(), {
+        method: 'POST',
+        headers: buildJsonHeaders(
+            {
+                'Content-Type': 'application/json',
+                ...getCsrfHeaders(),
+            },
+            { includeRequestedWith: true },
+        ),
+        body: JSON.stringify({ token }),
+    });
+
+    const payload = await parseJsonPayload(response);
+
+    if (!response.ok) {
+        throw new JsonRequestError(
+            extractErrorMessage(payload, translate('confirmEmail.failed'), ['token', 'email']),
+            response.status,
+        );
+    }
+
+    const user = (payload as { user?: AuthUser }).user;
+
+    if (user == null) {
+        throw new Error(translate('confirmEmail.failed'));
     }
 
     return user;
@@ -128,12 +155,13 @@ export async function changePassword({
     const payload = await parseJsonPayload(response);
 
     if (!response.ok) {
-        throw new Error(
+        throw new JsonRequestError(
             extractErrorMessage(payload, translate('profile.unableChangePassword'), [
                 'current_password',
                 'password',
                 'password_confirmation',
             ]),
+            response.status,
         );
     }
 

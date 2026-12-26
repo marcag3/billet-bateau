@@ -6,12 +6,14 @@ use App\Models\BoatType;
 use App\Models\Booking;
 use App\Models\Product;
 use App\Models\Program;
+use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class PowerSyncUploadTripWaterRouteTest extends TestCase
@@ -66,6 +68,143 @@ class PowerSyncUploadTripWaterRouteTest extends TestCase
             'id' => $tripId,
             'program_id' => $program->getKey(),
             'product_id' => $productId,
+        ]);
+    }
+
+    public function test_put_trip_keeps_its_booking_constraints_when_sent_again_without_them(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $product = Product::factory()->create(['program_id' => $program->getKey()]);
+        // A type deleted since the template was saved must not lose the trip.
+        $constraints = [
+            'policy' => 'custom',
+            'allowed_ticket_type_ids' => [(string) Str::ulid()],
+            'min_per_booking' => 2,
+            'max_per_booking' => null,
+            'notes' => 'School groups',
+        ];
+        $entry = [
+            'op' => 'PUT',
+            'type' => 'trips',
+            'id' => (string) Str::ulid(),
+            'data' => [
+                'program_id' => $program->getKey(),
+                'scheduled_departure_at' => '2026-08-10T15:30:00.000Z',
+                'product_id' => $product->getKey(),
+            ],
+        ];
+        $constrained = $entry;
+        $constrained['data']['ticket_setup'] = json_encode($constraints);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', ['crud' => [$constrained, $entry]])
+            ->assertOk()
+            ->assertJsonPath('results.0.status', 'applied')
+            ->assertJsonPath('results.1.status', 'applied');
+
+        $this->assertEquals($constraints, Trip::query()->findOrFail($entry['id'])->ticket_setup);
+    }
+
+    public function test_put_trip_rejects_malformed_booking_constraints(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $product = Product::factory()->create(['program_id' => $program->getKey()]);
+        $tripId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [[
+                'op' => 'PUT',
+                'type' => 'trips',
+                'id' => $tripId,
+                'data' => [
+                    'program_id' => $program->getKey(),
+                    'scheduled_departure_at' => '2026-08-10T15:30:00.000Z',
+                    'product_id' => $product->getKey(),
+                    'ticket_setup' => json_encode(['policy' => 'custom']),
+                ],
+            ]],
+        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertDatabaseMissing('trips', ['id' => $tripId]);
+    }
+
+    public function test_patch_trip_changes_and_removes_the_constraints_that_guests_see(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create(['slug' => 'constrained']);
+        [$adult, $child] = TicketType::factory()->count(2)->forProgram($program)->create();
+        $trip = Trip::factory()->forProgram($program)->withTicketConstraints([$adult->getKey()], min: 2)
+            ->create(['scheduled_departure_at' => now()->addWeek()->startOfMinute()]);
+        $booking = Booking::factory()->create([
+            'program_id' => $program->getKey(),
+            'trip_id' => $trip->getKey(),
+            'attendance_confirmed_at' => now(),
+        ]);
+        $bookingBefore = $booking->refresh()->getAttributes();
+
+        $this->actingAs($user)->patchTrip($trip, [
+            // The app sends the departure again, in its own format.
+            'scheduled_departure_at' => $trip->scheduled_departure_at->toIso8601ZuluString('millisecond'),
+            'ticket_setup' => json_encode([
+                'policy' => 'custom',
+                'allowed_ticket_type_ids' => [$child->getKey()],
+                'min_per_booking' => 3,
+                'max_per_booking' => 5,
+                'notes' => null,
+            ]),
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->getJson('/api/public/programs/constrained/booking-options')
+            ->assertJsonPath('data.trips.0.ticket_constraints', [
+                'allowed_ticket_type_ids' => [$child->getKey()],
+                'min_per_booking' => 3,
+                'max_per_booking' => 5,
+            ]);
+        $this->assertSame($bookingBefore, $booking->refresh()->getAttributes());
+
+        $this->patchTrip($trip, ['ticket_setup' => null])->assertJsonPath('results.0.status', 'applied');
+
+        $this->getJson('/api/public/programs/constrained/booking-options')
+            ->assertJsonPath('data.trips.0.id', $trip->getKey())
+            ->assertJsonPath('data.trips.0.ticket_constraints', null);
+    }
+
+    public function test_patch_trip_without_constraints_keeps_them(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->forProgram($program)->withTicketConstraints(['adult'], min: 2)->create();
+        $constraints = $trip->ticket_setup;
+
+        $this->actingAs($user)->patchTrip($trip, ['scheduled_departure_at' => '2026-08-10T15:30:00.000Z'])
+            ->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $trip->refresh();
+        $this->assertSame('2026-08-10T15:30:00.000Z', $trip->scheduled_departure_at->utc()->format('Y-m-d\TH:i:s.v\Z'));
+        $this->assertEquals($constraints, $trip->ticket_setup);
+    }
+
+    public function test_patch_trip_rejects_malformed_constraints(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->forProgram($program)->withTicketConstraints(['adult'], min: 2)->create();
+        $constraints = $trip->ticket_setup;
+
+        $this->actingAs($user)->patchTrip($trip, ['ticket_setup' => json_encode(['policy' => 'custom'])])
+            ->assertOk()->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertEquals($constraints, $trip->refresh()->ticket_setup);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function patchTrip(Trip $trip, array $data): TestResponse
+    {
+        return $this->postJson('/api/powersync/upload', [
+            'crud' => [['op' => 'PATCH', 'type' => 'trips', 'id' => $trip->getKey(), 'data' => $data]],
         ]);
     }
 
@@ -137,6 +276,27 @@ class PowerSyncUploadTripWaterRouteTest extends TestCase
         $this->assertDatabaseMissing('trips', ['id' => $trip->getKey()]);
     }
 
+    public function test_delete_trip_without_booking_keeps_its_voyage(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->forProgram($program)->create();
+        $voyage = Voyage::factory()->forTrip($trip)->create();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'DELETE',
+                    'type' => 'trips',
+                    'id' => $trip->getKey(),
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertModelMissing($trip);
+        $this->assertDatabaseHas('voyages', ['id' => $voyage->getKey(), 'trip_id' => null]);
+    }
+
     public function test_delete_trip_unprocessable_when_booking_references_trip(): void
     {
         $user = User::factory()->create();
@@ -153,6 +313,28 @@ class PowerSyncUploadTripWaterRouteTest extends TestCase
                 ],
             ],
         ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertDatabaseHas('trips', ['id' => $trip->getKey()]);
+    }
+
+    public function test_delete_trip_is_rejected_with_its_reason_when_its_only_booking_is_cancelled(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->forProgram($program)->create();
+        Booking::factory()->forTrip($trip)->create()->delete();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'DELETE',
+                    'type' => 'trips',
+                    'id' => $trip->getKey(),
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['trip' => ['This trip has bookings and cannot be deleted.']]);
 
         $this->assertDatabaseHas('trips', ['id' => $trip->getKey()]);
     }

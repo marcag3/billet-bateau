@@ -1,6 +1,6 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
-import { coerceStringInput, parseOptionalNonNegativeInt, zRequiredTrimmedString } from '../../validation/zod-fields';
+import { parseOptionalNonNegativeInt, zRequiredTrimmedString } from '../../validation/zod-fields';
 
 export type Translator = (key: string) => string;
 
@@ -9,10 +9,6 @@ export type Translator = (key: string) => string;
  */
 export function boatEntityNameSchema(t: Translator) {
     return zRequiredTrimmedString(t('boatsList.nameRequired'));
-}
-
-export function safeParseBoatEntityName(t: Translator, raw: unknown) {
-    return boatEntityNameSchema(t).safeParse(coerceStringInput(raw));
 }
 
 const boatTypeIdValueSchema = z.preprocess(

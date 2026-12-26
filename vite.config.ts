@@ -73,7 +73,7 @@ export default defineConfig(({ mode }) => {
                 strategies: 'injectManifest',
                 srcDir: 'resources/js/service-worker',
                 filename: 'app-sw.js',
-                // service-worker/app-sw.ts → public/build/app-sw.js (scope /app/ via Service-Worker-Allowed).
+                // service-worker/app-sw.ts → public/build/app-sw.js (scopes /app/ and /build/, via Service-Worker-Allowed).
                 injectRegister: false,
                 registerType: 'autoUpdate',
                 scope: '/app/',
@@ -131,12 +131,17 @@ export default defineConfig(({ mode }) => {
         test: {
             // enable jest-like global test APIs
             globals: true,
-            // simulate DOM with happy-dom
+            // show the logs of failing tests only
+            silent: 'passed-only',
+            // simulate DOM with happy-dom, and fail on the timers that outlive their test
             // (requires installing happy-dom as a peer dependency)
-            environment: 'happy-dom',
+            environment: './resources/js/tests/late-timers.environment.ts',
+            setupFiles: './resources/js/tests/setup.ts',
             include: ['resources/js/**/*.{test,spec}.{ts,js}'],
             env: {
                 VITE_MEDIA_PUBLIC_BASE_URL: 'http://localhost:9000/app',
+                // Far from UTC and from the programs, so that a use of the device's timezone fails a test.
+                TZ: 'Asia/Tokyo',
             },
         },
     };

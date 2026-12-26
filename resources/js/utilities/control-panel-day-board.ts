@@ -1,5 +1,15 @@
-import { toTimezoneDateYmd } from './program-timezone-datetime';
-import { isControlPanelManifestModifiable } from './control-panel-manifest';
+import {
+    formatIsoInTimezone,
+    formatSpokenTime,
+    isoToProgramDateAndTime,
+    programTodayYmd,
+    isValidCalendarDateYmd,
+    toIsoOrNull,
+    toTimezoneDateYmd,
+    utcDateToYmd,
+} from './program-timezone-datetime';
+import { distinctNames } from './control-panel-manifest';
+import { resolveTripDisplayStatus } from './trip-display-status';
 
 export type ControlPanelDayStats = {
     /** Reservations not yet checked in (pre-departure). */
@@ -21,67 +31,92 @@ export type ControlPanelStatsVoyage = {
     arrived_at: Date | string | null;
 };
 
-export type ControlPanelTripDisplayStatus =
-    | 'scheduled'
-    | 'boarding'
-    | 'on_water'
-    | 'returned'
-    | 'cancelled';
+type ControlPanelTripIdentity = {
+    id: string;
+    scheduled_departure_at: string | null;
+    product_name?: string | null;
+    boatTypeName?: string | null;
+};
 
-/** Shared hex colors for boat outline, status label, and day-toolbar stat chips. */
-export const CONTROL_PANEL_STATUS_COLOR = {
-    scheduled: '#2563eb',
-    boarding: '#ca8a04',
-    on_water: '#16a34a',
-    returned: '#616161',
-    cancelled: '#616161',
-    places: '#9333ea',
-    totalPassengers: '#c2410c',
-} as const;
+/** What a screen reader calls a trip. No two trips of the day share one of these texts. */
+export type ControlPanelTripNames = {
+    /** « 11 h, Rabaska · Boucle ». */
+    name: string;
+    /** For the buttons: « 11 h », or the whole name when another trip leaves at the same time. */
+    departure: string;
+};
 
-export function controlPanelTripDisplayStatusColor(
-    displayStatus: ControlPanelTripDisplayStatus,
-): string {
-    switch (displayStatus) {
-        case 'boarding':
-            return CONTROL_PANEL_STATUS_COLOR.boarding;
-        case 'on_water':
-            return CONTROL_PANEL_STATUS_COLOR.on_water;
-        case 'returned':
-            return CONTROL_PANEL_STATUS_COLOR.returned;
-        case 'cancelled':
-            return CONTROL_PANEL_STATUS_COLOR.cancelled;
-        default:
-            return CONTROL_PANEL_STATUS_COLOR.scheduled;
-    }
+export function controlPanelProductTitle(trip: ControlPanelTripIdentity): string {
+    return String(trip.product_name ?? trip.boatTypeName ?? '—');
 }
 
-export type ControlPanelStatChipKind =
-    | 'booked'
-    | 'onWater'
-    | 'returned'
-    | 'totalPassengers'
-    | 'places';
+/** By trip id. Give it every trip of the day, so that hiding some does not rename the others. */
+export function controlPanelTripNames(
+    trips: readonly ControlPanelTripIdentity[],
+    timezone: string,
+    locale: string,
+): Record<string, ControlPanelTripNames> {
+    const items = trips.map((trip) => {
+        const key = String(trip.id);
+        const time = formatSpokenTime(String(trip.scheduled_departure_at ?? ''), timezone, locale);
+        return { key, orderKey: key, time, name: `${time}, ${controlPanelProductTitle(trip)}` };
+    });
+    const names = distinctNames(items);
 
-/** Inline style for outline q-chips (Quasar overrides Tailwind text-* on .q-chip). */
-export function controlPanelStatChipStyle(
-    kind: ControlPanelStatChipKind,
-): { color: string } {
-    const color =
-        kind === 'booked'
-            ? CONTROL_PANEL_STATUS_COLOR.scheduled
-            : kind === 'onWater'
-              ? CONTROL_PANEL_STATUS_COLOR.on_water
-              : kind === 'returned'
-                ? CONTROL_PANEL_STATUS_COLOR.returned
-                : kind === 'totalPassengers'
-                  ? CONTROL_PANEL_STATUS_COLOR.totalPassengers
-                  : CONTROL_PANEL_STATUS_COLOR.places;
-    return { color };
+    return Object.fromEntries(
+        items.map(({ key, time, name: sharedName }) => {
+            const name = names.get(key) ?? sharedName;
+            const isAloneAtThatTime = items.filter((item) => item.time === time).length === 1;
+            return [key, { name, departure: isAloneAtThatTime ? time : name }];
+        }),
+    );
+}
+
+/**
+ * When staff plan the departure at another time than the trip: a text to read (« 11:15 ») and one to hear
+ * (« 11 h 15 »), with the day if it is not the one of the trip. Null when both show the same time.
+ * Deadlines, seat release and reminders follow the time of the trip.
+ */
+export function plannedDepartureTimes(
+    trip: { scheduled_departure_at: Date | string | null },
+    voyage: { scheduled_departure_at?: Date | string | null } | null,
+    timezone: string,
+    locale: string,
+): { clock: string; spoken: string } | null {
+    const plannedAt = toIsoOrNull(voyage?.scheduled_departure_at);
+    if (plannedAt === null) {
+        return null;
+    }
+    const planned = isoToProgramDateAndTime(plannedAt, timezone);
+    const ofTrip = isoToProgramDateAndTime(toIsoOrNull(trip.scheduled_departure_at) ?? '', timezone);
+    const clock = formatIsoInTimezone(plannedAt, timezone, locale, { hour: '2-digit', minute: '2-digit' });
+    const spoken = formatSpokenTime(plannedAt, timezone, locale);
+
+    if (planned.date !== ofTrip.date) {
+        const day = (month: 'long' | 'short'): string =>
+            formatIsoInTimezone(plannedAt, timezone, locale, { day: 'numeric', month });
+        return { clock: `${day('short')} ${clock}`, spoken: `${day('long')}, ${spoken}` };
+    }
+
+    return planned.time === ofTrip.time ? null : { clock, spoken };
+}
+
+/**
+ * The day of a trip that is not today in the program's timezone, else null. Also for a trip of last evening
+ * that is still on the water, and for one just after midnight.
+ */
+export function otherDayOfTrip(
+    trip: { scheduled_departure_at: Date | string | null },
+    timezone: string,
+    nowMs: number,
+): string | null {
+    const ymd = toTimezoneDateYmd(toIsoOrNull(trip.scheduled_departure_at) ?? '', timezone);
+
+    return ymd === programTodayYmd(timezone, nowMs) ? null : ymd;
 }
 
 export function hasControlPanelTripDeparted(
-    voyage: { status: string } | null,
+    voyage: { status?: string | null } | null,
 ): boolean {
     if (voyage == null) {
         return false;
@@ -119,72 +154,39 @@ export function resolveControlPanelDepartedAssignmentLabels(
 export function isControlPanelTripFinished(
     voyage: { status?: string | null } | null,
 ): boolean {
-    const displayStatus = resolveControlPanelTripDisplayStatus(voyage);
+    const displayStatus = resolveTripDisplayStatus(voyage?.status);
     return displayStatus === 'returned' || displayStatus === 'cancelled';
 }
 
-export function resolveControlPanelTripDisplayStatus(
-    voyage: { status?: string | null } | null,
-): ControlPanelTripDisplayStatus {
-    if (voyage == null) {
-        return 'scheduled';
-    }
+/**
+ * Whether a trip should have left by now: its time has passed on the clock, to the minute, and nothing says
+ * that it left or was cancelled. The planned departure counts when staff set one, since the panel shows it.
+ */
+export function isTripLate(
+    trip: { scheduled_departure_at: Date | string | null },
+    voyage: { status?: string | null; scheduled_departure_at?: Date | string | null } | null,
+    nowMs: number,
+): boolean {
+    const departureAt =
+        toIsoOrNull(voyage?.scheduled_departure_at) ?? toIsoOrNull(trip.scheduled_departure_at);
 
-    const status = String(voyage.status ?? '').trim();
-
-    if (status === 'ready') {
-        return 'boarding';
-    }
-    if (status === 'underway') {
-        return 'on_water';
-    }
-    if (status === 'completed') {
-        return 'returned';
-    }
-    if (status === 'cancelled') {
-        return 'cancelled';
-    }
-
-    return 'scheduled';
+    return (
+        departureAt !== null &&
+        !hasControlPanelTripDeparted(voyage) &&
+        nowMs >= Date.parse(departureAt) + 60_000
+    );
 }
 
-export function todayLocalDateYmd(): string {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-}
+/** Normalize Quasar QDate output (`YYYY/MM/DD` or `YYYY-MM-DD`) to `YYYY-MM-DD`, or `null` when it is not a real date. */
+export function normalizeCalendarYmd(raw: string | null): string | null {
+    const ymd = (raw ?? '').trim().replaceAll('/', '-');
 
-/** Normalize Quasar QDate output (`YYYY/MM/DD` or `YYYY-MM-DD`) to `YYYY-MM-DD`. */
-export function normalizeCalendarYmd(raw: unknown): string | null {
-    const value = Array.isArray(raw) ? raw[0] : raw;
-    const s = String(value ?? '').trim();
-    if (s.length === 0) {
-        return null;
-    }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-        return s;
-    }
-    if (/^\d{4}\/\d{2}\/\d{2}$/.test(s)) {
-        return s.replaceAll('/', '-');
-    }
-    return null;
-}
-
-/** Parse route/query date; falls back to today when missing or invalid. */
-export function parseRouteDateYmdOrToday(raw: unknown): string {
-    return normalizeCalendarYmd(raw) ?? todayLocalDateYmd();
+    return isValidCalendarDateYmd(ymd) ? ymd : null;
 }
 
 export function addDaysToYmd(ymd: string, deltaDays: number): string {
     const [y, m, d] = ymd.split('-').map((x) => Number(x));
-    const dt = new Date(y, m - 1, d);
-    dt.setDate(dt.getDate() + deltaDays);
-    const ny = dt.getFullYear();
-    const nm = String(dt.getMonth() + 1).padStart(2, '0');
-    const nd = String(dt.getDate()).padStart(2, '0');
-    return `${ny}-${nm}-${nd}`;
+    return utcDateToYmd(new Date(Date.UTC(y, m - 1, d + deltaDays)));
 }
 
 export type TripDepartureAtRow = {
@@ -227,7 +229,7 @@ export function voyageArrivedOnDateYmd(
 
 type ControlPanelDayStatsCardInput = {
     activeBookedCount: number;
-    activePassengers: readonly unknown[];
+    passengers: readonly unknown[];
     activePendingBookingGroups: readonly { ticketCount: number }[];
     voyage: (ControlPanelStatsVoyage & { status?: string | null }) | null;
     trip: { capacity: number | null };
@@ -244,19 +246,73 @@ export function controlPanelCardOccupiedCount(card: {
         return card.bookedCount;
     }
 
-    if (!isControlPanelManifestModifiable(card.voyage)) {
-        if (String(card.voyage.status ?? '').trim() === 'cancelled') {
-            return card.bookedCount;
-        }
-
+    const displayStatus = resolveTripDisplayStatus(card.voyage.status);
+    if (displayStatus === 'on_water' || displayStatus === 'returned') {
         return card.passengers.length;
     }
 
+    return controlPanelCardReservedCount(card);
+}
+
+/** Seats that no other guest can take: after the departure, an absent guest still holds theirs. */
+export function controlPanelCardReservedCount(card: {
+    passengers: readonly unknown[];
+    pendingBookingGroups: readonly { ticketCount: number }[];
+}): number {
     const pending = card.pendingBookingGroups.reduce(
         (sum, group) => sum + group.ticketCount,
         0,
     );
     return card.passengers.length + pending;
+}
+
+/** Boarded and expected passengers shown in the departure dialog. */
+export function controlPanelDepartureCounts(
+    card: Parameters<typeof controlPanelCardOccupiedCount>[0],
+): { boarded: number; expected: number } {
+    return {
+        boarded: card.passengers.length,
+        expected: controlPanelCardOccupiedCount(card),
+    };
+}
+
+/** A trip that is later than this and did not leave was probably forgotten. */
+const LATE_DEPARTURE_LIMIT_MS = 30 * 60_000;
+
+/**
+ * The trip to show when today opens: the first one that still has to leave. A trip whose time has passed
+ * counts for 30 minutes, if it has guests. After the last departure: the last trip that is not finished,
+ * else the last one of the day.
+ *
+ * @param cards Trips on the screen, in the order of their departures.
+ */
+export function controlPanelOpeningTripId(
+    cards: readonly (Parameters<typeof controlPanelCardOccupiedCount>[0] & {
+        trip: { id: string; scheduled_departure_at: string | null };
+    })[],
+    nowMs: number,
+): string | null {
+    const nextToLeave = cards.find((card) => {
+        if (hasControlPanelTripDeparted(card.voyage)) {
+            return false;
+        }
+        const lateMs = nowMs - Date.parse(String(card.trip.scheduled_departure_at));
+        return (
+            lateMs <= 0 ||
+            (lateMs <= LATE_DEPARTURE_LIMIT_MS && controlPanelCardOccupiedCount(card) > 0)
+        );
+    });
+    const card =
+        nextToLeave ??
+        cards.filter(({ voyage }) => !isControlPanelTripFinished(voyage)).at(-1) ??
+        cards.at(-1);
+
+    return card === undefined ? null : String(card.trip.id);
+}
+
+/** The first day with a trip after this one. `tripDateYmds` is in order. */
+export function nextTripDateYmd(tripDateYmds: readonly string[], ymd: string): string | null {
+    return tripDateYmds.find((candidate) => candidate > ymd) ?? null;
 }
 
 /** Booked-stat bucket: reservations not yet checked in. */
@@ -267,7 +323,7 @@ export function controlPanelCardBookedStatCount(
         return card.activeBookedCount;
     }
 
-    const displayStatus = resolveControlPanelTripDisplayStatus(card.voyage);
+    const displayStatus = resolveTripDisplayStatus(card.voyage.status);
     if (displayStatus === 'on_water' || displayStatus === 'returned') {
         return 0;
     }
@@ -289,7 +345,7 @@ export function controlPanelCardCheckedInStatCount(
         return 0;
     }
 
-    const displayStatus = resolveControlPanelTripDisplayStatus(card.voyage);
+    const displayStatus = resolveTripDisplayStatus(card.voyage.status);
     if (
         displayStatus === 'on_water' ||
         displayStatus === 'returned' ||
@@ -298,7 +354,7 @@ export function controlPanelCardCheckedInStatCount(
         return 0;
     }
 
-    return card.activePassengers.length;
+    return card.passengers.length;
 }
 
 function tripCapacitySeats(capacity: number | null): number {
@@ -325,11 +381,11 @@ export function computeControlPanelDayStatsFromCards(
         if (card.voyage == null) {
             continue;
         }
-        const displayStatus = resolveControlPanelTripDisplayStatus(card.voyage);
+        const displayStatus = resolveTripDisplayStatus(card.voyage.status);
         if (displayStatus === 'on_water') {
-            onWater += card.activePassengers.length;
+            onWater += card.passengers.length;
         } else if (displayStatus === 'returned') {
-            returned += card.activePassengers.length;
+            returned += card.passengers.length;
         }
     }
     return {

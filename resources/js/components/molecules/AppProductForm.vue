@@ -28,7 +28,7 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { presignUpload } from "../../actions/App/Http/Controllers/Api/PresignUploadController";
 import {
@@ -36,6 +36,7 @@ import {
     createProductUpsertFormSchema,
     type ProductUpsertFormValues,
 } from "../../models/products/products.validation";
+import { useSavedValues } from "../../composables/useSavedValues";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
@@ -50,7 +51,8 @@ const props = defineProps<{
     persistedProductId?: string;
     existingBannerKey?: string | null;
     disabled?: boolean;
-    submitFn: (values: ProductUpsertFormValues) => Promise<string>;
+    /** Gives the id of the saved product, or null when it could not be saved. */
+    submitFn: (values: ProductUpsertFormValues) => Promise<string | null>;
 }>();
 
 const emit = defineEmits<{
@@ -73,11 +75,11 @@ const existingBannerUrl = computed(() =>
 );
 
 const productSchema = createProductUpsertFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting, setValues, resetForm } =
-    useForm<ProductUpsertFormValues>({
-        validationSchema: productSchema,
-        initialValues: createEmptyProductUpsertFormValues(),
-    });
+const form = useForm<ProductUpsertFormValues>({
+    validationSchema: productSchema,
+    initialValues: createEmptyProductUpsertFormValues(),
+});
+const { handleSubmit, defineField, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [name, nameProps] = quasarField("name");
@@ -90,20 +92,13 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-watch(
-    () => [props.seed, props.existingBannerKey, props.persistedProductId] as const,
-    () => {
-        if (props.seed != null) {
-            setValues({
-                ...createEmptyProductUpsertFormValues(),
-                ...props.seed,
-            });
-        } else {
-            resetForm({ values: createEmptyProductUpsertFormValues() });
-        }
-        bannerUploadField.value?.clearSelection();
-    },
-    { immediate: true },
+useSavedValues(
+    form,
+    () => ({
+        id: persistedProductId.value,
+        values: { ...createEmptyProductUpsertFormValues(), ...props.seed },
+    }),
+    { onReset: () => bannerUploadField.value?.clearSelection() },
 );
 
 async function finalizeBannerAfterPersistence(productId: string): Promise<void> {
@@ -115,13 +110,14 @@ async function finalizeBannerAfterPersistence(productId: string): Promise<void> 
     if (result == null) {
         return;
     }
-    col.update(productId, (draft) => {
+    await col.update(productId, (draft) => {
         draft.banner_object_key = result.objectKey;
         draft.banner_mime_type = result.mimeType;
         draft.banner_size_bytes = result.sizeBytes;
         draft.banner_etag = result.etag;
         draft.banner_uploaded_at = new Date().toISOString();
-    });
+    }).isPersisted.promise;
+    bannerUploadField.value?.clearSelection();
     void powersync.refreshOutboxSnapshot();
 }
 
@@ -136,13 +132,13 @@ async function onRemovePersistedBanner(): Promise<void> {
     }
     isClearingBanner.value = true;
     try {
-        col.update(id, (draft) => {
+        await col.update(id, (draft) => {
             draft.banner_object_key = null;
             draft.banner_mime_type = null;
             draft.banner_size_bytes = null;
             draft.banner_etag = null;
             draft.banner_uploaded_at = null;
-        });
+        }).isPersisted.promise;
         void powersync.refreshOutboxSnapshot();
     } catch (e) {
         notifyError(e, t("productsList.errorGeneric"));
@@ -151,8 +147,16 @@ async function onRemovePersistedBanner(): Promise<void> {
     }
 }
 
+defineExpose({
+    hasChanges: computed(() => meta.value.dirty || (bannerUploadField.value?.hasPendingSelection ?? false)),
+    isSaving: isSubmitting,
+});
+
 const onValidSubmit = handleSubmit(async (values) => {
     const productId = await props.submitFn(values);
+    if (productId === null) {
+        return;
+    }
     try {
         await finalizeBannerAfterPersistence(productId);
     } catch (e) {

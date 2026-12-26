@@ -7,13 +7,14 @@ import 'quasar/src/css/index.sass';
 import '../css/app.css';
 import publicRouter from './router/public';
 import PublicEntry from './PublicEntry.vue';
+import { quasarOptions } from './quasar.options';
 import { i18n, syncQuasarLanguageWithI18n } from './utilities/i18n';
 
 const app = createApp(PublicEntry);
 
 initSentry(app);
 
-app.use(Quasar).use(i18n).use(publicRouter);
+app.use(Quasar, quasarOptions).use(i18n).use(publicRouter);
 
 await syncQuasarLanguageWithI18n();
 

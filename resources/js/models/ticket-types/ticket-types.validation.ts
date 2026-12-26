@@ -1,5 +1,6 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
+import { parsePriceInput } from '../../utilities/price-input';
 import { parseOptionalNonNegativeInt, zRequiredTrimmedString } from '../../validation/zod-fields';
 
 export type Translator = (key: string) => string;
@@ -14,10 +15,10 @@ function createTicketTypeFormZodSchema(t: Translator, options: TicketTypeFormSch
     return z
         .object({
             title: zRequiredTrimmedString(t('ticketTypesList.validationTitleRequired')),
-            priceCents: z.preprocess(
-                (v) => parseOptionalNonNegativeInt(v),
-                z.union([z.number().int().min(0), z.null()]),
-            ),
+            /** As typed, in dollars: `parsePriceInput` gives the cents. */
+            price: z
+                .string()
+                .refine((text) => parsePriceInput(text) !== undefined, t('ticketTypesList.validationPrice')),
             isPayWhatYouCan: z.boolean(),
             minPerPurchase: z.preprocess((v) => {
                 const n = parseOptionalNonNegativeInt(v);
@@ -91,7 +92,7 @@ export function createTicketTypeFormSchema(
 export function createEmptyTicketTypeFormValues(): TicketTypeFormValues {
     return {
         title: '',
-        priceCents: null,
+        price: '',
         isPayWhatYouCan: false,
         minPerPurchase: 0,
         maxPerPurchase: null,

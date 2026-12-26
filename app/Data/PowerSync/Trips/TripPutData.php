@@ -19,6 +19,7 @@ final class TripPutData extends Data
         public string|Optional|null $program_id = new Optional,
         public CarbonImmutable|Optional|null $scheduled_departure_at = new Optional,
         public string|Optional|null $product_id = new Optional,
+        public string|array|Optional|null $ticket_setup = new Optional,
     ) {}
 
     /**
@@ -30,6 +31,7 @@ final class TripPutData extends Data
             'program_id' => ['sometimes', 'nullable', 'ulid'],
             'scheduled_departure_at' => ['sometimes', 'nullable', 'date'],
             'product_id' => ['sometimes', 'nullable', 'ulid', 'exists:products,id'],
+            'ticket_setup' => ['sometimes', 'nullable'],
         ];
     }
 }

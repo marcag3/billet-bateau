@@ -7,55 +7,57 @@ use App\Data\PowerSync\Casts\TrimmedStringCast;
 use App\Support\Media\ImageUpload;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
-use Spatie\LaravelData\Optional;
 
 /**
- * Validated payload for PowerSync products PUT (inner {@code data} object).
+ * Validated payload of a PowerSync products PUT that creates a row (inner {@code data} object).
  */
 final class ProductPutData extends Data
 {
     public function __construct(
-        public string|Optional|null $program_id = new Optional,
+        public int $capacity,
+        public ?string $program_id = null,
         #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $name = new Optional,
-        public string|Optional|null $description = new Optional,
-        public int|Optional|null $capacity = new Optional,
-        public string|Optional|null $boat_type_id = new Optional,
-        public string|Optional|null $water_route_id = new Optional,
+        public ?string $name = null,
+        public ?string $description = null,
+        public ?string $boat_type_id = null,
+        public ?string $water_route_id = null,
         #[WithCast(TrimmedNullableStringCast::class)]
-        public string|Optional|null $banner_object_key = new Optional,
-        public string|Optional|null $banner_mime_type = new Optional,
-        public int|Optional|null $banner_size_bytes = new Optional,
-        public string|Optional|null $banner_etag = new Optional,
-        public string|Optional|null $banner_uploaded_at = new Optional,
+        public ?string $banner_object_key = null,
+        public ?string $banner_mime_type = null,
+        public ?int $banner_size_bytes = null,
+        public ?string $banner_etag = null,
+        public ?string $banner_uploaded_at = null,
     ) {}
 
     /**
-     * @return array<string, list<string|ValidationRule|Enum>>
+     * @return array<string, list<string|ValidationRule>>
      */
     public static function rules(): array
     {
         return [
-            'program_id' => ['sometimes', 'nullable', 'ulid', 'exists:programs,id'],
-            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:65535'],
-            'capacity' => ['sometimes', 'nullable', 'integer', 'min:1'],
-            'boat_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:boat_types,id'],
-            'water_route_id' => ['sometimes', 'nullable', 'ulid', 'exists:water_routes,id'],
+            'program_id' => ['nullable', 'ulid', 'exists:programs,id'],
+            'name' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:65535'],
+            'capacity' => ['required', 'integer', 'min:1'],
+            'boat_type_id' => ['nullable', 'ulid', 'exists:boat_types,id'],
+            'water_route_id' => ['nullable', 'ulid', 'exists:water_routes,id'],
             'banner_object_key' => [
-                'sometimes',
                 'nullable',
                 'string',
                 'max:1024',
                 ImageUpload::objectKeyValidationRule(),
             ],
-            'banner_mime_type' => ['sometimes', 'nullable', 'string', Rule::in(ImageUpload::ALLOWED_MIME_TYPES)],
-            'banner_size_bytes' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:12582912'],
-            'banner_etag' => ['sometimes', 'nullable', 'string', 'max:128'],
-            'banner_uploaded_at' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'banner_mime_type' => [
+                'nullable',
+                'string',
+                Rule::in(ImageUpload::ALLOWED_MIME_TYPES),
+                'required_with:banner_object_key',
+            ],
+            'banner_size_bytes' => ['nullable', 'integer', 'min:1', 'max:'.ImageUpload::MAX_SIZE_BYTES, 'required_with:banner_object_key'],
+            'banner_etag' => ['nullable', 'string', 'max:128'],
+            'banner_uploaded_at' => ['nullable', 'string', 'max:64', 'required_with:banner_object_key'],
         ];
     }
 }

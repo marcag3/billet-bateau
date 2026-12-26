@@ -2,9 +2,12 @@
 
 namespace App\Notifications;
 
+use App\Enums\DepartureReminder;
 use App\Models\Booking;
-use App\Support\AppLocale;
+use App\Support\ArrivalDeadline;
+use App\Support\BookingMailActions;
 use App\Support\BookingMailFormatter;
+use App\Support\ProgramAddress;
 use App\Support\ProgramTimezone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -16,7 +19,7 @@ class BookingDepartureReminderNotification extends Notification
 
     public function __construct(
         public Booking $booking,
-        public ?string $mailLocale = null,
+        public DepartureReminder $reminder,
     ) {}
 
     /**
@@ -29,19 +32,7 @@ class BookingDepartureReminderNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $locale = AppLocale::normalize($this->mailLocale);
-        $previousLocale = app()->getLocale();
-        app()->setLocale($locale);
-
-        try {
-            return $this->buildMailMessage($locale);
-        } finally {
-            app()->setLocale($previousLocale);
-        }
-    }
-
-    private function buildMailMessage(string $locale): MailMessage
-    {
+        $locale = app()->getLocale();
         $programName = $this->booking->program->name ?? __('Program');
         $departure = $this->booking->trip?->scheduled_departure_at;
         $departureLabel = ProgramTimezone::formatDeparture(
@@ -54,34 +45,35 @@ class BookingDepartureReminderNotification extends Notification
         $ticketSummary = BookingMailFormatter::formatTicketSummary($this->booking);
 
         $message = (new MailMessage)
-            ->subject(__('Rappel — votre réservation pour :program', ['program' => $programName]))
-            ->greeting(__('Bonjour :name,', ['name' => $this->booking->contact_name]))
-            ->line(__('Votre sortie avec :program part dans environ 24 heures.', ['program' => $programName]))
+            ->subject($this->reminder === DepartureReminder::Morning
+                ? __("C'est aujourd'hui — votre sortie avec :program", ['program' => $programName])
+                : __('Rappel — votre réservation pour :program', ['program' => $programName]))
+            ->greeting(BookingMailFormatter::greeting($this->booking->contact_name))
+            ->line($this->reminder === DepartureReminder::Morning
+                ? BookingMailFormatter::literalLine("Votre sortie avec :program est aujourd'hui.", ['program' => $programName])
+                : BookingMailFormatter::literalLine('Votre sortie avec :program approche.', ['program' => $programName]))
             ->line(__('Référence de réservation : :id', ['id' => $this->booking->getKey()]));
 
         if ($productName !== null && $productName !== '') {
-            $message->line(__('Sortie : :product', ['product' => $productName]));
+            $message->line(BookingMailFormatter::literalLine('Sortie : :product', ['product' => $productName]));
+        }
+
+        $message->line(__('Départ : :departure', ['departure' => $departureLabel]));
+
+        if ($departure !== null) {
+            $message->line(ArrivalDeadline::mailLine($departure, $locale, $this->booking->program));
         }
 
         $message
-            ->line(__('Départ : :departure', ['departure' => $departureLabel]))
-            ->line(__('Billets : :summary', ['summary' => $ticketSummary]));
+            ->lines(ProgramAddress::mailLines($this->booking->program))
+            ->line(BookingMailFormatter::literalLine('Billets : :summary', ['summary' => $ticketSummary]))
+            ->lines(BookingMailFormatter::totalLines($this->booking));
 
         if ($productDescription !== '') {
-            $message->line($productDescription);
+            $message->line(BookingMailFormatter::literalText($productDescription));
         }
 
-        $plainCancelToken = $this->booking->plainCancelToken();
-        if ($plainCancelToken !== null && $plainCancelToken !== '') {
-            $message
-                ->line(__('Pour annuler votre réservation, utilisez le bouton ci-dessous.'))
-                ->action(
-                    __('Annuler la réservation'),
-                    url('/bookings/cancel/'.$plainCancelToken),
-                );
-        }
-
-        return $message
-            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program?->email_signature));
+        return BookingMailActions::addTo($message, $this->booking, asksAttendance: true)
+            ->salutation(BookingMailFormatter::formatSalutation($this->booking->program));
     }
 }

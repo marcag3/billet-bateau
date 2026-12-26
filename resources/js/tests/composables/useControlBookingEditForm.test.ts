@@ -1,0 +1,278 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, ref, shallowRef } from 'vue';
+import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
+import { localCollection } from '../mocks/local-collection';
+
+const mocks = vi.hoisted(() => ({
+    context: {} as Record<string, unknown>,
+    tripRows: [] as Record<string, unknown>[],
+    updateBooking: vi.fn(),
+    updateBookingTicket: vi.fn(),
+    confirmBooking: vi.fn(),
+    notify: vi.fn(),
+    confirm: vi.fn(),
+    removeBookingTicket: vi.fn(),
+}));
+
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
+    useI18n: () => ({ locale: { value: 'en-US' }, t: (key: string) => key }),
+}));
+vi.mock('quasar', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('quasar')>()),
+    useQuasar: () => ({ notify: mocks.notify }),
+}));
+vi.mock('../../powersync/app-powersync.runtime', () => ({
+    getAppPowerSyncContext: () => mocks.context,
+}));
+vi.mock('../../composables/useProgramTripSelectOptions', () => ({
+    useProgramTripSelectOptions: () => ({
+        tripRows: { value: mocks.tripRows },
+        programTimezone: { value: 'America/Toronto' },
+    }),
+}));
+vi.mock('../../composables/useBookingAdminCrud', () => ({
+    isBookingCancelled: (deletedAt: string | null) => deletedAt != null,
+    useBookingAdminCrud: () => ({
+        updateBooking: mocks.updateBooking,
+        updateBookingTicket: mocks.updateBookingTicket,
+        confirmBooking: mocks.confirmBooking,
+        clearSeatReleases: vi.fn(),
+        removeBookingTicket: mocks.removeBookingTicket,
+    }),
+}));
+vi.mock('../../composables/useConfirmDialog', () => ({
+    useConfirmDialog: () => ({ confirm: mocks.confirm }),
+}));
+
+function collectionOf(rows: Record<string, unknown>[]) {
+    return shallowRef(localCollection(rows));
+}
+
+function booking(id: string, tripId: string) {
+    return {
+        id,
+        program_id: 'program-1',
+        trip_id: tripId,
+        contact_name: 'Alice',
+        contact_email: 'alice@example.com',
+        contact_phone: '+15145550100',
+        deleted_at: null,
+        cancelled_by_voyage_id: null,
+    };
+}
+
+function ticket(id: string, bookingId: string) {
+    return { id, booking_id: bookingId, name: 'Guest', custom_fields: null, released_at: null };
+}
+
+async function mountForm() {
+    let form!: ReturnType<typeof useControlBookingEditForm>;
+    mount(
+        defineComponent({
+            setup() {
+                form = useControlBookingEditForm('booking-1', { onInvalid: vi.fn(), onDeleted: vi.fn() });
+                return () => null;
+            },
+        }),
+    );
+    await flushPromises();
+    return form;
+}
+
+describe('useControlBookingEditForm', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        // Both trips are full: two seats, two tickets each.
+        mocks.tripRows = ['trip-1', 'trip-2'].map((id) => ({
+            id,
+            capacity: 2,
+            scheduled_departure_at: null,
+        }));
+        mocks.context = {
+            activeProgramIdRef: ref('program-1'),
+            collections: {
+                programs: collectionOf([{ id: 'program-1', booking_questions: null }]),
+                bookings: collectionOf([booking('booking-1', 'trip-1'), booking('booking-2', 'trip-2')]),
+                booking_tickets: collectionOf([
+                    ticket('ticket-1', 'booking-1'),
+                    ticket('ticket-2', 'booking-1'),
+                    ticket('ticket-3', 'booking-2'),
+                    ticket('ticket-4', 'booking-2'),
+                ]),
+                trips: collectionOf(
+                    ['trip-1', 'trip-2'].map((id) => ({
+                        id,
+                        program_id: 'program-1',
+                        product_id: 'product-1',
+                        scheduled_departure_at: null,
+                    })),
+                ),
+                products: collectionOf([{ id: 'product-1', boat_type_id: null, water_route_id: null, capacity: 2 }]),
+                boat_types: collectionOf([]),
+                water_routes: collectionOf([]),
+                voyages: collectionOf([]),
+                voyage_boat: collectionOf([]),
+                voyage_guide: collectionOf([]),
+                passengers: collectionOf([]),
+                check_ins: collectionOf([]),
+                ticket_types: collectionOf([]),
+            },
+        };
+    });
+
+    it('says which trips are full in the trip choice', async () => {
+        const form = await mountForm();
+
+        expect(form.tripOptions.value.map((option) => option.label)).toEqual([
+            '— · — · seats.free',
+            '— · — · seats.free',
+        ]);
+    });
+
+    it('saves a contact change on a full trip', async () => {
+        const form = await mountForm();
+
+        form.contactName.value = 'Alicia';
+        await form.onSaveSubmit();
+
+        expect(mocks.updateBooking).toHaveBeenCalledWith(
+            'booking-1',
+            expect.objectContaining({ tripId: 'trip-1', contactName: 'Alicia' }),
+        );
+    });
+
+    it('keeps an old phone number that is too short, but refuses to change it to another one', async () => {
+        const bookings = mocks.context.collections as Record<string, unknown>;
+        bookings.bookings = collectionOf([{ ...booking('booking-1', 'trip-1'), contact_phone: '123' }]);
+        const form = await mountForm();
+
+        form.contactName.value = 'Alicia';
+        await form.onSaveSubmit();
+        expect(mocks.updateBooking).toHaveBeenCalledWith(
+            'booking-1',
+            expect.objectContaining({ contactName: 'Alicia', contactPhone: '123' }),
+        );
+
+        mocks.updateBooking.mockClear();
+        form.contactPhone.value = '1234';
+        await form.onSaveSubmit();
+        expect(mocks.updateBooking).not.toHaveBeenCalled();
+        expect(form.contactPhoneProps.value.errorMessage).toBe('publicBooking.contactPhoneInvalid');
+    });
+
+    it('saves a booking whose email and phone were cleared', async () => {
+        const form = await mountForm();
+
+        form.contactEmail.value = '';
+        form.contactPhone.value = '';
+        await form.onSaveSubmit();
+
+        expect(mocks.updateBooking).toHaveBeenCalledWith(
+            'booking-1',
+            expect.objectContaining({ contactEmail: null, contactPhone: null }),
+        );
+    });
+
+    it('refuses to move the booking to a full trip', async () => {
+        const form = await mountForm();
+
+        form.tripId.value = 'trip-2';
+        await form.onSaveSubmit();
+
+        expect(mocks.updateBooking).not.toHaveBeenCalled();
+        expect(mocks.notify).toHaveBeenCalledWith(
+            expect.objectContaining({ message: 'programsControl.capacityFull' }),
+        );
+    });
+
+    it.each([
+        { state: 'pending', delayMs: 60_000, seatsLeft: 0, confirms: true },
+        { state: 'expired', delayMs: -60_000, seatsLeft: 2, confirms: true },
+        { state: 'expired', delayMs: -60_000, seatsLeft: 1, confirms: false },
+    ])('confirms a $state booking with $seatsLeft other seats left: $confirms', async ({ state, delayMs, seatsLeft, confirms }) => {
+        const { bookings, booking_tickets: tickets } = mocks.context.collections as Record<
+            string,
+            ReturnType<typeof collectionOf>
+        >;
+        bookings.value.update('booking-1', (draft) => {
+            draft.confirmation_expires_at = new Date(Date.now() + delayMs).toISOString();
+        });
+        // Other guests of the same trip, which has two seats.
+        for (let index = seatsLeft; state === 'expired' && index < 2; index += 1) {
+            bookings.value.insert(booking(`booking-other-${index}`, 'trip-1'));
+            tickets.value.insert(ticket(`ticket-other-${index}`, `booking-other-${index}`));
+        }
+        const form = await mountForm();
+
+        expect(form.status.value).toBe(state);
+        await form.onConfirmBooking();
+
+        expect(mocks.confirmBooking).toHaveBeenCalledTimes(confirms ? 1 : 0);
+    });
+
+    it('says that removing the last ticket cancels the whole booking', async () => {
+        const form = await mountForm();
+        const [line] = form.ticketLines.value;
+
+        form.confirmDeleteTicket(line);
+        expect(mocks.confirm.mock.lastCall?.[0].okLabel).toBe('programsControlAdmin.removeTicket');
+
+        const { booking_tickets } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
+        booking_tickets.value.delete('ticket-2');
+        await flushPromises();
+        form.confirmDeleteTicket(line);
+        await flushPromises();
+        const [{ okLabel, message, onOk }] = mocks.confirm.mock.lastCall ?? [];
+
+        expect(okLabel).toBe('programsControlAdmin.cancelBooking');
+        expect(message).toContain('programsControl.cancelsWholeBooking');
+        await onOk();
+        expect(mocks.removeBookingTicket).toHaveBeenCalledWith('ticket-1', 'booking-1', 1);
+    });
+
+    it('keeps each answer with its question when the questions of the program change', async () => {
+        const { programs, booking_tickets: tickets } = mocks.context.collections as Record<
+            string,
+            ReturnType<typeof collectionOf>
+        >;
+        const setQuestions = async (questions: string[]) => {
+            programs.value.update('program-1', (draft) => {
+                draft.booking_questions = JSON.stringify(questions);
+            });
+            await flushPromises();
+        };
+        tickets.value.update('ticket-1', (draft) => {
+            draft.custom_fields = JSON.stringify({ 'Swim?': 'Yes', 'Allergies?': 'Nuts' });
+        });
+        await setQuestions(['Swim?', 'Allergies?']);
+        const form = await mountForm();
+        form.customAnswers.value = ['No', 'Nuts'];
+
+        await setQuestions(['Age?', 'Allergies?', 'Swim?']);
+
+        expect(form.customAnswers.value).toEqual(['', 'Nuts', 'No']);
+    });
+
+    it('sends the answers only when they changed', async () => {
+        const { programs } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
+        programs.value.update('program-1', (draft) => {
+            draft.booking_questions = '["Swim?"]';
+        });
+        const form = await mountForm();
+
+        // The tickets have no answers: `custom_fields` is null.
+        form.contactName.value = 'Alicia';
+        await form.onSaveSubmit();
+        expect(mocks.updateBooking).toHaveBeenCalledTimes(1);
+        expect(mocks.updateBookingTicket).not.toHaveBeenCalled();
+
+        form.customAnswers.value = ['Yes'];
+        await form.onSaveSubmit();
+        expect(mocks.updateBookingTicket.mock.calls).toEqual([
+            ['ticket-1', { customFieldMap: { 'Swim?': 'Yes' } }],
+            ['ticket-2', { customFieldMap: { 'Swim?': 'Yes' } }],
+        ]);
+    });
+});

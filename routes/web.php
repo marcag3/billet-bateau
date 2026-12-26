@@ -17,6 +17,10 @@ Route::middleware(['web', EnsureApplicationIsInstalled::class])->group(function 
         return view('app');
     })->where('token', '[A-Za-z0-9]{64}')->name('app.invite');
 
+    Route::get('/app/confirm-email/{token}', function () {
+        return view('app');
+    })->where('token', '[A-Za-z0-9]{64}')->name('app.confirm-email');
+
     Route::middleware('throttle:120,1')->group(function (): void {
         Route::get('/invite/{token}', [ProgramInvitationAcceptController::class, 'show'])
             ->where('token', '[A-Za-z0-9]{64}')
@@ -33,7 +37,8 @@ Route::middleware('guest')->group(function (): void {
     })->name('app.setup');
 
     Route::get('/setup/status', [InstallController::class, 'status'])->name('setup.status');
-    Route::post('/setup', [InstallController::class, 'store'])->name('setup.store');
+    Route::post('/setup', [InstallController::class, 'store'])
+        ->name('setup.store');
 
     Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void {
         Route::get('/app/login', function () {
@@ -61,7 +66,8 @@ Route::middleware('guest')->group(function (): void {
 
         Route::middleware('throttle:6,1')->group(function (): void {
             Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->name('password.email');
-            Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
+            Route::post('/reset-password', [PasswordResetController::class, 'reset'])
+                ->name('password.update');
         });
     });
 });

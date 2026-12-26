@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\VoyageStatus;
+use App\Support\ProgramTimezone;
 use Database\Factories\TripFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -23,6 +24,7 @@ class Trip extends Model
         'program_id',
         'product_id',
         'scheduled_departure_at',
+        'ticket_setup',
         'created_at',
         'updated_at',
     ];
@@ -31,6 +33,7 @@ class Trip extends Model
     {
         return [
             'scheduled_departure_at' => 'datetime',
+            'ticket_setup' => 'array',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];
@@ -58,6 +61,40 @@ class Trip extends Model
     public function voyages(): HasMany
     {
         return $this->hasMany(Voyage::class, 'trip_id');
+    }
+
+    /**
+     * The departure of this trip. A trip has one, but some created offline before departures shared the
+     * id of their trip have more.
+     */
+    public function currentVoyage(): ?Voyage
+    {
+        return $this->voyages()
+            ->orderBy('id')
+            ->get()
+            ->sortBy(static fn (Voyage $voyage): int => $voyage->status->precedence())
+            ->first();
+    }
+
+    /**
+     * The departure that was cancelled with the trip, null while the trip is not cancelled.
+     */
+    public function cancelledVoyage(): ?Voyage
+    {
+        $voyage = $this->currentVoyage();
+
+        return $voyage?->status === VoyageStatus::Cancelled ? $voyage : null;
+    }
+
+    /**
+     * Staff may restore a cancelled trip until the end of its day, in the timezone of its program.
+     */
+    public function isRestorable(): bool
+    {
+        $timezone = ProgramTimezone::resolve($this->program);
+        $day = $this->scheduled_departure_at->toImmutable()->setTimezone($timezone)->toDateString();
+
+        return now($timezone)->toDateString() <= $day;
     }
 
     /**

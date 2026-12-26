@@ -15,8 +15,25 @@ describe('zOptionalTrimmedPhone', () => {
         expect(schema.parse('5145551234')).toBe('5145551234');
     });
 
-    it('rejects letters and overlong values', () => {
-        expect(() => schema.parse('asdf')).toThrow();
-        expect(() => schema.parse('1'.repeat(41))).toThrow();
+    it.each(['+33 6 12 34 56 78', '+47 22 12 34 56', '(+298) 123456', '0033 6 12 34 56 78'])(
+        'accepts the international number %s',
+        (phone) => {
+            expect(schema.parse(phone)).toBe(phone);
+        },
+    );
+
+    it.each(['123', '555-1234', '+1 514', '22 12 34 56', '+()- .', 'asdf', '514 555-1234 poste 12', '1'.repeat(41)])(
+        'refuses %s with the message of the form',
+        (phone) => {
+            expect(schema.safeParse(phone).error?.issues[0].message).toBe('invalid phone');
+        },
+    );
+
+    it('keeps a saved number that is too short, but refuses another one', () => {
+        const editSchema = zOptionalTrimmedPhone('invalid phone', () => '123');
+
+        expect(editSchema.parse('123')).toBe('123');
+        expect(editSchema.parse('')).toBeNull();
+        expect(() => editSchema.parse('1234')).toThrow();
     });
 });

@@ -1,14 +1,20 @@
 <?php
 
+use App\Http\Controllers\Api\CustomerBookingController;
+use App\Http\Controllers\Api\CustomerLinkController;
+use App\Http\Controllers\Api\CustomerSessionController;
 use App\Http\Controllers\Api\PowerSyncCredentialsController;
 use App\Http\Controllers\Api\PowerSyncUploadController;
 use App\Http\Controllers\Api\PresignUploadController;
 use App\Http\Controllers\Api\ProgramController;
 use App\Http\Controllers\Api\ProgramInvitationController;
 use App\Http\Controllers\Api\ProgramMembershipController;
+use App\Http\Controllers\Api\PublicBookingAttendanceController;
 use App\Http\Controllers\Api\PublicBookingCancelController;
 use App\Http\Controllers\Api\PublicBookingController;
+use App\Http\Controllers\Api\PublicBookingHoldController;
 use App\Http\Controllers\Api\PublicProgramController;
+use App\Http\Controllers\Auth\EmailChangeController;
 use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\Auth\SessionController;
 use Illuminate\Support\Facades\Route;
@@ -25,12 +31,60 @@ Route::prefix('public')->middleware('throttle:120,1')->group(function (): void {
         ->middleware('throttle:public-booking')
         ->where('program', '[^/]+')
         ->name('api.public.programs.bookings.store');
+    Route::post('bookings/hold', [PublicBookingHoldController::class, 'show'])
+        ->name('api.public.bookings.hold.show');
+    Route::post('bookings/hold/resend', [PublicBookingHoldController::class, 'resend'])
+        ->middleware('throttle:booking-email')
+        ->name('api.public.bookings.hold.resend');
+    Route::post('bookings/hold/email', [PublicBookingHoldController::class, 'correctEmail'])
+        ->middleware('throttle:booking-email')
+        ->name('api.public.bookings.hold.email');
     Route::get('bookings/cancel/{token}', [PublicBookingCancelController::class, 'show'])
         ->where('token', '[A-Za-z0-9]{64}')
         ->name('api.public.bookings.cancel.show');
     Route::post('bookings/cancel/{token}', [PublicBookingCancelController::class, 'cancel'])
         ->where('token', '[A-Za-z0-9]{64}')
         ->name('api.public.bookings.cancel.destroy');
+    Route::get('bookings/confirm/{token}', [PublicBookingAttendanceController::class, 'show'])
+        ->where('token', '[A-Za-z0-9]{64}')
+        ->name('api.public.bookings.confirm.show');
+    Route::post('bookings/confirm/{token}', [PublicBookingAttendanceController::class, 'confirm'])
+        ->where('token', '[A-Za-z0-9]{64}')
+        ->name('api.public.bookings.confirm.store');
+});
+
+Route::prefix('customer')->middleware('web')->group(function (): void {
+    Route::get('session', [CustomerSessionController::class, 'show'])
+        ->middleware('throttle:60,1')
+        ->name('api.customer.session.show');
+    Route::delete('session', [CustomerSessionController::class, 'destroy'])
+        ->middleware('throttle:60,1')
+        ->name('api.customer.session.destroy');
+    Route::post('link', [CustomerLinkController::class, 'send'])
+        ->middleware('throttle:customer-link-request')
+        ->name('api.customer.link.send');
+    Route::post('link/preview', [CustomerLinkController::class, 'preview'])
+        ->middleware('throttle:30,1')
+        ->name('api.customer.link.preview');
+    Route::post('link/use', [CustomerLinkController::class, 'use'])
+        ->middleware('throttle:30,1')
+        ->name('api.customer.link.use');
+
+    Route::prefix('bookings')->middleware('throttle:60,1')->group(function (): void {
+        Route::get('/', [CustomerBookingController::class, 'index'])->name('api.customer.bookings.index');
+        Route::get('{bookingId}/trips', [CustomerBookingController::class, 'trips'])
+            ->whereUlid('bookingId')
+            ->name('api.customer.bookings.trips');
+        Route::patch('{bookingId}/trip', [CustomerBookingController::class, 'changeTrip'])
+            ->whereUlid('bookingId')
+            ->name('api.customer.bookings.change-trip');
+        Route::patch('{bookingId}/tickets', [CustomerBookingController::class, 'reduce'])
+            ->whereUlid('bookingId')
+            ->name('api.customer.bookings.reduce');
+        Route::delete('{bookingId}', [CustomerBookingController::class, 'cancel'])
+            ->whereUlid('bookingId')
+            ->name('api.customer.bookings.cancel');
+    });
 });
 
 Route::middleware(['web', 'throttle:60,1'])->group(function (): void {
@@ -39,9 +93,11 @@ Route::middleware(['web', 'throttle:60,1'])->group(function (): void {
 
 Route::middleware(['web', 'auth:sanctum', 'throttle:60,1'])->group(function (): void {
     Route::put('/auth/profile', [ProfileController::class, 'update'])->name('api.auth.profile.update');
+    Route::post('/auth/email/confirm', [EmailChangeController::class, 'confirm'])->name('api.auth.email.confirm');
     Route::put('/auth/password', [ProfileController::class, 'updatePassword'])->name('api.auth.password.update');
     Route::get('/powersync/credentials', PowerSyncCredentialsController::class)->name('api.powersync.credentials');
-    Route::post('/powersync/upload', PowerSyncUploadController::class)->name('api.powersync.upload');
+    Route::post('/powersync/upload', PowerSyncUploadController::class)
+        ->name('api.powersync.upload');
     Route::post('/programs', [ProgramController::class, 'store'])->name('api.programs.store');
     Route::post('/programs/{programId}/invitations', [ProgramInvitationController::class, 'store'])
         ->whereUlid('programId')

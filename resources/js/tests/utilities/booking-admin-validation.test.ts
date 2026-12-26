@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-    formatTripSelectCapacitySuffix,
     isTripSelectableForBooking,
     tripHasCapacityForBookingMove,
 } from '../../utilities/booking-admin-validation';
@@ -51,20 +50,5 @@ describe('tripHasCapacityForBookingMove', () => {
                 bookingTicketCount: 3,
             }),
         ).toBe(false);
-    });
-});
-
-describe('formatTripSelectCapacitySuffix', () => {
-    const t = (key: string, params?: Record<string, string | number>) =>
-        `${key}:${String(params?.remaining)}/${String(params?.capacity)}`;
-
-    it('returns empty string when capacity is null', () => {
-        expect(formatTripSelectCapacitySuffix(3, null, t)).toBe('');
-    });
-
-    it('formats remaining and capacity', () => {
-        expect(formatTripSelectCapacitySuffix(3, 12, t)).toBe(
-            'programsControlAdmin.tripCapacitySuffix:3/12',
-        );
     });
 });

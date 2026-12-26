@@ -30,10 +30,6 @@ export function programSlugSchema(t: Translator) {
     return zLowercaseSlug(t('programsList.slugRequired'));
 }
 
-export function safeParseProgramSlug(t: Translator, raw: unknown) {
-    return programSlugSchema(t).safeParse(coerceStringInput(raw));
-}
-
 const programAddressObjectSchema = z.object({
     line_1: z.preprocess(coerceStringInput, z.string().trim()),
     line_2: z.preprocess(coerceStringInput, z.string().trim()),
@@ -74,7 +70,6 @@ function createProgramCreateZodSchema(t: Translator) {
             startDate: isoYmd(t),
             endDate: isoYmd(t),
             timezone: programTimezone(t),
-            bookingQuestionsText: z.preprocess(coerceStringInput, z.string()),
             emailSignature: z.preprocess(coerceStringInput, z.string().trim().max(1000)),
             address: programAddressObjectSchema,
         }),
@@ -93,7 +88,6 @@ export function createEmptyProgramCreateFormValues(): ProgramCreateFormValues {
         startDate: range.startDate,
         endDate: range.endDate,
         timezone: DEFAULT_PROGRAM_TIMEZONE,
-        bookingQuestionsText: '',
         emailSignature: '',
         address: {
             line_1: '',
@@ -135,7 +129,6 @@ export function createProgramEditZodSchema(t: Translator) {
             startDate: isoYmd(t),
             endDate: isoYmd(t),
             timezone: programTimezone(t),
-            bookingQuestionsText: z.preprocess(coerceStringInput, z.string()),
             emailSignature: z.preprocess(coerceStringInput, z.string().trim().max(1000)),
             address: programAddressObjectSchema,
         }),

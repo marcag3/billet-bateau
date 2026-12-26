@@ -7,14 +7,18 @@
 :root {
     /* ── Quasar brand colors (single source of truth) ─ */
     --q-primary: hsla(226, 97%, 12%, 1);
-    --q-secondary: hsla(358, 84%, 52%, 1);
+    --q-secondary: hsla(358, 84%, 42%, 1);
     --q-accent: hsla(255, 2%, 62%, 1);
-    --q-positive: hsla(195, 89%, 28%, 1);
-    --q-negative: hsla(358, 84%, 52%, 1);
+    --q-positive: hsla(123, 46%, 34%, 1);
+    --q-negative: hsla(358, 84%, 42%, 1);
     --q-info: hsla(195, 89%, 28%, 1);
     --q-warning: hsla(54, 100%, 73%, 1);
     --q-dark: hsla(226, 97%, 12%, 1);
     --q-dark-page: hsla(226, 97%, 7%, 1);
+
+    /* ── Readable text (WCAG AA, see color-contrast.test.ts) ─ */
+    --app-muted-text-opacity: 70%;
+    --app-image-overlay: rgba(0, 0, 0, 0.6);
 
     /* ── Radii ──────────────────────────────────────── */
     --app-radius-lg: 1.15rem;

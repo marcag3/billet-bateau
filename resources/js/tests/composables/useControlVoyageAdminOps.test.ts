@@ -1,0 +1,375 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { shallowRef } from 'vue';
+import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
+import type { TripWithRelationsRow } from '../../powersync/joined-queries';
+import { localCollection } from '../mocks/local-collection';
+
+const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, notify: vi.fn() }));
+
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
+    useI18n: () => ({ locale: { value: 'fr' }, t: (key: string) => key }),
+}));
+vi.mock('quasar', () => ({ useQuasar: () => ({ notify: mocks.notify }) }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({
+    getAppPowerSyncContext: () => mocks.context,
+}));
+
+type Row = Record<string, unknown>;
+
+const trip = { id: 'trip-1', program_id: 'program-1', water_route_id: 'route-1' } as unknown as TripWithRelationsRow;
+
+function useCollections(rows: { voyages?: Row[]; voyage_boat?: Row[]; voyage_guide?: Row[] } = {}) {
+    const collections = {
+        voyages: localCollection(rows.voyages),
+        voyage_boat: localCollection(rows.voyage_boat),
+        voyage_guide: localCollection(rows.voyage_guide),
+    };
+    mocks.context = {
+        refreshOutboxSnapshot: vi.fn(),
+        collections: Object.fromEntries(
+            Object.entries(collections).map(([name, collection]) => [name, shallowRef(collection)]),
+        ),
+    };
+    return collections;
+}
+
+/** The device refuses the next write, once it was shown on screen. */
+function refuseNext(collection: ReturnType<typeof localCollection<Row>>, method: 'insert' | 'update'): void {
+    const refused = Promise.reject(new Error('disk full'));
+    refused.catch(() => {});
+    vi.spyOn(collection, method).mockReturnValueOnce({ isPersisted: { promise: refused } } as never);
+}
+
+const depart = (input: Partial<Parameters<ReturnType<typeof useControlVoyageAdminOps>['startDeparture']>[0]> = {}) =>
+    useControlVoyageAdminOps().startDeparture({
+        trip,
+        existingVoyage: null,
+        boatIds: ['boat-1', 'boat-2'],
+        guideIds: ['guide-1'],
+        ...input,
+    });
+
+const boatsOf = (collections: ReturnType<typeof useCollections>) =>
+    collections.voyage_boat.toArray.map((row) => [row.voyage_id, row.boat_id]).sort();
+
+describe('startDeparture', () => {
+    beforeEach(() => mocks.notify.mockReset());
+
+    it('says that the departure started', async () => {
+        const collections = useCollections();
+
+        expect(await depart()).toBe(true);
+
+        expect(collections.voyages.toArray).toMatchObject([{ id: 'trip-1', status: 'underway' }]);
+        expect(mocks.notify.mock.lastCall?.[0]).toMatchObject({ type: 'positive' });
+    });
+
+    it.each(['insert', 'update'] as const)(
+        'says that it failed when the device refuses the %s of the voyage',
+        async (method) => {
+            refuseNext(useCollections().voyages, method);
+
+            expect(await depart()).toBe(false);
+
+            expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'disk full' }]]);
+        },
+    );
+
+    it('finishes on a second try what the first one began', async () => {
+        const collections = useCollections();
+        refuseNext(collections.voyage_guide, 'insert');
+        expect(await depart()).toBe(false);
+
+        expect(await depart({ boatIds: ['boat-2', 'boat-3'] })).toBe(true);
+
+        expect(collections.voyages.toArray).toMatchObject([{ id: 'trip-1', status: 'underway' }]);
+        expect(boatsOf(collections)).toEqual([
+            ['trip-1', 'boat-2'],
+            ['trip-1', 'boat-3'],
+        ]);
+        expect(collections.voyage_guide.size).toBe(1);
+    });
+
+    it('replaces the boats of this voyage only', async () => {
+        const voyage = { id: 'voyage-1', trip_id: 'trip-1', status: 'ready' };
+        const collections = useCollections({
+            voyages: [voyage],
+            voyage_boat: [
+                { id: 'vb-1', voyage_id: 'voyage-1', boat_id: 'boat-1' },
+                { id: 'vb-9', voyage_id: 'voyage-9', boat_id: 'boat-9' },
+            ],
+        });
+
+        await depart({ existingVoyage: voyage as never, boatIds: ['boat-2'] });
+
+        expect(boatsOf(collections)).toEqual([
+            ['voyage-1', 'boat-2'],
+            ['voyage-9', 'boat-9'],
+        ]);
+    });
+
+    it.each([
+        ['underway', 'programsControl.departureAlreadyLeft'],
+        ['completed', 'programsControl.departureFinished'],
+        ['cancelled', 'programsControl.departureFinished'],
+    ])('leaves a voyage that is %s on another device since the dialog opened', async (status, message) => {
+        const collections = useCollections({
+            voyages: [{ id: 'trip-1', trip_id: 'trip-1', status, started_at: 'earlier' }],
+        });
+
+        expect(await depart()).toBe(false);
+
+        expect(collections.voyages.toArray).toMatchObject([{ status, started_at: 'earlier' }]);
+        expect(collections.voyage_boat.size).toBe(0);
+        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message }]]);
+    });
+});
+
+describe('markArrival', () => {
+    beforeEach(() => mocks.notify.mockReset());
+
+    it('says that the arrival is saved', async () => {
+        const collections = useCollections({ voyages: [{ id: 'voyage-1', status: 'underway' }] });
+
+        expect(await useControlVoyageAdminOps().markArrival('voyage-1')).toBe(true);
+
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'completed', arrived_at: expect.any(String) }]);
+    });
+
+    it('says that it failed when the device refuses it', async () => {
+        refuseNext(useCollections({ voyages: [{ id: 'voyage-1', status: 'underway' }] }).voyages, 'update');
+
+        expect(await useControlVoyageAdminOps().markArrival('voyage-1')).toBe(false);
+
+        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'disk full' }]]);
+    });
+
+    it.each(['completed', 'ready'])('leaves a voyage that is %s on another device meanwhile', async (status) => {
+        const collections = useCollections({ voyages: [{ id: 'voyage-1', status, arrived_at: 'earlier' }] });
+
+        expect(await useControlVoyageAdminOps().markArrival('voyage-1')).toBe(false);
+
+        expect(collections.voyages.toArray).toMatchObject([{ status, arrived_at: 'earlier' }]);
+        expect(mocks.notify.mock.calls).toEqual([
+            [{ type: 'negative', message: 'programsControl.arrivalNotOnWater' }],
+        ]);
+    });
+});
+
+describe('cancelTrip, then the button of its notice', () => {
+    const TIMEZONE = 'America/Toronto';
+    const lateTrip = { ...trip, scheduled_departure_at: '2026-06-15T18:00:00Z', product_name: 'Rabaska' } as TripWithRelationsRow;
+
+    beforeEach(() => {
+        mocks.notify.mockReset();
+        vi.useFakeTimers({ now: new Date('2026-06-15T18:15:00Z') });
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    async function cancel(existingVoyage: Row | null = null, reason = '') {
+        await useControlVoyageAdminOps().cancelTrip({
+            trip: lateTrip,
+            existingVoyage: existingVoyage as never,
+            timezone: TIMEZONE,
+            reason,
+        });
+        const notice = mocks.notify.mock.lastCall?.[0];
+        mocks.notify.mockClear();
+        const restore = async () => {
+            notice.actions[0].handler();
+            await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledOnce());
+        };
+        return { notice, restore };
+    }
+
+    it('names the trip and offers to restore it', async () => {
+        useCollections();
+
+        const { notice } = await cancel();
+
+        expect(notice).toMatchObject({
+            type: 'positive',
+            message: 'programsControl.cancelTripSuccess',
+            caption: '14 h, Rabaska',
+            actions: [{ label: 'programsControl.uncancelTrip' }, { 'aria-label': 'common.close' }],
+        });
+    });
+
+    it.each(['ready', 'draft'])('gives a voyage back the status it had: %s', async (status) => {
+        const voyage = { id: 'voyage-1', trip_id: 'trip-1', status };
+        const collections = useCollections({ voyages: [voyage] });
+
+        const { restore } = await cancel(voyage);
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'cancelled' }]);
+        await restore();
+
+        expect(collections.voyages.toArray).toMatchObject([{ status }]);
+        expect(mocks.notify.mock.lastCall?.[0]).toMatchObject({ type: 'positive' });
+    });
+
+    it('shows as scheduled again a trip that had no voyage', async () => {
+        const collections = useCollections();
+
+        const { restore } = await cancel();
+        await restore();
+
+        expect(collections.voyages.toArray).toMatchObject([{ id: 'trip-1', status: 'draft' }]);
+    });
+
+    it.each([null, { id: 'voyage-1', trip_id: 'trip-1', status: 'ready' }])(
+        'saves the reason with the cancellation, and forgets it once restored',
+        async (voyage) => {
+            const collections = useCollections({ voyages: voyage ? [voyage] : [] });
+
+            const { restore } = await cancel(voyage, 'Vents trop forts');
+            expect(collections.voyages.toArray).toMatchObject([
+                { status: 'cancelled', cancellation_reason: 'Vents trop forts' },
+            ]);
+            await restore();
+
+            expect(collections.voyages.toArray).toMatchObject([{ cancellation_reason: null }]);
+        },
+    );
+
+    it('leaves a voyage that another device changed meanwhile', async () => {
+        const collections = useCollections();
+        const { restore } = await cancel();
+        collections.voyages.update('trip-1', (draft) => {
+            draft.status = 'underway';
+        });
+
+        await restore();
+
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'underway' }]);
+        expect(mocks.notify.mock.calls).toEqual([
+            [{ type: 'negative', message: 'programsControl.uncancelTripBlocked' }],
+        ]);
+    });
+
+    it('refuses once the day of the trip is over', async () => {
+        const collections = useCollections();
+        const { restore } = await cancel();
+        vi.setSystemTime('2026-06-16T04:00:00Z');
+
+        await restore();
+
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'cancelled' }]);
+        expect(mocks.notify.mock.calls).toEqual([
+            [{ type: 'negative', message: 'programsControl.uncancelTripDayOver' }],
+        ]);
+    });
+
+    it('offers nothing when the cancellation fails', async () => {
+        refuseNext(useCollections().voyages, 'insert');
+
+        const { notice } = await cancel();
+
+        expect(notice).toEqual({ type: 'negative', message: 'disk full' });
+    });
+});
+
+describe('undoing a departure or an arrival', () => {
+    const showTrip = vi.fn();
+    const undo = { caption: '14 h, Rabaska', showTrip };
+
+    beforeEach(() => {
+        mocks.notify.mockReset();
+        showTrip.mockReset();
+    });
+
+    /** Clears the notices, and returns the last one. */
+    function takeNotice() {
+        const notice = mocks.notify.mock.lastCall?.[0];
+        mocks.notify.mockClear();
+        return notice;
+    }
+
+    async function clickUndo(notice: { actions: { handler: () => void }[] }): Promise<void> {
+        notice.actions[0].handler();
+        await vi.waitFor(() => expect(showTrip).toHaveBeenCalledOnce());
+    }
+
+    it('takes a trip back to boarding from the notice of its departure, with its boats and guides', async () => {
+        const collections = useCollections({ voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status: 'ready' }] });
+        await depart({ undo });
+        const notice = takeNotice();
+        expect(notice).toMatchObject({
+            message: 'programsControl.departSuccess',
+            caption: '14 h, Rabaska',
+            actions: [{ label: 'programsControlAdmin.revertDepart' }, { 'aria-label': 'common.close' }],
+        });
+
+        await clickUndo(notice);
+
+        expect(collections.voyages.toArray).toMatchObject([{ id: 'voyage-1', status: 'ready', started_at: null }]);
+        expect(collections.voyage_boat.size).toBe(2);
+        expect(collections.voyage_guide.size).toBe(1);
+        expect(takeNotice()).toMatchObject({ type: 'positive', message: 'programsControlAdmin.revertDepartSuccess' });
+    });
+
+    it('takes a voyage back on the water from the notice of its arrival', async () => {
+        const collections = useCollections({
+            voyages: [{ id: 'voyage-1', status: 'underway', started_at: 'earlier' }],
+        });
+        await useControlVoyageAdminOps().markArrival('voyage-1', undo);
+        const notice = takeNotice();
+        expect(notice).toMatchObject({
+            caption: '14 h, Rabaska',
+            actions: [{ label: 'programsControlAdmin.revertArrive' }, {}],
+        });
+
+        await clickUndo(notice);
+
+        expect(collections.voyages.toArray).toMatchObject([
+            { status: 'underway', started_at: 'earlier', arrived_at: null },
+        ]);
+    });
+
+    it('counts a double click on the button once', async () => {
+        useCollections();
+        await depart({ undo });
+        const notice = takeNotice();
+
+        notice.actions[0].handler();
+        await clickUndo(notice);
+
+        expect(mocks.notify.mock.calls).toMatchObject([[{ type: 'positive' }]]);
+    });
+
+    it('offers no button where the voyage itself has one', async () => {
+        useCollections();
+
+        await depart();
+
+        expect(takeNotice().actions).toBeUndefined();
+    });
+
+    it.each([
+        ['completed', 'programsControl.revertDepartArrived'],
+        ['ready', 'programsControl.arrivalNotOnWater'],
+        ['cancelled', 'programsControl.arrivalNotOnWater'],
+    ])('leaves a departure whose voyage is %s meanwhile', async (status, message) => {
+        const collections = useCollections({ voyages: [{ id: 'voyage-1', status, started_at: 'earlier' }] });
+
+        await useControlVoyageAdminOps().revertDeparture('voyage-1');
+
+        expect(collections.voyages.toArray).toMatchObject([{ status, started_at: 'earlier' }]);
+        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message }]]);
+    });
+
+    it.each(['underway', 'ready', 'cancelled'])(
+        'leaves an arrival whose voyage is %s meanwhile',
+        async (status) => {
+            const collections = useCollections({ voyages: [{ id: 'voyage-1', status, arrived_at: 'earlier' }] });
+
+            await useControlVoyageAdminOps().revertArrival('voyage-1');
+
+            expect(collections.voyages.toArray).toMatchObject([{ status, arrived_at: 'earlier' }]);
+            expect(mocks.notify.mock.calls).toEqual([
+                [{ type: 'negative', message: 'programsControl.revertArriveGone' }],
+            ]);
+        },
+    );
+});

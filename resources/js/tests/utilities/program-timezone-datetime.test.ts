@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+    deviceClockDiffersFromProgram,
     formatDepartureLabel,
+    formatSpokenTime,
+    formatYmd,
     isoToProgramDateAndTime,
+    isValidCalendarDateYmd,
+    programTodayYmd,
     programWallClockToIso,
     toTimezoneDateYmd,
 } from '../../utilities/program-timezone-datetime';
@@ -28,6 +33,11 @@ describe('program-timezone-datetime', () => {
         ).toBe('2026-06-14');
     });
 
+    it('isValidCalendarDateYmd rejects invalid calendar dates', () => {
+        expect(isValidCalendarDateYmd('2026-02-29')).toBe(false);
+        expect(isValidCalendarDateYmd('2026-05-10')).toBe(true);
+    });
+
     it('formatDepartureLabel uses program timezone', () => {
         const label = formatDepartureLabel(
             '2026-06-15T18:00:00.000Z',
@@ -36,5 +46,71 @@ describe('program-timezone-datetime', () => {
         );
 
         expect(label).toContain('2:00');
+    });
+
+    it.each([
+        ['fr', '2026-06-15T15:00:00Z', '11 h'],
+        ['fr', '2026-06-15T13:05:00Z', '9 h 05'],
+        ['fr', '2026-06-15T04:00:00Z', '0 h'],
+        ['fr', '2026-06-15T14:00:00Z', '10 h'],
+        ['en', '2026-06-15T18:30:00Z', '2:30 PM'],
+    ])('formatSpokenTime in %s says %s as %s', (locale, iso, spoken) => {
+        expect(formatSpokenTime(iso, 'America/Toronto', locale).replace(/\s/g, ' ')).toBe(spoken);
+    });
+
+    it.each([
+        ['just before clocks go forward', '2026-03-08', '01:59', '2026-03-08T06:59:00.000Z'],
+        ['a skipped time, moved forward', '2026-03-08', '02:30', '2026-03-08T07:30:00.000Z'],
+        ['just after clocks go forward', '2026-03-08', '03:00', '2026-03-08T07:00:00.000Z'],
+        ['a repeated time, the first one', '2026-11-01', '01:30', '2026-11-01T05:30:00.000Z'],
+        ['just after clocks go back', '2026-11-01', '02:00', '2026-11-01T07:00:00.000Z'],
+        ['midnight', '2026-06-15', '00:00', '2026-06-15T04:00:00.000Z'],
+    ])('programWallClockToIso converts %s', (_case, date, time, iso) => {
+        expect(programWallClockToIso(date, time, 'America/Toronto')).toBe(iso);
+    });
+
+    it('isoToProgramDateAndTime shows midnight as 00:00 of the new day', () => {
+        expect(isoToProgramDateAndTime('2026-06-15T04:00:00.000Z', 'America/Toronto')).toEqual({
+            date: '2026-06-15',
+            time: '00:00',
+        });
+    });
+
+    it.each(['Asia/Tokyo', 'America/Toronto', 'UTC'])('formatYmd names the same day on a device in %s', (deviceTimezone) => {
+        vi.stubEnv('TZ', deviceTimezone);
+
+        expect(formatYmd('2026-06-15', 'en-CA', { dateStyle: 'full' })).toBe('Monday, June 15, 2026');
+
+        vi.unstubAllEnvs();
+    });
+
+    it('formatYmd returns a text that is not a date as it is', () => {
+        expect(formatYmd('soon', 'en-CA', { dateStyle: 'full' })).toBe('soon');
+    });
+
+    describe('on a device in Tokyo, the timezone of all tests in vite.config.ts', () => {
+        it('programTodayYmd gives the date of the program', () => {
+            const now = Date.parse('2026-06-15T18:00:00.000Z');
+
+            // eslint-disable-next-line no-restricted-syntax -- Checks that the tests do run in Tokyo.
+            expect(new Date(now).getDate()).toBe(16);
+            expect(programTodayYmd('America/Toronto', now)).toBe('2026-06-15');
+            expect(programTodayYmd('Asia/Tokyo', now)).toBe('2026-06-16');
+            expect(programTodayYmd(null, now)).toBe('2026-06-15');
+        });
+
+        it('deviceClockDiffersFromProgram is true for a program in Toronto only', () => {
+            expect(deviceClockDiffersFromProgram('America/Toronto')).toBe(true);
+            expect(deviceClockDiffersFromProgram('Asia/Tokyo')).toBe(false);
+        });
+    });
+
+    it('deviceClockDiffersFromProgram sees a difference that only exists in the other season', () => {
+        vi.stubEnv('TZ', 'America/Phoenix');
+        const winter = Date.parse('2026-01-15T12:00:00.000Z');
+
+        expect(deviceClockDiffersFromProgram('America/Denver', winter)).toBe(true);
+
+        vi.unstubAllEnvs();
     });
 });

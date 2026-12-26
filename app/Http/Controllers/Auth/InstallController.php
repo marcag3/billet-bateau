@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Support\Auth\Installation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -17,7 +18,7 @@ class InstallController extends Controller
     public function status(): JsonResponse
     {
         return response()->json([
-            'install_required' => $this->isInstallRequired(),
+            'install_required' => Installation::isRequired(),
         ]);
     }
 
@@ -31,9 +32,9 @@ class InstallController extends Controller
      */
     private function install(Request $request): JsonResponse
     {
-        if (! $this->isInstallRequired()) {
+        if (! Installation::isRequired()) {
             return response()->json([
-                'message' => 'Application is already installed.',
+                'message' => __('Application is already installed.'),
             ], 409);
         }
 
@@ -60,7 +61,6 @@ class InstallController extends Controller
         });
 
         $request->session()->regenerate();
-        Cache::forever('app.installed', true);
 
         return response()->json([
             'user' => [
@@ -69,10 +69,5 @@ class InstallController extends Controller
                 'email' => $user->email,
             ],
         ]);
-    }
-
-    private function isInstallRequired(): bool
-    {
-        return ! Cache::rememberForever('app.installed', fn (): bool => User::query()->exists());
     }
 }

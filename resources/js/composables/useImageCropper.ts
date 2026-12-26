@@ -108,6 +108,8 @@ function fitImageToCoverSelection(
 export function useImageCropper() {
     const cropper = shallowRef<Cropper | null>(null);
     const isReady = ref(false);
+    /** The image was moved or zoomed since it was mounted. */
+    const isAdjusted = ref(false);
     const zoom = ref(MIN_ZOOM_MULTIPLIER);
 
     let baseImageScale = 1;
@@ -131,6 +133,7 @@ export function useImageCropper() {
         unbindPanClamping();
 
         onCanvasAction = () => {
+            isAdjusted.value = true;
             clampImageToSelection(cropperImage, cropperSelection, canvas);
         };
 
@@ -145,6 +148,7 @@ export function useImageCropper() {
         baseImageScale = 1;
         zoom.value = MIN_ZOOM_MULTIPLIER;
         isReady.value = false;
+        isAdjusted.value = false;
     }
 
     async function mount(
@@ -200,6 +204,7 @@ export function useImageCropper() {
         const delta = targetScale / readImageScale(cropperImage) - 1;
 
         if (delta !== 0) {
+            isAdjusted.value = true;
             const canvasRect = canvas.getBoundingClientRect();
             const zoomOriginX = canvasRect.left + cropperSelection.x + cropperSelection.width / 2;
             const zoomOriginY = canvasRect.top + cropperSelection.y + cropperSelection.height / 2;
@@ -217,6 +222,7 @@ export function useImageCropper() {
 
     return {
         isReady,
+        isAdjusted,
         zoom,
         minZoomMultiplier: MIN_ZOOM_MULTIPLIER,
         maxZoomMultiplier: MAX_ZOOM_MULTIPLIER,

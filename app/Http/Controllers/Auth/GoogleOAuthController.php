@@ -8,7 +8,6 @@ use App\Support\Auth\SafeRedirectPath;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Laravel\Socialite\AbstractUser;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\InvalidStateException;
@@ -54,6 +53,10 @@ class GoogleOAuthController extends Controller
             return $this->loginErrorRedirect('google_account_not_found');
         }
 
+        if (! $this->mayOpen($user, $googleUser)) {
+            return $this->loginErrorRedirect('google_account_not_linked');
+        }
+
         $this->linkGoogleAccount($user, $googleUser);
 
         Auth::guard('web')->login($user, remember: true);
@@ -84,14 +87,25 @@ class GoogleOAuthController extends Controller
             }
         }
 
-        $email = Str::lower(trim((string) $googleUser->getEmail()));
+        $email = User::normalizeEmail($googleUser->getEmail());
         if ($email === '' || ! $this->googleEmailIsVerified($googleUser)) {
             return null;
         }
 
-        return User::query()
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->first();
+        return User::query()->where('email', $email)->first();
+    }
+
+    /**
+     * An account found by its address alone may be someone else's: its holder must have proven the address,
+     * and not use it with another Google account.
+     */
+    private function mayOpen(User $user, AbstractUser $googleUser): bool
+    {
+        if (filled($user->google_id)) {
+            return $user->google_id === (string) $googleUser->getId();
+        }
+
+        return $user->email_verified_at !== null;
     }
 
     private function linkGoogleAccount(User $user, AbstractUser $googleUser): void
@@ -103,7 +117,9 @@ class GoogleOAuthController extends Controller
             $updates['google_id'] = $googleId;
         }
 
-        if ($user->email_verified_at === null && $this->googleEmailIsVerified($googleUser)) {
+        if ($user->email_verified_at === null
+            && $user->email === User::normalizeEmail($googleUser->getEmail())
+            && $this->googleEmailIsVerified($googleUser)) {
             $updates['email_verified_at'] = now();
         }
 

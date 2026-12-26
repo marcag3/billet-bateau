@@ -1,4 +1,4 @@
-import { createAppPowerSyncCollection } from "./collection-defaults";
+import { defineAppPowerSyncCollection } from "./collection-defaults";
 import { powerSyncCollectionOptions } from "@tanstack/powersync-db-collection";
 import { z } from "zod";
 import { appProductsPowerSyncTable } from "./app.powersync-schema";
@@ -18,30 +18,10 @@ export const productsSchema = z.object({
     banner_uploaded_at: z.string().nullable().default(null),
 });
 
-export type ProductInput = z.input<typeof productsSchema>;
 export type ProductOutput = z.output<typeof productsSchema>;
 
-export function createProductsCollection(
-    database: import("@powersync/web").PowerSyncDatabase,
-    onError: (error: unknown) => void,
-    onLoad?: () => void | (() => void) | Promise<void | (() => void)>,
-) {
-    const collection = createAppPowerSyncCollection('products', {
-        ...powerSyncCollectionOptions({
-            database,
-            table: appProductsPowerSyncTable,
-            schema: productsSchema,
-            onDeserializationError: (error) => {
-                onError(error);
-            },
-            ...(onLoad ? { onLoad } : {}),
-        }),
-    });
-
-    collection.createIndex((row) => row.id);
-    collection.createIndex((row) => row.program_id);
-    collection.createIndex((row) => row.boat_type_id);
-    collection.createIndex((row) => row.water_route_id);
-
-    return collection;
-}
+export const createProductsCollection = defineAppPowerSyncCollection(
+    "products",
+    (local) => powerSyncCollectionOptions({ ...local, table: appProductsPowerSyncTable, schema: productsSchema }),
+    [(row) => row.id, (row) => row.program_id, (row) => row.boat_type_id, (row) => row.water_route_id],
+);

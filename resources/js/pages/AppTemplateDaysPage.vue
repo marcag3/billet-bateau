@@ -13,23 +13,16 @@
 
         <AppEntityList>
             <AppEmptyListRow :show="templateDayRows.length === 0" :message="t('templateDaysList.empty')" />
-            <q-item
+            <AppEntityListItem
                 v-for="td in templateDayRows"
                 :key="String(td.id)"
-                clickable
-                class="p-4"
-                @click="goEdit(td)"
-            >
-                <q-item-section>
-                    <q-item-label class="text-h6">{{
-                        td.name ?? "Untitled"
-                        }}</q-item-label>
-                </q-item-section>
-                <q-item-section side @click.stop>
-                    <q-btn flat round dense icon="delete" color="negative"
-                        :aria-label="t('templateDaysList.delete')" @click="confirmDeleteTemplateDay(td)" />
-                </q-item-section>
-            </q-item>
+                :title="td.name ?? t('templateDaysList.untitled')"
+                :to="{
+                    name: 'template-days.edit',
+                    params: { programId, templateDayId: String(td.id) },
+                }"
+                @delete="confirmDeleteTemplateDay(td)"
+            />
         </AppEntityList>
     </AppEntityIndexPageLayout>
 </template>
@@ -37,7 +30,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
@@ -50,11 +43,11 @@ import type { TemplateDayOutput } from "../powersync/template-days.collection";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
+import AppEntityListItem from "../components/ui/AppEntityListItem.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
 
 const { t } = useI18n();
 const route = useRoute();
-const router = useRouter();
 const { confirm } = useConfirmDialog();
 const { notifyError } = useNotifyErrorFromCatch();
 const templateDaysCollection = powersync.collections.template_days;
@@ -78,21 +71,14 @@ const templateDayRows = computed(() =>
     liveQueryRows<TemplateDayOutput>(templateDays.value),
 );
 
-function goEdit(td: TemplateDayOutput): void {
-    void router.push({
-        name: "template-days.edit",
-        params: {
-            programId: programId.value,
-            templateDayId: String(td.id),
-        },
-    });
-}
-
 function confirmDeleteTemplateDay(td: TemplateDayOutput) {
-    const name = String(td.name ?? "Untitled");
+    const name = String(td.name ?? t("templateDaysList.untitled"));
     confirm({
         title: t("templateDaysList.deleteConfirmTitle"),
         message: t("templateDaysList.deleteConfirmMessage", { name }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             const col = templateDaysCollection.value;
             if (!col) return;

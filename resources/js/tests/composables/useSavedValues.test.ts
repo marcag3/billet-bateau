@@ -1,0 +1,111 @@
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { useForm } from 'vee-validate';
+import { afterEach, expect, it, vi } from 'vitest';
+import { defineComponent, shallowRef } from 'vue';
+import { useSavedValues, type SavedRow } from '../../composables/useSavedValues';
+
+enableAutoUnmount(afterEach);
+
+type Values = { name: string; notes: string | null; tags: string[] };
+
+const row = (values: Partial<Values>, id = 'one'): SavedRow<Values> => ({
+    id,
+    values: { name: 'Rabaska', notes: null, tags: ['a', 'b'], ...values },
+});
+
+function fillForm() {
+    const saved = shallowRef<SavedRow<Values> | null>(row({}));
+    const isLocked = vi.fn(() => false);
+    const onReset = vi.fn();
+    const Form = defineComponent({
+        setup(_props, { expose }) {
+            const form = useForm<Values>({
+                initialValues: { name: '', notes: '', tags: [] },
+                validationSchema: { name: (value: unknown) => (value ? true : 'required') },
+            });
+            form.defineField('name');
+            form.defineField('notes');
+            form.defineField('tags');
+            useSavedValues(form, () => saved.value, { asSaved: { tags: (tags) => [...tags].sort() }, isLocked, onReset });
+            expose({ form });
+
+            return () => null;
+        },
+    });
+    const { form } = mount(Form).vm as unknown as { form: ReturnType<typeof useForm<Values>> };
+    const sync = async (next: SavedRow<Values> | null): Promise<void> => {
+        saved.value = next;
+        await flushPromises();
+    };
+
+    return { form, saved, sync, isLocked, onReset };
+}
+
+it('replaces only the fields that nobody changed', async () => {
+    const { form, sync } = fillForm();
+    form.setFieldValue('name', '');
+    await sync(row({ name: 'Canot', notes: 'Neuf' }));
+
+    expect(form.values).toMatchObject({ name: '', notes: 'Neuf' });
+    expect(form.meta.value.dirty).toBe(true);
+});
+
+it('keeps what is typed while the row is missing for a moment', async () => {
+    const { form, sync, onReset } = fillForm();
+    form.setFieldValue('name', 'Canot');
+    await sync(null);
+    await sync(row({ notes: 'Neuf' }));
+
+    expect(form.values).toMatchObject({ name: 'Canot', notes: 'Neuf' });
+    expect(onReset).toHaveBeenCalledOnce();
+});
+
+it('replaces everything for another row, or once the row takes no more changes', async () => {
+    const { form, sync, isLocked, onReset } = fillForm();
+    form.setFieldValue('name', 'Canot');
+    await sync(row({ name: 'Voilier' }, 'two'));
+    expect(form.values.name).toBe('Voilier');
+    expect(onReset).toHaveBeenCalledTimes(2);
+
+    form.setFieldValue('name', 'Canot');
+    isLocked.mockReturnValue(true);
+    await sync(row({ name: 'Voilier' }, 'two'));
+    expect(form.values.name).toBe('Voilier');
+});
+
+it('has no change left once the row holds the same values, in another order or without spaces', async () => {
+    const { form, sync } = fillForm();
+    form.setValues({ name: ' Canot ', tags: ['c', 'a'] });
+    await sync(row({ name: 'Canot', tags: ['a', 'c'] }));
+
+    expect(form.values).toMatchObject({ name: 'Canot', tags: ['a', 'c'] });
+    expect(form.meta.value.dirty).toBe(false);
+});
+
+it.each([{ isUndone: true }, { isUndone: false }])(
+    'keeps what is typed only if the save fails: undone in the row $isUndone',
+    async ({ isUndone }) => {
+        const { form, sync } = fillForm();
+        form.setFieldValue('name', 'Canot');
+        await form.handleSubmit(async () => {
+            await sync(row({ name: 'Canot' }));
+            if (isUndone) {
+                await sync(row({}));
+            }
+        })();
+        await flushPromises();
+
+        expect(form.values.name).toBe('Canot');
+        expect(form.meta.value.dirty).toBe(isUndone);
+    },
+);
+
+it('leaves the errors of a refused form', async () => {
+    const { form } = fillForm();
+    await flushPromises();
+    form.setFieldValue('name', '');
+    await form.handleSubmit(() => {})();
+    await flushPromises();
+
+    expect(form.errors.value.name).toBe('required');
+});

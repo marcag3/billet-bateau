@@ -6,8 +6,10 @@ use App\Data\PowerSync\Trips\TripPatchData;
 use App\Data\PowerSync\Trips\TripPutData;
 use App\Data\PowerSync\Trips\TripPutPayloadResolver;
 use App\Data\PowerSync\Trips\TripResolvedPutData;
+use App\Data\PowerSync\Values\TicketSetupParser;
 use App\Models\Product;
 use App\Models\Trip;
+use App\PowerSync\ModifiedBookings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -20,6 +22,10 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 {
+    public function __construct(
+        private readonly ModifiedBookings $modifiedBookings,
+    ) {}
+
     protected function tableName(): string
     {
         return 'trips';
@@ -45,9 +51,10 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertProgramManaged($trip->program_id, $userId);
 
-        if ($trip->bookings()->exists()) {
+        // A cancelled booking still refers to its trip.
+        if ($trip->bookings()->withTrashed()->exists()) {
             throw ValidationException::withMessages([
-                'trip' => 'This trip has bookings and cannot be deleted.',
+                'trip' => __('This trip has bookings and cannot be deleted.'),
             ]);
         }
 
@@ -74,7 +81,7 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
             $programId = $programIdFromData;
             if ($programId === null) {
                 throw ValidationException::withMessages([
-                    'data.program_id' => 'Program is required.',
+                    'data.program_id' => __('Program is required.'),
                 ]);
             }
         }
@@ -86,14 +93,15 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertProductBelongsToProgram($resolved->product_id, $programId);
 
-        Trip::query()->updateOrCreate(
-            ['id' => $id],
-            [
-                'program_id' => $programId,
-                'product_id' => $resolved->product_id,
-                'scheduled_departure_at' => $resolved->scheduled_departure_at,
-            ],
-        );
+        $trip = $existing ?? new Trip(['id' => $id]);
+        $trip->fill([
+            'program_id' => $programId,
+            'product_id' => $resolved->product_id,
+            'scheduled_departure_at' => $resolved->scheduled_departure_at,
+            'ticket_setup' => $resolved->ticket_setup,
+        ]);
+
+        $this->save($trip);
     }
 
     /**
@@ -101,11 +109,7 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $trip = Trip::query()->whereKey($id)->first();
-
-        if ($trip === null) {
-            return;
-        }
+        $trip = Trip::query()->whereKey($id)->firstOrFail();
 
         $this->assertProgramManaged($trip->program_id, $userId);
 
@@ -125,7 +129,36 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
             $trip->product_id = $patch->product_id;
         }
 
+        if (! ($patch->ticket_setup instanceof Optional)) {
+            $trip->ticket_setup = TicketSetupParser::parse($patch->ticket_setup);
+        }
+
+        $this->save($trip);
+    }
+
+    /**
+     * When a trip changes time, its guests get an email once the batch ends, then their reminders again, for
+     * the new time. Their "I'm coming" answers for the old time no longer count.
+     */
+    private function save(Trip $trip): void
+    {
+        $isRescheduled = $trip->exists && $trip->isDirty('scheduled_departure_at');
+
+        if ($isRescheduled) {
+            $this->modifiedBookings->addRescheduled($trip);
+        }
+
         $trip->save();
+
+        if (! $isRescheduled) {
+            return;
+        }
+
+        $trip->bookings()->withTrashed()->update([
+            'early_reminder_sent_at' => null,
+            'morning_reminder_sent_at' => null,
+            'attendance_confirmed_at' => null,
+        ]);
     }
 
     private function assertProductBelongsToProgram(string $productId, string $programId): void
@@ -134,7 +167,7 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($product === null || (string) $product->program_id !== $programId) {
             throw ValidationException::withMessages([
-                'data.product_id' => 'Product must belong to the same program.',
+                'data.product_id' => __('Product must belong to the same program.'),
             ]);
         }
     }

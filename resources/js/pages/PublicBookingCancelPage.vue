@@ -8,13 +8,15 @@
             <q-card-section class="column items-center text-center gap-3 py-8">
                 <q-icon name="check_circle" color="positive" size="52px" />
                 <div class="text-h5 text-weight-bold text-dark">{{ t('publicBookingCancel.successTitle') }}</div>
-                <p class="text-body1 text-dark mb-0">
+                <p class="text-body1 text-dark mb-0!">
                     {{ t('publicBookingCancel.successBody', { id: cancelled.id }) }}
                 </p>
+                <q-btn color="primary" no-caps class="min-h-11!" :label="t('publicBookingCancel.seeOtherTrips')"
+                    :to="cancelled.otherTrips" />
             </q-card-section>
         </q-card>
 
-        <q-card v-else-if="preview !== null && preview.valid" flat bordered class="bg-white">
+        <q-card v-else-if="preview !== null" flat bordered class="bg-white">
             <q-card-section class="row items-center gap-3 pb-2">
                 <q-icon name="event_busy" color="negative" size="32px" />
                 <h1 class="text-h5 text-weight-bold text-dark mb-0">{{ t('publicBookingCancel.title') }}</h1>
@@ -22,63 +24,7 @@
 
             <q-separator />
 
-            <q-card-section v-if="hasProductSummary" class="pb-0">
-                <q-img
-                    v-if="productBannerUrl != null"
-                    :src="productBannerUrl"
-                    :alt="preview.productName"
-                    height="180px"
-                    fit="cover"
-                    class="rounded-borders mb-3"
-                />
-                <div v-if="preview.productName" class="text-subtitle1 text-weight-medium text-dark">
-                    {{ preview.productName }}
-                </div>
-                <p
-                    v-if="preview.productDescription"
-                    class="text-body2 text-dark mb-0"
-                    :class="{ 'mt-2': preview.productName.length > 0 }"
-                >
-                    {{ preview.productDescription }}
-                </p>
-            </q-card-section>
-
-            <q-list separator class="px-2">
-                <q-item>
-                    <q-item-section>
-                        <q-item-label class="text-caption text-weight-medium text-grey-9">
-                            {{ t('publicBookingCancel.programLabel') }}
-                        </q-item-label>
-                        <q-item-label class="text-body1 text-dark">{{ preview.programName }}</q-item-label>
-                    </q-item-section>
-                </q-item>
-                <q-item>
-                    <q-item-section>
-                        <q-item-label class="text-caption text-weight-medium text-grey-9">
-                            {{ t('publicBookingCancel.departureLabel') }}
-                        </q-item-label>
-                        <q-item-label class="text-body1 text-dark whitespace-pre-line">
-                            {{ preview.departureLabel }}
-                        </q-item-label>
-                    </q-item-section>
-                </q-item>
-                <q-item>
-                    <q-item-section>
-                        <q-item-label class="text-caption text-weight-medium text-grey-9">
-                            {{ t('publicBookingCancel.ticketsLabel') }}
-                        </q-item-label>
-                        <q-item-label class="text-body1 text-dark">{{ preview.ticketSummary }}</q-item-label>
-                    </q-item-section>
-                </q-item>
-                <q-item>
-                    <q-item-section>
-                        <q-item-label class="text-caption text-weight-medium text-grey-9">
-                            {{ t('publicBookingCancel.referenceLabel') }}
-                        </q-item-label>
-                        <q-item-label class="text-body2 text-dark text-break-all">{{ preview.id }}</q-item-label>
-                    </q-item-section>
-                </q-item>
-            </q-list>
+            <PublicBookingSummary :booking="preview" />
 
             <q-card-section class="column gap-3 pt-2">
                 <AppAlertBanner v-if="errorMessage" variant="error" class="mb-0">
@@ -110,91 +56,39 @@
             </q-card-section>
         </q-card>
 
-        <q-card v-else flat bordered class="bg-white">
-            <q-card-section class="column items-center text-center gap-3 py-8">
-                <q-icon name="error_outline" color="negative" size="48px" />
-                <AppAlertBanner variant="error" class="mb-0 full-width">
-                    {{ errorMessage || t('publicBookingCancel.loadFailed') }}
-                </AppAlertBanner>
-            </q-card-section>
-        </q-card>
+        <PublicErrorCard v-else :message="errorMessage" :can-retry="isLoadFailed" show-bookings @retry="loadPreview" />
     </q-page>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
+import PublicBookingSummary from '../components/molecules/PublicBookingSummary.vue';
+import PublicErrorCard from '../components/molecules/PublicErrorCard.vue';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
-import { pickTripBannerUrl } from '../utilities/public-booking-trip-display';
 import {
     cancel as cancelBooking,
     show as cancelPreview,
 } from '../actions/App/Http/Controllers/Api/PublicBookingCancelController';
-import {
-    fetchPublicJson,
-    postPublicJson,
-    PublicApiRequestError,
-} from '../services/publicApi';
-import { formatDepartureLabel } from '../utilities/program-timezone-datetime';
+import { usePublicBookingPreview } from '../composables/usePublicBookingPreview';
+import { postPublicJson, PublicApiRequestError } from '../services/publicApi';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
-const loading = ref(true);
-const errorMessage = ref('');
 const isSubmitting = ref(false);
-const cancelled = ref<{ id: string } | null>(null);
+const cancelled = ref<{ id: string; otherTrips: RouteLocationRaw } | null>(null);
 
 const token = computed(() => String(route.params.token ?? '').trim());
 
-type CancelPreview =
-    | {
-          valid: true;
-          id: string;
-          programName: string;
-          productName: string;
-          productDescription: string;
-          productBannerUrl: string | null;
-          boatTypeBannerUrl: string | null;
-          departureLabel: string;
-          ticketSummary: string;
-      }
-    | { valid: false; reason: string };
-
-const preview = ref<CancelPreview | null>(null);
-
-const productBannerUrl = computed((): string | null => {
-    if (preview.value === null || !preview.value.valid) {
-        return null;
-    }
-
-    return pickTripBannerUrl({
-        product_banner_url: preview.value.productBannerUrl,
-        boat_type_banner_url: preview.value.boatTypeBannerUrl,
-    });
+const { loading, isLoadFailed, errorMessage, preview, loadPreview } = usePublicBookingPreview({
+    token,
+    previewUrl: (tkn) => cancelPreview.url(tkn),
+    reasonToMessage,
+    loadFailedMessage: () => t('publicBookingCancel.loadFailed'),
 });
-
-const hasProductSummary = computed((): boolean => {
-    if (preview.value === null || !preview.value.valid) {
-        return false;
-    }
-
-    return (
-        preview.value.productName.length > 0
-        || preview.value.productDescription.length > 0
-        || productBannerUrl.value != null
-    );
-});
-
-function formatDeparture(iso: string, timezone: string): string {
-    if (iso.trim().length === 0) {
-        return '—';
-    }
-
-    return formatDepartureLabel(iso, timezone, String(locale.value));
-}
 
 function reasonToMessage(reason: string): string {
     if (reason === 'past_departure') {
@@ -206,55 +100,10 @@ function reasonToMessage(reason: string): string {
     if (reason === 'voyage_started') {
         return t('publicBookingCancel.voyageStarted');
     }
+    if (reason === 'seat_released') {
+        return t('publicBookingCancel.seatReleased');
+    }
     return t('publicBookingCancel.invalidLink');
-}
-
-async function loadPreview(): Promise<void> {
-    loading.value = true;
-    errorMessage.value = '';
-    preview.value = null;
-
-    const tkn = token.value;
-    if (tkn.length !== 64) {
-        errorMessage.value = t('publicBookingCancel.invalidLink');
-        loading.value = false;
-        return;
-    }
-
-    try {
-        const payload = (await fetchPublicJson(cancelPreview.url(tkn))) as {
-            valid?: boolean;
-            reason?: string;
-            data?: Record<string, unknown>;
-        };
-
-        if (payload.valid !== true) {
-            const reason = String(payload.reason ?? 'invalid');
-            errorMessage.value = reasonToMessage(reason);
-            preview.value = { valid: false, reason };
-            return;
-        }
-
-        const data = payload.data ?? {};
-        preview.value = {
-            valid: true,
-            id: String(data.id ?? ''),
-            programName: String(data.program_name ?? ''),
-            productName: String(data.product_name ?? ''),
-            productDescription: String(data.product_description ?? ''),
-            productBannerUrl: data.product_banner_url != null ? String(data.product_banner_url) : null,
-            boatTypeBannerUrl: data.boat_type_banner_url != null ? String(data.boat_type_banner_url) : null,
-            departureLabel: formatDeparture(
-                String(data.departure_at ?? ''),
-                String(data.timezone ?? 'America/Toronto'),
-            ),
-            ticketSummary: String(data.ticket_summary ?? ''),
-        };
-    } catch {
-        errorMessage.value = t('publicBookingCancel.loadFailed');
-    } finally {
-        loading.value = false;
-    }
 }
 
 function onKeepBooking(): void {
@@ -267,8 +116,7 @@ function onKeepBooking(): void {
 }
 
 async function onConfirmCancel(): Promise<void> {
-    const tkn = token.value;
-    if (tkn.length !== 64 || preview.value === null || !preview.value.valid) {
+    if (preview.value === null) {
         return;
     }
 
@@ -276,12 +124,16 @@ async function onConfirmCancel(): Promise<void> {
     isSubmitting.value = true;
 
     try {
-        const payload = (await postPublicJson(cancelBooking.url(tkn), {})) as {
+        const payload = (await postPublicJson(cancelBooking.url(token.value), {})) as {
             data?: Record<string, unknown>;
         };
         const data = payload.data ?? {};
         cancelled.value = {
             id: String(data.id ?? preview.value.id),
+            otherTrips:
+                data.program_slug != null
+                    ? { name: 'public.program', params: { identifier: String(data.program_slug) } }
+                    : { name: 'public.home' },
         };
     } catch (error) {
         if (error instanceof PublicApiRequestError) {
@@ -294,12 +146,4 @@ async function onConfirmCancel(): Promise<void> {
         isSubmitting.value = false;
     }
 }
-
-onMounted(() => {
-    void loadPreview();
-});
-
-watch(token, () => {
-    void loadPreview();
-});
 </script>

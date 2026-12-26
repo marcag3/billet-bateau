@@ -1,7 +1,9 @@
 <template>
+    <!-- Its rows are states and a button, which a list may not hold directly. -->
     <q-list
         dense
         bordered
+        role="none"
         class="sync-panel"
         style="min-width: 280px; max-width: 320px"
     >
@@ -27,19 +29,11 @@
                     {{ syncHealth.lastSyncedLabel }}
                 </q-item-label>
                 <q-item-label
-                    v-if="syncHealth.downloadError.length > 0"
+                    v-if="syncHealth.downloadErrorAlert.length > 0"
                     caption
-                    class="text-negative"
+                    class="text-negative wrap-anywhere"
                 >
-                    {{ syncHealth.downloadError }}
-                </q-item-label>
-                <q-item-label
-                    v-if="syncHealth.uploadError.length > 0"
-                    caption
-                    class="text-negative"
-                >
-                    {{ t("sync.diagnosticsUploadError") }}:
-                    {{ syncHealth.uploadError }}
+                    {{ syncHealth.downloadErrorAlert }}
                 </q-item-label>
             </q-item-section>
         </q-item>
@@ -78,7 +72,49 @@
             </q-item-section>
         </q-item>
 
-        <template v-if="hasOutboxCommitError">
+        <template v-if="notices.length > 0">
+            <q-separator />
+            <q-item
+                v-close-popup
+                clickable
+                role="button"
+                class="bg-red-1 text-negative"
+                @click="openList"
+            >
+                <q-item-section avatar>
+                    <q-icon name="error_outline" color="negative" />
+                </q-item-section>
+                <q-item-section class="text-weight-medium">
+                    {{
+                        t(
+                            "sync.notices.count",
+                            { count: notices.length },
+                            notices.length,
+                        )
+                    }}
+                </q-item-section>
+                <q-item-section side class="text-negative">
+                    {{ t("sync.notices.view") }}
+                </q-item-section>
+            </q-item>
+        </template>
+
+        <template v-if="visibleBlock !== null">
+            <q-separator />
+            <q-item class="bg-amber-1" role="status">
+                <q-item-section avatar>
+                    <q-icon name="sync_problem" color="orange-10" />
+                </q-item-section>
+                <q-item-section>
+                    <q-item-label class="text-weight-medium">{{
+                        t("sync.queueBlocked.title")
+                    }}</q-item-label>
+                    <q-item-label caption>{{ blockLabel }}</q-item-label>
+                </q-item-section>
+            </q-item>
+        </template>
+
+        <template v-else-if="hasOutboxCommitError">
             <q-separator />
             <q-item class="bg-red-1 text-negative">
                 <q-item-section avatar>
@@ -104,19 +140,37 @@
             </q-item>
         </template>
 
-        <template v-if="outboxPendingCount > 0">
+        <template v-if="syncHealth.hasWaitingChanges && visibleBlock === null">
             <q-separator />
-            <q-item class="bg-amber-1">
+            <q-item
+                v-if="syncHealth.stuckSinceLabel.length > 0"
+                class="bg-amber-1"
+                role="status"
+            >
                 <q-item-section avatar>
-                    <q-icon name="cloud_upload" color="amber-9" />
+                    <q-icon name="sync_problem" color="orange-10" />
                 </q-item-section>
                 <q-item-section>
                     <q-item-label class="text-weight-medium">{{
-                        pendingWritesLabel
+                        t("sync.changesStuck.title")
                     }}</q-item-label>
                     <q-item-label caption>{{
-                        t("sync.rowPendingSync")
+                        t("sync.changesStuck.body", {
+                            time: syncHealth.stuckSinceLabel,
+                        })
                     }}</q-item-label>
+                </q-item-section>
+            </q-item>
+            <q-item v-else class="bg-amber-1">
+                <q-item-section avatar>
+                    <q-icon name="cloud_upload" color="orange-10" />
+                </q-item-section>
+                <q-item-section class="text-weight-medium">
+                    {{
+                        syncHealth.waitsForNetwork
+                            ? t("sync.changesWaitingForNetwork")
+                            : t("sync.changesWaiting")
+                    }}
                 </q-item-section>
             </q-item>
         </template>
@@ -128,7 +182,7 @@
                 expand-separator
                 icon="tune"
                 :label="t('sync.diagnosticsDetailsLabel')"
-                header-class="text-caption text-grey-8"
+                header-class="text-caption text-grey-9"
             >
                 <q-item v-for="row in technicalRows" :key="row.label">
                     <q-item-section>
@@ -136,6 +190,14 @@
                     </q-item-section>
                     <q-item-section side>
                         <q-item-label>{{ row.value }}</q-item-label>
+                    </q-item-section>
+                </q-item>
+                <q-item v-for="error in technicalErrors" :key="error.label">
+                    <q-item-section>
+                        <q-item-label caption>{{ error.label }}</q-item-label>
+                        <q-item-label class="wrap-anywhere">{{
+                            error.value
+                        }}</q-item-label>
                     </q-item-section>
                 </q-item>
             </q-expansion-item>
@@ -146,7 +208,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { useSyncHealth } from "../composables/useSyncHealth";
+import { formatLastSyncedAt, useSyncHealth } from "../composables/useSyncHealth";
+import { useUploadNotices } from "../composables/useUploadNotices";
 
 const props = defineProps<{
     outboxPendingCount: number;
@@ -159,8 +222,18 @@ const emit = defineEmits<{
     dismissOutboxCommitError: [];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const syncHealth = useSyncHealth();
+const { notices, visibleBlock, openList } = useUploadNotices();
+
+const blockLabel = computed(() =>
+    t("sync.queueBlocked.body", {
+        time: formatLastSyncedAt(
+            new Date(visibleBlock.value?.since ?? ""),
+            locale.value,
+        ),
+    }),
+);
 
 type ActiveOperation = {
     key: string;
@@ -223,7 +296,22 @@ const showTechnicalDetails = computed(
         !syncHealth.hasSynced ||
         !syncHealth.connected ||
         !syncHealth.userScopeSynced ||
-        !syncHealth.programScopeSynced,
+        !syncHealth.programScopeSynced ||
+        syncHealth.hasWaitingChanges ||
+        technicalErrors.value.length > 0,
+);
+
+const technicalErrors = computed(() =>
+    [
+        {
+            label: t("sync.diagnosticsUploadError"),
+            value: syncHealth.uploadError,
+        },
+        {
+            label: t("sync.diagnosticsDownloadError"),
+            value: syncHealth.downloadError,
+        },
+    ].filter((error) => error.value.length > 0),
 );
 
 const technicalRows = computed(() => [
@@ -235,13 +323,9 @@ const technicalRows = computed(() => [
         label: t("sync.diagnosticsHasSynced"),
         value: syncHealth.formatBooleanLabel(syncHealth.hasSynced),
     },
+    {
+        label: t("sync.diagnosticsQueuedWrites"),
+        value: String(props.outboxPendingCount),
+    },
 ]);
-
-const pendingWritesLabel = computed(() =>
-    t(
-        "sync.pendingWritesCount",
-        { count: props.outboxPendingCount },
-        props.outboxPendingCount,
-    ),
-);
 </script>

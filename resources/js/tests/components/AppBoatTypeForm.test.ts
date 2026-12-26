@@ -20,7 +20,6 @@ const tMap = vi.hoisted(
             'boatTypesList.images': 'Images',
             'boatTypesList.imagesCreateHint': '',
             'boatTypesList.imagesEditHint': '',
-            'boatTypesList.existingImages': 'Existing',
             'boatTypesList.removeImage': 'Remove',
             'boatTypesList.errorGeneric': 'Generic error',
             'boatTypesList.imagesUploadFailed': 'Images upload failed',
@@ -28,7 +27,8 @@ const tMap = vi.hoisted(
         }) as Record<string, string>,
 );
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({
         t: (key: string) => tMap[key] ?? key,
     }),
@@ -151,6 +151,9 @@ describe('AppBoatTypeForm', () => {
         await textInput.setValue('Day cruiser');
         await flushPromises();
         await submitViaQForm();
+        await vi.waitFor(() => {
+            expect(mockCollectionRef.value?.insert).toHaveBeenCalled();
+        });
         expect(mockCollectionRef.value?.insert).toHaveBeenCalledWith(
             expect.objectContaining({
                 id: 'test-ulid-new',
@@ -173,6 +176,9 @@ describe('AppBoatTypeForm', () => {
         mountForm({ programId: 'p1', boatTypeId: null });
         await flushPromises();
         await submitViaQForm();
+        await vi.waitFor(() => {
+            expect(wrapper!.text()).toContain('Name is required');
+        });
         expect(mockCollectionRef.value?.insert).not.toHaveBeenCalled();
     });
 });

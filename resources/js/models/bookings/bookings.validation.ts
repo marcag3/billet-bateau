@@ -12,6 +12,7 @@ export type Translator = (key: string) => string;
 export function createBookingAdminFormZodSchema(t: Translator) {
     return createWalkInBookingContactZodSchema(t).extend({
         tripId: zRequiredTrimmedString(t('programsControlAdmin.tripRequired')),
+        ticketTypeId: zRequiredTrimmedString(t('programsControl.ticketTypeRequired')),
     });
 }
 
@@ -23,18 +24,15 @@ export function createBookingAdminFormSchema(t: Translator) {
     return toTypedSchema(createBookingAdminFormZodSchema(t));
 }
 
-export function createBookingEditFormZodSchema(t: Translator) {
+/**
+ * @param savedPhone Gives the phone number that the booking already has.
+ */
+export function createBookingEditFormZodSchema(t: Translator, savedPhone?: () => string) {
     return z.object({
         tripId: zRequiredTrimmedString(t('programsControlAdmin.tripRequired')),
         contact_name: zRequiredTrimmedString(t('publicBooking.contactNameRequired')),
-        contact_email: z.preprocess(
-            (value) => (value == null ? '' : value),
-            zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid')),
-        ),
-        contact_phone: z.preprocess(
-            (value) => (value == null ? '' : value),
-            zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid')),
-        ),
+        contact_email: zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid')),
+        contact_phone: zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid'), savedPhone),
     });
 }
 
@@ -42,20 +40,15 @@ export type BookingEditFormValues = z.infer<
     ReturnType<typeof createBookingEditFormZodSchema>
 >;
 
-export function createBookingEditFormSchema(t: Translator) {
-    return toTypedSchema(createBookingEditFormZodSchema(t));
+export function createBookingEditFormSchema(t: Translator, savedPhone?: () => string) {
+    return toTypedSchema(createBookingEditFormZodSchema(t, savedPhone));
 }
 
 export function createBookingTicketRowZodSchema(t: Translator) {
     return z.object({
         ticketTypeId: zRequiredTrimmedString(t('programsControl.ticketTypeRequired')),
         name: zRequiredTrimmedString(t('programsControl.passengerNameRequired')),
-        email: z
-            .string()
-            .trim()
-            .min(1, t('publicBooking.contactEmailRequired'))
-            .max(255)
-            .pipe(z.email(t('publicBooking.contactEmailInvalid'))),
+        email: zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid')),
         country: z
             .string()
             .trim()
@@ -69,3 +62,7 @@ export function createBookingTicketRowZodSchema(t: Translator) {
 export type BookingTicketRowValues = z.infer<
     ReturnType<typeof createBookingTicketRowZodSchema>
 >;
+
+export function createBookingTicketRowSchema(t: Translator) {
+    return toTypedSchema(createBookingTicketRowZodSchema(t));
+}

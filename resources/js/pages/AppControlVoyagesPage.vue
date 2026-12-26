@@ -6,6 +6,7 @@
                     <q-btn
                         color="primary"
                         icon="add"
+                        class="min-h-11!"
                         :label="t('programsControlAdmin.addVoyage')"
                         :to="controlContextNamedRoute(route, 'control.voyages.create')"
                     />
@@ -21,19 +22,24 @@
             @go-today="goToday"
         />
 
+        <AppProgramTimezoneNotice :timezone="programTimezone" />
+
         <AppControlAdminTable
+            ref="table"
             v-model:search="searchText"
             :rows="tableRows"
             :columns="tableColumns"
-            :no-data-label="t('programsControlAdmin.voyagesEmpty')"
+            :no-data-label="noDataLabel"
+            :hidden-matches="hiddenMatches"
             :search-placeholder="t('programsControlAdmin.searchVoyagesPlaceholder')"
             default-sort-column="departure"
+            :row-name="voyageRowName"
             @row-click="onVoyageRowClick"
         >
             <template #filters>
                 <q-select
                     :model-value="selectedStatuses"
-                    dense
+                    :dense="$q.screen.gt.xs"
                     outlined
                     multiple
                     clearable
@@ -46,29 +52,22 @@
                 />
             </template>
 
-            <template #body-cell-status="props">
-                <q-td :props="props">
-                    <q-chip
-                        dense
-                        :color="statusChipColor(props.row.status)"
-                        text-color="white"
-                        :label="statusLabel(props.row.status)"
-                    />
-                </q-td>
+            <template #cell-status="{ row }">
+                <AppTripStatusChip :voyage-status="row.status" />
             </template>
 
-            <template #body-cell-actions="props">
-                <q-td :props="props" class="text-right" @click.stop>
-                    <q-btn
-                        v-if="canDeleteVoyage(props.row.status)"
-                        flat
-                        dense
-                        color="negative"
-                        icon="delete"
-                        :label="t('common.delete')"
-                        @click="() => confirmDelete(props.row)"
-                    />
-                </q-td>
+            <template #cell-actions="{ row }">
+                <q-btn
+                    v-if="canDeleteVoyage(row)"
+                    flat
+                    dense
+                    no-wrap
+                    color="negative"
+                    icon="delete"
+                    :label="t('common.delete')"
+                    :aria-label="t('common.actionNamed', { action: t('common.delete'), name: voyageRowName(row) })"
+                    @click="() => confirmDelete(row)"
+                />
             </template>
         </AppControlAdminTable>
 
@@ -86,7 +85,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useRoute } from 'vue-router';
@@ -95,20 +94,21 @@ import { eq } from '@tanstack/db';
 import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
-import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
-import { resolveProgramTimezone } from '../utilities/program-timezone-datetime';
+import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
+import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
-import {
-    filterRowsBySearch,
-    filterRowsByVoyageStatus,
-} from '../utilities/control-admin-table-filters';
+import { tripDisplayStatusLabel } from '../utilities/trip-display-status';
+import { canDeleteVoyage } from '../utilities/trip-voyage';
+import { filterRowsByVoyageStatus } from '../utilities/control-admin-table-filters';
 import { useControlVoyageAdminOps } from '../composables/useControlVoyageAdminOps';
-import { useConfirmDialog } from '../composables/useConfirmDialog';
+import { useCancellationDialogs } from '../composables/useCancellationDialogs';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
 import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
+import AppTripStatusChip from '../components/ui/AppTripStatusChip.vue';
 import AppControlDayDateToolbar from '../components/control-panel/AppControlDayDateToolbar.vue';
+import AppProgramTimezoneNotice from '../components/molecules/AppProgramTimezoneNotice.vue';
 import AppControlAdminTable from '../components/control-panel/AppControlAdminTable.vue';
 import AppControlVoyageEditDialog from '../components/control-panel/AppControlVoyageEditDialog.vue';
 import AppControlBookingEditDialog from '../components/control-panel/AppControlBookingEditDialog.vue';
@@ -117,9 +117,10 @@ type VoyageTableRow = {
     id: string;
     status: string | null;
     trip_id: string | null;
-    scheduled_departure_at: string | null;
+    scheduled_departure_at: Date | string | null;
     productName: string | null;
-    tripDepartureAt: string | null;
+    tripDepartureAt: Date | string | null;
+    departureAt: string | null;
     departure: string;
     passengerCount: number;
 };
@@ -132,10 +133,9 @@ const powersync = getAppPowerSyncContext();
 const { t, locale } = useI18n();
 const $q = useQuasar();
 const route = useRoute();
-const { confirm } = useConfirmDialog();
+const { confirmDeleteVoyage } = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
 const { deleteVoyage } = useControlVoyageAdminOps();
-const searchText = ref('');
 const selectedStatuses = ref<string[]>([]);
 const voyageEditDialogOpen = ref(false);
 const voyageEditId = ref('');
@@ -145,39 +145,23 @@ const bookingEditId = ref('');
 function onStatusesFilterUpdate(value: string[] | null): void {
     selectedStatuses.value = value ?? [];
 }
-const { selectedDateYmd, showAllDates, goPrevDay, goNextDay, goToday } =
-    useControlDayDateRoute();
+const dayView = useControlDayDateRoute();
+const {
+    selectedDateYmd,
+    showAllDates,
+    programTimezone,
+    goPrevDay,
+    goNextDay,
+    goToday,
+} = dayView;
 
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
 const statusFilterOptions = computed(() =>
     VOYAGE_STATUSES.map((status) => ({
-        label: statusLabel(status),
+        label: tripDisplayStatusLabel(status, t),
         value: status,
     })),
-);
-
-const { data: programRow } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.programs.value;
-        const pid = activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb
-            .from({ p: col })
-            .where(({ p }) => eq(p.id, pid))
-            .select(({ p }) => ({
-                timezone: p.timezone,
-            }));
-    },
-    [powersync.collections.programs, activeProgramIdRef],
-);
-
-const programTimezone = computed(() =>
-    resolveProgramTimezone(
-        liveQueryRows<{ timezone: string | null }>(programRow.value)[0]?.timezone,
-    ),
 );
 
 const { data: voyagesRaw } = useLiveQuery(
@@ -262,49 +246,44 @@ const passengerCountByVoyageId = computed(() => {
 });
 
 const voyages = computed((): VoyageTableRow[] =>
-    liveQueryRows<Omit<VoyageTableRow, 'passengerCount' | 'departure'>>(voyagesRaw.value).map(
+    liveQueryRows<Omit<VoyageTableRow, 'passengerCount' | 'departureAt' | 'departure'>>(voyagesRaw.value).map(
         (row) => {
-            const dep = row.tripDepartureAt ?? row.scheduled_departure_at;
+            const departureAt = toIsoOrNull(row.tripDepartureAt ?? row.scheduled_departure_at);
             return {
                 ...row,
-                departure: departureLabel(dep),
+                departureAt,
+                departure: departureLabel(departureAt),
                 passengerCount: passengerCountByVoyageId.value.get(String(row.id)) ?? 0,
             };
         },
     ),
 );
 
-const dateFilteredVoyages = computed(() => {
-    if (showAllDates.value) {
-        return voyages.value;
-    }
-    const ymd = selectedDateYmd.value.trim();
-    const tz = programTimezone.value;
-    return voyages.value.filter((row) => {
-        const dep = row.tripDepartureAt ?? row.scheduled_departure_at;
-        return tripDepartureMatchesLocalDateYmd(dep, ymd, tz);
-    });
-});
-
-const statusFilteredVoyages = computed(() =>
-    filterRowsByVoyageStatus(dateFilteredVoyages.value, selectedStatuses.value),
-);
-
-const tableRows = computed(() =>
-    filterRowsBySearch(statusFilteredVoyages.value, searchText.value, [
+const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSearch<VoyageTableRow>({
+    rows: voyages,
+    table: useTemplateRef<InstanceType<typeof AppControlAdminTable>>('table'),
+    searchableFields: [
         (row) => row.productName,
         (row) => row.departure,
-        (row) => statusLabel(row.status),
-    ]),
-);
+        (row) => tripDisplayStatusLabel(row.status, t),
+    ],
+    filters: [
+        dayFilter(dayView, (count) => t('programsControlAdmin.hiddenByDate', count)),
+        choiceFilter(selectedStatuses, filterRowsByVoyageStatus, (count) => t('programsControlAdmin.hiddenByStatus', count)),
+    ],
+    foundLabel: (count, reasons) => t('programsControlAdmin.voyagesFoundHidden', { count, reasons }, count),
+    emptyLabel: () => t('programsControlAdmin.voyagesEmpty'),
+    notFoundLabel: () => t('programsControlAdmin.voyagesNotFound'),
+});
 
 const tableColumns = computed((): TableColumn[] => [
     {
         name: 'departure',
         label: t('programsControlAdmin.columnDeparture'),
-        field: 'departure',
+        field: 'departureAt',
         align: 'left',
         sortable: true,
+        format: departureLabel,
     },
     {
         name: 'productName',
@@ -316,7 +295,7 @@ const tableColumns = computed((): TableColumn[] => [
     {
         name: 'status',
         label: t('programsControlAdmin.columnStatus'),
-        field: (row: VoyageTableRow) => statusLabel(row.status),
+        field: (row: VoyageTableRow) => tripDisplayStatusLabel(row.status, t),
         align: 'left',
         sortable: true,
     },
@@ -336,46 +315,14 @@ const tableColumns = computed((): TableColumn[] => [
 ]);
 
 function departureLabel(dep: string | null): string {
-    if (dep == null || String(dep).trim() === '') {
-        return '—';
-    }
-    try {
-        return new Intl.DateTimeFormat(String(locale.value), {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-        }).format(new Date(String(dep)));
-    } catch {
-        return String(dep);
-    }
+    return formatIsoInTimezone(dep ?? '', programTimezone.value, String(locale.value), {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    });
 }
 
-function statusLabel(status: string | null): string {
-    const key = String(status ?? '').trim();
-    const map: Record<string, string> = {
-        draft: t('programsControl.statusDraft'),
-        ready: t('programsControl.statusReady'),
-        underway: t('programsControl.statusUnderway'),
-        completed: t('programsControl.statusCompleted'),
-        cancelled: t('programsControl.statusCancelled'),
-    };
-    return map[key] ?? key;
-}
-
-function statusChipColor(status: string | null): string {
-    const key = String(status ?? '').trim();
-    const map: Record<string, string> = {
-        draft: 'grey-7',
-        ready: 'primary',
-        underway: 'orange',
-        completed: 'positive',
-        cancelled: 'negative',
-    };
-    return map[key] ?? 'grey';
-}
-
-function canDeleteVoyage(status: string | null): boolean {
-    const s = String(status ?? '').trim();
-    return s !== 'underway' && s !== 'completed';
+function voyageRowName(row: Record<string, unknown>): string {
+    return [row.productName, row.departure].filter(Boolean).join(', ');
 }
 
 function onVoyageRowClick(row: Record<string, unknown>): void {
@@ -397,9 +344,8 @@ function onOpenBookingFromVoyage(bookingId: string): void {
 }
 
 function confirmDelete(row: VoyageTableRow): void {
-    confirm({
-        title: t('programsControlAdmin.deleteVoyageTitle'),
-        message: t('programsControlAdmin.deleteVoyageMessage'),
+    confirmDeleteVoyage({
+        passengerCount: row.passengerCount,
         onOk: async () => {
             try {
                 await deleteVoyage(String(row.id));

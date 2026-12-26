@@ -4,10 +4,10 @@ namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\CheckIns\CheckInPatchData;
 use App\Data\PowerSync\CheckIns\CheckInPutData;
-use App\Enums\VoyageStatus;
-use App\Models\Booking;
 use App\Models\CheckIn;
 use App\Models\Voyage;
+use App\Support\Bookings\BoardedBooking;
+use App\Support\Voyages\ArrivedManifest;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -41,7 +41,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->assertVoyageAllowsCheckInEdits($this->existingVoyageOrFail($checkIn->voyage_id), $userId);
+        $this->assertCanChange($checkIn, $this->existingVoyageOrFail($checkIn->voyage_id), $userId);
 
         $checkIn->delete();
     }
@@ -74,27 +74,34 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
-        $this->assertVoyageAllowsCheckInEdits($voyage, $userId);
+        VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
         if ($existing !== null) {
-            $this->assertVoyageAllowsCheckInEdits($this->existingVoyageOrFail($existing->voyage_id), $userId);
+            VoyageProgramResolver::assertProgramManaged($this->existingVoyageOrFail($existing->voyage_id), $userId);
         }
 
-        $this->assertBookingBelongsToVoyage($bookingId, $voyage);
+        // The booking moved to another trip while the device was offline. Its check-in is for that trip:
+        // the passengers are kept without one.
+        if (BoardedBooking::lock($bookingId, $voyage)->trip_id !== $voyage->trip_id) {
+            return;
+        }
+
         $this->assertUniqueBookingCheckIn($bookingId, $id);
 
-        $notes = $dto->notes instanceof Optional
-            ? ($existing->notes ?? null)
-            : $dto->notes;
+        // Read under the lock: another device may be boarding the rest of the group.
+        $checkIn = CheckIn::query()->firstOrNew(['id' => $id]);
+        $checkIn->fill([
+            'booking_id' => $bookingId,
+            'voyage_id' => $voyageId,
+            'notes' => $dto->notes instanceof Optional ? $checkIn->notes : $dto->notes,
+        ]);
 
-        CheckIn::query()->updateOrCreate(
-            ['id' => $id],
-            [
-                'booking_id' => $bookingId,
-                'voyage_id' => $voyageId,
-                'notes' => $notes,
-            ],
-        );
+        if ($checkIn->exists && $checkIn->isDirty()) {
+            $this->assertCanChange($checkIn, $this->existingVoyageOrFail($checkIn->getOriginal('voyage_id')), $userId);
+            $this->assertCanChange($checkIn, $voyage, $userId);
+        }
+
+        $checkIn->save();
     }
 
     /**
@@ -102,11 +109,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $checkIn = CheckIn::query()->whereKey($id)->first();
-
-        if ($checkIn === null) {
-            return;
-        }
+        $checkIn = CheckIn::query()->whereKey($id)->firstOrFail();
 
         $voyage = Voyage::query()->whereKey($checkIn->voyage_id)->first();
 
@@ -114,7 +117,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->assertVoyageAllowsCheckInEdits($voyage, $userId);
+        $this->assertCanChange($checkIn, $voyage, $userId);
 
         if (! ($patch->voyage_id instanceof Optional) && $patch->voyage_id !== null) {
             $nextVoyage = Voyage::query()->whereKey($patch->voyage_id)->first();
@@ -125,7 +128,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
-            $this->assertVoyageAllowsCheckInEdits($nextVoyage, $userId);
+            $this->assertCanChange($checkIn, $nextVoyage, $userId);
             $checkIn->voyage_id = $patch->voyage_id;
             $voyage = $nextVoyage;
         }
@@ -137,7 +140,12 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
-            $this->assertBookingBelongsToVoyage($patch->booking_id, $voyage);
+            if (BoardedBooking::lock($patch->booking_id, $voyage)->trip_id !== $voyage->trip_id) {
+                throw ValidationException::withMessages([
+                    'booking_id' => __('The booking must belong to the same trip as this departure.'),
+                ]);
+            }
+
             $this->assertUniqueBookingCheckIn($patch->booking_id, $id);
             $checkIn->booking_id = $patch->booking_id;
         }
@@ -149,48 +157,13 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
         $checkIn->save();
     }
 
-    private function assertVoyageAllowsCheckInEdits(Voyage $voyage, string $userId): void
+    private function assertCanChange(CheckIn $checkIn, Voyage $voyage, string $userId): void
     {
         VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
-        if ($voyage->status === VoyageStatus::Completed) {
+        if (ArrivedManifest::isClosedFor($voyage, $checkIn)) {
             throw ValidationException::withMessages([
                 'voyage' => __('Check-ins cannot be changed after the departure has arrived.'),
-            ]);
-        }
-    }
-
-    private function assertBookingBelongsToVoyage(string $bookingId, Voyage $voyage): void
-    {
-        $booking = Booking::query()->whereKey($bookingId)->first();
-
-        if ($booking === null) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('The selected booking is invalid.'),
-            ]);
-        }
-
-        if ($booking->trashed()) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('This booking has been cancelled and cannot be checked in.'),
-            ]);
-        }
-
-        if ((string) $booking->program_id !== (string) $voyage->program_id) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('The booking must belong to the same program as this departure.'),
-            ]);
-        }
-
-        if ($voyage->trip_id === null) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('Bookings can only be linked on departures tied to a trip.'),
-            ]);
-        }
-
-        if ((string) $booking->trip_id !== (string) $voyage->trip_id) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('The booking must belong to the same trip as this departure.'),
             ]);
         }
     }

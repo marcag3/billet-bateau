@@ -2,14 +2,10 @@
 
 namespace App\Actions\PowerSync;
 
-use App\Actions\Media\TryDeleteStoredObjectAction;
+use App\Actions\PowerSync\Concerns\ReplacesBanner;
 use App\Data\PowerSync\Products\ProductPatchData;
 use App\Data\PowerSync\Products\ProductPutData;
-use App\Data\PowerSync\Products\ProductPutPayloadResolver;
-use App\Data\PowerSync\Products\ProductResolvedPutData;
 use App\Models\Product;
-use App\Models\WaterRoute;
-use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -22,6 +18,8 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
 {
+    use ReplacesBanner;
+
     protected function tableName(): string
     {
         return 'products';
@@ -49,13 +47,18 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($product->trips()->exists()) {
             throw ValidationException::withMessages([
-                'id' => 'Cannot delete a product that is still used by trips.',
+                'id' => __('Cannot delete a product that is still used by trips.'),
             ]);
         }
 
         $previousBannerKey = $product->banner_object_key;
         $product->delete();
-        TryDeleteStoredObjectAction::run($previousBannerKey);
+        $this->deleteBanner($previousBannerKey);
+    }
+
+    protected function patchesExistingRow(string $id): bool
+    {
+        return Product::query()->whereKey($id)->exists();
     }
 
     /**
@@ -63,39 +66,25 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $existing = Product::query()->whereKey($id)->first();
+        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
+        $this->assertFilled('name', $dto->name, __('Name is required.'));
 
-        $merged = ProductPutPayloadResolver::resolve($dto, $existing);
-        $resolved = ProductResolvedPutData::validateAndCreate($merged);
-
-        $this->assertProgramManaged($resolved->program_id, $userId);
-
-        $this->assertBoatTypeBelongsToProgram($resolved->boat_type_id, $resolved->program_id);
-        $this->assertWaterRouteBelongsToProgram($resolved->water_route_id, $resolved->program_id);
-
-        $previousBannerKey = $existing?->banner_object_key;
+        $this->assertProgramManaged($dto->program_id, $userId);
+        $this->assertBoatTypeBelongsToProgram($dto->boat_type_id, $dto->program_id);
+        $this->assertWaterRouteBelongsToProgram($dto->water_route_id, $dto->program_id);
 
         Product::query()->updateOrCreate(
             ['id' => $id],
             [
-                'program_id' => $resolved->program_id,
-                'name' => $resolved->name,
-                'description' => $resolved->description,
-                'capacity' => $resolved->capacity,
-                'boat_type_id' => $resolved->boat_type_id,
-                'water_route_id' => $resolved->water_route_id,
-                'banner_object_key' => $resolved->banner_object_key,
-                'banner_mime_type' => $resolved->banner_mime_type,
-                'banner_size_bytes' => $resolved->banner_size_bytes,
-                'banner_etag' => $resolved->banner_etag,
-                'banner_uploaded_at' => $this->productBannerUploadedAt($resolved),
+                'program_id' => $dto->program_id,
+                'name' => $dto->name,
+                'description' => $dto->description,
+                'capacity' => $dto->capacity,
+                'boat_type_id' => $dto->boat_type_id,
+                'water_route_id' => $dto->water_route_id,
+                ...$this->bannerAttributes($dto, $dto->program_id),
             ],
         );
-
-        $newKey = Product::query()->whereKey($id)->value('banner_object_key');
-        if ($this->shouldDeleteReplacedBannerObject($previousBannerKey, $newKey)) {
-            TryDeleteStoredObjectAction::run($previousBannerKey);
-        }
     }
 
     /**
@@ -103,11 +92,7 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
-        $product = Product::query()->whereKey($id)->first();
-
-        if ($product === null) {
-            return;
-        }
+        $product = Product::query()->whereKey($id)->firstOrFail();
 
         $programId = (string) $product->program_id;
         $this->assertProgramManaged($programId, $userId);
@@ -122,7 +107,7 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($patch->name instanceof Optional)) {
             if ($patch->name === null || $patch->name === '') {
                 throw ValidationException::withMessages([
-                    'data.name' => 'Name is required.',
+                    'data.name' => __('Name is required.'),
                 ]);
             }
             $product->name = $patch->name;
@@ -148,77 +133,10 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
 
         $previousBannerKey = $product->banner_object_key;
 
-        if (! ($patch->banner_object_key instanceof Optional)) {
-            $product->banner_object_key = $patch->banner_object_key === '' ? null : $patch->banner_object_key;
-        }
-
-        if (! ($patch->banner_mime_type instanceof Optional)) {
-            $product->banner_mime_type = $patch->banner_mime_type;
-        }
-
-        if (! ($patch->banner_size_bytes instanceof Optional)) {
-            $product->banner_size_bytes = $patch->banner_size_bytes;
-        }
-
-        if (! ($patch->banner_etag instanceof Optional)) {
-            $product->banner_etag = $patch->banner_etag;
-        }
-
-        if (! ($patch->banner_uploaded_at instanceof Optional)) {
-            $product->banner_uploaded_at = $patch->banner_uploaded_at !== null && $patch->banner_uploaded_at !== ''
-                ? CarbonImmutable::parse($patch->banner_uploaded_at)
-                : null;
-        }
-
-        if ($product->banner_object_key === null || $product->banner_object_key === '') {
-            $product->banner_mime_type = null;
-            $product->banner_size_bytes = null;
-            $product->banner_etag = null;
-            $product->banner_uploaded_at = null;
-        }
+        $this->patchBanner($product, $patch);
 
         $product->save();
 
-        $newKey = $product->banner_object_key;
-        if ($this->shouldDeleteReplacedBannerObject($previousBannerKey, $newKey)) {
-            TryDeleteStoredObjectAction::run($previousBannerKey);
-        }
-    }
-
-    private function assertWaterRouteBelongsToProgram(?string $waterRouteId, string $programId): void
-    {
-        if ($waterRouteId === null) {
-            return;
-        }
-
-        $route = WaterRoute::query()->whereKey($waterRouteId)->first();
-
-        if ($route === null || (string) $route->program_id !== $programId) {
-            throw ValidationException::withMessages([
-                'data.water_route_id' => 'Water route must belong to the same program.',
-            ]);
-        }
-    }
-
-    private function productBannerUploadedAt(ProductResolvedPutData $resolved): ?CarbonImmutable
-    {
-        if ($resolved->banner_object_key === null || $resolved->banner_object_key === '') {
-            return null;
-        }
-
-        if ($resolved->banner_uploaded_at === null || $resolved->banner_uploaded_at === '') {
-            return null;
-        }
-
-        return CarbonImmutable::parse($resolved->banner_uploaded_at);
-    }
-
-    private function shouldDeleteReplacedBannerObject(?string $previousKey, ?string $newKey): bool
-    {
-        if ($previousKey === null || $previousKey === '') {
-            return false;
-        }
-
-        return $previousKey !== $newKey;
+        $this->deleteReplacedBanner($previousBannerKey, $product->banner_object_key);
     }
 }

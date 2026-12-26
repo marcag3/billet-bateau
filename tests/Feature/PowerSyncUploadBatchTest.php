@@ -7,8 +7,10 @@ use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
+use App\PowerSync\PowerSyncCrudType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AssertsPowerSyncUploadRejected;
 use Tests\TestCase;
 
@@ -252,6 +254,59 @@ class PowerSyncUploadBatchTest extends TestCase
             ->assertJsonPath('results.0.errors.guide_id.0', __('validation.exists', ['attribute' => 'guide id']));
 
         $this->assertDatabaseMissing('voyage_guide', ['id' => $pivotId]);
+    }
+
+    #[DataProvider('patchableTables')]
+    public function test_patch_on_a_missing_row_is_rejected(string $table): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                ['op' => 'PATCH', 'type' => $table, 'id' => (string) Str::ulid(), 'data' => []],
+            ],
+        ]);
+
+        $this->assertPowerSyncUploadRejected($response)->assertJsonPath('results.0.errors', [
+            'row' => ['This item was not found on the server. It may have been deleted.'],
+        ]);
+    }
+
+    /**
+     * The voyage pivots have no column to change, so they only accept PUT and DELETE.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function patchableTables(): array
+    {
+        $tables = array_column(PowerSyncCrudType::cases(), 'value');
+        $withoutPatch = [PowerSyncCrudType::VoyageBoat->value, PowerSyncCrudType::VoyageGuide->value];
+
+        return array_map(static fn (string $table): array => [$table], array_diff(array_combine($tables, $tables), $withoutPatch));
+    }
+
+    public function test_rejections_are_worded_in_the_language_of_the_app(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                ['op' => 'PUT', 'type' => 'guides', 'id' => (string) Str::ulid(), 'data' => ['name' => 'Alex']],
+                ['op' => 'PATCH', 'type' => 'guides', 'id' => (string) Str::ulid(), 'data' => ['name' => 'Alex']],
+                ['op' => 'PUT', 'type' => 'bookings', 'id' => (string) Str::ulid(), 'data' => [
+                    'program_id' => $program->getKey(),
+                    'contact_name' => 'Alex',
+                    'contact_email' => 'not-an-email',
+                ]],
+            ],
+        ], ['Accept-Language' => 'fr'])
+            ->assertOk()
+            ->assertJsonPath('results.*.errors', [
+                ['data.program_id' => ['Le programme est requis.']],
+                ['row' => ['Cet élément est introuvable sur le serveur. Il a peut-être été supprimé.']],
+                ['contact_email' => ['Le champ courriel doit être une adresse courriel valide.']],
+            ]);
     }
 
     public function test_unauthorized_program_write_is_rejected(): void

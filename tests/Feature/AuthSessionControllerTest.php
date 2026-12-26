@@ -41,18 +41,18 @@ class AuthSessionControllerTest extends TestCase
     public function test_user_can_sign_in_and_fetch_profile(): void
     {
         $user = User::factory()->create([
-            'email' => 'john@example.com',
+            'email' => 'John@Example.com',
         ]);
 
         $loginResponse = $this->postJson('/login', [
-            'email' => 'john@example.com',
+            'email' => 'JOHN@example.com',
             'password' => 'password',
             'remember' => true,
         ]);
 
         $loginResponse
             ->assertOk()
-            ->assertJsonPath('user.email', $user->email);
+            ->assertJsonPath('user.email', 'john@example.com');
 
         $profileResponse = $this->getJson('/api/auth/me');
 
@@ -70,11 +70,11 @@ class AuthSessionControllerTest extends TestCase
         $response = $this->postJson('/login', [
             'email' => 'john@example.com',
             'password' => 'invalid-password',
-        ]);
+        ], ['Accept-Language' => 'fr']);
 
         $response
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonPath('message', 'Ce courriel et ce mot de passe ne correspondent à aucun compte.');
     }
 
     public function test_repeated_failed_sign_ins_are_throttled(): void

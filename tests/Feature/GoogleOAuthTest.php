@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class GoogleOAuthTest extends TestCase
@@ -45,14 +46,14 @@ class GoogleOAuthTest extends TestCase
 
     public function test_existing_user_can_sign_in_via_google_callback_and_google_id_is_linked(): void
     {
-        $user = User::factory()->unverified()->create([
+        $user = User::factory()->create([
             'email' => 'john@example.com',
             'google_id' => null,
         ]);
 
         Socialite::fake('google', SocialiteUser::fake([
             'id' => 'google-123',
-            'email' => 'john@example.com',
+            'email' => 'John@Example.com',
             'email_verified' => true,
         ]));
 
@@ -63,7 +64,6 @@ class GoogleOAuthTest extends TestCase
 
         $user->refresh();
         $this->assertSame('google-123', $user->google_id);
-        $this->assertNotNull($user->email_verified_at);
 
         $this->getJson('/api/auth/me')
             ->assertOk()
@@ -194,5 +194,44 @@ class GoogleOAuthTest extends TestCase
         $response->assertRedirect('/app/login?error=google_account_not_found');
         $this->assertGuest();
         $this->assertNull($user->refresh()->google_id);
+    }
+
+    /**
+     * @param  array<string, mixed>  $account
+     */
+    #[TestWith([['email_verified_at' => null, 'google_id' => null]], 'address never verified')]
+    #[TestWith([['google_id' => 'google-other']], 'linked to another Google account')]
+    public function test_address_alone_does_not_open_an_account_that_may_be_someone_elses(array $account): void
+    {
+        $user = User::factory()->create(['email' => 'john@example.com', ...$account]);
+
+        Socialite::fake('google', SocialiteUser::fake([
+            'id' => 'google-123',
+            'email' => 'john@example.com',
+            'email_verified' => true,
+        ]));
+
+        $this->get('/auth/google/callback')->assertRedirect('/app/login?error=google_account_not_linked');
+
+        $this->assertGuest();
+        $this->assertSame($account['google_id'], $user->refresh()->google_id);
+    }
+
+    #[TestWith(['john@example.com', true])]
+    #[TestWith(['new@example.com', false])]
+    public function test_linked_account_verifies_only_the_address_that_google_knows(string $email, bool $isVerified): void
+    {
+        $user = User::factory()->unverified()->create(['email' => $email, 'google_id' => 'google-123']);
+
+        Socialite::fake('google', SocialiteUser::fake([
+            'id' => 'google-123',
+            'email' => 'john@example.com',
+            'email_verified' => true,
+        ]));
+
+        $this->get('/auth/google/callback')->assertRedirect('/app');
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame($isVerified, $user->refresh()->email_verified_at !== null);
     }
 }

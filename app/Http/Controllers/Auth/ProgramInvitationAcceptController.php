@@ -11,7 +11,6 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ProgramInvitationAcceptController extends Controller
@@ -101,19 +100,19 @@ class ProgramInvitationAcceptController extends Controller
         }
 
         return DB::transaction(function () use ($request, $invitation, $program): JsonResponse {
-            $inviteEmail = Str::lower($invitation->email);
+            $inviteEmail = User::normalizeEmail($invitation->email);
 
             if (Auth::check()) {
                 $user = Auth::user();
                 assert($user instanceof User);
-                if (Str::lower((string) $user->email) !== $inviteEmail) {
+                if ($user->email !== $inviteEmail) {
                     throw ValidationException::withMessages([
                         'email' => [__('You must be signed in as :email to accept this invitation.', ['email' => $invitation->email])],
                     ]);
                 }
             } else {
                 $validated = $request->validated();
-                if (User::query()->whereRaw('LOWER(email) = ?', [$inviteEmail])->exists()) {
+                if (User::query()->where('email', $inviteEmail)->exists()) {
                     throw ValidationException::withMessages([
                         'email' => [__('An account already exists for this email. Sign in, then open the invitation link again.')],
                     ]);
@@ -128,6 +127,9 @@ class ProgramInvitationAcceptController extends Controller
                 Auth::guard('web')->login($user);
                 $request->session()->regenerate();
             }
+
+            // The link was only sent to the address: whoever holds it proves the address.
+            $user->forceFill(['email_verified_at' => $user->email_verified_at ?? now()])->save();
 
             $this->attachInvitedAdmin($program, $user, $invitation->intendedRole());
 

@@ -69,6 +69,7 @@ import {
     createResetPasswordFormSchema,
     type ResetPasswordFormValues,
 } from '../models/auth.validation';
+import { describeError } from '../utilities/describe-error';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
@@ -122,8 +123,7 @@ const submitResetPassword = handleSubmit(async (values) => {
             query: { reset: 'success' },
         });
     } catch (error) {
-        errorMessage.value =
-            error instanceof Error ? error.message : t('auth.resetPassword.unableReset');
+        errorMessage.value = describeError(error, t('auth.resetPassword.unableReset'));
     }
 });
 </script>

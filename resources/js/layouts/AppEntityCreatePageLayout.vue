@@ -1,6 +1,6 @@
 <template>
     <q-page :class="pageClass">
-        <div class="column gap-4">
+        <div class="column no-wrap gap-4">
             <div v-if="backTo" class="row items-center">
                 <q-btn flat color="primary" icon="arrow_back" :to="backTo" :label="backLabel" />
             </div>

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CancelPublicBookingAction;
+use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
@@ -12,7 +14,6 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\BookingCancellationNotification;
-use App\Notifications\BookingConfirmationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -99,18 +100,9 @@ class PublicBookingCancelApiTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('data.total_tickets', 2);
 
-        $bookingId = (string) Booking::query()->value('id');
-
-        $plainToken = null;
-        Notification::assertSentOnDemand(
-            BookingConfirmationNotification::class,
-            function (BookingConfirmationNotification $notification) use (&$plainToken): bool {
-                $plainToken = $notification->plainCancelToken;
-
-                return $plainToken !== null && $plainToken !== '';
-            },
-        );
-
+        $booking = Booking::query()->sole();
+        $bookingId = (string) $booking->getKey();
+        $plainToken = $booking->plainCancelToken();
         $this->assertNotNull($plainToken);
 
         $this->getJson('/api/public/bookings/cancel/'.$plainToken)
@@ -126,7 +118,8 @@ class PublicBookingCancelApiTest extends TestCase
 
         $this->postJson('/api/public/bookings/cancel/'.$plainToken)
             ->assertOk()
-            ->assertJsonPath('data.program_name', 'Harbor Tours');
+            ->assertJsonPath('data.program_name', 'Harbor Tours')
+            ->assertJsonPath('data.program_slug', 'cancel-flow');
 
         Notification::assertSentOnDemand(
             BookingCancellationNotification::class,
@@ -138,12 +131,24 @@ class PublicBookingCancelApiTest extends TestCase
 
         $this->assertSoftDeleted('bookings', [
             'id' => $bookingId,
+            'cancelled_by' => BookingCancelledBy::Customer->value,
         ]);
         $this->assertSame(2, BookingTicket::query()->where('booking_id', $bookingId)->count());
 
         $this->getJson('/api/public/programs/cancel-flow/booking-options')
             ->assertOk()
             ->assertJsonPath('data.trips.0.remaining_capacity', 10);
+    }
+
+    public function test_cancelled_booking_of_an_archived_program_names_no_page_to_open(): void
+    {
+        Notification::fake();
+        [$booking, $plainToken] = $this->createCancellableBooking();
+        $booking->program->update(['is_active' => false]);
+
+        $this->postJson('/api/public/bookings/cancel/'.$plainToken)
+            ->assertOk()
+            ->assertJsonPath('data.program_slug', null);
     }
 
     public function test_cancel_preview_returns_invalid_for_unknown_token(): void
@@ -193,16 +198,9 @@ class PublicBookingCancelApiTest extends TestCase
             'custom_fields' => [],
         ]);
 
-        $booking->load([
-            'program:id,name,email_signature',
-            'trip:id,scheduled_departure_at,product_id',
-            'trip.product:id,name,description',
-            'bookingTickets.ticketType:id,title',
-        ]);
+        $booking->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
 
-        $mail = (new BookingCancellationNotification($booking, mailLocale: 'en'))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingCancellationNotification($booking))->locale('en'));
 
         $this->assertStringContainsString('Cancellation confirmed — Harbor Tours', (string) $mail->subject);
         $this->assertTrue(
@@ -267,6 +265,22 @@ class PublicBookingCancelApiTest extends TestCase
         $this->postJson('/api/public/bookings/cancel/'.$plainToken)
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['token']);
+    }
+
+    public function test_cancel_is_blocked_once_a_seat_was_given_away(): void
+    {
+        [$booking, $plainToken] = $this->createCancellableBooking();
+        $booking->bookingTickets()->update(['released_at' => now()]);
+
+        $this->getJson('/api/public/bookings/cancel/'.$plainToken)
+            ->assertOk()
+            ->assertJsonPath('valid', false)
+            ->assertJsonPath('reason', 'seat_released');
+
+        $this->postJson('/api/public/bookings/cancel/'.$plainToken)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['token']);
+        $this->assertNotSoftDeleted($booking);
     }
 
     public function test_double_cancel_returns_invalid_after_first_cancel(): void

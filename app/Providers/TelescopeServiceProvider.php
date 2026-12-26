@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Support\Telescope\ScrubbedEntriesRepository;
 use Illuminate\Support\Facades\Gate;
+use Laravel\Telescope\Contracts\EntriesRepository;
 use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\Telescope;
 use Laravel\Telescope\TelescopeApplicationServiceProvider;
@@ -32,7 +34,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     }
 
     /**
-     * Prevent sensitive request details from being logged by Telescope.
+     * Keep the secrets out of what Telescope stores. In local, everything stays readable.
      */
     protected function hideSensitiveRequestDetails(): void
     {
@@ -40,13 +42,10 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             return;
         }
 
-        Telescope::hideRequestParameters(['_token']);
-
-        Telescope::hideRequestHeaders([
-            'cookie',
-            'x-csrf-token',
-            'x-xsrf-token',
-        ]);
+        $this->app->singleton(EntriesRepository::class, fn (): EntriesRepository => new ScrubbedEntriesRepository(
+            config('telescope.storage.database.connection'),
+            config('telescope.storage.database.chunk'),
+        ));
     }
 
     /**

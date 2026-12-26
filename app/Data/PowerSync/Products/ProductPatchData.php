@@ -42,7 +42,7 @@ final class ProductPatchData extends Data
             'program_id' => ['sometimes', 'nullable', 'ulid', 'exists:programs,id'],
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'description' => ['sometimes', 'nullable', 'string', 'max:65535'],
-            'capacity' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'capacity' => ['sometimes', 'required', 'integer', 'min:1'],
             'boat_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:boat_types,id'],
             'water_route_id' => ['sometimes', 'nullable', 'ulid', 'exists:water_routes,id'],
             'banner_object_key' => [
@@ -53,7 +53,7 @@ final class ProductPatchData extends Data
                 ImageUpload::objectKeyValidationRule(),
             ],
             'banner_mime_type' => ['sometimes', 'nullable', 'string', Rule::in(ImageUpload::ALLOWED_MIME_TYPES)],
-            'banner_size_bytes' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:12582912'],
+            'banner_size_bytes' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.ImageUpload::MAX_SIZE_BYTES],
             'banner_etag' => ['sometimes', 'nullable', 'string', 'max:128'],
             'banner_uploaded_at' => ['sometimes', 'nullable', 'string', 'max:64'],
         ];

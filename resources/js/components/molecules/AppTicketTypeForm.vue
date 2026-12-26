@@ -10,15 +10,15 @@
                 :disable="fieldsDisabled"
             />
             <q-input
-                :model-value="priceCentsDisplay"
-                v-bind="priceCentsProps"
+                v-model="price"
+                v-bind="{ ...priceProps, inputmode: 'decimal' }"
                 outlined
                 dense
-                type="number"
-                :label="t('ticketTypesList.priceCents')"
-                :hint="t('ticketTypesList.priceCentsHint')"
+                :prefix="dollarSignFirst ? '$' : undefined"
+                :suffix="dollarSignFirst ? undefined : '$'"
+                :label="t('ticketTypesList.price')"
+                :hint="t('ticketTypesList.priceHint')"
                 :disable="fieldsDisabled"
-                @update:model-value="onPriceCentsInput"
             />
             <q-toggle
                 v-model="isPayWhatYouCan"
@@ -94,13 +94,14 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, watch } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import {
     createEmptyTicketTypeFormValues,
     createTicketTypeFormSchema,
     type TicketTypeFormValues,
 } from "../../models/ticket-types/ticket-types.validation";
+import { useSavedValues } from "../../composables/useSavedValues";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 const props = defineProps<{
     /**
@@ -117,24 +118,26 @@ const props = defineProps<{
     submitFn: (values: TicketTypeFormValues) => Promise<void>;
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+
+const dollarSignFirst = computed(() => !locale.value.startsWith("fr"));
 
 const ticketTypeFormSchema = computed(() =>
     createTicketTypeFormSchema(t, {
         editingTicketTypeId: props.editingTicketTypeId ?? null,
     }),
 );
-const { handleSubmit, defineField, meta, isSubmitting, resetForm, setFieldValue } =
-    useForm<TicketTypeFormValues>({
-        validationSchema: ticketTypeFormSchema,
-        initialValues: createEmptyTicketTypeFormValues(),
-    });
+const form = useForm<TicketTypeFormValues>({
+    validationSchema: ticketTypeFormSchema,
+    initialValues: createEmptyTicketTypeFormValues(),
+});
+const { handleSubmit, defineField, meta, isSubmitting, setFieldValue } = form;
 
 const referenceTicketTypeOptions = computed(() => props.referenceTicketTypeOptions ?? []);
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [title, titleProps] = quasarField("title");
-const [priceCents, priceCentsProps] = quasarField("priceCents");
+const [price, priceProps] = quasarField("price");
 const [isPayWhatYouCan] = quasarField("isPayWhatYouCan");
 const [minPerPurchase, minPerPurchaseProps] = quasarField("minPerPurchase");
 const [maxPerPurchase, maxPerPurchaseProps] = quasarField("maxPerPurchase");
@@ -160,32 +163,6 @@ const maxPerReferenceTicketDisplay = computed(() => {
     }
     return v;
 });
-
-const priceCentsDisplay = computed(() => {
-    const v = priceCents.value;
-    if (v === null || v === undefined) {
-        return "";
-    }
-    return v;
-});
-
-/**
- * @param {unknown} value
- * @returns {void}
- */
-function onPriceCentsInput(value: unknown): void {
-    if (value === "" || value === null || value === undefined) {
-        setFieldValue("priceCents", null);
-        return;
-    }
-    const n =
-        typeof value === "number" ? value : Number.parseInt(String(value), 10);
-    if (!Number.isFinite(n)) {
-        setFieldValue("priceCents", null);
-        return;
-    }
-    setFieldValue("priceCents", n);
-}
 
 /**
  * @param {unknown} value
@@ -223,22 +200,12 @@ function onMaxPerReferenceTicketInput(value: unknown): void {
     setFieldValue("maxPerReferenceTicket", n);
 }
 
-watch(
-    () => props.seed,
-    (next) => {
-        if (next != null) {
-            resetForm({
-                values: {
-                    ...createEmptyTicketTypeFormValues(),
-                    ...next,
-                },
-            });
-        } else {
-            resetForm({ values: createEmptyTicketTypeFormValues() });
-        }
-    },
-    { immediate: true },
-);
+useSavedValues(form, () => ({
+    id: props.editingTicketTypeId ?? "",
+    values: { ...createEmptyTicketTypeFormValues(), ...props.seed },
+}));
+
+defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
 
 const onValidSubmit = handleSubmit((values) => props.submitFn(values));
 </script>

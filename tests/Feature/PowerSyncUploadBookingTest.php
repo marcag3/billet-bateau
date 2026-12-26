@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Product;
@@ -109,6 +110,42 @@ class PowerSyncUploadBookingTest extends TestCase
         $this->assertDatabaseMissing('bookings', [
             'id' => $bookingId,
         ]);
+    }
+
+    public function test_accepts_a_short_contact_phone_queued_before_the_forms_refused_it(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->forProgram($program)->create();
+        $booking = Booking::factory()->forProgram($program)->forTrip($trip)->create();
+        $newBookingId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PUT',
+                    'type' => 'bookings',
+                    'id' => $newBookingId,
+                    'data' => [
+                        'program_id' => $program->getKey(),
+                        'trip_id' => $trip->getKey(),
+                        'contact_name' => 'Walk-in Guest',
+                        'contact_phone' => '123',
+                    ],
+                ],
+                [
+                    'op' => 'PATCH',
+                    'type' => 'bookings',
+                    'id' => $booking->getKey(),
+                    'data' => ['contact_phone' => '456'],
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'applied')
+            ->assertJsonPath('results.1.status', 'applied');
+
+        $this->assertDatabaseHas('bookings', ['id' => $newBookingId, 'contact_phone' => '123']);
+        $this->assertDatabaseHas('bookings', ['id' => $booking->getKey(), 'contact_phone' => '456']);
     }
 
     public function test_patch_updates_contact_phone(): void
@@ -313,6 +350,7 @@ class PowerSyncUploadBookingTest extends TestCase
             'id' => $booking->getKey(),
             'trip_id' => $tripB->getKey(),
             'deleted_at' => null,
+            'cancelled_by' => null,
         ]);
     }
 
@@ -410,7 +448,9 @@ class PowerSyncUploadBookingTest extends TestCase
         $user = User::factory()->create();
         $program = Program::factory()->withOwner($user)->create();
         $trip = Trip::factory()->forProgram($program)->create();
-        $booking = Booking::factory()->forTrip($trip)->create();
+        $booking = Booking::factory()->forTrip($trip)->create([
+            'cancelled_by' => BookingCancelledBy::Customer,
+        ]);
         $booking->delete();
 
         $this->actingAs($user)->postJson('/api/powersync/upload', [
@@ -528,6 +568,7 @@ class PowerSyncUploadBookingTest extends TestCase
 
         $booking->refresh();
         $this->assertTrue($booking->trashed());
+        $this->assertSame(BookingCancelledBy::Staff, $booking->cancelled_by);
         $this->assertNull($booking->cancelled_by_voyage_id);
     }
 
@@ -883,5 +924,35 @@ class PowerSyncUploadBookingTest extends TestCase
         ])->assertOk();
 
         Notification::assertSentOnDemandTimes(BookingModifiedNotification::class, 1);
+    }
+
+    public function test_patch_soft_delete_keeps_the_customers_earlier_cancellation(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $booking = Booking::factory()->forProgram($program)->create([
+            'cancelled_by' => BookingCancelledBy::Customer,
+            'deleted_at' => '2026-07-01 12:00:00',
+        ]);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PATCH',
+                    'type' => 'bookings',
+                    'id' => $booking->getKey(),
+                    'data' => [
+                        'deleted_at' => '2026-07-02T12:00:00Z',
+                        'cancelled_by' => 'staff',
+                    ],
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertDatabaseHas('bookings', [
+            'id' => $booking->getKey(),
+            'cancelled_by' => BookingCancelledBy::Customer->value,
+            'deleted_at' => '2026-07-01 12:00:00',
+        ]);
     }
 }

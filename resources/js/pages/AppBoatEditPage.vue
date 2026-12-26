@@ -15,7 +15,7 @@
                         <q-btn flat round dense icon="chevron_right" :aria-label="t('boatsList.nextBoat')"
                             :disable="!neighbors.next" @click="goNext" />
                     </div>
-                    <div v-if="neighbors.total > 0 && neighbors.index >= 0" class="col-12 text-caption text-grey-8">
+                    <div v-if="neighbors.total > 0 && neighbors.index >= 0" class="col-12 text-caption text-grey-9">
                         {{
                             t("boatsList.positionInList", {
                                 index: neighbors.index + 1,
@@ -61,7 +61,7 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
 import { useRoute, useRouter } from "vue-router";
@@ -77,6 +77,7 @@ import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 const powersync = getAppPowerSyncContext();
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
+import { useSavedValues } from "../composables/useSavedValues";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { parseOptionalNonNegativeInt } from "../validation/zod-fields";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
@@ -161,16 +162,16 @@ const boatSwitcherOptions = computed(() =>
 );
 
 const editSchema = createBoatCreateFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting, setValues, resetForm } =
-    useForm<BoatCreateFormValues>({
-        validationSchema: editSchema,
-        initialValues: {
-            name: "",
-            capacity: null,
-            notes: "",
-            boatTypeId: null,
-        } as unknown as BoatCreateFormValues,
-    });
+const form = useForm<BoatCreateFormValues>({
+    validationSchema: editSchema,
+    initialValues: {
+        name: "",
+        capacity: null,
+        notes: "",
+        boatTypeId: null,
+    } as unknown as BoatCreateFormValues,
+});
+const { handleSubmit, defineField, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 
@@ -179,36 +180,27 @@ const [editCapacity, editCapacityProps] = quasarField("capacity");
 const [editNotes, editNotesProps] = quasarField("notes");
 const [editBoatTypeId, editBoatTypeIdProps] = quasarField("boatTypeId");
 
-function syncFormFromBoat() {
+useSavedValues(form, () => {
     const b = currentBoat.value;
     if (!b) {
-        return;
+        return null;
     }
-    setValues({
-        name: String(b.name ?? ""),
-        capacity:
-            b.capacity === null || b.capacity === undefined
-                ? null
-                : Number(b.capacity),
-        notes: String(b.notes ?? ""),
-        boatTypeId:
-            b.boat_type_id == null || String(b.boat_type_id).length === 0
-                ? null
-                : String(b.boat_type_id),
-    });
-}
-
-watch(
-    [currentBoat, boatId],
-    () => {
-        if (currentBoat.value) {
-            syncFormFromBoat();
-        } else {
-            resetForm();
-        }
-    },
-    { immediate: true },
-);
+    return {
+        id: String(b.id),
+        values: {
+            name: String(b.name ?? ""),
+            capacity:
+                b.capacity === null || b.capacity === undefined
+                    ? null
+                    : Number(b.capacity),
+            notes: String(b.notes ?? ""),
+            boatTypeId:
+                b.boat_type_id == null || String(b.boat_type_id).length === 0
+                    ? null
+                    : String(b.boat_type_id),
+        } as BoatCreateFormValues,
+    };
+});
 
 function onSwitchBoat(nextId: string | null | undefined) {
     if (nextId == null || String(nextId) === String(boatId.value)) {
@@ -253,12 +245,12 @@ const onSaveSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
                     : null;
             const col = boatsCollection.value;
             if (!col) throw new Error("Boats collection not ready.");
-            col.update(id, (draft) => {
+            await col.update(id, (draft) => {
                 draft.name = String(values.name).trim();
                 draft.capacity = cap;
                 draft.notes = notes.length > 0 ? notes : null;
                 draft.boat_type_id = nextTypeId;
-            });
+            }).isPersisted.promise;
             void powersync.refreshOutboxSnapshot();
         },
         {
@@ -278,12 +270,15 @@ function confirmDelete() {
         message: t("boatsList.deleteConfirmMessage", {
             name: String(b.name ?? ""),
         }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             isDeleting.value = true;
             try {
                 const col = boatsCollection.value;
                 if (!col) return;
-                col.delete(String(b.id));
+                await col.delete(String(b.id)).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
                 $q.notify({
                     type: "positive",

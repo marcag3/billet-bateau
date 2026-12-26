@@ -1,72 +1,76 @@
 <template>
-    <div
-        class="row items-start wrap gap-1 [&_.q-btn]:max-w-full [&_.q-btn-dropdown]:max-w-full"
-        :class="compact && '[&_.q-btn]:min-w-7 [&_.q-btn]:px-1'"
-        @click.stop
-        @mousedown.stop
-    >
-        <q-btn-dropdown
-            flat
-            dense
-            no-caps
-            size="sm"
-            color="primary"
-            :icon="compact ? 'event_note' : undefined"
-            :label="compact ? undefined : t('tripsCalendar.applyTemplateDay')"
-            :aria-label="t('tripsCalendar.applyTemplateDay')"
-            :disable="disabled || templateDays.length === 0"
-        >
-            <q-list dense style="min-width: 12rem">
-                <q-item
-                    v-for="td in templateDays"
-                    :key="td.id"
-                    v-close-popup
-                    clickable
-                    @click="$emit('apply', td.id)"
-                >
-                    <q-item-section>{{ td.name }}</q-item-section>
+    <!-- A click on the header of a day selects this day. -->
+    <div class="w-full text-center pb-1" @click.stop @mousedown.stop>
+        <AppMoreActionsMenu :name="t('tripsCalendar.dayActions', { date: dayLabel })">
+            <div role="group" :aria-label="t('tripsCalendar.applyTemplateDay')">
+                <q-item-label header class="text-grey-9 pb-2!">
+                    {{ t("tripsCalendar.applyTemplateDay") }}
+                </q-item-label>
+                <q-item v-for="templateDay in templateDays" :key="templateDay.id" clickable
+                    @click="emit('apply', templateDay.id)">
+                    <q-item-section avatar>
+                        <q-icon name="event_note" />
+                    </q-item-section>
+                    <q-item-section>{{ templateDay.name }}</q-item-section>
                 </q-item>
                 <q-item v-if="templateDays.length === 0">
-                    <q-item-section class="text-grey text-caption">
+                    <q-item-section class="text-grey-9 text-caption">
                         {{ t("tripsCalendar.applyTemplateDayNoTemplates") }}
                     </q-item-section>
                 </q-item>
-            </q-list>
-        </q-btn-dropdown>
-        <q-btn
-            flat
-            dense
-            no-caps
-            size="sm"
-            color="negative"
-            icon="delete_sweep"
-            :label="compact ? undefined : t('tripsCalendar.clearUnbookedTripsForDay')"
-            :aria-label="t('tripsCalendar.clearUnbookedTripsForDay')"
-            :disable="disabled"
-            @click="$emit('clearUnbooked')"
-        />
+            </div>
+            <q-separator />
+            <q-item clickable :disable="!canClear" :class="canClear && 'text-negative'" @click="emit('clear')">
+                <q-item-section avatar>
+                    <q-icon name="delete_sweep" />
+                </q-item-section>
+                <q-item-section>
+                    <q-item-label>{{ t("tripsCalendar.clearTrips") }}</q-item-label>
+                    <q-item-label caption class="text-grey-9">{{ clearHint }}</q-item-label>
+                </q-item-section>
+            </q-item>
+        </AppMoreActionsMenu>
     </div>
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import AppMoreActionsMenu from "../ui/AppMoreActionsMenu.vue";
+import type { ClearableTrips } from "../../composables/useTripsCalendar";
 
 export interface TemplateDayOption {
     id: string;
     name: string;
 }
 
-defineProps<{
-    /** Smaller controls (e.g. month grid cells). */
-    compact?: boolean;
-    disabled?: boolean;
+const props = defineProps<{
+    /** Names the menu, such as « jeudi 24 décembre ». */
+    dayLabel: string;
     templateDays: TemplateDayOption[];
+    /** `null` while the bookings load. */
+    clearableTrips: ClearableTrips | null;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
     apply: [templateDayId: string];
-    clearUnbooked: [];
+    clear: [];
 }>();
 
 const { t } = useI18n();
+
+const canClear = computed(() => (props.clearableTrips?.removable ?? 0) > 0);
+
+const clearHint = computed(() => {
+    if (props.clearableTrips == null) {
+        return "";
+    }
+    const { removable, booked } = props.clearableTrips;
+    if (removable > 0) {
+        return t("tripsCalendar.clearTripsCount", { count: removable }, removable);
+    }
+    return booked > 0
+        ? t("tripsCalendar.clearTripsAllBooked")
+        : t("tripsCalendar.clearTripsNone");
+});
 </script>

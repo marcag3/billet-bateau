@@ -1,6 +1,9 @@
 import { LogLevels, type LogRecord, type PowerSyncLogger } from "@powersync/common";
 import * as Sentry from "@sentry/vue";
-import { shouldSuppressPowerSyncErrorForSentry } from "./sync-health";
+import {
+    formatSyncErrorMessage,
+    shouldSuppressPowerSyncErrorForSentry,
+} from "./sync-health";
 import { syncHealthSnapshot } from "./sync-health-state";
 
 function resolveLogLevelName(level: number): Sentry.SeverityLevel {
@@ -26,11 +29,19 @@ function resolveErrorData(error: unknown): Record<string, unknown> {
     return { error: typeof error === "object" && error !== null ? error : String(error) };
 }
 
+/** How PowerSync words the failure of a worker, which it reports nowhere else. */
+const WORKER_ERROR_MESSAGE = "Error in database or sync worker";
+
 /**
  * PowerSync logger passed to `new PowerSyncDatabase({ logger })`: records breadcrumbs,
  * forwards warnings/errors to the console and reports errors to Sentry.
+ *
+ * @param options
+ * @param options.onWorkerError
  */
-export function createPowerSyncLogger(): PowerSyncLogger {
+export function createPowerSyncLogger(
+    options: { onWorkerError?: () => void } = {},
+): PowerSyncLogger {
     const minimumLevel = import.meta.env.PROD ? LogLevels.warn : LogLevels.debug;
 
     return {
@@ -61,14 +72,26 @@ export function createPowerSyncLogger(): PowerSyncLogger {
 
             console.error("PowerSync ERROR:", mainMessage, extraData);
 
+            if (mainMessage.startsWith(WORKER_ERROR_MESSAGE)) {
+                options.onWorkerError?.();
+            }
+
             const snapshot = syncHealthSnapshot.value;
 
+            // PowerSync logs « Sync error » and gives the cause apart.
+            const messages = [
+                mainMessage,
+                formatSyncErrorMessage(record.error),
+            ].filter((message) => message.length > 0);
+
             if (
-                shouldSuppressPowerSyncErrorForSentry(mainMessage, {
-                    browserOnline: snapshot.browserOnline,
-                    connectingSinceMs: snapshot.connectingSinceMs,
-                    nowMs: Date.now(),
-                })
+                messages.some((message) =>
+                    shouldSuppressPowerSyncErrorForSentry(message, {
+                        browserOnline: snapshot.browserOnline,
+                        connectingSinceMs: snapshot.connectingSinceMs,
+                        nowMs: Date.now(),
+                    }),
+                )
             ) {
                 return;
             }

@@ -1,7 +1,7 @@
 <template>
     <q-btn
         class="ml-4"
-        :class="onDarkHeader && 'text-[rgba(255,255,255,0.92)]'"
+        :class="onDarkHeader && 'text-white/92'"
         flat
         round
         dense
@@ -17,7 +17,8 @@
             transition-show="jump-down"
             transition-hide="jump-up"
         >
-            <q-list dense>
+            <!-- The languages are buttons, which a list may not hold directly. -->
+            <q-list dense role="none">
                 <q-item
                     v-for="opt in langOptions"
                     :key="opt.value"

@@ -18,7 +18,7 @@ final class BoatTypePatchData extends Data
 {
     public function __construct(
         #[WithCast(TrimmedStringCast::class)]
-        public string|Optional $name = new Optional,
+        public string|Optional|null $name = new Optional,
         #[WithCast(TrimmedNullableStringCast::class)]
         public string|Optional|null $banner_object_key = new Optional,
         public string|Optional|null $banner_mime_type = new Optional,
@@ -42,7 +42,7 @@ final class BoatTypePatchData extends Data
                 ImageUpload::objectKeyValidationRule(),
             ],
             'banner_mime_type' => ['sometimes', 'nullable', 'string', Rule::in(ImageUpload::ALLOWED_MIME_TYPES)],
-            'banner_size_bytes' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:12582912'],
+            'banner_size_bytes' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.ImageUpload::MAX_SIZE_BYTES],
             'banner_etag' => ['sometimes', 'nullable', 'string', 'max:128'],
             'banner_uploaded_at' => ['sometimes', 'nullable', 'string', 'max:64'],
         ];

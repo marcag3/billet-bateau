@@ -1,30 +1,19 @@
 import { store } from "../../actions/App/Http/Controllers/Api/ProgramInvitationController";
-import { csrfCookie } from "../../routes/sanctum";
 import {
     buildJsonHeaders,
+    ensureCsrfCookie,
     fetchWith419Retry,
     getCsrfHeaders,
+    JsonRequestError,
     parseJsonPayload,
 } from "../../services/http.client";
 import { i18n, translate } from "../../utilities/i18n";
-
-export async function ensureSanctumCsrfCookie(): Promise<void> {
-    const response = await fetch(csrfCookie.url(), {
-        method: "GET",
-        credentials: "same-origin",
-        headers: buildJsonHeaders({}, { includeRequestedWith: true }),
-    });
-
-    if (!response.ok) {
-        throw new Error(translate("auth.unableInitCsrf"));
-    }
-}
 
 export async function sendProgramAdminInvitation(
     programId: string,
     email: string,
 ): Promise<void> {
-    await ensureSanctumCsrfCookie();
+    await ensureCsrfCookie();
 
     const response = await fetchWith419Retry(store.url(programId), {
         method: "POST",
@@ -50,6 +39,6 @@ export async function sendProgramAdminInvitation(
             errors?.email?.[0] ??
             (payload as { message?: unknown }).message ??
             translate("programsInvite.acceptFailed");
-        throw new Error(String(first));
+        throw new JsonRequestError(String(first), response.status);
     }
 }

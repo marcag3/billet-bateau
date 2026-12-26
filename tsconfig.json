@@ -10,8 +10,13 @@
         "allowImportingTsExtensions": false,
         "resolveJsonModule": true,
         "isolatedModules": true,
+        "noEmit": true,
         "esModuleInterop": true,
         "types": ["vite/client", "vitest/globals"]
+    },
+    "vueCompilerOptions": {
+        "checkUnknownProps": true,
+        "dataAttributes": ["data-*"]
     },
     "include": ["resources/js/**/*.ts", "resources/js/**/*.vue", "resources/js/env.d.ts"],
     "exclude": ["node_modules", "vendor"]

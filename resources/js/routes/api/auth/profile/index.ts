@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Auth\ProfileController::update
-* @see app/Http/Controllers/Auth/ProfileController.php:12
+* @see app/Http/Controllers/Auth/ProfileController.php:18
 * @route '/api/auth/profile'
 */
 export const update = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -16,7 +16,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\ProfileController::update
-* @see app/Http/Controllers/Auth/ProfileController.php:12
+* @see app/Http/Controllers/Auth/ProfileController.php:18
 * @route '/api/auth/profile'
 */
 update.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ update.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\ProfileController::update
-* @see app/Http/Controllers/Auth/ProfileController.php:12
+* @see app/Http/Controllers/Auth/ProfileController.php:18
 * @route '/api/auth/profile'
 */
 update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({

@@ -1,0 +1,205 @@
+import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { Quasar } from 'quasar';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ref, shallowRef } from 'vue';
+import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
+import AppProductSelectField from '../../components/organisms/AppProductSelectField.vue';
+import AppTemplateDayEditPage from '../../pages/AppTemplateDayEditPage.vue';
+import { quasarOptions } from '../../quasar.options';
+import fr from '../../utilities/locales/fr';
+import { button, question, settleDialogs } from '../mocks/dialogs';
+import { localCollection } from '../mocks/local-collection';
+
+const context = vi.hoisted(() => ({ collections: {} }) as Record<string, unknown>);
+
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => context }));
+
+enableAutoUnmount(afterEach);
+
+const program_id = 'program-1';
+const RABASKA = { id: 'rabaska', program_id, name: 'Rabaska', capacity: 10, boat_type_id: 'canoe', water_route_id: 'loop' };
+const SUNSET = { id: 'sunset', program_id, name: 'Coucher de soleil', capacity: 6, boat_type_id: null, water_route_id: null };
+const TICKET_SETUP = JSON.stringify({
+    policy: 'custom',
+    allowed_ticket_type_ids: ['adult'],
+    min_per_booking: 2,
+    max_per_booking: null,
+    notes: null,
+});
+const SLOT = {
+    id: 'slot-1',
+    template_day_id: 'day-1',
+    product_id: 'rabaska' as string | null,
+    sort_order: 0,
+    departure_time: '10:00:00',
+    // From when the product was chosen: it has more seats since.
+    capacity: 8,
+    boat_type_id: 'canoe',
+    water_route_id: 'loop',
+    ticket_setup: TICKET_SETUP,
+    internal_notes: null,
+};
+
+async function mountPage({ slot = {}, products = [RABASKA, SUNSET] }: { slot?: Partial<typeof SLOT>; products?: (typeof RABASKA | typeof SUNSET)[] }) {
+    const slots = localCollection([{ ...SLOT, ...slot }]);
+    Object.assign(context, {
+        activeProgramIdRef: ref(program_id),
+        hasBootstrappedCollection: ref(true),
+        refreshOutboxSnapshot: vi.fn(),
+    });
+    // The slots model keeps the collections object that it gets first.
+    Object.assign(context.collections as object, {
+        products: shallowRef(localCollection(products)),
+        boat_types: shallowRef(localCollection([{ id: 'canoe', program_id, name: 'Canot' }])),
+        water_routes: shallowRef(localCollection([{ id: 'loop', program_id, name: 'Boucle', duration_minutes: 45 }])),
+        ticket_types: shallowRef(localCollection([{ id: 'adult', program_id, title: 'Adulte' }])),
+        template_days: shallowRef(localCollection([{ id: 'day-1', program_id, name: 'Semaine' }])),
+        template_day_slots: shallowRef(slots),
+    });
+    const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+            { path: '/:programId/:templateDayId', component: AppTemplateDayEditPage },
+            { path: '/days/:programId', name: 'template-days.list', component: { render: () => null } },
+            { path: '/all/products/:programId', name: 'products.list', component: { render: () => null } },
+        ],
+    });
+    await router.push('/program-1/day-1');
+    const page = mount(RouterView, {
+        attachTo: document.body,
+        global: {
+            plugins: [
+                [Quasar, quasarOptions],
+                router,
+                createI18n({ legacy: false, locale: 'fr', messages: { fr } }),
+            ],
+            stubs: {
+                AppEntityEditPageLayout: { template: '<div><slot /></div>' },
+                AppDayCalendar: {
+                    template: `<div data-testid="slots"><slot name="day-body" :scope="{
+                        timestamp: { date: '2000-01-01' }, timeStartPos: () => 0, timeDurationHeight: () => 10 }" />
+                        <button data-testid="add" @click="$emit('click-time', { time: '14:00' })" /></div>`,
+                },
+            },
+        },
+    });
+    await settleDialogs();
+
+    return {
+        slots,
+        slotButton: () => page.get<HTMLElement>('[data-testid="slots"] .q-btn'),
+        async open(selector: string) {
+            page.get<HTMLElement>(`[data-testid="slots"] ${selector}`).element.click();
+            await settleDialogs();
+        },
+        async choose(productId: string | null) {
+            page.getComponent(AppProductSelectField).vm.$emit('update:modelValue', productId);
+            await settleDialogs();
+        },
+        dialogText: () => document.querySelector('.q-dialog')?.textContent ?? '',
+    };
+}
+
+async function click(label: string): Promise<void> {
+    button(label).click();
+    await settleDialogs();
+}
+
+const text = (element: { text: () => string }) => element.text().replace(/\s/g, ' ');
+
+beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-06-15T14:50:00Z') });
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe('the slots of a template day', () => {
+    it('show their product as it is now', async () => {
+        const { slotButton } = await mountPage({});
+
+        expect(text(slotButton())).toBe('10 h 00 · Rabaska · Capacité : 10 · Canot · Boucle');
+    });
+
+    it.each([null, 'deleted-product'])('say when they have no product (%s), with what they had', async (product_id) => {
+        const { slotButton } = await mountPage({ slot: { product_id } });
+
+        expect(text(slotButton())).toContain('10 h 00 · Produit à choisir · Capacité : 8 · Canot · Boucle');
+        expect(slotButton().find('.q-icon').text()).toBe('warning');
+    });
+});
+
+describe('the form of a slot', () => {
+    it('creates a slot with its product, and a copy of its details for older apps', async () => {
+        const { slots, open, choose, dialogText } = await mountPage({});
+        await open('[data-testid="add"]');
+        await choose('rabaska');
+        expect(dialogText()).toContain('Capacité : 10 · Canot · Boucle');
+
+        await click(fr.templateDaysList.addSlot);
+
+        expect(slots.toArray.find(({ id }) => id !== 'slot-1')).toMatchObject({
+            departure_time: '14:00:00',
+            product_id: 'rabaska',
+            capacity: 10,
+            boat_type_id: 'canoe',
+            water_route_id: 'loop',
+        });
+    });
+
+    it.each([fr.templateDaysList.addSlot, fr.templateDaysList.addSlotAndAnother])('refuses a slot without a product: %s', async (label) => {
+        const { slots, open, dialogText } = await mountPage({});
+        await open('[data-testid="add"]');
+
+        await click(label);
+
+        expect(slots.size).toBe(1);
+        expect(dialogText()).toContain(fr.templateDaysList.addSlotTitle);
+    });
+
+    it('changes the product without touching the ticket setup', async () => {
+        const { slots, open, choose } = await mountPage({});
+        await open('.q-btn');
+        await choose('sunset');
+
+        await click(fr.templateDaysList.saveSlot);
+
+        expect(slots.get('slot-1')).toMatchObject({
+            ...SLOT,
+            product_id: 'sunset',
+            capacity: 6,
+            boat_type_id: null,
+            water_route_id: null,
+        });
+    });
+
+    it('leaves the copied details alone while the product stays: the server would look for another product', async () => {
+        const { slots, open } = await mountPage({});
+        await open('.q-btn');
+
+        await click(fr.templateDaysList.saveSlot);
+
+        expect(slots.get('slot-1')).toMatchObject(SLOT);
+    });
+
+    it('asks for a product when the slot has lost its own, and closes without a question', async () => {
+        const { open, dialogText } = await mountPage({ slot: { product_id: 'deleted-product' } });
+        await open('.q-btn');
+
+        expect(dialogText()).toContain(fr.templateDaysList.productMissingNotice);
+        expect(dialogText()).toContain("Prévu jusqu'ici : Capacité : 8 · Canot · Boucle");
+
+        await click(fr.templateDaysList.cancel);
+        expect(question()).toBeNull();
+    });
+
+    it('leads to the products when the program has none', async () => {
+        const { open, dialogText } = await mountPage({ products: [] });
+        await open('[data-testid="add"]');
+
+        expect(dialogText()).toContain(fr.templateDaysList.noProducts);
+        expect(document.querySelector('.q-dialog a')?.getAttribute('href')).toBe('/all/products/program-1');
+    });
+});

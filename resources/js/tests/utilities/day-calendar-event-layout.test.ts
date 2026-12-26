@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
     assignOverlappingIntervalColumnLayout,
+    calendarOpeningTime,
     computeCalendarEventHeightPx,
     DEFAULT_CALENDAR_EVENT_INTERVAL_MINUTES,
     normalizeCalendarEventDurationMinutes,
     wallClockHmAfterMinutes,
 } from "../../utilities/day-calendar-event-layout";
+
+describe("calendarOpeningTime", () => {
+    it.each([
+        { times: ["14:00", "09:15", "11:00"], opening: "08:15" },
+        { times: ["00:30", "10:00"], opening: "00:00" },
+        { times: [], opening: "08:00" },
+    ])("opens at $opening for $times", ({ times, opening }) => {
+        expect(calendarOpeningTime(times)).toBe(opening);
+    });
+});
 
 describe("normalizeCalendarEventDurationMinutes", () => {
     it("returns positive integers unchanged", () => {

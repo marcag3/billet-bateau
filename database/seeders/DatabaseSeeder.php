@@ -21,9 +21,10 @@ class DatabaseSeeder extends Seeder
             BoatSnapshotSeeder::class,
             WaterRouteSnapshotSeeder::class,
             TemplateDaySnapshotSeeder::class,
-            TemplateDaySlotSnapshotSeeder::class,
             TicketTypeSnapshotSeeder::class,
             TripSnapshotSeeder::class,
+            // After the trips, which seed the products.
+            TemplateDaySlotSnapshotSeeder::class,
         ]);
     }
 }

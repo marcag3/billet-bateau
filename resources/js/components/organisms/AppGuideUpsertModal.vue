@@ -1,7 +1,9 @@
 <template>
-    <q-dialog
+    <AppFormDialog
         v-model="dialogModel"
-        persistent
+        aria-labelledby="guide-form-title"
+        :has-changes="formRef?.hasChanges ?? false"
+        :is-saving="formRef?.isSaving ?? false"
         @hide="onDialogHide"
     >
         <q-card
@@ -9,33 +11,33 @@
             style="width: min(560px, 92vw); max-width: 100%"
         >
             <q-card-section class="row items-center pb-0">
-                <div class="text-h6">
+                <h2 id="guide-form-title" class="text-h6 m-0">
                     {{
                         modalMode === "edit"
                             ? t("guidesList.editPageTitle")
                             : t("guidesList.createPageTitle")
                     }}
-                </div>
+                </h2>
                 <q-space />
                 <q-btn
+                    v-close-popup
                     flat
                     round
                     dense
                     icon="close"
                     :aria-label="t('common.cancel')"
-                    @click="closeModal"
                 />
             </q-card-section>
 
             <q-card-section>
-                <AppGuideForm :seed="formSeed" :submit-fn="onSubmitGuide">
+                <AppGuideForm :key="editingId" ref="formRef" :seed="formSeed" :submit-fn="onSubmitGuide">
                     <template #actions="{ meta, isSubmitting: formSubmitting }">
                         <div class="row justify-end gap-2 mt-4">
                             <q-btn
+                                v-close-popup
                                 flat
                                 :label="t('common.cancel')"
                                 :disable="formSubmitting"
-                                @click="closeModal"
                             />
                             <q-btn
                                 color="primary"
@@ -53,13 +55,14 @@
                 </AppGuideForm>
             </q-card-section>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
+import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppGuideForm from "../molecules/AppGuideForm.vue";
 import type { GuideFormValues } from "../../models/guides/guides.validation";
 import type { GuideOutput } from "../../powersync/guides.collection";
@@ -73,6 +76,7 @@ const { runWithNotify } = useNotifyAsyncAction();
 const guidesCollection = powersync.collections.guides;
 
 const dialogModel = ref(false);
+const formRef = useTemplateRef<InstanceType<typeof AppGuideForm>>("formRef");
 const modalMode = ref<"create" | "edit">("create");
 const editingId = ref("");
 const formSeed = ref<Partial<GuideFormValues> | null>(null);
@@ -126,9 +130,9 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
                 trimmedName.length > 0 ? trimmedName : "Untitled";
 
             if (wasEditing) {
-                col.update(idSnapshot, (draft) => {
+                await col.update(idSnapshot, (draft) => {
                     draft.name = name;
-                });
+                }).isPersisted.promise;
                 void powersync.refreshOutboxSnapshot();
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();

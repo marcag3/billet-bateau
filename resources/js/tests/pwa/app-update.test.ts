@@ -1,7 +1,9 @@
+import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     APP_SERVICE_WORKER_SCOPE,
     APP_SERVICE_WORKER_SCRIPT_URL,
+    WORKER_ASSETS_SCOPE,
 } from "../../pwa/constants";
 import {
     handleLazyChunkLoadError,
@@ -193,6 +195,20 @@ describe("pwa", () => {
             });
         });
 
+        it("also covers the scripts of the web workers, which no page scope reaches", async () => {
+            const { register } = stubServiceWorkerEnvironment();
+            const { registerAppServiceWorker } = await loadRegisterModule();
+
+            registerAppServiceWorker();
+
+            await vi.waitFor(() => {
+                expect(register).toHaveBeenCalledWith(
+                    APP_SERVICE_WORKER_SCRIPT_URL,
+                    { scope: WORKER_ASSETS_SCOPE },
+                );
+            });
+        });
+
         it("updates when a registration already exists at the expected script", async () => {
             const update = vi.fn();
             const { register } = stubServiceWorkerEnvironment({
@@ -206,7 +222,34 @@ describe("pwa", () => {
                 expect(update).toHaveBeenCalled();
             });
 
-            expect(register).not.toHaveBeenCalled();
+            expect(register).not.toHaveBeenCalledWith(
+                APP_SERVICE_WORKER_SCRIPT_URL,
+                { scope: APP_SERVICE_WORKER_SCOPE },
+            );
+        });
+
+        it("keeps the service worker when the device is offline, for the next start", async () => {
+            vi.spyOn(console, "error").mockImplementation(() => undefined);
+            const update = vi
+                .fn()
+                .mockRejectedValue(new TypeError("Failed to update a ServiceWorker"));
+            const unregister = vi.fn().mockResolvedValue(true);
+            const { register } = stubServiceWorkerEnvironment({
+                existingRegistration: { update, unregister },
+            });
+            const { registerAppServiceWorker } = await loadRegisterModule();
+
+            registerAppServiceWorker();
+            await vi.waitFor(() => {
+                expect(update).toHaveBeenCalled();
+            });
+            await flushPromises();
+
+            expect(unregister).not.toHaveBeenCalled();
+            expect(register).not.toHaveBeenCalledWith(
+                APP_SERVICE_WORKER_SCRIPT_URL,
+                { scope: APP_SERVICE_WORKER_SCOPE },
+            );
         });
 
         it("re-registers when an existing registration uses a stale script url", async () => {

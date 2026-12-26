@@ -13,9 +13,13 @@ use App\Models\User;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
 use App\Notifications\BookingConfirmationNotification;
+use App\Notifications\ConfirmBookingEmailNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class PublicBookingApiTest extends TestCase
@@ -48,10 +52,7 @@ class PublicBookingApiTest extends TestCase
         $r->assertJsonPath('data.trips.0.remaining_capacity', 20);
         $r->assertJsonPath('data.trips.0.product_name', 'Lake run');
         $r->assertJsonPath('data.trips.0.product_banner_url', null);
-        $r->assertJsonPath('data.trips.0.boat_type_id', null);
         $r->assertJsonPath('data.trips.0.boat_type_banner_url', null);
-        $r->assertJsonPath('data.trips.0.water_route_id', null);
-        $r->assertJsonPath('data.trips.0.water_route_trace_geojson', null);
         $r->assertJsonPath('data.ticket_types.0.id', $type->getKey());
         $r->assertJsonPath('data.ticket_types.0.title', 'Adult');
         $r->assertJsonPath('data.ticket_types.0.depends_on_ticket_type_id', null);
@@ -86,14 +87,14 @@ class PublicBookingApiTest extends TestCase
             ->assertJsonPath('data.trips.0.product_banner_url', 'https://cdn.example/'.$key);
     }
 
-    public function test_booking_options_includes_boat_type_banner_and_route_trace_geojson_when_set(): void
+    public function test_booking_options_includes_only_the_displayed_boat_type_and_route_details(): void
     {
         config(['media.public_base_url' => 'https://cdn.example']);
 
         $u = User::factory()->create();
         $program = Program::factory()->withOwner($u)->create([
             'is_active' => true,
-            'slug' => 'trace-prog',
+            'slug' => 'route-prog',
         ]);
 
         $trip = Trip::factory()->forProgram($program)->create([
@@ -108,6 +109,8 @@ class PublicBookingApiTest extends TestCase
         $waterRoute = WaterRoute::factory()->create([
             'program_id' => $program->getKey(),
             'name' => 'River Loop',
+            'duration_minutes' => 60,
+            'preparation_minutes' => 15,
         ]);
 
         $trip->product->forceFill([
@@ -115,20 +118,17 @@ class PublicBookingApiTest extends TestCase
             'water_route_id' => $waterRoute->getKey(),
         ])->save();
 
-        $response = $this->getJson('/api/public/programs/trace-prog/booking-options')
+        $response = $this->getJson('/api/public/programs/route-prog/booking-options')
             ->assertOk()
-            ->assertJsonPath('data.trips.0.boat_type_id', $boatType->getKey())
-            ->assertJsonPath('data.trips.0.boat_type_name', 'Open deck')
             ->assertJsonPath('data.trips.0.boat_type_banner_url', 'https://cdn.example/uploads/boat-banner.png')
-            ->assertJsonPath('data.trips.0.water_route_id', $waterRoute->getKey())
-            ->assertJsonPath('data.trips.0.water_route_name', 'River Loop');
+            ->assertJsonPath('data.trips.0.water_route_name', 'River Loop')
+            ->assertJsonPath('data.trips.0.water_route_duration_minutes', 60)
+            ->assertJsonMissingPath('data.trips.0.boat_type_id')
+            ->assertJsonMissingPath('data.trips.0.boat_type_name')
+            ->assertJsonMissingPath('data.trips.0.water_route_id')
+            ->assertJsonMissingPath('data.trips.0.water_route_trace_geojson');
 
-        $traceGeoJsonRaw = $response->json('data.trips.0.water_route_trace_geojson');
-        $this->assertIsString($traceGeoJsonRaw);
-        $traceGeoJson = json_decode($traceGeoJsonRaw, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('LineString', $traceGeoJson['type'] ?? null);
-        $this->assertIsArray($traceGeoJson['coordinates'] ?? null);
-        $this->assertNotEmpty($traceGeoJson['coordinates'] ?? []);
+        $this->assertStringNotContainsString('preparation', $response->getContent());
     }
 
     public function test_booking_options_excludes_past_trips(): void
@@ -342,9 +342,49 @@ class PublicBookingApiTest extends TestCase
         );
     }
 
+    public function test_store_returns_what_the_guest_needs_to_come_and_pay(): void
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create([
+            'slug' => 'book-me',
+            'name' => 'Harbor Tours',
+            'line_1' => '12 rue du Quai',
+            'line_2' => null,
+            'city' => 'Québec',
+            'postal_code' => null,
+            'country' => null,
+            'timezone' => 'America/Toronto',
+            'email_signature' => 'Private line 418 555-0199',
+        ]);
+        $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()->startOfSecond()]);
+        $trip->product->forceFill(['capacity' => 10, 'name' => 'Sunset run'])->save();
+        $types = TicketType::factory()->forProgram($program);
+        $adult = $types->create(['title' => 'Adult', 'price_cents' => 2500, 'max_per_purchase' => 10]);
+        $child = $types->create(['title' => 'Child', 'price_cents' => 1000, 'max_per_purchase' => 10]);
+        $types->create(['title' => 'Senior']);
+
+        $response = $this->postJson('/api/public/programs/book-me/bookings', [
+            'trip_id' => $trip->getKey(),
+            'ticket_quantities' => [$adult->getKey() => 2, $child->getKey() => 1],
+            'contact_name' => 'Alex River',
+            'contact_email' => 'alex@example.com',
+            'country' => 'CA',
+        ])->assertCreated();
+
+        $response
+            ->assertJsonPath('data.summary.product_name', 'Sunset run')
+            ->assertJsonPath('data.summary.departure_at', $trip->scheduled_departure_at->toIso8601String())
+            ->assertJsonPath('data.summary.timezone', 'America/Toronto')
+            ->assertJsonPath('data.summary.address', '12 rue du Quai, Québec')
+            ->assertJsonPath('data.summary.map_url', 'https://www.google.com/maps/search/?api=1&query=12%20rue%20du%20Quai%2C%20Qu%C3%A9bec')
+            ->assertJsonPath('data.total.price_cents', 6000);
+        $this->assertStringNotContainsString('555-0199', $response->getContent());
+        $this->assertStringNotContainsString((string) Booking::query()->sole()->plainCancelToken(), $response->getContent());
+    }
+
     public function test_store_throttles_repeated_bookings_for_the_same_contact_email(): void
     {
         Notification::fake();
+        config(['bookings.max_active_per_customer' => 100]);
         $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'spam-me']);
         $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()]);
         $trip->product->forceFill(['capacity' => 50])->save();
@@ -398,7 +438,7 @@ class PublicBookingApiTest extends TestCase
         ])->assertCreated();
     }
 
-    public function test_store_sends_booking_confirmation_notification(): void
+    public function test_store_asks_the_guest_to_confirm_their_email(): void
     {
         Notification::fake();
 
@@ -428,8 +468,8 @@ class PublicBookingApiTest extends TestCase
         ])->assertCreated();
 
         Notification::assertSentOnDemand(
-            BookingConfirmationNotification::class,
-            function (BookingConfirmationNotification $notification, array $channels, object $notifiable): bool {
+            ConfirmBookingEmailNotification::class,
+            function (ConfirmBookingEmailNotification $notification, array $channels, object $notifiable): bool {
                 return ($notifiable->routes['mail'] ?? null) === 'alex@example.com'
                     && $notification->booking->contact_email === 'alex@example.com';
             },
@@ -470,16 +510,8 @@ class PublicBookingApiTest extends TestCase
         $booking = Booking::query()->firstOrFail();
 
         $this->assertSame('fr', $booking->contact_locale);
-        $this->assertNotNull($booking->cancel_token_hash);
         $this->assertNotNull($booking->cancel_token);
-
-        Notification::assertSentOnDemand(
-            BookingConfirmationNotification::class,
-            function (BookingConfirmationNotification $notification) use ($booking): bool {
-                return hash('sha256', (string) $notification->plainCancelToken) === $booking->cancel_token_hash
-                    && $notification->plainCancelToken === $booking->cancel_token;
-            },
-        );
+        $this->assertSame(hash('sha256', $booking->cancel_token), $booking->cancel_token_hash);
     }
 
     public function test_booking_confirmation_notification_mail_renders_with_ticket_summary(): void
@@ -498,11 +530,14 @@ class PublicBookingApiTest extends TestCase
         ])->save();
         $type = TicketType::factory()->forProgram($program)->create(['title' => 'Adult']);
 
+        $plainToken = Str::random(64);
         $booking = Booking::query()->create([
             'program_id' => $program->getKey(),
             'trip_id' => $trip->getKey(),
             'contact_name' => 'Alex River',
             'contact_email' => 'alex@example.com',
+            'cancel_token' => $plainToken,
+            'cancel_token_hash' => hash('sha256', $plainToken),
         ]);
 
         BookingTicket::query()->create([
@@ -514,10 +549,7 @@ class PublicBookingApiTest extends TestCase
             'custom_fields' => [],
         ]);
 
-        $plainToken = Str::random(64);
-        $mail = (new BookingConfirmationNotification($booking, mailLocale: 'fr', plainCancelToken: $plainToken))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingConfirmationNotification($booking))->locale('fr'));
 
         $this->assertStringContainsString('Harbor Tours', (string) $mail->subject);
         $this->assertTrue(
@@ -526,13 +558,15 @@ class PublicBookingApiTest extends TestCase
             ),
         );
         $this->assertSame(
-            url('/bookings/cancel/'.$plainToken),
-            $mail->actionUrl,
+            [
+                ['label' => 'Changer ou voir ma réservation', 'url' => url('/customer/bookings'), 'color' => 'primary'],
+                ['label' => 'Annuler la réservation', 'url' => url('/bookings/cancel/'.$plainToken), 'color' => 'error'],
+            ],
+            $mail->viewData['actions'],
         );
-        $this->assertStringContainsString('Annuler la réservation', (string) $mail->actionText);
         $this->assertTrue(
             collect($mail->introLines)->contains(
-                static fn (string $line): bool => str_contains($line, 'Arrive 15 minutes before departure at the main dock.'),
+                static fn (string $line): bool => str_contains(html_entity_decode($line), 'Arrive 15 minutes before departure at the main dock.'),
             ),
         );
         $this->assertStringContainsString('Cordialement', (string) $mail->salutation);
@@ -543,7 +577,7 @@ class PublicBookingApiTest extends TestCase
         $this->assertCount(1, $mail->rawAttachments);
         $attachment = $mail->rawAttachments[0];
         $this->assertSame('reservation.ics', $attachment['name']);
-        $this->assertSame('text/calendar', $attachment['options']['mime']);
+        $this->assertStringStartsWith('text/calendar;', $attachment['options']['mime']);
         $ics = $attachment['data'];
         $this->assertStringContainsString('BEGIN:VCALENDAR', $ics);
         $this->assertStringContainsString('BEGIN:VEVENT', $ics);
@@ -561,21 +595,21 @@ class PublicBookingApiTest extends TestCase
         $trip = Trip::factory()->forProgram($program)->create([
             'scheduled_departure_at' => now()->addWeek(),
         ]);
+        $plainToken = Str::random(64);
         $booking = Booking::query()->create([
             'program_id' => $program->getKey(),
             'trip_id' => $trip->getKey(),
             'contact_name' => 'Alex River',
             'contact_email' => 'alex@example.com',
+            'cancel_token' => $plainToken,
+            'cancel_token_hash' => hash('sha256', $plainToken),
         ]);
 
-        $plainToken = Str::random(64);
-        $mail = (new BookingConfirmationNotification($booking, mailLocale: 'en', plainCancelToken: $plainToken))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingConfirmationNotification($booking))->locale('en'));
 
         $this->assertStringContainsString('Booking confirmation', (string) $mail->subject);
         $this->assertStringContainsString('Hello Alex River', (string) $mail->greeting);
-        $this->assertSame('Cancel booking', (string) $mail->actionText);
+        $this->assertSame(['Change or view my booking', 'Cancel booking'], array_column($mail->viewData['actions'], 'label'));
         $this->assertStringContainsString('Regards', (string) $mail->salutation);
         $this->assertStringContainsString('The Dock Team', (string) $mail->salutation);
         $this->assertStringNotContainsString('Cordialement', (string) $mail->salutation);
@@ -599,9 +633,7 @@ class PublicBookingApiTest extends TestCase
             'contact_email' => 'alex@example.com',
         ]);
 
-        $mail = (new BookingConfirmationNotification($booking, mailLocale: 'en'))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingConfirmationNotification($booking))->locale('en'));
 
         $this->assertTrue(
             collect($mail->introLines)->contains(
@@ -611,6 +643,12 @@ class PublicBookingApiTest extends TestCase
         $this->assertFalse(
             collect($mail->introLines)->contains(
                 static fn (string $line): bool => str_contains($line, '6:00 PM'),
+            ),
+        );
+        $this->assertTrue(
+            collect($mail->introLines)->contains(
+                static fn (string $line): bool => str_contains($line, 'Be at the dock no later than 5 minutes before departure.')
+                    && str_contains($line, 'no later than 1:55 PM on Monday, June 15'),
             ),
         );
     }
@@ -632,14 +670,12 @@ class PublicBookingApiTest extends TestCase
             'contact_email' => 'alex@example.com',
         ]);
 
-        $mail = (new BookingConfirmationNotification($booking, mailLocale: 'fr'))->toMail(
-            Notification::route('mail', 'alex@example.com'),
-        );
+        $mail = $this->toMail((new BookingConfirmationNotification($booking))->locale('fr'));
 
         $this->assertStringContainsString('Confirmation de réservation', (string) $mail->subject);
         $this->assertStringContainsString('Bonjour Alex River', (string) $mail->greeting);
         $this->assertStringContainsString('Cordialement', (string) $mail->salutation);
-        $this->assertStringContainsString("L'équipe Croisières", (string) $mail->salutation);
+        $this->assertStringContainsString("L'équipe Croisières", html_entity_decode((string) $mail->salutation, ENT_QUOTES));
         $this->assertStringNotContainsString('Regards', (string) $mail->salutation);
         $this->assertStringNotContainsString('Billet Bateau', (string) $mail->salutation);
     }
@@ -706,6 +742,41 @@ class PublicBookingApiTest extends TestCase
             'contact_email' => 'a@example.com',
             'country' => 'CA',
         ])->assertUnprocessable()->assertJsonValidationErrors(['ticket_quantities']);
+    }
+
+    public function test_store_words_a_refusal_in_the_language_of_each_request(): void
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'langue']);
+        $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()]);
+        $type = TicketType::factory()->forProgram($program)->create();
+        $book = fn (string $language): TestResponse => $this->postJson('/api/public/programs/langue/bookings', [
+            'trip_id' => $trip->getKey(),
+            'ticket_quantities' => [(string) $type->getKey() => 0],
+            'contact_name' => 'A',
+            'contact_email' => 'a@example.com',
+            'country' => 'CA',
+        ], ['Accept-Language' => $language]);
+
+        $book('fr')->assertJsonValidationErrors(['ticket_quantities' => 'Sélectionnez au moins un billet.']);
+        $this->assertSame('en', $this->app->getLocale());
+
+        $book('en')->assertJsonValidationErrors(['ticket_quantities' => 'Select at least one ticket.']);
+    }
+
+    public function test_store_words_the_request_limit_in_the_language_of_the_page(): void
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'limite']);
+        $book = fn (): TestResponse => $this->postJson("/api/public/programs/{$program->slug}/bookings", [
+            'contact_email' => 'a@example.com',
+        ], ['Accept-Language' => 'fr']);
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $book()->assertJsonValidationErrors(['contact_name' => 'Le champ nom du contact est obligatoire.']);
+        }
+
+        $book()->assertTooManyRequests()
+            ->assertHeader('Retry-After')
+            ->assertJsonPath('message', 'Trop de demandes. Réessayez plus tard.');
     }
 
     public function test_store_rejects_when_over_trip_capacity(): void
@@ -814,24 +885,90 @@ class PublicBookingApiTest extends TestCase
         ]);
     }
 
-    public function test_store_rejects_invalid_contact_phone(): void
+    #[TestWith(['not-a-phone', false])]
+    #[TestWith(['123', false])]
+    #[TestWith(['555-1234', false])]
+    #[TestWith(['22 12 34 56', false])]
+    #[TestWith(['514 555-1234 poste 12', false])]
+    #[TestWith(['+()- .', false])]
+    #[TestWith(['514 555-1234', true])]
+    #[TestWith(["06\u{00A0}12\u{00A0}34\u{00A0}56\u{00A0}78", true])]
+    #[TestWith(['+33 6 12 34 56 78', true])]
+    #[TestWith(['+47 22 12 34 56', true])]
+    #[TestWith(['(+298) 123456', true])]
+    public function test_store_only_accepts_a_contact_phone_that_can_be_called(string $phone, bool $isAccepted): void
     {
-        $u = User::factory()->create();
-        $program = Program::factory()->withOwner($u)->create(['slug' => 'bad-phone']);
-        $trip = Trip::factory()->forProgram($program)->create([
-            'scheduled_departure_at' => now()->addWeek(),
-        ]);
+        $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'phone']);
+        $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()]);
         $trip->product->forceFill(['capacity' => 10])->save();
-        $type = TicketType::factory()->forProgram($program)->create();
+        $type = TicketType::factory()->forProgram($program)->create(['min_per_purchase' => 1, 'max_per_purchase' => 10]);
 
-        $this->postJson('/api/public/programs/bad-phone/bookings', [
+        $response = $this->postJson('/api/public/programs/phone/bookings', [
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'A',
             'contact_email' => 'a@example.com',
-            'contact_phone' => 'not-a-phone',
+            'contact_phone' => $phone,
             'country' => 'CA',
-        ])->assertUnprocessable()->assertJsonValidationErrors(['contact_phone']);
+        ], ['Accept-Language' => 'fr']);
+
+        if ($isAccepted) {
+            $response->assertCreated();
+        } else {
+            $response->assertUnprocessable()->assertJsonValidationErrors([
+                'contact_phone' => "Entrez 10 chiffres, ou + et l'indicatif du pays.",
+            ]);
+        }
+    }
+
+    #[TestWith(["O'Brien", true])]
+    #[TestWith(['Jean-François', true])]
+    #[TestWith(['Dr. A. Côté', true])]
+    #[TestWith(['J.R. Smith', true])]
+    #[TestWith(['St.Pierre', true])]
+    #[TestWith(['M.Comeau', true])]
+    #[TestWith(['李小龍', true])]
+    #[TestWith(['Alex https://example.org', false])]
+    #[TestWith(['Alex www.example.org', false])]
+    #[TestWith(['Alex example.com', false])]
+    #[TestWith(['Alex example.museum/a', false])]
+    #[TestWith(['Alex EXAMPLE。COM', false])]
+    #[TestWith(['alex@example.org', false])]
+    public function test_store_only_accepts_a_contact_name_without_a_web_address(string $name, bool $isAccepted): void
+    {
+        $response = $this->bookAs($name, 'fr');
+
+        if ($isAccepted) {
+            $response->assertCreated();
+            $this->assertDatabaseHas('bookings', ['contact_name' => $name]);
+        } else {
+            $response->assertUnprocessable()->assertJsonValidationErrors([
+                'contact_name' => 'Entrez un nom sans adresse web ni courriel.',
+            ]);
+            $this->assertDatabaseCount('bookings', 0);
+        }
+    }
+
+    public function test_store_limits_the_length_of_the_contact_name(): void
+    {
+        $this->bookAs(str_repeat('é', 81), 'en')->assertJsonValidationErrors('contact_name');
+        $this->bookAs(str_repeat('é', 80), 'en')->assertCreated();
+    }
+
+    private function bookAs(string $name, string $language): TestResponse
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create();
+        $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()]);
+        $trip->product->forceFill(['capacity' => 10])->save();
+        $type = TicketType::factory()->forProgram($program)->create(['min_per_purchase' => 1, 'max_per_purchase' => 10]);
+
+        return $this->postJson("/api/public/programs/{$program->slug}/bookings", [
+            'trip_id' => $trip->getKey(),
+            'ticket_quantities' => [(string) $type->getKey() => 1],
+            'contact_name' => $name,
+            'contact_email' => 'a@example.com',
+            'country' => 'CA',
+        ], ['Accept-Language' => $language]);
     }
 
     public function test_booking_options_includes_program_booking_questions(): void
@@ -996,6 +1133,69 @@ class PublicBookingApiTest extends TestCase
             'contact_email' => 'a@example.com',
             'country' => 'CA',
         ])->assertCreated()->assertJsonPath('data.total_tickets', 6);
+    }
+
+    public function test_booking_options_explain_the_constraints_of_a_trip_without_the_internal_note(): void
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'constrained']);
+        $adult = TicketType::factory()->forProgram($program)->create();
+        Trip::factory()->forProgram($program)->withTicketConstraints([$adult->getKey()], min: 2, max: 6)
+            ->create(['scheduled_departure_at' => now()->addWeek()]);
+        Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeeks(2)]);
+
+        $this->getJson('/api/public/programs/constrained/booking-options')
+            ->assertOk()
+            ->assertJsonPath('data.trips.0.ticket_constraints', [
+                'allowed_ticket_type_ids' => [$adult->getKey()],
+                'min_per_booking' => 2,
+                'max_per_booking' => 6,
+            ])
+            ->assertJsonPath('data.trips.1.ticket_constraints', null)
+            ->assertDontSee('Internal note');
+    }
+
+    #[DataProvider('bookingsOnAConstrainedTrip')]
+    public function test_store_enforces_the_constraints_of_the_trip(int $adults, int $children, ?string $refusal): void
+    {
+        $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'constrained']);
+        [$adult, $student, $child] = TicketType::factory()->forProgram($program)
+            ->forEachSequence(['title' => 'Adult'], ['title' => 'Student'], ['title' => 'Child'])
+            ->create(['min_per_purchase' => 0, 'max_per_purchase' => null]);
+        $deletedTypeId = strtolower((string) Str::ulid());
+        $trip = Trip::factory()->forProgram($program)
+            ->withTicketConstraints([$adult->getKey(), $student->getKey(), $deletedTypeId], min: 3, max: 4)
+            ->create(['scheduled_departure_at' => now()->addWeek()]);
+        $trip->product->update(['capacity' => 20]);
+
+        $response = $this->postJson('/api/public/programs/constrained/bookings', [
+            'trip_id' => $trip->getKey(),
+            // The total counts, whatever the types.
+            'ticket_quantities' => [$adult->getKey() => $adults, $student->getKey() => 1, $child->getKey() => $children],
+            'contact_name' => 'A',
+            'contact_email' => 'a@example.com',
+            'country' => 'CA',
+        ]);
+
+        if ($refusal === null) {
+            $response->assertCreated();
+        } else {
+            $response->assertUnprocessable()->assertJsonPath('errors.ticket_quantities.0', $refusal);
+        }
+        $this->assertDatabaseCount('bookings', $refusal === null ? 1 : 0);
+    }
+
+    /**
+     * @return array<string, array{int, int, ?string}>
+     */
+    public static function bookingsOnAConstrainedTrip(): array
+    {
+        return [
+            'at the minimum' => [2, 0, null],
+            'at the maximum' => [3, 0, null],
+            'below the minimum' => [1, 0, 'Tickets per booking on this trip: at least 3.'],
+            'above the maximum' => [4, 0, 'Tickets per booking on this trip: at most 4.'],
+            'a type that is not allowed' => [2, 1, 'This trip does not accept Child tickets.'],
+        ];
     }
 
     public function test_store_validates_country(): void

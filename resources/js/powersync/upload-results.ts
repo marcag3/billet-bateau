@@ -1,5 +1,6 @@
 import { Notify } from "quasar";
-import { outboxCommitError } from "./powersync-runtime-state";
+import { i18n } from "../utilities/i18n";
+import { isUploadNoticesDialogOpen } from "./upload-notices";
 
 export type PowerSyncUploadEntryStatus = "applied" | "rejected";
 
@@ -9,6 +10,8 @@ export type PowerSyncUploadEntryResult = {
     op: string | null;
     status: PowerSyncUploadEntryStatus;
     errors?: Record<string, string[]> | null;
+    /** What staff should know about an applied entry. Worded by the server. */
+    warnings?: string[];
 };
 
 export type PowerSyncUploadBatchResult = {
@@ -38,6 +41,7 @@ export function parseUploadResults(
             op: typeof entry.op === "string" ? entry.op : null,
             status: entry.status === "rejected" ? "rejected" : "applied",
             errors: normalizeUploadErrors(entry.errors),
+            warnings: onlyStrings(entry.warnings),
         }));
 }
 
@@ -53,60 +57,53 @@ export function rejectedUploadResults(
 /**
  * @param results
  */
-export function formatUploadRejectionMessage(
+export function warnedUploadResults(
     results: PowerSyncUploadEntryResult[],
-): string {
-    const rejected = rejectedUploadResults(results);
-
-    if (rejected.length === 0) {
-        return "";
-    }
-
-    const firstError = rejected[0]?.errors;
-    if (firstError != null) {
-        for (const messages of Object.values(firstError)) {
-            const message = messages.find(
-                (value) => typeof value === "string" && value.trim().length > 0,
-            );
-            if (message != null) {
-                return message;
-            }
-        }
-    }
-
-    const first = rejected[0];
-    const type = first?.type ?? "change";
-    const id = first?.id ?? "";
-
-    if (id.length > 0) {
-        return `Upload rejected for ${type} ${id}.`;
-    }
-
-    return `Upload rejected for ${type}.`;
+): PowerSyncUploadEntryResult[] {
+    return results.filter((result) => (result.warnings ?? []).length > 0);
 }
 
 /**
+ * Says at once that writes were refused or accepted with a warning. The list of notices keeps the
+ * details.
+ *
  * @param results
  */
-export function publishUploadRejections(
+export function announceUploadNotices(
     results: PowerSyncUploadEntryResult[],
 ): void {
-    const message = formatUploadRejectionMessage(results);
+    announce("negative", "rejected", rejectedUploadResults(results).length);
+    announce("warning", "warned", warnedUploadResults(results).length);
+}
 
-    if (message.length === 0) {
-        return;
-    }
-
-    outboxCommitError.value = message;
-
-    if (typeof window === "undefined") {
+function announce(
+    type: "negative" | "warning",
+    message: "rejected" | "warned",
+    count: number,
+): void {
+    if (count === 0) {
         return;
     }
 
     Notify.create({
-        type: "negative",
-        message,
+        type,
+        message: i18n.global.t(`sync.notices.${message}`, { count }, count),
+        actions: [
+            {
+                label: i18n.global.t("sync.notices.view"),
+                color: type === "negative" ? "white" : "dark",
+                handler: () => {
+                    isUploadNoticesDialogOpen.value = true;
+                },
+            },
+        ],
     });
+}
+
+function onlyStrings(value: unknown): string[] {
+    return Array.isArray(value)
+        ? value.filter((item): item is string => typeof item === "string")
+        : [];
 }
 
 /**
@@ -124,13 +121,7 @@ function normalizeUploadErrors(
     for (const [key, messages] of Object.entries(
         value as Record<string, unknown>,
     )) {
-        if (!Array.isArray(messages)) {
-            continue;
-        }
-
-        const strings = messages.filter(
-            (message): message is string => typeof message === "string",
-        );
+        const strings = onlyStrings(messages);
 
         if (strings.length > 0) {
             normalized[key] = strings;

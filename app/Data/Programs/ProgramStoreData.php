@@ -3,6 +3,7 @@
 namespace App\Data\Programs;
 
 use App\Rules\ValidIanaTimezone;
+use App\Support\BookingQuestions;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Spatie\LaravelData\Attributes\MergeValidationRules;
 use Spatie\LaravelData\Data;
@@ -41,8 +42,8 @@ final class ProgramStoreData extends Data
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'timezone' => ['required', 'string', new ValidIanaTimezone],
-            'booking_questions' => ['sometimes', 'array', 'max:20'],
-            'booking_questions.*' => ['string', 'min:1', 'max:255'],
+            'booking_questions' => ['sometimes', 'array', 'max:'.BookingQuestions::MAX_COUNT],
+            'booking_questions.*' => ['string', 'min:1', 'max:'.BookingQuestions::MAX_LENGTH],
             'address' => ['nullable', 'array'],
             'address.line_1' => ['nullable', 'string', 'max:255'],
             'address.line_2' => ['nullable', 'string', 'max:255'],

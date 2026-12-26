@@ -2,6 +2,7 @@ import type { Router } from "vue-router";
 import {
     APP_SERVICE_WORKER_SCOPE,
     APP_SERVICE_WORKER_SCRIPT_URL,
+    WORKER_ASSETS_SCOPE,
 } from "./constants";
 import {
     clearChunkReloadGuard,
@@ -60,11 +61,12 @@ async function ensureAppServiceWorker(): Promise<void> {
     if (registration !== undefined) {
         try {
             await registration.update();
-            return;
         } catch (error: unknown) {
+            // Often the network. Keep the one installed: without it, the app does not open offline.
             console.error("App service worker update failed:", error);
-            await registration.unregister();
         }
+
+        return;
     }
 
     try {
@@ -75,6 +77,16 @@ async function ensureAppServiceWorker(): Promise<void> {
         await newRegistration.update();
     } catch (error: unknown) {
         console.error("App service worker registration failed:", error);
+    }
+}
+
+async function registerForWorkerAssets(): Promise<void> {
+    try {
+        await navigator.serviceWorker.register(APP_SERVICE_WORKER_SCRIPT_URL, {
+            scope: WORKER_ASSETS_SCOPE,
+        });
+    } catch (error: unknown) {
+        console.error("Worker assets service worker registration failed:", error);
     }
 }
 
@@ -146,4 +158,5 @@ export function registerAppServiceWorker(): void {
     attachServiceWorkerUpdateTriggers();
 
     void ensureAppServiceWorker();
+    void registerForWorkerAssets();
 }

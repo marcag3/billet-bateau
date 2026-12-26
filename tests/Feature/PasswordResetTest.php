@@ -70,12 +70,12 @@ class PasswordResetTest extends TestCase
     {
         Notification::fake();
 
-        $user = User::factory()->create([
+        $user = User::factory()->unverified()->create([
             'email' => 'john@example.com',
         ]);
 
         $this->postJson('/forgot-password', [
-            'email' => 'john@example.com',
+            'email' => 'John@Example.com',
         ])->assertOk();
 
         $token = null;
@@ -90,7 +90,7 @@ class PasswordResetTest extends TestCase
 
         $response = $this->postJson('/reset-password', [
             'token' => $token,
-            'email' => 'john@example.com',
+            'email' => 'JOHN@example.com',
             'password' => 'new-secure-password',
             'password_confirmation' => 'new-secure-password',
         ]);
@@ -102,6 +102,7 @@ class PasswordResetTest extends TestCase
         $user->refresh();
 
         $this->assertTrue(Hash::check('new-secure-password', (string) $user->password));
+        $this->assertNotNull($user->email_verified_at, 'The emailed link proves the address.');
         $this->assertGuest();
         $this->getJson('/api/auth/me')->assertUnauthorized();
     }
@@ -117,11 +118,11 @@ class PasswordResetTest extends TestCase
             'email' => 'john@example.com',
             'password' => 'new-secure-password',
             'password_confirmation' => 'new-secure-password',
-        ]);
+        ], ['Accept-Language' => 'fr']);
 
         $response
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonPath('message', 'Ce lien de réinitialisation du mot de passe est invalide ou a expiré.');
     }
 
     public function test_forgot_password_requests_are_throttled(): void

@@ -102,7 +102,65 @@ invite.head = (args: { token: string | number } | [token: string | number ] | st
 })
 
 /**
-* @see routes/web.php:31
+* @see routes/web.php:20
+* @route '/app/confirm-email/{token}'
+*/
+export const confirmEmail = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: confirmEmail.url(args, options),
+    method: 'get',
+})
+
+confirmEmail.definition = {
+    methods: ["get","head"],
+    url: '/app/confirm-email/{token}',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see routes/web.php:20
+* @route '/app/confirm-email/{token}'
+*/
+confirmEmail.url = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { token: args }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            token: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        token: args.token,
+    }
+
+    return confirmEmail.definition.url
+            .replace('{token}', parsedArgs.token.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see routes/web.php:20
+* @route '/app/confirm-email/{token}'
+*/
+confirmEmail.get = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: confirmEmail.url(args, options),
+    method: 'get',
+})
+
+/**
+* @see routes/web.php:20
+* @route '/app/confirm-email/{token}'
+*/
+confirmEmail.head = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: confirmEmail.url(args, options),
+    method: 'head',
+})
+
+/**
+* @see routes/web.php:35
 * @route '/app/setup'
 */
 export const setup = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -116,7 +174,7 @@ setup.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:31
+* @see routes/web.php:35
 * @route '/app/setup'
 */
 setup.url = (options?: RouteQueryOptions) => {
@@ -124,7 +182,7 @@ setup.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:31
+* @see routes/web.php:35
 * @route '/app/setup'
 */
 setup.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -133,7 +191,7 @@ setup.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:31
+* @see routes/web.php:35
 * @route '/app/setup'
 */
 setup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -142,7 +200,7 @@ setup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:39
+* @see routes/web.php:44
 * @route '/app/login'
 */
 export const login = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -156,7 +214,7 @@ login.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:39
+* @see routes/web.php:44
 * @route '/app/login'
 */
 login.url = (options?: RouteQueryOptions) => {
@@ -164,7 +222,7 @@ login.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:39
+* @see routes/web.php:44
 * @route '/app/login'
 */
 login.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -173,7 +231,7 @@ login.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:39
+* @see routes/web.php:44
 * @route '/app/login'
 */
 login.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -182,7 +240,7 @@ login.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:43
+* @see routes/web.php:48
 * @route '/app/forgot-password'
 */
 export const forgotPassword = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -196,7 +254,7 @@ forgotPassword.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:43
+* @see routes/web.php:48
 * @route '/app/forgot-password'
 */
 forgotPassword.url = (options?: RouteQueryOptions) => {
@@ -204,7 +262,7 @@ forgotPassword.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:43
+* @see routes/web.php:48
 * @route '/app/forgot-password'
 */
 forgotPassword.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -213,7 +271,7 @@ forgotPassword.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:43
+* @see routes/web.php:48
 * @route '/app/forgot-password'
 */
 forgotPassword.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -222,7 +280,7 @@ forgotPassword.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => 
 })
 
 /**
-* @see routes/web.php:47
+* @see routes/web.php:52
 * @route '/app/reset-password'
 */
 export const resetPassword = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -236,7 +294,7 @@ resetPassword.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:47
+* @see routes/web.php:52
 * @route '/app/reset-password'
 */
 resetPassword.url = (options?: RouteQueryOptions) => {
@@ -244,7 +302,7 @@ resetPassword.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:47
+* @see routes/web.php:52
 * @route '/app/reset-password'
 */
 resetPassword.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -253,7 +311,7 @@ resetPassword.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:47
+* @see routes/web.php:52
 * @route '/app/reset-password'
 */
 resetPassword.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -264,6 +322,7 @@ resetPassword.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => (
 const app = {
     swConfig: Object.assign(swConfig, swConfig),
     invite: Object.assign(invite, invite),
+    confirmEmail: Object.assign(confirmEmail, confirmEmail),
     setup: Object.assign(setup, setup),
     login: Object.assign(login, login),
     forgotPassword: Object.assign(forgotPassword, forgotPassword),

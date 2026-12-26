@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\TicketType;
+use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -113,6 +114,34 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
             'country' => 'CA',
             'waiver_confirmation_id' => $waiverConfirmationId,
         ]);
+    }
+
+    public function test_staff_may_book_outside_the_constraints_of_a_trip(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        [$allowed, $other] = TicketType::factory()->count(2)->create(['program_id' => $program->getKey()]);
+        $trip = Trip::factory()->forProgram($program)->withTicketConstraints([$allowed->getKey()], min: 5)->create();
+        $bookingId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PUT',
+                    'type' => 'bookings',
+                    'id' => $bookingId,
+                    'data' => ['program_id' => $program->getKey(), 'trip_id' => $trip->getKey(), 'contact_name' => 'Alice'],
+                ],
+                [
+                    'op' => 'PUT',
+                    'type' => 'booking_tickets',
+                    'id' => (string) Str::ulid(),
+                    'data' => ['booking_id' => $bookingId, 'ticket_type_id' => $other->getKey(), 'name' => 'Alice', 'country' => 'CA'],
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied')->assertJsonPath('results.1.status', 'applied');
+
+        $this->assertDatabaseHas('booking_tickets', ['booking_id' => $bookingId, 'ticket_type_id' => $other->getKey()]);
     }
 
     public function test_put_booking_ticket_rejects_ticket_type_outside_booking_program(): void
@@ -735,44 +764,6 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
         ]);
     }
 
-    public function test_put_updates_existing_booking_ticket_for_program_manager(): void
-    {
-        $user = User::factory()->create();
-        $program = Program::factory()->withOwner($user)->create();
-        $booking = Booking::factory()->forProgram($program)->create();
-        $ticketType = TicketType::factory()->create([
-            'program_id' => $program->getKey(),
-        ]);
-        $bookingTicket = BookingTicket::factory()->create([
-            'booking_id' => $booking->getKey(),
-            'ticket_type_id' => $ticketType->getKey(),
-            'name' => 'Pat',
-            'email' => 'pat@example.com',
-            'country' => 'US',
-        ]);
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'PUT',
-                    'type' => 'booking_tickets',
-                    'id' => $bookingTicket->getKey(),
-                    'data' => [
-                        'name' => 'Patricia',
-                        'country' => 'CA',
-                    ],
-                ],
-            ],
-        ])->assertOk();
-
-        $this->assertDatabaseHas('booking_tickets', [
-            'id' => $bookingTicket->getKey(),
-            'name' => 'Patricia',
-            'email' => 'pat@example.com',
-            'country' => 'CA',
-        ]);
-    }
-
     public function test_put_booking_ticket_accepts_custom_fields_as_json_string(): void
     {
         $user = User::factory()->create();
@@ -809,6 +800,58 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
         $this->assertSame(['size' => 'L'], $row->custom_fields);
     }
 
+    public function test_put_booking_ticket_without_custom_fields_saves_no_answers(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $booking = Booking::factory()->forProgram($program)->create();
+        $ticketType = TicketType::factory()->create(['program_id' => $program->getKey()]);
+        $bookingTicketId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PUT',
+                    'type' => 'booking_tickets',
+                    'id' => $bookingTicketId,
+                    'data' => [
+                        'booking_id' => $booking->getKey(),
+                        'ticket_type_id' => $ticketType->getKey(),
+                        'name' => 'Sam',
+                        'country' => 'CA',
+                        'custom_fields' => null,
+                    ],
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertSame([], BookingTicket::query()->findOrFail($bookingTicketId)->custom_fields);
+    }
+
+    public function test_patch_booking_ticket_without_custom_fields_clears_its_answers(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $bookingTicket = BookingTicket::factory()->create([
+            'booking_id' => Booking::factory()->forProgram($program)->create()->getKey(),
+            'ticket_type_id' => TicketType::factory()->create(['program_id' => $program->getKey()])->getKey(),
+            'custom_fields' => ['size' => 'L'],
+        ]);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PATCH',
+                    'type' => 'booking_tickets',
+                    'id' => $bookingTicket->getKey(),
+                    'data' => ['custom_fields' => null],
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertSame([], $bookingTicket->refresh()->custom_fields);
+    }
+
     public function test_put_booking_ticket_rejects_invalid_custom_fields_json_returns_unprocessable(): void
     {
         $user = User::factory()->create();
@@ -838,50 +881,6 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
         ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
 
         $this->assertDatabaseMissing('booking_tickets', ['id' => $bookingTicketId]);
-    }
-
-    public function test_patch_on_missing_ticket_type_is_no_op(): void
-    {
-        $user = User::factory()->create();
-        Program::factory()->withOwner($user)->create();
-        $missingId = (string) Str::ulid();
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'PATCH',
-                    'type' => 'ticket_types',
-                    'id' => $missingId,
-                    'data' => [
-                        'title' => 'Ghost',
-                    ],
-                ],
-            ],
-        ])->assertOk();
-
-        $this->assertDatabaseMissing('ticket_types', ['id' => $missingId]);
-    }
-
-    public function test_patch_on_missing_booking_ticket_is_no_op(): void
-    {
-        $user = User::factory()->create();
-        Program::factory()->withOwner($user)->create();
-        $missingId = (string) Str::ulid();
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'PATCH',
-                    'type' => 'booking_tickets',
-                    'id' => $missingId,
-                    'data' => [
-                        'name' => 'Ghost',
-                    ],
-                ],
-            ],
-        ])->assertOk();
-
-        $this->assertDatabaseMissing('booking_tickets', ['id' => $missingId]);
     }
 
     public function test_delete_on_missing_booking_ticket_is_no_op(): void

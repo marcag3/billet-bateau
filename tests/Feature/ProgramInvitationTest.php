@@ -54,7 +54,7 @@ class ProgramInvitationTest extends TestCase
 
         Notification::assertSentOnDemand(ProgramInvitationNotification::class, function (ProgramInvitationNotification $notification): bool {
             return strlen($notification->plainToken) === 64
-                && $notification->mailLocale === 'fr';
+                && $notification->locale === 'fr';
         });
     }
 
@@ -73,7 +73,7 @@ class ProgramInvitationTest extends TestCase
             ->assertCreated();
 
         Notification::assertSentOnDemand(ProgramInvitationNotification::class, function (ProgramInvitationNotification $notification): bool {
-            return $notification->mailLocale === 'fr';
+            return $notification->locale === 'fr';
         });
     }
 
@@ -94,9 +94,7 @@ class ProgramInvitationTest extends TestCase
         ]);
         $invitation->setRelation('program', $program);
 
-        $mail = (new ProgramInvitationNotification($invitation, str_repeat('a', 64), mailLocale: 'fr'))->toMail(
-            Notification::route('mail', 'admin@example.com'),
-        );
+        $mail = $this->toMail((new ProgramInvitationNotification($invitation, str_repeat('a', 64)))->locale('fr'));
 
         $this->assertStringContainsString('Croisières', (string) $mail->subject);
         $this->assertStringContainsString('invité à gérer', (string) $mail->subject);
@@ -131,9 +129,7 @@ class ProgramInvitationTest extends TestCase
         ]);
         $invitation->setRelation('program', $program);
 
-        $mail = (new ProgramInvitationNotification($invitation, str_repeat('b', 64), mailLocale: 'en'))->toMail(
-            Notification::route('mail', 'admin@example.com'),
-        );
+        $mail = $this->toMail((new ProgramInvitationNotification($invitation, str_repeat('b', 64)))->locale('en'));
 
         $this->assertStringContainsString('Harbor Tours', (string) $mail->subject);
         $this->assertStringContainsString('invited to manage', (string) $mail->subject);
@@ -221,6 +217,7 @@ class ProgramInvitationTest extends TestCase
         ]);
 
         $joiner = User::query()->where('email', 'joiner@example.com')->firstOrFail();
+        $this->assertNotNull($joiner->email_verified_at, 'The emailed link proves the address.');
 
         $this->assertDatabaseHas('program_user', [
             'program_id' => $program->id,
@@ -262,7 +259,7 @@ class ProgramInvitationTest extends TestCase
     public function test_logged_in_user_with_matching_email_can_accept(): void
     {
         $owner = User::factory()->create();
-        $joiner = User::factory()->create([
+        $joiner = User::factory()->unverified()->create([
             'email' => 'match@example.com',
         ]);
         $program = Program::factory()->withOwner($owner)->create();
@@ -281,6 +278,7 @@ class ProgramInvitationTest extends TestCase
             ->postJson("/invite/{$plain}/accept", [])
             ->assertOk();
 
+        $this->assertNotNull($joiner->refresh()->email_verified_at);
         $this->assertDatabaseHas('program_user', [
             'program_id' => $program->id,
             'user_id' => $joiner->id,

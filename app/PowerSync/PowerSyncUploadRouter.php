@@ -21,11 +21,14 @@ use App\Actions\PowerSync\ApplyVoyageGuidePowerSyncCrudAction;
 use App\Actions\PowerSync\ApplyVoyagePowerSyncCrudAction;
 use App\Actions\PowerSync\ApplyWaterRoutePowerSyncCrudAction;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
+use App\Support\Voyages\VoyageAlias;
 
 final class PowerSyncUploadRouter
 {
     public function apply(PowerSyncCrudEntryData $entry, string $userId): void
     {
+        $entry = VoyageAlias::resolve($entry);
+
         match ($entry->type) {
             PowerSyncCrudType::Programs => ApplyProgramPowerSyncCrudAction::run($entry, $userId),
             PowerSyncCrudType::Products => ApplyProductPowerSyncCrudAction::run($entry, $userId),

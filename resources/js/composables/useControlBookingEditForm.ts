@@ -7,89 +7,129 @@ import { eq } from '@tanstack/db';
 import {
     createBookingEditFormSchema,
     type BookingEditFormValues,
+    type BookingTicketRowValues,
 } from '../models/bookings/bookings.validation';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { DEFAULT_COUNTRY_CODE } from './useCountryOptions';
+import { useTripSeats } from './useTripSeats';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import {
+    bookingTicketDisplayName,
+    mapControlPanelTripCardRow,
+} from '../powersync/control-panel-queries';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import type { BookingOutput } from '../powersync/bookings.collection';
 import type { BookingTicketOutput } from '../powersync/booking-tickets.collection';
 import type { PassengerOutput } from '../powersync/passengers.collection';
+import type { TicketTypeOutput } from '../powersync/ticket-types.collection';
 import { useBookingAdminCrud, isBookingCancelled } from './useBookingAdminCrud';
+import { useBookingCustomAnswers } from './useBookingCustomAnswers';
+import { useProgram } from './useProgram';
+import { useProgramTicketTypes } from './useProgramTicketTypes';
 import { useProgramTripSelectOptions } from './useProgramTripSelectOptions';
-import { useControlPanelUndoCheckIn } from './useControlPanelUndoCheckIn';
+import { useCancellationDialogs, type BookingScope } from './useCancellationDialogs';
 import { useConfirmDialog } from './useConfirmDialog';
+import { useControlBookingCheckIn } from './useControlBookingCheckIn';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
+import { useSavedValues } from './useSavedValues';
+import { tripHasCapacityForBookingMove } from '../utilities/booking-admin-validation';
+import { isSeatReleased } from '../utilities/booking-attendance';
+import { bookingConfirmationState } from '../utilities/booking-confirmation';
+import type { BookingDisplayStatus } from '../utilities/booking-display-status';
+import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
+import { distinctNames, manifestPersonMark, type ManifestMark } from '../utilities/control-panel-manifest';
 import {
-    formatTripSelectCapacitySuffix,
-    tripHasCapacityForBookingMove,
-} from '../utilities/booking-admin-validation';
-import {
-    customAnswersFromFieldMap,
     parseBookingTicketCustomFields,
     parseProgramBookingQuestions,
-    validateBookingCustomAnswers,
 } from '../utilities/program-booking-questions';
-import {
-    formatDepartureParts,
-} from '../utilities/program-timezone-datetime';
-import type { TripWithRelationsRow } from '../powersync/joined-queries';
+import { formatDepartureParts, formatSpokenTime } from '../utilities/program-timezone-datetime';
+import { formatTicketTypePrice } from '../utilities/ticket-type-display';
+import { formatTripSelectLabel } from '../utilities/trip-select-label';
+import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
+
+const FIELDS = ['tripId', 'contact_name', 'contact_email', 'contact_phone'] as const;
+
+/** A ticket of the booking, named and marked like on the trip card. */
+export type BookingTicketLine = {
+    ticket: BookingTicketOutput;
+    name: string;
+    typeTitle: string;
+    mark: ManifestMark | null;
+};
+
+function countByType(ticketTypeIds: (string | null)[]): Record<string, number> {
+    const counts: Record<string, number> = {};
+    for (const id of ticketTypeIds) {
+        if (id) {
+            counts[id] = (counts[id] ?? 0) + 1;
+        }
+    }
+    return counts;
+}
 
 /**
  * Control-panel booking edit state: booking/ticket/check-in live queries, vee-validate
  * booking form, trip move capacity checks, and booking/ticket CRUD actions.
+ *
+ * A sync changes the fields that staff did not touch, and leaves the others as they were typed.
  */
 export function useControlBookingEditForm(
     bookingIdSource: MaybeRefOrGetter<string>,
-    onDeleted: () => void,
+    { onInvalid, onDeleted }: {
+        /** The form was refused: a field shows why. */
+        onInvalid: () => void;
+        onDeleted: () => void;
+    },
 ) {
     const powersync = getAppPowerSyncContext();
     const { t, locale } = useI18n();
     const $q = useQuasar();
     const { confirm } = useConfirmDialog();
+    const { bookingLabel, confirmCancelBooking: openCancelBookingDialog } = useCancellationDialogs();
     const { notifyError } = useNotifyErrorFromCatch();
     const { runWithNotify } = useNotifyAsyncAction();
     const {
         updateBooking,
+        confirmBooking,
         cancelBooking,
         deleteBooking,
         insertBookingTicket,
         updateBookingTicket,
+        clearSeatReleases,
         removeBookingTicket,
     } = useBookingAdminCrud();
-    const { undoCheckInForBooking } = useControlPanelUndoCheckIn();
 
     const isDeleting = ref(false);
     const isCancelling = ref(false);
     const isRestoring = ref(false);
-    const newTicketTypeId = ref('');
-    const newTicketName = ref('');
-    const newTicketEmail = ref('');
-    const newTicketCountry = ref(DEFAULT_COUNTRY_CODE);
-    const customAnswers = ref<string[]>([]);
-    const customAnswerErrors = ref<Record<number, string>>({});
+    const isConfirming = ref(false);
+    const isDeleted = ref(false);
 
-    const editTicketDialogOpen = ref(false);
-    const editingTicketId = ref('');
-    const editTicketTypeId = ref('');
-    const editTicketName = ref('');
-    const editTicketEmail = ref('');
-    const editTicketCountry = ref(DEFAULT_COUNTRY_CODE);
+    const ticketDialogOpen = ref(false);
+    const isSavingTicket = ref(false);
+    /** Null while the dialog adds a ticket. */
+    const editedTicketId = ref<string | null>(null);
+    const ticketInitialValues = ref<BookingTicketRowValues>({
+        ticketTypeId: '',
+        name: '',
+        email: '',
+        country: DEFAULT_COUNTRY_CODE,
+    });
 
     const bookingId = computed(() => String(toValue(bookingIdSource) ?? '').trim());
 
-    const schema = createBookingEditFormSchema(t);
-    const { handleSubmit, defineField, meta, isSubmitting, resetForm, validate } =
-        useForm<BookingEditFormValues>({
-            validationSchema: schema,
-            initialValues: {
-                tripId: '',
-                contact_name: '',
-                contact_email: '',
-                contact_phone: '',
-            },
-        });
+    const schema = createBookingEditFormSchema(t, () => String(currentBooking.value?.contact_phone ?? ''));
+    const form = useForm<BookingEditFormValues>({
+        validationSchema: schema,
+        initialValues: {
+            tripId: '',
+            contact_name: '',
+            contact_email: '',
+            contact_phone: '',
+        },
+    });
+    const { handleSubmit, defineField, isSubmitting, setFieldValue, values: formValues } = form;
 
     const quasarField = createQuasarFieldBinder(defineField);
     const [tripId, tripIdProps] = quasarField('tripId');
@@ -97,26 +137,8 @@ export function useControlBookingEditForm(
     const [contactEmail, contactEmailProps] = quasarField('contact_email');
     const [contactPhone, contactPhoneProps] = quasarField('contact_phone');
 
-    const { data: programRaw } = useLiveQuery(
-        (qb) => {
-            const col = powersync.collections.programs.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return qb
-                .from({ p: col })
-                .where(({ p }) => eq(p.id, pid))
-                .select(({ p }) => ({ booking_questions: p.booking_questions }));
-        },
-        [powersync.collections.programs, powersync.activeProgramIdRef],
-    );
-
-    const bookingQuestions = computed(() =>
-        parseProgramBookingQuestions(
-            liveQueryRows<{ booking_questions: unknown }>(programRaw.value)[0]?.booking_questions,
-        ),
-    );
+    const program = useProgram(powersync.activeProgramIdRef);
+    const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
     const { data: bookingRaw } = useLiveQuery(
         (qb) => {
@@ -166,236 +188,20 @@ export function useControlBookingEditForm(
         [powersync.collections.booking_tickets, bookingId],
     );
 
-    const tickets = computed(() => liveQueryRows<BookingTicketOutput>(ticketsRaw.value));
-
-    const { data: activeTicketsRaw } = useLiveQuery(
-        (qb) => {
-            const ticketsCol = powersync.collections.booking_tickets.value;
-            const bookingsCol = powersync.collections.bookings.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!ticketsCol || !bookingsCol || pid.length === 0) {
-                return undefined;
-            }
-            return qb
-                .from({ bt: ticketsCol })
-                .innerJoin({ b: bookingsCol }, ({ bt, b }) => eq(bt.booking_id, b.id))
-                .where(({ b }) => eq(b.program_id, pid))
-                .fn.where((row) => {
-                    const deletedAt = (row.b as { deleted_at?: string | null }).deleted_at;
-                    return deletedAt == null || String(deletedAt).trim() === '';
-                })
-                .select(({ bt, b }) => ({
-                    trip_id: b.trip_id,
-                    ticket_id: bt.id,
-                }));
-        },
-        [
-            powersync.collections.booking_tickets,
-            powersync.collections.bookings,
-            powersync.activeProgramIdRef,
-        ],
+    /** In the order in which they were created, like on the trip card. */
+    const tickets = computed(() =>
+        [...liveQueryRows<BookingTicketOutput>(ticketsRaw.value)].sort((a, b) =>
+            a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+        ),
     );
 
-    const activeTicketCountByTripId = computed(() => {
-        const map = new Map<string, number>();
-        for (const row of liveQueryRows<{ trip_id: string | null }>(activeTicketsRaw.value)) {
-            const tripIdValue = String(row.trip_id ?? '').trim();
-            if (tripIdValue.length === 0) {
-                continue;
-            }
-            map.set(tripIdValue, (map.get(tripIdValue) ?? 0) + 1);
-        }
-        return map;
-    });
+    const savedAnswers = computed(() => parseBookingTicketCustomFields(tickets.value[0]?.custom_fields));
 
-    function formatTripSelectLabel(trip: TripWithRelationsRow): string {
-        const product = String(trip.product_name ?? '—');
-        const dep = trip.scheduled_departure_at;
-        if (dep == null || String(dep).trim() === '') {
-            return `— · ${product}`;
-        }
-
-        const { date, time } = formatDepartureParts(
-            String(dep),
-            programTimezone.value,
-            String(locale.value),
-        );
-
-        return `${date} ${time} · ${product}`;
-    }
-
-    const tripChanged = computed(
-        () =>
-            String(tripId.value ?? '').trim() !==
-            String(currentBooking.value?.trip_id ?? '').trim(),
-    );
-
-    const selectedTrip = computed(
-        () =>
-            tripRows.value.find(
-                (trip) => String(trip.id) === String(tripId.value ?? '').trim(),
-            ) ?? null,
-    );
-
-    const hasCapacityForSelectedTrip = computed(() => {
-        const trip = selectedTrip.value;
-        const selectedTripId = String(tripId.value ?? '').trim();
-
-        if (trip == null) {
-            return selectedTripId.length === 0;
-        }
-
-        const tripIdValue = String(trip.id);
-        const activeCount = activeTicketCountByTripId.value.get(tripIdValue) ?? 0;
-
-        return tripHasCapacityForBookingMove({
-            tripCapacity: trip.capacity,
-            activeBookedTicketCount: activeCount,
-            bookingTicketCount: tickets.value.length,
-        });
-    });
-
-    const canRestoreBooking = computed(
-        () =>
-            isCancelled.value &&
-            !isCancelledByTrip.value &&
-            !tripChanged.value &&
-            hasCapacityForSelectedTrip.value &&
-            !isSubmitting.value &&
-            !isDeleting.value &&
-            !isRestoring.value,
-    );
-
-    const canSaveBooking = computed(() => {
-        if (!meta.value.valid || isSubmitting.value || isDeleting.value) {
-            return false;
-        }
-
-        if (isCancelled.value) {
-            return tripChanged.value && hasCapacityForSelectedTrip.value;
-        }
-
-        if (tripChanged.value && !hasCapacityForSelectedTrip.value) {
-            return false;
-        }
-
-        return true;
-    });
-
-    const tripOptions = computed(() => {
-        const currentTripId = String(currentBooking.value?.trip_id ?? '').trim();
-        const ticketCount = tickets.value.length;
-
-        return tripRows.value.map((trip) => {
-            const tripIdValue = String(trip.id);
-            const activeCount = activeTicketCountByTripId.value.get(tripIdValue) ?? 0;
-            const hasCapacity = tripHasCapacityForBookingMove({
-                tripCapacity: trip.capacity,
-                activeBookedTicketCount: activeCount,
-                bookingTicketCount: ticketCount,
-            });
-            const remaining = Math.max(
-                0,
-                Math.floor(Number(trip.capacity) || 0) - activeCount,
-            );
-            const baseLabel = formatTripSelectLabel(trip);
-            const suffix = formatTripSelectCapacitySuffix(remaining, trip.capacity, t);
-            const label = suffix.length > 0 ? `${baseLabel} ${suffix}` : baseLabel;
-
-            return {
-                value: tripIdValue,
-                label,
-                disable: !hasCapacity && tripIdValue !== currentTripId,
-            };
-        });
-    });
-
-    const seededBookingId = ref('');
-
-    watch(bookingId, () => {
-        seededBookingId.value = '';
-    });
-
-    watch(
-        [bookingId, currentBooking, bookingQuestions],
-        async ([id, booking, questions]) => {
-            if (id.length === 0 || booking == null || String(booking.id) !== id) {
-                return;
-            }
-
-            if (seededBookingId.value === id) {
-                return;
-            }
-
-            seededBookingId.value = id;
-
-            const ticketRows = tickets.value;
-            const firstTicket = ticketRows[0];
-            const fieldMap =
-                firstTicket != null
-                    ? parseBookingTicketCustomFields(firstTicket.custom_fields)
-                    : {};
-
-            resetForm({
-                values: {
-                    tripId: String(booking.trip_id ?? ''),
-                    contact_name: String(booking.contact_name ?? ''),
-                    contact_email: String(booking.contact_email ?? ''),
-                    contact_phone: String(booking.contact_phone ?? ''),
-                },
-            });
-            customAnswers.value = customAnswersFromFieldMap(questions, fieldMap);
-            customAnswerErrors.value = {};
-            newTicketName.value = String(booking.contact_name ?? '');
-            newTicketEmail.value = String(booking.contact_email ?? '');
-            await validate();
-        },
-        { immediate: true },
-    );
-
-    watch(
-        () => tickets.value.length,
-        (ticketCount, previousCount) => {
-            if (seededBookingId.value.length === 0 || ticketCount === 0) {
-                return;
-            }
-
-            if (previousCount !== 0 || bookingQuestions.value.length === 0) {
-                return;
-            }
-
-            const firstTicket = tickets.value[0];
-            if (firstTicket == null) {
-                return;
-            }
-
-            const fieldMap = parseBookingTicketCustomFields(firstTicket.custom_fields);
-            const hasStoredAnswers = Object.values(fieldMap).some(
-                (answer) => String(answer).trim().length > 0,
-            );
-            const answersEmpty = customAnswers.value.every(
-                (answer) => String(answer).trim().length === 0,
-            );
-
-            if (hasStoredAnswers && answersEmpty) {
-                customAnswers.value = customAnswersFromFieldMap(
-                    bookingQuestions.value,
-                    fieldMap,
-                );
-            }
-        },
-    );
-
-    const { data: checkInsRaw } = useLiveQuery(
-        (qb) => {
-            const col = powersync.collections.check_ins.value;
-            const id = bookingId.value.trim();
-            if (!col || id.length === 0) {
-                return undefined;
-            }
-            return qb.from({ ci: col }).where(({ ci }) => eq(ci.booking_id, id));
-        },
-        [powersync.collections.check_ins, bookingId],
+    const { customAnswers, answerValidation, hasChangedAnswers, resetCustomAnswers } =
+        useBookingCustomAnswers(bookingQuestions, savedAnswers);
+    const showsAnswerErrors = ref(false);
+    const customAnswerErrors = computed(() =>
+        showsAnswerErrors.value ? answerValidation.value.errors : {},
     );
 
     const { data: passengersRaw } = useLiveQuery(
@@ -412,14 +218,251 @@ export function useControlBookingEditForm(
 
     const passengers = computed(() => liveQueryRows<PassengerOutput>(passengersRaw.value));
 
-    const hasCheckIn = computed(() => liveQueryRows(checkInsRaw.value).length > 0);
+    const { nowMs, tripCardRows, seatsByTripId, isTripFull, assertSeatForTicket, tripSelectLabel } = useTripSeats(
+        powersync.activeProgramIdRef,
+    );
 
-    const canDeleteBooking = computed(() => tickets.value.length === 0 && !hasCheckIn.value);
+    /** Card of the trip where the booking is saved: the form may hold another one. */
+    const tripCard = computed(() => {
+        const row = tripCardRows.value.find(({ id }) => String(id) === currentBooking.value?.trip_id);
+        return row == null ? null : mapControlPanelTripCardRow(row, nowMs.value);
+    });
+
+    const contactNameSaved = computed(() => String(currentBooking.value?.contact_name ?? '').trim() || '—');
+
+    const checkIn = useControlBookingCheckIn({
+        id: bookingId,
+        contactName: contactNameSaved,
+        card: tripCard,
+        tickets,
+        passengers,
+        programTimezone,
+        nowMs,
+    });
+    const { hasBoarded, manifestEntry, undoBlockedReason } = checkIn;
+
+    /** « 24 déc. 2026, 11 h · Rabaska » */
+    const departureLabel = computed((): string => {
+        const trip = tripCard.value?.trip;
+        const departure = String(trip?.scheduled_departure_at ?? '').trim();
+        if (trip == null || departure === '') {
+            return '—';
+        }
+        const language = String(locale.value);
+        const { date } = formatDepartureParts(departure, programTimezone.value, language);
+        const time = formatSpokenTime(departure, programTimezone.value, language);
+
+        return `${date}, ${time} · ${controlPanelProductTitle(trip)}`;
+    });
+
+    const tripChanged = computed(
+        () =>
+            String(tripId.value ?? '').trim() !==
+            String(currentBooking.value?.trip_id ?? '').trim(),
+    );
+
+    const selectedTrip = computed(
+        () =>
+            tripRows.value.find(
+                (trip) => String(trip.id) === String(tripId.value ?? '').trim(),
+            ) ?? null,
+    );
+
+    /** Of the trip in the form, which may not be saved yet. */
+    const ticketConstraints = computed(() => parseTripTicketConstraints(selectedTrip.value?.ticket_setup));
+
+    const ticketQuantities = computed(() => countByType(tickets.value.map(({ ticket_type_id }) => ticket_type_id)));
+
+    /** With the ticket of the open dialog, as it is there. */
+    function ticketQuantitiesWith(ticketTypeId: string): Record<string, number> {
+        const others = tickets.value.filter(({ id }) => id !== editedTicketId.value);
+        return countByType([...others.map(({ ticket_type_id }) => ticket_type_id), ticketTypeId]);
+    }
+
+    const hasCapacityForSelectedTrip = computed(() => {
+        const trip = selectedTrip.value;
+        const selectedTripId = String(tripId.value ?? '').trim();
+
+        if (trip == null) {
+            return selectedTripId.length === 0;
+        }
+
+        const tripIdValue = String(trip.id);
+        const activeCount = seatsByTripId.value.get(tripIdValue) ?? 0;
+
+        return tripHasCapacityForBookingMove({
+            tripCapacity: trip.capacity,
+            activeBookedTicketCount: activeCount,
+            // On its own trip, a restored booking only takes back the seats that were not given away.
+            bookingTicketCount: tripChanged.value
+                ? tickets.value.length
+                : tickets.value.filter((ticket) => !isSeatReleased(ticket)).length,
+        });
+    });
+
+    /** On an unchanged trip the booking already holds its seats, so saving takes none. */
+    const moveExceedsCapacity = computed(
+        () => tripChanged.value && !hasCapacityForSelectedTrip.value,
+    );
+
+    const canRestoreBooking = computed(
+        () =>
+            isCancelled.value &&
+            !isCancelledByTrip.value &&
+            !tripChanged.value &&
+            hasCapacityForSelectedTrip.value &&
+            !isSubmitting.value &&
+            !isDeleting.value,
+    );
+
+    const restoreBlockedReason = computed((): string =>
+        isCancelled.value &&
+        !isCancelledByTrip.value &&
+        !tripChanged.value &&
+        !hasCapacityForSelectedTrip.value
+            ? t('programsControl.capacityFull')
+            : '',
+    );
+
+    const confirmationState = computed(() =>
+        bookingConfirmationState(currentBooking.value?.confirmation_expires_at, nowMs.value),
+    );
+
+    const status = computed((): BookingDisplayStatus =>
+        isCancelled.value ? 'cancelled' : confirmationState.value,
+    );
+
+    /** A booking on hold still has its seats; an expired one needs seats that are still free. */
+    const canConfirmBooking = computed(() => {
+        if (confirmationState.value !== 'expired') {
+            return true;
+        }
+        const currentTripId = String(currentBooking.value?.trip_id ?? '').trim();
+        const trip = tripRows.value.find((row) => String(row.id) === currentTripId);
+
+        return (
+            trip != null &&
+            tripHasCapacityForBookingMove({
+                tripCapacity: trip.capacity,
+                activeBookedTicketCount: seatsByTripId.value.get(currentTripId) ?? 0,
+                bookingTicketCount: tickets.value.filter((ticket) => !isSeatReleased(ticket)).length,
+            })
+        );
+    });
+
+    /** A guest on board stays on the manifest of their trip, so the booking cannot leave it. */
+    const tripLockReason = computed((): string => {
+        if (isCancelledByTrip.value) {
+            return t('programsControlAdmin.lockedByTripCancellation');
+        }
+        return hasBoarded.value
+            ? [t('programsControlAdmin.tripLockedByCheckIn'), undoBlockedReason.value].join(' ').trim()
+            : '';
+    });
+
+    /** The server refuses any change to the tickets of a booking cancelled on its own. */
+    const areTicketsReadOnly = isCancelled;
+
+    const ticketsLockReason = computed((): string => {
+        if (isCancelledByTrip.value) {
+            return t('programsControlAdmin.lockedByTripCancellation');
+        }
+        if (isCancelled.value) {
+            return t('programsControlAdmin.ticketsLockedByCancellation');
+        }
+        return hasBoarded.value
+            ? [t('programsControlAdmin.ticketsLockedByCheckIn'), undoBlockedReason.value].join(' ').trim()
+            : '';
+    });
+
+    /** A new ticket takes a seat, except on a booking that was not confirmed in time. */
+    const takesSeatForTicket = (): boolean =>
+        bookingConfirmationState(currentBooking.value?.confirmation_expires_at, Date.now()) !== 'expired';
+
+    const addTicketBlockedReason = computed((): string =>
+        ticketsLockReason.value === '' &&
+        confirmationState.value !== 'expired' &&
+        isTripFull(String(currentBooking.value?.trip_id ?? ''))
+            ? t('programsControl.capacityFull')
+            : '',
+    );
+
+    /** Saving a cancelled booking books it again, on another trip. */
+    const saveLockReason = computed((): string => {
+        if (isCancelledByTrip.value) {
+            return t('programsControlAdmin.lockedByTripCancellation');
+        }
+        return isCancelled.value && !tripChanged.value
+            ? t('programsControlAdmin.saveLockedByCancellation')
+            : '';
+    });
+
+    const tripOptions = computed(() => {
+        const currentTripId = String(currentBooking.value?.trip_id ?? '').trim();
+        const ticketCount = tickets.value.length;
+
+        return tripRows.value.map((trip) => {
+            const tripIdValue = String(trip.id);
+            const activeCount = seatsByTripId.value.get(tripIdValue) ?? 0;
+            const hasCapacity = tripHasCapacityForBookingMove({
+                tripCapacity: trip.capacity,
+                activeBookedTicketCount: activeCount,
+                bookingTicketCount: ticketCount,
+            });
+
+            return {
+                value: tripIdValue,
+                label: tripSelectLabel(trip, programTimezone.value),
+                disable: !hasCapacity && tripIdValue !== currentTripId,
+            };
+        });
+    });
+
+    const savedValues = computed((): BookingEditFormValues | null => {
+        const booking = currentBooking.value;
+        return booking == null || String(booking.id) !== bookingId.value
+            ? null
+            : {
+                  tripId: String(booking.trip_id ?? ''),
+                  contact_name: String(booking.contact_name ?? ''),
+                  contact_email: String(booking.contact_email ?? ''),
+                  contact_phone: String(booking.contact_phone ?? ''),
+              };
+    });
+
+    function isFieldAt(field: (typeof FIELDS)[number], saved: BookingEditFormValues): boolean {
+        return String(formValues[field] ?? '').trim() === String(saved[field] ?? '').trim();
+    }
+
+    useSavedValues(form, () => savedValues.value && { id: bookingId.value, values: savedValues.value }, {
+        onReset: () => {
+            resetCustomAnswers();
+            showsAnswerErrors.value = false;
+        },
+    });
+
+    /** Someone boarded meanwhile: saving another trip would take them away from their booking. */
+    watch([tripLockReason, savedValues], ([lockReason, saved]) => {
+        if (lockReason !== '' && saved != null) {
+            setFieldValue('tripId', saved.tripId, false);
+        }
+    });
+
+    const hasUnsavedChanges = computed(() => {
+        const saved = savedValues.value;
+        return (
+            saved != null &&
+            !isDeleted.value &&
+            (hasChangedAnswers.value || FIELDS.some((field) => !isFieldAt(field, saved)))
+        );
+    });
+
+    const canDeleteBooking = computed(() => tickets.value.length === 0 && !hasBoarded.value);
 
     const canCancelBooking = computed(
         () =>
             tickets.value.length > 0 &&
-            !hasCheckIn.value &&
+            !hasBoarded.value &&
             !isCancelled.value &&
             !isSubmitting.value &&
             !isDeleting.value &&
@@ -427,58 +470,76 @@ export function useControlBookingEditForm(
             !isRestoring.value,
     );
 
-    const canAddTicket = computed(
-        () =>
-            newTicketTypeId.value.trim().length > 0 &&
-            newTicketName.value.trim().length > 0 &&
-            newTicketEmail.value.trim().length > 0 &&
-            newTicketCountry.value.trim().length === 2,
-    );
+    const { data: ticketTypesRaw } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
-    const { data: ticketTypesRaw } = useLiveQuery(
-        (qb) => {
-            const col = powersync.collections.ticket_types.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return qb.from({ tt: col }).where(({ tt }) => eq(tt.program_id, pid));
-        },
-        [powersync.collections.ticket_types, powersync.activeProgramIdRef],
-    );
+    const ticketTypes = computed(() => {
+        const language = String(locale.value);
+        return liveQueryRows<TicketTypeOutput>(ticketTypesRaw.value)
+            .map((type) => ({
+                id: String(type.id),
+                title: String(type.title ?? '—'),
+                price: formatTicketTypePrice(type, language, t),
+            }))
+            .sort((a, b) => a.title.localeCompare(b.title, language));
+    });
 
     const ticketTypeOptions = computed(() =>
-        liveQueryRows<{ id: string; title: string | null }>(ticketTypesRaw.value).map((tt) => ({
-            value: String(tt.id),
-            label: String(tt.title ?? '—'),
-        })),
+        ticketTypes.value.map(({ id, title, price }) => ({ value: id, label: `${title} · ${price}` })),
     );
 
-    function resolveCustomFieldMapForSave(): Record<string, string> | null {
-        const validation = validateBookingCustomAnswers({
-            questions: bookingQuestions.value,
-            answers: customAnswers.value,
-            t,
+    const ticketTypeTitlesById = computed((): Record<string, string> =>
+        Object.fromEntries(ticketTypes.value.map(({ id, title }) => [id, title])),
+    );
+
+    const ticketLines = computed((): BookingTicketLine[] => {
+        const people = manifestEntry.value?.people ?? [];
+        const titles = ticketTypeTitlesById.value;
+        const names = distinctNames(
+            tickets.value.map((ticket) => ({
+                key: ticket.id,
+                orderKey: ticket.id,
+                name: bookingTicketDisplayName(ticket),
+            })),
+        );
+        return tickets.value.map((ticket) => {
+            const { id: key } = ticket;
+            const person = people.find(({ ticketId }) => ticketId === key);
+            return {
+                ticket,
+                name: person?.name ?? names.get(key) ?? '—',
+                typeTitle: titles[ticket.ticket_type_id ?? ''] ?? '',
+                mark: person == null ? null : manifestPersonMark(person),
+            };
         });
-        customAnswerErrors.value = validation.errors;
+    });
 
-        return validation.customFieldMap;
-    }
+    let isRefused = false;
 
-    const onSaveSubmit = handleSubmit(async (values: BookingEditFormValues) => {
-        const customFieldMap = resolveCustomFieldMapForSave();
-        if (customFieldMap === null) {
+    const save = handleSubmit(async (values: BookingEditFormValues) => {
+        if (saveLockReason.value !== '') {
             return;
         }
 
-        if (!hasCapacityForSelectedTrip.value) {
+        // Answers that staff did not touch are not sent: they may have been missing from the start.
+        const changedAnswers = hasChangedAnswers.value;
+        const { customFieldMap } = answerValidation.value;
+        if (changedAnswers && customFieldMap === null) {
+            showsAnswerErrors.value = true;
+            isRefused = true;
+            return;
+        }
+
+        if (moveExceedsCapacity.value) {
             $q.notify({ type: 'negative', message: t('programsControl.capacityFull') });
             return;
         }
 
+        const isRebooking = isCancelled.value;
+
         await runWithNotify(
             async () => {
-                const restoreCancelled = isCancelled.value && tripChanged.value;
+                const movesToOtherTrip = tripChanged.value;
+                const restoreCancelled = isCancelled.value && movesToOtherTrip;
 
                 await updateBooking(bookingId.value, {
                     tripId: values.tripId,
@@ -488,7 +549,11 @@ export function useControlBookingEditForm(
                     ...(restoreCancelled ? { deletedAt: null } : {}),
                 });
 
-                if (bookingQuestions.value.length > 0) {
+                if (movesToOtherTrip) {
+                    await clearSeatReleases(tickets.value.filter(isSeatReleased).map((ticket) => ticket.id));
+                }
+
+                if (changedAnswers && customFieldMap !== null) {
                     for (const ticket of tickets.value) {
                         await updateBookingTicket(String(ticket.id), {
                             customFieldMap,
@@ -497,18 +562,69 @@ export function useControlBookingEditForm(
                 }
             },
             {
-                successMessage: isCancelled.value
+                successMessage: isRebooking
                     ? t('programsControlAdmin.bookingRebooked')
                     : t('programsControlAdmin.bookingSaved'),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
+    }, () => {
+        isRefused = true;
     });
+
+    async function onSaveSubmit(event?: Event): Promise<void> {
+        isRefused = false;
+        await save(event);
+        // Only now: the fields are disabled while the booking is saved, and could not take the focus.
+        if (isRefused) {
+            onInvalid();
+        }
+    }
+
+    async function onConfirmBooking(): Promise<void> {
+        if (!canConfirmBooking.value) {
+            $q.notify({ type: 'negative', message: t('programsControl.capacityFull') });
+            return;
+        }
+
+        isConfirming.value = true;
+        try {
+            await runWithNotify(() => confirmBooking(bookingId.value), {
+                successMessage: t('programsControlAdmin.bookingConfirmed'),
+                errorGeneric: t('programsControl.errorGeneric'),
+            });
+        } finally {
+            isConfirming.value = false;
+        }
+    }
+
+    /** The booking as it is saved: the form may hold changes, such as another trip. */
+    function bookingScope(): BookingScope {
+        const trip = tripRows.value.find(
+            (row) => String(row.id) === String(currentBooking.value?.trip_id ?? ''),
+        );
+        return {
+            bookingId: bookingId.value,
+            name: contactNameSaved.value,
+            ticketCount: tickets.value.length,
+            departure: trip == null ? '—' : formatTripSelectLabel(trip, programTimezone.value, String(locale.value)),
+        };
+    }
 
     function confirmRestoreBooking(): void {
         confirm({
             title: t('programsControlAdmin.restoreBookingConfirmTitle'),
-            message: t('programsControlAdmin.restoreBookingConfirmMessage'),
+            message: [
+                bookingLabel(bookingScope()),
+                t(
+                    String(currentBooking.value?.contact_email ?? '').trim() === ''
+                        ? 'programsControl.noEmailToGuest'
+                        : 'programsControlAdmin.restoreBookingEmail',
+                ),
+            ],
+            okLabel: t('programsControlAdmin.restoreBooking'),
+            cancelLabel: t('programsControl.keepCancelled'),
+            isDestructive: false,
             onOk: async () => {
                 isRestoring.value = true;
                 try {
@@ -529,9 +645,8 @@ export function useControlBookingEditForm(
     }
 
     function confirmCancelBooking(): void {
-        confirm({
-            title: t('programsControlAdmin.cancelBookingTitle'),
-            message: t('programsControlAdmin.cancelBookingMessage'),
+        void openCancelBookingDialog({
+            ...bookingScope(),
             onOk: async () => {
                 isCancelling.value = true;
                 try {
@@ -554,11 +669,20 @@ export function useControlBookingEditForm(
     function confirmDeleteBooking(): void {
         confirm({
             title: t('programsControlAdmin.deleteBookingTitle'),
-            message: t('programsControlAdmin.deleteBookingMessage'),
+            message: [
+                t('programsControlAdmin.deleteBookingMessage', {
+                    name: contactNameSaved.value,
+                }),
+                t('programsControl.noEmailToGuest'),
+            ],
+            okLabel: t('common.delete'),
+            cancelLabel: t('common.keep'),
+            isDestructive: true,
             onOk: async () => {
                 isDeleting.value = true;
                 try {
                     await deleteBooking(bookingId.value);
+                    isDeleted.value = true;
                     $q.notify({ type: 'positive', message: t('programsControlAdmin.bookingDeleted') });
                     onDeleted();
                 } catch (error) {
@@ -570,83 +694,130 @@ export function useControlBookingEditForm(
         });
     }
 
-    async function onAddTicketSubmit(): Promise<void> {
-        if (!canAddTicket.value) {
+    /** The server refuses a new ticket without every answer. */
+    function hasAnswersForTicket(): boolean {
+        if (answerValidation.value.customFieldMap !== null) {
+            return true;
+        }
+        showsAnswerErrors.value = true;
+        $q.notify({ type: 'negative', message: t('programsControlAdmin.answersRequiredForTicket') });
+        return false;
+    }
+
+    function openAddTicket(): void {
+        if (!hasAnswersForTicket()) {
+            onInvalid();
             return;
         }
-
-        const customFieldMap = resolveCustomFieldMapForSave();
-        if (customFieldMap === null) {
-            return;
-        }
-
-        await runWithNotify(
-            async () => {
-                await insertBookingTicket(bookingId.value, {
-                    ticketTypeId: newTicketTypeId.value,
-                    name: newTicketName.value,
-                    email: newTicketEmail.value,
-                    country: newTicketCountry.value,
-                    customFieldMap,
-                });
-                newTicketTypeId.value = '';
-            },
-            {
-                successMessage: t('programsControlAdmin.ticketAdded'),
-                errorGeneric: t('programsControl.errorGeneric'),
-            },
-        );
+        editedTicketId.value = null;
+        ticketInitialValues.value = {
+            ticketTypeId: '',
+            name: String(currentBooking.value?.contact_name ?? ''),
+            email: String(currentBooking.value?.contact_email ?? ''),
+            country: DEFAULT_COUNTRY_CODE,
+        };
+        ticketDialogOpen.value = true;
     }
 
     function openEditTicket(ticket: BookingTicketOutput): void {
-        editingTicketId.value = String(ticket.id);
-        editTicketTypeId.value = String(ticket.ticket_type_id ?? '');
-        editTicketName.value = String(ticket.name ?? '');
-        editTicketEmail.value = String(ticket.email ?? '');
-        editTicketCountry.value = String(ticket.country ?? DEFAULT_COUNTRY_CODE);
-        editTicketDialogOpen.value = true;
+        editedTicketId.value = ticket.id;
+        ticketInitialValues.value = {
+            ticketTypeId: String(ticket.ticket_type_id ?? ''),
+            name: String(ticket.name ?? ''),
+            email: String(ticket.email ?? ''),
+            country: String(ticket.country ?? DEFAULT_COUNTRY_CODE),
+        };
+        ticketDialogOpen.value = true;
     }
 
-    async function onSaveTicketEdit(): Promise<void> {
+    async function onSubmitTicket(values: BookingTicketRowValues): Promise<void> {
+        if (isSavingTicket.value) {
+            return;
+        }
+        const ticketId = editedTicketId.value;
+        const { customFieldMap } = answerValidation.value;
+        const lockReason = ticketId === null || areTicketsReadOnly.value ? ticketsLockReason.value : '';
+        if (lockReason !== '') {
+            $q.notify({ type: 'negative', message: lockReason });
+            return;
+        }
+        if (ticketId === null && !hasAnswersForTicket()) {
+            return;
+        }
+
+        isSavingTicket.value = true;
         await runWithNotify(
             async () => {
-                await updateBookingTicket(editingTicketId.value, {
-                    ticketTypeId: editTicketTypeId.value,
-                    name: editTicketName.value,
-                    email: editTicketEmail.value,
-                    country: editTicketCountry.value,
-                });
-                editTicketDialogOpen.value = false;
+                if (ticketId !== null) {
+                    await updateBookingTicket(ticketId, values);
+                } else {
+                    if (takesSeatForTicket()) {
+                        await assertSeatForTicket(String(currentBooking.value?.trip_id ?? ''));
+                    }
+                    await insertBookingTicket(bookingId.value, {
+                        ticketTypeId: values.ticketTypeId,
+                        name: values.name,
+                        email: values.email,
+                        country: values.country,
+                        customFieldMap: customFieldMap ?? {},
+                    });
+                }
+                ticketDialogOpen.value = false;
             },
             {
-                successMessage: t('programsControlAdmin.ticketSaved'),
+                successMessage:
+                    ticketId === null
+                        ? t('programsControlAdmin.ticketAdded')
+                        : t('programsControlAdmin.ticketSaved'),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
+        isSavingTicket.value = false;
     }
 
-    function confirmDeleteTicket(ticket: BookingTicketOutput): void {
-        confirm({
-            title: t('programsControl.removeWalkIn'),
-            message: t('programsControl.removeWalkInConfirm', {
-                name: String(ticket.name ?? ''),
-            }),
-            onOk: () =>
-                removeBookingTicket(
-                    String(ticket.id),
-                    bookingId.value,
-                    tickets.value.length,
-                ),
+    /** @param isLast What the question said. The last ticket stays, on a booking that is cancelled. */
+    async function deleteTicket(line: BookingTicketLine, isLast: boolean): Promise<void> {
+        const isStillThere = tickets.value.some(({ id }) => id === line.ticket.id);
+        if (!isStillThere || ticketsLockReason.value !== '') {
+            notifyError(null, isStillThere ? ticketsLockReason.value : t('programsControlAdmin.ticketAlreadyRemoved'));
+            return;
+        }
+        if ((tickets.value.length === 1) !== isLast) {
+            // Another device added or removed tickets meanwhile: the answer was for something else.
+            confirmDeleteTicket(line);
+            return;
+        }
+
+        await runWithNotify(() => removeBookingTicket(line.ticket.id, bookingId.value, tickets.value.length), {
+            successMessage: isLast ? t('programsControl.bookingCancelled') : t('programsControlAdmin.ticketRemoved'),
+            errorGeneric: t('programsControl.errorGeneric'),
         });
     }
 
-    function onUndoCheckIn(): void {
+    function confirmDeleteTicket(line: BookingTicketLine): void {
+        const { name } = line;
+        const remaining = tickets.value.length - 1;
+        const onOk = (): Promise<void> => deleteTicket(line, remaining === 0);
+
+        if (remaining === 0) {
+            void openCancelBookingDialog({ ...bookingScope(), onOk });
+            return;
+        }
+
         confirm({
-            title: t('programsControl.undoCheckIn'),
-            message: t('programsControl.undoCheckInConfirm', {
-                name: String(contactName.value ?? ''),
-            }),
-            onOk: () => undoCheckInForBooking(bookingId.value, passengers.value),
+            title: t('programsControlAdmin.removeTicketTitle'),
+            message: [
+                t(
+                    'programsControlAdmin.removeTicketMessage',
+                    { name, count: remaining },
+                    remaining,
+                ),
+                t('programsControl.noEmailToGuest'),
+            ],
+            okLabel: t('programsControlAdmin.removeTicket'),
+            cancelLabel: t('programsControlAdmin.keepTicket'),
+            isDestructive: true,
+            onOk,
         });
     }
 
@@ -654,14 +825,24 @@ export function useControlBookingEditForm(
         t,
         currentBooking,
         showNotFound,
+        status,
+        contactNameSaved,
+        departureLabel,
+        tripCard,
+        checkIn,
         isCancelled,
         isCancelledByTrip,
         canRestoreBooking,
+        restoreBlockedReason,
         isRestoring,
         confirmRestoreBooking,
+        isConfirming,
+        onConfirmBooking,
         tripId,
         tripIdProps,
         tripOptions,
+        tripLockReason,
+        moveExceedsCapacity,
         contactName,
         contactNameProps,
         contactEmail,
@@ -671,32 +852,32 @@ export function useControlBookingEditForm(
         bookingQuestions,
         customAnswers,
         customAnswerErrors,
+        hasUnsavedChanges,
         isSubmitting,
         isDeleting,
         isCancelling,
-        hasCheckIn,
-        canSaveBooking,
+        saveLockReason,
         canCancelBooking,
         canDeleteBooking,
         onSaveSubmit,
         confirmCancelBooking,
         confirmDeleteBooking,
-        tickets,
+        ticketLines,
+        ticketConstraints,
+        ticketQuantities,
+        ticketQuantitiesWith,
+        ticketsLockReason,
+        addTicketBlockedReason,
+        areTicketsReadOnly,
+        openAddTicket,
         openEditTicket,
         confirmDeleteTicket,
-        newTicketTypeId,
-        newTicketName,
-        newTicketEmail,
-        newTicketCountry,
         ticketTypeOptions,
-        canAddTicket,
-        onAddTicketSubmit,
-        onUndoCheckIn,
-        editTicketDialogOpen,
-        editTicketTypeId,
-        editTicketName,
-        editTicketEmail,
-        editTicketCountry,
-        onSaveTicketEdit,
+        ticketTypeTitlesById,
+        ticketDialogOpen,
+        editedTicketId,
+        ticketInitialValues,
+        isSavingTicket,
+        onSubmitTicket,
     };
 }

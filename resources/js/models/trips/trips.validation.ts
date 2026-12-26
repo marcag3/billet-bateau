@@ -2,10 +2,9 @@ import { isValid } from 'ulid';
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
 import { composeLocalDatetimeFromParts } from '../../utilities/datetime-input';
-import {
-    isValidCalendarDateYmd,
-    isValidTimeHm,
-} from '../../utilities/trip-departure-query';
+import { isValidCalendarDateYmd } from '../../utilities/program-timezone-datetime';
+import { ticketSetupErrors, type TicketSetupFormState } from '../template-day-slots/template-day-slot-form';
+import { isValidTimeHm } from '../../utilities/trip-departure-query';
 
 export type Translator = (key: string) => string;
 
@@ -30,6 +29,14 @@ function buildTripUpsertZodSchema(t: Translator) {
             productId: requiredUlidRefSchema.refine((s) => s.length > 0, {
                 message: t('tripsList.productRequired'),
             }),
+            /** Its fields give the right types: only their values are checked. */
+            ticketSetup: z
+                .custom<TicketSetupFormState>((value) => value != null)
+                .superRefine((ticketSetup, ctx) => {
+                    for (const [field, error] of Object.entries(ticketSetupErrors(ticketSetup))) {
+                        ctx.addIssue({ code: z.ZodIssueCode.custom, message: t(error), path: [field] });
+                    }
+                }),
         })
         .superRefine((data, ctx) => {
             const composed = composeLocalDatetimeFromParts(

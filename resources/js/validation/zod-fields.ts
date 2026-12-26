@@ -72,7 +72,7 @@ export function zTrimmedEmail(requiredMessage: string, emailMessage: string) {
 }
 
 /**
- * Optional trimmed email: empty input becomes null; non-empty must be valid.
+ * Optional trimmed email: empty or missing input becomes null; non-empty must be valid.
  */
 export function zOptionalTrimmedEmail(invalidMessage: string) {
     return z
@@ -87,28 +87,58 @@ export function zOptionalTrimmedEmail(invalidMessage: string) {
                 });
             }
         })
-        .transform((value) => (value === '' ? null : value));
+        .nullish()
+        .transform((value) => value || null);
 }
 
-const OPTIONAL_PHONE_PATTERN = /^[+\d\s().-]+$/;
+/** Same limit as `App\Support\GuestName::MAX_LENGTH`. */
+export const GUEST_NAME_MAX_LENGTH = 80;
+
+/** Common endings only: « St.Pierre » and « Dr.Roy » are names. Same rule as `App\Support\GuestName::hasWebAddress()`. */
+const WEB_ADDRESS_PATTERN = new RegExp(
+    '//|\\\\|@|www[.\u3002\uFF0E\uFF61]|[.\u3002\uFF0E\uFF61][\\p{L}\\p{N}-]+/|[.\u3002\uFF0E\uFF61]'
+    + '(?:com|net|org|info|biz|edu|gov|app|dev|shop|store|site|online|website|web|page|link|click|live|top|xyz|club|tech|cloud|space|icu|xn--[a-z0-9-]+|ca|fr|uk|us|eu|de|ru|cn|io|co|me|ly|gl|gd|cc|tv|be|ch|quebec)'
+    + '(?![\\p{L}\\p{N}])',
+    'iu',
+);
 
 /**
- * Optional trimmed phone: empty input becomes null; non-empty must match soft phone chars.
+ * Name of a guest who books online: a short one, without a web or email address.
  */
-export function zOptionalTrimmedPhone(invalidMessage: string) {
+export function zGuestName(requiredMessage: string, tooLongMessage: string, webAddressMessage: string) {
+    return zRequiredTrimmedString(requiredMessage)
+        .max(GUEST_NAME_MAX_LENGTH, tooLongMessage)
+        .refine((value) => !WEB_ADDRESS_PATTERN.test(value), webAddressMessage);
+}
+
+const PHONE_PATTERN = /^[+\d\s().-]{1,40}$/;
+
+/**
+ * Ten digits, or eight with the « + » of a country code. Same rule as `App\Rules\CallablePhoneNumber`.
+ */
+function isCallablePhone(value: string): boolean {
+    return PHONE_PATTERN.test(value) && value.replace(/\D/g, '').length >= (value.includes('+') ? 8 : 10);
+}
+
+/**
+ * Optional trimmed phone: empty or missing input becomes null; non-empty must be a number that can be called.
+ *
+ * @param savedPhone Gives the number that the record already has, accepted as it is: it may be older than the rule.
+ */
+export function zOptionalTrimmedPhone(invalidMessage: string, savedPhone: () => string = () => '') {
     return z
         .string()
         .trim()
-        .max(40)
         .superRefine((value, context) => {
-            if (value !== '' && !OPTIONAL_PHONE_PATTERN.test(value)) {
+            if (value !== '' && value !== savedPhone().trim() && !isCallablePhone(value)) {
                 context.addIssue({
                     code: 'custom',
                     message: invalidMessage,
                 });
             }
         })
-        .transform((value) => (value === '' ? null : value));
+        .nullish()
+        .transform((value) => value || null);
 }
 
 /**

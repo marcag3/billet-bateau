@@ -7,8 +7,12 @@
         <AppCardSection :label="t('programsControlAdmin.voyageDetails')">
             <div class="text-body1 q-mb-md">
                 {{ t('programsControlAdmin.status') }}:
-                <strong>{{ statusLabel(currentVoyage.status) }}</strong>
+                <AppTripStatusChip :voyage-status="currentVoyage.status" />
             </div>
+            <p v-if="voyageStatus === 'cancelled' && currentVoyage.cancellation_reason"
+                class="text-body1 wrap-break-word">
+                {{ t('programsControlAdmin.cancellationReason', { reason: currentVoyage.cancellation_reason }) }}
+            </p>
 
             <q-form @submit.prevent="onSaveSubmit">
                 <div class="column gap-4">
@@ -32,6 +36,7 @@
                         :label="t('programsControlAdmin.waterRoute')"
                         :disable="isSubmitting || isDeleting || !fieldsEditable"
                     />
+                    <AppProgramTimezoneNotice :timezone="programTimezone" />
                     <q-input
                         v-model="scheduledDepartureAt"
                         outlined
@@ -98,17 +103,21 @@
         </AppCardSection>
 
         <AppCardSection :label="t('programsControlAdmin.voyageActions')">
-            <div class="row gap-2 flex-wrap">
+            <p v-if="blockedActionsReason.length > 0" class="text-body2 q-mb-none">
+                {{ blockedActionsReason }}
+            </p>
+            <div v-else class="row gap-2 flex-wrap">
                 <q-btn
                     v-if="canDepart"
                     color="primary"
                     no-caps
                     :label="t('programsControl.depart')"
+                    :loading="isDeparting"
                     @click="onDepart"
                 />
                 <q-btn
                     v-if="canArrive"
-                    color="secondary"
+                    color="primary"
                     no-caps
                     :label="t('programsControl.arrive')"
                     @click="onArrive"
@@ -124,7 +133,7 @@
                 <q-btn
                     v-if="canRevertArrive"
                     outline
-                    color="secondary"
+                    color="primary"
                     no-caps
                     :label="t('programsControlAdmin.revertArrive')"
                     @click="onRevertArrive"
@@ -149,37 +158,26 @@
         </AppCardSection>
 
         <AppCardSection :label="t('programsControl.passengers')">
-            <AppEmptyListRow :show="passengers.length === 0" :message="t('programsControlAdmin.noPassengers')" />
-            <q-list v-if="passengers.length > 0" separator>
-                <q-item v-for="passenger in passengers" :key="String(passenger.id)">
-                    <q-item-section>{{ passenger.name ?? '—' }}</q-item-section>
-                    <q-item-section side>
-                        <q-btn
-                            v-if="passenger.booking_id"
-                            flat
-                            dense
-                            color="primary"
-                            :label="t('programsControlAdmin.viewBooking')"
-                            @click="() => onViewBooking(String(passenger.booking_id))"
-                        />
-                        <q-btn
-                            flat
-                            dense
-                            color="negative"
-                            icon="person_remove"
-                            :aria-label="t('programsControl.removePassenger')"
-                            @click="() => onRemovePassenger(String(passenger.id))"
-                        />
-                    </q-item-section>
-                </q-item>
+            <q-list separator>
+                <AppEmptyListRow :show="passengers.length === 0" :message="t('programsControlAdmin.noPassengers')" />
+                <AppControlVoyagePassengerRow
+                    v-for="passenger in passengers"
+                    :key="passenger.id"
+                    :passenger="passenger"
+                    :can-remove="canRemovePassenger(currentVoyage, passenger)"
+                    @open-booking="onViewBooking(String(passenger.booking_id))"
+                    @remove="onRemovePassenger(passenger)"
+                />
             </q-list>
         </AppCardSection>
+
+        <AppOnWaterConflictDialog ref="conflictDialog" :voyages-on-water="voyagesOnWater" />
     </template>
 </template>
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useLiveQuery } from '@tanstack/vue-db';
@@ -190,20 +188,35 @@ import {
 } from '../../models/voyages/voyages.validation';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import {
-    isoToLocalDatetimeInputValue,
-    localDatetimeInputValueToIso,
+    changedProgramInputToIso,
+    instantToProgramInputValue,
 } from '../../utilities/datetime-input';
+import { canRemovePassenger } from '../../utilities/control-panel-manifest';
+import { canDeleteVoyage, canRestoreTrip } from '../../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
+import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import { liveQueryRows } from '../../powersync/live-query-casts';
 import type { VoyageOutput } from '../../powersync/voyages.collection';
 import type { PassengerOutput } from '../../powersync/passengers.collection';
+import { useControlPanelUndoCheckIn } from '../../composables/useControlPanelUndoCheckIn';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
+import { useProgramBoats } from '../../composables/useProgramBoats';
+import { useProgramGuides } from '../../composables/useProgramGuides';
 import { useProgramTripSelectOptions } from '../../composables/useProgramTripSelectOptions';
+import { useProgramWaterRoutes } from '../../composables/useProgramWaterRoutes';
+import { useCancellationDialogs } from '../../composables/useCancellationDialogs';
+import { useCurrentTime } from '../../composables/useCurrentTime';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
+import { useOnWaterVoyages } from '../../composables/useOnWaterVoyages';
 import { useNotifyAsyncAction } from '../../composables/useNotifyAsyncAction';
+import { useFollowedRow, useSavedValues } from '../../composables/useSavedValues';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
+import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
+import AppProgramTimezoneNotice from '../molecules/AppProgramTimezoneNotice.vue';
+import AppControlVoyagePassengerRow from './AppControlVoyagePassengerRow.vue';
+import AppOnWaterConflictDialog from './AppOnWaterConflictDialog.vue';
 
 const props = defineProps<{
     voyageId: string;
@@ -218,6 +231,13 @@ const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
 const $q = useQuasar();
 const { confirm } = useConfirmDialog();
+const {
+    confirmCancelTrip,
+    confirmUncancelTrip,
+    confirmRevertDeparture,
+    confirmRemovePassenger,
+    confirmDeleteVoyage,
+} = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
 const { runWithNotify } = useNotifyAsyncAction();
 const {
@@ -227,34 +247,38 @@ const {
     markArrival,
     revertDeparture,
     revertArrival,
-    removePassenger,
     cancelTrip,
     uncancelTrip,
 } = useControlVoyageAdminOps();
+const { removePassenger } = useControlPanelUndoCheckIn();
 
+const nowMs = useCurrentTime();
 const isDeleting = ref(false);
+const isDeparting = ref(false);
 const scheduledDepartureAt = ref('');
 const startedAt = ref('');
 const arrivedAt = ref('');
 
 const voyageId = computed(() => String(props.voyageId ?? '').trim());
 
-const { tripOptions, tripRows } = useProgramTripSelectOptions();
+const { tripOptions, tripRows, programTimezone } = useProgramTripSelectOptions();
+const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
+const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>('conflictDialog');
 
 const schema = createVoyageAdminFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting, resetForm } =
-    useForm<VoyageAdminFormValues>({
-        validationSchema: schema,
-        initialValues: {
-            tripId: '',
-            waterRouteId: '',
-            scheduledDepartureAt: null,
-            startedAt: null,
-            arrivedAt: null,
-            boatIds: [],
-            guideIds: [],
-        },
-    });
+const form = useForm<VoyageAdminFormValues>({
+    validationSchema: schema,
+    initialValues: {
+        tripId: '',
+        waterRouteId: '',
+        scheduledDepartureAt: null,
+        startedAt: null,
+        arrivedAt: null,
+        boatIds: [],
+        guideIds: [],
+    },
+});
+const { handleSubmit, defineField, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [tripId, tripIdProps] = quasarField('tripId');
@@ -296,7 +320,7 @@ const pivotsEditable = computed(
 );
 
 const canDelete = computed(
-    () => voyageStatus.value !== 'underway' && voyageStatus.value !== 'completed',
+    () => currentVoyage.value != null && canDeleteVoyage(currentVoyage.value),
 );
 const canDepart = computed(() => voyageStatus.value === 'ready');
 const canArrive = computed(() => voyageStatus.value === 'underway');
@@ -308,15 +332,28 @@ const canCancel = computed(
         voyageStatus.value !== 'completed' &&
         voyageStatus.value !== 'cancelled',
 );
-const canUncancel = computed(() => {
-    if (voyageStatus.value !== 'cancelled') {
-        return false;
+const canUncancel = computed(() => voyageStatus.value === 'cancelled');
+
+/** The saved trip, whose bookings are cancelled and restored: another one may be selected in the form. */
+const savedTrip = computed(
+    () => tripRows.value.find((trip) => trip.id === currentVoyage.value?.trip_id) ?? null,
+);
+
+/** Why no action is possible, empty when there is one. */
+const blockedActionsReason = computed((): string => {
+    const hasTrip = currentVoyage.value?.trip_id != null;
+
+    if (voyageStatus.value === 'cancelled') {
+        if (!hasTrip) {
+            return t('programsControlAdmin.cancelledVoyageWithoutTrip');
+        }
+        const isDayOver =
+            savedTrip.value !== null &&
+            !canRestoreTrip(savedTrip.value, programTimezone.value, nowMs.value);
+        return isDayOver ? t('programsControl.uncancelTripDayOver') : '';
     }
-    const departureRaw = selectedTrip.value?.scheduled_departure_at;
-    if (departureRaw == null || String(departureRaw).trim() === '') {
-        return true;
-    }
-    return new Date(String(departureRaw)).getTime() >= Date.now();
+
+    return !hasTrip && canCancel.value ? t('programsControlAdmin.voyageWithoutTrip') : '';
 });
 
 const { data: voyageBoatPivotsRaw } = useLiveQuery(
@@ -343,18 +380,6 @@ const { data: voyageGuidePivotsRaw } = useLiveQuery(
     [powersync.collections.voyage_guide, voyageId],
 );
 
-const voyageBoatPivotIds = computed(() =>
-    liveQueryRows<{ id: string; boat_id: string | null }>(voyageBoatPivotsRaw.value).map(
-        (row) => String(row.id),
-    ),
-);
-
-const voyageGuidePivotIds = computed(() =>
-    liveQueryRows<{ id: string; guide_id: string | null }>(voyageGuidePivotsRaw.value).map(
-        (row) => String(row.id),
-    ),
-);
-
 const { data: passengersRaw } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.passengers.value;
@@ -369,56 +394,86 @@ const { data: passengersRaw } = useLiveQuery(
 
 const passengers = computed(() => liveQueryRows<PassengerOutput>(passengersRaw.value));
 
-watch(
-    currentVoyage,
-    (voyage) => {
+/** In the order of the ids: rows that a save adds come back in another one. */
+function assignedIds(rows: Record<string, string | null>[], column: string): string[] {
+    return rows
+        .map((row) => String(row[column] ?? ''))
+        .filter((id) => id.length > 0)
+        .sort();
+}
+
+const inAnyOrder = (ids: string[]): string[] => [...ids].sort();
+
+useSavedValues(
+    form,
+    () => {
+        const voyage = currentVoyage.value;
         if (voyage == null) {
-            return;
+            return null;
         }
-        resetForm({
+        return {
+            id: String(voyage.id),
             values: {
                 tripId: String(voyage.trip_id ?? ''),
                 waterRouteId: String(voyage.water_route_id ?? ''),
                 scheduledDepartureAt:
-                    voyage.scheduled_departure_at != null
-                        ? String(voyage.scheduled_departure_at)
-                        : null,
-                startedAt:
-                    voyage.started_at != null ? String(voyage.started_at) : null,
-                arrivedAt:
-                    voyage.arrived_at != null ? String(voyage.arrived_at) : null,
-                boatIds: liveQueryRows<{ boat_id: string | null }>(voyageBoatPivotsRaw.value)
-                    .map((row) => String(row.boat_id ?? ''))
-                    .filter((id) => id.length > 0),
-                guideIds: liveQueryRows<{ guide_id: string | null }>(voyageGuidePivotsRaw.value)
-                    .map((row) => String(row.guide_id ?? ''))
-                    .filter((id) => id.length > 0),
+                    voyage.scheduled_departure_at != null ? String(voyage.scheduled_departure_at) : null,
+                startedAt: voyage.started_at != null ? String(voyage.started_at) : null,
+                arrivedAt: voyage.arrived_at != null ? String(voyage.arrived_at) : null,
+                boatIds: assignedIds(liveQueryRows(voyageBoatPivotsRaw.value), 'boat_id'),
+                guideIds: assignedIds(liveQueryRows(voyageGuidePivotsRaw.value), 'guide_id'),
             },
-        });
-        scheduledDepartureAt.value = isoToLocalDatetimeInputValue(
-            String(voyage.scheduled_departure_at ?? ''),
-        );
-        startedAt.value = isoToLocalDatetimeInputValue(String(voyage.started_at ?? ''));
-        arrivedAt.value = isoToLocalDatetimeInputValue(String(voyage.arrived_at ?? ''));
+        };
     },
-    { immediate: true },
+    { asSaved: { boatIds: inAnyOrder, guideIds: inAnyOrder }, isLocked: () => !fieldsEditable.value },
 );
+
+const times = { scheduledDepartureAt, startedAt, arrivedAt };
+
+useFollowedRow(
+    () => {
+        const voyage = currentVoyage.value;
+        const timezone = programTimezone.value;
+        return voyage == null
+            ? null
+            : {
+                  id: String(voyage.id),
+                  values: {
+                      scheduledDepartureAt: instantToProgramInputValue(voyage.scheduled_departure_at, timezone),
+                      startedAt: instantToProgramInputValue(voyage.started_at, timezone),
+                      arrivedAt: instantToProgramInputValue(voyage.arrived_at, timezone),
+                  },
+              };
+    },
+    {
+        read: (field) => times[field].value,
+        write: (values, kept) => {
+            for (const field of Object.keys(times) as (keyof typeof times)[]) {
+                times[field].value = kept[field] ?? values[field];
+            }
+        },
+        isSaving: isSubmitting,
+    },
+    { isLocked: () => !timestampsEditable.value },
+);
+
+const hasChanges = computed(
+    () =>
+        meta.value.dirty ||
+        [
+            [scheduledDepartureAt.value, currentVoyage.value?.scheduled_departure_at] as const,
+            [startedAt.value, currentVoyage.value?.started_at] as const,
+            [arrivedAt.value, currentVoyage.value?.arrived_at] as const,
+        ].some(([value, saved]) => changedProgramInputToIso(value, saved, programTimezone.value) !== undefined),
+);
+
+defineExpose({ hasChanges, isSaving: computed(() => isSubmitting.value || isDeleting.value) });
 
 const selectedTrip = computed(
     () => tripRows.value.find((trip) => String(trip.id) === String(tripId.value ?? '').trim()) ?? null,
 );
 
-const { data: waterRoutesRaw } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.water_routes.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb.from({ wr: col }).where(({ wr }) => eq(wr.program_id, pid));
-    },
-    [powersync.collections.water_routes, powersync.activeProgramIdRef],
-);
+const { data: waterRoutesRaw } = useProgramWaterRoutes(powersync.activeProgramIdRef);
 
 const waterRouteOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(waterRoutesRaw.value).map((wr) => ({
@@ -427,65 +482,32 @@ const waterRouteOptions = computed(() =>
     })),
 );
 
-const { data: boatsRaw } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.boats.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb.from({ b: col }).where(({ b }) => eq(b.program_id, pid));
-    },
-    [powersync.collections.boats, powersync.activeProgramIdRef],
-);
+/** Once the voyage has arrived or is cancelled, what its boats and guides do now says nothing about it. */
+function assignmentLabel({ id, name }: { id: string; name: string | null }): string {
+    return `${name ?? '—'}${pivotsEditable.value ? onWaterMark(id, voyageId.value) : ''}`;
+}
+
+const { data: boatsRaw } = useProgramBoats(powersync.activeProgramIdRef);
 
 const boatOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value).map((b) => ({
         value: String(b.id),
-        label: String(b.name ?? '—'),
+        label: assignmentLabel(b),
     })),
 );
 
-const { data: guidesRaw } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.guides.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb.from({ g: col }).where(({ g }) => eq(g.program_id, pid));
-    },
-    [powersync.collections.guides, powersync.activeProgramIdRef],
-);
+const { data: guidesRaw } = useProgramGuides(powersync.activeProgramIdRef);
 
 const guideOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value).map((g) => ({
         value: String(g.id),
-        label: String(g.name ?? '—'),
+        label: assignmentLabel(g),
     })),
 );
 
-function statusLabel(status: string | null | undefined): string {
-    const key = String(status ?? '').trim();
-    const map: Record<string, string> = {
-        draft: t('programsControl.statusDraft'),
-        ready: t('programsControl.statusReady'),
-        underway: t('programsControl.statusUnderway'),
-        completed: t('programsControl.statusCompleted'),
-        cancelled: t('programsControl.statusCancelled'),
-    };
-    return map[key] ?? key;
-}
-
-function isoOrNull(local: string): string | null {
-    const trimmed = local.trim();
-    if (trimmed.length === 0) {
-        return null;
-    }
-    return localDatetimeInputValueToIso(trimmed);
-}
-
 const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
+    const voyage = currentVoyage.value;
+    const timezone = programTimezone.value;
     await runWithNotify(
         async () => {
             await updateVoyage(
@@ -493,15 +515,17 @@ const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
                 {
                     tripId: values.tripId,
                     waterRouteId: values.waterRouteId,
-                    scheduledDepartureAt: isoOrNull(scheduledDepartureAt.value),
-                    startedAt: isoOrNull(startedAt.value),
-                    arrivedAt: isoOrNull(arrivedAt.value),
+                    scheduledDepartureAt: changedProgramInputToIso(
+                        scheduledDepartureAt.value,
+                        voyage?.scheduled_departure_at,
+                        timezone,
+                    ),
+                    startedAt: changedProgramInputToIso(startedAt.value, voyage?.started_at, timezone),
+                    arrivedAt: changedProgramInputToIso(arrivedAt.value, voyage?.arrived_at, timezone),
                 },
                 {
                     boatIds: values.boatIds,
                     guideIds: values.guideIds,
-                    existingVoyageBoatPivotIds: voyageBoatPivotIds.value,
-                    existingVoyageGuidePivotIds: voyageGuidePivotIds.value,
                 },
             );
         },
@@ -513,9 +537,8 @@ const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
 });
 
 function confirmDelete(): void {
-    confirm({
-        title: t('programsControlAdmin.deleteVoyageTitle'),
-        message: t('programsControlAdmin.deleteVoyageMessage'),
+    confirmDeleteVoyage({
+        passengerCount: passengers.value.length,
         onOk: async () => {
             isDeleting.value = true;
             try {
@@ -533,21 +556,28 @@ function confirmDelete(): void {
 
 async function onDepart(): Promise<void> {
     const trip = selectedTrip.value;
-    if (trip == null || currentVoyage.value == null) {
+    const voyage = currentVoyage.value;
+    if (trip == null || voyage == null || isDeparting.value) {
         return;
     }
     if (boatIds.value.length === 0) {
         notifyError(new Error(t('programsControl.boatsRequired')), t('programsControl.boatsRequired'));
         return;
     }
-    await startDeparture({
-        trip,
-        existingVoyage: currentVoyage.value,
-        boatIds: [...boatIds.value],
-        guideIds: [...guideIds.value],
-        existingVoyageBoatPivotIds: voyageBoatPivotIds.value,
-        existingVoyageGuidePivotIds: voyageGuidePivotIds.value,
-    });
+    const assignments = { boatIds: [...boatIds.value], guideIds: [...guideIds.value] };
+    isDeparting.value = true;
+    try {
+        const isConfirmed = await conflictDialog.value?.confirmDeparture({
+            tripId: trip.id,
+            voyageId: voyage.id,
+            ...assignments,
+        });
+        if (isConfirmed) {
+            await startDeparture({ trip, existingVoyage: voyage, ...assignments });
+        }
+    } finally {
+        isDeparting.value = false;
+    }
 }
 
 async function onArrive(): Promise<void> {
@@ -555,43 +585,57 @@ async function onArrive(): Promise<void> {
 }
 
 function onRevertDepart(): void {
-    confirm({
-        title: t('programsControlAdmin.revertDepartTitle'),
-        message: t('programsControlAdmin.revertDepartMessage'),
-        onOk: () => revertDeparture(voyageId.value),
-    });
+    confirmRevertDeparture({ onOk: () => revertDeparture(voyageId.value) });
 }
 
 function onRevertArrive(): void {
     confirm({
         title: t('programsControlAdmin.revertArriveTitle'),
         message: t('programsControlAdmin.revertArriveMessage'),
+        okLabel: t('programsControlAdmin.revertArrive'),
+        cancelLabel: t('programsControlAdmin.keepArrive'),
+        isDestructive: true,
         onOk: () => revertArrival(voyageId.value),
     });
 }
 
-function onCancel(): void {
-    const trip = selectedTrip.value;
-    if (trip == null) {
-        return;
-    }
-    confirm({
-        title: t('programsControl.cancelTripConfirmTitle'),
-        message: t('programsControl.cancelTripConfirmMessage'),
-        onOk: () => cancelTrip({ trip, existingVoyage: currentVoyage.value }),
-    });
+/** Null once the voyage or its trip is gone, or the page shows another voyage. */
+function currentTripOf(id: string): { trip: TripWithRelationsRow; voyage: VoyageOutput } | null {
+    const voyage = currentVoyage.value;
+    const trip = savedTrip.value;
+    return voyage?.id === id && trip !== null ? { trip, voyage } : null;
 }
 
-function onUncancel(): void {
-    const trip = selectedTrip.value;
+function onCancel(): void {
+    const trip = savedTrip.value;
     const voyage = currentVoyage.value;
     if (trip == null || voyage == null) {
         return;
     }
-    confirm({
-        title: t('programsControl.uncancelTripConfirmTitle'),
-        message: t('programsControl.uncancelTripConfirmMessage'),
-        onOk: () => uncancelTrip({ trip, existingVoyage: voyage }),
+    void confirmCancelTrip({
+        currentTrip: () => currentTripOf(voyage.id),
+        timezone: programTimezone.value,
+        onOk: (reason) =>
+            cancelTrip({
+                trip,
+                existingVoyage: voyage,
+                timezone: programTimezone.value,
+                reason,
+            }),
+    });
+}
+
+function onUncancel(): void {
+    const trip = savedTrip.value;
+    const voyage = currentVoyage.value;
+    if (trip == null || voyage == null) {
+        return;
+    }
+    void confirmUncancelTrip({
+        currentTrip: () => currentTripOf(voyage.id),
+        timezone: programTimezone.value,
+        onOk: () =>
+            uncancelTrip({ trip, voyageId: voyage.id, timezone: programTimezone.value }),
     });
 }
 
@@ -603,11 +647,11 @@ function onViewBooking(bookingId: string): void {
     emit('open-booking', id);
 }
 
-function onRemovePassenger(passengerId: string): void {
-    confirm({
-        title: t('programsControl.removePassenger'),
-        message: t('programsControl.removePassengerConfirm', { name: '' }),
-        onOk: () => removePassenger(passengerId),
+function onRemovePassenger(passenger: PassengerOutput): void {
+    confirmRemovePassenger({
+        name: passenger.name ?? '—',
+        hasBooking: passenger.booking_id !== null,
+        onOk: () => removePassenger(passenger.id),
     });
 }
 </script>

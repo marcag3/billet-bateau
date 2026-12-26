@@ -1,6 +1,6 @@
 <template>
     <q-form @submit.prevent="onFormSubmit">
-        <div class="column gap-4">
+        <div class="column no-wrap gap-4">
             <q-input
                 ref="slotDepartureTimeInputRef"
                 :model-value="modelValue.departureTime"
@@ -17,131 +17,39 @@
                 "
             />
 
-            <q-input
-                :model-value="modelValue.capacity"
-                outlined
-                type="number"
-                min="1"
-                :label="t('templateDaysList.capacity')"
-                :rules="[
-                    (val: number) =>
-                        (val != null && val >= 1) ||
-                        t('templateDaysList.capacityRequired'),
-                ]"
-                @update:model-value="
-                    patchModel({
-                        capacity:
-                            $event === '' || $event === null
-                                ? null
-                                : Number($event),
-                    })
-                "
-            />
-
-            <AppBoatTypeSelectField
-                :model-value="modelValue.boatTypeId"
-                :program-id="programId"
-                :label="t('templateDaysList.boatType')"
-                :hint="t('templateDaysList.boatTypeHint')"
-                @update:model-value="patchModel({ boatTypeId: $event })"
-            />
-
-            <AppWaterRouteSelectField
-                :model-value="modelValue.waterRouteId"
-                :program-id="programId"
-                :label="t('templateDaysList.waterRoute')"
-                :hint="t('templateDaysList.waterRouteHint')"
-                @update:model-value="patchModel({ waterRouteId: $event })"
-            />
-
-            <q-card
-                flat
-                bordered
-                class="p-4"
-            >
-                <div class="text-subtitle2 mb-2">
-                    {{ t("templateDaysList.ticketSetup") }}
-                </div>
-
-                <q-option-group
-                    :model-value="modelValue.ticketPolicy"
-                    :options="ticketPolicyOptions"
-                    dense
-                    inline
-                    @update:model-value="patchModel({ ticketPolicy: $event })"
-                />
-
-                <template v-if="modelValue.ticketPolicy === 'custom'">
-                    <q-select
-                        :model-value="modelValue.allowedTicketTypeIds"
-                        outlined
-                        multiple
-                        use-chips
-                        emit-value
-                        map-options
-                        :options="ticketTypeOptions"
-                        :label="t('templateDaysList.allowedTicketTypes')"
-                        :rules="[
-                            (val: string[]) =>
-                                val.length >= 1 ||
-                                t('templateDaysList.allowedTicketTypesRequired'),
-                        ]"
-                        class="mt-4"
-                        @update:model-value="
-                            patchModel({ allowedTicketTypeIds: $event })
-                        "
-                    />
-
-                    <q-input
-                        :model-value="modelValue.minPerBooking"
-                        outlined
-                        type="number"
-                        min="1"
-                        :label="t('templateDaysList.minPerBooking')"
-                        class="mt-2"
-                        @update:model-value="
-                            patchModel({
-                                minPerBooking:
-                                    $event === '' || $event === null
-                                        ? null
-                                        : Number($event),
-                            })
-                        "
-                    />
-
-                    <q-input
-                        :model-value="modelValue.maxPerBooking"
-                        outlined
-                        type="number"
-                        min="0"
-                        :label="t('templateDaysList.maxPerBooking')"
-                        class="mt-2"
-                        :hint="t('templateDaysList.maxPerBookingHint')"
-                        @update:model-value="
-                            patchModel({
-                                maxPerBooking:
-                                    $event === '' || $event === null
-                                        ? null
-                                        : Number($event),
-                            })
-                        "
-                    />
-
-                    <q-input
-                        :model-value="modelValue.constraintNotes"
-                        outlined
-                        type="textarea"
-                        rows="2"
-                        :label="t('templateDaysList.constraintNotes')"
-                        class="mt-2"
-                        @update:model-value="
-                            patchModel({
-                                constraintNotes: String($event ?? ''),
-                            })
-                        "
-                    />
+            <AppAlertBanner v-if="areProductsReady && products.length === 0" class="mb-0!">
+                {{ t("templateDaysList.noProducts") }}
+                <template #action>
+                    <q-btn flat no-caps color="primary" class="min-h-11!" :label="t('templateDaysList.goToProducts')"
+                        :to="{ name: 'products.list', params: { programId } }" />
                 </template>
-            </q-card>
+            </AppAlertBanner>
+            <template v-else>
+                <AppAlertBanner v-if="editingSlotId && modelValue.productId === null" class="mb-0!">
+                    {{ t("templateDaysList.productMissingNotice") }}
+                    <div v-if="formerDetails">
+                        {{ t("templateDaysList.productMissingDetails", { value: formerDetails }) }}
+                    </div>
+                </AppAlertBanner>
+                <div>
+                    <AppProductSelectField
+                        :model-value="modelValue.productId"
+                        :program-id="programId"
+                        :label="t('templateDaysList.product')"
+                        v-bind="productFieldProps"
+                        @update:model-value="patchModel({ productId: $event })"
+                    />
+                    <div v-if="product" class="text-caption text-grey-9 px-3" data-testid="product-details">
+                        {{ shapeDetails(product) }}
+                    </div>
+                </div>
+            </template>
+
+            <AppTicketSetupFields
+                :model-value="modelValue"
+                :program-id="programId"
+                @update:model-value="patchModel($event)"
+            />
 
             <q-input
                 :model-value="modelValue.internalNotes"
@@ -157,9 +65,10 @@
                 "
             />
 
-            <div class="row gap-2 items-center full-width">
+            <div class="row gap-2 items-center justify-end full-width">
                 <q-btn
                     v-if="editingSlotId"
+                    class="q-mr-auto"
                     flat
                     no-caps
                     color="negative"
@@ -168,12 +77,11 @@
                     :disable="isSavingSlot || isDeletingSlot"
                     @click="emit('delete-request')"
                 />
-                <q-space />
                 <q-btn
+                    v-close-popup
                     flat
                     :label="t('templateDaysList.cancel')"
                     :disable="isDeletingSlot"
-                    @click="emit('cancel')"
                 />
                 <q-btn
                     v-if="!editingSlotId"
@@ -205,14 +113,18 @@
 import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SlotFormState } from "../../models/template-day-slots/template-day-slot-form";
-import AppBoatTypeSelectField from "../ui/AppBoatTypeSelectField.vue";
-import AppWaterRouteSelectField from "../organisms/AppWaterRouteSelectField.vue";
+import { useProgramProductDetails } from "../../composables/useProgramProductDetails";
+import { slotProduct } from "../../utilities/template-day-slot";
+import AppProductSelectField from "../organisms/AppProductSelectField.vue";
+import AppAlertBanner from "../ui/AppAlertBanner.vue";
+import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 
 const props = defineProps<{
     modelValue: SlotFormState;
     programId: string;
     editingSlotId: string | null;
-    ticketTypeOptions: { label: string; value: string }[];
+    /** Its capacity, boat type and route when it was saved, to choose a product again. */
+    formerDetails: string;
     isSavingSlot: boolean;
     isDeletingSlot: boolean;
 }>();
@@ -220,22 +132,19 @@ const props = defineProps<{
 const emit = defineEmits<{
     "update:modelValue": [value: SlotFormState];
     submit: [closeAfter: boolean];
-    cancel: [];
     "delete-request": [];
 }>();
 
 const { t } = useI18n();
 
-const ticketPolicyOptions = computed(() => [
-    {
-        label: t("templateDaysList.ticketPolicyDefaults"),
-        value: "defaults" as const,
-    },
-    {
-        label: t("templateDaysList.ticketPolicyCustom"),
-        value: "custom" as const,
-    },
-]);
+const { products, areProductsReady, shapeDetails } = useProgramProductDetails(() => props.programId);
+const product = computed(() => slotProduct({ product_id: props.modelValue.productId }, products.value));
+
+const productFieldProps = {
+    hideBottomSpace: true,
+    lazyRules: true,
+    rules: [(value: string | null) => value !== null || t("templateDaysList.productRequired")],
+};
 
 function patchModel(partial: Partial<SlotFormState>): void {
     emit("update:modelValue", { ...props.modelValue, ...partial });

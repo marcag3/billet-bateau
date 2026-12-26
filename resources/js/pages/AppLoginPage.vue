@@ -12,6 +12,20 @@
             {{ t('auth.passwordResetSuccess') }}
         </AppAlertBanner>
 
+        <AppAlertBanner
+            v-if="authStore.isPastSessionLimit"
+            variant="warning"
+        >
+            {{ t('auth.sessionLimit.reached') }}
+        </AppAlertBanner>
+
+        <AppAlertBanner
+            v-if="unsentWriteCount > 0"
+            variant="warning"
+        >
+            {{ t('auth.unsentChangesWaiting') }}
+        </AppAlertBanner>
+
         <template v-if="googleOauthEnabled">
             <q-btn
                 outline
@@ -22,7 +36,7 @@
                 @click="signInWithGoogle"
             />
 
-            <div class="text-center text-grey-7 my-4">
+            <div class="text-center text-grey-9 my-4">
                 {{ t('auth.orContinueWithEmail') }}
             </div>
         </template>
@@ -84,10 +98,12 @@
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { createLoginFormSchema, type LoginFormValues } from '../models/auth.validation';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
+import { countUnsentWrites } from '../powersync/bootstrap';
 import { useAuthStore } from '../store/auth.store';
+import { describeError } from '../utilities/describe-error';
 import { getAppAuthConfig } from '../utilities/auth-config';
 import { redirect as googleRedirect } from '../routes/auth/google';
 import { sanitizeRedirectPath } from '../utilities/safe-redirect-path';
@@ -101,11 +117,13 @@ const { t } = useI18n();
 
 const remember = ref(true);
 const errorMessage = ref('');
+const unsentWriteCount = ref(0);
 const googleOauthEnabled = getAppAuthConfig().google_oauth_enabled;
 const showPasswordResetSuccess = computed(() => route.query.reset === 'success');
 
 const oauthErrorMessages: Record<string, string> = {
     google_account_not_found: 'auth.googleAccountNotFound',
+    google_account_not_linked: 'auth.googleAccountNotLinked',
     google_failed: 'auth.googleFailed',
     google_denied: 'auth.googleDenied',
 };
@@ -117,12 +135,28 @@ onMounted(() => {
     if (messageKey) {
         errorMessage.value = t(messageKey);
     }
+
+    void showUnsentWrites();
 });
 
+async function showUnsentWrites(): Promise<void> {
+    try {
+        unsentWriteCount.value = await countUnsentWrites();
+    } catch (error) {
+        console.error('The unsent writes could not be counted:', error);
+    }
+}
+
 function signInWithGoogle() {
+    // The app would give way to the error page of the browser.
+    if (!navigator.onLine) {
+        errorMessage.value = t('connection.serverUnreachable');
+        return;
+    }
+
     const redirectTarget =
         typeof route.query.redirect === 'string'
-            ? sanitizeRedirectPath(route.query.redirect, '/')
+            ? router.resolve(sanitizeRedirectPath(route.query.redirect)).href
             : undefined;
 
     window.location.assign(
@@ -162,12 +196,25 @@ const submitLogin = handleSubmit(async (values) => {
             remember: remember.value,
         });
 
-        const redirectTarget = sanitizeRedirectPath(
-            typeof route.query.redirect === 'string' ? route.query.redirect : null,
-        );
-        await router.replace(redirectTarget);
+        await openRequestedPage();
     } catch (error) {
-        errorMessage.value = error instanceof Error ? error.message : t('auth.unableAuthenticate');
+        errorMessage.value = describeError(error, t('auth.unableAuthenticate'));
     }
 });
+
+async function openRequestedPage(): Promise<void> {
+    await router.replace(
+        sanitizeRedirectPath(typeof route.query.redirect === 'string' ? route.query.redirect : null),
+    );
+}
+
+/** The server confirmed a session that was still valid, or another tab signed in. */
+watch(
+    () => authStore.isAuthenticated,
+    (isAuthenticated) => {
+        if (isAuthenticated && !isSubmitting.value) {
+            void openRequestedPage();
+        }
+    },
+);
 </script>

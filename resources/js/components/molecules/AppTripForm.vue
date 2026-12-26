@@ -24,6 +24,11 @@
                 :label="t('tripsList.product')"
                 :disable="fieldsDisabled"
             />
+            <AppTicketSetupFields
+                v-model="ticketSetup"
+                :program-id="programId"
+                :disable="fieldsDisabled"
+            />
 
             <slot
                 name="actions"
@@ -37,20 +42,23 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, watch } from "vue";
+import { computed, nextTick } from "vue";
 import { useI18n } from "vue-i18n";
+import { createEmptyTicketSetup, serializeTicketSetup } from "../../models/template-day-slots/template-day-slot-form";
 import {
     createTripUpsertFormSchema,
     type TripUpsertFormValues,
 } from "../../models/trips/trips.validation";
+import { useSavedValues } from "../../composables/useSavedValues";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
+import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 import AppProductSelectField from "../organisms/AppProductSelectField.vue";
 
 const props = defineProps<{
     programId: string;
     /**
-     * When set, merges into form values (create prefill may omit time).
-     * When null, form resets to empty defaults.
+     * The saved values (create prefill may omit time), or null for empty defaults. A new seed keeps what is
+     * typed: give the form a `key` when it can move to another trip.
      */
     seed: Partial<TripUpsertFormValues> | null;
     /** Disables fields (e.g. while a delete dialog action runs). */
@@ -65,14 +73,15 @@ const emptyValues = (): TripUpsertFormValues =>
         scheduledDepartureDate: "",
         scheduledDepartureTime: "",
         productId: "",
+        ticketSetup: createEmptyTicketSetup(),
     }) as unknown as TripUpsertFormValues;
 
 const tripSchema = createTripUpsertFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting, setValues, resetForm } =
-    useForm<TripUpsertFormValues>({
-        validationSchema: tripSchema,
-        initialValues: emptyValues(),
-    });
+const form = useForm<TripUpsertFormValues>({
+    validationSchema: tripSchema,
+    initialValues: emptyValues(),
+});
+const { handleSubmit, defineField, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 
@@ -83,22 +92,27 @@ const [scheduledDepartureTime, scheduledDepartureTimeProps] = quasarField(
     "scheduledDepartureTime",
 );
 const [productId, productIdProps] = quasarField("productId");
+const [ticketSetup] = defineField("ticketSetup");
 
 const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-watch(
-    () => props.seed,
-    () => {
-        if (props.seed != null) {
-            setValues({ ...emptyValues(), ...props.seed });
-        } else {
-            resetForm({ values: emptyValues() });
-        }
-    },
-    { immediate: true },
-);
+useSavedValues(form, () => ({ id: "", values: { ...emptyValues(), ...props.seed } }), {
+    asSaved: { ticketSetup: serializeTicketSetup },
+});
 
-const onValidSubmit = handleSubmit((values) => props.submitFn(values));
+defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
+
+const submit = handleSubmit((values) => props.submitFn(values));
+
+async function onValidSubmit(event?: Event): Promise<void> {
+    const focused = document.activeElement;
+    await submit(event);
+    await nextTick();
+    // Disabled while the form saves, it could not take the focus back from a confirmation.
+    if (document.activeElement === document.body && focused instanceof HTMLElement) {
+        focused.focus();
+    }
+}
 </script>

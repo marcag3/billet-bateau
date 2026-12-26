@@ -5,7 +5,7 @@
         :back-label="t('programsControlAdmin.backToBookings')"
     >
         <AppCardSection :label="t('programsControlAdmin.bookingDetails')">
-            <q-form @submit.prevent="onCreateSubmit">
+            <q-form ref="formRef" @submit="onSubmit">
                 <div class="column gap-4">
                     <q-select
                         v-model="tripId"
@@ -16,6 +16,9 @@
                         :options="tripOptions"
                         :label="t('programsControlAdmin.trip')"
                         :disable="isSubmitting"
+                        :error="tripIdProps.error || shownTripBlockedReason !== ''"
+                        :error-message="shownTripBlockedReason || tripIdProps.errorMessage"
+                        :display-value="isTripGone ? '' : undefined"
                     />
                     <q-input
                         v-model="contactName"
@@ -37,7 +40,7 @@
                         v-bind="contactPhoneProps"
                         outlined
                         type="tel"
-                        :label="t('publicBooking.contactPhone')"
+                        :label="t('publicBooking.contactPhoneOptional')"
                         :disable="isSubmitting"
                     />
                     <AppCountrySelect
@@ -50,11 +53,12 @@
                         v-if="bookingQuestions.length > 0"
                         v-model:answers="customAnswers"
                         :questions="bookingQuestions"
-                        :errors="customAnswerErrors"
+                        :errors="wasSubmitted ? answerValidation.errors : {}"
                         :disabled="isSubmitting"
                     />
                     <q-select
                         v-model="ticketTypeId"
+                        v-bind="ticketTypeIdProps"
                         outlined
                         emit-value
                         map-options
@@ -62,14 +66,19 @@
                         :label="t('programsControl.ticketType')"
                         :disable="isSubmitting"
                     />
-                    <q-btn
-                        color="primary"
-                        type="submit"
-                        :label="t('programsControlAdmin.createBooking')"
-                        :loading="isSubmitting"
-                        :disable="!canCreateBooking"
-                        class="self-start"
-                    />
+                    <div>
+                        <AppTicketConstraintNotice
+                            :constraints="ticketConstraints"
+                            :quantities="ticketTypeId === '' ? {} : { [ticketTypeId]: 1 }"
+                            :ticket-type-titles-by-id="ticketTypeTitlesById"
+                        />
+                        <q-btn
+                            color="primary"
+                            type="submit"
+                            :label="t('programsControlAdmin.createBooking')"
+                            :loading="isSubmitting"
+                        />
+                    </div>
                 </div>
             </q-form>
         </AppCardSection>
@@ -77,50 +86,52 @@
 </template>
 
 <script setup lang="ts">
+import type { QForm } from 'quasar';
 import { useForm } from 'vee-validate';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { useLiveQuery } from '@tanstack/vue-db';
-import { eq } from '@tanstack/db';
 import {
     createBookingAdminFormSchema,
     type BookingAdminFormValues,
 } from '../models/bookings/bookings.validation';
+import { focusFirstInvalidField } from '../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
+import { useBookingCustomAnswers } from '../composables/useBookingCustomAnswers';
 import { DEFAULT_COUNTRY_CODE } from '../composables/useCountryOptions';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
+import { useProgram } from '../composables/useProgram';
+import { useProgramTicketTypes } from '../composables/useProgramTicketTypes';
 import { useProgramTripSelectOptions } from '../composables/useProgramTripSelectOptions';
+import { useTripSeats } from '../composables/useTripSeats';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
-import {
-    parseProgramBookingQuestions,
-    validateBookingCustomAnswers,
-} from '../utilities/program-booking-questions';
+import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
+import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
 import AppCountrySelect from '../components/molecules/AppCountrySelect.vue';
+import AppTicketConstraintNotice from '../components/molecules/AppTicketConstraintNotice.vue';
 import AppBookingCustomQuestionsFields from '../components/molecules/AppBookingCustomQuestionsFields.vue';
 
 const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const { addWalkInBooking } = useBookingAdminCrud();
+const { createWalkInBooking } = useBookingAdminCrud();
 const { runWithNotify } = useNotifyAsyncAction();
 
-const ticketTypeId = ref('');
-const customAnswers = ref<string[]>([]);
-const customAnswerErrors = ref<Record<number, string>>({});
+const formRef = useTemplateRef<QForm>('formRef');
+const wasSubmitted = ref(false);
 
 const programId = computed(() => String(route.params.programId ?? '').trim());
 
 const backTo = computed(() => controlContextNamedRoute(route, 'control.bookings.list'));
 
 const schema = createBookingAdminFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting } = useForm<BookingAdminFormValues>({
+const { handleSubmit, defineField, isSubmitting, resetForm } = useForm<BookingAdminFormValues>({
     validationSchema: schema,
     initialValues: {
         tripId: '',
@@ -128,6 +139,7 @@ const { handleSubmit, defineField, meta, isSubmitting } = useForm<BookingAdminFo
         contact_email: '',
         contact_phone: '',
         country: DEFAULT_COUNTRY_CODE,
+        ticketTypeId: '',
     },
 });
 
@@ -137,75 +149,42 @@ const [contactName, contactNameProps] = quasarField('contact_name');
 const [contactEmail, contactEmailProps] = quasarField('contact_email');
 const [contactPhone, contactPhoneProps] = quasarField('contact_phone');
 const [country, countryProps] = quasarField('country');
+const [ticketTypeId, ticketTypeIdProps] = quasarField('ticketTypeId');
 
-const { tripOptions } = useProgramTripSelectOptions({
+const { tripRows, programTimezone } = useProgramTripSelectOptions({
     onlyScheduledOrBoardingTrips: true,
 });
 
-const { data: programRaw } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.programs.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb
-            .from({ p: col })
-            .where(({ p }) => eq(p.id, pid))
-            .select(({ p }) => ({ booking_questions: p.booking_questions }));
-    },
-    [powersync.collections.programs, powersync.activeProgramIdRef],
+const { isTripFull, assertSeatForTicket, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef);
+
+/** A full trip stays in the list: staff who look for it see why it is not possible. */
+const tripOptions = computed(() =>
+    tripRows.value.map((trip) => ({ value: String(trip.id), label: tripSelectLabel(trip, programTimezone.value) })),
 );
 
-const bookingQuestions = computed(() =>
-    parseProgramBookingQuestions(
-        liveQueryRows<{ booking_questions: unknown }>(programRaw.value)[0]?.booking_questions,
-    ),
-);
+const selectedTrip = computed(() => tripRows.value.find((trip) => String(trip.id) === tripId.value) ?? null);
 
-watch(
-    bookingQuestions,
-    (questions) => {
-        customAnswers.value = questions.map(() => '');
-        customAnswerErrors.value = {};
-    },
-    { immediate: true },
-);
+/** It left, or was cancelled, since staff chose it. */
+const isTripGone = computed(() => tripId.value !== '' && selectedTrip.value === null);
 
-const customAnswersValid = computed(() => {
-    if (bookingQuestions.value.length === 0) {
-        return true;
+const tripBlockedReason = computed((): string => {
+    if (isTripGone.value) {
+        return t('programsControlAdmin.tripUnavailable');
     }
-
-    return (
-        validateBookingCustomAnswers({
-            questions: bookingQuestions.value,
-            answers: customAnswers.value,
-            t,
-        }).customFieldMap !== null
-    );
+    return isTripFull(tripId.value) ? t('programsControl.capacityFull') : '';
 });
 
-const canCreateBooking = computed(
-    () =>
-        meta.value.valid &&
-        !isSubmitting.value &&
-        programId.value.length > 0 &&
-        ticketTypeId.value.trim().length > 0 &&
-        customAnswersValid.value,
-);
+/** Not while the form is sent: the new booking may take the last seat. */
+const shownTripBlockedReason = computed(() => (isSubmitting.value ? '' : tripBlockedReason.value));
 
-const { data: ticketTypesRaw } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.ticket_types.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) {
-            return undefined;
-        }
-        return qb.from({ tt: col }).where(({ tt }) => eq(tt.program_id, pid));
-    },
-    [powersync.collections.ticket_types, powersync.activeProgramIdRef],
-);
+const ticketConstraints = computed(() => parseTripTicketConstraints(selectedTrip.value?.ticket_setup));
+
+const program = useProgram(powersync.activeProgramIdRef);
+const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
+
+const { customAnswers, answerValidation, resetCustomAnswers } = useBookingCustomAnswers(bookingQuestions);
+
+const { data: ticketTypesRaw } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
 const ticketTypeOptions = computed(() =>
     liveQueryRows<{ id: string; title: string | null }>(ticketTypesRaw.value).map((tt) => ({
@@ -214,43 +193,75 @@ const ticketTypeOptions = computed(() =>
     })),
 );
 
-const onCreateSubmit = handleSubmit(async (values: BookingAdminFormValues) => {
-    const customValidation = validateBookingCustomAnswers({
-        questions: bookingQuestions.value,
-        answers: customAnswers.value,
-        t,
-    });
+const ticketTypeTitlesById = computed(() =>
+    Object.fromEntries(ticketTypeOptions.value.map(({ value, label }) => [value, label])),
+);
 
-    if (customValidation.customFieldMap === null) {
-        customAnswerErrors.value = customValidation.errors;
+/** Shows the errors of the fields, the trip and the questions together. */
+async function onSubmit(event?: Event | SubmitEvent): Promise<void> {
+    if (isSubmitting.value) {
         return;
     }
 
-    await runWithNotify(
+    wasSubmitted.value = true;
+    let isRefused = false;
+    await handleSubmit(
+        async (values) => {
+            const { customFieldMap } = answerValidation.value;
+            if (customFieldMap === null || tripBlockedReason.value !== '') {
+                isRefused = true;
+                return;
+            }
+            await createBooking(values, customFieldMap);
+        },
+        () => {
+            isRefused = true;
+        },
+    )(event);
+    // Only now: the fields are disabled while the form is sent, and could not take the focus.
+    if (isRefused) {
+        await focusFirstInvalidField(formRef.value);
+    }
+}
+
+async function createBooking(
+    values: BookingAdminFormValues,
+    customFieldMap: Record<string, string>,
+): Promise<void> {
+    const booking = await runWithNotify(
         async () => {
-            const result = await addWalkInBooking({
+            await assertSeatForTicket(values.tripId);
+
+            return createWalkInBooking({
                 programId: programId.value,
                 tripId: values.tripId,
-                ticketQuantities: { [ticketTypeId.value]: 1 },
+                ticketQuantities: { [values.ticketTypeId]: 1 },
                 contactName: values.contact_name,
                 contactEmail: values.contact_email,
                 contactPhone: values.contact_phone,
                 country: values.country,
-                customFieldMap: customValidation.customFieldMap ?? {},
+                customFieldMap,
             });
-            if (result == null) {
-                return;
-            }
-            await router.push(
-                controlContextNamedRoute(route, 'control.bookings.edit', {
-                    bookingId: result.bookingId,
-                }),
-            );
         },
         {
             successMessage: t('programsControlAdmin.bookingCreated'),
             errorGeneric: t('programsControl.errorGeneric'),
         },
     );
-});
+    if (booking === undefined) {
+        return;
+    }
+
+    try {
+        await router.push(
+            controlContextNamedRoute(route, 'control.bookings.edit', { bookingId: booking.bookingId }),
+        );
+    } catch (error) {
+        console.error('The sheet of the new booking did not open:', error);
+        // The booking exists: sending the same form again would create a second one.
+        resetForm();
+        resetCustomAnswers();
+        wasSubmitted.value = false;
+    }
+}
 </script>

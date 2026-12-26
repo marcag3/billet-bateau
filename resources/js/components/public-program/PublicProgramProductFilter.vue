@@ -3,7 +3,7 @@
         <q-btn
             no-caps
             outline
-            :color="isActive ? 'secondary' : 'primary'"
+            color="primary"
             :class="{ 'text-weight-bold': isActive, 'bg-blue-1': isActive }"
             :label="triggerLabel"
             @click="dialogOpen = true"
@@ -14,19 +14,21 @@
             position="right"
             transition-show="slide-left"
             transition-hide="slide-right"
+            aria-labelledby="product-filter-title"
         >
             <q-card class="full-height" style="width: 100vw; max-width: 450px">
                 <q-card-section class="row items-center pb-0">
-                    <div class="col text-h6">{{ t('publicBooking.productFilterModalTitle') }}</div>
+                    <h2 id="product-filter-title" class="text-h6 m-0 col">{{ t('publicBooking.productFilterModalTitle') }}</h2>
                     <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.dismiss')" />
                 </q-card-section>
 
-                <q-card-section v-if="productFilterOptions.length === 0" class="text-body2 text-grey-7">
+                <q-card-section v-if="productFilterOptions.length === 0" class="text-body2 text-grey-9">
                     {{ t('publicBooking.noProductFilters') }}
                 </q-card-section>
 
                 <q-card-section v-else>
-                    <q-list separator bordered>
+                    <!-- The products are buttons, which a list may not hold directly. -->
+                    <q-list separator bordered role="none">
                         <q-item
                             v-for="opt in productFilterOptions"
                             :key="opt.id"
@@ -34,6 +36,7 @@
                             clickable
                             :active="selectedProductId === opt.id"
                             active-class="bg-blue-1"
+                            :aria-current="selectedProductId === opt.id ? 'true' : undefined"
                             @click="onPick(opt.id)"
                         >
                             <q-item-section>
@@ -46,24 +49,24 @@
                                     ratio="16/9"
                                 >
                                     <div class="absolute-bottom">
-                                        <p class="text-body1 mt-2 text-weight-medium">
+                                        <p class="text-body1 text-weight-medium">
                                             {{ opt.name }}
                                         </p>
-                                        <p v-if="hasDescription(opt)" class="text-body2 mt-1 mb-0">
+                                        <p v-if="hasDescription(opt)" class="text-body2 mb-0!">
                                             {{ opt.description }}
                                         </p>
                                     </div>
                                 </q-img>
                                 <div
                                     v-else
-                                    class="min-h-80 aspect-video bg-blue-1 rounded-borders flex flex-center"
+                                    class="min-h-80 bg-blue-1 rounded-borders flex flex-center"
                                 >
                                     <div class="text-center p-4">
-                                        <q-icon name="image_not_supported" size="32px" color="grey-6" />
-                                        <p class="text-body1 mt-2 text-weight-medium">
+                                        <q-icon name="image_not_supported" size="32px" color="grey-7" />
+                                        <p class="text-body1 mt-2! text-weight-medium">
                                             {{ opt.name }}
                                         </p>
-                                        <p v-if="hasDescription(opt)" class="text-body2 mt-1 mb-0 text-grey-8">
+                                        <p v-if="hasDescription(opt)" class="text-body2 mb-0! text-grey-9">
                                             {{ opt.description }}
                                         </p>
                                     </div>

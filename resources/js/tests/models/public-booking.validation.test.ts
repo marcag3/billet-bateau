@@ -60,4 +60,28 @@ describe('public booking contact validation', () => {
             }),
         ).toThrow();
     });
+
+    it.each([
+        ["O'Brien", null],
+        ['Dr. A. Côté', null],
+        ['J.R. Smith', null],
+        ['St.Pierre', null],
+        ['M.Comeau', null],
+        ['é'.repeat(80), null],
+        ['é'.repeat(81), 'publicBooking.contactNameTooLong'],
+        ['Alex https://example.org', 'publicBooking.contactNameWebAddress'],
+        ['Alex www.example.org', 'publicBooking.contactNameWebAddress'],
+        ['Alex example.com', 'publicBooking.contactNameWebAddress'],
+        ['Alex example.museum/a', 'publicBooking.contactNameWebAddress'],
+        ['Alex EXAMPLE。COM', 'publicBooking.contactNameWebAddress'],
+        ['alex@example.org', 'publicBooking.contactNameWebAddress'],
+    ])('checks the name %s', (contact_name, message) => {
+        const result = createPublicBookingContactZodSchema(t).safeParse({
+            contact_name,
+            contact_email: 'alex@example.com',
+            country: 'CA',
+        });
+
+        expect(result.error?.issues.map((issue) => issue.message) ?? []).toEqual(message === null ? [] : [message]);
+    });
 });

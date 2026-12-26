@@ -102,7 +102,8 @@ streams:
           id,
           program_id,
           product_id,
-          scheduled_departure_at
+          scheduled_departure_at,
+          ticket_setup
         FROM trips
         WHERE trips.program_id = subscription.parameter('program_id')
           AND trips.program_id IN accessible_program_ids
@@ -129,7 +130,8 @@ streams:
           booking_tickets.email,
           booking_tickets.country,
           booking_tickets.custom_fields,
-          booking_tickets.waiver_confirmation_id
+          booking_tickets.waiver_confirmation_id,
+          booking_tickets.released_at
         FROM booking_tickets
         INNER JOIN bookings ON bookings.id = booking_tickets.booking_id
         WHERE bookings.program_id = subscription.parameter('program_id')
@@ -143,7 +145,10 @@ streams:
           contact_email,
           contact_phone,
           deleted_at,
-          cancelled_by_voyage_id
+          cancelled_by,
+          cancelled_by_voyage_id,
+          attendance_confirmed_at,
+          confirmation_expires_at
         FROM bookings
         WHERE bookings.program_id = subscription.parameter('program_id')
           AND bookings.program_id IN accessible_program_ids
@@ -153,7 +158,8 @@ streams:
           program_id,
           name,
           ST_AsGeoJSON(trace) AS trace,
-          duration_minutes
+          duration_minutes,
+          preparation_minutes
         FROM water_routes
         WHERE water_routes.program_id = subscription.parameter('program_id')
           AND water_routes.program_id IN accessible_program_ids
@@ -171,6 +177,7 @@ streams:
         SELECT
           template_day_slots.id,
           template_day_slots.template_day_id,
+          template_day_slots.product_id,
           template_day_slots.sort_order,
           template_day_slots.departure_time,
           template_day_slots.capacity,
@@ -198,7 +205,8 @@ streams:
           voyages.started_at,
           voyages.arrived_at,
           voyages.status,
-          voyages.cancelled_from_status
+          voyages.cancelled_from_status,
+          voyages.cancellation_reason
         FROM voyages
         WHERE voyages.program_id = subscription.parameter('program_id')
           AND voyages.program_id IN accessible_program_ids
@@ -208,6 +216,7 @@ streams:
           passengers.voyage_id,
           passengers.name,
           passengers.booking_id,
+          passengers.booking_ticket_id,
           passengers.check_in_id,
           passengers.notes
         FROM passengers

@@ -21,55 +21,53 @@
             </AppCardSection>
 
             <AppCardSection :label="t('templateDaysList.slotCalendarSection')">
-                <div class="text-caption text-grey-7 mb-2">
+                <div class="text-caption text-grey-9 mb-2">
                     {{ t("templateDaysList.slotCalendarHint") }}
                 </div>
-                <div class="min-h-[32rem]">
-                    <QCalendarDay v-model="slotCalendarDateStr" view="day" bordered no-header
-                        :locale="slotCalendarDateLocale" hour24-format interval-minutes="30" interval-count="48"
-                        interval-height="22" :use-navigation="false" class="rounded overflow-hidden [&_.q-calendar-day__day-interval]:cursor-pointer [&_.q-calendar-day__day-interval--section]:cursor-pointer"
-                        @click-time="onSlotCalendarClickTime">
-                        <template #day-body="{ scope }">
-                            <div class="absolute inset-0 pointer-events-none">
-                                <div v-for="ev in slotCalendarEventsForScope(scope)" :key="ev.id"
-                                    class="pointer-events-auto overflow-hidden flex flex-col"
-                                    :style="slotEventPositionStyle(scope, ev)">
-                                    <q-btn dense no-caps padding="xs sm" outline color="primary"
-                                        class="text-xs flex-1 min-h-0 w-full text-left items-start"
-                                        @click.stop="openEditSlotDialogByEventId(ev.id)">
-                                        <span class="ellipsis block">{{
-                                            ev.title
-                                            }}</span>
-                                    </q-btn>
-                                </div>
-                            </div>
-                        </template>
-                    </QCalendarDay>
-                </div>
+                <AppDayCalendar v-model="slotCalendarDateStr" class="h-[32rem]"
+                    :label="t('templateDaysList.slotCalendarSection')" :period-key="templateDayId"
+                    :opening-time="slotCalendarOpeningTime" view="day" no-header
+                    @click-time="openAddSlotDialog({ departureTime: $event.time })">
+                    <template #day-body="{ scope }">
+                        <div v-for="ev in slotCalendarEventsForScope(scope)" :key="ev.id"
+                            class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
+                            :style="slotEventPositionStyle(scope, ev)">
+                            <q-btn dense no-caps padding="0 sm" outline :color="ev.isProductMissing ? 'deep-orange-10' : 'primary'"
+                                class="text-xs flex-1 min-h-0 w-full text-left items-start"
+                                @click.stop="openEditSlotDialogByEventId(ev.id)">
+                                <span class="ellipsis block text-xs leading-tight">
+                                    <q-icon v-if="ev.isProductMissing" name="warning" size="1.2em"
+                                        class="mr-0.5 align-text-bottom" />{{ ev.title }}
+                                </span>
+                            </q-btn>
+                        </div>
+                    </template>
+                </AppDayCalendar>
             </AppCardSection>
         </template>
     </AppEntityEditPageLayout>
 
-    <q-dialog v-model="slotDialogOpen" persistent @show="onSlotDialogShow">
-        <q-card style="min-width: 480px; max-width: 600px">
+    <AppFormDialog :model-value="slotDialogOpen" aria-labelledby="template-day-slot-title" :has-changes="hasSlotChanges"
+        :is-saving="isSavingSlot || isDeletingSlot" @update:model-value="closeSlotDialog" @show="onSlotDialogShow">
+        <q-card class="full-width" style="max-width: 600px">
             <q-card-section class="pb-0">
-                <div class="text-h6">
+                <h2 id="template-day-slot-title" class="text-h6 m-0">
                     {{
                         editingSlotId
                             ? t('templateDaysList.editSlotTitle')
                             : t('templateDaysList.addSlotTitle')
                     }}
-                </div>
+                </h2>
             </q-card-section>
 
             <q-card-section>
                 <AppTemplateDaySlotForm ref="templateDaySlotFormRef" v-model="slotForm" :program-id="programId"
-                    :editing-slot-id="editingSlotId" :ticket-type-options="ticketTypeOptions"
+                    :editing-slot-id="editingSlotId" :former-details="formerSlotDetails"
                     :is-saving-slot="isSavingSlot" :is-deleting-slot="isDeletingSlot" @submit="submitSlotDialog"
-                    @cancel="closeSlotDialog" @delete-request="confirmDeleteSlotFromDialog" />
+                    @delete-request="confirmDeleteSlotFromDialog" />
             </q-card-section>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
@@ -79,15 +77,15 @@ import { useQuasar } from "quasar";
 import { useRoute } from "vue-router";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
-import { QCalendarDay } from "@quasar/quasar-ui-qcalendar";
-import { today } from "@timestamp-js/core";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { liveQueryRows } from "../powersync/live-query-casts";
+import type { ProductOutput } from "../powersync/products.collection";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
 import {
     createEmptySlotForm,
     parseTicketSetup,
     serializeTicketSetup,
+    ticketSetupErrors,
     type SlotFormState,
 } from "../models/template-day-slots/template-day-slot-form";
 import {
@@ -96,21 +94,21 @@ import {
     patchTemplateDaySlotRow,
 } from "../models/template-day-slots/template-day-slots.model";
 import { normalizeTime } from "../utilities/datetime-input";
+import { formatSlotTime, slotProduct, slotTimeHm } from "../utilities/template-day-slot";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
+import { useFormBaseline } from "../composables/useFormBaseline";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
-import { useProgramBoatTypes } from "../composables/useProgramBoatTypes";
-import { useProgramWaterRoutes } from "../composables/useProgramWaterRoutes";
+import { useProgramProductDetails } from "../composables/useProgramProductDetails";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
+import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
+import AppFormDialog from "../components/molecules/AppFormDialog.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppTemplateDaySlotForm from "../components/molecules/AppTemplateDaySlotForm.vue";
-import {
-    isValidCalendarDateYmd,
-    isValidTimeHm,
-    roundDepartureToNearestMinutes,
-} from "../utilities/trip-departure-query";
+import { isValidTimeHm } from "../utilities/trip-departure-query";
 import {
     assignOverlappingIntervalColumnLayout,
+    calendarOpeningTime,
     computeDayCalendarEventPositionStyle,
     normalizeCalendarEventDurationMinutes,
     type DayCalendarLayoutColumns,
@@ -129,7 +127,6 @@ const { notifyError } = useNotifyErrorFromCatch();
 
 const templateDaysCollection = powersync.collections.template_days;
 const templateDaySlotsCollection = powersync.collections.template_day_slots;
-const ticketTypesCollection = powersync.collections.ticket_types;
 
 // --- Route params ---
 
@@ -218,62 +215,13 @@ async function onSaveNameSubmit() {
     isSavingName.value = false;
 }
 
-// --- Boat types ---
+// --- Products ---
 
-const { data: boatTypes } = useProgramBoatTypes(programId);
-
-function getBoatTypeLabel(id: string | null | undefined): string {
-    if (id == null) return "";
-    const found = (boatTypes.value ?? []).find(
-        (bt) => String(bt.id) === id,
-    );
-    return found ? String(found.name ?? "") : id;
-}
-
-// --- Water routes ---
-
-const { data: waterRoutes } = useProgramWaterRoutes(programId);
-
-function getWaterRouteLabel(id: string | null | undefined): string {
-    if (id == null) return "";
-    const found = (waterRoutes.value ?? []).find(
-        (wr) => String(wr.id) === id,
-    );
-    return found ? String(found.name ?? "") : id;
-}
-
-const waterRouteDurationById = computed(() => {
-    const map = new Map<string, unknown>();
-    for (const wr of waterRoutes.value ?? []) {
-        map.set(String(wr.id), wr.duration_minutes ?? null);
-    }
-    return map;
-});
-
-// --- Ticket types ---
-
-const { data: ticketTypes } = useLiveQuery(
-    (queryBuilder) => {
-        const col = ticketTypesCollection.value;
-        const pid = powersync.activeProgramIdRef.value.trim();
-        if (!col || pid.length === 0) return undefined;
-        return queryBuilder
-            .from({ tt: col })
-            .where(({ tt }) => eq(tt.program_id, pid));
-    },
-    [ticketTypesCollection, powersync.activeProgramIdRef],
-);
-
-const ticketTypeOptions = computed(() =>
-    (ticketTypes.value ?? []).map((tt) => ({
-        label: String(tt.title ?? ""),
-        value: String(tt.id),
-    })),
-);
+const { products, areProductsReady, waterRoute, shapeDetails } = useProgramProductDetails(programId);
 
 // --- Slots query ---
 
-const { data: slots } = useLiveQuery(
+const { data: slots, isReady: areSlotsReady } = useLiveQuery(
     (queryBuilder) => {
         const col = templateDaySlotsCollection.value;
         const tdid = templateDayId.value;
@@ -297,9 +245,9 @@ const sortedSlots = computed((): TemplateDaySlotOutput[] => {
     });
 });
 
-// --- Slot day calendar (generic local day; only departure times are stored) ---
+// --- Slot day calendar (any day does: the date is not shown, and only departure times are stored) ---
 
-const slotCalendarDateStr = ref(today());
+const slotCalendarDateStr = ref("2000-01-01");
 
 const slotCalendarDateLocale = computed(() =>
     locale.value === "fr" ? "fr-CA" : "en-CA",
@@ -315,7 +263,9 @@ interface DayBodyScope {
 interface SlotCalendarEvent extends DayCalendarLayoutColumns {
     id: string;
     title: string;
-    /** Local calendar date `YYYY-MM-DD` (display only). */
+    /** Applying the template day skips it. */
+    isProductMissing: boolean;
+    /** Calendar date `YYYY-MM-DD` (display only). */
     date: string;
     /** `HH:mm` (24h) for QCalendar interval positioning. */
     time: string;
@@ -323,44 +273,31 @@ interface SlotCalendarEvent extends DayCalendarLayoutColumns {
     durationMinutes: number;
 }
 
-function slotDepartureTimeToHm(raw: unknown): string {
-    if (raw == null) {
-        return "";
-    }
-    const time = String(raw).trim();
-    if (time.length >= 5 && time[2] === ":") {
-        return time.slice(0, 5);
-    }
-    return time;
-}
-
 const slotCalendarEvents = computed<SlotCalendarEvent[]>(() => {
-    const date = slotCalendarDateStr.value;
-    const durByRoute = waterRouteDurationById.value;
     const base: Array<
         Omit<SlotCalendarEvent, keyof DayCalendarLayoutColumns>
     > = [];
     for (const slot of sortedSlots.value) {
-        const hm = slotDepartureTimeToHm(slot.departure_time);
-        if (!isValidTimeHm(hm)) {
+        const time = slotTimeHm(slot.departure_time);
+        if (!isValidTimeHm(time)) {
             continue;
         }
-        const routeId =
-            slot.water_route_id != null &&
-                String(slot.water_route_id).trim() !== ""
-                ? String(slot.water_route_id)
-                : null;
-        const rawDur = routeId ? durByRoute.get(routeId) : undefined;
+        const product = slotProduct(slot, products.value);
         base.push({
             id: String(slot.id),
-            date,
-            time: hm,
-            title: buildSlotCalendarTitle(slot),
-            durationMinutes: normalizeCalendarEventDurationMinutes(rawDur),
+            date: slotCalendarDateStr.value,
+            time,
+            title: slotCalendarTitle(slot, product),
+            isProductMissing: isProductMissing(product),
+            durationMinutes: normalizeCalendarEventDurationMinutes(waterRoute(product ?? slot)?.duration_minutes),
         });
     }
     return assignOverlappingIntervalColumnLayout(base);
 });
+
+const slotCalendarOpeningTime = computed((): string | null =>
+    areSlotsReady.value ? calendarOpeningTime(slotCalendarEvents.value.map((ev) => ev.time)) : null,
+);
 
 function slotCalendarEventsForScope(scope: DayBodyScope): SlotCalendarEvent[] {
     if (scope.timestamp.date !== slotCalendarDateStr.value) {
@@ -369,36 +306,20 @@ function slotCalendarEventsForScope(scope: DayBodyScope): SlotCalendarEvent[] {
     return slotCalendarEvents.value;
 }
 
-function buildSlotCalendarTitle(slot: TemplateDaySlotOutput): string {
-    const hm = slotDepartureTimeToHm(slot.departure_time);
-    const timeFmt = new Intl.DateTimeFormat(
-        slotCalendarDateLocale.value,
-        { timeStyle: "short" },
-    ).format(new Date(`2000-01-01T${hm}:00`));
+/** Not before the products are known: every slot would look wrong at first. */
+function isProductMissing(product: ProductOutput | undefined): boolean {
+    return product === undefined && areProductsReady.value;
+}
 
-    const parts: string[] = [timeFmt];
+/** Without its product, a slot shows what it had when it was saved. */
+function slotCalendarTitle(slot: TemplateDaySlotOutput, product: ProductOutput | undefined): string {
+    const name = isProductMissing(product)
+        ? t("templateDaysList.productMissing")
+        : String(product?.name ?? "").trim();
 
-    const rawCap = slot.capacity;
-    const capNum = rawCap == null ? null : Number(rawCap);
-    if (capNum != null && !Number.isNaN(capNum)) {
-        parts.push(t("templateDaysList.capacityLabel", { cap: capNum }));
-    }
-
-    const boat = slot.boat_type_id
-        ? getBoatTypeLabel(slot.boat_type_id)
-        : "";
-    if (boat.trim() !== "") {
-        parts.push(boat);
-    }
-
-    const route = slot.water_route_id
-        ? getWaterRouteLabel(slot.water_route_id)
-        : "";
-    if (route.trim() !== "") {
-        parts.push(route);
-    }
-
-    return parts.join(" · ");
+    return [formatSlotTime(slot.departure_time, slotCalendarDateLocale.value), name, shapeDetails(product ?? slot)]
+        .filter((part) => part !== "")
+        .join(" · ");
 }
 
 function slotEventPositionStyle(
@@ -411,60 +332,6 @@ function slotEventPositionStyle(
         columnCount: ev.columnCount,
         durationMinutes: ev.durationMinutes,
     });
-}
-
-/** QCalendar `click-time` payload (interval cell). */
-interface CalendarClickTimePayload {
-    scope?: { timestamp?: Record<string, unknown> };
-}
-
-function timestampToClickedHm(
-    dateYmd: string,
-    ts: Record<string, unknown>,
-): string | null {
-    let timeStr = "";
-    if (
-        ts.hasTime === true &&
-        ts.time != null &&
-        String(ts.time).trim() !== ""
-    ) {
-        const tPart = String(ts.time).trim().slice(0, 5);
-        timeStr = isValidTimeHm(tPart) ? tPart : "";
-    }
-    if (timeStr === "") {
-        const h = typeof ts.hour === "number" ? ts.hour : null;
-        const m = typeof ts.minute === "number" ? ts.minute : null;
-        if (h != null && m != null) {
-            const hh = String(Math.max(0, Math.min(23, h))).padStart(2, "0");
-            const mm = String(Math.max(0, Math.min(59, m))).padStart(2, "0");
-            timeStr = `${hh}:${mm}`;
-        }
-    }
-    if (!isValidTimeHm(timeStr)) {
-        return null;
-    }
-
-    const rounded = roundDepartureToNearestMinutes(dateYmd, timeStr, 30);
-    return rounded?.time ?? null;
-}
-
-function onSlotCalendarClickTime(payload: CalendarClickTimePayload): void {
-    const rawTs = payload.scope?.timestamp;
-    if (rawTs == null || typeof rawTs !== "object") {
-        return;
-    }
-    const dateRaw =
-        rawTs.date != null && String(rawTs.date).trim() !== ""
-            ? String(rawTs.date).trim()
-            : "";
-    if (!isValidCalendarDateYmd(dateRaw)) {
-        return;
-    }
-    const hm = timestampToClickedHm(dateRaw, rawTs);
-    if (hm == null) {
-        return;
-    }
-    openAddSlotDialog({ departureTime: hm });
 }
 
 function openEditSlotDialogByEventId(id: string): void {
@@ -482,6 +349,12 @@ function openEditSlotDialogByEventId(id: string): void {
 const slotDialogOpen = ref(false);
 const editingSlotId = ref<string | null>(null);
 const slotForm = ref<SlotFormState>(createEmptySlotForm());
+const { hasChanges: hasSlotChanges, markUnchanged: markSlotUnchanged } = useFormBaseline(() => slotForm.value);
+const formerSlotDetails = computed(() => {
+    const slot = sortedSlots.value.find(({ id }) => id === editingSlotId.value);
+
+    return slot === undefined ? "" : shapeDetails(slot);
+});
 const isSavingSlot = ref(false);
 const isDeletingSlot = ref(false);
 const templateDaySlotFormRef = ref<{
@@ -506,6 +379,7 @@ function openAddSlotDialog(prefill?: { departureTime?: string }): void {
         }
     }
     slotForm.value = form;
+    markSlotUnchanged();
     slotDialogOpen.value = true;
 }
 
@@ -514,9 +388,7 @@ function openEditSlotDialog(slot: TemplateDaySlotOutput) {
     const ticketState = parseTicketSetup(slot.ticket_setup);
     slotForm.value = {
         departureTime: slot.departure_time ?? "",
-        capacity: slot.capacity ?? null,
-        boatTypeId: slot.boat_type_id ?? null,
-        waterRouteId: slot.water_route_id ?? null,
+        productId: slotProduct(slot, products.value)?.id ?? null,
         ticketPolicy: ticketState.ticketPolicy,
         allowedTicketTypeIds: ticketState.allowedTicketTypeIds,
         minPerBooking: ticketState.minPerBooking,
@@ -524,6 +396,7 @@ function openEditSlotDialog(slot: TemplateDaySlotOutput) {
         constraintNotes: ticketState.constraintNotes,
         internalNotes: slot.internal_notes ?? "",
     };
+    markSlotUnchanged();
     slotDialogOpen.value = true;
 }
 
@@ -553,6 +426,9 @@ function confirmDeleteSlotFromDialog(): void {
     confirm({
         title: t("templateDaysList.deleteSlotConfirmTitle"),
         message: t("templateDaysList.deleteSlotConfirmMessage", { time }),
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.keep"),
+        isDestructive: true,
         onOk: async () => {
             isDeletingSlot.value = true;
             try {
@@ -580,9 +456,7 @@ function getNextSortOrder(): number {
 function cloneSlotFormForAddAnother(form: SlotFormState): SlotFormState {
     return {
         departureTime: "",
-        capacity: form.capacity,
-        boatTypeId: form.boatTypeId,
-        waterRouteId: form.waterRouteId,
+        productId: form.productId,
         ticketPolicy: form.ticketPolicy,
         allowedTicketTypeIds: [...form.allowedTicketTypeIds],
         minPerBooking: form.minPerBooking,
@@ -604,35 +478,19 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
         return;
     }
 
-    // Validate capacity
-    if (form.capacity == null || form.capacity < 1) {
+    const product = slotProduct({ product_id: form.productId }, products.value);
+    if (product === undefined) {
         $q.notify({
             type: "negative",
-            message: t("templateDaysList.capacityRequired"),
+            message: t("templateDaysList.productRequired"),
         });
         return;
     }
 
-    // Validate custom ticket setup
-    if (form.ticketPolicy === "custom") {
-        if (form.allowedTicketTypeIds.length === 0) {
-            $q.notify({
-                type: "negative",
-                message: t("templateDaysList.allowedTicketTypesRequired"),
-            });
-            return;
-        }
-        if (
-            form.maxPerBooking != null &&
-            form.minPerBooking != null &&
-            form.maxPerBooking < form.minPerBooking
-        ) {
-            $q.notify({
-                type: "negative",
-                message: t("templateDaysList.maxGteMin"),
-            });
-            return;
-        }
+    const [ticketSetupError] = Object.values(ticketSetupErrors(form));
+    if (ticketSetupError !== undefined) {
+        $q.notify({ type: "negative", message: t(ticketSetupError) });
+        return;
     }
 
     const ticketSetupJson = serializeTicketSetup(form);
@@ -645,9 +503,7 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
             if (isEdit && editingSlotId.value) {
                 await patchTemplateDaySlotRow(editingSlotId.value, {
                     departureTime: normalizedTime,
-                    capacity: form.capacity ?? 0,
-                    boatTypeId: form.boatTypeId,
-                    waterRouteId: form.waterRouteId,
+                    product,
                     ticketSetup: ticketSetupJson,
                     internalNotes:
                         form.internalNotes.length > 0
@@ -660,9 +516,7 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
                     templateDayId: templateDayId.value,
                     sortOrder: getNextSortOrder(),
                     departureTime: normalizedTime,
-                    capacity: form.capacity ?? 0,
-                    boatTypeId: form.boatTypeId,
-                    waterRouteId: form.waterRouteId,
+                    product,
                     ticketSetup: ticketSetupJson,
                     internalNotes:
                         form.internalNotes.length > 0
@@ -673,6 +527,7 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
                     closeSlotDialog();
                 } else {
                     slotForm.value = cloneSlotFormForAddAnother(form);
+                    markSlotUnchanged();
                     templateDaySlotFormRef.value?.prepareAddModeFocus();
                 }
             }

@@ -1,6 +1,6 @@
 <template>
     <div class="column gap-1">
-        <div v-if="label.length > 0" class="text-caption text-grey-7">
+        <div v-if="label.length > 0" class="text-caption text-grey-9">
             {{ label }}
         </div>
 
@@ -44,9 +44,9 @@
                     :class="!compactPreview && 'w-full'"
                     :style="emptyStateStyle"
                 >
-                    <q-icon name="image" size="md" color="grey-6" />
+                    <q-icon name="image" size="md" color="grey-7" />
                     <div class="text-body2 mt-2">{{ t('imageUploadField.emptyHint') }}</div>
-                    <div v-if="hint.length > 0" class="text-caption text-grey-7 mt-1">
+                    <div v-if="hint.length > 0" class="text-caption text-grey-9 mt-1">
                         {{ hint }}
                     </div>
                 </div>
@@ -81,6 +81,9 @@
         <div v-if="fieldError.length > 0" class="text-negative text-caption" role="alert">
             {{ fieldError }}
         </div>
+        <div v-else-if="isServerOutOfReach" class="text-caption text-grey-9" role="status">
+            {{ t('imageUploadField.needsConnection') }}
+        </div>
 
         <q-file
             ref="fileInputRef"
@@ -90,6 +93,7 @@
             :max-files="1"
             :disable="disabled || isUploading"
             @update:model-value="onFileModelUpdated"
+            @rejected="setFieldError(t('imageUploadField.invalidType'))"
         />
 
         <AppImageCropDialog
@@ -101,6 +105,7 @@
             :mime-type="cropSourceMimeType"
             @apply="onCropApplied"
             @cancel="onCropCancelled"
+            @unreadable="setFieldError(t('imageUploadField.unreadable'))"
             @hidden="onCropDialogHidden"
         />
     </div>
@@ -110,8 +115,11 @@
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { QFile } from 'quasar';
+import { useServerOutOfReach } from '../../composables/useServerOutOfReach';
+import { isServerUnreachable } from '../../services/http.client';
+import { describeError } from '../../utilities/describe-error';
 import { fileMatchesAccept } from '../../utilities/image-accept';
-import { normalizeImageFiles } from '../../utilities/image-files';
+import { IMAGE_MAX_SIZE_BYTES, normalizeImageFiles } from '../../utilities/image-files';
 import type { ImageDirectUploadResult } from '../../utilities/image-uploader';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
 import AppImageCropDialog from './AppImageCropDialog.vue';
@@ -158,6 +166,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const isServerOutOfReach = useServerOutOfReach();
 
 const fileInputRef = useTemplateRef<InstanceType<typeof QFile>>('fileInputRef');
 const fileModel = ref<File | File[] | null>(null);
@@ -190,6 +199,8 @@ const cardStyle = computed(() => {
 
 const previewStyle = computed(() => ({
     height: `${String(props.previewMaxHeightPx)}px`,
+    // Quasar's ratio times this height would make a width that widens the page on a phone.
+    aspectRatio: 'auto',
 }));
 
 const emptyStateStyle = computed(() => {
@@ -277,6 +288,11 @@ function clearPendingSelection(): void {
 }
 
 function setPendingFile(file: File): void {
+    if (file.size > IMAGE_MAX_SIZE_BYTES) {
+        setFieldError(t('imageUploadField.tooLarge'));
+        return;
+    }
+
     clearPendingSelection();
     pendingUploadFile.value = file;
     pendingPreviewUrl.value = URL.createObjectURL(file);
@@ -313,6 +329,11 @@ function onDragOver(): void {
 function ingestFile(file: File): void {
     if (!fileMatchesAccept(file, props.accept)) {
         setFieldError(t('imageUploadField.invalidType'));
+        return;
+    }
+
+    if (file.size === 0) {
+        setFieldError(t('imageUploadField.unreadable'));
         return;
     }
 
@@ -398,8 +419,13 @@ async function runUpload(presignUrl: string): Promise<ImageDirectUploadResult | 
         clearFieldError();
         return result;
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
-        setFieldError(message);
+        if (isServerUnreachable(error)) {
+            // The form around this field is saved: its own message must say what is left to do.
+            const message = t('imageUploadField.notSent');
+            setFieldError(message);
+            throw new Error(message, { cause: error });
+        }
+        setFieldError(describeError(error, t('imageUploadField.uploadFailed')));
         throw error;
     } finally {
         isUploading.value = false;
@@ -428,5 +454,7 @@ onBeforeUnmount(() => {
 defineExpose({
     uploadIfNeeded,
     clearSelection,
+    /** An image is chosen, and not uploaded yet. */
+    hasPendingSelection,
 });
 </script>
