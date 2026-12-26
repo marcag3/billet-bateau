@@ -56,11 +56,13 @@
     },
     "scripts": {
         "setup": [
-            "composer install",
+            "Composer\\Config::disableProcessTimeout",
+            "@composer install",
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
-            "@php artisan key:generate",
             "@php artisan migrate --force",
-            "npm install --ignore-scripts",
+            "grep -q '^APP_KEY=base64:' .env || php artisan key:generate",
+            "@php artisan storage:configure",
+            "npm ci",
             "npm run build"
         ],
         "dev": [

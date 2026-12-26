@@ -2,13 +2,13 @@
 
 Environment files hold **secrets** and **per-environment URLs**. Other values default from `config/*.php` or Compose.
 
-Copy `.env.example` → `.env` (Sail). Copy `deploy/.env.example` → `deploy/.env` (prod). Run `php artisan key:generate` after creating `.env`.
+Dev: copy `.env.example` → `.env`, which works as it is, then run `composer setup` in the container ([steps](../README.md#try-it-on-your-computer)). Production: copy `deploy/.env.example` → `deploy/.env`.
 
 ## Required
 
 | Variable                   | Dev | Production | Notes                               |
 | -------------------------- | --- | ---------- | ----------------------------------- |
-| `APP_KEY`                  | ✓   | ✓          | `php artisan key:generate`          |
+| `APP_KEY`                  | ✓   | ✓          | Dev: `composer setup` fills it in   |
 | `DB_DATABASE`              | ✓   | ✓          | Postgres container                  |
 | `DB_USERNAME`              | ✓   | ✓          |                                     |
 | `DB_PASSWORD`              | ✓   | ✓          |                                     |
@@ -28,9 +28,9 @@ Copy `.env.example` → `.env` (Sail). Copy `deploy/.env.example` → `deploy/.e
 
 ## Hosts of the containers
 
-Production: `deploy/compose.yaml` sets `DB_HOST` and `REDIS_HOST`, so leave them out of `deploy/.env`. Dev: `compose.yaml` sets none of these, and the defaults of `DB_HOST` and `REDIS_HOST` do not reach the containers, so set both in `.env`.
+`compose.yaml` (dev) and `deploy/compose.yaml` (production) set `DB_HOST` and `REDIS_HOST`, so leave them out of the `.env` files.
 
-| Variable       | Dev (`.env`)                   | Production (`production`\*)  |
+| Variable       | Dev                            | Production (`production`\*)  |
 | -------------- | ------------------------------ | ---------------------------- |
 | `DB_HOST`      | `pgsql`                        | `pgsql`                      |
 | `REDIS_HOST`   | `redis`                        | `redis`                      |
@@ -44,7 +44,7 @@ Production: `deploy/compose.yaml` sets `DB_HOST` and `REDIS_HOST`, so leave them
 | Variable                       | Default                 | Config                   |
 | ------------------------------ | ----------------------- | ------------------------ |
 | `APP_NAME`                     | `Laravel`               | `config/app.php`         |
-| `APP_ENV`                      | `production`            | `config/app.php`         |
+| `APP_ENV`                      | `production` (`local` in `.env.example`) | `config/app.php`         |
 | `APP_DEBUG`                    | `false`                 | `config/app.php`         |
 | `APP_URL`                      | `http://localhost`      | `config/app.php`         |
 | `DB_CONNECTION`                | `pgsql`                 | `config/database.php`    |
@@ -111,6 +111,8 @@ Root `compose.yaml` port forwards:
 | `FORWARD_MAILPIT_DASHBOARD_PORT` | `8025`  |
 | `WWWUSER` / `WWWGROUP`           | `1000`  |
 
-Dev: `php artisan storage:configure` creates the RustFS bucket, public read policy, and CORS after `compose up` (also run from `.devcontainer/post-create.sh`). Console: `http://localhost:9001` (`rustfsadmin` / `rustfsadmin` unless overridden via `AWS_*`).
+The browser reaches the sync and the images at the addresses in `.env`. With another port for one of them, also set its address: `POWERSYNC_PUBLIC_URL` for `FORWARD_POWERSYNC_PORT`, `AWS_URL` and `AWS_ENDPOINT_PUBLIC` for `FORWARD_RUSTFS_PORT`. With another `APP_PORT`, set `APP_URL`, which the links in the emails use.
+
+Dev: `php artisan storage:configure` creates the RustFS bucket, public read policy, and CORS (`composer setup` runs it). Console: `http://localhost:9001` (`rustfsadmin` / `rustfsadmin` unless overridden via `AWS_*`).
 
 Tests: `DB_DATABASE=testing`; DB created by `deploy/config/pgsql/create-testing-databases.sql` — the migrations enable PostGIS in it.

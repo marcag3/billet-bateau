@@ -5,6 +5,7 @@
     "workspaceFolder": "/var/www/html",
     "remoteUser": "sail",
     "runServices": [
+        "queue",
         "pgsql",
         "redis",
         "powersync",
@@ -22,8 +23,8 @@
         "9000": { "label": "RustFS S3" },
         "9001": { "label": "RustFS Console" }
     },
-    "initializeCommand": "docker run --rm -u \"$(id -u):$(id -g)\" -v \"$(pwd):/app\" -w /app composer:latest composer install --ignore-platform-reqs --no-scripts",
-    "postCreateCommand": "bash .devcontainer/post-create.sh",
+    "initializeCommand": "test -f .env || cp .env.example .env",
+    "postCreateCommand": "composer setup --no-interaction",
     "postStartCommand": "php artisan migrate --force --no-interaction && php artisan storage:configure --no-interaction",
     "customizations": {
         "vscode": {

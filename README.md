@@ -52,17 +52,63 @@ What is planned and in progress: [GitHub issues](https://github.com/marcag3/bill
 
 ---
 
-## Local development
+## Try it on your computer
+
+You need Git, and Docker with Docker Compose. Everything else runs in containers. The first start downloads a few GB, so it can take a while. It needs the ports 80, 1025, 5173, 5432, 6080, 6379, 8025, 9000 and 9001: [change the ones already in use](docs/configuration.md#compose-only-not-laravel). These steps were tried on Linux (x86-64).
 
 ```bash
+git clone https://github.com/marcag3/billet-bateau.git
+cd billet-bateau
 cp .env.example .env
-php artisan key:generate
-# Sail (see compose.yaml): docker compose up -d
-php artisan migrate
-npm install && npm run dev
 ```
 
-Tests: `php artisan test --compact` (uses `DB_DATABASE=testing`; PostGIS extension required for geometry tests).
+On Linux, if `id -u` does not say 1000, also run this, so that the files stay yours:
+
+```bash
+printf '\nWWWUSER=%s\nWWWGROUP=%s\n' "$(id -u)" "$(id -g)" >> .env
+```
+
+Then start the containers, install the app and fill it with trips:
+
+```bash
+docker compose up -d
+docker compose exec -T laravel.test composer setup
+docker compose exec -T laravel.test php artisan db:seed --class=LocalDemoSeeder
+```
+
+If one of these commands fails, for example because of the network, run it again. The last one adds trips that leave from now on: run it another day for new ones.
+
+- Booking site: <http://127.0.0.1/programs/essai-local>
+- Staff app: <http://127.0.0.1/app/login>. The email address and the password of the demo account are at the top of [`LocalDemoSeeder`](database/seeders/LocalDemoSeeder.php).
+- Emails sent to guests: <http://127.0.0.1:8025>
+
+### Things to try
+
+1. **Book a trip.** On the booking site, choose a departure and a ticket, with any email address: no email leaves your computer. Open the email at <http://127.0.0.1:8025> and confirm the booking.
+2. **Check the guest in.** In the staff app, open the control panel of "Essai local" and find the departure that you booked. Click the round button beside the guest.
+3. **Cut the network, then do it again.** Everything runs on your computer, so airplane mode changes nothing. Stop the servers instead:
+
+   ```bash
+   docker compose stop laravel.test powersync
+   ```
+
+   Check in a guest of another departure, then reload the page: the app still opens, and the cloud at the top says that the change is waiting. Start the servers again, and it is sent:
+
+   ```bash
+   docker compose start laravel.test powersync
+   ```
+
+`docker compose stop` stops everything, and `docker compose down --volumes` also deletes the data.
+
+### With a dev container
+
+An editor that supports [dev containers](https://containers.dev), such as VS Code, can do the setup: open the cloned folder in its container, wait until the setup ends, then run `php artisan db:seed --class=LocalDemoSeeder` in the terminal of the editor. The addresses are the same.
+
+## Local development
+
+`docker compose exec laravel.test npm run dev` shows your changes to the frontend as you make them. The app does not open offline in this mode: run `npm run build` in the container for that.
+
+Tests: `docker compose exec -T laravel.test php artisan test --compact`. They have a database of their own.
 
 Images of this page: after `npm run build`, `docs/captures/take.sh` takes them all again on the host, with demo data in a throwaway stack.
 
