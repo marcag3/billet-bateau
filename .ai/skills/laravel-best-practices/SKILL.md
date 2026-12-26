@@ -177,8 +177,7 @@ Check sibling files, related controllers, models, or tests for established patte
 
 ## How to Apply
 
-Always use a sub-agent to read rule files and explore this skill's content.
-
 1. Identify the file type and select relevant sections (e.g., migration → §16, controller → §1, §3, §5, §6, §10)
-2. Check sibling files for existing patterns — follow those first per Consistency First
-3. Verify API syntax with `search-docs` for the installed Laravel version
+2. Read the rule files of these sections yourself, without a sub-agent, and leave the others
+3. Check sibling files for existing patterns — follow those first per Consistency First
+4. Verify API syntax with `search-docs` for the installed Laravel version

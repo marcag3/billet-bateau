@@ -26,7 +26,7 @@ const programTimezone = (t: Translator) =>
 /**
  * Program list slug field (list UI) — trim, require, lowercase.
  */
-export function programSlugSchema(t: Translator) {
+function programSlugSchema(t: Translator) {
     return zLowercaseSlug(t('programsList.slugRequired'));
 }
 

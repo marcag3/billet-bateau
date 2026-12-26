@@ -26,7 +26,11 @@ The built-in browser cannot fetch scripts from a `SharedWorker` or a service wor
 
 ### Open the app
 
-1. Open your own tab with `tabs_create` and pass its `tabId` to every call: the open one may belong to another session. Load any page in it, then pick the window size (a blank tab has none) before you run the script, and run it again after a switch to `mobile`: otherwise the page stays laid out at desktop width.
+1. Open your own tab and pass its `tabId` to every call: the open one may belong to another session.
+   - Pane closed (`tabs_context` says `browserOpen: false`): `tabs_create` fails. Call `preview_start` with the `url` `http://127.0.0.1/robots.txt`: it opens the pane, and its tab is yours.
+   - Pane open: call `tabs_create`, then load the same page in the new tab.
+
+   Then pick the window size (a blank tab has none) before you run the script, and run it again after a switch to `mobile`: otherwise the page stays laid out at desktop width.
 2. Sign in on `http://127.0.0.1/app/login`.
 3. Open `/robots.txt` and run this in the page:
 
