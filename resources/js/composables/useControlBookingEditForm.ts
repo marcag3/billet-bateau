@@ -40,7 +40,6 @@ import {
     isCancelledWithTrip,
     type BookingSituation,
 } from '../utilities/booking-actions';
-import { tripHasCapacityForBookingMove } from '../utilities/booking-admin-validation';
 import { isSeatReleased } from '../utilities/booking-attendance';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
 import type { BookingDisplayStatus } from '../utilities/booking-display-status';
@@ -228,9 +227,9 @@ export function useControlBookingEditForm(
         nowMs,
         tripCardRows,
         isReady: areTripsReady,
-        seatsByTripId,
-        isTripFull,
-        assertSeatForTicket,
+        hasSeats,
+        hasSeatsNow,
+        assertSeats,
         tripSelectLabel,
     } = useTripSeats(powersync.activeProgramIdRef);
 
@@ -308,25 +307,15 @@ export function useControlBookingEditForm(
         return countByType([...others.map(({ ticket_type_id }) => ticket_type_id), ticketTypeId]);
     }
 
+    /** Back on its own trip, the booking does not take the seats that were given away. */
+    const ownSeatCount = computed(() => tickets.value.filter((ticket) => !isSeatReleased(ticket)).length);
+
     const hasCapacityForSelectedTrip = computed(() => {
         const trip = selectedTrip.value;
-        const selectedTripId = String(tripId.value ?? '').trim();
 
-        if (trip == null) {
-            return selectedTripId.length === 0;
-        }
-
-        const tripIdValue = String(trip.id);
-        const activeCount = seatsByTripId.value.get(tripIdValue) ?? 0;
-
-        return tripHasCapacityForBookingMove({
-            tripCapacity: trip.capacity,
-            activeBookedTicketCount: activeCount,
-            // On its own trip, a restored booking only takes back the seats that were not given away.
-            bookingTicketCount: tripChanged.value
-                ? tickets.value.length
-                : tickets.value.filter((ticket) => !isSeatReleased(ticket)).length,
-        });
+        return trip == null
+            ? String(tripId.value ?? '').trim() === ''
+            : hasSeats(String(trip.id), tripChanged.value ? tickets.value.length : ownSeatCount.value);
     });
 
     /** On an unchanged trip the booking already holds its seats, so saving takes none. */
@@ -358,17 +347,12 @@ export function useControlBookingEditForm(
     );
 
     /** Whether the seats of the booking, which it lost if it was not confirmed in time, are still free. */
-    function hasSeatsToConfirm(): boolean {
+    async function hasSeatsToConfirm(): Promise<boolean> {
         const currentTripId = String(currentBooking.value?.trip_id ?? '').trim();
-        const trip = tripRows.value.find((row) => String(row.id) === currentTripId);
 
         return (
-            trip != null &&
-            tripHasCapacityForBookingMove({
-                tripCapacity: trip.capacity,
-                activeBookedTicketCount: seatsByTripId.value.get(currentTripId) ?? 0,
-                bookingTicketCount: tickets.value.filter((ticket) => !isSeatReleased(ticket)).length,
-            })
+            tripRows.value.some((row) => String(row.id) === currentTripId) &&
+            (await hasSeatsNow(currentTripId, ownSeatCount.value))
         );
     }
 
@@ -390,7 +374,7 @@ export function useControlBookingEditForm(
         bookingActionBlock(situation.value, 'addTicket', { isTripFull: true, nowMs: Date.now() }) !== null;
 
     const addTicketBlockedReason = computed((): string =>
-        ticketsLockReason.value === '' ? addTicketReasons(isTripFull(String(currentBooking.value?.trip_id ?? ''))) : '',
+        ticketsLockReason.value === '' ? addTicketReasons(!hasSeats(String(currentBooking.value?.trip_id ?? ''), 1)) : '',
     );
 
     const removeTicketBlockedReason = computed(() => sentences(bookingActionReasons(situation.value, 'removeTicket')));
@@ -407,17 +391,11 @@ export function useControlBookingEditForm(
 
         return tripRows.value.map((trip) => {
             const tripIdValue = String(trip.id);
-            const activeCount = seatsByTripId.value.get(tripIdValue) ?? 0;
-            const hasCapacity = tripHasCapacityForBookingMove({
-                tripCapacity: trip.capacity,
-                activeBookedTicketCount: activeCount,
-                bookingTicketCount: ticketCount,
-            });
 
             return {
                 value: tripIdValue,
                 label: tripSelectLabel(trip, programTimezone.value),
-                disable: !hasCapacity && tripIdValue !== currentTripId,
+                disable: tripIdValue !== currentTripId && !hasSeats(tripIdValue, ticketCount),
             };
         });
     });
@@ -556,6 +534,9 @@ export function useControlBookingEditForm(
             async () => {
                 const movesToOtherTrip = tripChanged.value;
                 const restoreCancelled = isCancelled.value && movesToOtherTrip;
+                if (movesToOtherTrip) {
+                    await assertSeats(values.tripId, tickets.value.length);
+                }
 
                 await updateBooking(bookingId.value, {
                     tripId: values.tripId,
@@ -598,21 +579,25 @@ export function useControlBookingEditForm(
     }
 
     async function onConfirmBooking(): Promise<void> {
-        const block = bookingActionBlock(situation.value, 'confirm', {
-            hasSeats: hasSeatsToConfirm(),
-            nowMs: nowMs.value,
-        });
-        if (block !== null) {
-            $q.notify({ type: 'negative', message: t(block) });
-            return;
-        }
-
         isConfirming.value = true;
         try {
-            await runWithNotify(() => confirmBooking(bookingId.value), {
-                successMessage: t('programsControlAdmin.bookingConfirmed'),
-                errorGeneric: t('programsControl.errorGeneric'),
-            });
+            await runWithNotify(
+                async () => {
+                    const hasSeatsLeft = await hasSeatsToConfirm();
+                    const block = bookingActionBlock(situation.value, 'confirm', {
+                        hasSeats: hasSeatsLeft,
+                        nowMs: Date.now(),
+                    });
+                    if (block !== null) {
+                        throw new Error(t(block));
+                    }
+                    await confirmBooking(bookingId.value);
+                },
+                {
+                    successMessage: t('programsControlAdmin.bookingConfirmed'),
+                    errorGeneric: t('programsControl.errorGeneric'),
+                },
+            );
         } finally {
             isConfirming.value = false;
         }
@@ -650,6 +635,8 @@ export function useControlBookingEditForm(
                 try {
                     await runWithNotify(
                         async () => {
+                            // Another device may have sold the seats while the question was open.
+                            await assertSeats(String(currentBooking.value?.trip_id ?? ''), ownSeatCount.value);
                             await updateBooking(bookingId.value, { deletedAt: null });
                         },
                         {
@@ -772,7 +759,7 @@ export function useControlBookingEditForm(
                     await updateBookingTicket(ticketId, values);
                 } else {
                     if (takesSeatForTicket()) {
-                        await assertSeatForTicket(String(currentBooking.value?.trip_id ?? ''));
+                        await assertSeats(String(currentBooking.value?.trip_id ?? ''), 1);
                     }
                     await insertBookingTicket(bookingId.value, {
                         ticketTypeId: values.ticketTypeId,

@@ -50,7 +50,7 @@ export function useControlBookingCheckIn(booking: {
         const card = booking.card.value;
         return card == null
             ? null
-            : (buildManifestEntries(card, card.trip.capacity).find(
+            : (buildManifestEntries(card).find(
                   (entry) => entry.bookingId === booking.id.value,
               ) ?? null);
     });

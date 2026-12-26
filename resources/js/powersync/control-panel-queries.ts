@@ -16,21 +16,13 @@ import {
 import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from './joined-queries';
 import type { ControlPanelQueryCollections } from './control-panel-collection-types';
 import { toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
-import { controlPanelCardReservedCount } from '../utilities/control-panel-day-board';
-import { ticketsWithoutPassenger } from '../utilities/booking-attendance';
+import { countTripSeats, type TripSeats } from '../utilities/trip-seats';
 import { currentTripVoyage } from '../utilities/trip-voyage';
-import { bookingConfirmationState } from '../utilities/booking-confirmation';
 import { timeOnWaterMinutes } from '../utilities/water-route-times';
 import type { VoyageOutput } from './voyages.collection';
 import type { PassengerOutput } from './passengers.collection';
 import type { BookingTicketOutput } from './booking-tickets.collection';
-import { isBookingCancelled } from '../utilities/booking-actions';
-import {
-    groupTicketsByBookingId,
-    splitUnboardedTickets,
-    type ControlPanelBookingTicketRow,
-    type ControlPanelPendingBookingGroup,
-} from '../utilities/control-panel-manifest';
+import type { ControlPanelBookingTicketRow } from '../utilities/control-panel-manifest';
 
 export type { ControlPanelQueryCollections } from './control-panel-collection-types';
 
@@ -307,53 +299,6 @@ function normalizeBookingTicketRow(raw: unknown): BookingTicketIncludeRow {
     };
 }
 
-/**
- * Leaves out the tickets of bookings that were not confirmed in time: they hold no seat, and nobody
- * expects these guests. Whoever boarded with such a booking stays.
- */
-function withoutExpiredTickets(
-    tickets: BookingTicketIncludeRow[],
-    passengers: readonly PassengerOutput[],
-    nowMs: number,
-): BookingTicketIncludeRow[] {
-    const expiredTicketIds = new Set(
-        ticketsWithoutPassenger(tickets, passengers)
-            .filter(
-                (ticket) =>
-                    bookingConfirmationState(ticket.booking_confirmation_expires_at, nowMs) ===
-                    'expired',
-            )
-            .map((ticket) => ticket.id),
-    );
-
-    return tickets.filter((ticket) => !expiredTicketIds.has(ticket.id));
-}
-
-function isTripCancelled(voyage: VoyageOutput | null): boolean {
-    return String(voyage?.status ?? '').trim() === 'cancelled';
-}
-
-function bookingTicketsForTripCard(
-    tickets: BookingTicketIncludeRow[],
-    voyage: VoyageOutput | null,
-): BookingTicketIncludeRow[] {
-    if (isTripCancelled(voyage)) {
-        return tickets;
-    }
-
-    return tickets.filter(
-        (ticket) => !isBookingCancelled(ticket.booking_deleted_at),
-    );
-}
-
-function activeBookingTickets(
-    tickets: readonly BookingTicketIncludeRow[],
-): BookingTicketIncludeRow[] {
-    return tickets.filter(
-        (ticket) => !isBookingCancelled(ticket.booking_deleted_at),
-    );
-}
-
 /** Name on the manifest, « — » when nothing names the guest. */
 export function bookingTicketDisplayName(ticket: Pick<BookingTicketOutput, 'name' | 'email'>): string {
     const name = String(ticket.name ?? '').trim();
@@ -390,6 +335,35 @@ function stripVoyageInclude(voyageInclude: VoyageIncludeRow): VoyageOutput {
     return voyage;
 }
 
+/** Puts the tickets of a booking next to each other, in the order in which the bookings appear. */
+function sortByBooking(tickets: ControlPanelBookingTicketRow[]): ControlPanelBookingTicketRow[] {
+    const byBookingId = new Map<string, ControlPanelBookingTicketRow[]>();
+    for (const ticket of tickets) {
+        const ofBooking = byBookingId.get(ticket.booking_id);
+        if (ofBooking === undefined) {
+            byBookingId.set(ticket.booking_id, [ticket]);
+        } else {
+            ofBooking.push(ticket);
+        }
+    }
+    return [...byBookingId.values()].flat();
+}
+
+/** The rows that decide who has a seat, and the seats. */
+function countRowSeats(row: ControlPanelTripCardQueryRow, nowMs: number) {
+    const voyageIncludes = asArray(row.voyages) as unknown as VoyageIncludeRow[];
+    const voyageInclude = currentTripVoyage(voyageIncludes);
+    const passengers = voyageIncludes.flatMap((include) => asArray(include.passengers));
+    const ticketRows = asArray(row.bookingTickets).map(normalizeBookingTicketRow);
+
+    return {
+        voyageInclude,
+        passengers,
+        ticketRows,
+        ...countTripSeats({ capacity: row.capacity, voyage: voyageInclude, tickets: ticketRows, passengers, nowMs }),
+    };
+}
+
 export function mapControlPanelTripCardRow(
     row: ControlPanelTripCardQueryRow,
     nowMs: number,
@@ -403,33 +377,23 @@ export function mapControlPanelTripCardRow(
      * another departure of the trip.
      */
     passengers: PassengerOutput[];
-    bookedCount: number;
-    activeBookedCount: number;
-    pendingBookingGroups: ControlPanelPendingBookingGroup[];
+    seats: TripSeats;
+    /** Expected, or absent after the departure. The tickets of a booking follow each other. */
+    pendingTickets: ControlPanelBookingTicketRow[];
     /** Not checked in, seat given away: they take no seat unless they are readmitted. */
-    releasedBookingGroups: ControlPanelPendingBookingGroup[];
-    activePendingBookingGroups: ControlPanelPendingBookingGroup[];
+    releasedTickets: ControlPanelBookingTicketRow[];
     /** Covers cancelled bookings too, for whoever boarded with one. */
     ticketTypeIdsByTicketId: Record<string, string | null>;
     initialBoatIds: string[];
     initialGuideIds: string[];
 } {
-    const voyageIncludes = asArray(row.voyages) as unknown as VoyageIncludeRow[];
-    const voyageInclude = currentTripVoyage(voyageIncludes);
+    const { voyageInclude, passengers, ticketRows, seats, pendingTickets, releasedTickets } = countRowSeats(row, nowMs);
     const voyage: VoyageOutput | null = voyageInclude
         ? stripVoyageInclude(voyageInclude)
         : null;
-    const passengers = voyageIncludes.flatMap((include) => asArray(include.passengers));
-    const ticketRows = asArray(row.bookingTickets).map(normalizeBookingTicketRow);
-    const allTickets = withoutExpiredTickets(ticketRows, passengers, nowMs);
-    const tickets = bookingTicketsForTripCard(allTickets, voyage);
-    const activeTickets = activeBookingTickets(allTickets);
 
     const voyageBoatPivots = asArray(voyageInclude?.voyageBoatPivotIds);
     const voyageGuidePivots = asArray(voyageInclude?.voyageGuidePivotIds);
-
-    const unboarded = splitUnboardedTickets(tickets, passengers);
-    const activeUnboarded = splitUnboardedTickets(activeTickets, passengers);
 
     return {
         trip: row as unknown as TripWithRelationsRow,
@@ -438,13 +402,9 @@ export function mapControlPanelTripCardRow(
             timeOnWaterMinutes(voyageInclude?.routeDurationMinutes, voyageInclude?.routePreparationMinutes) ??
             timeOnWaterMinutes(row.waterRouteDurationMinutes, row.waterRoutePreparationMinutes),
         passengers,
-        bookedCount: tickets.length - unboarded.released.length,
-        activeBookedCount: activeTickets.length - activeUnboarded.released.length,
-        pendingBookingGroups: groupTicketsByBookingId(unboarded.pending.map(toBookingTicketRow)),
-        releasedBookingGroups: groupTicketsByBookingId(unboarded.released.map(toBookingTicketRow)),
-        activePendingBookingGroups: groupTicketsByBookingId(
-            activeUnboarded.pending.map(toBookingTicketRow),
-        ),
+        seats,
+        pendingTickets: sortByBooking(pendingTickets.map(toBookingTicketRow)),
+        releasedTickets: sortByBooking(releasedTickets.map(toBookingTicketRow)),
         ticketTypeIdsByTicketId: Object.fromEntries(
             ticketRows.map((ticket) => [ticket.id, ticket.ticket_type_id]),
         ),
@@ -457,17 +417,12 @@ export function mapControlPanelTripCardRow(
     };
 }
 
-/** Seats taken on each trip, counted like the server does before it accepts a ticket. */
-export function seatsTakenByTripId(
+/** The seats of each trip, by its id. */
+export function seatsByTripId(
     rows: readonly ControlPanelTripCardQueryRow[],
     nowMs: number,
-): Map<string, number> {
-    return new Map(
-        rows.map((row) => [
-            String(row.id),
-            controlPanelCardReservedCount(mapControlPanelTripCardRow(row, nowMs)),
-        ]),
-    );
+): Map<string, TripSeats> {
+    return new Map(rows.map((row) => [String(row.id), countRowSeats(row, nowMs).seats]));
 }
 
 function isLiveQueryCollectionPresent(

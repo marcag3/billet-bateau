@@ -3,10 +3,8 @@ import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/t
 import { Quasar } from 'quasar';
 import AppControlPanelTripCard from '../../components/control-panel/AppControlPanelTripCard.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
-import {
-    groupTicketsByBookingId,
-    type ControlPanelBookingTicketRow,
-} from '../../utilities/control-panel-manifest';
+import type { ControlPanelBookingTicketRow } from '../../utilities/control-panel-manifest';
+import { cardSeats } from '../mocks/card-seats';
 
 vi.mock('vue-i18n', () => ({
     useI18n: () => ({
@@ -69,11 +67,7 @@ function mountCard(
         trip: { id: 'trip-1', scheduled_departure_at: DEPARTURE, capacity },
         voyage: null,
         passengers: [],
-        bookedCount: 1,
-        activeBookedCount: 1,
-        pendingBookingGroups: groupTicketsByBookingId([bookedTicket]),
-        activePendingBookingGroups: groupTicketsByBookingId([bookedTicket]),
-        releasedBookingGroups: groupTicketsByBookingId([releasedTicket]),
+        ...cardSeats({ capacity, pending: [bookedTicket], released: [releasedTicket] }),
         ticketTypeIdsByTicketId: {},
         initialBoatIds: [],
         initialGuideIds: [],
@@ -155,9 +149,7 @@ describe('AppControlPanelTripCard list', () => {
                 booking_id: ticket.booking_id,
                 booking_ticket_id: ticket.id,
             })),
-            bookedCount: pending.length,
-            pendingBookingGroups: groupTicketsByBookingId(pending),
-            releasedBookingGroups: [],
+            ...cardSeats({ capacity, status, passengers: tickets.slice(0, boarded), pending }),
             ticketTypeIdsByTicketId: Object.fromEntries(tickets.map((ticket) => [ticket.id, 'adult'])),
             initialBoatIds: [],
             initialGuideIds: [],

@@ -31,7 +31,6 @@ import { useI18n } from 'vue-i18n';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import { useHorizontalScrollAnchor } from '../../composables/useHorizontalScrollAnchor';
 import {
-    controlPanelCardOccupiedCount,
     isTripLate,
     plannedDepartureTimes,
     type ControlPanelTripNames,
@@ -68,8 +67,7 @@ const items = computed(() =>
     props.cards.map((card) => {
         const id = String(card.trip.id);
         const sectionId = controlPanelTripSectionId(id);
-        const taken = controlPanelCardOccupiedCount(card);
-        const { capacity } = card.trip;
+        const { shown: taken, capacity } = card.seats;
         const overbooked = overbookedLabel(taken, capacity, t);
         const planned = plannedDepartureTimes(card.trip, card.voyage, props.programTimezone, String(locale.value));
         const time = formatIsoInTimezone(

@@ -48,8 +48,7 @@
             :format-ticket-type-price="formatTicketTypePrice" :booking-questions="bookingQuestions"
             :departure="tripNames[walkInTripId]?.departure ?? ''" :unavailable-reason="walkInUnavailableReason"
             :other-day-notice="otherDayNotice(walkInCard?.trip)"
-            :booked-count="walkInOccupiedCount"
-            :trip-capacity="walkInTripCapacity" :ticket-constraints="walkInTicketConstraints"
+            :seats="walkInCard?.seats ?? null" :ticket-constraints="walkInTicketConstraints"
             :suggest-guests="suggestGuests" @confirm="onConfirmWalkIn" @hide="restoreAfterDialog" />
 
         <AppControlBookingEditDialog v-model:open="bookingEditDialogOpen" :booking-id="bookingEditId"
@@ -126,7 +125,6 @@ import type { ControlPanelBookingTicketRow } from "../utilities/control-panel-ma
 import { isTripFinished, voyageActionBlock } from "../utilities/trip-voyage";
 import {
     computeControlPanelDayStatsFromCards,
-    controlPanelCardOccupiedCount,
     controlPanelDepartureCounts,
     controlPanelOpeningTripId,
     controlPanelTripNames,
@@ -321,10 +319,6 @@ const walkInTripId = ref("");
 /** Follows the live card: seats can be taken by another device while the form is being filled. */
 const walkInCard = computed(() => findTripCard(walkInTripId.value));
 
-const walkInOccupiedCount = computed((): number =>
-    walkInCard.value == null ? 0 : controlPanelCardOccupiedCount(walkInCard.value),
-);
-
 /** The trip can leave, arrive or be cancelled on another device while the form is being filled. */
 const walkInUnavailableReason = computed((): string => {
     if (walkInCard.value == null) {
@@ -410,7 +404,7 @@ function showToday(): void {
 watch(showFinishedTrips, () => tripBarRef.value?.centerVisibleTrips(), { flush: 'post' });
 
 function openReleaseSeatsDialog(card: ControlPanelTripCardModel): void {
-    releaseTickets.value = card.pendingBookingGroups.flatMap((group) => group.tickets);
+    releaseTickets.value = card.pendingTickets;
     releaseTripId.value = String(card.trip.id);
     releaseDialogOpen.value = true;
 }
@@ -427,14 +421,6 @@ function openBookingModal(bookingId: string): void {
 const walkInTicketConstraints = computed(() =>
     parseTripTicketConstraints(walkInCard.value?.trip.ticket_setup),
 );
-
-const walkInTripCapacity = computed((): number | null => {
-    const cap = walkInCard.value?.trip.capacity;
-    if (cap == null || !Number.isFinite(Number(cap))) {
-        return null;
-    }
-    return Number(cap);
-});
 
 /** For the notice of a departure or an arrival. Once undone, an arrived trip is back among the cards. */
 function undoOf(card: ControlPanelTripCardModel): VoyageUndoInput {

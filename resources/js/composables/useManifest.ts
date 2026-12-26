@@ -3,11 +3,11 @@ import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import type { PassengerOutput } from '../powersync/passengers.collection';
 import {
-    boardingExceedsCapacity,
     ticketBoardingBlock,
     type ControlPanelBookingTicketRow,
 } from '../utilities/control-panel-manifest';
 import { describeError } from '../utilities/describe-error';
+import { hasSeatsForTickets, hasSeatsToBoard } from '../utilities/trip-seats';
 import { canDoVoyageAction, findTripVoyage, voyageActionBlock } from '../utilities/trip-voyage';
 import { useBookingAdminCrud, type WalkInBookingUpsertInput } from './useBookingAdminCrud';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
@@ -84,7 +84,7 @@ export function useManifest() {
             throw new Error(t('programsControl.checkInAlreadyOnBoard'));
         }
 
-        if (boardingExceedsCapacity(card, tickets, trip.capacity)) {
+        if (!hasSeatsToBoard(card, tickets)) {
             throw new Error(t('programsControl.capacityFull'));
         }
 
@@ -257,8 +257,8 @@ export function useManifest() {
                     assertPossible(voyageActionBlock(voyage, 'releaseSeats', moment));
                 }
 
-                const expectedIds = (card?.pendingBookingGroups ?? [])
-                    .flatMap((group) => group.tickets.map(({ id }) => id))
+                const expectedIds = (card?.pendingTickets ?? [])
+                    .map(({ id }) => id)
                     .filter((id) => ticketIds.includes(id));
                 if (expectedIds.length === 0) {
                     throw new Error(t('programsControl.releaseSeatsNobodyLeft'));
@@ -296,6 +296,10 @@ export function useManifest() {
                 const tripId = String(card.trip.id);
                 const voyages = await manifestCollections().voyages.toArrayWhenReady();
                 assertPossible(voyageActionBlock(findTripVoyage(voyages, tripId), 'addBooking'));
+                const soldCount = Object.values(sale.ticketQuantities).reduce((sum, quantity) => sum + quantity, 0);
+                if (!hasSeatsForTickets(card.seats, soldCount)) {
+                    throw new Error(t('programsControl.capacityFull'));
+                }
 
                 const { bookingId, ticketIds } = await createWalkInBooking({ ...sale, tripId });
                 if (!boards) {

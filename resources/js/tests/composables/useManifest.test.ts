@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import { useManifest } from '../../composables/useManifest';
+import { cardSeats } from '../mocks/card-seats';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, notify: vi.fn() }));
@@ -75,12 +76,12 @@ function cardWith(
         },
         voyage: overrides.voyage ?? null,
         passengers: overrides.passengers ?? [],
-        pendingBookingGroups: tickets.map((ticket) => ({
-            bookingId: ticket.booking_id,
-            tickets: [ticket],
-            ticketCount: 1,
-        })),
-        releasedBookingGroups: [],
+        ...cardSeats({
+            capacity: (overrides.trip?.capacity as number | undefined) ?? 5,
+            status: overrides.voyage?.status as string | undefined,
+            passengers: overrides.passengers,
+            pending: tickets,
+        }),
     } as unknown as ControlPanelTripCardModel;
 }
 
@@ -255,7 +256,7 @@ describe('boarding', () => {
         it('says so when the trip is full', async () => {
             const { writes } = onDevice();
             const released = { ...cardWith([sam], { trip: { capacity: 1 } }) };
-            released.releasedBookingGroups = [{ bookingId: 'booking-1', tickets: [alex], ticketCount: 1 }];
+            released.releasedTickets = [alex];
 
             await board(released, [alex]);
 
@@ -520,6 +521,13 @@ describe('selling without a booking', () => {
         expect(notices()).toEqual([
             ['negative', 'programsControl.walkInNotCheckedIn: programsControl.missingWaterRoute'],
         ]);
+    });
+
+    it.each([true, false])('sells nothing when the last seats were taken meanwhile, boarding at once: %s', async (boards) => {
+        const { writes } = await sell({ boards, trip: { capacity: 2 } });
+
+        expect(writes).toEqual([]);
+        expect(notices()).toEqual([['negative', 'programsControl.capacityFull']]);
     });
 
     it.each([

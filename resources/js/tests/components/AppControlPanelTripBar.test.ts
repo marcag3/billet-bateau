@@ -4,6 +4,7 @@ import { Quasar } from 'quasar';
 import { createI18n } from 'vue-i18n';
 import AppControlPanelTripBar from '../../components/control-panel/AppControlPanelTripBar.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
+import { cardSeats } from '../mocks/card-seats';
 import fr from '../../utilities/locales/fr';
 
 enableAutoUnmount(afterEach);
@@ -13,7 +14,7 @@ function mountBar(plannedAt: string | null, now = '2026-06-15T14:00:00Z') {
         trip: { id: 'trip-1', scheduled_departure_at: '2026-06-15T15:00:00Z', capacity: 10 },
         voyage: { id: 'trip-1', status: 'ready', scheduled_departure_at: plannedAt },
         passengers: [],
-        pendingBookingGroups: [],
+        ...cardSeats({ capacity: 10, status: 'ready' }),
     } as unknown as ControlPanelTripCardModel;
 
     return mount(AppControlPanelTripBar, {

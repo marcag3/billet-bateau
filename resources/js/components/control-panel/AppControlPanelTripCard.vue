@@ -124,7 +124,6 @@ import {
     type ManifestPerson,
 } from '../../utilities/control-panel-manifest';
 import {
-    controlPanelCardOccupiedCount,
     controlPanelProductTitle,
     isTripLate,
     otherDayOfTrip,
@@ -234,23 +233,9 @@ const departureTimeLabel = computed((): string => {
     }
 });
 
-const passengerCount = computed((): number => controlPanelCardOccupiedCount(props.card));
+const seatsLabel = computed((): string => seatsTakenLabel(props.card.seats.shown, props.card.seats.capacity, t));
 
-const tripCapacity = computed((): number | null => {
-    const cap = props.card.trip.capacity;
-    if (cap == null || !Number.isFinite(Number(cap))) {
-        return null;
-    }
-    return Math.max(0, Math.floor(Number(cap)));
-});
-
-const seatsLabel = computed((): string =>
-    seatsTakenLabel(passengerCount.value, tripCapacity.value, t),
-);
-
-const overbooked = computed((): string =>
-    overbookedLabel(passengerCount.value, tripCapacity.value, t),
-);
+const overbooked = computed((): string => overbookedLabel(props.card.seats.shown, props.card.seats.capacity, t));
 
 const tripDisplayStatus = computed(() => resolveTripDisplayStatus(props.card.voyage?.status));
 
@@ -258,20 +243,14 @@ const tripDisplayStatusStyle = computed((): { color: string } => ({
     color: TRIP_DISPLAY_STATUS[tripDisplayStatus.value].color,
 }));
 
+/** Not on a trip whose capacity is unknown. */
 const canAddWalkIn = computed(
-    () =>
-        canDoVoyageAction(props.card.voyage, 'addBooking') &&
-        tripCapacity.value != null &&
-        passengerCount.value < tripCapacity.value,
+    () => canDoVoyageAction(props.card.voyage, 'addBooking') && (props.card.seats.free ?? 0) > 0,
 );
 
-const seatsFree = computed((): string =>
-    seatsFreeLabel(passengerCount.value, tripCapacity.value, t),
-);
+const seatsFree = computed((): string => seatsFreeLabel(props.card.seats.shown, props.card.seats.capacity, t));
 
-const manifestEntries = computed((): ManifestEntry[] =>
-    buildManifestEntries(props.card, tripCapacity.value),
-);
+const manifestEntries = computed((): ManifestEntry[] => buildManifestEntries(props.card));
 
 /** Present (or on board when the trip was cancelled), expected and absent. Seats given away and cancelled bookings are only in the list. */
 const attendanceCounts = computed((): string[] =>
@@ -289,17 +268,13 @@ const absentGuestsNotice = computed((): string => {
     return block == null ? '' : t(block);
 });
 
-const pendingTickets = computed(() =>
-    props.card.pendingBookingGroups.flatMap((group) => group.tickets),
-);
-
 const releaseSeatsLabel = computed(() =>
-    t('programsControl.releaseSeats', { count: pendingTickets.value.length }),
+    t('programsControl.releaseSeats', { count: props.card.pendingTickets.length }),
 );
 
 const showReleaseSeats = computed(
     () =>
-        pendingTickets.value.length > 0 &&
+        props.card.pendingTickets.length > 0 &&
         canDoVoyageAction(props.card.voyage, 'releaseSeats', { trip: props.card.trip, nowMs: props.nowMs }),
 );
 

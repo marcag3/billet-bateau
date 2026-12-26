@@ -1,59 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import {
-    boardingExceedsCapacity,
     buildManifestEntries,
-    groupTicketsByBookingId,
     manifestEntryBoarding,
     manifestGroupMark,
     manifestPersonMark,
     manifestStateCounts,
-    splitUnboardedTickets,
     type ControlPanelBookingTicketRow,
 } from '../../utilities/control-panel-manifest';
+import { cardSeats } from '../mocks/card-seats';
 
 describe('control-panel-manifest', () => {
-    it('groupTicketsByBookingId keeps the tickets of a booking together', () => {
-        expect(
-            groupTicketsByBookingId([
-                { id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
-                { id: 't2', name: 'Bob', booking_id: 'b1', ticket_type_id: null },
-                { id: 't3', name: 'Eve', booking_id: 'b2', ticket_type_id: null },
-            ]),
-        ).toEqual([
-            {
-                bookingId: 'b1',
-                tickets: [
-                    { id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
-                    { id: 't2', name: 'Bob', booking_id: 'b1', ticket_type_id: null },
-                ],
-                ticketCount: 2,
-            },
-            {
-                bookingId: 'b2',
-                tickets: [{ id: 't3', name: 'Eve', booking_id: 'b2', ticket_type_id: null }],
-                ticketCount: 1,
-            },
-        ]);
-    });
-
-    it('splitUnboardedTickets separates seats still held from seats given away', () => {
-        const here = { id: 't1', booking_id: 'b1', released_at: null };
-        const late = { id: 't2', booking_id: 'b1', released_at: null };
-        const givenAway = { id: 't3', booking_id: 'b2', released_at: '2026-07-10T17:55:00Z' };
-        const readmitted = { id: 't4', booking_id: 'b2', released_at: '2026-07-10T17:55:00Z' };
-
-        expect(
-            splitUnboardedTickets(
-                [here, late, givenAway, readmitted],
-                [
-                    { booking_id: 'b1', booking_ticket_id: 't1' },
-                    { booking_id: 'b2', booking_ticket_id: 't4' },
-                ],
-            ),
-        ).toEqual({ pending: [late], released: [givenAway] });
-    });
-
     describe('released seats', () => {
         const row = (id: string, bookingId: string) => ({
             id,
@@ -62,11 +19,16 @@ describe('control-panel-manifest', () => {
             ticket_type_id: null,
         });
         const passenger = { id: 'p1', name: 'Ada', booking_id: 'b1' } as never;
-        const card = (status: string, pending: string[], released: string[]) => ({
+        const card = (status: string, pending: string[], released: string[], capacity: number) => ({
             voyage: { id: 'v1', status } as never,
             passengers: [passenger],
-            pendingBookingGroups: groupTicketsByBookingId(pending.map((id) => row(id, 'b2'))),
-            releasedBookingGroups: groupTicketsByBookingId(released.map((id) => row(id, 'b2'))),
+            ...cardSeats({
+                capacity,
+                status,
+                passengers: [passenger],
+                pending: pending.map((id) => row(id, 'b2')),
+                released: released.map((id) => row(id, 'b2')),
+            }),
             ticketTypeIdsByTicketId: {},
         });
 
@@ -74,7 +36,7 @@ describe('control-panel-manifest', () => {
             entries.flatMap((entry) => entry.people).filter((person) => person.state === 'released');
 
         it('free a seat and allow readmission while there is room', () => {
-            const entries = buildManifestEntries(card('ready', ['t2'], ['t3']), 3);
+            const entries = buildManifestEntries(card('ready', ['t2'], ['t3'], 3));
 
             expect(entries.map((entry) => entry.people.map((person) => person.state))).toEqual([
                 ['present'],
@@ -84,14 +46,20 @@ describe('control-panel-manifest', () => {
         });
 
         it('cannot be readmitted once the boat is full', () => {
-            const entries = buildManifestEntries(card('ready', ['t2'], ['t3']), 2);
+            const entries = buildManifestEntries(card('ready', ['t2'], ['t3'], 2));
+
+            expect(released(entries)).toMatchObject([{ canCheckIn: false }]);
+        });
+
+        it('cannot be readmitted on a trip that has no seat at all', () => {
+            const entries = buildManifestEntries(card('ready', [], ['t3'], 0));
 
             expect(released(entries)).toMatchObject([{ canCheckIn: false }]);
         });
 
         it('are boarded from the line of the booking only when nobody else is expected', () => {
             const boarding = (pending: string[]) => {
-                const entry = buildManifestEntries(card('ready', pending, ['t3']), 3)[1];
+                const entry = buildManifestEntries(card('ready', pending, ['t3'], 3))[1];
                 return entry && manifestEntryBoarding(entry);
             };
 
@@ -100,29 +68,12 @@ describe('control-panel-manifest', () => {
         });
 
         it('count as absent after departure, with the rest of the booking', () => {
-            const entries = buildManifestEntries(card('underway', ['t2'], ['t3']), 3);
+            const entries = buildManifestEntries(card('underway', ['t2'], ['t3'], 3));
 
             expect(entries.map((entry) => entry.people.map((person) => person.state))).toEqual([
                 ['present'],
                 ['absent', 'absent'],
             ]);
-        });
-
-        it('need a free seat to board, unlike pending tickets', () => {
-            const ready = card('ready', ['t2'], ['t3', 't4']);
-
-            expect(boardingExceedsCapacity(ready, [row('t2', 'b2')], 2)).toBe(false);
-            expect(boardingExceedsCapacity(ready, [row('t3', 'b2')], 2)).toBe(true);
-            expect(boardingExceedsCapacity(ready, [row('t3', 'b2')], 3)).toBe(false);
-            expect(boardingExceedsCapacity(ready, [row('t3', 'b2'), row('t4', 'b2')], 3)).toBe(true);
-            expect(boardingExceedsCapacity(ready, [row('t3', 'b2')], null)).toBe(false);
-        });
-
-        it('compare a late check-in after departure with the people on board', () => {
-            const underway = card('underway', ['t2'], ['t3']);
-
-            expect(boardingExceedsCapacity(underway, [row('t3', 'b2')], 2)).toBe(false);
-            expect(boardingExceedsCapacity(underway, [row('t3', 'b2')], 1)).toBe(true);
         });
     });
 
@@ -151,11 +102,9 @@ describe('control-panel-manifest', () => {
                 {
                     voyage: status == null ? null : { id: 'v1', status },
                     passengers,
-                    pendingBookingGroups: groupTicketsByBookingId(pending),
-                    releasedBookingGroups: [],
+                    ...cardSeats({ capacity: 12, status, passengers, pending }),
                     ticketTypeIdsByTicketId,
                 } as unknown as ControlPanelTripCardModel,
-                12,
             );
         const ids = Array.from({ length: 10 }, (_, index) => `t${index}`);
         const countLabel = (key: string, named: Record<string, number>) =>

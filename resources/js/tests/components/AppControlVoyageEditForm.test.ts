@@ -8,6 +8,7 @@ import AppCardSection from '../../components/ui/AppCardSection.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import { button, question } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
+import { cardSeats } from '../mocks/card-seats';
 
 const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
@@ -121,11 +122,7 @@ function departureTimeOnPanel(iso: string): string {
         trip: { id: 'trip-1', scheduled_departure_at: new Date(iso), capacity: 2 },
         voyage: null,
         passengers: [],
-        bookedCount: 0,
-        activeBookedCount: 0,
-        pendingBookingGroups: [],
-        activePendingBookingGroups: [],
-        releasedBookingGroups: [],
+        ...cardSeats({ capacity: 2 }),
         ticketTypeIdsByTicketId: {},
         initialBoatIds: [],
         initialGuideIds: [],

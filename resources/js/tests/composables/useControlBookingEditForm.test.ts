@@ -211,6 +211,48 @@ describe('useControlBookingEditForm', () => {
         expect(mocks.confirmBooking).toHaveBeenCalledTimes(confirms ? 1 : 0);
     });
 
+    describe('when another device sells the last seats', () => {
+        const table = (name: string) =>
+            (mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>)[name].value;
+        const sellOnTrip1 = () => {
+            table('bookings').insert(booking('booking-late', 'trip-1'));
+            table('booking_tickets').insert(ticket('ticket-late', 'booking-late'));
+        };
+
+        it('does not restore a booking whose seats were sold while the question was open', async () => {
+            table('bookings').update('booking-1', (draft) => {
+                draft.deleted_at = '2026-06-15T12:00:00Z';
+            });
+            const form = await mountForm();
+            expect(form.canRestoreBooking.value).toBe(true);
+            form.confirmRestoreBooking();
+            sellOnTrip1();
+
+            await mocks.confirm.mock.lastCall?.[0].onOk();
+
+            expect(mocks.updateBooking).not.toHaveBeenCalled();
+            expect(mocks.notify.mock.lastCall?.[0].message).toBe('programsControl.capacityFull');
+        });
+
+        it('does not move a booking to seats that were sold after the page showed them free', async () => {
+            table('bookings').update('booking-1', (draft) => {
+                draft.trip_id = 'trip-2';
+            });
+            table('bookings').delete('booking-2');
+            const form = await mountForm();
+            form.tripId.value = 'trip-1';
+            await flushPromises();
+            expect(form.moveExceedsCapacity.value).toBe(false);
+
+            const saved = form.onSaveSubmit();
+            sellOnTrip1();
+            await saved;
+
+            expect(mocks.updateBooking).not.toHaveBeenCalled();
+            expect(mocks.notify.mock.lastCall?.[0].message).toBe('programsControl.capacityFull');
+        });
+    });
+
     it('says that removing the last ticket cancels the whole booking', async () => {
         const form = await mountForm();
         const [line] = form.ticketLines.value;

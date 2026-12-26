@@ -1,6 +1,5 @@
 import type { ControlPanelTripCardModel } from '../composables/useControlPanelDayBoard';
 import { bookingActionBlock } from './booking-actions';
-import { isSeatReleased, ticketsWithoutPassenger } from './booking-attendance';
 import type { TranslatePlural } from './seat-labels';
 import { canDoVoyageAction, hasDeparted, isBeforeDeparture } from './trip-voyage';
 
@@ -15,12 +14,6 @@ export type ControlPanelBookingTicketRow = {
     attendance_confirmed?: boolean;
     /** The guest has not confirmed their email address yet: the seat is held for a limited time. */
     awaiting_confirmation?: boolean;
-};
-
-export type ControlPanelPendingBookingGroup = {
-    bookingId: string;
-    tickets: ControlPanelBookingTicketRow[];
-    ticketCount: number;
 };
 
 /**
@@ -88,83 +81,19 @@ function personDisplayName(raw: unknown): string {
     return trimmed.length > 0 ? trimmed : '—';
 }
 
-export function groupTicketsByBookingId(
-    tickets: ControlPanelBookingTicketRow[],
-): ControlPanelPendingBookingGroup[] {
-    const byBooking = new Map<string, ControlPanelBookingTicketRow[]>();
-
-    for (const ticket of tickets) {
-        const bookingId = String(ticket.booking_id ?? '').trim();
-        if (bookingId.length === 0) {
-            continue;
-        }
-        const list = byBooking.get(bookingId) ?? [];
-        list.push(ticket);
-        byBooking.set(bookingId, list);
-    }
-
-    const groups: ControlPanelPendingBookingGroup[] = [];
-
-    for (const [bookingId, bookingTickets] of byBooking) {
-        groups.push({ bookingId, tickets: bookingTickets, ticketCount: bookingTickets.length });
-    }
-
-    return groups;
-}
-
-/** Splits the tickets nobody boarded with: those still holding a seat, and those given away. */
-export function splitUnboardedTickets<
-    T extends { id: string; booking_id: string | null; released_at?: string | null },
->(
-    tickets: readonly T[],
-    passengers: readonly { booking_id: string | null; booking_ticket_id?: string | null }[],
-): { pending: T[]; released: T[] } {
-    const unboarded = ticketsWithoutPassenger(tickets, passengers);
-    return {
-        pending: unboarded.filter((ticket) => !isSeatReleased(ticket)),
-        released: unboarded.filter(isSeatReleased),
-    };
-}
-
-/**
- * Whether checking these tickets in would put more people than seats on the boat. Pending tickets
- * already hold a seat until departure; released tickets and new walk-ins need a free one.
- */
-export function boardingExceedsCapacity(
-    card: Pick<ControlPanelTripCardModel, 'voyage' | 'passengers' | 'pendingBookingGroups'>,
-    tickets: readonly { id: string }[],
-    capacity: number | null,
-): boolean {
-    if (capacity == null || !Number.isFinite(Number(capacity))) {
-        return false;
-    }
-    const seatedTicketIds = new Set(
-        isBeforeDeparture(card.voyage)
-            ? card.pendingBookingGroups.flatMap((group) => group.tickets.map((ticket) => ticket.id))
-            : [],
-    );
-    const newSeats = tickets.filter((ticket) => !seatedTicketIds.has(ticket.id)).length;
-    const seatsAfter = card.passengers.length + seatedTicketIds.size + newSeats;
-
-    return seatsAfter > Math.max(0, Math.floor(Number(capacity)));
-}
-
 /**
  * Why a ticket that staff were shown can no longer board. `unlisted`: its booking was cancelled, moved or not
  * confirmed in time, or the ticket or the trip was deleted.
  */
 export function ticketBoardingBlock(
     ticketId: string,
-    card: Pick<
-        ControlPanelTripCardModel,
-        'passengers' | 'pendingBookingGroups' | 'releasedBookingGroups'
-    > | null,
+    card: Pick<ControlPanelTripCardModel, 'passengers' | 'pendingTickets' | 'releasedTickets'> | null,
 ): 'onBoard' | 'unlisted' | null {
     if (card?.passengers.some((passenger) => passenger.booking_ticket_id === ticketId)) {
         return 'onBoard';
     }
-    const isListed = [...(card?.pendingBookingGroups ?? []), ...(card?.releasedBookingGroups ?? [])].some(
-        (group) => group.tickets.some((ticket) => ticket.id === ticketId),
+    const isListed = [...(card?.pendingTickets ?? []), ...(card?.releasedTickets ?? [])].some(
+        (ticket) => ticket.id === ticketId,
     );
     return isListed ? null : 'unlisted';
 }
@@ -204,21 +133,15 @@ export function buildManifestEntries(
         ControlPanelTripCardModel,
         | 'voyage'
         | 'passengers'
-        | 'pendingBookingGroups'
-        | 'releasedBookingGroups'
+        | 'seats'
+        | 'pendingTickets'
+        | 'releasedTickets'
         | 'ticketTypeIdsByTicketId'
     >,
-    capacity: number | null,
 ): ManifestEntry[] {
     const departed = hasDeparted(card.voyage);
     const cancelled = !departed && !isBeforeDeparture(card.voyage);
     const canBoard = canDoVoyageAction(card.voyage, 'board');
-    const seatsTaken = card.pendingBookingGroups.reduce(
-        (sum, group) => sum + group.ticketCount,
-        card.passengers.length,
-    );
-    const hasFreeSeat = capacity == null || capacity <= 0 || seatsTaken < capacity;
-
     type OrderedPerson = ManifestPerson & { orderKey: string };
     const peopleByEntry = new Map<string, { bookingId: string | null; people: OrderedPerson[] }>();
     const add = (bookingId: string | null, person: OrderedPerson): void => {
@@ -228,11 +151,11 @@ export function buildManifestEntries(
         peopleByEntry.set(key, entry);
     };
     const addTickets = (
-        groups: readonly ControlPanelPendingBookingGroup[],
+        tickets: readonly ControlPanelBookingTicketRow[],
         state: ManifestPersonState,
         canCheckIn: boolean,
     ): void => {
-        for (const ticket of groups.flatMap((group) => group.tickets)) {
+        for (const ticket of tickets) {
             add(ticket.booking_id, {
                 key: `ticket-${ticket.id}`,
                 orderKey: ticket.id,
@@ -269,11 +192,11 @@ export function buildManifestEntries(
 
     if (departed) {
         // Given away or not, a guest who did not board is absent.
-        addTickets(card.pendingBookingGroups, 'absent', canBoard);
-        addTickets(card.releasedBookingGroups, 'absent', canBoard);
+        addTickets(card.pendingTickets, 'absent', canBoard);
+        addTickets(card.releasedTickets, 'absent', canBoard);
     } else {
-        addTickets(card.pendingBookingGroups, cancelled ? 'cancelled' : 'pending', canBoard);
-        addTickets(card.releasedBookingGroups, 'released', canBoard && hasFreeSeat);
+        addTickets(card.pendingTickets, cancelled ? 'cancelled' : 'pending', canBoard);
+        addTickets(card.releasedTickets, 'released', canBoard && card.seats.free !== 0);
     }
 
     const entries = [...peopleByEntry].map(([key, { bookingId, people }]) => {

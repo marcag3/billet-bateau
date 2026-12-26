@@ -50,17 +50,16 @@ vi.mock('../../composables/useManifest', () => ({
 
 enableAutoUnmount(afterEach);
 
-/** A trip of June 15, by its departure time in UTC. */
+/** A trip of June 15, by its departure time in UTC. Its two guests are absent once it left. */
 function trip(time: string, status: string | null = null) {
+    const shown = status === 'underway' || status === 'completed' ? 0 : 2;
     return {
         trip: { id: time, scheduled_departure_at: `2026-06-15T${time}:00Z`, capacity: 4, product_name: 'Rabaska' },
         voyage: status === null ? null : { id: time, status },
         passengers: [],
-        bookedCount: 2,
-        activeBookedCount: 2,
-        pendingBookingGroups: [],
-        activePendingBookingGroups: [],
-        releasedBookingGroups: [],
+        seats: { capacity: 4, shown, held: 2, free: 4 - shown, awaited: shown },
+        pendingTickets: [],
+        releasedTickets: [],
         ticketTypeIdsByTicketId: {},
         initialBoatIds: [],
         initialGuideIds: [],
@@ -389,11 +388,7 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
         const group = [ticketOf('Zoé'), ticketOf('Zoé', 1)];
         const card = {
             ...trip('14:30', status),
-            pendingBookingGroups: [
-                { bookingId: 'Luc', tickets: [ticketOf('Luc')], ticketCount: 1 },
-                { bookingId: 'Marie', tickets: [ticketOf('Marie')], ticketCount: 1 },
-                { bookingId: 'Zoé', tickets: group, ticketCount: 2 },
-            ],
+            pendingTickets: [ticketOf('Luc'), ticketOf('Marie'), ...group],
         };
         const panel = openPanel([card as unknown as ReturnType<typeof trip>]);
         await flushPromises();
@@ -476,7 +471,7 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
             {
                 ...card,
                 passengers: [{ id: 'passenger-1', booking_id: 'Zoé', booking_ticket_id: 'Zoé-1' }],
-                pendingBookingGroups: [{ bookingId: 'Zoé', tickets: [ticketOf('Zoé')], ticketCount: 1 }],
+                pendingTickets: [ticketOf('Zoé')],
             } as unknown as typeof card,
         ];
         await flushPromises();
