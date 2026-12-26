@@ -28,7 +28,7 @@
         <AppProgramTimezoneNotice :timezone="programTimezone" />
 
         <AppEntityList v-if="tripsViewMode === 'list'">
-            <AppEmptyListRow :show="trips.length === 0" :message="t('tripsList.empty')" />
+            <AppEmptyListRow :show="areTripsReady && trips.length === 0" :message="t('tripsList.empty')" />
             <AppEntityListItem
                 v-for="tr in trips"
                 :key="String(tr.id)"
@@ -37,7 +37,7 @@
                 no-delete
                 @open="tripModalRef?.openEditModal(String(tr.id))"
             >
-                <template v-if="isCancelledTrip(String(tr.id))" #status>
+                <template v-if="isCancelledTrip(tr)" #status>
                     <AppTripStatusChip voyage-status="cancelled" class="m-0!" />
                 </template>
                 <template v-if="tripListProductImageUrl(tr).length > 0" #avatar>
@@ -88,7 +88,7 @@
                 </template>
             </QCalendarMonth>
         </div>
-        <AppTripUpsertModal ref="tripModalRef" route-name="trips" />
+        <AppTripUpsertModal ref="tripModalRef" route-name="trips" :trips="programTrips" :are-trips-ready="areTripsReady" />
     </AppEntityIndexPageLayout>
 </template>
 
@@ -116,6 +116,8 @@ const tripModalRef = ref<InstanceType<typeof AppTripUpsertModal> | null>(null);
 const {
     t,
     programId,
+    programTrips,
+    areTripsReady,
     trips,
     templateDayMenuOptions,
     dateLocale,

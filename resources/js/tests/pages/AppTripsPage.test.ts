@@ -6,7 +6,7 @@ import { createI18n } from 'vue-i18n';
 import AppTripsPage from '../../pages/AppTripsPage.vue';
 import { quasarOptions } from '../../quasar.options';
 import en from '../../utilities/locales/en';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 
 const PROGRAM_ID = 'program-1';
 const HOUR_HEIGHT = 44;
@@ -51,7 +51,10 @@ function trip(id: string, at: string): Row {
     };
 }
 
-async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[] }) {
+async function openPage(
+    rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[] },
+    collections: Record<string, unknown> = {},
+) {
     const collection = (initial: Row[] = []) => shallowRef(localCollection(initial));
     const trips = collection(rows.trips);
     const voyages = collection(rows.voyages);
@@ -74,6 +77,7 @@ async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[]
             voyages,
             template_days: collection(),
             template_day_slots: collection(),
+            ...collections,
         },
     };
 
@@ -133,6 +137,17 @@ afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+});
+
+it('says that the program has no trip once they are loaded, not before', async () => {
+    mocks.route.query.view = 'list';
+    const { collection, finish } = loadingCollection<Row>([]);
+    const { wrapper } = await openPage({}, { trips: shallowRef(collection) });
+    expect(wrapper.text()).not.toContain(en.tripsList.empty);
+
+    finish();
+    await flushPromises();
+    expect(wrapper.text()).toContain(en.tripsList.empty);
 });
 
 describe('hours of the trips calendar', () => {

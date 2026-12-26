@@ -63,7 +63,7 @@ function programTripWhere(
  */
 export function buildProgramTripsJoinedSubquery(
     qb: InitialQueryBuilder,
-    cols: ControlPanelQueryCollections,
+    cols: Pick<ControlPanelQueryCollections, 'trips' | 'products' | 'boat_types' | 'water_routes'>,
     programId: string,
 ) {
     return joinTripsWithRelationsFrom(

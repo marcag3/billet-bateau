@@ -1,17 +1,10 @@
-import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue';
+import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useLiveQuery } from '@tanstack/vue-db';
-import { eq } from '@tanstack/db';
-import { canDoVoyageAction, currentVoyageByTripId } from '../utilities/trip-voyage';
+import { canDoVoyageAction } from '../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import {
-    joinTripsWithRelationsFrom,
-    selectTripWithRelationsProjection,
-    type TripWithRelationsRow,
-} from '../powersync/joined-queries';
-import { liveQueryRows } from '../powersync/live-query-casts';
 import { formatTripSelectLabel } from '../utilities/trip-select-label';
 import { useProgramTimezone } from './useProgramTimezone';
+import { useProgramTrips, type ProgramTrip } from './useProgramTrips';
 
 export type ProgramTripSelectOption = {
     value: string;
@@ -32,82 +25,18 @@ export function useProgramTripSelectOptions(options?: {
 
     const programTimezone = useProgramTimezone(activeProgramIdRef);
 
-    const { data: tripsRaw } = useLiveQuery(
-        (qb) => {
-            const tripsCol = powersync.collections.trips.value;
-            const productsCol = powersync.collections.products.value;
-            const boatTypesCol = powersync.collections.boat_types.value;
-            const waterRoutesCol = powersync.collections.water_routes.value;
-            const pid = activeProgramIdRef.value.trim();
-            if (!tripsCol || !productsCol || !boatTypesCol || !waterRoutesCol || pid.length === 0) {
-                return undefined;
-            }
-            return joinTripsWithRelationsFrom(
-                qb,
-                tripsCol,
-                productsCol,
-                boatTypesCol,
-                waterRoutesCol,
-            )
-                .where(({ trip }) => eq(trip.program_id, pid))
-                .select(selectTripWithRelationsProjection)
-                .orderBy(({ trip }) => trip.scheduled_departure_at, 'asc');
-        },
-        [
-            powersync.collections.trips,
-            powersync.collections.products,
-            powersync.collections.boat_types,
-            powersync.collections.water_routes,
-            activeProgramIdRef,
-        ],
-    );
+    const { trips } = useProgramTrips(activeProgramIdRef);
 
-    const { data: voyagesRaw } = useLiveQuery(
-        (qb) => {
-            const voyagesCol = powersync.collections.voyages.value;
-            const pid = activeProgramIdRef.value.trim();
-            if (!voyagesCol || pid.length === 0 || options?.onlyScheduledOrBoardingTrips !== true) {
-                return undefined;
-            }
-            return qb
-                .from({ v: voyagesCol })
-                .where(({ v }) => eq(v.program_id, pid))
-                .select(({ v }) => ({
-                    id: v.id,
-                    trip_id: v.trip_id,
-                    status: v.status,
-                }));
-        },
-        [powersync.collections.voyages, activeProgramIdRef],
-    );
-
-    const voyageByTripId = computed(() =>
-        currentVoyageByTripId(
-            liveQueryRows<{ id: string; trip_id: string | null; status: string | null }>(voyagesRaw.value),
-        ),
-    );
-
-    const allTripRows = computed(() => liveQueryRows<TripWithRelationsRow>(tripsRaw.value));
-
-    const tripRows = computed((): TripWithRelationsRow[] => {
+    const tripRows = computed((): ProgramTrip[] => {
         if (options?.onlyScheduledOrBoardingTrips !== true) {
-            return allTripRows.value;
+            return trips.value;
         }
 
-        const includeIds = new Set(
-            toValue(options.alwaysIncludeTripIds ?? [])
-                .map((id) => String(id).trim())
-                .filter((id) => id.length > 0),
+        const includeIds = toValue(options.alwaysIncludeTripIds ?? []);
+
+        return trips.value.filter(
+            (trip) => includeIds.includes(trip.id) || canDoVoyageAction(trip.voyage, 'addBooking'),
         );
-
-        return allTripRows.value.filter((trip) => {
-            const tripId = String(trip.id).trim();
-            if (includeIds.has(tripId)) {
-                return true;
-            }
-
-            return canDoVoyageAction(voyageByTripId.value.get(tripId) ?? null, 'addBooking');
-        });
     });
 
     const tripOptions = computed((): ProgramTripSelectOption[] => {
@@ -127,6 +56,5 @@ export function useProgramTripSelectOptions(options?: {
         tripOptions,
         tripRows,
         programTimezone,
-        tripsRaw: tripsRaw as Ref<unknown>,
     };
 }

@@ -11,7 +11,6 @@ import AppImageCropDialog from '../../components/molecules/AppImageCropDialog.vu
 import AppGuideUpsertModal from '../../components/organisms/AppGuideUpsertModal.vue';
 import AppProductUpsertModal from '../../components/organisms/AppProductUpsertModal.vue';
 import AppTicketTypeUpsertModal from '../../components/organisms/AppTicketTypeUpsertModal.vue';
-import AppTripUpsertModal from '../../components/organisms/AppTripUpsertModal.vue';
 import AppWaterRouteSelectField from '../../components/organisms/AppWaterRouteSelectField.vue';
 import PublicCustomerBookingSeatsDialog from '../../components/public-customer/PublicCustomerBookingSeatsDialog.vue';
 import PublicCustomerBookingTripDialog from '../../components/public-customer/PublicCustomerBookingTripDialog.vue';
@@ -22,6 +21,7 @@ import AppTemplateDayEditPage from '../../pages/AppTemplateDayEditPage.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
+import { tripDialog } from '../mocks/trip-dialog';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({
@@ -269,7 +269,7 @@ const cases: Case[] = [
     {
         file: 'components/organisms/AppTripUpsertModal.vue',
         title: 'trip-form-title',
-        content: withRef(AppTripUpsertModal, { routeName: 'trips' }),
+        content: () => tripDialog(modal),
         open: () => modal.value?.openEditModal('trip-1'),
         change: () => type(fr.tripsList.scheduledDepartureTime, '16:30'),
         closeButton: fr.common.dismiss,

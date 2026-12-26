@@ -6,7 +6,6 @@ import { eq } from "@tanstack/db";
 import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { liveQueryRows } from "../powersync/live-query-casts";
-import { joinTripsWithRelationsFrom, selectTripWithRelationsProjection } from "../powersync/joined-queries";
 import {
     buildProgramBookedTripIdsQuery,
     reduceBookedTripIds,
@@ -15,6 +14,7 @@ import {
 import { mediaObjectPublicUrl } from "../utilities/media-url";
 import { useProgram } from "./useProgram";
 import { useProgramToday } from "./useProgramToday";
+import { useProgramTrips, type ProgramTrip } from "./useProgramTrips";
 import type { TemplateDayOutput } from "../powersync/template-days.collection";
 import { addDaysToYmd } from "../utilities/control-panel-day-board";
 import { readProgramDateBounds } from "../utilities/program-date-bounds";
@@ -28,7 +28,6 @@ import {
     utcDateToYmd,
 } from "../utilities/program-timezone-datetime";
 import { resolveTripDisplayStatus, tripDisplayStatusLabel } from "../utilities/trip-display-status";
-import { currentVoyageByTripId } from "../utilities/trip-voyage";
 import {
     assignOverlappingIntervalColumnLayout,
     calendarOpeningTime,
@@ -36,18 +35,6 @@ import {
     normalizeCalendarEventDurationMinutes,
     type DayCalendarLayoutColumns,
 } from "../utilities/day-calendar-event-layout";
-
-/** What the calendar reads from its live query of trips, built on `joinTripsWithRelationsFrom`. */
-export interface TripCalendarRow {
-    id: unknown;
-    product_name?: unknown;
-    scheduled_departure_at?: unknown;
-    capacity?: unknown;
-    boatTypeName?: unknown;
-    waterRouteName?: unknown;
-    waterRouteDurationMinutes?: unknown;
-    productBannerObjectKey?: unknown;
-}
 
 export interface TripCalendarEventBase {
     id: string;
@@ -107,13 +94,8 @@ export function useTripsCalendar() {
     const route = useRoute();
     const router = useRouter();
 
-    const tripsCollection = powersync.collections.trips;
-    const productsCollection = powersync.collections.products;
-    const boatTypesCollection = powersync.collections.boat_types;
-    const waterRoutesCollection = powersync.collections.water_routes;
     const bookingsCollection = powersync.collections.bookings;
     const templateDaysCollection = powersync.collections.template_days;
-    const voyagesCollection = powersync.collections.voyages;
 
     const program = useProgram(powersync.activeProgramIdRef);
 
@@ -140,48 +122,11 @@ export function useTripsCalendar() {
         [bookingsCollection, powersync.activeProgramIdRef],
     );
 
-    const { data: voyageRowsRaw, isReady: areVoyagesReady } = useLiveQuery(
-        (queryBuilder) => {
-            const col = voyagesCollection.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return queryBuilder
-                .from({ v: col })
-                .where(({ v }) => eq(v.program_id, pid))
-                .select(({ v }) => ({ id: v.id, trip_id: v.trip_id, status: v.status }));
-        },
-        [voyagesCollection, powersync.activeProgramIdRef],
-    );
-
     const bookedTripIds = computed(() =>
         reduceBookedTripIds(liveQueryRows<BookedTripIdRow>(bookedTripIdRows.value)),
     );
 
-    const { data: tripsRaw, isReady: areTripsReady } = useLiveQuery(
-        (queryBuilder) => {
-            const col = tripsCollection.value;
-            const pCol = productsCollection.value;
-            const btCol = boatTypesCollection.value;
-            const wrCol = waterRoutesCollection.value;
-
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || !pCol || !btCol || !wrCol || pid.length === 0) return undefined;
-            return joinTripsWithRelationsFrom(queryBuilder, col, pCol, btCol, wrCol)
-                .where(({ trip }) => eq(trip.program_id, pid))
-                .select(selectTripWithRelationsProjection)
-                .orderBy(({ trip }) => trip.scheduled_departure_at, "asc")
-                .orderBy(({ trip }) => trip.id, "asc");
-        },
-        [
-            tripsCollection,
-            productsCollection,
-            boatTypesCollection,
-            waterRoutesCollection,
-            powersync.activeProgramIdRef,
-        ],
-    );
+    const { trips: programTrips, isReady: areTripsReady } = useProgramTrips(powersync.activeProgramIdRef);
 
     const { data: templateDaysRaw } = useLiveQuery(
         (queryBuilder) => {
@@ -207,29 +152,22 @@ export function useTripsCalendar() {
         return list;
     });
 
-    const trips = computed(() => {
-        const rows = liveQueryRows<TripCalendarRow>(tripsRaw.value);
-        return rows.filter((tr) => {
+    const trips = computed(() =>
+        programTrips.value.filter((tr) => {
             const raw = tr.scheduled_departure_at;
             if (raw == null || String(raw).trim() === "") {
                 return true;
             }
             const ymd = toTimezoneDateYmd(String(raw), programTimezone.value);
             return ymd == null || isInProgram(ymd);
-        });
-    });
-
-    const voyageByTripId = computed(() =>
-        currentVoyageByTripId(
-            liveQueryRows<{ id: string; trip_id: string | null; status: string | null }>(voyageRowsRaw.value),
-        ),
+        }),
     );
 
-    function isCancelledTrip(tripId: string): boolean {
-        return resolveTripDisplayStatus(voyageByTripId.value.get(tripId)?.status) === "cancelled";
+    function isCancelledTrip(tr: ProgramTrip): boolean {
+        return resolveTripDisplayStatus(tr.voyage?.status) === "cancelled";
     }
 
-    function productDisplayName(tr: TripCalendarRow): string {
+    function productDisplayName(tr: ProgramTrip): string {
         const name = String(tr.product_name ?? "").trim();
         if (name.length > 0) {
             return name;
@@ -237,7 +175,7 @@ export function useTripsCalendar() {
         return t("productsList.untitled");
     }
 
-    function tripListProductImageUrl(tr: TripCalendarRow): string {
+    function tripListProductImageUrl(tr: ProgramTrip): string {
         const k = tr.productBannerObjectKey;
         return mediaObjectPublicUrl(
             k == null || String(k).trim() === "" ? null : String(k),
@@ -399,7 +337,7 @@ export function useTripsCalendar() {
     }
 
     /** The line under the name of a trip in the list view. */
-    function tripSummary(tr: TripCalendarRow): string {
+    function tripSummary(tr: ProgramTrip): string {
         const parts = [
             [t("tripsList.scheduledDeparture"), formatDeparture(tr)],
             [t("tripsList.capacity"), tr.capacity],
@@ -485,7 +423,7 @@ export function useTripsCalendar() {
                 continue;
             }
             const [timeLabel, ...details] = eventTitleParts(tr, start);
-            const isCancelled = isCancelledTrip(String(tr.id));
+            const isCancelled = isCancelledTrip(tr);
             const state = isCancelled ? [tripDisplayStatusLabel("cancelled", t)] : [];
             out.push({
                 id: String(tr.id),
@@ -547,7 +485,7 @@ export function useTripsCalendar() {
     });
 
     /** The time comes first. */
-    function eventTitleParts(tr: TripCalendarRow, departure: Date): string[] {
+    function eventTitleParts(tr: ProgramTrip, departure: Date): string[] {
         const timeFmt = formatIsoInTimezone(
             departure.toISOString(),
             programTimezone.value,
@@ -558,10 +496,7 @@ export function useTripsCalendar() {
         const parts: string[] = [timeFmt, productDisplayName(tr)];
 
         const rawCap = tr.capacity;
-        const capNum =
-            rawCap == null || rawCap === ""
-                ? null
-                : Number(rawCap);
+        const capNum = rawCap == null ? null : Number(rawCap);
         if (capNum != null && !Number.isNaN(capNum)) {
             parts.push(t("seats.capacity", { cap: capNum }));
         }
@@ -591,7 +526,7 @@ export function useTripsCalendar() {
 
     /** `null` until the trips, their bookings and their voyages are known. */
     function clearableTrips(date: string): ClearableTrips | null {
-        if (!areTripsReady.value || !areBookingsReady.value || !areVoyagesReady.value) {
+        if (!areTripsReady.value || !areBookingsReady.value) {
             return null;
         }
         const dayIds = (eventsByDate.value.get(date) ?? []).map((ev) => ev.id);
@@ -599,7 +534,7 @@ export function useTripsCalendar() {
 
         return {
             ids,
-            withVoyageCount: ids.filter((id) => voyageByTripId.value.has(id)).length,
+            withVoyageCount: trips.value.filter((tr) => tr.voyage !== null && ids.includes(tr.id)).length,
             bookedCount: dayIds.length - ids.length,
         };
     }
@@ -622,6 +557,8 @@ export function useTripsCalendar() {
     return {
         t,
         programId,
+        programTrips,
+        areTripsReady,
         trips,
         templateDayMenuOptions,
         dateLocale,

@@ -1,12 +1,12 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { defineComponent, h, ref, shallowRef } from 'vue';
+import { ref, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
-import AppTripUpsertModal from '../../components/organisms/AppTripUpsertModal.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { tripDialog } from '../mocks/trip-dialog';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
 
@@ -63,7 +63,7 @@ async function openTrip(
             {
                 path: '/:programId',
                 name: 'trips',
-                component: defineComponent({ setup: () => () => h(AppTripUpsertModal, { routeName: 'trips' }) }),
+                component: tripDialog(),
             },
             {
                 path: '/:programId/control-context/voyages/:voyageId/edit',
