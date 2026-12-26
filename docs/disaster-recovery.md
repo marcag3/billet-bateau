@@ -14,7 +14,7 @@ Runbook for backing up and restoring Billet Bateau production data. Covers routi
 | **Redis** | Docker volume `redis` | Usually **not** backed up | Ephemeral cache/queues; safe to rebuild empty |
 | **Application image** | `PRODUCTION_IMAGE` (GHCR) | Pulled from registry | Redeploy from CI |
 
-Postgres image: `postgis/postgis:18-3.6` with logical replication enabled for PowerSync.
+Postgres image: the `postgis/postgis` one of `deploy/compose.yaml`, with logical replication enabled for PowerSync.
 
 ## Prerequisites
 
@@ -165,7 +165,7 @@ Smoke-test: log in, open a program, confirm PowerSync connects and data appears.
 
 ## Migrate between Postgres containers
 
-Same-version logical migration (e.g. `old_pgsql` → `pgsql`) when both run in one compose project. No major-version upgrade steps — both should use `postgis/postgis:18-3.6`.
+Same-version logical migration (e.g. `old_pgsql` → `pgsql`) when both run in one compose project. No major-version upgrade steps — both should use the image of `deploy/compose.yaml`.
 
 Assumes `DB_USERNAME` / `DB_PASSWORD` are shared between source and target; use separate credential variables if not.
 
@@ -262,4 +262,5 @@ R2 bucket and credentials should already exist. If the bucket was lost, restore 
 - **`create-powersync-user.sh` runs only on first volume init.** After a logical restore into an existing volume, the `powersync` role and publication should already be in the dump or globals; re-run the script only if replication setup is missing.
 - **Never change `APP_KEY` or `POWERSYNC_JWT_SECRET`** on restore unless you intend to invalidate all sessions and force client re-auth / resync.
 - **Schema drift:** production DB is live — new migrations ship via CI. Backups are point-in-time; always run `migrate --force` after restore with an image at or above the backup’s migration level.
+- **PostGIS updates** need no step: `migrate` updates the extension to the version of the image. A dump made with PostGIS 3.6 or older also names `postgis_tiger_geocoder`, which the 3.7 image no longer has: `pg_restore` reports it and goes on, and the app does not use it.
 - **Major Postgres upgrades** are not covered here; use `pg_upgrade` or dump/restore across versions with a planned maintenance window.
