@@ -2,6 +2,7 @@ import { useI18n } from 'vue-i18n';
 import { monotonicFactory, ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { writeTogether } from '../powersync/write-together';
+import { bookingActionBlock, bookingSituation } from '../utilities/booking-actions';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 
 export type BookingUpsertInput = {
@@ -15,10 +16,6 @@ export type BookingUpsertInput = {
 
 function softDeleteTimestamp(): string {
     return new Date().toISOString();
-}
-
-export function isBookingCancelled(deletedAt: string | null | undefined): boolean {
-    return deletedAt != null && String(deletedAt).trim() !== '';
 }
 
 export type BookingTicketUpsertInput = {
@@ -129,12 +126,42 @@ export function useBookingAdminCrud() {
         void powersync.refreshOutboxSnapshot();
     }
 
+    /**
+     * Reads the rows again: while the question was open, the trip may have left, a guest may have boarded, or
+     * another device may have cancelled the booking. The error says why not.
+     */
+    async function assertCanCancel(bookingId: string, action: 'cancel' | 'delete'): Promise<void> {
+        const { bookings, booking_tickets: ticketsRef, passengers, voyages } = powersync.collections;
+        if (!bookings.value || !ticketsRef.value || !passengers.value || !voyages.value) {
+            throw new Error('Collections not ready.');
+        }
+        const [bookingRows, ticketRows, passengerRows, voyageRows] = await Promise.all([
+            bookings.value.toArrayWhenReady(),
+            ticketsRef.value.toArrayWhenReady(),
+            passengers.value.toArrayWhenReady(),
+            voyages.value.toArrayWhenReady(),
+        ]);
+        const situation = bookingSituation(bookingId, {
+            bookings: bookingRows,
+            tickets: ticketRows,
+            passengers: passengerRows,
+            voyages: voyageRows,
+        });
+        const block =
+            situation === null ? 'programsControlAdmin.bookingNotFound' : bookingActionBlock(situation, action);
+        if (block !== null) {
+            throw new Error(t(block));
+        }
+    }
+
     /** @param isEmailAnnounced Whether staff read that the guest gets an email: the server warns them when it cannot leave. */
     async function cancelBooking(bookingId: string, { isEmailAnnounced = false } = {}): Promise<void> {
         const bookingsCol = powersync.collections.bookings.value;
         if (!bookingsCol) {
             throw new Error('Collections not ready.');
         }
+
+        await assertCanCancel(bookingId, 'cancel');
 
         const metadata = isEmailAnnounced ? { is_email_announced: true } : undefined;
         await bookingsCol.update(bookingId, { metadata }, (draft) => {
@@ -145,7 +172,9 @@ export function useBookingAdminCrud() {
         void powersync.refreshOutboxSnapshot();
     }
 
+    /** A booking without a ticket. */
     async function deleteBooking(bookingId: string): Promise<void> {
+        await assertCanCancel(bookingId, 'delete');
         await cancelBooking(bookingId);
     }
 

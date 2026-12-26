@@ -33,7 +33,6 @@ vi.mock('../../composables/useProgramTripSelectOptions', () => ({
     }),
 }));
 vi.mock('../../composables/useBookingAdminCrud', () => ({
-    isBookingCancelled: (deletedAt: string | null) => deletedAt != null,
     useBookingAdminCrud: () => ({
         updateBooking: mocks.updateBooking,
         updateBookingTicket: mocks.updateBookingTicket,

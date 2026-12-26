@@ -75,6 +75,7 @@
                     </q-item-section>
                 </q-item>
             </q-list>
+            <p v-if="absentGuestsNotice" class="text-body2 text-center mt-2! mb-0!">{{ absentGuestsNotice }}</p>
         </div>
 
         <div class="shrink-0 mx-10 mb-14 min-h-11 text-center min-w-0">
@@ -281,6 +282,12 @@ const attendanceCounts = computed((): string[] =>
         t,
     ),
 );
+
+/** Said once for the card: each absent guest has the same reason. */
+const absentGuestsNotice = computed((): string => {
+    const block = manifestEntries.value.find(({ people }) => people.some(({ state }) => state === 'absent'))?.cancelBlock;
+    return block == null ? '' : t(block);
+});
 
 const pendingTickets = computed(() =>
     props.card.pendingBookingGroups.flatMap((group) => group.tickets),

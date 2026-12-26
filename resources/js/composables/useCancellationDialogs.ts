@@ -9,6 +9,7 @@ import {
     type CancellationScope,
 } from '../utilities/cancellation-scope';
 import { bookingCancellationEmail, tripRescheduleScope, type GuestEmailRows } from '../utilities/guest-email-scope';
+import { bookingActionBlock, bookingSituation } from '../utilities/booking-actions';
 import { plannedDepartureTimes } from '../utilities/control-panel-day-board';
 import { formatDepartureParts } from '../utilities/program-timezone-datetime';
 import { voyageActionBlock } from '../utilities/trip-voyage';
@@ -54,12 +55,12 @@ export function useCancellationDialogs() {
         return planned === null ? [] : [t('programsControl.plannedDeparture', { time: planned.spoken })];
     }
 
-    let lastTripClick = 0;
-    let isTripDialogOpen = false;
+    let lastClick = 0;
+    let isDialogOpen = false;
 
     // Once the page is left, nothing may open over the next one.
     onScopeDispose(() => {
-        lastTripClick++;
+        lastClick++;
     });
 
     /** Waits for the rows: a collection that no page has used for 5 minutes is emptied, and loads again here. */
@@ -75,8 +76,45 @@ export function useCancellationDialogs() {
     /**
      * Opens a single dialog, however many clicks. The last click replaces those still waiting for the rows, so
      * a wait that never ends does not block the button.
+     *
+     * @param dialogOf Gives the key of the text that says why not when the action is no longer possible.
      */
-    async function confirmTripAction(
+    async function confirmWithRows<Rows>(
+        load: () => Promise<Rows>,
+        dialogOf: (rows: Rows) => string | ConfirmDialogOptions,
+    ): Promise<void> {
+        const click = ++lastClick;
+        let rows;
+        try {
+            rows = await load();
+        } catch (error) {
+            console.error('The rows of the question did not load:', error);
+            notifyError(null, t('programsControl.errorGeneric'));
+            return;
+        }
+        if (click !== lastClick || isDialogOpen) {
+            return;
+        }
+
+        const dialog = dialogOf(rows);
+        if (typeof dialog === 'string') {
+            notifyError(null, t(dialog));
+            return;
+        }
+        isDialogOpen = true;
+        confirm({
+            ...dialog,
+            onOk: (text) => {
+                isDialogOpen = false;
+                return dialog.onOk(text);
+            },
+            onCancel: () => {
+                isDialogOpen = false;
+            },
+        });
+    }
+
+    function confirmTripAction(
         input: TripActionInput,
         action: {
             /** Key of the text that says why not, null when it is possible. */
@@ -89,47 +127,24 @@ export function useCancellationDialogs() {
             ) => Omit<ConfirmDialogOptions, 'onOk' | 'onCancel'>;
         },
     ): Promise<void> {
-        const click = ++lastTripClick;
-        let rows;
-        try {
-            rows = await tripRows();
-        } catch (error) {
-            console.error('The bookings of the trip did not load:', error);
-            notifyError(null, t('programsControl.errorGeneric'));
-            return;
-        }
-        if (click !== lastTripClick || isTripDialogOpen) {
-            return;
-        }
-
-        const current = input.currentTrip();
-        const block = current === null ? action.goneBlock : action.block(current);
-        if (current === null || block !== null) {
-            notifyError(null, t(block ?? action.goneBlock));
-            return;
-        }
-        isTripDialogOpen = true;
-        confirm({
-            ...action.dialog(current, rows),
-            onOk: (text) => {
-                isTripDialogOpen = false;
-                return input.onOk(text);
-            },
-            onCancel: () => {
-                isTripDialogOpen = false;
-            },
+        return confirmWithRows(tripRows, (rows) => {
+            const current = input.currentTrip();
+            if (current === null) {
+                return action.goneBlock;
+            }
+            return action.block(current) ?? { ...action.dialog(current, rows), onOk: input.onOk };
         });
     }
 
     /** Waits for the rows, for the same reason as `tripRows()`. */
-    async function guestEmailRows(): Promise<GuestEmailRows> {
+    async function guestEmailRows() {
         const [bookings, voyages, checkIns, passengers] = await Promise.all([
             collections.bookings.value?.toArrayWhenReady() ?? [],
             collections.voyages.value?.toArrayWhenReady() ?? [],
             collections.check_ins.value?.toArrayWhenReady() ?? [],
             collections.passengers.value?.toArrayWhenReady() ?? [],
         ]);
-        return { bookings, voyages, checkIns, passengers };
+        return { bookings, voyages, checkIns, passengers } satisfies GuestEmailRows;
     }
 
     function ticketsLabel(count: number): string {
@@ -271,26 +286,41 @@ export function useCancellationDialogs() {
         return [name, ticketsLabel(ticketCount), departure].join(' · ');
     }
 
-    async function confirmCancelBooking(
+    function confirmCancelBooking(
         input: BookingScope & { onOk: (announced: { isEmailAnnounced: boolean }) => void | Promise<void> },
     ): Promise<void> {
-        const [trips, rows] = await Promise.all([collections.trips.value?.toArrayWhenReady() ?? [], guestEmailRows()]);
-        const email = bookingCancellationEmail({ ...input, trips, nowMs: Date.now() }, rows);
-        confirm({
-            title: t('programsControlAdmin.cancelBookingTitle'),
-            message: [
-                bookingLabel(input),
-                t('programsControl.cancelsWholeBooking'),
-                {
-                    sent: t('programsControl.emailsToSend', { count: 1 }, 1),
-                    guestToTell: t('programsControl.noEmailToGuest'),
-                    nothingToTell: t('programsControl.noEmail'),
-                }[email],
-            ],
-            okLabel: t('programsControlAdmin.cancelBooking'),
-            cancelLabel: t('programsControlAdmin.keepBooking'),
-            isDestructive: true,
-            onOk: () => input.onOk({ isEmailAnnounced: email === 'sent' }),
+        const load = async () => {
+            const [trips, tickets, rows] = await Promise.all([
+                collections.trips.value?.toArrayWhenReady() ?? [],
+                collections.booking_tickets.value?.toArrayWhenReady() ?? [],
+                guestEmailRows(),
+            ]);
+            return { trips, tickets, rows };
+        };
+        return confirmWithRows(load, ({ trips, tickets, rows }) => {
+            const situation = bookingSituation(input.bookingId, { ...rows, tickets });
+            const block =
+                situation === null ? 'programsControlAdmin.bookingNotFound' : bookingActionBlock(situation, 'cancel');
+            if (block !== null) {
+                return block;
+            }
+            const email = bookingCancellationEmail({ ...input, trips, nowMs: Date.now() }, rows);
+            return {
+                title: t('programsControlAdmin.cancelBookingTitle'),
+                message: [
+                    bookingLabel(input),
+                    t('programsControl.cancelsWholeBooking'),
+                    {
+                        sent: t('programsControl.emailsToSend', { count: 1 }, 1),
+                        guestToTell: t('programsControl.noEmailToGuest'),
+                        nothingToTell: t('programsControl.noEmail'),
+                    }[email],
+                ],
+                okLabel: t('programsControlAdmin.cancelBooking'),
+                cancelLabel: t('programsControlAdmin.keepBooking'),
+                isDestructive: true,
+                onOk: () => input.onOk({ isEmailAnnounced: email === 'sent' }),
+            };
         });
     }
 

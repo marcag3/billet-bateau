@@ -76,6 +76,11 @@ const voyageStatusSyntax = {
     message: 'The rules on the status of a departure are in `utilities/trip-voyage.ts`. Use `canDoVoyageAction()`, `voyageActionBlock()` or `hasDeparted()`.',
 };
 
+const cancelledBookingSyntax = {
+    selector: 'BinaryExpression[operator=/^[!=]==?$/]:matches([left.property.name="deleted_at"], [right.property.name="deleted_at"])',
+    message: 'Whether a booking is cancelled is decided once, in `utilities/booking-actions.ts`. Use `isBookingCancelled()`.',
+};
+
 // `Literal` and `TemplateElement` are the texts inside a bound attribute, such as `:class="isDark && '…'"`.
 const inTemplateAttribute = (pattern, name) => {
     const plain = name ? `[key.name="${name}"]` : '';
@@ -235,9 +240,9 @@ export default tseslint.config(
         rules: {
             // `npm run typecheck` finds unknown names, in templates too. This rule does not know the types of the browser.
             'no-undef': 'off',
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax],
             // The core rule does not read Vue templates.
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, ...restrictedTemplateSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, ...restrictedTemplateSyntax],
             'vue/no-bare-strings-in-template': bareStringsInTemplate,
             'no-restricted-properties': [
                 'error',
@@ -259,8 +264,8 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax, voyageStatusSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, shownErrorSyntax, voyageStatusSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, shownErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
         },
     },
     {

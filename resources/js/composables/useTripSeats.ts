@@ -43,5 +43,5 @@ export function useTripSeats(programId: Readonly<Ref<string>>) {
         return [formatTripSelectLabel(trip, timezone, String(locale.value)), seats].filter((part) => part !== '').join(' · ');
     }
 
-    return { nowMs, tripCardRows, seatsByTripId, isTripFull, assertSeatForTicket, tripSelectLabel };
+    return { nowMs, tripCardRows, isReady, seatsByTripId, isTripFull, assertSeatForTicket, tripSelectLabel };
 }

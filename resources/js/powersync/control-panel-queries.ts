@@ -24,7 +24,7 @@ import { timeOnWaterMinutes } from '../utilities/water-route-times';
 import type { VoyageOutput } from './voyages.collection';
 import type { PassengerOutput } from './passengers.collection';
 import type { BookingTicketOutput } from './booking-tickets.collection';
-import { isBookingCancelled } from '../composables/useBookingAdminCrud';
+import { isBookingCancelled } from '../utilities/booking-actions';
 import {
     groupTicketsByBookingId,
     splitUnboardedTickets,

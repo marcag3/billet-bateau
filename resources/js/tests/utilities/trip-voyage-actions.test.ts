@@ -39,7 +39,12 @@ const RULES: Record<
     },
     removeBooking: {
         ask: (voyage) => voyageActionBlock(voyage, 'removeBooking'),
-        expected: beforeDeparture(LEFT, FINISHED),
+        expected: [
+            ...[null, null, null],
+            'programsControl.cancelBookingAfterDeparture',
+            'programsControl.cancelBookingAfterDeparture',
+            'programsControl.cancelBookingTripCancelled',
+        ],
     },
     releaseSeats: {
         ask: (voyage) => voyageActionBlock(voyage, 'releaseSeats', onTime),

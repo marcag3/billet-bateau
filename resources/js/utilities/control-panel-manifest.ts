@@ -1,4 +1,5 @@
 import type { ControlPanelTripCardModel } from '../composables/useControlPanelDayBoard';
+import { bookingActionBlock } from './booking-actions';
 import { isSeatReleased, ticketsWithoutPassenger } from './booking-attendance';
 import type { TranslatePlural } from './seat-labels';
 import { canDoVoyageAction, hasDeparted, isBeforeDeparture } from './trip-voyage';
@@ -53,8 +54,8 @@ export type ManifestEntry = {
     name: string;
     /** In the order of the tickets, whatever their state, then the passengers without a ticket. */
     people: ManifestPerson[];
-    /** False once part of the group has boarded: removing would cancel their booking too. */
-    canRemoveBooking: boolean;
+    /** Why staff cannot cancel the booking, null when they can or when there is none. A key, of `bookingActionBlock()`. */
+    cancelBlock: string | null;
 };
 
 export type ManifestMark =
@@ -300,10 +301,19 @@ export function buildManifestEntries(
             bookingId,
             name: ordered.length > 1 ? (groupNames.get(key) ?? name) : ordered[0].name,
             people: ordered,
-            canRemoveBooking:
-                canDoVoyageAction(card.voyage, 'removeBooking') &&
-                ordered.some((person) => person.state === 'pending') &&
-                ordered.every((person) => person.state !== 'present'),
+            cancelBlock:
+                bookingId === null
+                    ? null
+                    : bookingActionBlock(
+                          {
+                              // The card leaves out cancelled bookings, except on a cancelled trip.
+                              booking: { deleted_at: null },
+                              voyage: card.voyage,
+                              ticketCount: ordered.length,
+                              passengerCount: ordered.filter((person) => person.passengerId !== null).length,
+                          },
+                          'cancel',
+                      ),
         };
     });
 }

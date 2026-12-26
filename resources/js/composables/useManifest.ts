@@ -209,7 +209,13 @@ export function useManifest() {
                     'passengerId' in who ? passenger.id === who.passengerId : passenger.booking_id === who.bookingId,
                 );
                 if (leaving.length === 0) {
-                    throw new Error(t('programsControl.passengerAlreadyRemoved'));
+                    throw new Error(
+                        t(
+                            'passengerId' in who
+                                ? 'programsControl.passengerAlreadyRemoved'
+                                : 'programsControl.checkInAlreadyUndone',
+                        ),
+                    );
                 }
 
                 for (const passenger of leaving) {

@@ -1,3 +1,4 @@
+import { isBookingCancelled } from './booking-actions';
 import { bookingConfirmationState } from './booking-confirmation';
 import { hasDeparted } from './trip-voyage';
 
@@ -53,7 +54,7 @@ export function tripRescheduleScope(
     const toTell = rows.bookings.filter(
         (booking) =>
             booking.trip_id === tripId &&
-            booking.deleted_at == null &&
+            !isBookingCancelled(booking.deleted_at) &&
             bookingConfirmationState(booking.confirmation_expires_at, nowMs) === 'confirmed' &&
             isAwaitingDeparture(booking, departureAt, rows, nowMs),
     );

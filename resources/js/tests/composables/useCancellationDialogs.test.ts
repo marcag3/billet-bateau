@@ -183,6 +183,25 @@ describe('useCancellationDialogs', () => {
         expect(document.activeElement).toBe(opener);
     });
 
+    it('stays open when the second click of a double click lands beside it', async () => {
+        await cancelTrip();
+        buttons()[0].click();
+        await vi.advanceTimersByTimeAsync(400);
+        const clickBeside = () =>
+            document.querySelector('.q-dialog__backdrop')?.dispatchEvent(new MouseEvent('mousedown'));
+
+        opener.click();
+        await flushPromises();
+        await vi.advanceTimersByTimeAsync(100);
+        clickBeside();
+        await vi.advanceTimersByTimeAsync(400);
+        expect(dialog()).not.toBeNull();
+
+        clickBeside();
+        await vi.advanceTimersByTimeAsync(400);
+        expect(dialog()).toBeNull();
+    });
+
     it('acts once on the red button', async () => {
         await cancelTrip();
 
@@ -227,6 +246,11 @@ describe('useCancellationDialogs', () => {
         expect(buttons().map((button) => button.textContent)).toEqual(['Laisser annulée', 'Rétablir la sortie']);
     });
 
+    const cancelBooking = (ticketCount = 2) =>
+        open(({ confirmCancelBooking }) =>
+            void confirmCancelBooking({ bookingId: 'b1', name: 'asd', ticketCount, departure: '14 h', onOk }),
+        );
+
     describe('while the bookings load', () => {
         let finishLoading: () => void;
         const settle = async () => {
@@ -239,11 +263,13 @@ describe('useCancellationDialogs', () => {
         beforeEach(() => {
             const loading = new Promise<void>((resolve) => (finishLoading = resolve));
             mocks.load = () => loading;
+            mocks.rows = { bookings: [booking('b1')], booking_tickets: tickets('b1', 2) };
         });
 
         it.each([
             ['cancel', cancelTrip],
             ['restore', uncancelTrip],
+            ['cancel a booking', () => cancelBooking()],
         ])('opens a single dialog on a double click: %s', async (_action, ask) => {
             await ask();
             opener.click();
@@ -275,6 +301,29 @@ describe('useCancellationDialogs', () => {
             expect(notices()).toContain(fr.programsControl.cancelTripBlocked);
         });
 
+        it.each<[string, Record<string, Record<string, unknown>[]>, string]>([
+            [
+                'left',
+                { voyages: [{ id: 'v', trip_id: 'trip-1', status: 'underway' }] },
+                fr.programsControl.cancelBookingAfterDeparture,
+            ],
+            ['boarded', { passengers: [{ booking_id: 'b1' }] }, fr.programsControlAdmin.cancelLockedByCheckIn],
+            [
+                'was cancelled by its guest',
+                { bookings: [booking('b1', { deleted_at: '2026-06-15T11:00:00Z' })] },
+                fr.programsControlAdmin.bookingAlreadyCancelled,
+            ],
+            ['was deleted', { bookings: [] }, fr.programsControlAdmin.bookingNotFound],
+        ])('asks nothing about a booking that %s meanwhile', async (_change, rows, reason) => {
+            await cancelBooking();
+            mocks.rows = { ...mocks.rows, ...rows };
+            finishLoading();
+            await settle();
+
+            expect(dialog()).toBeNull();
+            expect(notices()).toContain(reason);
+        });
+
         it.each([
             ['restored', () => ({ trip, voyage })],
             ['deleted', () => null],
@@ -297,12 +346,15 @@ describe('useCancellationDialogs', () => {
             expect(dialog()).toBeNull();
         });
 
-        it('says when the bookings cannot be read, and answers the next click', async () => {
+        it.each([
+            ['a trip', cancelTrip],
+            ['a booking', () => cancelBooking()],
+        ])('says when the bookings cannot be read, and answers the next click: %s', async (_what, ask) => {
             vi.spyOn(console, 'error').mockImplementation(() => {});
             mocks.load = async () => {
                 throw new Error('collection in error');
             };
-            await cancelTrip();
+            await ask();
             expect(dialog()).toBeNull();
             expect(notices()).toContain(fr.programsControl.errorGeneric);
 
@@ -321,11 +373,6 @@ describe('useCancellationDialogs', () => {
             expect(dialog()).not.toBeNull();
         });
     });
-
-    const cancelBooking = (ticketCount = 2) =>
-        open(({ confirmCancelBooking }) =>
-            void confirmCancelBooking({ bookingId: 'b1', name: 'asd', ticketCount, departure: '14 h', onOk }),
-        );
 
     it('says that a whole group is cancelled, and that its guest gets an email', async () => {
         mocks.rows = { trips: [{ ...trip }], bookings: [booking('b1'), booking('b2')] };
@@ -353,9 +400,7 @@ describe('useCancellationDialogs', () => {
         ['no address', { bookings: [booking('b1', { contact_email: ' ' })] }, TELL_THE_GUEST],
         ['on hold', { bookings: [booking('b1', { confirmation_expires_at: '2026-06-15T12:10:00Z' })] }, TELL_THE_GUEST],
         ['past trip', { trips: [{ ...trip, scheduled_departure_at: new Date('2026-06-15T11:59:00Z') }] }, NOBODY_TO_TELL],
-        ['on the water', { voyages: [{ id: 'v', trip_id: 'trip-1', status: 'underway' }] }, NOBODY_TO_TELL],
         ['checked in', { check_ins: [{ booking_id: 'b1' }] }, NOBODY_TO_TELL],
-        ['boarded', { passengers: [{ booking_id: 'b1' }] }, NOBODY_TO_TELL],
     ])('promises no email when the server sends none: %s', async (_case, rows, expected) => {
         mocks.rows = { trips: [{ ...trip }], bookings: [booking('b1')], ...rows };
         await cancelBooking();

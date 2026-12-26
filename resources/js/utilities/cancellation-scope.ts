@@ -1,3 +1,4 @@
+import { isBookingCancelled } from './booking-actions';
 import { bookingConfirmationState } from './booking-confirmation';
 
 type ScopeBooking = {
@@ -51,7 +52,7 @@ function scopeOf(
 export function tripCancellationScope(input: ScopeInput): CancellationScope {
     return scopeOf(
         input,
-        (booking) => booking.trip_id === input.tripId && !isFilled(booking.deleted_at),
+        (booking) => booking.trip_id === input.tripId && !isBookingCancelled(booking.deleted_at),
     );
 }
 
@@ -64,6 +65,6 @@ export function tripRestorationScope(input: ScopeInput & { voyageId: string }): 
         input,
         (booking) =>
             booking.cancelled_by_voyage_id === input.voyageId ||
-            (booking.trip_id === input.tripId && !isFilled(booking.deleted_at)),
+            (booking.trip_id === input.tripId && !isBookingCancelled(booking.deleted_at)),
     );
 }

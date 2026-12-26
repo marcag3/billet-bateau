@@ -230,6 +230,25 @@ describe('AppControlPanelTripCard list', () => {
         expect(wrapper.emitted('remove-booking')).toEqual([['booking-late', { isEmailAnnounced: true }]]);
     });
 
+    it('offers to remove a booking whose seats were given away, like the bookings page', async () => {
+        const wrapper = mountCard(minutesBeforeDeparture(1));
+
+        const [remove] = await openMenu(wrapper, 'programsControl.moreActionsName Released');
+        expect(remove.textContent).toContain('programsControl.removeWalkInName Released');
+    });
+
+    it.each([
+        ['on the water, with an absent guest', 'underway', [lateTicket], true],
+        ['back, with an absent guest', 'completed', [lateTicket], true],
+        ['on the water, with everyone on board', 'underway', [], false],
+        ['still to leave', 'ready', [lateTicket], false],
+        ['cancelled', 'cancelled', [lateTicket], false],
+    ])('says once why an absent guest cannot be cancelled: %s', (_state, status, absent, isSaid) => {
+        const wrapper = mountGroup(groupCard(status, 2, absent));
+
+        expect(wrapper.text().split('programsControl.cancelBookingAfterDeparture')).toHaveLength(isSaid ? 2 : 1);
+    });
+
     it('cancels a trip from its menu, until the departure', async () => {
         const wrapper = mountGroup(groupCard('ready', 0, []));
         const [cancel] = await openMenu(wrapper, 'programsControl.moreActionsTrip');

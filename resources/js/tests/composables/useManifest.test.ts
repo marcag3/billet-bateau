@@ -387,7 +387,7 @@ describe('taking off the manifest', () => {
             await remove();
 
             expect(device.writes).toEqual([]);
-            expect(notices()).toEqual([['negative', 'programsControl.passengerAlreadyRemoved']]);
+            expect(notices()).toEqual([['negative', 'programsControl.checkInAlreadyUndone']]);
         });
 
         it.each([

@@ -57,7 +57,7 @@ export function findTripVoyage<T extends TripVoyage & { trip_id: string | null }
 }
 
 /** A departure, or null for a trip that has none yet: it is still to leave. */
-type Departure = { status?: string | null; trip_id?: string | null } | null;
+export type Departure = { status?: string | null; trip_id?: string | null } | null;
 
 function statusOf(voyage: Departure): string {
     return String(voyage?.status ?? '').trim();
@@ -99,7 +99,7 @@ type TripMoment = {
 type ActionContext = {
     /** Sell a seat, or move a booking to this trip. */
     addBooking: [];
-    /** Take off a booking of which nobody boarded. */
+    /** Cancel a booking alone. `bookingActionBlock()` has the rest of the rule. */
     removeBooking: [];
     /** Give away the seats of guests who are not here. */
     releaseSeats: [moment: Pick<TripMoment, 'trip' | 'nowMs'>];
@@ -138,7 +138,13 @@ const ACTION_BLOCKS: {
             isBeforeDeparture(voyage),
             isTripFinished(voyage) ? 'programsControl.walkInTripFinished' : 'programsControl.walkInTripLeft',
         ),
-    removeBooking: (voyage) => blockUnless(isBeforeDeparture(voyage), leftOrFinished(voyage)),
+    removeBooking: (voyage) =>
+        blockUnless(
+            isBeforeDeparture(voyage),
+            hasDeparted(voyage)
+                ? 'programsControl.cancelBookingAfterDeparture'
+                : 'programsControl.cancelBookingTripCancelled',
+        ),
     releaseSeats: (voyage, { trip, nowMs }) => {
         if (!isBeforeDeparture(voyage)) {
             return leftOrFinished(voyage);

@@ -163,7 +163,6 @@ export function useControlBookingCheckIn(booking: {
         boardLabel,
         boardBlockedReason,
         otherDayNotice,
-        undoBlockedReason,
         canUndoCheckIn,
         isCheckingIn,
         checkInDialogOpen: checkInDialog.isOpen,

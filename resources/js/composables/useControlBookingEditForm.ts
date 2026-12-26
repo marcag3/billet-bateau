@@ -22,7 +22,7 @@ import type { BookingOutput } from '../powersync/bookings.collection';
 import type { BookingTicketOutput } from '../powersync/booking-tickets.collection';
 import type { PassengerOutput } from '../powersync/passengers.collection';
 import type { TicketTypeOutput } from '../powersync/ticket-types.collection';
-import { useBookingAdminCrud, isBookingCancelled } from './useBookingAdminCrud';
+import { useBookingAdminCrud } from './useBookingAdminCrud';
 import { useBookingCustomAnswers } from './useBookingCustomAnswers';
 import { useProgram } from './useProgram';
 import { useProgramTicketTypes } from './useProgramTicketTypes';
@@ -33,6 +33,13 @@ import { useControlBookingCheckIn } from './useControlBookingCheckIn';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
 import { useSavedValues } from './useSavedValues';
+import {
+    bookingActionBlock,
+    bookingActionReasons,
+    isBookingCancelled,
+    isCancelledWithTrip,
+    type BookingSituation,
+} from '../utilities/booking-actions';
 import { tripHasCapacityForBookingMove } from '../utilities/booking-admin-validation';
 import { isSeatReleased } from '../utilities/booking-attendance';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
@@ -167,16 +174,15 @@ export function useControlBookingEditForm(
 
     const isCancelled = computed(() => isBookingCancelled(currentBooking.value?.deleted_at));
 
-    const isCancelledByTrip = computed(() => {
-        const voyageId = String(currentBooking.value?.cancelled_by_voyage_id ?? '').trim();
-        return isCancelled.value && voyageId.length > 0;
-    });
+    const isCancelledByTrip = computed(
+        () => currentBooking.value != null && isCancelledWithTrip(currentBooking.value),
+    );
 
     const showNotFound = computed(
         () => bookingId.value.length > 0 && bookingRaw.value != null && currentBooking.value == null,
     );
 
-    const { data: ticketsRaw } = useLiveQuery(
+    const { data: ticketsRaw, isReady: areTicketsReady } = useLiveQuery(
         (qb) => {
             const col = powersync.collections.booking_tickets.value;
             const id = bookingId.value.trim();
@@ -204,7 +210,7 @@ export function useControlBookingEditForm(
         showsAnswerErrors.value ? answerValidation.value.errors : {},
     );
 
-    const { data: passengersRaw } = useLiveQuery(
+    const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
         (qb) => {
             const col = powersync.collections.passengers.value;
             const id = bookingId.value.trim();
@@ -218,9 +224,15 @@ export function useControlBookingEditForm(
 
     const passengers = computed(() => liveQueryRows<PassengerOutput>(passengersRaw.value));
 
-    const { nowMs, tripCardRows, seatsByTripId, isTripFull, assertSeatForTicket, tripSelectLabel } = useTripSeats(
-        powersync.activeProgramIdRef,
-    );
+    const {
+        nowMs,
+        tripCardRows,
+        isReady: areTripsReady,
+        seatsByTripId,
+        isTripFull,
+        assertSeatForTicket,
+        tripSelectLabel,
+    } = useTripSeats(powersync.activeProgramIdRef);
 
     /** Card of the trip where the booking is saved: the form may hold another one. */
     const tripCard = computed(() => {
@@ -239,7 +251,24 @@ export function useControlBookingEditForm(
         programTimezone,
         nowMs,
     });
-    const { hasBoarded, manifestEntry, undoBlockedReason } = checkIn;
+    const { manifestEntry } = checkIn;
+
+    /** As it is saved, whatever the form holds. */
+    const situation = computed((): BookingSituation => ({
+        booking: currentBooking.value ?? { deleted_at: null },
+        voyage: tripCard.value?.voyage ?? null,
+        ticketCount: tickets.value.length,
+        passengerCount: passengers.value.length,
+    }));
+
+    /** Until then, a booking may look like it has no ticket, nobody on board or a trip still to leave. */
+    const isSituationLoaded = computed(
+        () => areTicketsReady.value && arePassengersReady.value && areTripsReady.value,
+    );
+
+    function sentences(keys: string[]): string {
+        return keys.map((key) => t(key)).join(' ');
+    }
 
     /** « 24 déc. 2026, 11 h · Rabaska » */
     const departureLabel = computed((): string => {
@@ -305,22 +334,18 @@ export function useControlBookingEditForm(
         () => tripChanged.value && !hasCapacityForSelectedTrip.value,
     );
 
-    const canRestoreBooking = computed(
-        () =>
-            isCancelled.value &&
-            !isCancelledByTrip.value &&
-            !tripChanged.value &&
-            hasCapacityForSelectedTrip.value &&
-            !isSubmitting.value &&
-            !isDeleting.value,
+    const restoreBlock = computed(() =>
+        bookingActionBlock(situation.value, 'restore', { hasSeats: hasCapacityForSelectedTrip.value }),
     );
 
+    const canRestoreBooking = computed(
+        () => restoreBlock.value === null && !tripChanged.value && !isSubmitting.value && !isDeleting.value,
+    );
+
+    /** The status of the booking says the rest. */
     const restoreBlockedReason = computed((): string =>
-        isCancelled.value &&
-        !isCancelledByTrip.value &&
-        !tripChanged.value &&
-        !hasCapacityForSelectedTrip.value
-            ? t('programsControl.capacityFull')
+        restoreBlock.value !== null && isCancelled.value && !isCancelledByTrip.value && !tripChanged.value
+            ? t(restoreBlock.value)
             : '',
     );
 
@@ -332,11 +357,8 @@ export function useControlBookingEditForm(
         isCancelled.value ? 'cancelled' : confirmationState.value,
     );
 
-    /** A booking on hold still has its seats; an expired one needs seats that are still free. */
-    const canConfirmBooking = computed(() => {
-        if (confirmationState.value !== 'expired') {
-            return true;
-        }
+    /** Whether the seats of the booking, which it lost if it was not confirmed in time, are still free. */
+    function hasSeatsToConfirm(): boolean {
         const currentTripId = String(currentBooking.value?.trip_id ?? '').trim();
         const trip = tripRows.value.find((row) => String(row.id) === currentTripId);
 
@@ -348,54 +370,36 @@ export function useControlBookingEditForm(
                 bookingTicketCount: tickets.value.filter((ticket) => !isSeatReleased(ticket)).length,
             })
         );
-    });
+    }
 
-    /** A guest on board stays on the manifest of their trip, so the booking cannot leave it. */
-    const tripLockReason = computed((): string => {
-        if (isCancelledByTrip.value) {
-            return t('programsControlAdmin.lockedByTripCancellation');
-        }
-        return hasBoarded.value
-            ? [t('programsControlAdmin.tripLockedByCheckIn'), undoBlockedReason.value].join(' ').trim()
-            : '';
-    });
+    const tripLockReason = computed(() => sentences(bookingActionReasons(situation.value, 'changeTrip')));
 
-    /** The server refuses any change to the tickets of a booking cancelled on its own. */
-    const areTicketsReadOnly = isCancelled;
+    const areTicketsReadOnly = computed(() => bookingActionBlock(situation.value, 'editTicket') !== null);
 
-    const ticketsLockReason = computed((): string => {
-        if (isCancelledByTrip.value) {
-            return t('programsControlAdmin.lockedByTripCancellation');
-        }
-        if (isCancelled.value) {
-            return t('programsControlAdmin.ticketsLockedByCancellation');
-        }
-        return hasBoarded.value
-            ? [t('programsControlAdmin.ticketsLockedByCheckIn'), undoBlockedReason.value].join(' ').trim()
-            : '';
-    });
+    function addTicketReasons(isFull: boolean): string {
+        return sentences(
+            bookingActionReasons(situation.value, 'addTicket', { isTripFull: isFull, nowMs: nowMs.value }),
+        );
+    }
+
+    /** What blocks every ticket, whatever the seats left. */
+    const ticketsLockReason = computed(() => addTicketReasons(false));
 
     /** A new ticket takes a seat, except on a booking that was not confirmed in time. */
     const takesSeatForTicket = (): boolean =>
-        bookingConfirmationState(currentBooking.value?.confirmation_expires_at, Date.now()) !== 'expired';
+        bookingActionBlock(situation.value, 'addTicket', { isTripFull: true, nowMs: Date.now() }) !== null;
 
     const addTicketBlockedReason = computed((): string =>
-        ticketsLockReason.value === '' &&
-        confirmationState.value !== 'expired' &&
-        isTripFull(String(currentBooking.value?.trip_id ?? ''))
-            ? t('programsControl.capacityFull')
-            : '',
+        ticketsLockReason.value === '' ? addTicketReasons(isTripFull(String(currentBooking.value?.trip_id ?? ''))) : '',
     );
 
-    /** Saving a cancelled booking books it again, on another trip. */
-    const saveLockReason = computed((): string => {
-        if (isCancelledByTrip.value) {
-            return t('programsControlAdmin.lockedByTripCancellation');
-        }
-        return isCancelled.value && !tripChanged.value
-            ? t('programsControlAdmin.saveLockedByCancellation')
-            : '';
-    });
+    const removeTicketBlockedReason = computed(() => sentences(bookingActionReasons(situation.value, 'removeTicket')));
+
+    const canRemoveTicket = computed(() => isSituationLoaded.value && removeTicketBlockedReason.value === '');
+
+    const saveLockReason = computed(() =>
+        sentences(bookingActionReasons(situation.value, 'save', { changesTrip: tripChanged.value })),
+    );
 
     const tripOptions = computed(() => {
         const currentTripId = String(currentBooking.value?.trip_id ?? '').trim();
@@ -457,17 +461,29 @@ export function useControlBookingEditForm(
         );
     });
 
-    const canDeleteBooking = computed(() => tickets.value.length === 0 && !hasBoarded.value);
+    const removal = computed(() => (tickets.value.length === 0 ? 'delete' : 'cancel'));
+
+    const isRemovable = computed(
+        () => isSituationLoaded.value && bookingActionBlock(situation.value, removal.value) === null,
+    );
+
+    const canDeleteBooking = computed(() => isRemovable.value && removal.value === 'delete');
 
     const canCancelBooking = computed(
         () =>
-            tickets.value.length > 0 &&
-            !hasBoarded.value &&
-            !isCancelled.value &&
+            isRemovable.value &&
+            removal.value === 'cancel' &&
             !isSubmitting.value &&
             !isDeleting.value &&
             !isCancelling.value &&
             !isRestoring.value,
+    );
+
+    /** Nothing for a cancelled booking: its status says it. */
+    const cancelBlockedReason = computed((): string =>
+        isSituationLoaded.value && !isCancelled.value
+            ? sentences(bookingActionReasons(situation.value, removal.value))
+            : '',
     );
 
     const { data: ticketTypesRaw } = useProgramTicketTypes(powersync.activeProgramIdRef);
@@ -582,8 +598,12 @@ export function useControlBookingEditForm(
     }
 
     async function onConfirmBooking(): Promise<void> {
-        if (!canConfirmBooking.value) {
-            $q.notify({ type: 'negative', message: t('programsControl.capacityFull') });
+        const block = bookingActionBlock(situation.value, 'confirm', {
+            hasSeats: hasSeatsToConfirm(),
+            nowMs: nowMs.value,
+        });
+        if (block !== null) {
+            $q.notify({ type: 'negative', message: t(block) });
             return;
         }
 
@@ -778,8 +798,8 @@ export function useControlBookingEditForm(
     /** @param isLast What the question said. The last ticket stays, on a booking that is cancelled. */
     async function deleteTicket(line: BookingTicketLine, isLast: boolean): Promise<void> {
         const isStillThere = tickets.value.some(({ id }) => id === line.ticket.id);
-        if (!isStillThere || ticketsLockReason.value !== '') {
-            notifyError(null, isStillThere ? ticketsLockReason.value : t('programsControlAdmin.ticketAlreadyRemoved'));
+        if (!isStillThere || removeTicketBlockedReason.value !== '') {
+            notifyError(null, isStillThere ? removeTicketBlockedReason.value : t('programsControlAdmin.ticketAlreadyRemoved'));
             return;
         }
         if ((tickets.value.length === 1) !== isLast) {
@@ -830,7 +850,6 @@ export function useControlBookingEditForm(
         departureLabel,
         tripCard,
         checkIn,
-        isCancelled,
         isCancelledByTrip,
         canRestoreBooking,
         restoreBlockedReason,
@@ -857,6 +876,7 @@ export function useControlBookingEditForm(
         isDeleting,
         isCancelling,
         saveLockReason,
+        cancelBlockedReason,
         canCancelBooking,
         canDeleteBooking,
         onSaveSubmit,
@@ -868,6 +888,7 @@ export function useControlBookingEditForm(
         ticketQuantitiesWith,
         ticketsLockReason,
         addTicketBlockedReason,
+        canRemoveTicket,
         areTicketsReadOnly,
         openAddTicket,
         openEditTicket,

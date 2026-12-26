@@ -90,7 +90,7 @@
 
             <template #cell-actions="{ row }">
                 <q-btn
-                    v-if="canCancelBooking(row)"
+                    v-if="row.cancelBlock === null"
                     flat
                     dense
                     no-wrap
@@ -100,6 +100,12 @@
                     :aria-label="t('common.actionNamed', { action: t('common.cancel'), name: bookingRowName(row) })"
                     @click="() => confirmCancelBooking(row)"
                 />
+                <span
+                    v-else-if="row.cancelBlock !== undefined && !row.isCancelled"
+                    class="inline-block w-56 text-left text-body2 text-grey-9 whitespace-normal"
+                >
+                    {{ t(row.cancelBlock) }}
+                </span>
             </template>
 
         </AppControlAdminTable>
@@ -121,7 +127,7 @@ import { eq } from '@tanstack/db';
 import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
-import { isBookingCancelled, useBookingAdminCrud } from '../composables/useBookingAdminCrud';
+import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useCurrentTime } from '../composables/useCurrentTime';
 import { useCancellationDialogs } from '../composables/useCancellationDialogs';
 import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
@@ -129,7 +135,9 @@ import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { useProgram } from '../composables/useProgram';
 import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
+import { bookingActionBlock, isBookingCancelled } from '../utilities/booking-actions';
 import { bookingConfirmationState, type BookingConfirmationState } from '../utilities/booking-confirmation';
+import { currentVoyageByTripId } from '../utilities/trip-voyage';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import {
     CHECK_IN_FILTER_VALUES,
@@ -163,6 +171,8 @@ type BookingTableRow = {
     confirmation_expires_at: string | null;
     confirmation: BookingConfirmationState;
     customAnswers: Record<string, string>;
+    /** Why staff cannot cancel it: the key of the text. Null when they can, undefined until the rows are loaded. */
+    cancelBlock: string | null | undefined;
 };
 
 type TableColumn = NonNullable<QTableProps['columns']>[number];
@@ -237,7 +247,27 @@ const { data: bookingsRaw } = useLiveQuery(
     [powersync.collections.bookings, powersync.collections.trips, activeProgramIdRef],
 );
 
-const { data: ticketsRaw } = useLiveQuery(
+const { data: voyagesRaw, isReady: areVoyagesReady } = useLiveQuery(
+    (qb) => {
+        const col = powersync.collections.voyages.value;
+        const pid = activeProgramIdRef.value.trim();
+        return col && pid.length > 0
+            ? qb
+                  .from({ v: col })
+                  .where(({ v }) => eq(v.program_id, pid))
+                  .select(({ v }) => ({ id: v.id, trip_id: v.trip_id, status: v.status }))
+            : undefined;
+    },
+    [powersync.collections.voyages, activeProgramIdRef],
+);
+
+const voyageByTripId = computed(() =>
+    currentVoyageByTripId(
+        liveQueryRows<{ id: string; trip_id: string | null; status: string | null }>(voyagesRaw.value),
+    ),
+);
+
+const { data: ticketsRaw, isReady: areTicketsReady } = useLiveQuery(
     (qb) => {
         const ticketsCol = powersync.collections.booking_tickets.value;
         const bookingsCol = powersync.collections.bookings.value;
@@ -278,7 +308,7 @@ const { data: checkInsRaw } = useLiveQuery(
     [powersync.collections.check_ins, powersync.collections.bookings, activeProgramIdRef],
 );
 
-const { data: passengersRaw } = useLiveQuery(
+const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.passengers.value;
         return col
@@ -336,8 +366,21 @@ const checkedInBookingIds = computed(() => {
     return set;
 });
 
+function cancelBlockOf(booking: Pick<BookingTableRow, 'id' | 'trip_id' | 'deleted_at'>): string | null | undefined {
+    if (!areVoyagesReady.value || !areTicketsReady.value || !arePassengersReady.value) {
+        return undefined;
+    }
+    const situation = {
+        booking,
+        voyage: voyageByTripId.value.get(String(booking.trip_id)) ?? null,
+        ticketCount: ticketCountByBookingId.value.get(booking.id) ?? 0,
+        passengerCount: boardedCountByBookingId.value.get(booking.id) ?? 0,
+    };
+    return bookingActionBlock(situation, 'cancel');
+}
+
 const bookings = computed((): BookingTableRow[] =>
-    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'boardedCount' | 'confirmation' | 'customAnswers' | 'departureAt' | 'departure'>>(bookingsRaw.value)
+    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'boardedCount' | 'confirmation' | 'customAnswers' | 'cancelBlock' | 'departureAt' | 'departure'>>(bookingsRaw.value)
         .map((row) => ({
             ...row,
             departureAt: toIsoOrNull(row.tripDepartureAt),
@@ -348,6 +391,7 @@ const bookings = computed((): BookingTableRow[] =>
             boardedCount: boardedCountByBookingId.value.get(String(row.id)) ?? 0,
             confirmation: bookingConfirmationState(row.confirmation_expires_at, nowMs.value),
             customAnswers: customAnswersByBookingId.value.get(String(row.id)) ?? {},
+            cancelBlock: cancelBlockOf(row),
         })),
 );
 
@@ -467,10 +511,6 @@ const tableColumns = computed((): TableColumn[] => {
         },
     ];
 });
-
-function canCancelBooking(row: BookingTableRow): boolean {
-    return !row.isCancelled && !row.isCheckedIn;
-}
 
 function confirmCancelBooking(row: BookingTableRow): void {
     void openCancelBookingDialog({

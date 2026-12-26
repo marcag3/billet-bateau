@@ -161,6 +161,8 @@ describe('control-panel-manifest', () => {
         const countLabel = (key: string, named: Record<string, number>) =>
             `${named.count} ${key.replace('programsControl.', '')}`;
 
+        const ON_BOARD = 'programsControlAdmin.cancelLockedByCheckIn';
+
         it('puts a boarded group of ten on one line, with each person and their ticket type', () => {
             const [group, ...others] = manifest(
                 'ready',
@@ -170,7 +172,7 @@ describe('control-panel-manifest', () => {
             );
 
             expect(others).toEqual([]);
-            expect(group).toMatchObject({ bookingId: 'b1', name: 'asd2', canRemoveBooking: false });
+            expect(group).toMatchObject({ bookingId: 'b1', name: 'asd2', cancelBlock: ON_BOARD });
             expect(manifestStateCounts(group.people, countLabel)).toEqual(['10 presentCount']);
             expect(group.people).toHaveLength(10);
             expect(group.people[2]).toMatchObject({
@@ -209,13 +211,14 @@ describe('control-panel-manifest', () => {
             expect(names(manifest('ready', [passenger('t2', 'Jean', 'b2')], [first]))).toEqual(expected);
         });
 
-        it('lets staff remove a booking only until someone boards with it', () => {
-            expect(manifest(null, [], [ticket('t1')])[0].canRemoveBooking).toBe(true);
-            expect(manifest('ready', [], [ticket('t1')])[0].canRemoveBooking).toBe(true);
-            expect(
-                manifest('ready', [passenger('t2')], [ticket('t1')])[0].canRemoveBooking,
-            ).toBe(false);
-            expect(manifest('underway', [], [ticket('t1')])[0].canRemoveBooking).toBe(false);
+        it.each<[string, Parameters<typeof manifest>, string | null]>([
+            ['no departure yet', [null, [], [ticket('t1')]], null],
+            ['still expected', ['ready', [], [ticket('t1')]], null],
+            ['partly on board', ['ready', [passenger('t2')], [ticket('t1')]], ON_BOARD],
+            ['absent', ['underway', [], [ticket('t1')]], 'programsControl.cancelBookingAfterDeparture'],
+            ['trip cancelled', ['cancelled', [], [ticket('t1')]], 'programsControl.cancelBookingTripCancelled'],
+        ])('says why staff cannot cancel a booking: %s', (_state, input, expected) => {
+            expect(manifest(...input)[0].cancelBlock).toBe(expected);
         });
 
         it('keeps every passenger without a ticket or without a booking', () => {

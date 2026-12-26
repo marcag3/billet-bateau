@@ -410,6 +410,166 @@ describe('AppControlBookingEditDialog', () => {
         expect(text(sheet())).toContain('Rétablissez la sortie pour modifier cette réservation.');
     });
 
+    describe('what the booking allows', () => {
+        const BOOKING = {
+            id: 'booking-1',
+            program_id: 'program-1',
+            trip_id: 'trip-1',
+            contact_name: 'Marie',
+            contact_email: 'marie@example.com',
+            contact_phone: null,
+            deleted_at: null as string | null,
+            confirmation_expires_at: null as string | null,
+        };
+        const cancelled = { ...BOOKING, deleted_at: '2026-06-15T14:00:00Z' };
+        const voyages = (status: string) => [
+            { id: 'voyage-1', program_id: 'program-1', trip_id: 'trip-1', status },
+        ];
+        const seats = (capacity: number) => [
+            { id: 'product-1', name: 'Rabaska', boat_type_id: null, water_route_id: 'route-1', capacity },
+        ];
+        const reasonOf = (id: string) => {
+            const reason = document.getElementById(id);
+            return reason === null ? null : text(reason);
+        };
+        const CANCEL = 'Annuler la réservation';
+        const DELETE = 'Supprimer';
+        const RESTORE = 'Rétablir la réservation';
+        const CONFIRM = 'Confirmer la réservation';
+        const offered = () => [CANCEL, DELETE, RESTORE, CONFIRM].filter((name) => button(name) !== undefined);
+        const LEFT = 'Le bateau est parti : la réservation ne peut plus être annulée.';
+        const locks = () => ({
+            cancel: reasonOf('booking-cancel-blocked'),
+            trip: reasonOf('booking-trip-lock'),
+            save: reasonOf('booking-save-lock'),
+            tickets: reasonOf('booking-tickets-lock'),
+            add: reasonOf('booking-add-ticket-blocked'),
+        });
+        const NO_LOCK = { cancel: null, trip: null, save: null, tickets: null, add: null };
+        const CANCELLED_LOCKS = {
+            ...NO_LOCK,
+            save: 'Pour enregistrer, choisissez une autre sortie ou rétablissez la réservation.',
+            tickets: 'Rétablissez la réservation pour changer ses billets.',
+        };
+        const WITH_TRIP = 'Rétablissez la sortie pour modifier cette réservation.';
+
+        it.each<[string, Data, string[], ReturnType<typeof locks>]>([
+            ['still expected', {}, [CANCEL], NO_LOCK],
+            ['without a departure yet', { voyages: [] }, [CANCEL], NO_LOCK],
+            ['on hold', { bookings: [{ ...BOOKING, confirmation_expires_at: '2026-06-15T14:55:00Z' }] }, [CANCEL, CONFIRM], NO_LOCK],
+            ['not confirmed in time', { bookings: [{ ...BOOKING, confirmation_expires_at: '2026-06-15T14:00:00Z' }] }, [CANCEL, CONFIRM], NO_LOCK],
+            ['without a ticket', { booking_tickets: [] }, [DELETE], NO_LOCK],
+            ['without a ticket, on the water', { booking_tickets: [], voyages: voyages('underway') }, [DELETE], NO_LOCK],
+            ['cancelled', { bookings: [cancelled] }, [RESTORE], CANCELLED_LOCKS],
+            ['cancelled, on the water', { bookings: [cancelled], voyages: voyages('underway') }, [RESTORE], CANCELLED_LOCKS],
+            ['cancelled, on a full trip', { bookings: [cancelled], products: seats(2) }, [], CANCELLED_LOCKS],
+            [
+                'cancelled with its trip',
+                { bookings: [{ ...cancelled, cancelled_by_voyage_id: 'voyage-1' }], voyages: voyages('cancelled') },
+                [],
+                { ...NO_LOCK, trip: WITH_TRIP, save: WITH_TRIP, tickets: WITH_TRIP },
+            ],
+            [
+                'on board',
+                { passengers: [passenger('t1', 'Marie')] },
+                [],
+                {
+                    ...NO_LOCK,
+                    cancel: "Annulez l'embarquement pour annuler la réservation.",
+                    trip: "Annulez l'embarquement pour changer de sortie.",
+                    tickets: "Annulez l'embarquement pour ajouter ou retirer un billet.",
+                },
+            ],
+            [
+                'on board of a departure that arrived',
+                { passengers: [passenger('t1', 'Marie')], voyages: voyages('completed') },
+                [],
+                {
+                    ...NO_LOCK,
+                    cancel: LEFT,
+                    trip: "Annulez l'embarquement pour changer de sortie. Cette sortie est terminée : annulez d'abord son arrivée dans « Voyages ».",
+                    tickets:
+                        "Annulez l'embarquement pour ajouter ou retirer un billet. Cette sortie est terminée : annulez d'abord son arrivée dans « Voyages ».",
+                },
+            ],
+            ['absent, on the water', { voyages: voyages('underway') }, [], { ...NO_LOCK, cancel: LEFT }],
+            ['absent, back', { voyages: voyages('completed') }, [], { ...NO_LOCK, cancel: LEFT }],
+            [
+                'of a cancelled trip, not cancelled with it yet',
+                { voyages: voyages('cancelled') },
+                [],
+                { ...NO_LOCK, cancel: 'La sortie est annulée : ses réservations le sont avec elle.' },
+            ],
+            ['on a full trip', { products: seats(3) }, [CANCEL], { ...NO_LOCK, add: 'Cette sortie est complète.' }],
+        ])('%s', async (_state, data, actions, reasons) => {
+            useData(data);
+            await openSheet();
+
+            expect(offered()).toEqual(actions);
+            expect(locks()).toEqual(reasons);
+        });
+
+        it('keeps the last ticket of an absent guest: without it, the booking would be cancelled', async () => {
+            useData({ booking_tickets: [ticket('t3', 'Luc')], voyages: voyages('underway') });
+            await openSheet();
+
+            const remove = button('Retirer le billet de Luc');
+            expect(remove.disabled).toBe(true);
+            expect(reasonOf(remove.getAttribute('aria-describedby') ?? '')).toBe(LEFT);
+        });
+
+        const answer = async (name: string) => {
+            buttons(question() as Element).find((element) => nameOf(element) === name)?.click();
+            await settle();
+        };
+        const notices = () => [...document.querySelectorAll('.q-notification__message')].map(text);
+        const deletedAt = () => collections().bookings.value.toArray[0].deleted_at;
+
+        it.each([
+            ['the trip left', () => collections().voyages.value.update('voyage-1', (row) => void (row.status = 'underway')), LEFT],
+            [
+                'a guest boarded',
+                () => collections().passengers.value.insert(passenger('t1', 'Marie')),
+                "Annulez l'embarquement pour annuler la réservation.",
+            ],
+        ])('cancels nothing when %s while the question was open', async (_change, change, reason) => {
+            await openSheet();
+            button(CANCEL).focus();
+            await press(CANCEL);
+            change();
+            await settle();
+            await answer(CANCEL);
+
+            expect(deletedAt()).toBeNull();
+            expect(notices()).toContain(reason);
+            // The button that opened the question is gone.
+            expect(document.activeElement?.id).toBe('booking-details-title');
+        });
+
+        it('keeps the time of a cancellation made meanwhile, by the guest or another device', async () => {
+            await openSheet();
+            await press(CANCEL);
+            collections().bookings.value.update('booking-1', (row) => void (row.deleted_at = '2026-06-15T14:49:00Z'));
+            await settle();
+            await answer(CANCEL);
+
+            expect(deletedAt()).toBe('2026-06-15T14:49:00Z');
+            expect(notices()).toContain('Cette réservation est déjà annulée.');
+        });
+
+        it('deletes nothing when another device added a ticket while the question was open', async () => {
+            useData({ booking_tickets: [] });
+            await openSheet();
+            await press(DELETE);
+            collections().booking_tickets.value.insert(ticket('t1', 'Marie'));
+            await settle();
+            await answer(DELETE);
+
+            expect(deletedAt()).toBeNull();
+            expect(notices()).toContain('Cette réservation a des billets : annulez-la au lieu de la supprimer.');
+        });
+    });
+
     describe('when staff remove a ticket', () => {
         const tickets = () => collections().booking_tickets.value;
         const isCancelled = () => collections().bookings.value.toArray[0].deleted_at !== null;
