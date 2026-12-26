@@ -111,7 +111,7 @@ describe('useControlPanelCheckIn', () => {
             collections: {
                 bookings: collectionOf(),
                 passengers,
-                voyages: collectionOf(),
+                voyages: collectionOf([{ id: 'voyage-1', trip_id: 'trip-1', status }]),
                 check_ins: checkIns,
             },
         };

@@ -1,13 +1,3 @@
-import { resolveTripDisplayStatus } from './trip-display-status';
-
-/** Trips in scheduled (prévu) or boarding status can receive bookings. */
-export function isTripSelectableForBooking(
-    voyage: { status?: string | null } | null,
-): boolean {
-    const displayStatus = resolveTripDisplayStatus(voyage?.status);
-    return displayStatus === 'scheduled' || displayStatus === 'boarding';
-}
-
 export function tripHasCapacityForBookingMove(input: {
     tripCapacity: number | null;
     activeBookedTicketCount: number;

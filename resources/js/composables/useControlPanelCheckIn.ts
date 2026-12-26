@@ -3,9 +3,8 @@ import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { useBookingAdminCrud } from './useBookingAdminCrud';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
-import { findTripVoyage, newTripVoyageId } from '../utilities/trip-voyage';
+import { canDoVoyageAction, findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
-import { isControlPanelTripFinished } from '../utilities/control-panel-day-board';
 import {
     boardingExceedsCapacity,
     ticketBoardingBlock,
@@ -48,12 +47,13 @@ export function useControlPanelCheckIn() {
             checkInsCol.toArrayWhenReady(),
             passengersCol.toArrayWhenReady(),
         ]);
-        const voyage = findTripVoyage(voyages, tripId) ?? card.voyage;
+        const voyage = findTripVoyage(voyages, tripId);
 
         // It may have arrived while the dialog was open. The server would accept the guests, for
         // devices that boarded them offline.
-        if (isControlPanelTripFinished(voyage)) {
-            throw new Error(t('programsControl.departureFinished'));
+        const block = voyageActionBlock(voyage, 'board');
+        if (block !== null) {
+            throw new Error(t(block));
         }
 
         const waterRouteId = String(trip.water_route_id ?? '').trim();
@@ -168,7 +168,7 @@ export function useControlPanelCheckIn() {
                 const tickets = ticketsForBooking.filter(
                     (ticket) => ticketBoardingBlock(ticket.id, card) !== 'unlisted',
                 );
-                if (card === null || (tickets.length === 0 && !isControlPanelTripFinished(card.voyage))) {
+                if (card === null || (tickets.length === 0 && canDoVoyageAction(card.voyage, 'board'))) {
                     throw new Error(t('programsControl.checkInNoLongerListed'));
                 }
                 await boardTickets({ card, bookingId, tickets });

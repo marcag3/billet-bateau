@@ -5,9 +5,7 @@ import {
     controlPanelDepartureCounts,
     controlPanelOpeningTripId,
     controlPanelTripNames,
-    hasControlPanelTripDeparted,
     normalizeCalendarYmd,
-    isControlPanelTripFinished,
     nextTripDateYmd,
     isTripLate,
     plannedDepartureTimes,
@@ -272,22 +270,6 @@ describe('control-panel-day-board', () => {
         };
 
         expect(controlPanelDepartureCounts(card)).toEqual({ boarded: 1, expected: 1 });
-    });
-
-    it('isControlPanelTripFinished is true for completed or cancelled voyages', () => {
-        expect(isControlPanelTripFinished(null)).toBe(false);
-        expect(isControlPanelTripFinished({ status: 'underway' })).toBe(false);
-        expect(isControlPanelTripFinished({ status: 'completed' })).toBe(true);
-        expect(isControlPanelTripFinished({ status: 'cancelled' })).toBe(true);
-    });
-
-    it('hasControlPanelTripDeparted is true after departure has started', () => {
-        expect(hasControlPanelTripDeparted(null)).toBe(false);
-        expect(hasControlPanelTripDeparted({ status: 'draft' })).toBe(false);
-        expect(hasControlPanelTripDeparted({ status: 'ready' })).toBe(false);
-        expect(hasControlPanelTripDeparted({ status: 'underway' })).toBe(true);
-        expect(hasControlPanelTripDeparted({ status: 'completed' })).toBe(true);
-        expect(hasControlPanelTripDeparted({ status: 'cancelled' })).toBe(true);
     });
 
     it('resolveControlPanelDepartedAssignmentLabels joins boat and guide names', () => {

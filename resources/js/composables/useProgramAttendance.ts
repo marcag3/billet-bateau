@@ -12,6 +12,7 @@ import {
 } from '../utilities/booking-attendance';
 import type { DateRange } from '../utilities/attendance-period-route';
 import { resolveProgramTimezone, toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
+import { hasDeparted } from '../utilities/trip-voyage';
 import { useProgram } from './useProgram';
 
 type TripRow = { id: string; scheduled_departure_at: Date | string | null; productName: string | null };
@@ -149,19 +150,17 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
 
                 const voyages = voyagesByTrip.get(trip.id) ?? [];
                 const bookings = bookingsByTrip.get(trip.id) ?? [];
-                const hasDeparted = voyages.some(
-                    (voyage) => voyage.status === 'underway' || voyage.status === 'completed',
-                );
+                const isGone = voyages.some(hasDeparted);
 
                 return [
                     {
                         id: trip.id,
                         departureAt,
                         productName: trip.productName ?? '—',
-                        hasDeparted,
+                        hasDeparted: isGone,
                         ...computeTripAttendance({
                             departureAt,
-                            hasDeparted,
+                            hasDeparted: isGone,
                             bookings,
                             tickets: bookings.flatMap(
                                 (booking) => ticketsByBooking.get(booking.id) ?? [],

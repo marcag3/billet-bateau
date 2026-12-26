@@ -9,8 +9,9 @@ import {
     type CancellationScope,
 } from '../utilities/cancellation-scope';
 import { bookingCancellationEmail, tripRescheduleScope, type GuestEmailRows } from '../utilities/guest-email-scope';
-import { hasControlPanelTripDeparted, plannedDepartureTimes } from '../utilities/control-panel-day-board';
+import { plannedDepartureTimes } from '../utilities/control-panel-day-board';
 import { formatDepartureParts } from '../utilities/program-timezone-datetime';
+import { voyageActionBlock } from '../utilities/trip-voyage';
 import { useConfirmDialog, type ConfirmDialogOptions } from './useConfirmDialog';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
 
@@ -19,7 +20,7 @@ const CANCELLATION_REASON_MAX_LENGTH = 150;
 
 type OnOk = ConfirmDialogOptions['onOk'];
 
-type TripAndVoyage<TVoyage = VoyageOutput | null> = { trip: TripWithRelationsRow; voyage: TVoyage };
+type TripAndVoyage = { trip: TripWithRelationsRow; voyage: VoyageOutput | null };
 
 type TripActionInput = {
     /** Read after the wait for the rows, during which another device may change the trip. Null when it is gone. */
@@ -75,13 +76,15 @@ export function useCancellationDialogs() {
      * Opens a single dialog, however many clicks. The last click replaces those still waiting for the rows, so
      * a wait that never ends does not block the button.
      */
-    async function confirmTripAction<TVoyage extends VoyageOutput | null>(
+    async function confirmTripAction(
         input: TripActionInput,
         action: {
-            isPossible: (current: TripAndVoyage) => current is TripAndVoyage<TVoyage>;
-            blockedMessage: string;
+            /** Key of the text that says why not, null when it is possible. */
+            block: (current: TripAndVoyage) => string | null;
+            /** Same, when the trip is gone. */
+            goneBlock: string;
             dialog: (
-                current: TripAndVoyage<TVoyage>,
+                current: TripAndVoyage,
                 rows: Awaited<ReturnType<typeof tripRows>>,
             ) => Omit<ConfirmDialogOptions, 'onOk' | 'onCancel'>;
         },
@@ -100,8 +103,9 @@ export function useCancellationDialogs() {
         }
 
         const current = input.currentTrip();
-        if (current === null || !action.isPossible(current)) {
-            notifyError(null, action.blockedMessage);
+        const block = current === null ? action.goneBlock : action.block(current);
+        if (current === null || block !== null) {
+            notifyError(null, t(block ?? action.goneBlock));
             return;
         }
         isTripDialogOpen = true;
@@ -144,8 +148,8 @@ export function useCancellationDialogs() {
 
     function confirmCancelTrip(input: TripActionInput): Promise<void> {
         return confirmTripAction(input, {
-            isPossible: (current): current is TripAndVoyage => !hasControlPanelTripDeparted(current.voyage),
-            blockedMessage: t('programsControl.cancelTripBlocked'),
+            block: ({ voyage }) => voyageActionBlock(voyage, 'cancel'),
+            goneBlock: 'programsControl.cancelTripBlocked',
             dialog: ({ trip, voyage }, { bookings, tickets, passengers }) => {
                 const scope = tripCancellationScope({ tripId: trip.id, bookings, tickets, nowMs: Date.now() });
                 const boardedCount = passengers.filter(
@@ -182,12 +186,13 @@ export function useCancellationDialogs() {
 
     function confirmUncancelTrip(input: TripActionInput): Promise<void> {
         return confirmTripAction(input, {
-            isPossible: (current): current is TripAndVoyage<VoyageOutput> => current.voyage?.status === 'cancelled',
-            blockedMessage: t('programsControl.uncancelTripBlocked'),
+            block: ({ trip, voyage }) =>
+                voyageActionBlock(voyage, 'uncancel', { trip, timezone: input.timezone, nowMs: Date.now() }),
+            goneBlock: 'programsControl.uncancelTripBlocked',
             dialog: ({ trip, voyage }, { bookings, tickets }) => {
                 const scope = tripRestorationScope({
                     tripId: trip.id,
-                    voyageId: voyage.id,
+                    voyageId: voyage!.id, // It is cancelled, so it exists.
                     bookings,
                     tickets,
                     nowMs: Date.now(),

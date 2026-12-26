@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canDeleteVoyage, canRestoreTrip, currentTripVoyage } from '../../utilities/trip-voyage';
+import { currentTripVoyage, findTripVoyage } from '../../utilities/trip-voyage';
 import currentVoyage from '../../../../tests/Fixtures/current-voyage-cases.json';
-import tripRestoration from '../../../../tests/Fixtures/trip-restoration-cases.json';
 
 describe('currentTripVoyage', () => {
     it.each(currentVoyage.cases)(
@@ -12,26 +11,19 @@ describe('currentTripVoyage', () => {
     );
 });
 
-describe('canRestoreTrip', () => {
-    it.each(tripRestoration.cases)(
-        'agrees with the server: $name',
-        ({ departure, timezone, now, restorable }) => {
-            const trip = { scheduled_departure_at: new Date(departure) };
+describe('findTripVoyage', () => {
+    const voyages = [
+        { id: 'v1', trip_id: 'trip-1', status: 'draft' },
+        { id: 'v2', trip_id: 'trip-1', status: 'cancelled' },
+        { id: 'v3', trip_id: 'trip-2', status: 'underway' },
+    ];
 
-            expect(canRestoreTrip(trip, timezone, Date.parse(now))).toBe(restorable);
-        },
-    );
-});
-
-describe('canDeleteVoyage', () => {
     it.each([
-        { status: 'draft', trip_id: 'trip-1', expected: true },
-        { status: 'ready', trip_id: 'trip-1', expected: true },
-        { status: 'underway', trip_id: 'trip-1', expected: false },
-        { status: 'completed', trip_id: 'trip-1', expected: false },
-        { status: 'cancelled', trip_id: 'trip-1', expected: false },
-        { status: 'cancelled', trip_id: null, expected: true },
-    ])('$status, on the trip $trip_id: $expected', ({ expected, ...voyage }) => {
-        expect(canDeleteVoyage(voyage)).toBe(expected);
+        { case: 'the current one of the trip', tripId: 'trip-1', voyageId: undefined, found: 'v2' },
+        { case: 'the one of the page', tripId: 'trip-1', voyageId: 'v1', found: 'v1' },
+        { case: 'the current one when the one of the page is gone', tripId: 'trip-1', voyageId: 'v9', found: 'v2' },
+        { case: 'none', tripId: 'trip-9', voyageId: undefined, found: undefined },
+    ])('finds $case', ({ tripId, voyageId, found }) => {
+        expect(findTripVoyage(voyages, tripId, voyageId)?.id).toBe(found);
     });
 });

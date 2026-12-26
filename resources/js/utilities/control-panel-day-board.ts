@@ -10,6 +10,7 @@ import {
 } from './program-timezone-datetime';
 import { distinctNames } from './control-panel-manifest';
 import { resolveTripDisplayStatus } from './trip-display-status';
+import { isBeforeDeparture, isTripFinished } from './trip-voyage';
 
 export type ControlPanelDayStats = {
     /** Reservations not yet checked in (pre-departure). */
@@ -115,20 +116,6 @@ export function otherDayOfTrip(
     return ymd === programTodayYmd(timezone, nowMs) ? null : ymd;
 }
 
-export function hasControlPanelTripDeparted(
-    voyage: { status?: string | null } | null,
-): boolean {
-    if (voyage == null) {
-        return false;
-    }
-    const status = String(voyage.status ?? '').trim();
-    return (
-        status === 'underway' ||
-        status === 'completed' ||
-        status === 'cancelled'
-    );
-}
-
 export function resolveControlPanelDepartedAssignmentLabels(
     boatIds: readonly string[],
     guideIds: readonly string[],
@@ -151,13 +138,6 @@ export function resolveControlPanelDepartedAssignmentLabels(
     };
 }
 
-export function isControlPanelTripFinished(
-    voyage: { status?: string | null } | null,
-): boolean {
-    const displayStatus = resolveTripDisplayStatus(voyage?.status);
-    return displayStatus === 'returned' || displayStatus === 'cancelled';
-}
-
 /**
  * Whether a trip should have left by now: its time has passed on the clock, to the minute, and nothing says
  * that it left or was cancelled. The planned departure counts when staff set one, since the panel shows it.
@@ -172,7 +152,7 @@ export function isTripLate(
 
     return (
         departureAt !== null &&
-        !hasControlPanelTripDeparted(voyage) &&
+        isBeforeDeparture(voyage) &&
         nowMs >= Date.parse(departureAt) + 60_000
     );
 }
@@ -293,7 +273,7 @@ export function controlPanelOpeningTripId(
     nowMs: number,
 ): string | null {
     const nextToLeave = cards.find((card) => {
-        if (hasControlPanelTripDeparted(card.voyage)) {
+        if (!isBeforeDeparture(card.voyage)) {
             return false;
         }
         const lateMs = nowMs - Date.parse(String(card.trip.scheduled_departure_at));
@@ -304,7 +284,7 @@ export function controlPanelOpeningTripId(
     });
     const card =
         nextToLeave ??
-        cards.filter(({ voyage }) => !isControlPanelTripFinished(voyage)).at(-1) ??
+        cards.filter(({ voyage }) => !isTripFinished(voyage)).at(-1) ??
         cards.at(-1);
 
     return card === undefined ? null : String(card.trip.id);

@@ -1,25 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-    isTripSelectableForBooking,
-    tripHasCapacityForBookingMove,
-} from '../../utilities/booking-admin-validation';
-
-describe('isTripSelectableForBooking', () => {
-    it('allows trips with no voyage (scheduled)', () => {
-        expect(isTripSelectableForBooking(null)).toBe(true);
-    });
-
-    it('allows scheduled and boarding voyage statuses', () => {
-        expect(isTripSelectableForBooking({ status: 'draft' })).toBe(true);
-        expect(isTripSelectableForBooking({ status: 'ready' })).toBe(true);
-    });
-
-    it('rejects underway, completed, and cancelled voyages', () => {
-        expect(isTripSelectableForBooking({ status: 'underway' })).toBe(false);
-        expect(isTripSelectableForBooking({ status: 'completed' })).toBe(false);
-        expect(isTripSelectableForBooking({ status: 'cancelled' })).toBe(false);
-    });
-});
+import { tripHasCapacityForBookingMove } from '../../utilities/booking-admin-validation';
 
 describe('tripHasCapacityForBookingMove', () => {
     it('allows when capacity is null', () => {

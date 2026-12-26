@@ -1022,6 +1022,7 @@ export default {
         releaseSeatsTitle: "Céder ces places ?",
         releaseSeatsMessage:
             "Ces clients n'ont pas embarqué. Décochez les personnes qui arrivent : les autres places se libèrent aussitôt. Un retardataire peut être réadmis s'il reste de la place.",
+        releaseSeatsTooEarly: "Il est trop tôt pour céder les places de cette sortie.",
         seatsReleased: "Places cédées : {count}",
         awaitingConfirmation: "Courriel pas encore confirmé",
         attendanceConfirmed: "A répondu « Je viens »",

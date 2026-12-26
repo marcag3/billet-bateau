@@ -1,41 +1,9 @@
 import type { ControlPanelTripCardModel } from '../composables/useControlPanelDayBoard';
-import { ARRIVAL_DEADLINE_MINUTES } from './arrival-deadline';
 import { isSeatReleased, ticketsWithoutPassenger } from './booking-attendance';
 import type { TranslatePlural } from './seat-labels';
+import { canDoVoyageAction, hasDeparted, isBeforeDeparture } from './trip-voyage';
 
 type TranslateName = (key: string, named: { name: string }) => string;
-
-export const SEAT_RELEASE_MINUTES = ARRIVAL_DEADLINE_MINUTES;
-
-/** Manifest edits allowed only before the trip has departed (not underway / terminal). */
-export function isControlPanelManifestModifiable(
-    voyage: { status?: string | null } | null,
-): boolean {
-    const status = String(voyage?.status ?? '').trim();
-    return (
-        status !== 'underway' && status !== 'completed' && status !== 'cancelled'
-    );
-}
-
-/** Once the trip has left, only a guest with a booking can be taken off: they then count as absent. */
-export function canRemovePassenger(
-    voyage: { status?: string | null } | null,
-    passenger: { booking_id: string | null },
-): boolean {
-    return (
-        isControlPanelManifestModifiable(voyage) ||
-        (voyage?.status === 'underway' && passenger.booking_id !== null)
-    );
-}
-
-/** Staff may give away the seats of guests who are not here, from 5 minutes before departure. */
-export function isSeatReleaseOpen(departureAt: Date | string | null, nowMs: number): boolean {
-    if (departureAt == null) {
-        return false;
-    }
-    const departureMs = new Date(departureAt).getTime();
-    return nowMs >= departureMs - SEAT_RELEASE_MINUTES * 60 * 1000;
-}
 
 export type ControlPanelBookingTicketRow = {
     id: string;
@@ -170,7 +138,7 @@ export function boardingExceedsCapacity(
         return false;
     }
     const seatedTicketIds = new Set(
-        isControlPanelManifestModifiable(card.voyage)
+        isBeforeDeparture(card.voyage)
             ? card.pendingBookingGroups.flatMap((group) => group.tickets.map((ticket) => ticket.id))
             : [],
     );
@@ -241,11 +209,9 @@ export function buildManifestEntries(
     >,
     capacity: number | null,
 ): ManifestEntry[] {
-    const voyageStatus = String(card.voyage?.status ?? '').trim();
-    const underway = voyageStatus === 'underway';
-    const departed = underway || voyageStatus === 'completed';
-    const cancelled = voyageStatus === 'cancelled';
-    const modifiable = isControlPanelManifestModifiable(card.voyage);
+    const departed = hasDeparted(card.voyage);
+    const cancelled = !departed && !isBeforeDeparture(card.voyage);
+    const canBoard = canDoVoyageAction(card.voyage, 'board');
     const seatsTaken = card.pendingBookingGroups.reduce(
         (sum, group) => sum + group.ticketCount,
         card.passengers.length,
@@ -296,17 +262,17 @@ export function buildManifestEntries(
             ticket: null,
             ticketId,
             canCheckIn: false,
-            canRemove: canRemovePassenger(card.voyage, { booking_id: bookingId }),
+            canRemove: canDoVoyageAction(card.voyage, 'removePassenger', { booking_id: bookingId }),
         });
     }
 
     if (departed) {
         // Given away or not, a guest who did not board is absent.
-        addTickets(card.pendingBookingGroups, 'absent', underway);
-        addTickets(card.releasedBookingGroups, 'absent', underway);
+        addTickets(card.pendingBookingGroups, 'absent', canBoard);
+        addTickets(card.releasedBookingGroups, 'absent', canBoard);
     } else {
-        addTickets(card.pendingBookingGroups, cancelled ? 'cancelled' : 'pending', modifiable);
-        addTickets(card.releasedBookingGroups, 'released', modifiable && hasFreeSeat);
+        addTickets(card.pendingBookingGroups, cancelled ? 'cancelled' : 'pending', canBoard);
+        addTickets(card.releasedBookingGroups, 'released', canBoard && hasFreeSeat);
     }
 
     const entries = [...peopleByEntry].map(([key, { bookingId, people }]) => {
@@ -335,7 +301,7 @@ export function buildManifestEntries(
             name: ordered.length > 1 ? (groupNames.get(key) ?? name) : ordered[0].name,
             people: ordered,
             canRemoveBooking:
-                modifiable &&
+                canDoVoyageAction(card.voyage, 'removeBooking') &&
                 ordered.some((person) => person.state === 'pending') &&
                 ordered.every((person) => person.state !== 'present'),
         };

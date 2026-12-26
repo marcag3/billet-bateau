@@ -2,8 +2,7 @@ import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useLiveQuery } from '@tanstack/vue-db';
 import { eq } from '@tanstack/db';
-import { currentVoyageByTripId } from '../utilities/trip-voyage';
-import { isTripSelectableForBooking } from '../utilities/booking-admin-validation';
+import { canDoVoyageAction, currentVoyageByTripId } from '../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import {
     joinTripsWithRelationsFrom,
@@ -107,7 +106,7 @@ export function useProgramTripSelectOptions(options?: {
                 return true;
             }
 
-            return isTripSelectableForBooking(voyageByTripId.value.get(tripId) ?? null);
+            return canDoVoyageAction(voyageByTripId.value.get(tripId) ?? null, 'addBooking');
         });
     });
 

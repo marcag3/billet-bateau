@@ -1,8 +1,7 @@
 import { useI18n } from 'vue-i18n';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import type { PassengerOutput } from '../powersync/passengers.collection';
-import { isControlPanelTripFinished } from '../utilities/control-panel-day-board';
-import { canRemovePassenger } from '../utilities/control-panel-manifest';
+import { voyageActionBlock } from '../utilities/trip-voyage';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 
 export function useControlPanelUndoCheckIn() {
@@ -87,12 +86,9 @@ export function useControlPanelUndoCheckIn() {
                 }
 
                 const voyage = voyages.find((row) => row.id === passenger.voyage_id) ?? null;
-                if (!canRemovePassenger(voyage, passenger)) {
-                    throw new Error(
-                        isControlPanelTripFinished(voyage)
-                            ? t('programsControl.departureFinished')
-                            : t('programsControl.departureAlreadyLeft'),
-                    );
+                const block = voyageActionBlock(voyage, 'removePassenger', passenger);
+                if (block !== null) {
+                    throw new Error(t(block));
                 }
 
                 await deletePassengers([passenger]);

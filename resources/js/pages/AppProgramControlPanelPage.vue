@@ -66,7 +66,7 @@
             :title="t('programsControl.releaseSeatsTitle')" :message="t('programsControl.releaseSeatsMessage')"
             :confirm-label="(count) => t('programsControl.releaseSeats', { count })"
             :cancel-label="t('programsControl.keepSeats')"
-            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="releaseSeats"
+            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmReleaseSeats"
             @hide="restoreAfterDialog" />
 
         <AppControlPanelStartVoyageModal v-model:open="departModalOpen" :boat-options="boatOptions"
@@ -125,17 +125,14 @@ import { parseTripTicketConstraints } from "../utilities/trip-ticket-constraints
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
 import { formatSpokenTime, formatYmd } from "../utilities/program-timezone-datetime";
 import { preferredScrollBehavior } from "../utilities/scroll-behavior";
-import {
-    isControlPanelManifestModifiable,
-    type ControlPanelBookingTicketRow,
-} from "../utilities/control-panel-manifest";
+import type { ControlPanelBookingTicketRow } from "../utilities/control-panel-manifest";
+import { isTripFinished, voyageActionBlock } from "../utilities/trip-voyage";
 import {
     computeControlPanelDayStatsFromCards,
     controlPanelCardOccupiedCount,
     controlPanelDepartureCounts,
     controlPanelOpeningTripId,
     controlPanelTripNames,
-    isControlPanelTripFinished,
     nextTripDateYmd,
     plannedDepartureTimes,
 } from "../utilities/control-panel-day-board";
@@ -175,11 +172,11 @@ const visibleTripCards = computed(() => {
     if (showFinishedTrips.value) {
         return tripCards.value;
     }
-    return tripCards.value.filter((card) => !isControlPanelTripFinished(card.voyage));
+    return tripCards.value.filter((card) => !isTripFinished(card.voyage));
 });
 
 const finishedTripCount = computed(
-    () => tripCards.value.filter((card) => isControlPanelTripFinished(card.voyage)).length,
+    () => tripCards.value.filter((card) => isTripFinished(card.voyage)).length,
 );
 
 const tripNames = computed(() =>
@@ -339,10 +336,8 @@ const walkInUnavailableReason = computed((): string => {
     if (walkInCard.value == null) {
         return t("programsControl.walkInTripGone");
     }
-    if (isControlPanelTripFinished(walkInCard.value.voyage)) {
-        return t("programsControl.walkInTripFinished");
-    }
-    return isControlPanelManifestModifiable(walkInCard.value.voyage) ? "" : t("programsControl.walkInTripLeft");
+    const block = voyageActionBlock(walkInCard.value.voyage, "addBooking");
+    return block === null ? "" : t(block);
 });
 
 const {
@@ -365,6 +360,7 @@ watch([selectedDateYmd, todayYmd], () => {
 
 const releaseDialogOpen = ref(false);
 const releaseTickets = ref<ControlPanelBookingTicketRow[]>([]);
+const releaseCard = ref<ControlPanelTripCardModel | null>(null);
 
 const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
@@ -421,7 +417,16 @@ watch(showFinishedTrips, () => tripBarRef.value?.centerVisibleTrips(), { flush: 
 
 function openReleaseSeatsDialog(card: ControlPanelTripCardModel): void {
     releaseTickets.value = card.pendingBookingGroups.flatMap((group) => group.tickets);
+    releaseCard.value = card;
     releaseDialogOpen.value = true;
+}
+
+function onConfirmReleaseSeats(ticketIds: string[]): void {
+    const card = releaseCard.value;
+    if (card != null) {
+        // Its time may have changed while the dialog was open.
+        void releaseSeats((findTripCard(String(card.trip.id)) ?? card).trip, ticketIds);
+    }
 }
 
 function openBookingModal(bookingId: string): void {
@@ -475,7 +480,6 @@ async function onConfirmDepart(payload: {
     try {
         const isStarted = await startDeparture({
             trip: card.trip,
-            existingVoyage: card.voyage,
             boatIds: payload.boatIds,
             guideIds: payload.guideIds,
             undo: undoOf(card),
@@ -521,7 +525,6 @@ function confirmCancel(card: ControlPanelTripCardModel): void {
         onOk: (reason) =>
             cancelTrip({
                 trip: card.trip,
-                existingVoyage: card.voyage,
                 timezone: programTimezone.value,
                 reason,
             }),
@@ -553,8 +556,8 @@ async function onConfirmWalkIn(payload: WalkInBookingConfirmPayload): Promise<vo
         return;
     }
 
-    if (isControlPanelTripFinished(card.voyage)) {
-        $q.notify({ type: "negative", message: t("programsControl.departureFinished") });
+    if (walkInUnavailableReason.value !== "") {
+        $q.notify({ type: "negative", message: walkInUnavailableReason.value });
         return;
     }
 

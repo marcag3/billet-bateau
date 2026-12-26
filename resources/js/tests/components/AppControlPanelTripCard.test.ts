@@ -264,6 +264,21 @@ describe('AppControlPanelTripCard list', () => {
         expect(wrapper.find(restore).exists()).toBe(false);
     });
 
+    it.each([
+        { status: null, buttons: ['addWalkInSeats', 'moreActionsTrip'] },
+        { status: 'draft', buttons: ['addWalkInSeats', 'moreActionsTrip'] },
+        { status: 'ready', buttons: ['departName', 'addWalkInSeats', 'moreActionsTrip'] },
+        { status: 'underway', buttons: ['arrive', 'moreActionsTrip'] },
+        { status: 'completed', buttons: [] },
+        { status: 'cancelled', buttons: ['uncancelTrip'] },
+    ])('has the buttons of its status: $status', ({ status, buttons }) => {
+        const labels = mountGroup(groupCard(status, 0, []))
+            .findAll('button')
+            .map((item) => item.attributes('aria-label')?.match(/programsControl\.(?!actionForDeparture)(\w+)/)?.[1]);
+
+        expect(labels).toEqual(buttons);
+    });
+
     it('says how many people were on board a cancelled trip, and who', () => {
         const wrapper = mountGroup(groupCard('cancelled', 1, [lateTicket]));
 

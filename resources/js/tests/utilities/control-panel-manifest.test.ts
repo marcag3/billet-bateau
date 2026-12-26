@@ -4,8 +4,6 @@ import {
     boardingExceedsCapacity,
     buildManifestEntries,
     groupTicketsByBookingId,
-    isControlPanelManifestModifiable,
-    isSeatReleaseOpen,
     manifestEntryBoarding,
     manifestGroupMark,
     manifestPersonMark,
@@ -54,15 +52,6 @@ describe('control-panel-manifest', () => {
                 ],
             ),
         ).toEqual({ pending: [late], released: [givenAway] });
-    });
-
-    it('isSeatReleaseOpen starts exactly 5 minutes before departure', () => {
-        const departure = '2026-07-10T18:00:00Z';
-
-        expect(isSeatReleaseOpen(departure, Date.parse('2026-07-10T17:54:59Z'))).toBe(false);
-        expect(isSeatReleaseOpen(departure, Date.parse('2026-07-10T17:55:00Z'))).toBe(true);
-        expect(isSeatReleaseOpen(new Date(departure), Date.parse('2026-07-10T18:10:00Z'))).toBe(true);
-        expect(isSeatReleaseOpen(null, Date.parse('2026-07-10T18:00:00Z'))).toBe(false);
     });
 
     describe('released seats', () => {
@@ -299,21 +288,5 @@ describe('control-panel-manifest', () => {
             expect(manifestGroupMark(group.people.slice(0, 1))).toBe('attendanceConfirmed');
             expect(manifestGroupMark([])).toBeNull();
         });
-    });
-
-    it('isControlPanelManifestModifiable is false once underway or terminal', () => {
-        expect(isControlPanelManifestModifiable(null)).toBe(true);
-        expect(isControlPanelManifestModifiable({ status: 'ready' } as never)).toBe(
-            true,
-        );
-        expect(isControlPanelManifestModifiable({ status: 'underway' } as never)).toBe(
-            false,
-        );
-        expect(isControlPanelManifestModifiable({ status: 'completed' } as never)).toBe(
-            false,
-        );
-        expect(isControlPanelManifestModifiable({ status: 'cancelled' } as never)).toBe(
-            false,
-        );
     });
 });

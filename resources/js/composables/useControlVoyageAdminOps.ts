@@ -2,9 +2,9 @@ import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
-import { controlPanelProductTitle, isControlPanelTripFinished } from '../utilities/control-panel-day-board';
+import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
-import { canRestoreTrip, findTripVoyage, newTripVoyageId } from '../utilities/trip-voyage';
+import { findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
 
@@ -36,6 +36,26 @@ export function useControlVoyageAdminOps() {
     const powersync = getAppPowerSyncContext();
     const { t, locale } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
+
+    /** The departures as they are now: another device may have changed them since the page or the dialog opened. */
+    async function savedVoyages(): Promise<VoyageOutput[]> {
+        const voyagesCol = powersync.collections.voyages.value;
+        if (!voyagesCol) {
+            throw new Error('Collections not ready.');
+        }
+        return voyagesCol.toArrayWhenReady();
+    }
+
+    async function savedVoyage(voyageId: string): Promise<VoyageOutput | null> {
+        return (await savedVoyages()).find(({ id }) => id === voyageId) ?? null;
+    }
+
+    /** @param block Of `voyageActionBlock()`. */
+    function assertPossible(block: string | null): void {
+        if (block !== null) {
+            throw new Error(t(block));
+        }
+    }
 
     /** Writes only what differs from the device, so a try after a failure adds nothing twice. */
     async function syncVoyagePivots(voyageId: string, pivots: VoyagePivotInput): Promise<void> {
@@ -93,7 +113,7 @@ export function useControlVoyageAdminOps() {
             throw new Error('Collections not ready.');
         }
 
-        const voyages = voyagesCol.toArray;
+        const voyages = await voyagesCol.toArrayWhenReady();
         if (findTripVoyage(voyages, input.tripId) != null) {
             throw new Error(t('programsControlAdmin.tripAlreadyHasVoyage'));
         }
@@ -171,6 +191,11 @@ export function useControlVoyageAdminOps() {
         if (!voyagesCol) {
             throw new Error('Collections not ready.');
         }
+        const voyage = await savedVoyage(voyageId);
+        if (voyage === null) {
+            return; // Another device deleted it.
+        }
+        assertPossible(voyageActionBlock(voyage, 'delete'));
         await voyagesCol.delete(voyageId).isPersisted.promise;
         void powersync.refreshOutboxSnapshot();
     }
@@ -178,7 +203,8 @@ export function useControlVoyageAdminOps() {
     /** Returns whether the departure started. If not, staff were told why. */
     async function startDeparture(input: {
         trip: TripWithRelationsRow;
-        existingVoyage: VoyageOutput | null;
+        /** On the page of one departure, which may not be the current one of the trip. */
+        voyageId?: string;
         boatIds: string[];
         guideIds: string[];
         undo?: VoyageUndoInput;
@@ -186,11 +212,6 @@ export function useControlVoyageAdminOps() {
         const { undo } = input;
         const startedVoyageId = await runWithNotify(
             async () => {
-                const voyagesCol = powersync.collections.voyages.value;
-                if (!voyagesCol) {
-                    throw new Error('Collections not ready.');
-                }
-
                 const waterRouteId = String(input.trip.water_route_id ?? '').trim();
                 if (waterRouteId.length === 0) {
                     throw new Error(t('programsControl.missingWaterRoute'));
@@ -206,17 +227,8 @@ export function useControlVoyageAdminOps() {
                 }
 
                 // Another device, or a first try that failed halfway, may have changed or created it since.
-                const voyage =
-                    (input.existingVoyage && voyagesCol.get(input.existingVoyage.id)) ??
-                    findTripVoyage(voyagesCol.toArray, String(input.trip.id));
-
-                if (isControlPanelTripFinished(voyage)) {
-                    throw new Error(t('programsControl.departureFinished'));
-                }
-
-                if (voyage?.status === 'underway') {
-                    throw new Error(t('programsControl.departureAlreadyLeft'));
-                }
+                const voyage = findTripVoyage(await savedVoyages(), String(input.trip.id), input.voyageId);
+                assertPossible(voyageActionBlock(voyage, 'depart'));
 
                 let voyageId = voyage?.id ?? '';
                 if (voyageId.length === 0) {
@@ -267,10 +279,7 @@ export function useControlVoyageAdminOps() {
     async function markArrival(voyageId: string, undo?: VoyageUndoInput): Promise<boolean> {
         const isArrived = await runWithNotify(
             async () => {
-                // Another device may have changed it while the dialog was open.
-                if (powersync.collections.voyages.value?.get(voyageId)?.status !== 'underway') {
-                    throw new Error(t('programsControl.arrivalNotOnWater'));
-                }
+                assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'arrive'));
 
                 await updateVoyage(voyageId, {
                     status: 'completed',
@@ -296,14 +305,7 @@ export function useControlVoyageAdminOps() {
     async function revertDeparture(voyageId: string): Promise<void> {
         await runWithNotify(
             async () => {
-                // It may have arrived since, here or on another device.
-                const status = powersync.collections.voyages.value?.get(voyageId)?.status;
-                if (status === 'completed') {
-                    throw new Error(t('programsControl.revertDepartArrived'));
-                }
-                if (status !== 'underway') {
-                    throw new Error(t('programsControl.arrivalNotOnWater'));
-                }
+                assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'revertDeparture'));
 
                 await updateVoyage(voyageId, {
                     status: 'ready',
@@ -320,10 +322,7 @@ export function useControlVoyageAdminOps() {
     async function revertArrival(voyageId: string): Promise<void> {
         await runWithNotify(
             async () => {
-                // Another device may have undone it since.
-                if (powersync.collections.voyages.value?.get(voyageId)?.status !== 'completed') {
-                    throw new Error(t('programsControl.revertArriveGone'));
-                }
+                assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'revertArrival'));
 
                 await updateVoyage(voyageId, {
                     status: 'underway',
@@ -366,7 +365,8 @@ export function useControlVoyageAdminOps() {
 
     async function cancelTrip(input: {
         trip: TripWithRelationsRow;
-        existingVoyage: VoyageOutput | null;
+        /** On the page of one departure, which may not be the current one of the trip. */
+        voyageId?: string;
         timezone: string;
         /** Guests read it in their email. Empty when staff gave none. */
         reason: string;
@@ -391,19 +391,9 @@ export function useControlVoyageAdminOps() {
                     throw new Error(t('programsControl.missingProgram'));
                 }
 
-                // Another device may have changed it while the dialog was open.
-                const voyage =
-                    (input.existingVoyage &&
-                        powersync.collections.voyages.value?.get(input.existingVoyage.id)) ??
-                    input.existingVoyage;
-                const voyageStatus = String(voyage?.status ?? '').trim();
-                if (
-                    voyageStatus === 'underway' ||
-                    voyageStatus === 'completed' ||
-                    voyageStatus === 'cancelled'
-                ) {
-                    throw new Error(t('programsControl.cancelTripBlocked'));
-                }
+                // Another device may have created or changed it while the dialog was open.
+                const voyage = findTripVoyage(await savedVoyages(), String(input.trip.id), input.voyageId);
+                assertPossible(voyageActionBlock(voyage, 'cancel'));
 
                 if (voyage == null) {
                     // The server deletes this voyage once the trip is restored. Until then, a draft shows
@@ -422,7 +412,7 @@ export function useControlVoyageAdminOps() {
                 }
 
                 await updateVoyage(voyage.id, { status: 'cancelled', cancellationReason });
-                return { voyageId: voyage.id, restoredStatus: voyageStatus };
+                return { voyageId: voyage.id, restoredStatus: voyage.status ?? undefined };
             },
             {
                 successMessage: t('programsControl.cancelTripSuccess'),
@@ -445,23 +435,12 @@ export function useControlVoyageAdminOps() {
     }): Promise<void> {
         await runWithNotify(
             async () => {
-                const voyagesCol = powersync.collections.voyages.value;
-                if (!voyagesCol) {
-                    throw new Error('Collections not ready.');
-                }
+                const voyage = await savedVoyage(input.voyageId);
+                const moment = { trip: input.trip, timezone: input.timezone, nowMs: Date.now() };
+                assertPossible(voyageActionBlock(voyage, 'uncancel', moment));
 
-                // Another device may have restored it since.
-                const voyage = voyagesCol.get(input.voyageId);
-                if (voyage?.status !== 'cancelled') {
-                    throw new Error(t('programsControl.uncancelTripBlocked'));
-                }
-
-                if (!canRestoreTrip(input.trip, input.timezone, Date.now())) {
-                    throw new Error(t('programsControl.uncancelTripDayOver'));
-                }
-
-                await updateVoyage(voyage.id, {
-                    status: input.restoredStatus || voyage.cancelled_from_status || 'ready',
+                await updateVoyage(input.voyageId, {
+                    status: input.restoredStatus || voyage?.cancelled_from_status || 'ready',
                     // The server clears it too, but this device may cancel again before it syncs.
                     cancellationReason: null,
                 });

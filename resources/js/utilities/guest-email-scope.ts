@@ -1,4 +1,5 @@
 import { bookingConfirmationState } from './booking-confirmation';
+import { hasDeparted } from './trip-voyage';
 
 type EmailBooking = {
     id: string;
@@ -39,10 +40,7 @@ function isAwaitingDeparture(
 ): boolean {
     return (
         new Date(departureAt ?? '').getTime() > nowMs &&
-        !voyages.some(
-            ({ trip_id, status }) =>
-                trip_id === booking.trip_id && (status === 'underway' || status === 'completed'),
-        ) &&
+        !voyages.some((voyage) => voyage.trip_id === booking.trip_id && hasDeparted(voyage)) &&
         ![...checkIns, ...passengers].some(({ booking_id }) => booking_id === booking.id)
     );
 }

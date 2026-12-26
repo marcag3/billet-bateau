@@ -58,7 +58,7 @@
 
             <template #cell-actions="{ row }">
                 <q-btn
-                    v-if="canDeleteVoyage(row)"
+                    v-if="canDoVoyageAction(row, 'delete')"
                     flat
                     dense
                     no-wrap
@@ -99,7 +99,7 @@ import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { tripDisplayStatusLabel } from '../utilities/trip-display-status';
-import { canDeleteVoyage } from '../utilities/trip-voyage';
+import { canDoVoyageAction } from '../utilities/trip-voyage';
 import { filterRowsByVoyageStatus } from '../utilities/control-admin-table-filters';
 import { useControlVoyageAdminOps } from '../composables/useControlVoyageAdminOps';
 import { useCancellationDialogs } from '../composables/useCancellationDialogs';

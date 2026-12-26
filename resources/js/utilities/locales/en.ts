@@ -1000,6 +1000,7 @@ export default {
         releaseSeatsTitle: "Give away these seats?",
         releaseSeatsMessage:
             "These guests have not checked in. Uncheck anyone who is on their way: the other seats become free right away. A latecomer can be let back in while there is room.",
+        releaseSeatsTooEarly: "It is too early to give away the seats of this trip.",
         seatsReleased: "Seats given away: {count}",
         awaitingConfirmation: "Email not confirmed yet",
         attendanceConfirmed: "Answered “I'm coming”",

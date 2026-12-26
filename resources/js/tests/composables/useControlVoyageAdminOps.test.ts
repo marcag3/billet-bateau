@@ -44,7 +44,6 @@ function refuseNext(collection: ReturnType<typeof localCollection<Row>>, method:
 const depart = (input: Partial<Parameters<ReturnType<typeof useControlVoyageAdminOps>['startDeparture']>[0]> = {}) =>
     useControlVoyageAdminOps().startDeparture({
         trip,
-        existingVoyage: null,
         boatIds: ['boat-1', 'boat-2'],
         guideIds: ['guide-1'],
         ...input,
@@ -101,7 +100,7 @@ describe('startDeparture', () => {
             ],
         });
 
-        await depart({ existingVoyage: voyage as never, boatIds: ['boat-2'] });
+        await depart({ voyageId: voyage.id, boatIds: ['boat-2'] });
 
         expect(boatsOf(collections)).toEqual([
             ['voyage-1', 'boat-2'],
@@ -168,10 +167,10 @@ describe('cancelTrip, then the button of its notice', () => {
 
     afterEach(() => vi.useRealTimers());
 
-    async function cancel(existingVoyage: Row | null = null, reason = '') {
+    async function cancel({ voyageId, reason = '' }: { voyageId?: string; reason?: string } = {}) {
         await useControlVoyageAdminOps().cancelTrip({
             trip: lateTrip,
-            existingVoyage: existingVoyage as never,
+            voyageId,
             timezone: TIMEZONE,
             reason,
         });
@@ -201,7 +200,7 @@ describe('cancelTrip, then the button of its notice', () => {
         const voyage = { id: 'voyage-1', trip_id: 'trip-1', status };
         const collections = useCollections({ voyages: [voyage] });
 
-        const { restore } = await cancel(voyage);
+        const { restore } = await cancel();
         expect(collections.voyages.toArray).toMatchObject([{ status: 'cancelled' }]);
         await restore();
 
@@ -223,7 +222,7 @@ describe('cancelTrip, then the button of its notice', () => {
         async (voyage) => {
             const collections = useCollections({ voyages: voyage ? [voyage] : [] });
 
-            const { restore } = await cancel(voyage, 'Vents trop forts');
+            const { restore } = await cancel({ reason: 'Vents trop forts' });
             expect(collections.voyages.toArray).toMatchObject([
                 { status: 'cancelled', cancellation_reason: 'Vents trop forts' },
             ]);
@@ -259,6 +258,35 @@ describe('cancelTrip, then the button of its notice', () => {
         expect(mocks.notify.mock.calls).toEqual([
             [{ type: 'negative', message: 'programsControl.uncancelTripDayOver' }],
         ]);
+    });
+
+    it.each([
+        ['ready', 'positive', 'programsControl.cancelTripSuccess', 'cancelled'],
+        ['underway', 'negative', 'programsControl.cancelTripBlocked', 'underway'],
+    ])(
+        'reaches the departure that another device created while the dialog was open: %s',
+        async (status, type, message, saved) => {
+            const collections = useCollections({ voyages: [{ id: 'elsewhere', trip_id: 'trip-1', status }] });
+
+            const { notice } = await cancel();
+
+            expect(notice).toMatchObject({ type, message });
+            expect(collections.voyages.toArray).toMatchObject([{ id: 'elsewhere', status: saved }]);
+        },
+    );
+
+    it('cancels the departure of the page, even when it is not the current one of the trip', async () => {
+        const collections = useCollections({
+            voyages: [
+                { id: 'current', trip_id: 'trip-1', status: 'ready' },
+                { id: 'shown', trip_id: 'trip-1', status: 'draft' },
+            ],
+        });
+
+        await cancel({ voyageId: 'shown' });
+
+        expect(collections.voyages.get('shown')).toMatchObject({ status: 'cancelled' });
+        expect(collections.voyages.get('current')).toMatchObject({ status: 'ready' });
     });
 
     it('offers nothing when the cancellation fails', async () => {
@@ -372,4 +400,19 @@ describe('undoing a departure or an arrival', () => {
             ]);
         },
     );
+});
+
+describe('deleteVoyage', () => {
+    it.each([
+        ['ready', undefined],
+        ['underway', 'programsControl.departureAlreadyLeft'],
+        ['cancelled', 'programsControl.departureFinished'],
+    ])('looks at the departure again, which another device may have changed: %s', async (status, reason) => {
+        const collections = useCollections({ voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status }] });
+
+        const deletion = useControlVoyageAdminOps().deleteVoyage('voyage-1');
+
+        await (reason === undefined ? deletion : expect(deletion).rejects.toThrow(reason));
+        expect(collections.voyages.size).toBe(reason === undefined ? 0 : 1);
+    });
 });

@@ -3,7 +3,6 @@ import { useI18n } from 'vue-i18n';
 import type { BookingTicketOutput } from '../powersync/booking-tickets.collection';
 import type { PassengerOutput } from '../powersync/passengers.collection';
 import { ticketsWithoutPassenger } from '../utilities/booking-attendance';
-import { isControlPanelTripFinished } from '../utilities/control-panel-day-board';
 import {
     buildManifestEntries,
     manifestEntryBoarding,
@@ -11,6 +10,7 @@ import {
     manifestStateCounts,
     type ControlPanelBookingTicketRow,
 } from '../utilities/control-panel-manifest';
+import { voyageActionBlock } from '../utilities/trip-voyage';
 import { useCheckInDialog } from './useCheckInDialog';
 import { useConfirmDialog } from './useConfirmDialog';
 import { useControlPanelCheckIn } from './useControlPanelCheckIn';
@@ -97,20 +97,13 @@ export function useControlBookingCheckIn(booking: {
         if (boarding.value != null || isEveryoneOnBoard) {
             return '';
         }
-        return isControlPanelTripFinished(booking.card.value?.voyage ?? null)
-            ? t('programsControl.departureFinished')
-            : t('programsControl.capacityFull');
+        return t(voyageActionBlock(booking.card.value?.voyage ?? null, 'board') ?? 'programsControl.capacityFull');
     });
 
     /** The server refuses to change the manifest of a departure that has arrived. */
     const undoBlockedReason = computed((): string => {
-        const voyage = booking.card.value?.voyage ?? null;
-        if (!hasBoarded.value || !isControlPanelTripFinished(voyage)) {
-            return '';
-        }
-        return voyage?.status === 'completed'
-            ? t('programsControlAdmin.undoBlockedByArrival')
-            : t('programsControlAdmin.undoBlockedByCancellation');
+        const block = voyageActionBlock(booking.card.value?.voyage ?? null, 'undoCheckIn');
+        return hasBoarded.value && block !== null ? t(block) : '';
     });
 
     const canUndoCheckIn = computed(() => hasBoarded.value && undoBlockedReason.value === '');
