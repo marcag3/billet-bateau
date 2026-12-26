@@ -146,7 +146,7 @@ final class UnsentEmailWarnings
     {
         $query
             ->whereNull('confirmation_expires_at')
-            ->whereRaw("trim(coalesce(contact_email, '')) <> ''")
+            ->withContactEmail()
             ->whereDoesntHave('checkIn')
             ->whereDoesntHave('passengers')
             ->whereHas('trip', static fn (Builder $trip) => $trip

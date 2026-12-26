@@ -174,6 +174,14 @@ class Booking extends Model
     /**
      * @param  Builder<Booking>  $query
      */
+    public function scopeWithContactEmail(Builder $query): void
+    {
+        $query->whereRaw("trim(coalesce(contact_email, '')) <> ''");
+    }
+
+    /**
+     * @param  Builder<Booking>  $query
+     */
     public function scopeForEmail(Builder $query, string $email): void
     {
         $query->whereRaw('lower(contact_email) = ?', [Customer::normalizeEmail($email)]);

@@ -16,6 +16,7 @@ use App\Notifications\BookingDepartureReminderNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -51,7 +52,6 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
     private function createPublicBooking(
         string $departureAt = self::DEPARTURE,
         string $bookedAt = '2026-06-10 12:00',
-        bool $withCancelToken = true,
     ): array {
         $u = User::factory()->create();
         $program = Program::factory()->withOwner($u)->create([
@@ -81,8 +81,8 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
             'contact_name' => 'Alex River',
             'contact_email' => 'alex@example.com',
             'contact_locale' => 'en',
-            'cancel_token_hash' => $withCancelToken ? hash('sha256', $plainToken) : null,
-            'cancel_token' => $withCancelToken ? $plainToken : null,
+            'cancel_token_hash' => hash('sha256', $plainToken),
+            'cancel_token' => $plainToken,
             'created_at' => $this->local($bookedAt),
         ]);
 
@@ -96,6 +96,17 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         ]);
 
         return [$booking, $plainToken, $trip, $type];
+    }
+
+    /**
+     * Like the ones that devices upload: without a token nor a language, and dated by the server.
+     */
+    private function createStaffBooking(string $receivedAt = '2026-06-10 12:00'): Booking
+    {
+        [$booking] = $this->createPublicBooking(bookedAt: $receivedAt);
+        $booking->update(['cancel_token_hash' => null, 'cancel_token' => null, 'contact_locale' => null]);
+
+        return $booking;
     }
 
     /**
@@ -199,17 +210,80 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         $this->assertNull($booking->fresh()->early_reminder_sent_at);
     }
 
-    public function test_command_skips_staff_booking_without_cancel_token(): void
+    /**
+     * @param  list<string>  $runs
+     * @param  list<DepartureReminder>  $expected
+     */
+    #[DataProvider('staffBookingSchedules')]
+    public function test_command_reminds_guests_booked_by_staff_except_on_the_day_itself(string $receivedAt, array $runs, array $expected): void
     {
-        Notification::fake();
+        $this->createStaffBooking($receivedAt);
 
-        $this->createPublicBooking(withCancelToken: false);
+        $this->assertSame($expected, $this->remindersSentAt($runs));
+    }
 
-        $this->artisan('bookings:send-departure-reminders')
-            ->expectsOutput('Sent 0 departure reminder(s).')
-            ->assertSuccessful();
+    /**
+     * @return array<string, array{0: string, 1: list<string>, 2: list<DepartureReminder>}>
+     */
+    public static function staffBookingSchedules(): array
+    {
+        $allRuns = ['2026-06-17 14:00', '2026-06-17 14:15', '2026-06-18 15:15', '2026-06-19 07:00', '2026-06-19 07:15', '2026-06-19 13:45'];
 
+        return [
+            'several days ahead' => ['2026-06-10 12:00', $allRuns, [DepartureReminder::Early, DepartureReminder::Morning]],
+            'made offline, received after the early reminder was due' => ['2026-06-18 15:00', array_slice($allRuns, 2), [DepartureReminder::Morning]],
+            'made offline, received after the morning reminder was due' => ['2026-06-19 09:00', array_slice($allRuns, 5), []],
+            'walk-in who boards later that day' => ['2026-06-19 13:30', ['2026-06-19 13:45'], []],
+        ];
+    }
+
+    public function test_reminder_of_a_staff_booking_gives_the_trip_in_french_with_only_the_button_that_works(): void
+    {
+        config(['mail.default' => 'array']);
+        $booking = $this->createStaffBooking();
+        $booking->program->update(['line_1' => '10 Dock Street', 'city' => 'Québec']);
+
+        $this->artisan('bookings:send-departure-reminders')->assertSuccessful();
+
+        $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+        $this->assertSame('alex@example.com', $email->getTo()[0]->getAddress());
+        $this->assertSame('Rappel — votre réservation pour Harbor Tours', $email->getSubject());
+        foreach ([html_entity_decode($email->getHtmlBody(), ENT_QUOTES), html_entity_decode($email->getTextBody(), ENT_QUOTES)] as $body) {
+            $this->assertStringContainsString('vendredi 19 juin 2026 à 14:00', $body);
+            $this->assertStringContainsString('10 Dock Street', $body);
+            $this->assertStringContainsString('1 × Adult', $body);
+            $this->assertStringContainsString(url('/customer/bookings'), $body);
+            $this->assertStringNotContainsString('/bookings/confirm', $body);
+            $this->assertStringNotContainsString('/bookings/cancel', $body);
+            $this->assertStringNotContainsString('Dites-nous si vous venez', $body);
+        }
+    }
+
+    #[DataProvider('staffBookingsWithoutReminder')]
+    public function test_command_skips_staff_booking_that_expects_no_email(callable $change): void
+    {
+        $booking = $this->createStaffBooking();
+        $change($booking);
+
+        $this->assertSame([], $this->remindersSentAt(['2026-06-17 14:00', '2026-06-19 07:00']));
         Notification::assertNothingSent();
+    }
+
+    /**
+     * @return array<string, array{0: callable(Booking): mixed}>
+     */
+    public static function staffBookingsWithoutReminder(): array
+    {
+        return [
+            'blank email' => [static fn (Booking $booking) => $booking->update(['contact_email' => ' '])],
+            'cancelled' => [static fn (Booking $booking) => $booking->delete()],
+            'one seat given away' => [static fn (Booking $booking) => $booking->bookingTickets()->firstOrFail()->update(['released_at' => now()])],
+            'no ticket left' => [static fn (Booking $booking) => $booking->bookingTickets()->delete()],
+            'boarded early' => [static fn (Booking $booking) => CheckIn::factory()->forBookingAndVoyage(
+                $booking,
+                Voyage::factory()->forTrip($booking->trip)->create(['status' => VoyageStatus::Draft]),
+            )->create()],
+        ];
     }
 
     public function test_command_skips_booking_that_is_not_confirmed(): void

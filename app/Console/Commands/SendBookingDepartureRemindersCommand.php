@@ -17,16 +17,16 @@ class SendBookingDepartureRemindersCommand extends Command
 {
     protected $signature = 'bookings:send-departure-reminders';
 
-    protected $description = 'Send public bookings their reminder emails: 48 hours before departure and on the morning of departure.';
+    protected $description = 'Send the guests of confirmed bookings their reminder emails: 48 hours before departure and on the morning of departure.';
 
     public function handle(CancelPublicBookingAction $cancelAction): int
     {
         $sentCount = 0;
 
         Booking::query()
-            ->whereNotNull('cancel_token_hash')
-            ->whereNotNull('contact_email')
+            ->withContactEmail()
             ->whereNull('confirmation_expires_at')
+            ->has('bookingTickets')
             ->whereNull(DepartureReminder::Morning->value)
             ->whereHas('trip', static function ($query): void {
                 $query->whereBetween('scheduled_departure_at', [
