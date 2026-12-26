@@ -2,9 +2,10 @@
 
 namespace App\Actions;
 
-use App\Data\Programs\PublicBookingCancelPreviewData;
+use App\Data\Programs\GuestBookingSummaryData;
 use App\Models\Booking;
 use App\Support\ArrivalDeadline;
+use App\Support\Bookings\GuestBookingRights;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -12,14 +13,12 @@ use Illuminate\Validation\ValidationException;
  */
 final class ConfirmPublicBookingAttendanceAction
 {
-    public function __construct(private readonly CancelPublicBookingAction $cancelAction) {}
-
     /**
-     * @return array{valid: bool, reason?: string, data?: PublicBookingCancelPreviewData}
+     * @return array{valid: bool, reason?: string, data?: GuestBookingSummaryData}
      */
     public function preview(string $token): array
     {
-        $booking = $this->cancelAction->resolveBooking($token);
+        $booking = Booking::findByCancelToken($token);
         $blockReason = $this->blockReason($booking);
 
         if ($booking === null || $blockReason !== null) {
@@ -31,16 +30,16 @@ final class ConfirmPublicBookingAttendanceAction
 
         return [
             'valid' => true,
-            'data' => $this->cancelAction->toPreviewData($booking),
+            'data' => GuestBookingSummaryData::forBooking($booking),
         ];
     }
 
     /**
      * @throws ValidationException
      */
-    public function confirm(string $token): PublicBookingCancelPreviewData
+    public function confirm(string $token): GuestBookingSummaryData
     {
-        $booking = $this->cancelAction->resolveBooking($token);
+        $booking = Booking::findByCancelToken($token);
         $blockReason = $this->blockReason($booking);
 
         if ($booking === null || $blockReason !== null) {
@@ -53,7 +52,7 @@ final class ConfirmPublicBookingAttendanceAction
             $booking->update(['attendance_confirmed_at' => now()]);
         }
 
-        return $this->cancelAction->toPreviewData($booking);
+        return GuestBookingSummaryData::forBooking($booking);
     }
 
     private function blockReason(?Booking $booking): ?string
@@ -62,7 +61,7 @@ final class ConfirmPublicBookingAttendanceAction
             return 'invalid';
         }
 
-        $reason = $this->cancelAction->cancellationBlockReason($booking);
+        $reason = GuestBookingRights::blockReason($booking);
         if ($reason !== null) {
             return $reason;
         }

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Actions\CancelPublicBookingAction;
 use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
@@ -14,6 +13,7 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\BookingCancellationNotification;
+use App\Support\BookingMailFormatter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -198,7 +198,7 @@ class PublicBookingCancelApiTest extends TestCase
             'custom_fields' => [],
         ]);
 
-        $booking->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
+        $booking->load(BookingMailFormatter::RELATIONS);
 
         $mail = $this->toMail((new BookingCancellationNotification($booking))->locale('en'));
 

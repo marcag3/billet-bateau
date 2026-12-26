@@ -22,17 +22,14 @@ use Illuminate\Validation\ValidationException;
  */
 final class PublicBookingHoldAction
 {
-    public function __construct(
-        private readonly CancelPublicBookingAction $cancelAction,
-        private readonly BookingLifecycle $lifecycle,
-    ) {}
+    public function __construct(private readonly BookingLifecycle $lifecycle) {}
 
     /**
      * @throws ModelNotFoundException
      */
     public function show(#[\SensitiveParameter] string $token): PublicBookingCreatedData
     {
-        return $this->toData($this->find($token));
+        return PublicBookingCreatedData::forBooking($this->find($token));
     }
 
     /**
@@ -58,7 +55,7 @@ final class PublicBookingHoldAction
 
         SendBookingEmailLinkAction::dispatch($booking);
 
-        return $this->toData($booking);
+        return PublicBookingCreatedData::forBooking($booking);
     }
 
     /**
@@ -110,7 +107,7 @@ final class PublicBookingHoldAction
             SendBookingEmailLinkAction::dispatch($booking);
         }
 
-        return $this->toData($booking);
+        return PublicBookingCreatedData::forBooking($booking);
     }
 
     private function find(#[\SensitiveParameter] string $token): Booking
@@ -137,12 +134,5 @@ final class PublicBookingHoldAction
         if ($refusal !== null) {
             throw ValidationException::withMessages(['booking' => [$refusal]]);
         }
-    }
-
-    private function toData(Booking $booking): PublicBookingCreatedData
-    {
-        $booking->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
-
-        return PublicBookingCreatedData::forBooking($booking, $this->cancelAction->toPreviewData($booking));
     }
 }

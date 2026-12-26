@@ -2,7 +2,6 @@
 
 namespace App\Data\Programs;
 
-use App\Actions\CancelPublicBookingAction;
 use App\Enums\PublicBookingStatus;
 use App\Models\Booking;
 use Spatie\LaravelData\Data;
@@ -18,21 +17,17 @@ final class PublicBookingCreatedData extends Data
         public string $contact_email,
         /** End of the hold while the guest confirms their email address; null once confirmed. */
         public ?string $confirmation_expires_at,
-        public PublicBookingCancelPreviewData $summary,
+        public GuestBookingSummaryData $summary,
         /** Null when it is not known, or not to be paid. */
         public ?BookingTotalData $total,
         /** Proves later that the request comes from the device that booked. Only in the answer to the booking itself. */
         public ?string $guest_token = null,
     ) {}
 
-    /**
-     * @param  Booking  $booking  With {@see CancelPublicBookingAction::PREVIEW_RELATIONS}.
-     */
-    public static function forBooking(
-        Booking $booking,
-        PublicBookingCancelPreviewData $summary,
-        #[\SensitiveParameter] ?string $guestToken = null,
-    ): self {
+    public static function forBooking(Booking $booking, #[\SensitiveParameter] ?string $guestToken = null): self
+    {
+        $summary = GuestBookingSummaryData::forBooking($booking);
+
         return new self(
             id: (string) $booking->getKey(),
             status: PublicBookingStatus::of($booking),

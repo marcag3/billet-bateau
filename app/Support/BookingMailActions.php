@@ -2,9 +2,9 @@
 
 namespace App\Support;
 
-use App\Actions\CancelPublicBookingAction;
 use App\Models\Booking;
 use App\Models\Program;
+use App\Support\Bookings\GuestBookingRights;
 use App\Support\Trips\PublicTripOptions;
 use Illuminate\Notifications\Messages\MailMessage;
 
@@ -27,7 +27,7 @@ final class BookingMailActions
 
     public static function addTo(MailMessage $message, Booking $booking, bool $asksAttendance = false): MailMessage
     {
-        $canChange = app(CancelPublicBookingAction::class)->cancellationBlockReason($booking) === null;
+        $canChange = GuestBookingRights::blockReason($booking) === null;
         $isInMyBookings = $booking->isConfirmed();
         $canMove = $canChange && $isInMyBookings && $booking->program !== null && PublicTripOptions::isOpen($booking->program);
         $token = $canChange ? (string) $booking->plainCancelToken() : '';

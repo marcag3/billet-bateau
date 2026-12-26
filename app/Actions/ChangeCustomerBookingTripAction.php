@@ -9,6 +9,7 @@ use App\Models\TicketType;
 use App\Models\Trip;
 use App\Support\Bookings\BookingLifecycle;
 use App\Support\Bookings\BookingSnapshot;
+use App\Support\Bookings\GuestBookingRights;
 use App\Support\Bookings\TripTicketConstraints;
 use App\Support\Trips\PublicTripOptions;
 use Illuminate\Validation\ValidationException;
@@ -23,10 +24,7 @@ use Illuminate\Validation\ValidationException;
  */
 final class ChangeCustomerBookingTripAction
 {
-    public function __construct(
-        private readonly CancelPublicBookingAction $cancelAction,
-        private readonly BookingLifecycle $lifecycle,
-    ) {}
+    public function __construct(private readonly BookingLifecycle $lifecycle) {}
 
     /**
      * @throws ValidationException
@@ -40,7 +38,7 @@ final class ChangeCustomerBookingTripAction
 
         $before = null;
         $this->lifecycle->moveByGuest($booking, $tripId, function (Booking $locked) use ($tripId, &$before): void {
-            $this->cancelAction->assertGuestCanChange($locked->load(CancelPublicBookingAction::PREVIEW_RELATIONS));
+            GuestBookingRights::assertCanChange($locked);
             $this->assertOffered($locked, $tripId);
             $before = BookingSnapshot::of((string) $locked->getKey());
         });
@@ -62,6 +60,7 @@ final class ChangeCustomerBookingTripAction
             ]);
         }
 
+        $booking->loadMissing('bookingTickets.ticketType');
         TripTicketConstraints::forTrip($trip)?->assertAccepts(
             $booking->bookingTickets->countBy('ticket_type_id')->all(),
             $booking->bookingTickets->map(static fn (BookingTicket $ticket): TicketType => $ticket->ticketType)->keyBy('id'),

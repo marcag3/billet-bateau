@@ -2,12 +2,12 @@
 
 namespace App\Console\Commands;
 
-use App\Actions\CancelPublicBookingAction;
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Notifications\BookingDepartureReminderNotification;
 use App\Support\AppLocale;
 use App\Support\BookingMailFormatter;
+use App\Support\Bookings\GuestBookingRights;
 use App\Support\DepartureReminderSchedule;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Notification;
@@ -19,7 +19,7 @@ class SendBookingDepartureRemindersCommand extends Command
 
     protected $description = 'Send the guests of confirmed bookings their reminder emails: 48 hours before departure and on the morning of departure.';
 
-    public function handle(CancelPublicBookingAction $cancelAction): int
+    public function handle(): int
     {
         $sentCount = 0;
 
@@ -35,11 +35,11 @@ class SendBookingDepartureRemindersCommand extends Command
                 ]);
             })
             ->with(BookingMailFormatter::RELATIONS)
-            ->chunkById(100, function ($bookings) use ($cancelAction, &$sentCount): void {
+            ->chunkById(100, function ($bookings) use (&$sentCount): void {
                 foreach ($bookings as $booking) {
                     $reminder = DepartureReminderSchedule::dueReminder($booking, now());
 
-                    if ($reminder === null || $cancelAction->cancellationBlockReason($booking) !== null) {
+                    if ($reminder === null || GuestBookingRights::blockReason($booking) !== null) {
                         continue;
                     }
 

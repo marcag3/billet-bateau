@@ -7,6 +7,7 @@ use App\Models\BookingTicket;
 use App\Models\TicketType;
 use App\Support\Bookings\BookingLock;
 use App\Support\Bookings\BookingSnapshot;
+use App\Support\Bookings\GuestBookingRights;
 use App\Support\Bookings\TicketTypeDependencies;
 use App\Support\Bookings\TripTicketConstraints;
 use Illuminate\Database\Eloquent\Collection;
@@ -18,8 +19,6 @@ use Illuminate\Validation\ValidationException;
  */
 final class ReduceCustomerBookingAction
 {
-    public function __construct(private readonly CancelPublicBookingAction $cancelAction) {}
-
     /**
      * @param  array<string, int>  $quantitiesToKeep  By ticket type id; a type left out keeps all its tickets.
      *
@@ -29,8 +28,9 @@ final class ReduceCustomerBookingAction
     {
         $before = null;
         $removedCount = DB::transaction(function () use ($booking, $quantitiesToKeep, &$before): int {
-            $locked = BookingLock::acquireForGuest($booking, 'booking')->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
-            $this->cancelAction->assertGuestCanChange($locked);
+            $locked = BookingLock::acquireForGuest($booking, 'booking');
+            GuestBookingRights::assertCanChange($locked);
+            $locked->loadMissing(['trip', 'bookingTickets.ticketType']);
 
             $before = BookingSnapshot::of((string) $locked->getKey());
 

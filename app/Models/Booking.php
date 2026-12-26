@@ -212,6 +212,23 @@ class Booking extends Model
         return hash('sha256', $token);
     }
 
+    public static function hashCancelToken(#[\SensitiveParameter] string $token): string
+    {
+        return hash('sha256', $token);
+    }
+
+    /**
+     * The booking of the links to cancel it and to answer a reminder, null once it is cancelled.
+     */
+    public static function findByCancelToken(#[\SensitiveParameter] string $token): ?self
+    {
+        if (preg_match('/^[A-Za-z0-9]{64}$/D', $token) !== 1) {
+            return null;
+        }
+
+        return self::query()->where('cancel_token_hash', self::hashCancelToken($token))->first();
+    }
+
     public function plainCancelToken(): ?string
     {
         $raw = $this->getAttributes()['cancel_token'] ?? null;

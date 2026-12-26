@@ -2,9 +2,10 @@
 
 namespace App\Data\Programs;
 
-use App\Actions\CancelPublicBookingAction;
 use App\Models\Booking;
+use App\Support\Bookings\GuestBookingRights;
 use App\Support\Bookings\TripTicketConstraints;
+use Illuminate\Database\Eloquent\Collection;
 use Spatie\LaravelData\Data;
 
 /**
@@ -24,7 +25,7 @@ final class CustomerBookingData extends Data
     public function __construct(
         public string $status,
         public ?string $block_reason,
-        public PublicBookingCancelPreviewData $summary,
+        public GuestBookingSummaryData $summary,
         public array $ticket_types,
         public array $ticket_quantities,
         public array $ticket_prices,
@@ -32,7 +33,21 @@ final class CustomerBookingData extends Data
         public int $min_tickets,
     ) {}
 
-    public static function fromModel(Booking $booking, CancelPublicBookingAction $cancelAction): self
+    /**
+     * Loads what all of them need at once.
+     *
+     * @param  Collection<int, Booking>  $bookings
+     * @return list<self> In the same order.
+     */
+    public static function forBookings(Collection $bookings): array
+    {
+        GuestBookingRights::loadFor($bookings);
+        GuestBookingSummaryData::loadFor($bookings);
+
+        return array_values($bookings->map(self::forBooking(...))->all());
+    }
+
+    private static function forBooking(Booking $booking): self
     {
         $tickets = $booking->bookingTickets;
         $hasDeparted = $booking->trip === null || $booking->trip->scheduled_departure_at->isPast();
@@ -43,8 +58,8 @@ final class CustomerBookingData extends Data
                 $hasDeparted => 'past',
                 default => 'upcoming',
             },
-            block_reason: $booking->trashed() ? 'cancelled' : $cancelAction->cancellationBlockReason($booking),
-            summary: $cancelAction->toPreviewData($booking),
+            block_reason: $booking->trashed() ? 'cancelled' : GuestBookingRights::blockReason($booking),
+            summary: GuestBookingSummaryData::forBooking($booking),
             ticket_types: PublicBookingTicketTypeOptionData::forBooking($booking),
             ticket_quantities: $tickets->countBy('ticket_type_id')->all(),
             ticket_prices: BookingTotalData::ticketPrices($booking),

@@ -22,7 +22,8 @@ final class SendBookingConfirmationNotificationAction
             return;
         }
 
-        $booking->load(BookingMailFormatter::RELATIONS);
+        // On a copy: these relations have only the columns that the email needs, and the caller may read others.
+        $booking = $booking->withoutRelations()->load(BookingMailFormatter::RELATIONS);
 
         Notification::route('mail', $booking->contact_email)
             ->notify(

@@ -20,6 +20,7 @@ use App\Notifications\BookingModifiedNotification;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -54,6 +55,21 @@ class CustomerBookingApiTest extends TestCase
                 $response->json('data'),
             ),
         );
+    }
+
+    public function test_reads_all_the_bookings_at_once(): void
+    {
+        foreach ([now()->subDay(), now()->addDay(), now()->addWeek()] as $departure) {
+            $this->booking($this->trip($this->program(), $departure));
+        }
+        $this->booking($this->trip($this->program()))->delete();
+        $this->signIn();
+        DB::enableQueryLog();
+
+        $this->getJson('/api/customer/bookings')->assertOk()->assertJsonCount(4, 'data');
+
+        // The bookings, then the trips, products, boat types, voyages, check-ins, passengers, tickets, their types and the programs.
+        $this->assertLessThanOrEqual(10, count(DB::getRawQueryLog()));
     }
 
     public function test_leaves_out_bookings_whose_address_is_not_confirmed(): void

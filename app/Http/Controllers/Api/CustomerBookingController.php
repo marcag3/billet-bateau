@@ -10,6 +10,7 @@ use App\Data\Programs\PublicBookingTripOptionData;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Customer;
+use App\Support\Bookings\GuestBookingRights;
 use App\Support\Trips\PublicTripOptions;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
@@ -22,19 +23,15 @@ use Illuminate\Support\Facades\Auth;
  */
 class CustomerBookingController extends Controller
 {
-    public function __construct(private readonly CancelPublicBookingAction $cancelAction) {}
-
     public function index(): JsonResponse
     {
         $bookings = $this->customer()->confirmedBookings()
             ->withTrashed()
-            ->with(CancelPublicBookingAction::PREVIEW_RELATIONS)
+            ->with('trip')
             ->get()
-            ->sortBy(static fn (Booking $booking) => $booking->trip?->scheduled_departure_at)
-            ->map(fn (Booking $booking): CustomerBookingData => CustomerBookingData::fromModel($booking, $this->cancelAction))
-            ->values();
+            ->sortBy(static fn (Booking $booking) => $booking->trip?->scheduled_departure_at);
 
-        return response()->json(['data' => $bookings]);
+        return response()->json(['data' => CustomerBookingData::forBookings($bookings)]);
     }
 
     /**
@@ -42,8 +39,9 @@ class CustomerBookingController extends Controller
      */
     public function trips(string $bookingId): JsonResponse
     {
-        $booking = $this->booking($bookingId)->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
-        $this->cancelAction->assertGuestCanChange($booking);
+        $booking = $this->booking($bookingId);
+        GuestBookingRights::assertCanChange($booking);
+        $booking->loadMissing('bookingTickets');
 
         $program = $booking->program()->firstOrFail();
         $seats = $booking->bookingTickets->count();
@@ -84,9 +82,9 @@ class CustomerBookingController extends Controller
         return response()->json([], 204);
     }
 
-    public function cancel(string $bookingId): JsonResponse
+    public function cancel(string $bookingId, CancelPublicBookingAction $action): JsonResponse
     {
-        $this->cancelAction->cancelBooking($this->booking($bookingId), 'booking');
+        $action->cancelBooking($this->booking($bookingId), 'booking');
 
         return response()->json([], 204);
     }

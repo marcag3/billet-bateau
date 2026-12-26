@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Data\Programs\GuestBookingSummaryData;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\CustomerLink;
@@ -16,10 +17,7 @@ use Illuminate\Validation\ValidationException;
  */
 final class UseCustomerLinkAction
 {
-    public function __construct(
-        private readonly CancelPublicBookingAction $cancelAction,
-        private readonly BookingLifecycle $lifecycle,
-    ) {}
+    public function __construct(private readonly BookingLifecycle $lifecycle) {}
 
     /**
      * Only reads: mail filters open links on their own.
@@ -36,19 +34,11 @@ final class UseCustomerLinkAction
             return ['valid' => false, 'reason' => $refusal ?? 'invalid'];
         }
 
-        $booking?->load([
-            'program:id,name,slug,is_active,end_date,line_1,line_2,city,postal_code,country,timezone',
-            'trip:id,scheduled_departure_at,product_id',
-            'trip.product:id,name,description,banner_object_key,boat_type_id',
-            'trip.product.boatType:id,banner_object_key',
-            'bookingTickets.ticketType:id,title',
-        ]);
-
         return [
             'valid' => true,
             'data' => [
                 'email' => $link->email,
-                'booking' => $booking === null ? null : $this->cancelAction->toPreviewData($booking),
+                'booking' => $booking === null ? null : GuestBookingSummaryData::forBooking($booking),
                 'confirmation_expires_at' => $booking?->confirmation_expires_at?->toIso8601String(),
             ],
         ];

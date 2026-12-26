@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::index
-* @see app/Http/Controllers/Api/CustomerBookingController.php:27
+* @see app/Http/Controllers/Api/CustomerBookingController.php:26
 * @route '/api/customer/bookings'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::index
-* @see app/Http/Controllers/Api/CustomerBookingController.php:27
+* @see app/Http/Controllers/Api/CustomerBookingController.php:26
 * @route '/api/customer/bookings'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::index
-* @see app/Http/Controllers/Api/CustomerBookingController.php:27
+* @see app/Http/Controllers/Api/CustomerBookingController.php:26
 * @route '/api/customer/bookings'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::index
-* @see app/Http/Controllers/Api/CustomerBookingController.php:27
+* @see app/Http/Controllers/Api/CustomerBookingController.php:26
 * @route '/api/customer/bookings'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::trips
-* @see app/Http/Controllers/Api/CustomerBookingController.php:43
+* @see app/Http/Controllers/Api/CustomerBookingController.php:40
 * @route '/api/customer/bookings/{bookingId}/trips'
 */
 export const trips = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -60,7 +60,7 @@ trips.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::trips
-* @see app/Http/Controllers/Api/CustomerBookingController.php:43
+* @see app/Http/Controllers/Api/CustomerBookingController.php:40
 * @route '/api/customer/bookings/{bookingId}/trips'
 */
 trips.url = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -87,7 +87,7 @@ trips.url = (args: { bookingId: string | number } | [bookingId: string | number 
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::trips
-* @see app/Http/Controllers/Api/CustomerBookingController.php:43
+* @see app/Http/Controllers/Api/CustomerBookingController.php:40
 * @route '/api/customer/bookings/{bookingId}/trips'
 */
 trips.get = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -97,7 +97,7 @@ trips.get = (args: { bookingId: string | number } | [bookingId: string | number 
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::trips
-* @see app/Http/Controllers/Api/CustomerBookingController.php:43
+* @see app/Http/Controllers/Api/CustomerBookingController.php:40
 * @route '/api/customer/bookings/{bookingId}/trips'
 */
 trips.head = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -107,7 +107,7 @@ trips.head = (args: { bookingId: string | number } | [bookingId: string | number
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::changeTrip
-* @see app/Http/Controllers/Api/CustomerBookingController.php:64
+* @see app/Http/Controllers/Api/CustomerBookingController.php:62
 * @route '/api/customer/bookings/{bookingId}/trip'
 */
 export const changeTrip = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -122,7 +122,7 @@ changeTrip.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::changeTrip
-* @see app/Http/Controllers/Api/CustomerBookingController.php:64
+* @see app/Http/Controllers/Api/CustomerBookingController.php:62
 * @route '/api/customer/bookings/{bookingId}/trip'
 */
 changeTrip.url = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -149,7 +149,7 @@ changeTrip.url = (args: { bookingId: string | number } | [bookingId: string | nu
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::changeTrip
-* @see app/Http/Controllers/Api/CustomerBookingController.php:64
+* @see app/Http/Controllers/Api/CustomerBookingController.php:62
 * @route '/api/customer/bookings/{bookingId}/trip'
 */
 changeTrip.patch = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -159,7 +159,7 @@ changeTrip.patch = (args: { bookingId: string | number } | [bookingId: string | 
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::reduce
-* @see app/Http/Controllers/Api/CustomerBookingController.php:74
+* @see app/Http/Controllers/Api/CustomerBookingController.php:72
 * @route '/api/customer/bookings/{bookingId}/tickets'
 */
 export const reduce = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -174,7 +174,7 @@ reduce.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::reduce
-* @see app/Http/Controllers/Api/CustomerBookingController.php:74
+* @see app/Http/Controllers/Api/CustomerBookingController.php:72
 * @route '/api/customer/bookings/{bookingId}/tickets'
 */
 reduce.url = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -201,7 +201,7 @@ reduce.url = (args: { bookingId: string | number } | [bookingId: string | number
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::reduce
-* @see app/Http/Controllers/Api/CustomerBookingController.php:74
+* @see app/Http/Controllers/Api/CustomerBookingController.php:72
 * @route '/api/customer/bookings/{bookingId}/tickets'
 */
 reduce.patch = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -211,7 +211,7 @@ reduce.patch = (args: { bookingId: string | number } | [bookingId: string | numb
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::cancel
-* @see app/Http/Controllers/Api/CustomerBookingController.php:87
+* @see app/Http/Controllers/Api/CustomerBookingController.php:85
 * @route '/api/customer/bookings/{bookingId}'
 */
 export const cancel = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -226,7 +226,7 @@ cancel.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::cancel
-* @see app/Http/Controllers/Api/CustomerBookingController.php:87
+* @see app/Http/Controllers/Api/CustomerBookingController.php:85
 * @route '/api/customer/bookings/{bookingId}'
 */
 cancel.url = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -253,7 +253,7 @@ cancel.url = (args: { bookingId: string | number } | [bookingId: string | number
 
 /**
 * @see \App\Http\Controllers\Api\CustomerBookingController::cancel
-* @see app/Http/Controllers/Api/CustomerBookingController.php:87
+* @see app/Http/Controllers/Api/CustomerBookingController.php:85
 * @route '/api/customer/bookings/{bookingId}'
 */
 cancel.delete = (args: { bookingId: string | number } | [bookingId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
