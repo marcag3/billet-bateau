@@ -48,7 +48,7 @@ function scopeOf(
     };
 }
 
-/** What `CancelVoyageAction` cancels on the server. */
+/** What `VoyageLifecycle::cancelTrip()` cancels on the server. */
 export function tripCancellationScope(input: ScopeInput): CancellationScope {
     return scopeOf(
         input,
@@ -57,7 +57,7 @@ export function tripCancellationScope(input: ScopeInput): CancellationScope {
 }
 
 /**
- * What `UncancelVoyageAction` restores on the server. The server cancels the bookings of a cancelled trip:
+ * What `VoyageLifecycle::restoreTrip()` restores on the server. The server cancels the bookings of a cancelled trip:
  * those still active here are cancelled, then restored, once the device syncs.
  */
 export function tripRestorationScope(input: ScopeInput & { voyageId: string }): CancellationScope {

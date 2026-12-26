@@ -2,8 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Actions\CancelVoyageAction;
-use App\Actions\UncancelVoyageAction;
+use App\Data\PowerSync\Voyages\VoyagePatchData;
 use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
@@ -14,6 +13,7 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\TripCancellationNotification;
+use App\Support\Voyages\VoyageLifecycle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -97,7 +97,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
         $sale = $this->sale();
         $this->upload($sale);
 
-        UncancelVoyageAction::run($this->voyage, $this->staff->getKey());
+        app(VoyageLifecycle::class)->change($this->voyage->refresh(), new VoyagePatchData(status: 'ready'));
         Notification::fake();
         $this->upload($sale)->assertJsonPath('results.*.warnings', [null, null, null, null]);
 
@@ -111,7 +111,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
     public function test_sale_on_a_trip_restored_before_it_arrives_is_an_ordinary_one(): void
     {
         $this->cancelTrip();
-        UncancelVoyageAction::run($this->voyage, $this->staff->getKey());
+        app(VoyageLifecycle::class)->change($this->voyage->refresh(), new VoyagePatchData(status: 'ready'));
         $sale = $this->sale();
 
         $this->upload($sale)->assertJsonPath('results.*.warnings', [null, null, null, null]);
@@ -303,7 +303,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
 
     private function cancelTrip(): void
     {
-        CancelVoyageAction::run($this->voyage, $this->staff->getKey());
+        app(VoyageLifecycle::class)->cancel($this->voyage);
     }
 
     private function assertCancelledWithTrip(string $bookingId): Booking

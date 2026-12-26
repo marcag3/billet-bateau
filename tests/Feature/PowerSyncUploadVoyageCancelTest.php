@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Actions\CancelVoyageAction;
 use App\Enums\VoyageStatus;
 use App\Models\Boat;
 use App\Models\Booking;
@@ -13,6 +12,7 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\TripCancellationNotification;
+use App\Support\Voyages\VoyageLifecycle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -213,7 +213,7 @@ class PowerSyncUploadVoyageCancelTest extends TestCase
             Boat::factory()->create(['program_id' => $trip->program_id]),
             ['id' => (string) Str::ulid()],
         );
-        CancelVoyageAction::run($voyage, $user->getKey());
+        app(VoyageLifecycle::class)->cancel($voyage);
         Notification::fake();
 
         $this->actingAs($user)->postJson('/api/powersync/upload', [

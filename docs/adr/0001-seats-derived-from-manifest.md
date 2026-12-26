@@ -35,7 +35,7 @@ A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupanc
 | Server | `app/Actions/UseCustomerLinkAction.php`                              | Guest confirming, refused once the hold expired                                                |
 | Server | `app/Actions/ChangeCustomerBookingTripAction.php`                    | Guest moving their booking, guarded, with both trips locked                                    |
 | Server | `app/Support/Bookings/GuestBookingLock.php`                          | Locks taken before a guest changes or cancels their booking                                    |
-| Server | `app/Actions/CancelVoyageAction.php`                                 | Staff cancelling a trip and its bookings, with the trip locked                                 |
+| Server | `app/Support/Voyages/VoyageLifecycle.php`                            | Staff cancelling a trip and its bookings, with the trip locked                                 |
 | Server | `app/Actions/PowerSync/ApplyBooking{,Ticket}PowerSyncCrudAction.php` | Staff bookings and tickets, guarded, except a confirmation                                     |
 | Server | `app/Actions/PowerSync/ApplyPassengerPowerSyncCrudAction.php`        | Boarding, unguarded on purpose                                                                 |
 | Server | `app/Support/Bookings/BoardedBooking.php`                            | Booking of whoever boarded, cancelled or moved meanwhile                                       |

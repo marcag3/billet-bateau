@@ -129,7 +129,7 @@ function blockUnless(isAllowed: boolean, reason: string): string | null {
     return isAllowed ? null : reason;
 }
 
-/** They allow nothing that the server refuses (`ApplyVoyagePowerSyncCrudAction`, `ArrivedManifest`). */
+/** They allow nothing that the server refuses (`VoyageLifecycle`, `ArrivedManifest`). */
 const ACTION_BLOCKS: {
     [Action in VoyageAction]: (voyage: Departure, ...context: ActionContext[Action]) => string | null;
 } = {

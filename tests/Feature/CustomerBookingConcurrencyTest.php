@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Actions\CancelPublicBookingAction;
-use App\Actions\CancelVoyageAction;
 use App\Actions\ChangeCustomerBookingTripAction;
 use App\Actions\CreatePublicBookingAction;
 use App\Actions\PowerSync\ApplyPowerSyncUploadBatchAction;
@@ -21,6 +20,7 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Support\Trips\TripSeatOccupancy;
+use App\Support\Voyages\VoyageLifecycle;
 use Closure;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -110,7 +110,7 @@ class CustomerBookingConcurrencyTest extends TestCase
         $this->race([
             self::move($arriving, $cancelledTrip),
             self::move($leaving, $otherTrip),
-            self::cancelVoyage($voyage, $this->staff),
+            self::cancelVoyage($voyage),
         ]);
 
         foreach ([$arriving, $leaving] as $booking) {
@@ -145,7 +145,7 @@ class CustomerBookingConcurrencyTest extends TestCase
                 'id' => $movedBooking->getKey(),
                 'data' => ['trip_id' => $trip->getKey()],
             ]], $this->staff),
-            self::cancelVoyage($voyage, $this->staff),
+            self::cancelVoyage($voyage),
         ]);
 
         $this->assertSame(array_fill(0, 6, true), $applied);
@@ -362,11 +362,11 @@ class CustomerBookingConcurrencyTest extends TestCase
         ], $this->staff);
     }
 
-    private static function cancelVoyage(Voyage $voyage, User $staff): Closure
+    private static function cancelVoyage(Voyage $voyage): Closure
     {
-        [$voyageId, $staffId] = [$voyage->getKey(), $staff->getKey()];
+        $voyageId = $voyage->getKey();
 
-        return static fn () => CancelVoyageAction::run(Voyage::query()->findOrFail($voyageId), $staffId);
+        return static fn () => app(VoyageLifecycle::class)->cancel(Voyage::query()->findOrFail($voyageId));
     }
 
     private function book(Trip $trip): Closure

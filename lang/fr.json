@@ -1,7 +1,6 @@
 {
     ":count × :title": ":count × :title",
     "A completed departure cannot be modified.": "Un départ terminé ne peut plus être modifié.",
-    "A completed departure cannot change status.": "Un départ terminé ne peut plus changer de statut.",
     "A departure start time is required when marking underway.": "Une heure de départ est requise pour marquer le départ « Sur l'eau ».",
     "A ticket type cannot depend on itself.": "Un type de billet ne peut pas dépendre de lui-même.",
     "Accept invitation": "Accepter l'invitation",
@@ -152,9 +151,6 @@
     "This link is no longer valid.": "Ce lien n'est plus valide.",
     "Each upload entry must be an object.": "Chaque entrée envoyée doit être un objet.",
     "If an account exists for that email, we sent a password reset link.": "Si un compte existe pour ce courriel, nous avons envoyé un lien pour réinitialiser le mot de passe.",
-    "Only a cancelled departure can be uncancelled.": "Seul un départ annulé peut être rétabli.",
-    "Only a completed departure can be reverted to underway.": "Seul un départ terminé peut être remis à l'état « Sur l'eau ».",
-    "Only an underway departure can be reverted to ready.": "Seul un départ sur l'eau peut être remis à l'état « Embarquement ».",
     "This action is unauthorized.": "Cette action n'est pas autorisée.",
     "This booking had been cancelled. This guest stays on the manifest, and the booking stays cancelled.": "Cette réservation avait été annulée. La personne reste au manifeste et la réservation reste annulée.",
     "This booking had been moved to another trip. This guest stays on the manifest without it: change or cancel the booking if they no longer need it.": "Cette réservation avait été déplacée à une autre sortie. La personne reste au manifeste, sans la réservation : modifiez ou annulez celle-ci si elle ne sert plus.",
