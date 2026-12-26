@@ -51,13 +51,13 @@
         <div v-if="tripsViewMode === 'day' || tripsViewMode === 'week'" class="relative flex-1 min-h-[28rem]">
             <AppDayCalendar v-model="selectedDateStr" class="absolute! inset-0" :label="t('tripsCalendar.title')"
                 :period-key="gridPeriodKey" :opening-time="gridOpeningTime" :now="todayYmd" :view="tripsViewMode"
-                :weekdays="calendarWeekdays" @click-time="onDayCalendarClickTime">
+                :weekdays="calendarWeekdays" @click-time="createTripAt">
                 <template #column-header-after="{ scope }">
-                    <AppTripsCalendarDayHeaderActions v-if="isValidServiceDateYmd(scope.timestamp.date)"
+                    <AppTripsCalendarDayHeaderActions v-if="isInProgram(scope.timestamp.date)"
                         :day-label="dayLabel(scope.timestamp.date)" :template-days="templateDayMenuOptions"
                         :clearable-trips="clearableTrips(scope.timestamp.date)"
-                        @apply="onApplyTemplateDay($event, scope.timestamp.date)"
-                        @clear="confirmClearDay(scope.timestamp.date)" />
+                        @apply="applyTemplateDay($event, scope.timestamp.date)"
+                        @clear="confirmClearDay(scope.timestamp.date, clearableTrips(scope.timestamp.date))" />
                 </template>
                 <template #day-body="{ scope }">
                     <div v-for="ev in eventsForDay(scope.timestamp.date)" :key="ev.id"
@@ -65,7 +65,7 @@
                         :title="ev.title" :style="eventPositionStyle(scope, ev)">
                         <AppTripsCalendarEvent :event="ev" :is-narrow="tripsViewMode === 'week'"
                             :height-px="parseFloat(eventPositionStyle(scope, ev).height)"
-                            @click.stop="onTripClick(ev.id)" />
+                            @click.stop="tripModalRef?.openEditModal(ev.id)" />
                     </div>
                 </template>
             </AppDayCalendar>
@@ -79,7 +79,7 @@
                     <div v-if="!scope.outside" class="min-h-12 max-h-[6.5rem] overflow-auto column no-wrap gap-1 p-1">
                         <q-btn v-for="ev in eventsForDay(scope.timestamp.date)" :key="ev.id" dense no-caps size="sm"
                             outline v-bind="tripEventLook(ev.isCancelled)" class="text-[0.7rem] full-width text-left"
-                            @click.stop="onTripClick(ev.id)">
+                            @click.stop="tripModalRef?.openEditModal(ev.id)">
                             <span class="ellipsis block">
                                 <AppTripCancelledIcon v-if="ev.isCancelled" />{{ ev.title }}
                             </span>
@@ -108,12 +108,14 @@ import AppTripsCalendarDayHeaderActions from "../components/molecules/AppTripsCa
 import AppTripCancelledIcon from "../components/ui/AppTripCancelledIcon.vue";
 import AppTripStatusChip from "../components/ui/AppTripStatusChip.vue";
 import { tripEventLook } from "../utilities/trip-display-status";
+import { useDayTripsActions } from "../composables/useDayTripsActions";
 import { useTripsCalendar } from "../composables/useTripsCalendar";
 
 const tripModalRef = ref<InstanceType<typeof AppTripUpsertModal> | null>(null);
 
 const {
     t,
+    programId,
     trips,
     templateDayMenuOptions,
     dateLocale,
@@ -135,15 +137,24 @@ const {
     isCancelledTrip,
     eventsForDay,
     eventPositionStyle,
-    isValidServiceDateYmd,
-    onApplyTemplateDay,
+    isInProgram,
     clearableTrips,
-    confirmClearDay,
     dayLabel,
     gridPeriodKey,
     gridOpeningTime,
-    onTripClick,
-    onDayCalendarClickTime,
     onMonthCalendarClickDay,
-} = useTripsCalendar(tripModalRef);
+} = useTripsCalendar();
+
+const { applyTemplateDay, confirmClearDay } = useDayTripsActions({
+    programId,
+    timezone: programTimezone,
+    dateLocale,
+    dayLabel,
+});
+
+function createTripAt({ date, time }: { date: string; time: string }): void {
+    if (isInProgram(date)) {
+        tripModalRef.value?.openCreateModal({ departureDate: date, departureTime: time });
+    }
+}
 </script>

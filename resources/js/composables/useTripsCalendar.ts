@@ -1,12 +1,10 @@
-import { computed, ref, watch, type Ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
-import { ulid } from "ulid";
 import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import { writeLocally } from "../powersync/local-writes";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import { joinTripsWithRelationsFrom, selectTripWithRelationsProjection } from "../powersync/joined-queries";
 import {
@@ -14,12 +12,9 @@ import {
     reduceBookedTripIds,
     type BookedTripIdRow,
 } from "../powersync/trips-queries";
-import type { ProductOutput } from "../powersync/products.collection";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
-import { useConfirmDialog } from "./useConfirmDialog";
 import { useProgram } from "./useProgram";
 import { useProgramToday } from "./useProgramToday";
-import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
 import type { TemplateDayOutput } from "../powersync/template-days.collection";
 import { addDaysToYmd } from "../utilities/control-panel-day-board";
 import { readProgramDateBounds } from "../utilities/program-date-bounds";
@@ -28,14 +23,12 @@ import {
     formatYmd,
     isoToProgramDateAndTime,
     isValidCalendarDateYmd,
-    programWallClockToIso,
     resolveProgramTimezone,
     toTimezoneDateYmd,
     utcDateToYmd,
 } from "../utilities/program-timezone-datetime";
 import { resolveTripDisplayStatus, tripDisplayStatusLabel } from "../utilities/trip-display-status";
 import { currentVoyageByTripId } from "../utilities/trip-voyage";
-import { formatSlotTime, slotProduct, slotTimeHm } from "../utilities/template-day-slot";
 import {
     assignOverlappingIntervalColumnLayout,
     calendarOpeningTime,
@@ -43,12 +36,6 @@ import {
     normalizeCalendarEventDurationMinutes,
     type DayCalendarLayoutColumns,
 } from "../utilities/day-calendar-event-layout";
-
-/** Subset of `AppTripUpsertModal` exposed API used by the trips page. */
-export interface TripUpsertModalHandle {
-    openCreateModal: (prefill?: { departureDate?: string; departureTime?: string }) => void;
-    openEditModal: (tripId: string) => void;
-}
 
 /** What the calendar reads from its live query of trips, built on `joinTripsWithRelationsFrom`. */
 export interface TripCalendarRow {
@@ -84,10 +71,14 @@ export interface TripCalendarEventBase {
 
 export type TripCalendarEvent = TripCalendarEventBase & DayCalendarLayoutColumns;
 
-/** Trips of a day without a booking, and with one. */
+/** What « Supprimer les sorties » reaches on a day. */
 export interface ClearableTrips {
-    removable: number;
-    booked: number;
+    /** Without a booking. */
+    ids: string[];
+    /** How many of them have a voyage, which stays. */
+    withVoyageCount: number;
+    /** How many trips stay because they have a booking. */
+    bookedCount: number;
 }
 
 /** QCalendar `#day-body` slot scope helpers (see `getScopeForSlot` in QCalendar). */
@@ -105,17 +96,16 @@ export interface MonthClickDayPayload {
 }
 
 /**
- * Trips page state: program-scoped trip/template-day live queries, calendar
- * navigation driven by the `view` route query, and template-day apply / clear-unbooked actions.
+ * What the trips page shows: the live trips of the program by day, and the navigation driven by the `view`
+ * route query. The writes on a day are in `useDayTripsActions()`.
  */
-export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>) {
+export function useTripsCalendar() {
     const powersync = getAppPowerSyncContext();
 
     const { t, locale } = useI18n();
     const $q = useQuasar();
     const route = useRoute();
     const router = useRouter();
-    const { confirm } = useConfirmDialog();
 
     const tripsCollection = powersync.collections.trips;
     const productsCollection = powersync.collections.products;
@@ -123,7 +113,6 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
     const waterRoutesCollection = powersync.collections.water_routes;
     const bookingsCollection = powersync.collections.bookings;
     const templateDaysCollection = powersync.collections.template_days;
-    const templateDaySlotsCollection = powersync.collections.template_day_slots;
     const voyagesCollection = powersync.collections.voyages;
 
     const program = useProgram(powersync.activeProgramIdRef);
@@ -131,6 +120,11 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
     const programDateBounds = computed(
         () => readProgramDateBounds(program.value) ?? { startYmd: "1970-01-01", endYmd: "9999-12-31" },
     );
+
+    function isInProgram(ymd: string): boolean {
+        const { startYmd, endYmd } = programDateBounds.value;
+        return ymd >= startYmd && ymd <= endYmd;
+    }
 
     const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
@@ -159,21 +153,6 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
                 .select(({ v }) => ({ id: v.id, trip_id: v.trip_id, status: v.status }));
         },
         [voyagesCollection, powersync.activeProgramIdRef],
-    );
-
-    const { data: productsRaw, isReady: areProductsReady } = useLiveQuery(
-        (queryBuilder) => {
-            const col = productsCollection.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return queryBuilder
-                .from({ p: col })
-                .where(({ p }) => eq(p.program_id, pid))
-                .orderBy(({ p }) => p.id, "asc");
-        },
-        [productsCollection, powersync.activeProgramIdRef],
     );
 
     const bookedTripIds = computed(() =>
@@ -217,29 +196,8 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         [templateDaysCollection, powersync.activeProgramIdRef],
     );
 
-    const { data: templateSlotsRaw } = useLiveQuery(
-        (queryBuilder) => {
-            const col = templateDaySlotsCollection.value;
-            if (!col) return undefined;
-            return queryBuilder.from({ s: col });
-        },
-        [templateDaySlotsCollection],
-    );
-
-    const templateDaysList = computed(() =>
-        liveQueryRows<TemplateDayOutput>(templateDaysRaw.value),
-    );
-
-    const templateDayIds = computed(() => {
-        const set = new Set<string>();
-        for (const td of templateDaysList.value) {
-            set.add(String(td.id));
-        }
-        return set;
-    });
-
     const templateDayMenuOptions = computed(() => {
-        const list = templateDaysList.value.map((td) => ({
+        const list = liveQueryRows<TemplateDayOutput>(templateDaysRaw.value).map((td) => ({
             id: String(td.id),
             name: String(td.name ?? t("templateDaysList.untitled")),
         }));
@@ -249,42 +207,15 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         return list;
     });
 
-    const slotsByTemplateDayId = computed(() => {
-        const map = new Map<string, TemplateDaySlotOutput[]>();
-        const allowed = templateDayIds.value;
-        for (const row of liveQueryRows<TemplateDaySlotOutput>(templateSlotsRaw.value)) {
-            const slot = row;
-            const tid = slot.template_day_id;
-            if (tid == null || String(tid).trim() === "") {
-                continue;
-            }
-            const idStr = String(tid);
-            if (!allowed.has(idStr)) {
-                continue;
-            }
-            const list = map.get(idStr) ?? [];
-            list.push(slot);
-            map.set(idStr, list);
-        }
-        for (const list of map.values()) {
-            list.sort(
-                (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0),
-            );
-        }
-        return map;
-    });
-
-
     const trips = computed(() => {
         const rows = liveQueryRows<TripCalendarRow>(tripsRaw.value);
-        const { startYmd, endYmd } = programDateBounds.value;
         return rows.filter((tr) => {
             const raw = tr.scheduled_departure_at;
             if (raw == null || String(raw).trim() === "") {
                 return true;
             }
             const ymd = toTimezoneDateYmd(String(raw), programTimezone.value);
-            return ymd == null || (ymd >= startYmd && ymd <= endYmd);
+            return ymd == null || isInProgram(ymd);
         });
     });
 
@@ -297,10 +228,6 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
     function isCancelledTrip(tripId: string): boolean {
         return resolveTripDisplayStatus(voyageByTripId.value.get(tripId)?.status) === "cancelled";
     }
-
-    const programProducts = computed(() =>
-        liveQueryRows<ProductOutput>(productsRaw.value),
-    );
 
     function productDisplayName(tr: TripCalendarRow): string {
         const name = String(tr.product_name ?? "").trim();
@@ -619,168 +546,6 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         );
     });
 
-    function isValidServiceDateYmd(raw: unknown): boolean {
-        if (raw == null || typeof raw !== "string") {
-            return false;
-        }
-        const trimmed = raw.trim();
-        if (!isValidCalendarDateYmd(trimmed)) {
-            return false;
-        }
-        const { startYmd, endYmd } = programDateBounds.value;
-        return trimmed >= startYmd && trimmed <= endYmd;
-    }
-
-    function onApplyTemplateDay(
-        templateDayId: string,
-        serviceDateRaw: unknown,
-    ): void {
-        if (templateDayId.trim() === "") {
-            return;
-        }
-        const serviceDate =
-            typeof serviceDateRaw === "string" ? serviceDateRaw.trim() : "";
-        if (!isValidCalendarDateYmd(serviceDate)) {
-            return;
-        }
-        const { startYmd, endYmd } = programDateBounds.value;
-        if (serviceDate < startYmd || serviceDate > endYmd) {
-            return;
-        }
-        void applyTemplateDayFromSlots(templateDayId, serviceDate);
-    }
-
-    async function applyTemplateDayFromSlots(
-        templateDayId: string,
-        serviceDate: string,
-    ): Promise<void> {
-        const pid = programId.value.trim();
-        if (pid.length === 0) {
-            return;
-        }
-        const slots = slotsByTemplateDayId.value.get(templateDayId) ?? [];
-        if (slots.length === 0) {
-            $q.notify({
-                type: "info",
-                message: t("tripsCalendar.applyTemplateDayEmptySlots"),
-            });
-            return;
-        }
-        if (!tripsCollection.value || !areProductsReady.value) {
-            $q.notify({
-                type: "negative",
-                message: t("tripsCalendar.applyTemplateDayErrorGeneric"),
-            });
-            return;
-        }
-
-        let createdCount = 0;
-        const withoutProduct: TemplateDaySlotOutput[] = [];
-        const notSaved: TemplateDaySlotOutput[] = [];
-
-        for (const slot of slots) {
-            const product = slotProduct(slot, programProducts.value);
-            if (product === undefined) {
-                withoutProduct.push(slot);
-                continue;
-            }
-            try {
-                await writeLocally("trips", (trips) =>
-                    trips.insert({
-                        id: ulid(),
-                        program_id: pid,
-                        product_id: product.id,
-                        scheduled_departure_at: programWallClockToIso(
-                            serviceDate,
-                            slotTimeHm(slot.departure_time),
-                            programTimezone.value,
-                        ),
-                        ticket_setup: slot.ticket_setup,
-                    }),
-                );
-                createdCount += 1;
-            } catch {
-                notSaved.push(slot);
-            }
-        }
-
-        if (withoutProduct.length + notSaved.length > 0) {
-            notifySkippedSlots({ templateDayId, serviceDate, createdCount, withoutProduct, notSaved });
-            return;
-        }
-
-        $q.notify({
-            type: "positive",
-            message: t("tripsCalendar.applyTemplateDaySuccess", {
-                created: createdCount,
-            }),
-        });
-    }
-
-    /** « 9 h 00, 15 h 30 » */
-    function slotTimes(slots: TemplateDaySlotOutput[]): string {
-        return slots
-            .map((slot) => slotTimeHm(slot.departure_time))
-            .sort()
-            .map((time) => formatSlotTime(time, dateLocale.value))
-            .join(", ");
-    }
-
-    /** Stays until closed: staff correct the slots from it. */
-    function notifySkippedSlots(result: {
-        templateDayId: string;
-        serviceDate: string;
-        createdCount: number;
-        withoutProduct: TemplateDaySlotOutput[];
-        notSaved: TemplateDaySlotOutput[];
-    }): void {
-        const { templateDayId, serviceDate, createdCount, withoutProduct, notSaved } = result;
-        const name = templateDayMenuOptions.value.find(({ id }) => id === templateDayId)?.name ?? "";
-
-        $q.notify({
-            type: "warning",
-            timeout: 0,
-            group: false,
-            multiLine: true,
-            message: t("tripsCalendar.applyTemplateDaySkipped", {
-                date: dayLabel(serviceDate),
-                created: createdCount,
-                skipped: withoutProduct.length + notSaved.length,
-            }),
-            caption: [
-                ...(withoutProduct.length > 0
-                    ? [t("tripsCalendar.applyTemplateDayNoProduct", { times: slotTimes(withoutProduct), name })]
-                    : []),
-                ...(notSaved.length > 0
-                    ? [t("tripsCalendar.applyTemplateDayNotSaved", { times: slotTimes(notSaved) })]
-                    : []),
-                createdCount > 0
-                    ? t("tripsCalendar.applyTemplateDayThenAddByHand")
-                    : t("tripsCalendar.applyTemplateDayThenApplyAgain"),
-            ].join("\n"),
-            classes: "whitespace-pre-line",
-            actions: [
-                ...(withoutProduct.length > 0
-                    ? [
-                          {
-                              label: t("tripsCalendar.openTemplateDay"),
-                              color: "dark",
-                              noCaps: true,
-                              class: "min-h-11!",
-                              handler: () => {
-                                  void router.push({
-                                      name: "template-days.edit",
-                                      params: { programId: programId.value, templateDayId },
-                                  });
-                              },
-                          },
-                      ]
-                    : []),
-                { label: t("common.close"), color: "dark", noCaps: true, class: "min-h-11!" },
-            ],
-        });
-    }
-
     /** The time comes first. */
     function eventTitleParts(tr: TripCalendarRow, departure: Date): string[] {
         const timeFmt = formatIsoInTimezone(
@@ -824,107 +589,20 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         });
     }
 
-    function removableTripIds(date: string): string[] {
-        return (eventsByDate.value.get(date) ?? [])
-            .map((ev) => ev.id)
-            .filter((id) => !bookedTripIds.value.has(id));
-    }
-
-    /** What « Supprimer les sorties » reaches on a day, or `null` until the bookings are known. */
+    /** `null` until the trips, their bookings and their voyages are known. */
     function clearableTrips(date: string): ClearableTrips | null {
         if (!areTripsReady.value || !areBookingsReady.value || !areVoyagesReady.value) {
             return null;
         }
-        const removable = removableTripIds(date).length;
+        const dayIds = (eventsByDate.value.get(date) ?? []).map((ev) => ev.id);
+        const ids = dayIds.filter((id) => !bookedTripIds.value.has(id));
 
-        return { removable, booked: (eventsByDate.value.get(date) ?? []).length - removable };
+        return {
+            ids,
+            withVoyageCount: ids.filter((id) => voyageByTripId.value.has(id)).length,
+            bookedCount: dayIds.length - ids.length,
+        };
     }
-
-    function confirmClearDay(date: string): void {
-        const announcedIds = removableTripIds(date);
-        const count = announcedIds.length;
-        if (count === 0) {
-            return;
-        }
-        const booked = clearableTrips(date)?.booked ?? 0;
-        const withVoyage = announcedIds.filter((id) => voyageByTripId.value.has(id)).length;
-
-        confirm({
-            title: t("tripsCalendar.clearTripsConfirmTitle", { count, date: dayLabel(date) }, count),
-            message: [
-                ...(booked > 0
-                    ? [t("tripsCalendar.clearTripsKeepsBooked", { count: booked }, booked)]
-                    : []),
-                ...(withVoyage > 0
-                    ? [t("tripsCalendar.clearTripsKeepsVoyages", { count: withVoyage }, withVoyage)]
-                    : []),
-                t("tripsCalendar.clearTripsNoEmail"),
-            ],
-            okLabel: t("tripsCalendar.clearTripsConfirm", { count }, count),
-            cancelLabel: t("tripsCalendar.clearTripsCancel"),
-            isDestructive: true,
-            onOk: () => clearTrips(date, announcedIds),
-        });
-    }
-
-    /** Only the trips that the dialog counted, without those booked or moved since then. */
-    async function clearTrips(date: string, announcedIds: string[]): Promise<void> {
-        if (!tripsCollection.value) {
-            $q.notify({ type: "negative", message: t("tripsCalendar.clearTripsError") });
-            return;
-        }
-
-        const removable = new Set(removableTripIds(date));
-        let deleted = 0;
-        let failed = 0;
-        for (const id of announcedIds.filter((announcedId) => removable.has(announcedId))) {
-            try {
-                await writeLocally("trips", (trips) => trips.delete(id));
-                deleted += 1;
-            } catch {
-                failed += 1;
-            }
-        }
-
-        if (failed > 0) {
-            $q.notify({
-                type: "warning",
-                message: t("tripsCalendar.clearTripsSomeFailed", { deleted, failed }),
-            });
-            return;
-        }
-        $q.notify(
-            deleted > 0
-                ? {
-                      type: "positive",
-                      message: t("tripsCalendar.clearTripsSuccess", { count: deleted }, deleted),
-                  }
-                : { type: "info", message: t("tripsCalendar.clearTripsNothingToDo") },
-        );
-    }
-
-    function onTripClick(id: string): void {
-        if (id.length === 0) {
-            return;
-        }
-        tripModalRef.value?.openEditModal(id);
-    }
-
-    function onDayCalendarClickTime({ date, time }: { date: string; time: string }): void {
-        const { startYmd, endYmd } = programDateBounds.value;
-        if (date < startYmd || date > endYmd) {
-            return;
-        }
-        const pid = programId.value;
-        if (pid.length === 0) {
-            return;
-        }
-        tripModalRef.value?.openCreateModal({
-            departureDate: date,
-            departureTime: time,
-        });
-    }
-
 
     function onMonthCalendarClickDay(payload: MonthClickDayPayload): void {
         if (payload.scope?.outside === true) {
@@ -943,6 +621,7 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
 
     return {
         t,
+        programId,
         trips,
         templateDayMenuOptions,
         dateLocale,
@@ -964,15 +643,11 @@ export function useTripsCalendar(tripModalRef: Ref<TripUpsertModalHandle | null>
         isCancelledTrip,
         eventsForDay,
         eventPositionStyle,
-        isValidServiceDateYmd,
-        onApplyTemplateDay,
+        isInProgram,
         clearableTrips,
-        confirmClearDay,
         dayLabel,
         gridPeriodKey,
         gridOpeningTime,
-        onTripClick,
-        onDayCalendarClickTime,
         onMonthCalendarClickDay,
     };
 }
