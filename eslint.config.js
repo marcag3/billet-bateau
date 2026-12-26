@@ -70,6 +70,12 @@ const shownErrorSyntax = {
     message: 'Without a network, this shows the text of the browser (« Failed to fetch »). Use `describeError()`.',
 };
 
+// `cancelled` and `ready` are also words of bookings and of loading, so only the names that departures alone have count.
+const voyageStatusSyntax = {
+    selector: 'BinaryExpression[operator=/^[!=]==?$/]:matches([left.value=/^(underway|completed)$/], [right.value=/^(underway|completed)$/])',
+    message: 'The rules on the status of a departure are in `utilities/trip-voyage.ts`. Use `canDoVoyageAction()`, `voyageActionBlock()` or `hasDeparted()`.',
+};
+
 // `Literal` and `TemplateElement` are the texts inside a bound attribute, such as `:class="isDark && '…'"`.
 const inTemplateAttribute = (pattern, name) => {
     const plain = name ? `[key.name="${name}"]` : '';
@@ -253,8 +259,8 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax, voyageStatusSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
         },
     },
     {
