@@ -119,9 +119,9 @@ class Network:
 
 
 class App:
-    def __init__(self, playwright, network, phone, locale):
-        self.playwright, self.network, self.phone, self.locale = playwright, network, phone, locale
-        self.context = self.page = self.program = None
+    def __init__(self, playwright, network, phone, locale, profile=PROFILE):
+        self.playwright, self.network, self.phone, self.locale, self.profile = playwright, network, phone, locale, profile
+        self.context = self.page = self.program = self.second = None
 
     async def open(self):
         """Opens the browser on its profile: after `close()`, a cold start with the same local data."""
@@ -130,7 +130,7 @@ class App:
         ports = self.network.ports
         hosts = f"MAP 127.0.0.1:80 127.0.0.1:{ports['app']}, MAP localhost:6080 127.0.0.1:{ports['sync']}"
         self.context = await self.playwright.chromium.launch_persistent_context(
-            PROFILE,
+            self.profile,
             locale=self.locale,
             timezone_id="America/Toronto",
             args=["--no-sandbox", f"--host-resolver-rules={hosts}"],
@@ -145,12 +145,21 @@ class App:
     async def close(self):
         await self.context.close()
 
+    async def second_device(self):
+        """Opens another browser, to sign in on too. It has its own local data and its own `network` to cut."""
+        network = Network()
+        await network.start()
+        self.second = App(self.playwright, network, self.phone, self.locale, f"{self.profile}-2")
+        await self.second.open()
+
+        return self.second
+
     async def restart(self, mode="up"):
         """Closes the browser, empties its HTTP cache, which it may do at any time, and opens it on another network."""
         cookies = await self.context.cookies()  # this browser does not always write them to disk
         await self.close()
         for cache in ("Cache", "Code Cache"):
-            shutil.rmtree(f"{PROFILE}/Default/{cache}", ignore_errors=True)
+            shutil.rmtree(f"{self.profile}/Default/{cache}", ignore_errors=True)
         self.network.set(mode)
         page = await self.open()
         await self.context.add_cookies(cookies)
@@ -222,6 +231,8 @@ def run(scenario, phone=False, locale="fr-CA"):
                     print("The page is in failure.png, beside the scenario.", flush=True)
                 raise
             finally:
+                if app.second:
+                    await app.second.close()
                 await app.close()
 
     sys.exit(asyncio.run(main()))
