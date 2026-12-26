@@ -176,7 +176,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
-            $this->assertProgramManaged((string) $nextBooking->program_id, $userId);
+            $this->assertProgramUnchanged($booking->program_id, $nextBooking->program_id);
             $this->assertBookingNotCancelled($nextBooking);
             $bookingTicket->booking_id = $dto->booking_id;
             $booking = $nextBooking;

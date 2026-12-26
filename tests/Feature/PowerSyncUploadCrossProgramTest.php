@@ -443,6 +443,60 @@ class PowerSyncUploadCrossProgramTest extends TestCase
         ];
     }
 
+    /**
+     * @param  list<string>  $columns
+     */
+    #[DataProvider('writesThatPlaceARow')]
+    public function test_staff_of_both_programs_cannot_move_a_row_from_one_to_the_other(string $op, string $type, array $columns): void
+    {
+        $this->victimProgram->users()->attach($this->attacker);
+        [$own, $foreign] = array_map(function (Program $program): array {
+            $voyage = $this->voyageIn($program);
+
+            return [
+                'voyage_id' => $voyage->getKey(),
+                'booking_id' => Booking::factory()->create(['program_id' => $program->getKey(), 'trip_id' => $voyage->trip_id])->getKey(),
+                'ticket_type_id' => TicketType::factory()->create(['program_id' => $program->getKey()])->getKey(),
+                'boat_id' => Boat::factory()->create(['program_id' => $program->getKey()])->getKey(),
+                'guide_id' => Guide::factory()->create(['program_id' => $program->getKey()])->getKey(),
+            ];
+        }, [$this->attackerProgram, $this->victimProgram]);
+        $parents = Arr::only($own, $columns);
+        $id = (string) Str::ulid();
+
+        match ($type) {
+            'booking_tickets' => BookingTicket::factory()->create(['id' => $id, ...$parents]),
+            'passengers' => Passenger::factory()->create(['id' => $id, ...$parents]),
+            'check_ins' => CheckIn::factory()->create(['id' => $id, ...$parents]),
+            'voyage_boat', 'voyage_guide' => DB::table($type)->insert(['id' => $id, ...$parents]),
+        };
+
+        $this->upload($op, $type, $id, [
+            ...$type === 'passengers' ? ['name' => 'Moved'] : [],
+            ...Arr::only($foreign, $columns),
+        ])
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors.authorization', ['This action is unauthorized.']);
+
+        $this->assertDatabaseHas($type, ['id' => $id, ...$parents]);
+    }
+
+    /**
+     * @return array<string, array{string, string, list<string>}>
+     */
+    public static function writesThatPlaceARow(): array
+    {
+        return [
+            'PATCH booking_tickets' => ['PATCH', 'booking_tickets', ['booking_id', 'ticket_type_id']],
+            'PUT passengers' => ['PUT', 'passengers', ['voyage_id']],
+            'PATCH passengers' => ['PATCH', 'passengers', ['voyage_id']],
+            'PUT check_ins' => ['PUT', 'check_ins', ['voyage_id', 'booking_id']],
+            'PATCH check_ins' => ['PATCH', 'check_ins', ['voyage_id', 'booking_id']],
+            'PUT voyage_boat' => ['PUT', 'voyage_boat', ['voyage_id', 'boat_id']],
+            'PUT voyage_guide' => ['PUT', 'voyage_guide', ['voyage_id', 'guide_id']],
+        ];
+    }
+
     private function voyageIn(Program $program): Voyage
     {
         return Voyage::factory()->forTrip(Trip::factory()->forProgram($program)->create())->create();

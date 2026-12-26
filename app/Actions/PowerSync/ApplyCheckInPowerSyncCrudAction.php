@@ -77,7 +77,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
         VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
         if ($existing !== null) {
-            VoyageProgramResolver::assertProgramManaged($this->existingVoyageOrFail($existing->voyage_id), $userId);
+            $this->assertProgramUnchanged($this->existingVoyageOrFail($existing->voyage_id)->program_id, $voyage->program_id);
         }
 
         // The booking moved to another trip while the device was offline. Its check-in is for that trip:
@@ -128,6 +128,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
+            $this->assertProgramUnchanged($voyage->program_id, $nextVoyage->program_id);
             $this->assertCanChange($checkIn, $nextVoyage, $userId);
             $checkIn->voyage_id = $patch->voyage_id;
             $voyage = $nextVoyage;

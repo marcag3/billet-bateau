@@ -78,7 +78,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 
         $existing = Passenger::query()->whereKey($id)->first();
         if ($existing !== null) {
-            VoyageProgramResolver::assertProgramManaged($this->existingVoyageOrFail($existing->voyage_id), $userId);
+            $this->assertProgramUnchanged($this->existingVoyageOrFail($existing->voyage_id)->program_id, $voyage->program_id);
         }
 
         $bookingId = $dto->booking_id instanceof Optional ? null : $dto->booking_id;
@@ -143,6 +143,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
+            $this->assertProgramUnchanged($voyage->program_id, $nextVoyage->program_id);
             $this->assertCanChange($passenger, $nextVoyage, $userId);
             $passenger->voyage_id = $patch->voyage_id;
             $voyage = $nextVoyage;
