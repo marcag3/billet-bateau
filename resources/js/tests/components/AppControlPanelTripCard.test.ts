@@ -17,7 +17,7 @@ vi.mock('vue-i18n', () => ({
 
 vi.mock('../../composables/useCancellationDialogs', () => ({
     useCancellationDialogs: () => ({
-        confirmCancelBooking: ({ onOk }: { onOk: () => void }) => onOk(),
+        confirmCancelBooking: ({ onOk }: { onOk: (announced: object) => void }) => onOk({ isEmailAnnounced: true }),
         confirmRemovePassenger: ({ onOk }: { onOk: () => void }) => onOk(),
     }),
 }));
@@ -227,7 +227,7 @@ describe('AppControlPanelTripCard list', () => {
         const [remove] = await openMenu(wrapper, 'programsControl.moreActionsName Late');
         expect(remove.textContent).toContain('programsControl.removeWalkInName Late');
         remove.click();
-        expect(wrapper.emitted('remove-booking')).toEqual([['booking-late']]);
+        expect(wrapper.emitted('remove-booking')).toEqual([['booking-late', { isEmailAnnounced: true }]]);
     });
 
     it('cancels a trip from its menu, until the departure', async () => {

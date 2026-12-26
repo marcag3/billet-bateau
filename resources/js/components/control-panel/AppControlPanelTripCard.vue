@@ -176,7 +176,7 @@ const emit = defineEmits<{
     cancel: [];
     uncancel: [];
     'open-walk-in': [];
-    'remove-booking': [bookingId: string];
+    'remove-booking': [bookingId: string, announced: { isEmailAnnounced: boolean }];
     'remove-passenger': [passengerId: string];
     'check-in-booking': [bookingId: string, tickets: ControlPanelBookingTicketRow[]];
     'release-seats': [];
@@ -369,7 +369,7 @@ function onRemoveBooking(entry: ManifestEntry): void {
         name: entry.name,
         ticketCount: entry.people.length,
         departure: props.names.departure,
-        onOk: () => emit('remove-booking', bookingId),
+        onOk: (announced) => emit('remove-booking', bookingId, announced),
     });
 }
 

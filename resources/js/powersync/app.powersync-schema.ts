@@ -8,6 +8,9 @@ function keepPrevious(...columns: string[]) {
     return { trackPrevious: { columns } };
 }
 
+/** The write may also hold what the server must know and no column says: the connector adds it to the data it sends. */
+const WITH_METADATA = { trackMetadata: true };
+
 const programsTable = new Table({
     id: column.text,
     name: column.text,
@@ -80,7 +83,7 @@ const tripsTable = new Table({
     product_id: column.text,
     scheduled_departure_at: column.text,
     ticket_setup: column.text,
-}, keepPrevious('program_id', 'product_id', 'scheduled_departure_at'));
+}, { ...keepPrevious('program_id', 'product_id', 'scheduled_departure_at'), ...WITH_METADATA });
 
 const ticketTypesTable = new Table({
     id: column.text,
@@ -118,7 +121,7 @@ const bookingsTable = new Table({
     cancelled_by_voyage_id: column.text,
     attendance_confirmed_at: column.text,
     confirmation_expires_at: column.text,
-}, keepPrevious('program_id', 'trip_id', 'contact_name', 'contact_email', 'contact_phone'));
+}, { ...keepPrevious('program_id', 'trip_id', 'contact_name', 'contact_email', 'contact_phone'), ...WITH_METADATA });
 
 const waterRoutesTable = new Table({
     id: column.text,

@@ -212,19 +212,20 @@ export function useCancellationDialogs() {
         });
     }
 
-    /** Resolves to whether to save the new time. Asks only when a guest has to know. */
+    /** Resolves to whether to save the new time, and whether staff read that emails would leave. Asks only when a guest has to know. */
     async function confirmReschedule(input: {
         trip: TripWithRelationsRow;
         departureAt: string;
         timezone: string;
-    }): Promise<boolean> {
+    }): Promise<{ isConfirmed: boolean; isEmailAnnounced: boolean }> {
         const scope = tripRescheduleScope(
             { tripId: String(input.trip.id), departureAt: input.departureAt, nowMs: Date.now() },
             await guestEmailRows(),
         );
         if (scope.bookings === 0) {
-            return true;
+            return { isConfirmed: true, isEmailAnnounced: false };
         }
+        const isEmailAnnounced = scope.emails > 0;
         return new Promise((resolve) => {
             confirm({
                 title: t('tripsList.rescheduleConfirmTitle'),
@@ -239,8 +240,8 @@ export function useCancellationDialogs() {
                 cancelLabel: t('tripsList.keepEditing'),
                 isDestructive: false,
                 startsOnCancel: true,
-                onOk: () => resolve(true),
-                onCancel: () => resolve(false),
+                onOk: () => resolve({ isConfirmed: true, isEmailAnnounced }),
+                onCancel: () => resolve({ isConfirmed: false, isEmailAnnounced }),
             });
         });
     }
@@ -265,7 +266,9 @@ export function useCancellationDialogs() {
         return [name, ticketsLabel(ticketCount), departure].join(' · ');
     }
 
-    async function confirmCancelBooking(input: BookingScope & { onOk: OnOk }): Promise<void> {
+    async function confirmCancelBooking(
+        input: BookingScope & { onOk: (announced: { isEmailAnnounced: boolean }) => void | Promise<void> },
+    ): Promise<void> {
         const [trips, rows] = await Promise.all([collections.trips.value?.toArrayWhenReady() ?? [], guestEmailRows()]);
         const email = bookingCancellationEmail({ ...input, trips, nowMs: Date.now() }, rows);
         confirm({
@@ -282,7 +285,7 @@ export function useCancellationDialogs() {
             okLabel: t('programsControlAdmin.cancelBooking'),
             cancelLabel: t('programsControlAdmin.keepBooking'),
             isDestructive: true,
-            onOk: input.onOk,
+            onOk: () => input.onOk({ isEmailAnnounced: email === 'sent' }),
         });
     }
 

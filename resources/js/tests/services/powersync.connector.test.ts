@@ -184,6 +184,19 @@ describe("an undone departure or arrival", () => {
     });
 });
 
+describe("what a write says beside its columns", () => {
+    test("is sent among its data", async () => {
+        requestJson.mockResolvedValue({ results: [applied] });
+        const cancellation = { op: "PATCH", type: "bookings", id: "booking", data: { cancelled_by: "staff" } } as const;
+
+        await upload(createTestDatabase([{ ...cancellation, metadata: '{"is_email_announced":true}' }]));
+
+        expect(JSON.parse(requestJson.mock.calls[0]![1].body).crud).toEqual([
+            { ...cancellation, data: { cancelled_by: "staff", is_email_announced: true } },
+        ]);
+    });
+});
+
 describe("writes accepted with a warning", () => {
     test("leave one notice, even when the batch is sent again", async () => {
         const passenger = { op: "PUT", type: "passengers", id: "passenger", data: { name: "Sam", booking_id: "booking", voyage_id: "voyage" } } as const;

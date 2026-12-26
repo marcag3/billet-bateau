@@ -647,12 +647,12 @@ export function useControlBookingEditForm(
     function confirmCancelBooking(): void {
         void openCancelBookingDialog({
             ...bookingScope(),
-            onOk: async () => {
+            onOk: async (announced) => {
                 isCancelling.value = true;
                 try {
                     await runWithNotify(
                         async () => {
-                            await cancelBooking(bookingId.value);
+                            await cancelBooking(bookingId.value, announced);
                         },
                         {
                             successMessage: t('programsControl.bookingCancelled'),

@@ -39,14 +39,18 @@ function undoneTimes({ table, opData, previousValues }: CrudEntry): Record<strin
 
 /** The previous values name a refused deletion on this device; `undefined` leaves them out of the JSON. */
 function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
-    const undone = undoneTimes(entry);
+    const extra: Record<string, unknown> = {
+        ...undoneTimes(entry),
+        ...(entry.metadata != null && (JSON.parse(entry.metadata) as Record<string, unknown>)),
+    };
 
     return {
         ...(entry.toJSON() as Record<string, unknown>),
-        ...(Object.keys(undone).length > 0 && {
-            data: { ...entry.opData, ...undone },
+        ...(Object.keys(extra).length > 0 && {
+            data: { ...entry.opData, ...extra },
         }),
         old: undefined,
+        metadata: undefined,
     };
 }
 

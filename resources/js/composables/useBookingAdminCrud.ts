@@ -129,13 +129,15 @@ export function useBookingAdminCrud() {
         void powersync.refreshOutboxSnapshot();
     }
 
-    async function cancelBooking(bookingId: string): Promise<void> {
+    /** @param isEmailAnnounced Whether staff read that the guest gets an email: the server warns them when it cannot leave. */
+    async function cancelBooking(bookingId: string, { isEmailAnnounced = false } = {}): Promise<void> {
         const bookingsCol = powersync.collections.bookings.value;
         if (!bookingsCol) {
             throw new Error('Collections not ready.');
         }
 
-        await bookingsCol.update(bookingId, (draft) => {
+        const metadata = isEmailAnnounced ? { is_email_announced: true } : undefined;
+        await bookingsCol.update(bookingId, { metadata }, (draft) => {
             draft.deleted_at = softDeleteTimestamp();
             draft.cancelled_by = 'staff';
         }).isPersisted.promise;
@@ -274,10 +276,10 @@ export function useBookingAdminCrud() {
         return { bookingId, ticketIds: tickets.map(({ id }) => id) };
     }
 
-    async function cancelWalkInBooking(bookingId: string): Promise<void> {
+    async function cancelWalkInBooking(...args: Parameters<typeof cancelBooking>): Promise<void> {
         await runWithNotify(
             async () => {
-                await cancelBooking(bookingId);
+                await cancelBooking(...args);
             },
             {
                 successMessage: t('programsControl.bookingCancelled'),

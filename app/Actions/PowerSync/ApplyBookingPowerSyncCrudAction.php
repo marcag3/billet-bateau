@@ -140,6 +140,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         $this->modifiedBookings->rememberBefore($id);
 
         $wasTrashed = $booking->trashed();
+        $previousDeletedAt = $booking->deleted_at;
         $tripIdChanged = false;
         $restoring = false;
 
@@ -296,6 +297,13 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($booking->trashed() && ! $wasTrashed) {
             $this->modifiedBookings->addCancelledByStaff($booking);
+        }
+
+        // With the same time, it is this cancellation sent again; with another one, the guest already knew.
+        if ($patch->is_email_announced === true
+            && $booking->trashed()
+            && (! $wasTrashed || $booking->deleted_at->equalTo($previousDeletedAt))) {
+            $this->uploadWarnings->addAnnouncedCancellation($booking);
         }
 
         if (! $booking->wasChanged() || $booking->trashed()) {

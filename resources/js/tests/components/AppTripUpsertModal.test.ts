@@ -22,7 +22,8 @@ const PRODUCT_ID = '01HZY7R5TS4QXF58T1TEF0C8WX';
 const STORED =
     '{"notes": "Groupe scolaire", "policy": "custom", "max_per_booking": 6, "min_per_booking": 2, "allowed_ticket_type_ids": ["adult", "deleted"]}';
 
-const beforeUpdate = vi.fn(async () => {});
+type Update = { transaction: { mutations: { metadata: unknown }[] } };
+const beforeUpdate = vi.fn<(update?: Update) => Promise<void>>(async () => {});
 
 async function openTrip(
     ticketSetup: string | null,
@@ -329,6 +330,19 @@ it('says how many guests get an email before it saves another time', async () =>
     button(fr.tripsList.reschedule).click();
     await settleDialogs();
     expect(trip().scheduled_departure_at).toBe('2026-06-15T20:30:00.000Z');
+});
+
+it.each([
+    ['announced', 'a@example.com', { announced_previous_departure_at: '2026-06-15T15:00:00.000Z' }],
+    ['not announced', null, undefined],
+])('tells the server whether emails were announced for the new time: %s', async (_case, address, metadata) => {
+    await openTrip(null, [], { bookings: [guest(address)] });
+    await type(fr.tripsList.scheduledDepartureTime, '16:30');
+    await submit();
+    button(fr.tripsList.reschedule).click();
+    await settleDialogs();
+
+    expect(beforeUpdate.mock.lastCall?.[0]?.transaction.mutations[0].metadata).toEqual(metadata);
 });
 
 it('leaves the form as it was when the new time is given up', async () => {

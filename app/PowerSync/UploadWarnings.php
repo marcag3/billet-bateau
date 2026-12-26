@@ -3,6 +3,8 @@
 namespace App\PowerSync;
 
 use App\Models\Booking;
+use App\Models\Trip;
+use Carbon\CarbonImmutable;
 
 /**
  * What staff should know about the upload entry being applied, although it is accepted.
@@ -17,6 +19,12 @@ final class UploadWarnings
 
     /** @var array<string, true> */
     private array $cancelledWithTripIds = [];
+
+    /** @var array<string, CarbonImmutable> */
+    private array $announcedReschedules = [];
+
+    /** @var array<string, true> */
+    private array $announcedCancellationIds = [];
 
     /**
      * @param  string  $message  Worded with `__()`: staff read it.
@@ -42,6 +50,46 @@ final class UploadWarnings
     {
         $ids = array_keys($this->cancelledWithTripIds);
         $this->cancelledWithTripIds = [];
+
+        return $ids;
+    }
+
+    /**
+     * For a new time that the app said emails would announce. Whether they left is known once the batch ends.
+     *
+     * @param  CarbonImmutable  $previousDeparture  The time that guests knew.
+     */
+    public function addAnnouncedReschedule(Trip $trip, CarbonImmutable $previousDeparture): void
+    {
+        $this->announcedReschedules[(string) $trip->getKey()] = $previousDeparture;
+    }
+
+    /**
+     * @return array<string, CarbonImmutable> The time that guests knew, by trip id.
+     */
+    public function pullAnnouncedReschedules(): array
+    {
+        $previousDepartures = $this->announcedReschedules;
+        $this->announcedReschedules = [];
+
+        return $previousDepartures;
+    }
+
+    /**
+     * The same for a booking that staff cancelled alone.
+     */
+    public function addAnnouncedCancellation(Booking $booking): void
+    {
+        $this->announcedCancellationIds[(string) $booking->getKey()] = true;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function pullAnnouncedCancellations(): array
+    {
+        $ids = array_keys($this->announcedCancellationIds);
+        $this->announcedCancellationIds = [];
 
         return $ids;
     }

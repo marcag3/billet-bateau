@@ -340,6 +340,10 @@ describe('useCancellationDialogs', () => {
             'Garder la réservation',
             'Annuler la réservation',
         ]);
+
+        buttons()[1].click();
+        await flushPromises();
+        expect(onOk).toHaveBeenCalledExactlyOnceWith({ isEmailAnnounced: true });
     });
 
     const TELL_THE_GUEST = 'Aucun courriel ne sera envoyé : avertissez le client.';
@@ -357,6 +361,10 @@ describe('useCancellationDialogs', () => {
         await cancelBooking();
 
         expect(lines().at(-1)).toBe(expected);
+
+        buttons()[1].click();
+        await flushPromises();
+        expect(onOk).toHaveBeenCalledExactlyOnceWith({ isEmailAnnounced: false });
     });
 
     it('promises no email for a booking without a ticket', async () => {

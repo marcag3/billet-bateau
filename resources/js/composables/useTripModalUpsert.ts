@@ -14,6 +14,7 @@ import {
     formatIsoInTimezone,
     isoToProgramDateAndTime,
     programWallClockToIso,
+    toIsoOrNull,
 } from "../utilities/program-timezone-datetime";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import {
@@ -406,12 +407,17 @@ export function useTripModalUpsert(
             saved.date === values.scheduledDepartureDate && saved.time === values.scheduledDepartureTime
                 ? null
                 : programWallClockToIso(values.scheduledDepartureDate, values.scheduledDepartureTime, timezone);
-        if (
-            newDepartureAt !== null &&
-            !(await confirmReschedule({ trip: tr, departureAt: newDepartureAt, timezone }))
-        ) {
+        const { isConfirmed, isEmailAnnounced } =
+            newDepartureAt === null
+                ? { isConfirmed: true, isEmailAnnounced: false }
+                : await confirmReschedule({ trip: tr, departureAt: newDepartureAt, timezone });
+        if (!isConfirmed) {
             return;
         }
+        // Sent with the change: the server warns staff when it arrives too late for the emails.
+        const metadata = isEmailAnnounced
+            ? { announced_previous_departure_at: toIsoOrNull(tr.scheduled_departure_at) }
+            : undefined;
         await runWithNotify(
             async () => {
                 const nextProductId = String(values.productId ?? "").trim();
@@ -426,7 +432,7 @@ export function useTripModalUpsert(
                 // The server writes the same JSON in another order: that is not a change to upload.
                 const isTicketSetupChanged =
                     ticketSetup !== serializeTicketSetup(parseTicketSetup(tr.ticket_setup));
-                await col.update(id, (draft) => {
+                await col.update(id, { metadata }, (draft) => {
                     if (newDepartureAt !== null) {
                         draft.scheduled_departure_at = newDepartureAt;
                     }

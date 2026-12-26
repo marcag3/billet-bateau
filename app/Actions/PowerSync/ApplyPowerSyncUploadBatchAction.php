@@ -13,6 +13,7 @@ use App\Models\Booking;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\PowerSyncUploadRouter;
+use App\PowerSync\UnsentEmailWarnings;
 use App\PowerSync\UploadWarnings;
 use App\Support\ProgramTimezone;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -49,18 +50,22 @@ final class ApplyPowerSyncUploadBatchAction
             return PowerSyncUploadBatchResultData::fromResults([]);
         }
 
+        $unsentEmails = new UnsentEmailWarnings;
+
         try {
-            return PowerSyncUploadBatchResultData::fromResults($this->applyEntries($crud, $userId));
+            $results = $this->applyEntries($crud, $userId, $unsentEmails);
         } finally {
             $this->notifyModifiedBookings();
         }
+
+        return PowerSyncUploadBatchResultData::fromResults($unsentEmails->addTo($results, $crud));
     }
 
     /**
      * @param  array<array-key, mixed>  $crud
      * @return list<PowerSyncUploadEntryResultData>
      */
-    private function applyEntries(array $crud, string $userId): array
+    private function applyEntries(array $crud, string $userId, UnsentEmailWarnings $unsentEmails): array
     {
         $results = [];
         $positionsByCancelledBooking = [];
@@ -85,6 +90,8 @@ final class ApplyPowerSyncUploadBatchAction
                 foreach ($this->uploadWarnings->pullCancelledWithTrip() as $bookingId) {
                     $positionsByCancelledBooking[$bookingId] ??= $position;
                 }
+
+                $unsentEmails->collect($position, $this->uploadWarnings);
             }
         }
 
@@ -186,6 +193,8 @@ final class ApplyPowerSyncUploadBatchAction
                 // Left by an entry that was refused.
                 $this->uploadWarnings->pull();
                 $this->uploadWarnings->pullCancelledWithTrip();
+                $this->uploadWarnings->pullAnnouncedReschedules();
+                $this->uploadWarnings->pullAnnouncedCancellations();
 
                 $this->router->apply($entry, $userId);
 

@@ -27,6 +27,8 @@ final class BookingPatchData extends Data
         public string|Optional|null $cancelled_by_voyage_id = new Optional,
         /** Null confirms the booking. Any other value is ignored: a device cannot put it back on hold. */
         public string|Optional|null $confirmation_expires_at = new Optional,
+        /** Whether the app told staff that an email would announce this cancellation to the guest. */
+        public bool|Optional|null $is_email_announced = new Optional,
     ) {}
 
     /**
@@ -43,6 +45,7 @@ final class BookingPatchData extends Data
             'deleted_at' => ['sometimes', 'nullable', 'date'],
             'cancelled_by_voyage_id' => ['sometimes', 'nullable', 'ulid', 'exists:voyages,id'],
             'confirmation_expires_at' => ['sometimes', 'nullable', 'string'],
+            'is_email_announced' => ['sometimes', 'nullable', 'boolean'],
         ];
     }
 }

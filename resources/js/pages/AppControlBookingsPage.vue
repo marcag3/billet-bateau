@@ -478,9 +478,9 @@ function confirmCancelBooking(row: BookingTableRow): void {
         name: row.contact_name ?? '—',
         ticketCount: row.ticketCount,
         departure: row.departure,
-        onOk: async () => {
+        onOk: async (announced) => {
             try {
-                await cancelBooking(String(row.id));
+                await cancelBooking(String(row.id), announced);
                 $q.notify({ type: 'positive', message: t('programsControlAdmin.bookingCancelled') });
             } catch (error) {
                 notifyError(error, t('programsControl.errorGeneric'));
