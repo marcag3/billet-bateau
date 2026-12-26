@@ -5,12 +5,10 @@ namespace App\Console\Commands;
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Notifications\BookingDepartureReminderNotification;
-use App\Support\AppLocale;
-use App\Support\BookingMailFormatter;
+use App\Support\BookingMail;
 use App\Support\Bookings\GuestBookingRights;
 use App\Support\DepartureReminderSchedule;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Notification;
 use Throwable;
 
 class SendBookingDepartureRemindersCommand extends Command
@@ -34,8 +32,9 @@ class SendBookingDepartureRemindersCommand extends Command
                     now()->addHours(DepartureReminderSchedule::EARLY_HOURS_BEFORE_DEPARTURE),
                 ]);
             })
-            ->with(BookingMailFormatter::RELATIONS)
             ->chunkById(100, function ($bookings) use (&$sentCount): void {
+                BookingMail::loadFor($bookings);
+
                 foreach ($bookings as $booking) {
                     $reminder = DepartureReminderSchedule::dueReminder($booking, now());
 
@@ -71,13 +70,7 @@ class SendBookingDepartureRemindersCommand extends Command
         }
 
         try {
-            Notification::route('mail', $booking->contact_email)
-                ->notify(
-                    (new BookingDepartureReminderNotification($booking, $reminder))
-                        ->locale(AppLocale::normalize($booking->contact_locale)),
-                );
-
-            return true;
+            return BookingMail::send($booking, new BookingDepartureReminderNotification($booking, $reminder));
         } catch (Throwable $exception) {
             Booking::query()->whereKey($booking->getKey())->update([$reminder->value => null]);
 

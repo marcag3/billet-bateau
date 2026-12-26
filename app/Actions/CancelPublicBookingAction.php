@@ -5,11 +5,9 @@ namespace App\Actions;
 use App\Data\Programs\GuestBookingSummaryData;
 use App\Models\Booking;
 use App\Notifications\BookingCancellationNotification;
-use App\Support\AppLocale;
-use App\Support\BookingMailFormatter;
+use App\Support\BookingMail;
 use App\Support\Bookings\BookingLifecycle;
 use App\Support\Bookings\GuestBookingRights;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 final class CancelPublicBookingAction
@@ -76,14 +74,9 @@ final class CancelPublicBookingAction
             }
         });
 
-        // First: it loads whole rows, which the email then completes with what it needs besides.
-        $summary = GuestBookingSummaryData::forBooking($cancelled);
-        $cancelled->loadMissing(BookingMailFormatter::RELATIONS);
+        BookingMail::send($cancelled, new BookingCancellationNotification($cancelled));
 
-        Notification::route('mail', $cancelled->contact_email)
-            ->notify((new BookingCancellationNotification($cancelled))->locale(AppLocale::normalize($cancelled->contact_locale)));
-
-        return $summary;
+        return GuestBookingSummaryData::forBooking($cancelled);
     }
 
     private function blockReasonMessage(string $reason): string

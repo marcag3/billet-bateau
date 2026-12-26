@@ -8,8 +8,7 @@ use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\Voyage;
 use App\Notifications\BookingReactivationNotification;
-use App\Support\AppLocale;
-use App\Support\BookingMailFormatter;
+use App\Support\BookingMail;
 use App\Support\Bookings\BookingLifecycle;
 use App\Support\ProgramTimezone;
 use Carbon\CarbonInterface;
@@ -17,7 +16,6 @@ use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Optional;
@@ -394,7 +392,6 @@ final class VoyageLifecycle
             $voyage->cancellation_reason = Str::squish((string) $reason) ?: null;
 
             $this->bookings->cancelAllWithTrip($voyage)
-                ->loadMissing(SendTripCancellationNotificationAction::RELATIONS)
                 ->each(static fn (Booking $booking) => SendTripCancellationNotificationAction::run($booking));
 
             $voyage->status = VoyageStatus::Cancelled;
@@ -420,7 +417,7 @@ final class VoyageLifecycle
         }
 
         $bookings = DB::transaction(function () use ($voyage): Collection {
-            $bookings = $this->bookings->restoreAllWithTrip($voyage)->load(BookingMailFormatter::RELATIONS);
+            $bookings = $this->bookings->restoreAllWithTrip($voyage);
 
             // It was created to cancel the trip. Another device may have boarded someone on it since: they stay
             // on the manifest.
@@ -441,12 +438,9 @@ final class VoyageLifecycle
         });
 
         foreach ($bookings as $booking) {
-            if (blank($booking->contact_email) || $booking->isConfirmationExpired()) {
-                continue;
+            if (! $booking->isConfirmationExpired()) {
+                BookingMail::send($booking, new BookingReactivationNotification($booking));
             }
-
-            Notification::route('mail', $booking->contact_email)
-                ->notify((new BookingReactivationNotification($booking))->locale(AppLocale::normalize($booking->contact_locale)));
         }
     }
 }

@@ -21,7 +21,7 @@ class TranslationFilesTest extends TestCase
      */
     private const array KNOWN_VARIABLES = [
         // The texts given to these two methods are read where they are called.
-        'app/Notifications/BookingModifiedNotification.php: literalLine($key',
+        'app/Support/BookingMail.php: literalLine($key',
         'app/Support/BookingMailFormatter.php: __($key',
         // A key of Laravel, in `lang/fr/passwords.php`.
         'app/Http/Controllers/Auth/PasswordResetController.php: __($status',

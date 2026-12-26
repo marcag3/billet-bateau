@@ -6,6 +6,8 @@ use App\Data\Programs\GuestBookingSummaryData;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\CustomerLink;
+use App\Notifications\BookingConfirmationNotification;
+use App\Support\BookingMail;
 use App\Support\Bookings\BookingLifecycle;
 use App\Support\Bookings\BookingLock;
 use Illuminate\Support\Facades\DB;
@@ -77,7 +79,7 @@ final class UseCustomerLinkAction
             $customer = $this->account(Customer::fromBooking($booking));
 
             if ($this->lifecycle->confirmByGuest($booking, $customer)) {
-                SendBookingConfirmationNotificationAction::run($booking);
+                BookingMail::send($booking, new BookingConfirmationNotification($booking));
             }
 
             return $customer;

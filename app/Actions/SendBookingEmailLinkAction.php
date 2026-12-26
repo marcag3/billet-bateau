@@ -5,8 +5,7 @@ namespace App\Actions;
 use App\Models\Booking;
 use App\Models\CustomerLink;
 use App\Notifications\ConfirmBookingEmailNotification;
-use App\Support\AppLocale;
-use Illuminate\Support\Facades\Notification;
+use App\Support\BookingMail;
 use Lorisleiva\Actions\Concerns\AsAction;
 
 /**
@@ -26,19 +25,9 @@ final class SendBookingEmailLinkAction
             return;
         }
 
-        $booking->load([
-            'program:id,name,email_signature,timezone',
-            'trip:id,scheduled_departure_at,product_id',
-            'trip.product:id,name',
-            'bookingTickets.ticketType:id,title',
-        ]);
-
-        Notification::route('mail', $booking->contact_email)
-            ->notify(
-                (new ConfirmBookingEmailNotification(
-                    $booking,
-                    CustomerLink::issueUrl((string) $booking->contact_email, $booking->confirmation_expires_at, $booking),
-                ))->locale(AppLocale::normalize($booking->contact_locale)),
-            );
+        BookingMail::send($booking, new ConfirmBookingEmailNotification(
+            $booking,
+            CustomerLink::issueUrl((string) $booking->contact_email, $booking->confirmation_expires_at, $booking),
+        ));
     }
 }

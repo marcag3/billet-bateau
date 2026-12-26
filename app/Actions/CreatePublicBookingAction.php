@@ -10,7 +10,9 @@ use App\Models\Customer;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
+use App\Notifications\BookingConfirmationNotification;
 use App\Support\AppLocale;
+use App\Support\BookingMail;
 use App\Support\Bookings\GuestBookingLimit;
 use App\Support\Bookings\TicketTypeDependencies;
 use App\Support\Bookings\TripTicketConstraints;
@@ -210,7 +212,7 @@ final class CreatePublicBookingAction
         });
 
         if ($booking->isConfirmed()) {
-            SendBookingConfirmationNotificationAction::run($booking);
+            BookingMail::send($booking, new BookingConfirmationNotification($booking));
         } else {
             SendBookingEmailLinkAction::dispatch($booking);
         }

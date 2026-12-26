@@ -2,14 +2,15 @@
 
 namespace App\Actions\PowerSync;
 
-use App\Actions\SendBookingConfirmationNotificationAction;
 use App\Data\PowerSync\Bookings\BookingPatchData;
 use App\Data\PowerSync\Bookings\BookingPutData;
 use App\Data\PowerSync\Support\PowerSyncOptional;
 use App\Models\Booking;
 use App\Models\Trip;
+use App\Notifications\BookingConfirmationNotification;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\UploadWarnings;
+use App\Support\BookingMail;
 use App\Support\Bookings\BookingChange;
 use App\Support\Bookings\BookingLifecycle;
 use App\Support\Bookings\BookingLock;
@@ -240,7 +241,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($change->isConfirmed && ! $change->isMoved && ! $change->isRestored) {
             if ($booking->checkIn()->doesntExist()) {
-                SendBookingConfirmationNotificationAction::run($booking);
+                BookingMail::send($booking, new BookingConfirmationNotification($booking));
             }
 
             return;

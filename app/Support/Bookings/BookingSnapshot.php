@@ -13,11 +13,14 @@ use Carbon\CarbonImmutable;
  */
 final readonly class BookingSnapshot
 {
-    /** @var list<string> */
+    /**
+     * Whole rows: others read more of them from the same booking.
+     *
+     * @var list<string>
+     */
     private const array RELATIONS = [
-        'trip:id,scheduled_departure_at,product_id',
-        'trip.product:id,name',
-        'bookingTickets.ticketType:id,title',
+        'trip.product',
+        'bookingTickets.ticketType',
     ];
 
     /**
@@ -36,9 +39,9 @@ final readonly class BookingSnapshot
      */
     public static function of(string $bookingId): ?self
     {
-        $booking = Booking::withTrashed()->with(self::RELATIONS)->find($bookingId);
+        $booking = Booking::withTrashed()->find($bookingId);
 
-        return $booking === null ? null : self::fromLoaded($booking);
+        return $booking === null ? null : self::fromBooking($booking);
     }
 
     /**
@@ -50,18 +53,18 @@ final readonly class BookingSnapshot
             ->whereNull('confirmation_expires_at')
             ->with(self::RELATIONS)
             ->get()
-            ->mapWithKeys(static fn (Booking $booking): array => [(string) $booking->getKey() => self::fromLoaded($booking)])
+            ->mapWithKeys(static fn (Booking $booking): array => [(string) $booking->getKey() => self::fromBooking($booking)])
             ->all();
     }
 
     public function hasOtherDepartureThan(Booking $booking): bool
     {
-        return $this->departure !== null && $this->departure->notEqualTo(self::fromLoaded($booking)->departure);
+        return $this->departure !== null && $this->departure->notEqualTo(self::fromBooking($booking)->departure);
     }
 
     public function hasOtherProductThan(Booking $booking): bool
     {
-        return (string) $this->productName !== '' && $this->productName !== self::fromLoaded($booking)->productName;
+        return (string) $this->productName !== '' && $this->productName !== self::fromBooking($booking)->productName;
     }
 
     /**
@@ -70,11 +73,13 @@ final readonly class BookingSnapshot
     public function hasOtherTicketsThan(Booking $booking): bool
     {
         // Loose: the order of the types does not matter.
-        return $this->quantities !== [] && $this->quantities != self::fromLoaded($booking)->quantities;
+        return $this->quantities !== [] && $this->quantities != self::fromBooking($booking)->quantities;
     }
 
-    private static function fromLoaded(Booking $booking): self
+    private static function fromBooking(Booking $booking): self
     {
+        $booking->loadMissing(self::RELATIONS);
+
         return new self(
             departure: $booking->trip?->scheduled_departure_at?->toImmutable(),
             productName: $booking->trip?->product?->name,

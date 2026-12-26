@@ -407,4 +407,25 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
 
         $this->assertNull($booking->fresh()->plainCancelToken());
     }
+
+    public function test_the_number_of_reads_does_not_grow_with_the_bookings(): void
+    {
+        $reads = function (int $bookings): int {
+            [$booking, , , $type] = $this->createPublicBooking();
+            foreach (range(2, $bookings) as $_) {
+                $other = $booking->replicate(['cancel_token', 'cancel_token_hash']);
+                $other->forceFill(['created_at' => $booking->created_at])->save();
+                BookingTicket::factory()->create(['booking_id' => $other->getKey(), 'ticket_type_id' => $type->getKey()]);
+            }
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->artisan('bookings:send-departure-reminders')->expectsOutput("Sent {$bookings} departure reminder(s).")->assertSuccessful();
+            DB::disableQueryLog();
+            $booking->program->update(['slug' => 'done-'.$bookings]);
+
+            return collect(DB::getRawQueryLog())->filter(static fn (array $query): bool => str_starts_with($query['raw_query'], 'select'))->count();
+        };
+
+        $this->assertSame($reads(2), $reads(6));
+    }
 }

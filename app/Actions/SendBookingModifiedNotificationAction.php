@@ -4,10 +4,8 @@ namespace App\Actions;
 
 use App\Models\Booking;
 use App\Notifications\BookingModifiedNotification;
-use App\Support\AppLocale;
-use App\Support\BookingMailFormatter;
+use App\Support\BookingMail;
 use App\Support\Bookings\BookingSnapshot;
-use Illuminate\Support\Facades\Notification;
 use Lorisleiva\Actions\Concerns\AsAction;
 
 /**
@@ -41,26 +39,16 @@ final class SendBookingModifiedNotificationAction
 
     private function find(string $bookingId): ?Booking
     {
-        return Booking::query()
-            ->whereKey($bookingId)
-            ->with(BookingMailFormatter::RELATIONS)
-            ->first();
+        return Booking::query()->find($bookingId);
     }
 
     private function send(Booking $booking, ?BookingSnapshot $before, bool $isAboutTripTime = false): void
     {
-        if (! $booking->isConfirmed() || trim((string) $booking->contact_email) === '') {
-            return;
-        }
-
-        Notification::route('mail', $booking->contact_email)
-            ->notify(
-                (new BookingModifiedNotification($booking, $before, $isAboutTripTime))
-                    ->locale(AppLocale::normalize($booking->contact_locale)),
-            );
+        $isSent = $booking->isConfirmed()
+            && BookingMail::send($booking, new BookingModifiedNotification($booking, $before, $isAboutTripTime));
 
         // The email gives the new time: a reminder due on the same day would repeat it.
-        if ($before?->hasOtherDepartureThan($booking)) {
+        if ($isSent && $before?->hasOtherDepartureThan($booking)) {
             $booking->update(['departure_informed_at' => now()]);
         }
     }

@@ -7,6 +7,8 @@ use App\Enums\PublicBookingStatus;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\CustomerLink;
+use App\Notifications\BookingConfirmationNotification;
+use App\Support\BookingMail;
 use App\Support\Bookings\BookingEmailLimit;
 use App\Support\Bookings\BookingLifecycle;
 use App\Support\Bookings\BookingLock;
@@ -102,7 +104,7 @@ final class PublicBookingHoldAction
         });
 
         if ($booking->isConfirmed()) {
-            SendBookingConfirmationNotificationAction::run($booking);
+            BookingMail::send($booking, new BookingConfirmationNotification($booking));
         } else {
             SendBookingEmailLinkAction::dispatch($booking);
         }

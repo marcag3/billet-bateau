@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Data\PowerSync\Voyages\VoyagePatchData;
+use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
@@ -223,7 +224,11 @@ class TripCancellationNotificationTest extends TestCase
 
     private function linkOfCancellation(): string
     {
-        $this->booking->forceFill(['cancelled_by_voyage_id' => $this->voyage->getKey()])->save();
+        $this->booking->forceFill([
+            'deleted_at' => now(),
+            'cancelled_by' => BookingCancelledBy::Staff,
+            'cancelled_by_voyage_id' => $this->voyage->getKey(),
+        ])->save();
 
         return (string) $this->toMail(new TripCancellationNotification($this->booking->fresh()))->actionUrl;
     }

@@ -13,7 +13,6 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\BookingCancellationNotification;
-use App\Support\BookingMailFormatter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -197,8 +196,6 @@ class PublicBookingCancelApiTest extends TestCase
             'country' => 'CA',
             'custom_fields' => [],
         ]);
-
-        $booking->load(BookingMailFormatter::RELATIONS);
 
         $mail = $this->toMail((new BookingCancellationNotification($booking))->locale('en'));
 

@@ -121,6 +121,31 @@ class BookingMailContentTest extends TestCase
         ];
     }
 
+    /**
+     * @param  Closure(Booking): BaseNotification  $makeNotification
+     */
+    #[DataProvider('mailsOfAnActiveBooking')]
+    public function test_every_mail_describes_an_active_booking_alike(Closure $makeNotification): void
+    {
+        $this->program->update(['city' => 'Québec']);
+        $this->booking->trip->product->update(['name' => 'Tour des îles', 'description' => 'Habillez-vous chaudement.']);
+        BookingTicket::query()->update(['price_cents' => 2500, 'is_pay_what_you_can' => false]);
+
+        $text = $this->text($makeNotification($this->booking->fresh()));
+
+        $this->assertStringContainsString(implode("\n\n", [
+            "Référence de réservation : {$this->booking->getKey()}",
+            'Sortie : Tour des îles',
+            'Départ : jeudi 24 décembre 2026 à 10:30',
+            '**Soyez au quai au plus tard 5 minutes avant le départ. Après, votre place pourra être cédée.** Pour votre sortie : au plus tard le jeudi 24 décembre à 10 h 25.',
+            'Adresse : Québec',
+            'Billets : 2 × Adulte',
+            "Total : 50,00\u{a0}$",
+            'Rien à payer maintenant : le paiement se fait sur place.',
+            'Habillez-vous chaudement.',
+        ]), $text);
+    }
+
     public function test_guest_booked_by_staff_finds_the_change_of_departure(): void
     {
         // Only online bookings have a link to cancel.
