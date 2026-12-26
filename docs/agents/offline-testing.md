@@ -21,6 +21,7 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - `LocalDemoSeeder` does not put back a trip whose status you changed: it adds a second one with the same guests. Undo your changes in the database before you run it again.
 - To make a demo trip leave from its card, also click « Partir quand même »: the boat is still on the water with older demo trips. Reverting the departure leaves its `voyage_boat` row: delete it.
 - A `q-select` without options does not open: after a page change, wait for its rows before you click it.
+- Find a dialog with `page.locator(".q-dialog")`: confirmations have the role `alertdialog`, which `get_by_role("dialog")` misses.
 - Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`) rather than for a duration.
 
 ## Use the built-in browser
