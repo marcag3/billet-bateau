@@ -19,6 +19,7 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - `await app.fail_writes("booking_tickets")` makes the local database refuse the writes to this table, and `fail_writes(None)` accepts them again.
 - `other = await app.second_device()` opens a second device, with its own `sign_in()`, `page` and `network`: one can change a trip while the other is offline or has a dialog open.
 - `LocalDemoSeeder` does not put back a trip whose status you changed: it adds a second one with the same guests. Undo your changes in the database before you run it again.
+- To make a demo trip leave from its card, also click « Partir quand même »: the boat is still on the water with older demo trips. Reverting the departure leaves its `voyage_boat` row: delete it.
 - A `q-select` without options does not open: after a page change, wait for its rows before you click it.
 - Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`) rather than for a duration.
 
