@@ -37,12 +37,30 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm test -- --run
 
+  versions:
+    # The ones of production, which Dependabot updates there and not in a workflow.
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      php: ${{ steps.read.outputs.php }}
+      postgis: ${{ steps.read.outputs.postgis }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: read
+        run: |
+          php=$(grep -oP '^FROM serversideup/php:\K[0-9.]+' Dockerfile)
+          postgis=$(grep -oP 'image: "\Kpostgis/postgis:[^"]+' deploy/compose.yaml)
+          echo "php=$php" >> "$GITHUB_OUTPUT"
+          echo "postgis=$postgis" >> "$GITHUB_OUTPUT"
+
   laravel-tests:
+    needs: versions
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
       postgres:
-        image: postgis/postgis:18-3.6
+        image: ${{ needs.versions.outputs.postgis }}
         env:
           POSTGRES_USER: root
           POSTGRES_PASSWORD: root
@@ -56,17 +74,13 @@ jobs:
           - 6379:6379
         options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
 
-    strategy:
-      matrix:
-        php-version: ["8.5"]
-
     steps:
       - uses: actions/checkout@v7
 
       - name: Setup PHP
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
-          php-version: ${{ matrix.php-version }}
+          php-version: ${{ needs.versions.outputs.php }}
           extensions: mbstring, dom, fileinfo, pgsql, redis, bcmath, gd
           coverage: none
         env:

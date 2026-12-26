@@ -24,9 +24,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - id: versions
+        run: |
+          php=$(grep -oP '^FROM serversideup/php:\K[0-9.]+' Dockerfile)
+          echo "php=$php" >> "$GITHUB_OUTPUT"
+
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
-          php-version: "8.5"
+          php-version: ${{ steps.versions.outputs.php }}
           tools: composer
 
       - name: Audit Composer production dependencies
