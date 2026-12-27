@@ -1,8 +1,9 @@
 <template>
     <AppFormDialog :model-value="dialogOpen" aria-labelledby="image-crop-title" :has-changes="isAdjusted"
         :is-saving="isApplying" @update:model-value="close" @show="onDialogShow" @hide="onDialogHide">
-        <q-card class="w-[min(920px,96vw)] max-w-full">
-            <q-card-section class="row items-center pb-0">
+        <!-- Never taller than the window: the crop surface takes the height that the rest leaves. -->
+        <q-card class="column no-wrap w-[min(920px,96vw)] max-w-full">
+            <q-card-section class="row items-center pb-0!">
                 <h2 id="image-crop-title" class="text-h6 m-0">{{ t('imageUploadField.cropTitle') }}</h2>
                 <q-space />
                 <q-btn
@@ -15,31 +16,33 @@
                 />
             </q-card-section>
 
-            <q-card-section>
+            <q-card-section class="column no-wrap shrink h-184 min-h-54 pb-0!">
                 <div
                     ref="cropContainerRef"
-                    class="w-full h-[min(70vh,720px)] min-h-[400px] overflow-hidden [&_cropper-canvas]:h-full rounded-borders bg-grey-9"
+                    class="col relative-position overflow-hidden [&_cropper-canvas]:absolute [&_cropper-canvas]:inset-0 rounded-borders bg-grey-9"
                     @action="hasFailed = false"
-                />
-
-                <div class="mt-4">
-                    <div class="text-caption text-grey-9 mb-1">
-                        {{ t('imageUploadField.cropZoom') }}
-                    </div>
-                    <q-slider
-                        v-model="zoom"
-                        :min="minZoomMultiplier"
-                        :max="maxZoomMultiplier"
-                        :step="0.01"
-                        color="primary"
-                        label
-                        :disable="!isReady"
-                        @update:model-value="onZoomUpdated"
-                    />
+                >
+                    <q-resize-observer :debounce="0" @resize="refit" />
                 </div>
             </q-card-section>
 
-            <q-card-section v-if="hasFailed" class="py-0">
+            <q-card-section>
+                <div class="text-caption text-grey-9 mb-1">
+                    {{ t('imageUploadField.cropZoom') }}
+                </div>
+                <q-slider
+                    v-model="zoom"
+                    :min="minZoomMultiplier"
+                    :max="maxZoomMultiplier"
+                    :step="0.01"
+                    color="primary"
+                    label
+                    :disable="!isReady"
+                    @update:model-value="onZoomUpdated"
+                />
+            </q-card-section>
+
+            <q-card-section v-if="hasFailed" class="py-0!">
                 <AppAlertBanner variant="error" role="alert" class="mb-0!">{{ t('imageUploadField.cropFailed') }}</AppAlertBanner>
             </q-card-section>
 
@@ -102,6 +105,7 @@ const {
     mount,
     destroy,
     setZoomMultiplier,
+    refit,
     getSelection,
 } = useImageCropper();
 
@@ -191,7 +195,7 @@ async function onApply(): Promise<void> {
         Sentry.captureException(error);
         hasFailed.value = true;
         await nextTick();
-        // The sentence pushes the buttons out of the window.
+        // In a low window, such as a phone on its side, the dialog scrolls.
         actionsRef.value?.$el.scrollIntoView?.({ block: 'nearest' });
     } finally {
         isApplying.value = false;

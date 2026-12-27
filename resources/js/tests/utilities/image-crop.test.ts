@@ -3,7 +3,9 @@ import {
     clampCoverPan,
     computeCoverBaseScale,
     exportCroppedFileFromSelection,
+    fitCropToSurface,
     normalizeOutputMimeType,
+    type ImageCropRect,
 } from '../../utilities/image-crop';
 
 describe('image-crop utilities', () => {
@@ -95,5 +97,54 @@ describe('image-crop utilities', () => {
             beforeDraw: expect.any(Function),
         });
         expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.92);
+    });
+});
+
+describe('fitCropToSurface', () => {
+    /** The part of the image that the selection keeps, in fractions of the image. */
+    const keptPart = ({ image, selection }: { image: ImageCropRect; selection: ImageCropRect }) => [
+        (selection.x - image.x) / image.width,
+        (selection.y - image.y) / image.height,
+        selection.width / image.width,
+        selection.height / image.height,
+    ];
+
+    // A 4:3 image zoomed twice, moved off the center, in a surface of 528 x 448.
+    const square = {
+        image: { x: -200, y: -100, width: 1056, height: 792 },
+        selection: { x: 66, y: 26, width: 396, height: 396 },
+    };
+    const banner = {
+        image: { x: -300, y: -200, width: 1056, height: 792 },
+        selection: { x: 0, y: 76, width: 528, height: 297 },
+    };
+
+    it.each([
+        { change: 'a sentence takes some of the height', crop: square, ratio: 1, surface: { width: 528, height: 376 } },
+        { change: 'the phone is turned', crop: banner, ratio: 16 / 9, surface: { width: 295, height: 540 } },
+        { change: 'the window grows', crop: square, ratio: 1, surface: { width: 888, height: 720 } },
+    ])('keeps the same part of the image, centered and entirely visible, when $change', ({ crop, ratio, surface }) => {
+        const fitted = fitCropToSurface(crop.image, crop.selection, ratio, surface);
+        const { selection } = fitted;
+
+        keptPart(crop).forEach((fraction, index) => expect(keptPart(fitted)[index]).toBeCloseTo(fraction, 2));
+        expect(selection.x).toBeGreaterThanOrEqual(0);
+        expect(selection.y).toBeGreaterThanOrEqual(0);
+        expect(Math.abs(surface.width - selection.width - 2 * selection.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(surface.height - selection.height - 2 * selection.y)).toBeLessThanOrEqual(1);
+    });
+
+    it('leaves no empty strip in the selection of an image that is not zoomed', () => {
+        const { image, selection } = fitCropToSurface(
+            { x: 0, y: 26, width: 528, height: 396 },
+            { x: 0, y: 76, width: 528, height: 297 },
+            16 / 9,
+            { width: 295, height: 540 },
+        );
+
+        expect(image.x).toBeLessThanOrEqual(selection.x);
+        expect(image.y).toBeLessThanOrEqual(selection.y);
+        expect(image.x + image.width).toBeGreaterThanOrEqual(selection.x + selection.width);
+        expect(image.y + image.height).toBeGreaterThanOrEqual(selection.y + selection.height);
     });
 });

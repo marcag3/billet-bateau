@@ -56,6 +56,53 @@ export function clampCoverPan(
     };
 }
 
+/**
+ * The same part of the image, selected in a crop surface that has another size. The new selection is centered, and
+ * as large as at the opening: it fits in the image, itself entirely visible in the surface.
+ */
+export function fitCropToSurface(
+    image: ImageCropRect,
+    selection: ImageCropRect,
+    aspectRatio: number,
+    surface: { width: number; height: number },
+): { image: ImageCropRect; selection: ImageCropRect } {
+    const visibleImage = containedSize(image.width / image.height, surface);
+    const size = containedSize(aspectRatio, visibleImage);
+    // Whole pixels, as the cropper rounds them.
+    const width = Math.floor(size.width);
+    const height = Math.floor(size.height);
+    const fittedSelection = {
+        x: Math.floor((surface.width - width) / 2),
+        y: Math.floor((surface.height - height) / 2),
+        width,
+        height,
+    };
+
+    const scale = Math.max(width / selection.width, height / selection.height);
+    const selectionCenterX = selection.x + selection.width / 2;
+    const selectionCenterY = selection.y + selection.height / 2;
+    const fittedImage = {
+        x: fittedSelection.x + width / 2 - (selectionCenterX - image.x) * scale,
+        y: fittedSelection.y + height / 2 - (selectionCenterY - image.y) * scale,
+        width: image.width * scale,
+        height: image.height * scale,
+    };
+
+    return {
+        image: { ...fittedImage, ...clampCoverPan(fittedImage, fittedSelection) },
+        selection: fittedSelection,
+    };
+}
+
+function containedSize(
+    aspectRatio: number,
+    bounds: { width: number; height: number },
+): { width: number; height: number } {
+    const width = Math.min(bounds.width, bounds.height * aspectRatio);
+
+    return { width, height: width / aspectRatio };
+}
+
 export async function exportCroppedFileFromSelection(
     selection: CropperSelection,
     options: {

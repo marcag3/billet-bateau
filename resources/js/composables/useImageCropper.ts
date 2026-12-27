@@ -9,6 +9,7 @@ import { TechnicalError } from '../utilities/technical-error';
 import {
     clampCoverPan,
     computeCoverBaseScale,
+    fitCropToSurface,
     type ImageCropRect,
 } from '../utilities/image-crop';
 
@@ -215,6 +216,39 @@ export function useImageCropper() {
         }
     }
 
+    /** Keeps the same part of the image selected, and visible, after the container got another size. */
+    function refit(): void {
+        const cropperImage = cropper.value?.getCropperImage();
+        const cropperSelection = cropper.value?.getCropperSelection();
+        const canvas = cropper.value?.getCropperCanvas();
+
+        if (
+            cropperImage == null ||
+            cropperSelection == null ||
+            canvas == null ||
+            !isReady.value
+        ) {
+            return;
+        }
+
+        const imageBounds = getBoundsInContainer(cropperImage, canvas);
+        const fitted = fitCropToSurface(
+            imageBounds,
+            getSelectionBounds(cropperSelection),
+            cropperSelection.aspectRatio,
+            { width: canvas.offsetWidth, height: canvas.offsetHeight },
+        );
+        const { x, y, width, height } = fitted.selection;
+        const scale = fitted.image.width / imageBounds.width;
+
+        cropperSelection.$change(x, y, width, height);
+        cropperImage.$scale(scale);
+        baseImageScale *= scale;
+
+        const scaledBounds = getBoundsInContainer(cropperImage, canvas);
+        cropperImage.$move(fitted.image.x - scaledBounds.x, fitted.image.y - scaledBounds.y);
+    }
+
     function getSelection(): CropperSelection | null {
         return cropper.value?.getCropperSelection() ?? null;
     }
@@ -230,6 +264,7 @@ export function useImageCropper() {
         mount,
         destroy,
         setZoomMultiplier,
+        refit,
         getSelection,
     };
 }
