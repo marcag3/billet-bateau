@@ -140,7 +140,10 @@ export function useBookingAdminCrud() {
     }
 
     /** @param isEmailAnnounced Whether staff read that the guest gets an email: the server warns them when it cannot leave. */
-    async function cancelBooking(bookingId: string, { isEmailAnnounced = false } = {}): Promise<void> {
+    async function cancelBooking(
+        bookingId: string,
+        { isEmailAnnounced }: { isEmailAnnounced: boolean },
+    ): Promise<void> {
         await assertCanCancel(bookingId, 'cancel');
 
         const metadata = isEmailAnnounced ? { is_email_announced: true } : undefined;
@@ -155,7 +158,7 @@ export function useBookingAdminCrud() {
     /** A booking without a ticket. */
     async function deleteBooking(bookingId: string): Promise<void> {
         await assertCanCancel(bookingId, 'delete');
-        await cancelBooking(bookingId);
+        await cancelBooking(bookingId, { isEmailAnnounced: false });
     }
 
     async function insertBookingTicket(
@@ -209,17 +212,8 @@ export function useBookingAdminCrud() {
         );
     }
 
-    async function removeBookingTicket(
-        ticketId: string,
-        bookingId: string,
-        ticketsForBookingCount: number,
-    ): Promise<void> {
-        // The last ticket stays on the cancelled booking, so the cancelled seat is still counted.
-        if (ticketsForBookingCount <= 1) {
-            await cancelBooking(bookingId);
-            return;
-        }
-
+    /** Not the last ticket: cancel the booking instead, which keeps it, so the cancelled seat is still counted. */
+    async function removeBookingTicket(ticketId: string): Promise<void> {
         await writeLocally('booking_tickets', (bookingTickets) => bookingTickets.delete(ticketId));
     }
 

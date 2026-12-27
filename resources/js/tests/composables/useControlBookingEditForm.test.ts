@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
     confirmBooking: vi.fn(),
     notify: vi.fn(),
     confirm: vi.fn(),
-    removeBookingTicket: vi.fn(),
 }));
 
 vi.mock('vue-i18n', async (importOriginal) => ({
@@ -32,15 +31,17 @@ vi.mock('../../composables/useProgramTripSelectOptions', () => ({
         programTimezone: { value: 'America/Toronto' },
     }),
 }));
-vi.mock('../../composables/useBookingAdminCrud', () => ({
-    useBookingAdminCrud: () => ({
+vi.mock('../../composables/useBookingAdminCrud', async (importOriginal) => {
+    const original = await importOriginal<typeof import('../../composables/useBookingAdminCrud')>();
+    const useBookingAdminCrud = () => ({
+        ...original.useBookingAdminCrud(),
         updateBooking: mocks.updateBooking,
         updateBookingTicket: mocks.updateBookingTicket,
         confirmBooking: mocks.confirmBooking,
         clearSeatReleases: vi.fn(),
-        removeBookingTicket: mocks.removeBookingTicket,
-    }),
-}));
+    });
+    return { ...original, useBookingAdminCrud };
+});
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: mocks.confirm }),
 }));
@@ -253,24 +254,104 @@ describe('useControlBookingEditForm', () => {
         });
     });
 
-    it('says that removing the last ticket cancels the whole booking', async () => {
-        const form = await mountForm();
-        const [line] = form.ticketLines.value;
+    describe('removing a ticket', () => {
+        const table = (name: string) =>
+            (mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>)[name].value;
+        const lastQuestion = () => mocks.confirm.mock.lastCall?.[0];
+        const ticketIds = () => table('booking_tickets').toArray.map(({ id }) => id);
 
-        form.confirmDeleteTicket(line);
-        expect(mocks.confirm.mock.lastCall?.[0].okLabel).toBe('programsControlAdmin.removeTicket');
+        /** What the write tells the server besides the row, once per write to the booking. */
+        function spyOnAnnouncements() {
+            const update = vi.spyOn(table('bookings'), 'update');
+            return () => update.mock.calls.map(([, config]) => (config as { metadata?: unknown }).metadata);
+        }
 
-        const { booking_tickets } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
-        booking_tickets.value.delete('ticket-2');
-        await flushPromises();
-        form.confirmDeleteTicket(line);
-        await flushPromises();
-        const [{ okLabel, message, onOk }] = mocks.confirm.mock.lastCall ?? [];
+        async function ask() {
+            const form = await mountForm();
+            const line = form.ticketLines.value.find(({ ticket: { id } }) => id === 'ticket-1')!;
+            form.confirmDeleteTicket(line);
+            await flushPromises();
+        }
 
-        expect(okLabel).toBe('programsControlAdmin.cancelBooking');
-        expect(message).toContain('programsControl.cancelsWholeBooking');
-        await onOk();
-        expect(mocks.removeBookingTicket).toHaveBeenCalledWith('ticket-1', 'booking-1', 1);
+        async function answer() {
+            await lastQuestion().onOk();
+            await flushPromises();
+        }
+
+        beforeEach(() => {
+            table('trips').update('trip-1', (draft) => {
+                draft.scheduled_departure_at = new Date(Date.now() + 3_600_000).toISOString();
+            });
+        });
+
+        it('cancels the whole booking with its last ticket, and says so', async () => {
+            table('booking_tickets').delete('ticket-2');
+            await ask();
+
+            expect(lastQuestion().okLabel).toBe('programsControlAdmin.cancelBooking');
+            expect(lastQuestion().message).toContain('programsControl.cancelsWholeBooking');
+            await answer();
+
+            expect(table('bookings').get('booking-1')).toMatchObject({
+                deleted_at: expect.any(String),
+                cancelled_by: 'staff',
+            });
+            expect(ticketIds()).toContain('ticket-1');
+        });
+
+        it.each([
+            { contact_email: 'alice@example.com', said: 'programsControl.emailsToSend', sent: { is_email_announced: true } },
+            { contact_email: null, said: 'programsControl.noEmailToGuest', sent: undefined },
+        ])('tells the server what the question on the last ticket said: $said', async ({ contact_email, said, sent }) => {
+            table('booking_tickets').delete('ticket-2');
+            table('bookings').update('booking-1', (draft) => void Object.assign(draft, { contact_email }));
+            const announcements = spyOnAnnouncements();
+            await ask();
+
+            expect(lastQuestion().message).toContain(said);
+            await answer();
+
+            expect(announcements()).toEqual([sent]);
+        });
+
+        it('keeps the booking when other tickets stay', async () => {
+            const announcements = spyOnAnnouncements();
+            await ask();
+
+            expect(lastQuestion().okLabel).toBe('programsControlAdmin.removeTicket');
+            await answer();
+
+            expect(ticketIds()).not.toContain('ticket-1');
+            expect(announcements()).toEqual([]);
+        });
+
+        it('asks again, and follows the last question, when the ticket became the last one meanwhile', async () => {
+            const announcements = spyOnAnnouncements();
+            await ask();
+            table('booking_tickets').delete('ticket-2');
+            await answer();
+
+            expect(announcements()).toEqual([]);
+            expect(lastQuestion().okLabel).toBe('programsControlAdmin.cancelBooking');
+            await answer();
+
+            expect(announcements()).toEqual([{ is_email_announced: true }]);
+        });
+
+        it('asks again, and follows the last question, when the ticket is no longer the last one', async () => {
+            table('booking_tickets').delete('ticket-2');
+            const announcements = spyOnAnnouncements();
+            await ask();
+            table('booking_tickets').insert(ticket('ticket-late', 'booking-1'));
+            await answer();
+
+            expect(ticketIds()).toContain('ticket-1');
+            expect(lastQuestion().okLabel).toBe('programsControlAdmin.removeTicket');
+            await answer();
+
+            expect(ticketIds()).not.toContain('ticket-1');
+            expect(announcements()).toEqual([]);
+        });
     });
 
     it('keeps each answer with its question when the questions of the program change', async () => {

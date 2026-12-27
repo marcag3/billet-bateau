@@ -649,26 +649,20 @@ export function useControlBookingEditForm(
         });
     }
 
+    async function cancelWholeBooking(announced: { isEmailAnnounced: boolean }): Promise<void> {
+        isCancelling.value = true;
+        try {
+            await runWithNotify(() => cancelBooking(bookingId.value, announced), {
+                successMessage: t('programsControl.bookingCancelled'),
+                errorGeneric: t('programsControl.errorGeneric'),
+            });
+        } finally {
+            isCancelling.value = false;
+        }
+    }
+
     function confirmCancelBooking(): void {
-        void openCancelBookingDialog({
-            ...bookingScope(),
-            onOk: async (announced) => {
-                isCancelling.value = true;
-                try {
-                    await runWithNotify(
-                        async () => {
-                            await cancelBooking(bookingId.value, announced);
-                        },
-                        {
-                            successMessage: t('programsControl.bookingCancelled'),
-                            errorGeneric: t('programsControl.errorGeneric'),
-                        },
-                    );
-                } finally {
-                    isCancelling.value = false;
-                }
-            },
-        });
+        void openCancelBookingDialog({ ...bookingScope(), onOk: cancelWholeBooking });
     }
 
     function confirmDeleteBooking(): void {
@@ -780,8 +774,11 @@ export function useControlBookingEditForm(
         isSavingTicket.value = false;
     }
 
-    /** @param isLast What the question said. The last ticket stays, on a booking that is cancelled. */
-    async function deleteTicket(line: BookingTicketLine, isLast: boolean): Promise<void> {
+    /** Does what the question said, unless the ticket can no longer go, or became the last one or stopped being it. */
+    async function answerDeleteTicket(
+        line: BookingTicketLine,
+        { isLast, act }: { isLast: boolean; act: () => Promise<void> },
+    ): Promise<void> {
         const isStillThere = tickets.value.some(({ id }) => id === line.ticket.id);
         if (!isStillThere || removeTicketBlockedReason.value !== '') {
             notifyError(null, isStillThere ? removeTicketBlockedReason.value : t('programsControlAdmin.ticketAlreadyRemoved'));
@@ -793,19 +790,27 @@ export function useControlBookingEditForm(
             return;
         }
 
-        await runWithNotify(() => removeBookingTicket(line.ticket.id, bookingId.value, tickets.value.length), {
-            successMessage: isLast ? t('programsControl.bookingCancelled') : t('programsControlAdmin.ticketRemoved'),
+        await act();
+    }
+
+    async function deleteTicket(ticketId: string): Promise<void> {
+        await runWithNotify(() => removeBookingTicket(ticketId), {
+            successMessage: t('programsControlAdmin.ticketRemoved'),
             errorGeneric: t('programsControl.errorGeneric'),
         });
     }
 
+    /** The last ticket stays, on a booking that is cancelled. */
     function confirmDeleteTicket(line: BookingTicketLine): void {
         const { name } = line;
         const remaining = tickets.value.length - 1;
-        const onOk = (): Promise<void> => deleteTicket(line, remaining === 0);
 
         if (remaining === 0) {
-            void openCancelBookingDialog({ ...bookingScope(), onOk });
+            void openCancelBookingDialog({
+                ...bookingScope(),
+                onOk: (announced) =>
+                    answerDeleteTicket(line, { isLast: true, act: () => cancelWholeBooking(announced) }),
+            });
             return;
         }
 
@@ -822,7 +827,7 @@ export function useControlBookingEditForm(
             okLabel: t('programsControlAdmin.removeTicket'),
             cancelLabel: t('programsControlAdmin.keepTicket'),
             isDestructive: true,
-            onOk,
+            onOk: () => answerDeleteTicket(line, { isLast: false, act: () => deleteTicket(line.ticket.id) }),
         });
     }
 
