@@ -2,6 +2,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
 import AppControlBookingCreatePage from '../../pages/AppControlBookingCreatePage.vue';
+import { inSeatTurn } from '../../utilities/turn-queue';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 
@@ -296,6 +297,31 @@ describe('AppControlBookingCreatePage', () => {
             await flushPromises();
             expect(collections.bookings.value.toArray).toHaveLength(1);
             expect(mocks.push).not.toHaveBeenCalled();
+        });
+
+        it('gives the last seat to the guest whose boarding started before the form was sent', async () => {
+            const { collections, submit } = await openFilledPage(rows);
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            let finishBoarding!: () => void;
+            const isBoarding = new Promise<void>((resolve) => {
+                finishBoarding = resolve;
+            });
+            const boarding = inSeatTurn(async () => {
+                await isBoarding;
+                collections.bookings.value.insert(booking);
+                collections.booking_tickets.value.insert(ticket);
+            });
+
+            await submit();
+            // The validation has a short timer.
+            await vi.advanceTimersByTimeAsync(100);
+            expect(notices()).toEqual([]);
+            finishBoarding();
+            await boarding;
+            await vi.advanceTimersByTimeAsync(100);
+
+            expect(notices()).toEqual([['negative', FULL]]);
+            expect(collections.bookings.value.toArray).toHaveLength(1);
         });
     });
 

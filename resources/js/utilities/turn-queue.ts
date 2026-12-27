@@ -14,7 +14,7 @@ function endOf(work: Promise<unknown>, timeoutMs: number): Promise<void> {
  * Runs works one after the other, in the order of the calls. The next one also starts when a work fails, or when it
  * lasts longer than this: a write never ends when the local database closes under it.
  */
-export function createTurnQueue(maxTurnMs: number) {
+function createTurnQueue(maxTurnMs: number) {
     let lastTurn = Promise.resolve();
 
     return function inTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -24,3 +24,9 @@ export function createTurnQueue(maxTurnMs: number) {
         return result;
     };
 }
+
+/**
+ * The one queue of this device for whatever takes or frees seats: each work counts the seats that the last one left,
+ * so the count and the write go in the same turn. A work that waits here for another turn blocks both.
+ */
+export const inSeatTurn = createTurnQueue(10_000);

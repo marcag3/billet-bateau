@@ -155,7 +155,7 @@ const { tripRows, programTimezone } = useProgramTripSelectOptions({
     onlyScheduledOrBoardingTrips: true,
 });
 
-const { hasSeats, assertSeats, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef);
+const { hasSeats, takeSeats, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef);
 
 /** A full trip stays in the list: staff who look for it see why it is not possible. */
 const tripOptions = computed(() =>
@@ -229,20 +229,21 @@ async function createBooking(
     customFieldMap: Record<string, string>,
 ): Promise<void> {
     const booking = await runWithNotify(
-        async () => {
-            await assertSeats(values.tripId, 1);
-
-            return createWalkInBooking({
-                programId: programId.value,
-                tripId: values.tripId,
-                ticketQuantities: { [values.ticketTypeId]: 1 },
-                contactName: values.contact_name,
-                contactEmail: values.contact_email,
-                contactPhone: values.contact_phone,
-                country: values.country,
-                customFieldMap,
-            });
-        },
+        () =>
+            takeSeats(
+                () => ({ tripId: values.tripId, count: 1 }),
+                () =>
+                    createWalkInBooking({
+                        programId: programId.value,
+                        tripId: values.tripId,
+                        ticketQuantities: { [values.ticketTypeId]: 1 },
+                        contactName: values.contact_name,
+                        contactEmail: values.contact_email,
+                        contactPhone: values.contact_phone,
+                        country: values.country,
+                        customFieldMap,
+                    }),
+            ),
         {
             successMessage: t('programsControlAdmin.bookingCreated'),
             errorGeneric: t('programsControl.errorGeneric'),

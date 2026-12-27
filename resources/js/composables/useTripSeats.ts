@@ -5,6 +5,7 @@ import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import { seatsFreeLabel } from '../utilities/seat-labels';
 import { formatTripSelectLabel } from '../utilities/trip-select-label';
 import { hasSeatsForTickets } from '../utilities/trip-seats';
+import { inSeatTurn } from '../utilities/turn-queue';
 import { UserFacingError } from '../utilities/user-facing-error';
 import { useCurrentTime } from './useCurrentTime';
 import { useTripCardRows } from './useTripCardRows';
@@ -22,18 +23,24 @@ export function useTripSeats(programId: Readonly<Ref<string>>) {
         return seats === undefined || hasSeatsForTickets(seats, count);
     }
 
-    /** The same from the rows of now, to ask before a write: another device may have sold the seats meanwhile. */
-    async function hasSeatsNow(tripId: string, count: number): Promise<boolean> {
-        const row = (await loadRows()).find(({ id }) => String(id) === tripId);
-        const seats = row && seatsByTripId([row], Date.now()).get(tripId);
-        return seats === undefined || hasSeatsForTickets(seats, count);
-    }
-
-    /** Before tickets take their seats. */
-    async function assertSeats(tripId: string, count: number): Promise<void> {
-        if (!(await hasSeatsNow(tripId, count))) {
-            throw new UserFacingError(t('programsControl.capacityFull'));
-        }
+    /**
+     * Writes what takes seats, if the rows of now still have them: another device may have sold them meanwhile. The
+     * boardings of this device wait for their turn, so none comes between the count and the write.
+     *
+     * @param request Read once the turn has come: the boarding before may have changed the answer. It throws what
+     * staff read when the write is no longer possible. A count of 0 always fits.
+     */
+    function takeSeats<T>(request: () => { tripId: string; count: number }, write: () => Promise<T>): Promise<T> {
+        return inSeatTurn(async () => {
+            const rows = await loadRows();
+            const { tripId, count } = request();
+            const row = rows.find(({ id }) => String(id) === tripId);
+            const seats = row && seatsByTripId([row], Date.now()).get(tripId);
+            if (count > 0 && seats !== undefined && !hasSeatsForTickets(seats, count)) {
+                throw new UserFacingError(t('programsControl.capacityFull'));
+            }
+            return write();
+        });
     }
 
     /** « 24 déc. 2026 11 h 00 · Rabaska · 3 places libres », without the seats while they load. */
@@ -43,5 +50,5 @@ export function useTripSeats(programId: Readonly<Ref<string>>) {
         return [formatTripSelectLabel(trip, timezone, String(locale.value)), seatsLabel].filter((part) => part !== '').join(' · ');
     }
 
-    return { nowMs, tripCardRows, isReady, loadCard, hasSeats, hasSeatsNow, assertSeats, tripSelectLabel };
+    return { nowMs, tripCardRows, isReady, loadCard, hasSeats, takeSeats, tripSelectLabel };
 }

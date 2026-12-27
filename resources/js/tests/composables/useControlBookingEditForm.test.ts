@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, ref, shallowRef } from 'vue';
+import type { useBookingAdminCrud } from '../../composables/useBookingAdminCrud';
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
+import { useManifest } from '../../composables/useManifest';
+import { useTripCardRows } from '../../composables/useTripCardRows';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({
+    /** The writes behind the mocks. */
+    actualCrud: undefined as unknown as () => ReturnType<typeof useBookingAdminCrud>,
     context: {} as Record<string, unknown>,
     tripRows: [] as Record<string, unknown>[],
     updateBooking: vi.fn(),
@@ -33,12 +38,12 @@ vi.mock('../../composables/useProgramTripSelectOptions', () => ({
 }));
 vi.mock('../../composables/useBookingAdminCrud', async (importOriginal) => {
     const original = await importOriginal<typeof import('../../composables/useBookingAdminCrud')>();
+    mocks.actualCrud = original.useBookingAdminCrud;
     const useBookingAdminCrud = () => ({
         ...original.useBookingAdminCrud(),
         updateBooking: mocks.updateBooking,
         updateBookingTicket: mocks.updateBookingTicket,
         confirmBooking: mocks.confirmBooking,
-        clearSeatReleases: vi.fn(),
     });
     return { ...original, useBookingAdminCrud };
 });
@@ -251,6 +256,230 @@ describe('useControlBookingEditForm', () => {
 
             expect(mocks.updateBooking).not.toHaveBeenCalled();
             expect(mocks.notify.mock.lastCall?.[0].message).toBe('programsControl.capacityFull');
+        });
+    });
+
+    describe('at the same time as a boarding on this device', () => {
+        const table = (name: string) =>
+            (mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>)[name].value;
+        const notices = () => mocks.notify.mock.calls.map(([{ message }]) => message);
+        const boarded = () => table('passengers').toArray.map(({ booking_ticket_id }) => booking_ticket_id);
+        const BOARDED = 'programsControl.checkInSuccess';
+        const FULL = 'programsControl.capacityFull';
+        const newTicket = { ticketTypeId: 'adult', name: 'Lou', email: '', country: 'CA' };
+
+        /** Boards a guest of trip 1, like the panel does. */
+        function board(ticketId: string, bookingId: string) {
+            const { loadCard } = useTripCardRows(ref('program-1'));
+            return useManifest().board({
+                currentCard: () => loadCard('trip-1'),
+                bookingId,
+                tickets: [{ id: ticketId, name: 'Guest', booking_id: bookingId, ticket_type_id: null }],
+            });
+        }
+        /** Kim gave her seat away, and takes one again when she boards. */
+        const boardKim = () => board('ticket-kim', 'booking-kim');
+
+        /** The boarding starts once the seats are counted, before the booking is written. */
+        async function boardDuringWrite(act: () => Promise<unknown>, boardGuest: () => Promise<void>) {
+            let boarding: Promise<void> | undefined;
+            for (const write of [mocks.updateBooking, mocks.confirmBooking]) {
+                const actual = write.getMockImplementation()!;
+                write.mockImplementation(async (...args: unknown[]) => {
+                    boarding ??= boardGuest();
+                    await flushPromises();
+                    return actual(...args);
+                });
+            }
+            await act();
+            await boarding;
+        }
+
+        /** Both start in this order, before any of them has written. */
+        async function together(...actions: (() => Promise<unknown>)[]) {
+            await Promise.all(actions.map((action) => action()));
+            await flushPromises();
+        }
+
+        beforeEach(() => {
+            const { updateBooking, confirmBooking } = mocks.actualCrud();
+            mocks.updateBooking.mockImplementation(updateBooking);
+            mocks.confirmBooking.mockImplementation(confirmBooking);
+            table('water_routes').insert({ id: 'route-1', name: 'Boucle' });
+            table('products').update('product-1', (draft) => {
+                draft.water_route_id = 'route-1';
+            });
+            // One of the two seats of trip 1 is free.
+            table('booking_tickets').delete('ticket-2');
+            table('voyages').insert({ id: 'trip-1', trip_id: 'trip-1', status: 'ready' });
+            table('bookings').insert(booking('booking-kim', 'trip-1'));
+            table('booking_tickets').insert({
+                ...ticket('ticket-kim', 'booking-kim'),
+                released_at: '2026-06-15T12:00:00Z',
+            });
+        });
+
+        it('gives the last seat to the ticket added first', async () => {
+            const form = await mountForm();
+
+            await together(() => form.onSubmitTicket(newTicket), boardKim);
+
+            expect(table('booking_tickets').toArray.map(({ name }) => name)).toContain('Lou');
+            expect(boarded()).toEqual([]);
+            expect(notices()).toEqual(['programsControlAdmin.ticketAdded', FULL]);
+        });
+
+        it('gives the last seat to the guest who boards first', async () => {
+            const form = await mountForm();
+
+            await together(boardKim, () => form.onSubmitTicket(newTicket));
+
+            expect(table('booking_tickets').toArray.map(({ name }) => name)).not.toContain('Lou');
+            expect(boarded()).toEqual(['ticket-kim']);
+            expect(notices()).toEqual([BOARDED, FULL]);
+        });
+
+        /** Its only ticket was given away on trip 2: the trip 1 that it moves to has to give it a seat again. */
+        async function moveToTrip1() {
+            table('bookings').update('booking-1', (draft) => {
+                draft.trip_id = 'trip-2';
+            });
+            table('booking_tickets').update('ticket-1', (draft) => {
+                draft.released_at = '2026-06-15T12:00:00Z';
+            });
+            table('booking_tickets').insert(ticket('ticket-other', 'booking-other'));
+            table('bookings').insert(booking('booking-other', 'trip-1'));
+            const form = await mountForm();
+            form.tripId.value = 'trip-1';
+            await flushPromises();
+            return () => form.onSaveSubmit();
+        }
+
+        async function restore() {
+            table('bookings').update('booking-1', (draft) => {
+                draft.deleted_at = '2026-06-15T12:00:00Z';
+            });
+            table('booking_tickets').insert(ticket('ticket-other', 'booking-other'));
+            table('bookings').insert(booking('booking-other', 'trip-1'));
+            const form = await mountForm();
+            form.confirmRestoreBooking();
+            return () => mocks.confirm.mock.lastCall?.[0].onOk() as Promise<void>;
+        }
+
+        async function confirmLate() {
+            table('bookings').update('booking-1', (draft) => {
+                draft.confirmation_expires_at = '2026-06-15T12:00:00Z';
+            });
+            table('booking_tickets').insert(ticket('ticket-other', 'booking-other'));
+            table('bookings').insert(booking('booking-other', 'trip-1'));
+            const form = await mountForm();
+            return () => form.onConfirmBooking();
+        }
+
+        it.each([
+            { what: 'moved to the trip', prepare: moveToTrip1, saved: 'programsControlAdmin.bookingSaved' },
+            { what: 'restored', prepare: restore, saved: 'programsControlAdmin.bookingRestored' },
+            { what: 'confirmed too late', prepare: confirmLate, saved: 'programsControlAdmin.bookingConfirmed' },
+        ])('gives the last seat to the booking $what or to the guest who boards, whoever is first', async ({ prepare, saved }) => {
+            const take = await prepare();
+            const before = { ...table('bookings').get('booking-1') };
+
+            await together(boardKim, take);
+
+            expect(boarded()).toEqual(['ticket-kim']);
+            expect(notices()).toEqual([BOARDED, FULL]);
+            expect(table('bookings').get('booking-1')).toMatchObject(before);
+
+            await useManifest().remove({ bookingId: 'booking-kim' });
+            mocks.notify.mockClear();
+            await boardDuringWrite(take, boardKim);
+
+            expect(boarded()).toEqual([]);
+            expect(notices()).toEqual([saved, FULL]);
+        });
+
+        it('does not add a ticket to a booking whose guest boards just before', async () => {
+            const form = await mountForm();
+
+            await together(() => board('ticket-1', 'booking-1'), () => form.onSubmitTicket(newTicket));
+
+            expect(notices()).toEqual([BOARDED, 'programsControlAdmin.ticketsLockedByCheckIn']);
+            expect(table('booking_tickets').toArray.map(({ name }) => name)).not.toContain('Lou');
+        });
+
+        it('boards nobody of a booking that moves just before', async () => {
+            table('bookings').delete('booking-2');
+            const form = await mountForm();
+            form.tripId.value = 'trip-2';
+            await flushPromises();
+
+            await boardDuringWrite(form.onSaveSubmit, () => board('ticket-1', 'booking-1'));
+
+            expect(boarded()).toEqual([]);
+            expect(notices()).toEqual(['programsControlAdmin.bookingSaved', 'programsControl.checkInNoLongerListed']);
+        });
+
+        describe('that lasts', () => {
+            afterEach(() => vi.useRealTimers());
+
+            /** It stops before the guest is on the manifest, until `finish()`. */
+            function startBoarding(ticketId: string, bookingId: string) {
+                let finish!: () => void;
+                const promise = new Promise<void>((resolve) => {
+                    finish = resolve;
+                });
+                vi.spyOn(table('check_ins'), 'insert').mockReturnValueOnce({ isPersisted: { promise } } as never);
+                const boarding = board(ticketId, bookingId);
+
+                return { finish, boarding };
+            }
+
+            it('does not move a booking whose guest is boarding', async () => {
+                table('bookings').delete('booking-2');
+                const form = await mountForm();
+                form.tripId.value = 'trip-2';
+                await flushPromises();
+                vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+                const { finish, boarding } = startBoarding('ticket-1', 'booking-1');
+
+                const saving = form.onSaveSubmit();
+                await vi.advanceTimersByTimeAsync(1_000);
+                expect(form.isSubmitting.value).toBe(true);
+                finish();
+                await Promise.all([boarding, saving]);
+
+                expect(notices()).toEqual([BOARDED, 'programsControlAdmin.tripLockedByCheckIn']);
+                expect(table('bookings').get('booking-1')?.trip_id).toBe('trip-1');
+            });
+
+            it('adds the ticket after 10 seconds, once, and shows until then that it is saving', async () => {
+                const form = await mountForm();
+                vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+                void startBoarding('ticket-kim', 'booking-kim');
+
+                const presses = [form.onSubmitTicket(newTicket), form.onSubmitTicket(newTicket)];
+                await vi.advanceTimersByTimeAsync(9_000);
+                expect(form.isSavingTicket.value).toBe(true);
+                expect(notices()).toEqual([]);
+                await vi.advanceTimersByTimeAsync(1_000);
+                await Promise.all(presses);
+
+                expect(form.isSavingTicket.value).toBe(false);
+                expect(notices()).toEqual(['programsControlAdmin.ticketAdded']);
+                expect(table('booking_tickets').toArray.filter(({ name }) => name === 'Lou')).toHaveLength(1);
+            });
+
+            it('saves at once a change that takes no seat', async () => {
+                const form = await mountForm();
+                void startBoarding('ticket-kim', 'booking-kim');
+                form.contactName.value = 'Alicia';
+
+                await form.onSaveSubmit();
+                form.openEditTicket(table('booking_tickets').get('ticket-1') as never);
+                await form.onSubmitTicket(newTicket);
+
+                expect(notices()).toEqual(['programsControlAdmin.bookingSaved', 'programsControlAdmin.ticketSaved']);
+            });
         });
     });
 

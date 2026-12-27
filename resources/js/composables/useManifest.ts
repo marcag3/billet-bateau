@@ -9,7 +9,7 @@ import {
 import { describeError } from '../utilities/describe-error';
 import { hasSeatsForTickets, hasSeatsToBoard } from '../utilities/trip-seats';
 import { canDoVoyageAction, findTripVoyage, voyageActionBlock } from '../utilities/trip-voyage';
-import { createTurnQueue } from '../utilities/turn-queue';
+import { inSeatTurn } from '../utilities/turn-queue';
 import { UserFacingError } from '../utilities/user-facing-error';
 import { useBookingAdminCrud, type WalkInBookingUpsertInput } from './useBookingAdminCrud';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
@@ -30,9 +30,6 @@ type CurrentCard = {
 /** Tickets being boarded right now: a second press before they are on the manifest changes nothing. */
 const boardingTicketIds = new Set<string>();
 
-/** Every verb of every `useManifest()` waits for the one before: each counts the seats that the last one left. */
-const inTurn = createTurnQueue(10_000);
-
 /**
  * Everything that puts someone on the manifest of a departure or takes them off, and the seats that this
  * gives away. Each verb reads the rows again before it writes, since another device or the verb before may have
@@ -44,7 +41,7 @@ export function useManifest() {
     const { confirmBooking, createWalkInBooking } = useBookingAdminCrud();
     const { voyageFieldsOf, createVoyage } = useControlVoyageAdminOps();
 
-    const notifyInTurn: typeof runWithNotify = (work, notices) => inTurn(() => runWithNotify(work, notices));
+    const notifyInTurn: typeof runWithNotify = (work, notices) => inSeatTurn(() => runWithNotify(work, notices));
 
     /** @param block Of `voyageActionBlock()`. */
     function assertPossible(block: string | null): void {
