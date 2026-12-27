@@ -166,6 +166,28 @@ describe('useControlBookingEditForm', () => {
         expect(form.contactPhoneProps.value.errorMessage).toBe('publicBooking.contactPhoneInvalid');
     });
 
+    it('has nothing left to save after a phone number pasted with the invisible U+FEFF', async () => {
+        const { bookings } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
+        mocks.updateBooking.mockImplementationOnce((id: string, { contactPhone }: { contactPhone: string }) => {
+            bookings.value.update(id, (draft) => {
+                draft.contact_phone = contactPhone;
+            });
+        });
+        const form = await mountForm();
+
+        form.contactPhone.value = '514\uFEFF 555-1234';
+        expect(form.hasUnsavedChanges.value).toBe(true);
+        await form.onSaveSubmit();
+        await flushPromises();
+
+        expect(mocks.updateBooking).toHaveBeenCalledWith(
+            'booking-1',
+            expect.objectContaining({ contactPhone: '514 555-1234' }),
+        );
+        expect(form.contactPhone.value).toBe('514 555-1234');
+        expect(form.hasUnsavedChanges.value).toBe(false);
+    });
+
     it('saves a booking whose email and phone were cleared', async () => {
         const form = await mountForm();
 

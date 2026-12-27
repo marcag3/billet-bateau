@@ -10,6 +10,7 @@ import {
     type BookingTicketRowValues,
 } from '../models/bookings/bookings.validation';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
+import { cleanPhone } from '../validation/zod-fields';
 import { DEFAULT_COUNTRY_CODE } from './useCountryOptions';
 import { useTripSeats } from './useTripSeats';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
@@ -407,10 +408,14 @@ export function useControlBookingEditForm(
     });
 
     function isFieldAt(field: (typeof FIELDS)[number], saved: BookingEditFormValues): boolean {
-        return String(formValues[field] ?? '').trim() === String(saved[field] ?? '').trim();
+        const asSaved = (value: unknown): string =>
+            field === 'contact_phone' ? cleanPhone(String(value ?? '')) : String(value ?? '').trim();
+
+        return asSaved(formValues[field]) === asSaved(saved[field]);
     }
 
     useSavedValues(form, () => savedValues.value && { id: bookingId.value, values: savedValues.value }, {
+        asSaved: { contact_phone: (phone) => cleanPhone(String(phone ?? '')) },
         onReset: () => {
             resetCustomAnswers();
             showsAnswerErrors.value = false;

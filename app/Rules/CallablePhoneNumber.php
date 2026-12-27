@@ -14,8 +14,10 @@ final class CallablePhoneNumber implements ValidationRule
 {
     /**
      * A pasted number may hold a no-break space, hence the `u`. With it, `\d` takes the digits of every script.
+     * The invisible U+FEFF is a space for JavaScript only. The forms drop it, but a device may still hold one in its
+     * queued writes.
      */
-    public const string CHARACTERS = '/^[+0-9\s().-]+$/u';
+    public const string CHARACTERS = '/^[+0-9\s\x{FEFF}().-]+$/u';
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {

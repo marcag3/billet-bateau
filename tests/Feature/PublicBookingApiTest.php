@@ -893,6 +893,8 @@ class PublicBookingApiTest extends TestCase
     #[TestWith(['+()- .', false])]
     #[TestWith(['514 555-1234', true])]
     #[TestWith(["06\u{00A0}12\u{00A0}34\u{00A0}56\u{00A0}78", true])]
+    #[TestWith(["514\u{FEFF}555-1234", true])]
+    #[TestWith(["514\u{FEFF}555", false])]
     #[TestWith(['+33 6 12 34 56 78', true])]
     #[TestWith(['+47 22 12 34 56', true])]
     #[TestWith(['(+298) 123456', true])]

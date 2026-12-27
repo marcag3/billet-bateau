@@ -198,6 +198,7 @@ class PowerSyncUploadBookingTest extends TestCase
         return [
             'no-break space' => ["514\u{00A0}555-1234"],
             'narrow no-break space' => ["514\u{202F}555-1234"],
+            'zero width no-break space' => ["514\u{FEFF}555-1234"],
             '40 characters, more in bytes' => ["514\u{00A0}555-1234".str_repeat("\u{00A0}", 27).'5'],
         ];
     }

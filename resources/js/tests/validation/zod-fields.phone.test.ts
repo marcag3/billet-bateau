@@ -36,4 +36,18 @@ describe('zOptionalTrimmedPhone', () => {
         expect(editSchema.parse('')).toBeNull();
         expect(() => editSchema.parse('1234')).toThrow();
     });
+
+    it('drops the invisible U+FEFF of a pasted number', () => {
+        expect(schema.parse('\uFEFF514\uFEFF 555-1234\uFEFF')).toBe('514 555-1234');
+        expect(schema.parse('\uFEFF')).toBeNull();
+        expect(schema.parse(`${'1'.repeat(40)}\uFEFF`)).toBe('1'.repeat(40));
+        expect(schema.safeParse('514\uFEFF555').success).toBe(false);
+    });
+
+    it('keeps a saved number that is too short, with or without U+FEFF', () => {
+        const editSchema = zOptionalTrimmedPhone('invalid phone', () => '12\uFEFF3');
+
+        expect(editSchema.parse('12\uFEFF3')).toBe('123');
+        expect(editSchema.parse('123')).toBe('123');
+    });
 });

@@ -160,16 +160,23 @@ function isCallablePhone(value: string): boolean {
 }
 
 /**
- * Optional trimmed phone: empty or missing input becomes null; non-empty must be a number that can be called.
+ * A phone number as it is saved: without the spaces around it, nor the invisible U+FEFF that a pasted one may hold.
+ */
+export function cleanPhone(phone: string): string {
+    return phone.replace(/\uFEFF/g, '').trim();
+}
+
+/**
+ * Optional phone, cleaned: empty or missing input becomes null; non-empty must be a number that can be called.
  *
  * @param savedPhone Gives the number that the record already has, accepted as it is: it may be older than the rule.
  */
 export function zOptionalTrimmedPhone(invalidMessage: string, savedPhone: () => string = () => '') {
     return z
         .string()
-        .trim()
+        .overwrite(cleanPhone)
         .superRefine((value, context) => {
-            if (value !== '' && value !== savedPhone().trim() && !isCallablePhone(value)) {
+            if (value !== '' && value !== cleanPhone(savedPhone()) && !isCallablePhone(value)) {
                 context.addIssue({
                     code: 'custom',
                     message: invalidMessage,
