@@ -26,7 +26,12 @@ jobs:
 
       - run: npm ci
 
+      # `npm ci` accepts packages that contradict each other, and then nobody can add one.
+      - name: Peer dependencies
+        run: npm install --dry-run
+
       - name: Lint
+        if: ${{ !cancelled() }}
         run: npm run lint
 
       - name: Unused code
