@@ -20,7 +20,7 @@
         "wayfinder-development",
         "tailwindcss-development",
         "laravel-actions",
-        "vuejs-best-practices",
-        "coordonnateur"
+        "coordonnateur",
+        "vuejs-best-practices"
     ]
 }
