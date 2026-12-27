@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class BookingTicket extends Model
 {
@@ -70,9 +70,13 @@ class BookingTicket extends Model
         return $this->belongsTo(TicketType::class, 'ticket_type_id');
     }
 
-    /** @return HasOne<Passenger, $this> */
-    public function passenger(): HasOne
+    /**
+     * Several when several devices offline boarded the same guest: they are one person.
+     *
+     * @return HasMany<Passenger, $this>
+     */
+    public function passengers(): HasMany
     {
-        return $this->hasOne(Passenger::class, 'booking_ticket_id');
+        return $this->hasMany(Passenger::class, 'booking_ticket_id');
     }
 }

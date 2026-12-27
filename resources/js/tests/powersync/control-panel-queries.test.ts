@@ -240,8 +240,8 @@ describe('control-panel-queries', () => {
         } as never, NOW_MS);
 
         expect(mapped.voyage?.status).toBe('underway');
-        expect(mapped.passengers).toHaveLength(1);
-        expect(mapped.passengers[0]?.name).toBe('Ada');
+        expect(mapped.peopleOnBoard).toHaveLength(1);
+        expect(mapped.peopleOnBoard[0]?.name).toBe('Ada');
     });
 
     it.each([
@@ -271,7 +271,7 @@ describe('control-panel-queries', () => {
         } as never, NOW_MS);
 
         expect(mapped.voyage).toBeNull();
-        expect(mapped.passengers).toEqual([]);
+        expect(mapped.peopleOnBoard).toEqual([]);
         expect(mapped.initialBoatIds).toEqual([]);
         expect(mapped.initialGuideIds).toEqual([]);
     });
@@ -442,7 +442,7 @@ describe('control-panel-queries', () => {
             ],
         } as never, NOW_MS);
 
-        expect(mapped.passengers.map(({ name }) => name)).toEqual(['Ada', 'Bob']);
+        expect(mapped.peopleOnBoard.map(({ name }) => name)).toEqual(['Ada', 'Bob']);
         expect(mapped.pendingTickets).toEqual([]);
         expect(mapped.ticketTypeIdsByTicketId['bt-1']).toBe('adult');
         expect(mapped.seats.shown).toBe(2);
@@ -479,7 +479,7 @@ describe('control-panel-queries', () => {
             ],
         } as never, NOW_MS);
 
-        expect(mapped.passengers).toHaveLength(1);
+        expect(mapped.peopleOnBoard).toHaveLength(1);
         expect(mapped.seats.held).toBe(1);
         expect(mapped.seats.awaited).toBe(0);
     });
@@ -621,7 +621,22 @@ describe('control-panel-queries', () => {
         const card = mapControlPanelTripCardRow(row, NOW_MS);
 
         expect(card.voyage?.id).toBe(shownVoyageId);
-        expect(card.passengers.map((passenger) => passenger.name).sort()).toEqual(['Alex', 'Sam']);
+        expect(card.peopleOnBoard.map((passenger) => passenger.name).sort()).toEqual(['Alex', 'Sam']);
+    });
+
+    it.each([[['p1', 'p2']], [['p2', 'p1']]])('shows a guest boarded twice once, with the same name on every device (%j)', async (ids) => {
+        const names: Record<string, string> = { p1: 'Marie Tremblay', p2: 'Marie Roy' };
+        const row = await loadTripCardRow({
+            voyages: [{ id: 'v1', trip_id: 'trip-1', status: 'underway' }],
+            bookings: [{ id: 'b1', trip_id: 'trip-1' }],
+            booking_tickets: [{ id: 't1', booking_id: 'b1' }],
+            passengers: ids.map((id) => ({ id, voyage_id: 'v1', name: names[id], booking_id: 'b1', booking_ticket_id: 't1' })),
+        });
+
+        const card = mapControlPanelTripCardRow(row, NOW_MS);
+
+        expect(card.peopleOnBoard.map(({ name }) => name)).toEqual(['Marie Tremblay']);
+        expect(card.seats).toMatchObject({ aboard: 1, shown: 1, held: 1 });
     });
 
     // An absent guest keeps their seat after the departure, until staff give it away.

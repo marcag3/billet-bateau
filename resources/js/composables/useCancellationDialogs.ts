@@ -9,6 +9,7 @@ import {
     type CancellationScope,
 } from '../utilities/cancellation-scope';
 import { bookingCancellationEmail, tripRescheduleScope, type GuestEmailRows } from '../utilities/guest-email-scope';
+import { boardedPeople } from '../utilities/boarded-people';
 import { bookingActionBlock, bookingSituation } from '../utilities/booking-actions';
 import { plannedDepartureTimes } from '../utilities/control-panel-day-board';
 import { formatDepartureParts } from '../utilities/program-timezone-datetime';
@@ -166,8 +167,8 @@ export function useCancellationDialogs() {
             goneBlock: 'programsControl.cancelTripBlocked',
             dialog: ({ trip, voyage }, { bookings, tickets, passengers }) => {
                 const scope = tripCancellationScope({ tripId: trip.id, bookings, tickets, nowMs: Date.now() });
-                const boardedCount = passengers.filter(
-                    (passenger) => voyage != null && passenger.voyage_id === voyage.id,
+                const boardedCount = boardedPeople(
+                    passengers.filter((passenger) => voyage != null && passenger.voyage_id === voyage.id),
                 ).length;
                 return {
                     title: t('programsControl.cancelTripConfirmTitle'),

@@ -389,6 +389,19 @@ describe('AppControlBookingEditDialog', () => {
         expect(button("Annuler l'embarquement").disabled).toBe(false);
     });
 
+    it('counts a guest whom two devices boarded once, and takes off both boardings', async () => {
+        useData({ passengers: [passenger('t1', 'Marie'), { ...passenger('t1', 'Marie Roy'), id: 'from-another-device' }] });
+        await openSheet();
+        expect(text(sheet())).toContain('1 présent sur 3');
+
+        await press("Annuler l'embarquement");
+        expect(text(question() as Element)).toContain('Cette personne ne sera plus comptée comme présente.');
+        buttons(question() as Element).find((element) => nameOf(element) === "Annuler l'embarquement")?.click();
+        await settle();
+        expect(collections().passengers.value.size).toBe(0);
+        expect(text(sheet())).toContain('0 présent sur 3');
+    });
+
     it('leaves the check-in of an arrived departure as it is, like its card', async () => {
         useData({
             passengers: [passenger('t1', 'Marie')],

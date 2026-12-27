@@ -219,14 +219,19 @@ describe('from the rows of the device', () => {
             { id: 'without-trip', trip_id: null, deleted_at: null },
         ],
         tickets: [{ booking_id: 'booking-1' }, { booking_id: 'booking-1' }, { booking_id: 'other' }],
-        passengers: [{ booking_id: 'booking-1' }, { booking_id: null }],
+        // Two devices boarded the same guest.
+        passengers: [
+            { id: 'p1', booking_id: 'booking-1', booking_ticket_id: 't1' },
+            { id: 'p2', booking_id: 'booking-1', booking_ticket_id: 't1' },
+            { id: 'p3', booking_id: null, booking_ticket_id: null },
+        ],
         voyages: [
             { id: 'v0', trip_id: null, status: 'underway' },
             { id: 'v1', trip_id: 'trip-1', status: 'ready' },
         ],
     };
 
-    it('counts the tickets and the passengers of the booking, and finds its departure', () => {
+    it('counts the tickets and the people on board of the booking, and finds its departure', () => {
         expect(bookingSituation('booking-1', rows)).toEqual({
             booking: rows.bookings[0],
             voyage: rows.voyages[1],

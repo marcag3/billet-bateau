@@ -53,7 +53,7 @@ function trip(time: string, status: string | null = null) {
     return {
         trip: { id: time, scheduled_departure_at: `2026-06-15T${time}:00Z`, capacity: 4, product_name: 'Rabaska' },
         voyage: status === null ? null : { id: time, status },
-        passengers: [],
+        peopleOnBoard: [],
         seats: { capacity: 4, shown, held: 2, free: 4 - shown, awaited: shown },
         pendingTickets: [],
         releasedTickets: [],
@@ -456,7 +456,7 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
         tripCards.value = [
             {
                 ...card,
-                passengers: [{ id: 'passenger-1', booking_id: 'Zoé', booking_ticket_id: 'Zoé-1' }],
+                peopleOnBoard: [{ id: 'passenger-1', booking_id: 'Zoé', booking_ticket_id: 'Zoé-1' }],
                 pendingTickets: [ticketOf('Zoé')],
             } as unknown as typeof card,
         ];

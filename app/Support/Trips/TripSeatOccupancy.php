@@ -14,7 +14,8 @@ use Illuminate\Validation\ValidationException;
  *
  * A ticket of an active booking holds a seat until staff release it (`released_at`) or until the guest
  * lets the confirmation delay of the booking pass. Someone on the manifest always holds a seat, whether
- * their ticket still holds one, never made it to the server, or belongs to a cancelled booking.
+ * their ticket still holds one, never made it to the server, or belongs to a cancelled booking. A ticket that
+ * several devices boarded holds one.
  */
 final class TripSeatOccupancy
 {
@@ -35,10 +36,9 @@ final class TripSeatOccupancy
 
         $seatsByTripId = BookingTicket::query()
             ->join('bookings', 'bookings.id', '=', 'booking_tickets.booking_id')
-            ->leftJoin('passengers', 'passengers.booking_ticket_id', '=', 'booking_tickets.id')
             ->whereIn('bookings.trip_id', $tripIds)
             ->where(static function (Builder $query): void {
-                $query->whereNotNull('passengers.id')->orWhere(self::reserved(...));
+                $query->whereHas('passengers')->orWhere(self::reserved(...));
             })
             ->selectRaw('bookings.trip_id as trip_id, count(*) as seats')
             ->groupBy('bookings.trip_id')
@@ -135,7 +135,7 @@ final class TripSeatOccupancy
 
         $unboardedTickets = BookingTicket::query()
             ->whereIn('booking_tickets.booking_id', $groups->pluck('booking_id')->filter()->all())
-            ->whereDoesntHave('passenger')
+            ->whereDoesntHave('passengers')
             ->join('bookings', 'bookings.id', '=', 'booking_tickets.booking_id')
             ->selectRaw('booking_tickets.booking_id, count(*) as unboarded')
             ->groupBy('booking_tickets.booking_id');

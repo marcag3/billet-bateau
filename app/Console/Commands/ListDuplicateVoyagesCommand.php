@@ -18,7 +18,7 @@ class ListDuplicateVoyagesCommand extends Command
             ->has('voyages', '>', 1)
             ->with([
                 'program:id,name',
-                'voyages' => static fn ($voyages) => $voyages->withCount('passengers')->orderBy('id'),
+                'voyages' => static fn ($voyages) => $voyages->withPeopleCount()->orderBy('id'),
             ])
             ->orderBy('scheduled_departure_at')
             ->get()
@@ -29,7 +29,7 @@ class ListDuplicateVoyagesCommand extends Command
                     $trip->getKey(),
                     $voyage->getKey(),
                     $voyage->status->value,
-                    $voyage->passengers_count,
+                    $voyage->people_count,
                 ])
                 ->all());
 

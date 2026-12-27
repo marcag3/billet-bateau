@@ -15,6 +15,7 @@ import {
 } from '@tanstack/db';
 import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from './joined-queries';
 import type { ControlPanelQueryCollections } from './control-panel-collection-types';
+import { boardedPeople } from '../utilities/boarded-people';
 import { toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
 import { countTripSeats, type TripSeats } from '../utilities/trip-seats';
 import { currentTripVoyage } from '../utilities/trip-voyage';
@@ -358,7 +359,7 @@ function countRowSeats(row: ControlPanelTripCardQueryRow, nowMs: number) {
 
     return {
         voyageInclude,
-        passengers,
+        peopleOnBoard: boardedPeople(passengers),
         ticketRows,
         ...countTripSeats({ capacity: row.capacity, voyage: voyageInclude, tickets: ticketRows, passengers, nowMs }),
     };
@@ -374,9 +375,9 @@ export function mapControlPanelTripCardRow(
     timeOnWaterMinutes: number | null;
     /**
      * Whoever boarded stays here, even if their booking was cancelled meanwhile, or if they are on
-     * another departure of the trip.
+     * another departure of the trip. Once, however many devices boarded them.
      */
-    passengers: PassengerOutput[];
+    peopleOnBoard: PassengerOutput[];
     seats: TripSeats;
     /** Expected, or absent after the departure. The tickets of a booking follow each other. */
     pendingTickets: ControlPanelBookingTicketRow[];
@@ -387,7 +388,7 @@ export function mapControlPanelTripCardRow(
     initialBoatIds: string[];
     initialGuideIds: string[];
 } {
-    const { voyageInclude, passengers, ticketRows, seats, pendingTickets, releasedTickets } = countRowSeats(row, nowMs);
+    const { voyageInclude, peopleOnBoard, ticketRows, seats, pendingTickets, releasedTickets } = countRowSeats(row, nowMs);
     const voyage: VoyageOutput | null = voyageInclude
         ? stripVoyageInclude(voyageInclude)
         : null;
@@ -401,7 +402,7 @@ export function mapControlPanelTripCardRow(
         timeOnWaterMinutes:
             timeOnWaterMinutes(voyageInclude?.routeDurationMinutes, voyageInclude?.routePreparationMinutes) ??
             timeOnWaterMinutes(row.waterRouteDurationMinutes, row.waterRoutePreparationMinutes),
-        passengers,
+        peopleOnBoard,
         seats,
         pendingTickets: sortByBooking(pendingTickets.map(toBookingTicketRow)),
         releasedTickets: sortByBooking(releasedTickets.map(toBookingTicketRow)),

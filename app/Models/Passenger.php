@@ -2,12 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\CountsPeople;
 use Database\Factories\PassengerFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * One boarding. Two devices offline may each board the same guest, so a ticket may have several rows, which are one
+ * person: to count people, use {@see CountsPeople}.
+ */
 class Passenger extends Model
 {
     /** @use HasFactory<PassengerFactory> */

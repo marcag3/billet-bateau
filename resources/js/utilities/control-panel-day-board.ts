@@ -209,18 +209,16 @@ export function voyageArrivedOnDateYmd(
 }
 
 type ControlPanelDayStatsCardInput = {
-    seats: Pick<TripSeats, 'awaited' | 'capacity'>;
-    passengers: readonly unknown[];
+    seats: Pick<TripSeats, 'aboard' | 'awaited' | 'capacity'>;
     voyage: { status?: string | null } | null;
 };
 
 /** Boarded and expected passengers shown in the departure dialog. */
 export function controlPanelDepartureCounts(card: {
-    seats: Pick<TripSeats, 'shown'>;
-    passengers: readonly unknown[];
+    seats: Pick<TripSeats, 'aboard' | 'shown'>;
 }): { boarded: number; expected: number } {
     return {
-        boarded: card.passengers.length,
+        boarded: card.seats.aboard,
         expected: card.seats.shown,
     };
 }
@@ -283,7 +281,7 @@ export function controlPanelCardCheckedInStatCount(
         return 0;
     }
 
-    return card.passengers.length;
+    return card.seats.aboard;
 }
 
 /** Derive toolbar stats from all trip cards on the selected day (independent of finished-trip visibility). */
@@ -305,9 +303,9 @@ export function computeControlPanelDayStatsFromCards(
         }
         const displayStatus = resolveTripDisplayStatus(card.voyage.status);
         if (displayStatus === 'on_water') {
-            onWater += card.passengers.length;
+            onWater += card.seats.aboard;
         } else if (displayStatus === 'returned') {
-            returned += card.passengers.length;
+            returned += card.seats.aboard;
         }
     }
     return {

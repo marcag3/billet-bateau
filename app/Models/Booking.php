@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
+use App\Models\Concerns\CountsPeople;
 use Database\Factories\BookingFactory;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\Log;
 
 class Booking extends Model
 {
+    use CountsPeople;
+
     /** @use HasFactory<BookingFactory> */
     use HasFactory;
 

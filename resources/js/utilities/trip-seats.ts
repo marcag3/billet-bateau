@@ -1,3 +1,4 @@
+import { boardedPeople, type Boarding } from './boarded-people';
 import { isBookingCancelled } from './booking-actions';
 import { isSeatReleased, ticketsWithoutPassenger } from './booking-attendance';
 import { bookingConfirmationState } from './booking-confirmation';
@@ -33,7 +34,7 @@ type SeatTicket = {
     booking_confirmation_expires_at?: string | null;
 };
 
-type SeatPassenger = { booking_id: string | null; booking_ticket_id?: string | null };
+type SeatPassenger = Boarding & { booking_id: string | null };
 
 /** The only place that says what a capacity means: whole seats, 0 for a trip that takes nobody, null when unknown. */
 export function seatCapacity(capacity: unknown): number | null {
@@ -51,7 +52,7 @@ export function freeSeatCount(taken: number, capacity: unknown): number | null {
 
 /**
  * @param trip.tickets Every ticket of the trip, with the dates of its booking.
- * @param trip.passengers Everyone on a departure of the trip.
+ * @param trip.passengers Every boarding on a departure of the trip.
  */
 export function countTripSeats<T extends SeatTicket>(trip: {
     capacity: unknown;
@@ -79,8 +80,9 @@ export function countTripSeats<T extends SeatTicket>(trip: {
     );
     const pendingTickets = listed.filter((ticket) => !isSeatReleased(ticket));
 
-    const held = passengers.length + pendingTickets.length;
-    const shown = hasDeparted(voyage) ? passengers.length : held;
+    const aboard = boardedPeople(passengers).length;
+    const held = aboard + pendingTickets.length;
+    const shown = hasDeparted(voyage) ? aboard : held;
 
     const awaitedOnCancelledTrip = (): number =>
         trip.tickets.filter(isActive).length -
@@ -92,9 +94,9 @@ export function countTripSeats<T extends SeatTicket>(trip: {
             capacity: seatCapacity(trip.capacity),
             shown,
             held,
-            aboard: passengers.length,
+            aboard,
             free: freeSeatCount(shown, trip.capacity),
-            awaited: isTripCancelled ? awaitedOnCancelledTrip() : shown - passengers.length,
+            awaited: isTripCancelled ? awaitedOnCancelledTrip() : shown - aboard,
         },
         pendingTickets,
         releasedTickets: listed.filter(isSeatReleased),

@@ -66,7 +66,7 @@ function mountCard(
     const card = {
         trip: { id: 'trip-1', scheduled_departure_at: DEPARTURE, capacity },
         voyage: null,
-        passengers: [],
+        peopleOnBoard: [],
         ...cardSeats({ capacity, pending: [bookedTicket], released: [releasedTicket] }),
         ticketTypeIdsByTicketId: {},
         initialBoatIds: [],
@@ -143,7 +143,7 @@ describe('AppControlPanelTripCard list', () => {
         return {
             trip: { id: 'trip-1', scheduled_departure_at: DEPARTURE, capacity },
             voyage: status == null ? null : { id: 'v1', status },
-            passengers: tickets.slice(0, boarded).map((ticket) => ({
+            peopleOnBoard: tickets.slice(0, boarded).map((ticket) => ({
                 id: `p-${ticket.id}`,
                 name: ticket.name,
                 booking_id: ticket.booking_id,

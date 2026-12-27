@@ -40,6 +40,7 @@ import {
     isCancelledWithTrip,
     type BookingSituation,
 } from '../utilities/booking-actions';
+import { boardedPeople } from '../utilities/boarded-people';
 import { isSeatReleased } from '../utilities/booking-attendance';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
 import type { BookingDisplayStatus } from '../utilities/booking-display-status';
@@ -220,7 +221,7 @@ export function useControlBookingEditForm(
         [powersync.collections.passengers, bookingId],
     );
 
-    const passengers = computed(() => liveQueryRows<PassengerOutput>(passengersRaw.value));
+    const peopleOnBoard = computed(() => boardedPeople(liveQueryRows<PassengerOutput>(passengersRaw.value)));
 
     const {
         nowMs,
@@ -246,7 +247,7 @@ export function useControlBookingEditForm(
         card: tripCard,
         loadCard,
         tickets,
-        passengers,
+        peopleOnBoard,
         programTimezone,
         nowMs,
     });
@@ -257,7 +258,7 @@ export function useControlBookingEditForm(
         booking: currentBooking.value ?? { deleted_at: null },
         voyage: tripCard.value?.voyage ?? null,
         ticketCount: tickets.value.length,
-        passengerCount: passengers.value.length,
+        passengerCount: peopleOnBoard.value.length,
     }));
 
     /** Until then, a booking may look like it has no ticket, nobody on board or a trip still to leave. */

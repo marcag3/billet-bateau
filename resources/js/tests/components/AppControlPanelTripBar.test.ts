@@ -13,7 +13,7 @@ function mountBar(plannedAt: string | null, now = '2026-06-15T14:00:00Z') {
     const card = {
         trip: { id: 'trip-1', scheduled_departure_at: '2026-06-15T15:00:00Z', capacity: 10 },
         voyage: { id: 'trip-1', status: 'ready', scheduled_departure_at: plannedAt },
-        passengers: [],
+        peopleOnBoard: [],
         ...cardSeats({ capacity: 10, status: 'ready' }),
     } as unknown as ControlPanelTripCardModel;
 

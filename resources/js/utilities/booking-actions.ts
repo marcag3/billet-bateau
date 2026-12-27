@@ -1,3 +1,4 @@
+import { boardedPeople, type Boarding } from './boarded-people';
 import { bookingConfirmationState } from './booking-confirmation';
 import { findTripVoyage, voyageActionBlock, type Departure } from './trip-voyage';
 
@@ -31,7 +32,7 @@ export function bookingSituation(
     rows: {
         bookings: readonly (BookingRow & { id: string; trip_id: string | null })[];
         tickets: readonly { booking_id: string | null }[];
-        passengers: readonly { booking_id: string | null }[];
+        passengers: readonly (Boarding & { booking_id: string | null })[];
         voyages: readonly { id: string; trip_id: string | null; status?: string | null }[];
     },
 ): BookingSituation | null {
@@ -46,7 +47,7 @@ export function bookingSituation(
         // Departures whose trip was deleted have no trip either.
         voyage: booking.trip_id === null ? null : findTripVoyage(rows.voyages, booking.trip_id),
         ticketCount: rows.tickets.filter(isOfBooking).length,
-        passengerCount: rows.passengers.filter(isOfBooking).length,
+        passengerCount: boardedPeople(rows.passengers.filter(isOfBooking)).length,
     };
 }
 

@@ -369,24 +369,6 @@ class PowerSyncUploadCheckInTest extends TestCase
         );
     }
 
-    public function test_put_passenger_rejects_ticket_already_checked_in(): void
-    {
-        [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
-        $ticket = BookingTicket::factory()->create(['booking_id' => $booking->getKey()]);
-        Passenger::factory()->forVoyage($voyage)->create([
-            'booking_id' => $booking->getKey(),
-            'booking_ticket_id' => $ticket->getKey(),
-        ]);
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                $this->passengerPut($voyage, $booking, (string) Str::ulid(), $ticket->getKey()),
-            ],
-        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
-
-        $this->assertDatabaseCount('passengers', 1);
-    }
-
     public function test_put_passenger_rejects_ticket_of_another_booking(): void
     {
         [$user, $voyage, $booking] = $this->readyVoyageWithBooking();

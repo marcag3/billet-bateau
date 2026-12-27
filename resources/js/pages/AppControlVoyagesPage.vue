@@ -100,6 +100,7 @@ import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { tripDisplayStatusLabel } from '../utilities/trip-display-status';
+import { boardedPeople, type Boarding } from '../utilities/boarded-people';
 import { canDoVoyageAction } from '../utilities/trip-voyage';
 import { filterRowsByVoyageStatus } from '../utilities/control-admin-table-filters';
 import { useControlVoyageAdminOps } from '../composables/useControlVoyageAdminOps';
@@ -214,7 +215,7 @@ const { data: voyagesRaw, isReady: areVoyagesReady } = useLiveQuery(
     ],
 );
 
-const { data: passengerCountsRaw, isReady: arePassengersReady } = useLiveQuery(
+const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
     (qb) => {
         const passengersCol = powersync.collections.passengers.value;
         const voyagesCol = powersync.collections.voyages.value;
@@ -227,23 +228,20 @@ const { data: passengerCountsRaw, isReady: arePassengersReady } = useLiveQuery(
             .innerJoin({ v: voyagesCol }, ({ p, v }) => eq(p.voyage_id, v.id))
             .where(({ v }) => eq(v.program_id, pid))
             .select(({ p, v }) => ({
-                voyageId: v.id,
-                passengerId: p.id,
+                id: p.id,
+                voyage_id: v.id,
+                booking_ticket_id: p.booking_ticket_id,
             }));
     },
     [powersync.collections.passengers, powersync.collections.voyages, activeProgramIdRef],
 );
 
 const passengerCountByVoyageId = computed(() => {
-    const map = new Map<string, number>();
-    for (const row of liveQueryRows<{ voyageId: string }>(passengerCountsRaw.value)) {
-        const id = String(row.voyageId ?? '').trim();
-        if (id.length === 0) {
-            continue;
-        }
-        map.set(id, (map.get(id) ?? 0) + 1);
+    const passengersByVoyageId = new Map<string, Boarding[]>();
+    for (const row of liveQueryRows<Boarding & { voyage_id: string }>(passengersRaw.value)) {
+        passengersByVoyageId.set(row.voyage_id, [...(passengersByVoyageId.get(row.voyage_id) ?? []), row]);
     }
-    return map;
+    return new Map([...passengersByVoyageId].map(([id, passengers]) => [id, boardedPeople(passengers).length]));
 });
 
 const voyages = computed((): VoyageTableRow[] =>

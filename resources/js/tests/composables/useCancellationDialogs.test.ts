@@ -120,7 +120,13 @@ describe('useCancellationDialogs', () => {
                 ...tickets('cancelled', 2),
                 ...tickets('elsewhere', 2),
             ],
-            passengers: [{ voyage_id: 'voyage-1' }, { voyage_id: 'voyage-1' }, { voyage_id: 'voyage-2' }],
+            passengers: [
+                { id: 'p1', voyage_id: 'voyage-1', booking_ticket_id: 'b1-1' },
+                { id: 'p2', voyage_id: 'voyage-1' },
+                { id: 'p3', voyage_id: 'voyage-2' },
+                // Another device boarded the same guest.
+                { id: 'p4', voyage_id: 'voyage-1', booking_ticket_id: 'b1-1' },
+            ],
         };
         await cancelTrip();
 
@@ -307,7 +313,7 @@ describe('useCancellationDialogs', () => {
                 { voyages: [{ id: 'v', trip_id: 'trip-1', status: 'underway' }] },
                 fr.programsControl.cancelBookingAfterDeparture,
             ],
-            ['boarded', { passengers: [{ booking_id: 'b1' }] }, fr.programsControlAdmin.cancelLockedByCheckIn],
+            ['boarded', { passengers: [{ id: 'p1', booking_id: 'b1' }] }, fr.programsControlAdmin.cancelLockedByCheckIn],
             [
                 'was cancelled by its guest',
                 { bookings: [booking('b1', { deleted_at: '2026-06-15T11:00:00Z' })] },

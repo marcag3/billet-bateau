@@ -131,6 +131,7 @@ import { eq } from '@tanstack/db';
 import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
+import type { PassengerOutput } from '../powersync/passengers.collection';
 import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useCurrentTime } from '../composables/useCurrentTime';
 import { useCancellationDialogs } from '../composables/useCancellationDialogs';
@@ -139,6 +140,7 @@ import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { useProgram } from '../composables/useProgram';
 import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
+import { boardedPeople } from '../utilities/boarded-people';
 import { bookingActionBlock, isBookingCancelled } from '../utilities/booking-actions';
 import { bookingConfirmationState, type BookingConfirmationState } from '../utilities/booking-confirmation';
 import { currentVoyageByTripId } from '../utilities/trip-voyage';
@@ -316,7 +318,11 @@ const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.passengers.value;
         return col
-            ? qb.from({ pa: col }).select(({ pa }) => ({ bookingId: pa.booking_id }))
+            ? qb.from({ pa: col }).select(({ pa }) => ({
+                  id: pa.id,
+                  booking_id: pa.booking_id,
+                  booking_ticket_id: pa.booking_ticket_id,
+              }))
             : undefined;
     },
     [powersync.collections.passengers],
@@ -324,7 +330,8 @@ const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
 
 const boardedCountByBookingId = computed(() => {
     const map = new Map<string, number>();
-    for (const { bookingId } of liveQueryRows<{ bookingId: string | null }>(passengersRaw.value)) {
+    const passengers = liveQueryRows<Pick<PassengerOutput, 'id' | 'booking_id' | 'booking_ticket_id'>>(passengersRaw.value);
+    for (const { booking_id: bookingId } of boardedPeople(passengers)) {
         if (bookingId != null) {
             map.set(bookingId, (map.get(bookingId) ?? 0) + 1);
         }

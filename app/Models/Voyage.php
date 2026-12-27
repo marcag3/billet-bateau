@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\VoyageStatus;
+use App\Models\Concerns\CountsPeople;
 use Database\Factories\VoyageFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Voyage extends Model
 {
+    use CountsPeople;
+
     /** @use HasFactory<VoyageFactory> */
     use HasFactory;
 

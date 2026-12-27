@@ -6,6 +6,7 @@ import {
     ticketBoardingBlock,
     type ControlPanelBookingTicketRow,
 } from '../utilities/control-panel-manifest';
+import { isSamePerson } from '../utilities/boarded-people';
 import { describeError } from '../utilities/describe-error';
 import { hasSeatsForTickets, hasSeatsToBoard } from '../utilities/trip-seats';
 import { canDoVoyageAction, findTripVoyage, voyageActionBlock } from '../utilities/trip-voyage';
@@ -181,7 +182,8 @@ export function useManifest() {
 
     /**
      * Takes off one person, with or without a booking, or everyone who boarded with a booking. On the water,
-     * a guest with a booking then counts as absent.
+     * a guest with a booking then counts as absent. A guest whom several devices boarded leaves with all these
+     * boardings: one left behind would keep them on board.
      */
     async function remove(who: { passengerId: string } | { bookingId: string }): Promise<void> {
         await notifyInTurn(
@@ -191,8 +193,11 @@ export function useManifest() {
                     readyCollection('voyages').toArrayWhenReady(),
                 ]);
 
+                const person = 'passengerId' in who && passengers.find(({ id }) => id === who.passengerId);
                 const leaving = passengers.filter((passenger) =>
-                    'passengerId' in who ? passenger.id === who.passengerId : passenger.booking_id === who.bookingId,
+                    'bookingId' in who
+                        ? passenger.booking_id === who.bookingId
+                        : person && isSamePerson(passenger, person),
                 );
                 if (leaving.length === 0) {
                     throw new UserFacingError(

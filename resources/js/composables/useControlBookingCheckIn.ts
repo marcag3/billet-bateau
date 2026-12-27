@@ -29,7 +29,7 @@ export function useControlBookingCheckIn(booking: {
     /** The same for any trip, from the rows of now. */
     loadCard: (tripId: string) => Promise<ControlPanelTripCardModel | null>;
     tickets: Readonly<Ref<BookingTicketOutput[]>>;
-    passengers: Readonly<Ref<PassengerOutput[]>>;
+    peopleOnBoard: Readonly<Ref<PassengerOutput[]>>;
     programTimezone: Readonly<Ref<string>>;
     nowMs: Readonly<Ref<number>>;
 }) {
@@ -57,7 +57,7 @@ export function useControlBookingCheckIn(booking: {
               ) ?? null);
     });
 
-    const hasBoarded = computed(() => booking.passengers.value.length > 0);
+    const hasBoarded = computed(() => booking.peopleOnBoard.value.length > 0);
 
     /**
      * « 2 présents sur 4 », then the states that the numbers do not tell: « 1 place cédée ». Nobody is
@@ -68,9 +68,9 @@ export function useControlBookingCheckIn(booking: {
         if (people.some(({ state }) => state === 'wasOnBoard')) {
             return manifestStateCounts(people, t).join(' · ');
         }
-        const count = booking.passengers.value.length;
+        const count = booking.peopleOnBoard.value.length;
         const total =
-            count + ticketsWithoutPassenger(booking.tickets.value, booking.passengers.value).length;
+            count + ticketsWithoutPassenger(booking.tickets.value, booking.peopleOnBoard.value).length;
         const others = people.filter(
             ({ state }) => state === 'absent' || state === 'released',
         );
@@ -148,7 +148,7 @@ export function useControlBookingCheckIn(booking: {
     }
 
     function onUndoCheckIn(): void {
-        const count = booking.passengers.value.length;
+        const count = booking.peopleOnBoard.value.length;
         confirm({
             title: t('programsControl.undoCheckIn'),
             message: t('programsControl.undoCheckInConfirm', { name: booking.contactName.value, count }, count),

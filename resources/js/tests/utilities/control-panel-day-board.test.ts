@@ -54,13 +54,11 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        seats: { awaited: 0, capacity: 12 },
-                        passengers: [{}, {}],
+                        seats: { aboard: 2, awaited: 0, capacity: 12 },
                         voyage: { status: 'completed' },
                     },
                     {
-                        seats: { awaited: 0, capacity: 8 },
-                        passengers: [{}],
+                        seats: { aboard: 1, awaited: 0, capacity: 8 },
                         voyage: { status: 'underway' },
                     },
                 ],
@@ -81,8 +79,7 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        seats: { awaited: 0, capacity: 10 },
-                        passengers: [{}, {}],
+                        seats: { aboard: 2, awaited: 0, capacity: 10 },
                         voyage: { status: 'completed' },
                     },
                 ],
@@ -103,8 +100,7 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        seats: { awaited: 4, capacity: 20 },
-                        passengers: [],
+                        seats: { aboard: 0, awaited: 4, capacity: 20 },
                         voyage: null,
                     },
                 ],
@@ -125,8 +121,7 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        seats: { awaited: 1, capacity: 10 },
-                        passengers: [{}, {}],
+                        seats: { aboard: 2, awaited: 1, capacity: 10 },
                         voyage: { status: 'ready' },
                     },
                 ],
@@ -147,8 +142,7 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        seats: { awaited: 0, capacity: 10 },
-                        passengers: [{}],
+                        seats: { aboard: 1, awaited: 0, capacity: 10 },
                         voyage: { status: 'underway' },
                     },
                 ],
@@ -169,8 +163,7 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        seats: { awaited: 3, capacity: 10 },
-                        passengers: [],
+                        seats: { aboard: 0, awaited: 3, capacity: 10 },
                         voyage: { status: 'cancelled' },
                     },
                 ],
@@ -191,13 +184,11 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        seats: { awaited: 0, capacity: null },
-                        passengers: [],
+                        seats: { aboard: 0, awaited: 0, capacity: null },
                         voyage: null,
                     },
                     {
-                        seats: { awaited: 0, capacity: 6 },
-                        passengers: [],
+                        seats: { aboard: 0, awaited: 0, capacity: 6 },
                         voyage: null,
                     },
                 ],
@@ -214,10 +205,7 @@ describe('control-panel-day-board', () => {
     });
 
     it('controlPanelDepartureCounts expects a boarded passenger whose booking was cancelled', () => {
-        const card = {
-            passengers: [{ id: 'p1', booking_id: 'cancelled-booking' }],
-            ...cardSeats({ status: 'ready', passengers: [{}] }),
-        };
+        const card = cardSeats({ status: 'ready', passengers: [{}] });
 
         expect(controlPanelDepartureCounts(card)).toEqual({ boarded: 1, expected: 1 });
     });

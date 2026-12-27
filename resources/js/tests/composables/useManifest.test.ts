@@ -78,7 +78,7 @@ function cardWith(
             ...overrides.trip,
         },
         voyage: overrides.voyage ?? null,
-        passengers: overrides.passengers ?? [],
+        peopleOnBoard: overrides.passengers ?? [],
         ...cardSeats({
             capacity: (overrides.trip?.capacity as number | undefined) ?? 5,
             status: overrides.voyage?.status as string | undefined,
@@ -356,6 +356,20 @@ describe('taking off the manifest', () => {
             await remove('p1');
 
             expect(device.left().checkIns).toEqual(['check-in-1', 'check-in-2']);
+        });
+
+        it('takes every boarding of a guest whom several devices boarded, on another departure of the trip too', async () => {
+            const marie = { booking_ticket_id: 'marie' };
+            const device = onManifest([
+                guest('p1', { ...marie, voyage_id: 'voyage-2' }),
+                guest('p2', { booking_ticket_id: 'luc' }),
+                guest('p3', { ...marie, name: 'Marie Roy' }),
+            ]);
+
+            await remove('p3');
+
+            expect(device.left()).toEqual({ passengers: ['p2'], checkIns: ['check-in-1', 'check-in-2'] });
+            expect(notices()).toEqual([['positive', 'programsControl.checkInUndone']]);
         });
 
         it('takes only the person when they have no booking', async () => {

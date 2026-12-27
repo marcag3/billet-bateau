@@ -97,7 +97,7 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
         ];
     }
 
-    public function test_guest_boarded_on_both_devices_is_on_the_manifest_once_and_nothing_is_refused(): void
+    public function test_guest_boarded_on_both_devices_is_on_the_manifest_of_one_departure_and_nothing_is_refused(): void
     {
         $secondId = (string) Str::ulid();
         $second = [$this->creation($secondId), ...$this->boarding($this->tickets[0], $secondId)];
@@ -106,7 +106,11 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
         $this->upload($second)->assertJsonPath('results.*.status', ['applied', 'applied', 'applied']);
         $this->upload($second)->assertJsonPath('results.*.status', ['applied', 'applied', 'applied']);
 
-        $this->assertSame($this->tickets[0]->getKey(), Passenger::query()->sole()->booking_ticket_id);
+        // One boarding for each device, on the same ticket.
+        $this->assertSame(
+            array_fill(0, 2, ['voyage_id' => $this->trip->getKey(), 'booking_ticket_id' => $this->tickets[0]->getKey()]),
+            Passenger::query()->get(['voyage_id', 'booking_ticket_id'])->toArray(),
+        );
         $this->assertSame($this->trip->getKey(), CheckIn::query()->sole()->voyage_id);
     }
 
@@ -229,10 +233,17 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
     {
         $this->artisan('voyages:duplicates')->expectsOutput('Every trip has at most one departure.')->assertSuccessful();
         $voyages = Voyage::factory()->count(2)->forTrip($this->trip)->create(['status' => VoyageStatus::Ready]);
+        // The same guest boarded twice, and one without a ticket.
+        foreach ([$this->tickets[0], $this->tickets[0], null] as $ticket) {
+            Passenger::factory()->forVoyage($voyages[0])->create([
+                'booking_id' => $ticket?->booking_id,
+                'booking_ticket_id' => $ticket?->getKey(),
+            ]);
+        }
 
         $this->artisan('voyages:duplicates')
-            ->expectsOutputToContain($voyages[0]->getKey())
-            ->expectsOutputToContain($voyages[1]->getKey())
+            ->expectsOutputToContain("{$voyages[0]->getKey()} | ready  | 2 ")
+            ->expectsOutputToContain("{$voyages[1]->getKey()} | ready  | 0 ")
             ->assertSuccessful();
 
         $this->assertDatabaseCount('voyages', 2);

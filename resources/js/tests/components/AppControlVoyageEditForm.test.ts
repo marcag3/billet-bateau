@@ -121,7 +121,7 @@ function departureTimeOnPanel(iso: string): string {
     const card = {
         trip: { id: 'trip-1', scheduled_departure_at: new Date(iso), capacity: 2 },
         voyage: null,
-        passengers: [],
+        peopleOnBoard: [],
         ...cardSeats({ capacity: 2 }),
         ticketTypeIdsByTicketId: {},
         initialBoatIds: [],
@@ -302,6 +302,13 @@ describe('taking someone off the manifest', () => {
         const form = await mountForm({ status }, [booked, unbooked]);
 
         expect(removals(form)).toEqual(offered);
+    });
+
+    it('is offered once for a guest whom two devices boarded', async () => {
+        const boardings = ['passenger-1', 'passenger-3'].map((id) => ({ ...booked, id, booking_ticket_id: 'ticket-1' }));
+        const form = await mountForm({ status: 'ready' }, boardings);
+
+        expect(removals(form)).toEqual([BOOKED]);
     });
 
     it('says that nobody is on board once the passengers are loaded, not before', async () => {

@@ -21,7 +21,7 @@ export function cardSeats({
         voyage: status === null ? null : { status },
         tickets: [...pending, ...released.map((ticket) => ({ ...ticket, released_at: '2026-01-01T00:00:00Z' }))],
         // They boarded with a ticket that the card does not list.
-        passengers: passengers.map(() => ({ booking_id: null })),
+        passengers: passengers.map((_, index) => ({ id: `p${index}`, booking_id: null })),
         nowMs: 0,
     });
 

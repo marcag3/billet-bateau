@@ -159,9 +159,9 @@
 
         <AppCardSection :label="t('programsControl.passengers')">
             <q-list separator>
-                <AppEmptyListRow :rows="passengers" :is-ready="arePassengersReady" :message="t('programsControlAdmin.noPassengers')" />
+                <AppEmptyListRow :rows="peopleOnBoard" :is-ready="arePassengersReady" :message="t('programsControlAdmin.noPassengers')" />
                 <AppControlVoyagePassengerRow
-                    v-for="passenger in passengers"
+                    v-for="passenger in peopleOnBoard"
                     :key="passenger.id"
                     :passenger="passenger"
                     :can-remove="canDoVoyageAction(currentVoyage, 'removePassenger', passenger)"
@@ -192,6 +192,7 @@ import {
     changedProgramInputToIso,
     instantToProgramInputValue,
 } from '../../utilities/datetime-input';
+import { boardedPeople } from '../../utilities/boarded-people';
 import { canDoVoyageAction, isDepartureOffered, voyageDeadEnd } from '../../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
@@ -372,7 +373,7 @@ const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
     [powersync.collections.passengers, voyageId],
 );
 
-const passengers = computed(() => liveQueryRows<PassengerOutput>(passengersRaw.value));
+const peopleOnBoard = computed(() => boardedPeople(liveQueryRows<PassengerOutput>(passengersRaw.value)));
 
 /** In the order of the ids: rows that a save adds come back in another one. */
 function assignedIds(rows: Record<string, string | null>[], column: string): string[] {
@@ -523,7 +524,7 @@ async function onSaveSubmit(event?: Event): Promise<void> {
 
 function confirmDelete(): void {
     confirmDeleteVoyage({
-        passengerCount: passengers.value.length,
+        passengerCount: peopleOnBoard.value.length,
         onOk: async () => {
             isDeleting.value = true;
             try {

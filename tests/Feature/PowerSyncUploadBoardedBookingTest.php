@@ -185,7 +185,6 @@ class PowerSyncUploadBoardedBookingTest extends TestCase
     public function test_restoring_a_departure_leaves_boarded_guests_on_board_and_counts_each_seat_once(): void
     {
         $this->upload($this->boarding($this->booking->bookingTickets->first()));
-        $passengerId = Passenger::query()->sole()->getKey();
 
         foreach (['cancelled', 'draft'] as $status) {
             $this->upload([$this->entry('PATCH', 'voyages', $this->voyage->getKey(), ['status' => $status])])
@@ -197,9 +196,10 @@ class PowerSyncUploadBoardedBookingTest extends TestCase
 
         $this->assertSame(VoyageStatus::Draft, $this->voyage->fresh()->status);
         $this->assertNotSoftDeleted($this->booking);
-        $passenger = Passenger::query()->sole();
-        $this->assertSame($passengerId, $passenger->getKey());
-        $this->assertSame($this->booking->getKey(), $passenger->check_in_id);
+        $this->assertSame(
+            array_fill(0, 2, $this->booking->getKey()),
+            Passenger::query()->pluck('check_in_id')->all(),
+        );
         $this->assertSame(2, TripSeatOccupancy::forTrip($this->trip->getKey()));
     }
 

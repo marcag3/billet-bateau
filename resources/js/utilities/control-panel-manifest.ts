@@ -87,9 +87,9 @@ function personDisplayName(raw: unknown): string {
  */
 export function ticketBoardingBlock(
     ticketId: string,
-    card: Pick<ControlPanelTripCardModel, 'passengers' | 'pendingTickets' | 'releasedTickets'> | null,
+    card: Pick<ControlPanelTripCardModel, 'peopleOnBoard' | 'pendingTickets' | 'releasedTickets'> | null,
 ): 'onBoard' | 'unlisted' | null {
-    if (card?.passengers.some((passenger) => passenger.booking_ticket_id === ticketId)) {
+    if (card?.peopleOnBoard.some((person) => person.booking_ticket_id === ticketId)) {
         return 'onBoard';
     }
     const isListed = [...(card?.pendingTickets ?? []), ...(card?.releasedTickets ?? [])].some(
@@ -132,7 +132,7 @@ export function buildManifestEntries(
     card: Pick<
         ControlPanelTripCardModel,
         | 'voyage'
-        | 'passengers'
+        | 'peopleOnBoard'
         | 'seats'
         | 'pendingTickets'
         | 'releasedTickets'
@@ -171,7 +171,7 @@ export function buildManifestEntries(
         }
     };
 
-    for (const passenger of card.passengers) {
+    for (const passenger of card.peopleOnBoard) {
         const passengerId = String(passenger.id);
         const bookingId = normalizedId(passenger.booking_id);
         const ticketId = normalizedId(passenger.booking_ticket_id);

@@ -1,8 +1,10 @@
 # Seats are derived from tickets and the manifest
 
-Devices check people in and give seats away offline, then upload in any order. We store no seat count and no "seat taken" state: both the server and the client derive the seats taken on a trip from its tickets, its passengers and the time. Eight rules follow.
+Devices check people in and give seats away offline, then upload in any order. We store no seat count and no "seat taken" state: both the server and the client derive the seats taken on a trip from its tickets, its passengers and the time. Nine rules follow.
 
 **Someone who boarded never disappears from the manifest, even over capacity.** The server accepts a passenger without checking capacity, and checks capacity only when a ticket takes a seat (`TripSeatOccupancy::guard()`). Two offline devices can fill the same last seat. By the time the second one syncs, that person is on the boat, and rejecting the row would only erase them from the list of who is on the water. An over-full trip is shown as it is, for staff to sort out. The app does check before staff board someone: on an overbooked trip, a guest whose seat is counted boards until the boat is full of people on board, and a guest whose seat was given away does not.
+
+**Each boarding is a row, and the rows of one ticket are one person.** Two devices offline may board the same guest. The server keeps both rows, even under two names, so that a device undoing its boarding only takes back what it saw: the guest stays on the manifest for the other device, whichever upload arrives first. Everything that counts or lists people goes through `boardedPeople()` on the client and `withPeopleCount()` or the tickets on the server. The name shown is the one of the row with the smallest id, on every device. Taking someone off deletes every row of their ticket that the device sees. The second boarding of someone already on the manifest is accepted without a warning, after the arrival too. Without a ticket, nothing says that two rows are one person: each counts. So a guest boarded twice shows twice once their ticket is deleted or their booking moved to another trip, until staff take one off. We prefer that to merging the rows, which could lose someone who is on board.
 
 **A released seat is `released_at` plus the passengers.** Staff giving a seat away sets `released_at` on the ticket. The ticket stops holding a seat only while no passenger uses it. Readmitting a guest adds a passenger and leaves `released_at` as it is, so "released then boarded" and "boarded then released" give the same count, whichever upload arrives first. A release dated before the arrival deadline of the trip is ignored: seats are never given away that early, so it was made offline for the trip the guest has since left.
 
@@ -23,6 +25,7 @@ Devices check people in and give seats away offline, then upload in any order. W
 - **Make `voyages.trip_id` unique**: the migration fails wherever a duplicate exists, and merging departures on its own could move people to the wrong one.
 
 - **Tell a departure sent again from one created again by the dates of both**: they come from the clocks of devices, and a wrong clock would hide a departure with guests on it.
+- **Keep one row for each ticket, and only a trace on the server of the other boardings**: a device that takes the guest off after it synced would see one row, and the other boarding would bring them back.
 - **Reject a passenger over capacity**, as for tickets: loses a person who is really on board.
 - **Cancel expired bookings with a scheduled command**: seats stay taken until it runs and each device syncs, and expired bookings look like cancellations in the attendance counts.
 - **Restore a cancelled booking when someone boards with it**: the rest of the group takes seats again, maybe sold since, then counts as absent, and the guest sees a booking they cancelled come back.
@@ -47,6 +50,8 @@ A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupanc
 | Server | `app/Support/Bookings/BoardedBooking.php`                            | Booking of whoever boarded, cancelled or moved meanwhile                                       |
 | Server | `app/Support/Voyages/ArrivedManifest.php`                            | What can still change on a manifest after the arrival                                          |
 | Client | `resources/js/utilities/trip-voyage.ts`                            | The departure of a trip, and the id a new one gets                                             |
+| Server | `app/Models/Concerns/CountsPeople.php`                               | People of a booking or a departure, however many devices boarded them                          |
+| Client | `resources/js/utilities/boarded-people.ts`                           | The people behind the rows of `passengers`                                                     |
 | Client | `resources/js/utilities/booking-confirmation.ts`                     | Confirmed, pending or expired                                                                  |
 | Client | `resources/js/utilities/booking-attendance.ts`                       | Which tickets nobody boarded with, and the attendance counts                                   |
 | Client | `resources/js/utilities/trip-seats.ts`                               | What a capacity means, the seats taken as shown and as held (with the absent guests), and whether people fit: every write that takes a seat asks here |

@@ -159,6 +159,21 @@ describe.each([{ isPhone: false }, { isPhone: true }])('numbers of a table that 
         expect(total()).toBe('Total tickets: 1');
     });
 
+    it('counts a guest whom two devices boarded once', async () => {
+        const boardedTwice = ['p1', 'p2'].map((id) => ({ id, booking_id: 'First', booking_ticket_id: 't1', voyage_id: 'First' }));
+        const collections = {
+            booking_tickets: shallowRef(localCollection(['t1', 't2'].map((id) => ({ id, booking_id: 'First' })))),
+            check_ins: shallowRef(localCollection([{ id: 'First', booking_id: 'First' }])),
+            passengers: shallowRef(localCollection(boardedTwice)),
+        };
+
+        const bookings = await openPage(AppControlBookingsPage, { isPhone, collections });
+        expect(cellOf(bookings.wrapper, 'First', 'Check-in', isPhone)).toMatch(/^Checked in\s+\(1\/2\)$/);
+
+        const voyages = await openPage(AppControlVoyagesPage, { isPhone, collections });
+        expect(cellOf(voyages.wrapper, 'First', 'Passengers', isPhone)).toBe('1');
+    });
+
     it('of the voyages, without the passengers', async () => {
         const { collection, finish } = loadingCollection<{ id: string }>(passengers);
         const { wrapper } = await openPage(AppControlVoyagesPage, { isPhone, collections: { passengers: shallowRef(collection) } });

@@ -8,7 +8,7 @@ const CANCELLED = { booking_deleted_at: '2026-07-10T12:00:00Z' };
 type Ticket = { id: string; booking_id: string; released_at?: string; booking_deleted_at?: string; booking_confirmation_expires_at?: string };
 
 const ticket = (id: string, state: Partial<Ticket> = {}): Ticket => ({ id, booking_id: `b-${id}`, ...state });
-const aboard = (id: string) => ({ booking_id: `b-${id}`, booking_ticket_id: id });
+const aboard = (id: string) => ({ id: `p-${id}`, booking_id: `b-${id}`, booking_ticket_id: id });
 
 function tripOf(input: {
     status?: string | null;

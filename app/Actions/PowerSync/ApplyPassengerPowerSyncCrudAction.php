@@ -17,6 +17,7 @@ use App\Support\Bookings\BookingLock;
 use App\Support\Trips\TripSeatOccupancy;
 use App\Support\Voyages\ArrivedManifest;
 use App\Support\Voyages\VoyageProgramResolver;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -115,14 +116,9 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
         $keptBookingId = $this->resolveBookingId($bookingId, $voyage);
         $hasLostBooking = $bookingId !== null && $keptBookingId === null;
 
-        if ($existing === null && $keptBookingId !== null && $this->isOnManifest($dto, trim($name), $voyage)) {
-            return;
-        }
-
         $bookingTicketId = $this->resolveBookingTicketId(
             $hasLostBooking || $dto->booking_ticket_id instanceof Optional ? null : $dto->booking_ticket_id,
             $keptBookingId,
-            $id,
         );
 
         $checkInId = $this->resolveCheckInId(
@@ -154,7 +150,9 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 
         $passenger->save();
 
-        $this->warnAboutDeparture($voyage, $passenger);
+        if (! $this->hadBoarded($passenger, $voyage)) {
+            $this->warnAboutDeparture($voyage, $passenger);
+        }
     }
 
     /**
@@ -201,7 +199,6 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             $passenger->booking_ticket_id = $this->resolveBookingTicketId(
                 $patch->booking_ticket_id,
                 $passenger->booking_id,
-                $id,
             );
         }
 
@@ -228,15 +225,18 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
-     * Two devices offline boarded the same guest: the first to sync put them on the manifest. Read under
+     * Whether another device had put the same person on the manifest: this boarding then adds nobody, and staff have
+     * nothing to check. A boarding sent again only looks at those before it, to repeat its first answer. Read under
      * the lock that `BoardedBooking` takes.
      */
-    private function isOnManifest(PassengerPutData $dto, string $name, Voyage $voyage): bool
+    private function hadBoarded(Passenger $passenger, Voyage $voyage): bool
     {
-        return is_string($dto->booking_ticket_id) && Passenger::query()
-            ->where('booking_ticket_id', $dto->booking_ticket_id)
-            ->where('name', $name)
+        return $passenger->booking_ticket_id !== null && Passenger::query()
+            ->where('booking_ticket_id', $passenger->booking_ticket_id)
+            ->whereKeyNot($passenger->getKey())
             ->whereRelation('voyage', 'trip_id', $voyage->trip_id)
+            ->unless($passenger->wasRecentlyCreated, static fn (Builder $boardings): Builder => $boardings
+                ->where('created_at', '<', $passenger->created_at))
             ->exists();
     }
 
@@ -287,7 +287,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
      * Resolves to null when the ticket no longer exists (or was rejected for capacity): someone who
      * boarded must stay on the manifest even if their ticket did not make it to the server.
      */
-    private function resolveBookingTicketId(?string $bookingTicketId, ?string $bookingId, string $passengerId): ?string
+    private function resolveBookingTicketId(?string $bookingTicketId, ?string $bookingId): ?string
     {
         if ($bookingTicketId === null) {
             return null;
@@ -306,12 +306,6 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
         if ((string) $bookingTicket->booking_id !== (string) $bookingId) {
             throw ValidationException::withMessages([
                 'booking_ticket_id' => __('The ticket must belong to the same booking as this passenger.'),
-            ]);
-        }
-
-        if (Passenger::query()->where('booking_ticket_id', $bookingTicketId)->whereKeyNot($passengerId)->exists()) {
-            throw ValidationException::withMessages([
-                'booking_ticket_id' => __('This ticket is already checked in.'),
             ]);
         }
 

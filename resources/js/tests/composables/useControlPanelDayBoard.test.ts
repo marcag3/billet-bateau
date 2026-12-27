@@ -81,7 +81,7 @@ async function openBoard(rows: [string, Row][] = []) {
             capacity: card.trip.capacity,
             status: card.voyage?.status,
             held: card.seats.held,
-            passengers: card.passengers.map(({ name }) => name),
+            passengers: card.peopleOnBoard.map(({ name }) => name),
             expected: card.pendingTickets.map(({ name }) => name),
             boats: card.initialBoatIds,
             guides: card.initialGuideIds,

@@ -193,6 +193,17 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
             ->assertJsonPath('results.*.warnings', [[self::WARNING], null, null, null, null, null, [self::BOARDED]]);
     }
 
+    public function test_guest_boarded_twice_does_not_hide_the_rest_of_the_group(): void
+    {
+        $this->cancelTrip();
+        $sale = $this->sale();
+        $boarding = $this->boarding($sale[0]['id'], $sale[1]);
+        $secondBoarding = $this->boarding($sale[0]['id'], $sale[1]);
+
+        $this->upload([...$sale, ...$boarding, ...$secondBoarding])
+            ->assertJsonPath('results.*.warnings', [[self::WARNING], null, null, null, null, null, [self::BOARDED], null, null, null]);
+    }
+
     public function test_booking_moved_to_a_cancelled_trip_is_cancelled_with_it_even_when_full(): void
     {
         $this->trip->product->update(['capacity' => 0]);

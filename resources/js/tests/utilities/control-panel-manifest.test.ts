@@ -21,7 +21,7 @@ describe('control-panel-manifest', () => {
         const passenger = { id: 'p1', name: 'Ada', booking_id: 'b1' } as never;
         const card = (status: string, pending: string[], released: string[], capacity: number) => ({
             voyage: { id: 'v1', status } as never,
-            passengers: [passenger],
+            peopleOnBoard: [passenger],
             ...cardSeats({
                 capacity,
                 status,
@@ -101,7 +101,7 @@ describe('control-panel-manifest', () => {
             buildManifestEntries(
                 {
                     voyage: status == null ? null : { id: 'v1', status },
-                    passengers,
+                    peopleOnBoard: passengers,
                     ...cardSeats({ capacity: 12, status, passengers, pending }),
                     ticketTypeIdsByTicketId,
                 } as unknown as ControlPanelTripCardModel,

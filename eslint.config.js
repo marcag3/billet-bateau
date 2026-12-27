@@ -77,6 +77,15 @@ const loadedRowsSyntax = {
     message: 'This reads the rows loaded so far, which may be none, and the count is then wrong. Use `await ….toArrayWhenReady()`.',
 };
 
+// The number of `passengers`, `card.passengers` or `passengers.value`, filtered or not.
+const passengerRows = ['name', 'property.name', 'object.name', 'object.property.name'].flatMap((path) =>
+    ['object', 'object.callee.object'].map((counted) => `[${counted}.${path}=/^(passengers|passengerRows|passengersRaw)$/]`),
+);
+const countedRowsSyntax = {
+    selector: `MemberExpression[property.name="length"]:matches(${passengerRows.join(', ')})`,
+    message: 'Two devices offline may board the same guest: these rows are more than the people. Count `boardedPeople()` of `utilities/boarded-people.ts`.',
+};
+
 const localWriteSyntax = {
     selector: 'Identifier[name="isPersisted"]',
     message: 'Write with `writeLocally()` of `powersync/local-writes.ts`: it also says when the data is not ready.',
@@ -305,9 +314,9 @@ export default tseslint.config(
         rules: {
             // `npm run typecheck` finds unknown names, in templates too. This rule does not know the types of the browser.
             'no-undef': 'off',
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax],
             // The core rule does not read Vue templates.
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, ...restrictedTemplateSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, ...restrictedTemplateSyntax],
             'vue/no-bare-strings-in-template': bareStringsInTemplate,
             'no-restricted-properties': [
                 'error',
@@ -329,15 +338,15 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
         },
     },
     {
         files: ['resources/js/{models,utilities,validation}/**/*.ts'],
         ignores: ['resources/js/utilities/locales/**'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, writtenErrorSyntax, unionSyntax, ruleWithoutMessageSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, writtenErrorSyntax, unionSyntax, ruleWithoutMessageSyntax],
         },
     },
     {

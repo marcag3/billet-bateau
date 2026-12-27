@@ -134,13 +134,14 @@ final class ApplyPowerSyncUploadBatchAction
         $booking = Booking::onlyTrashed()
             ->whereKey($bookingId)
             ->with(['program', 'trip'])
-            ->withCount(['bookingTickets', 'passengers'])
+            ->withCount('bookingTickets')
+            ->withPeopleCount()
             ->first();
 
         if (
             $booking?->trip === null
             || ! $booking->isCancelledWithTrip()
-            || ($booking->passengers_count > 0 && $booking->passengers_count >= $booking->booking_tickets_count)
+            || ($booking->people_count > 0 && $booking->people_count >= $booking->booking_tickets_count)
         ) {
             return null;
         }

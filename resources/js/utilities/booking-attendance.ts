@@ -1,3 +1,4 @@
+import { boardedPeople, type Boarding } from './boarded-people';
 import { isBookingCancelled } from './booking-actions';
 
 type AttendanceTicket = { id: string; booking_id: string | null; released_at?: string | null };
@@ -112,7 +113,7 @@ export function computeTripAttendance(input: {
     hasDeparted: boolean;
     bookings: readonly AttendanceBooking[];
     tickets: readonly AttendanceTicket[];
-    passengers: readonly AttendancePassenger[];
+    passengers: readonly (Boarding & AttendancePassenger)[];
 }): AttendanceCounts {
     const counts = emptyAttendanceCounts();
     const bookingsById = new Map(input.bookings.map((booking) => [booking.id, booking]));
@@ -145,7 +146,7 @@ export function computeTripAttendance(input: {
         }
     }
 
-    counts.present = input.hasDeparted ? input.passengers.length : 0;
+    counts.present = input.hasDeparted ? boardedPeople(input.passengers).length : 0;
 
     return counts;
 }

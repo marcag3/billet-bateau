@@ -92,7 +92,7 @@ class LocalDemoSeederTest extends TestCase
         $this->assertSame(3, $group->bookingTickets()->distinct()->count('ticket_type_id'));
         $released = $group->bookingTickets()->whereNotNull('released_at')->sole();
         $this->assertEquals(now(), $released->released_at);
-        $this->assertNull($released->passenger);
+        $this->assertTrue($released->passengers->isEmpty());
 
         $unconfirmed = $bookings->whereNotNull('confirmation_expires_at')->sole();
         $this->assertEquals(now()->addMinutes(5), $unconfirmed->confirmation_expires_at);

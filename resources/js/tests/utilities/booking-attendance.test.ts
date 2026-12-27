@@ -51,7 +51,7 @@ describe('computeTripAttendance', () => {
 
         expect(computeTripAttendance({ ...trip, passengers: [] })).toMatchObject({ present: 0, absent: 2 });
         expect(
-            computeTripAttendance({ ...trip, passengers: [{ booking_id: 'b1', booking_ticket_id: 't1' }] }),
+            computeTripAttendance({ ...trip, passengers: [{ id: 'p1', booking_id: 'b1', booking_ticket_id: 't1' }] }),
         ).toMatchObject({ present: 1, absent: 1 });
     });
 
@@ -64,9 +64,21 @@ describe('computeTripAttendance', () => {
                 hasDeparted: true,
                 bookings: [booking('b1')],
                 tickets: ['t1', 't2'].map((id) => ({ id, booking_id: 'b1', released_at: releasedAt })),
-                passengers: [{ booking_id: 'b1', booking_ticket_id: 't1' }],
+                passengers: [{ id: 'p2', booking_id: 'b1', booking_ticket_id: 't1' }],
             }),
         ).toEqual({ ...emptyAttendanceCounts(), present: 1, absent: 1 });
+    });
+
+    it('counts a guest whom two devices boarded once', () => {
+        expect(
+            computeTripAttendance({
+                departureAt: DEPARTURE,
+                hasDeparted: true,
+                bookings: [booking('b1')],
+                tickets: ['t1', 't2'].map((id) => ({ id, booking_id: 'b1' })),
+                passengers: ['p1', 'p2'].map((id) => ({ id, booking_id: 'b1', booking_ticket_id: 't1' })),
+            }),
+        ).toMatchObject({ present: 1, absent: 1 });
     });
 
     it('splits a partial group into present and absent once departed', () => {
@@ -75,8 +87,8 @@ describe('computeTripAttendance', () => {
             bookings: [booking('b1')],
             tickets: ['t1', 't2', 't3', 't4'].map((id) => ({ id, booking_id: 'b1' })),
             passengers: [
-                { booking_id: 'b1', booking_ticket_id: 't1' },
-                { booking_id: 'b1', booking_ticket_id: 't2' },
+                { id: 'p3', booking_id: 'b1', booking_ticket_id: 't1' },
+                { id: 'p4', booking_id: 'b1', booking_ticket_id: 't2' },
             ],
         };
 
@@ -130,11 +142,11 @@ it('counts whoever boarded as present, whatever became of their booking', () => 
             { id: 't3', booking_id: 'reduced' },
         ],
         passengers: [
-            { booking_id: 'cancelled', booking_ticket_id: 't1' },
-            { booking_id: 'reduced', booking_ticket_id: 't3' },
+            { id: 'p5', booking_id: 'cancelled', booking_ticket_id: 't1' },
+            { id: 'p6', booking_id: 'reduced', booking_ticket_id: 't3' },
             // Their ticket was removed, or their booking moved to another trip.
-            { booking_id: 'reduced', booking_ticket_id: null },
-            { booking_id: null, booking_ticket_id: null },
+            { id: 'p7', booking_id: 'reduced', booking_ticket_id: null },
+            { id: 'p8', booking_id: null, booking_ticket_id: null },
         ],
     };
 
@@ -167,7 +179,7 @@ it('counts a booking that was never confirmed only for whoever boarded', () => {
                 { id: 't2', booking_id: 'b1' },
                 { id: 't3', booking_id: 'b2' },
             ],
-            passengers: [{ booking_id: 'b1', booking_ticket_id: 't1' }],
+            passengers: [{ id: 'p9', booking_id: 'b1', booking_ticket_id: 't1' }],
         }),
     ).toEqual({ ...emptyAttendanceCounts(), present: 1 });
 });

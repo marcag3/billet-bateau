@@ -18,6 +18,7 @@ import { useProgram } from './useProgram';
 type TripRow = { id: string; scheduled_departure_at: Date | string | null; productName: string | null };
 type TicketRow = { id: string; booking_id: string | null };
 type PassengerRow = {
+    id: string;
     voyage_id: string | null;
     booking_id: string | null;
     booking_ticket_id: string | null;
