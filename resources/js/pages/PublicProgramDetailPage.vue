@@ -116,8 +116,9 @@ import { validateBookingCustomAnswers } from '../utilities/program-booking-quest
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
 import { keepPublicBooking, readKeptPublicBooking } from '../utilities/public-booking-storage';
 import {
-    normalizePublicBookingTicketQuantity,
+    countedTicketQuantities,
     validatePublicBookingTickets,
+    type TicketQuantityEntry,
 } from '../utilities/public-booking-validation';
 import { offeredTicketTypes } from '../utilities/trip-ticket-constraints';
 import {
@@ -186,7 +187,8 @@ const lastTripId = ref('');
 const selectedTripId = computed(() => requestedTripId.value || lastTripId.value);
 const selectedTripProductId = ref('');
 const selectedTripDateYmd = ref('');
-const ticketQuantities = ref<Record<string, number>>({});
+const ticketQuantities = ref<Record<string, TicketQuantityEntry>>({});
+const countedQuantities = computed(() => countedTicketQuantities(ticketQuantities.value));
 const submitError = ref('');
 const showsTicketErrors = ref(false);
 const noticeKey = ref<'' | 'publicBooking.tripNoLongerOffered' | 'publicBooking.bookingNoLongerShown'>('');
@@ -267,12 +269,12 @@ const chosenSummary = computed(() =>
               productName: selectedTrip.value.product_name,
               departureAt: String(selectedTrip.value.scheduled_departure_at),
               timezone: programTimezone.value,
-              ticketSummary: formatTicketSummary(tripTicketTypeOptions.value, ticketQuantities.value),
+              ticketSummary: formatTicketSummary(tripTicketTypeOptions.value, countedQuantities.value),
           },
 );
 const chosenPrice = computed(() => ({
     ticketTypes: tripTicketTypeOptions.value,
-    quantities: ticketQuantities.value,
+    quantities: countedQuantities.value,
 }));
 
 const ticketValidationState = computed(() =>
@@ -304,12 +306,12 @@ function formatTicketTypePrice(tt: BookingTicketTypeOption): string {
 
 function applyBookingOptions(
     options: BookingOptionsPayload,
-    quantities: Record<string, number>,
+    quantities: Record<string, TicketQuantityEntry>,
     answers: Record<string, string>,
 ): void {
     bookingOptionsData.value = options;
     ticketQuantities.value = Object.fromEntries(
-        options.ticket_types.map(({ id }) => [id, normalizePublicBookingTicketQuantity(quantities[id])]),
+        options.ticket_types.map(({ id }) => [id, quantities[id] === undefined ? 0 : quantities[id]]),
     );
     customAnswers.value = customQuestions.value.map((question) => answers[question] ?? '');
 }
@@ -395,7 +397,7 @@ function keepBooking(): void {
     keepPublicBooking(keptProgramId(), {
         account: account.value,
         tripId: selectedTripId.value,
-        ticketQuantities: ticketQuantities.value,
+        ticketQuantities: countedQuantities.value,
         contact: {
             contact_name: String(contactName.value ?? ''),
             contact_email: String(contactEmail.value ?? ''),
@@ -488,12 +490,9 @@ const book = handleSubmit(async (values) => {
         return;
     }
 
-    const quantities: Record<string, number> = {};
-    for (const tt of tripTicketTypeOptions.value) {
-        const raw = ticketQuantities.value[String(tt.id)];
-        const q = typeof raw === 'number' && !Number.isNaN(raw) ? Math.max(0, Math.floor(raw)) : 0;
-        quantities[String(tt.id)] = q;
-    }
+    const quantities = Object.fromEntries(
+        tripTicketTypeOptions.value.map(({ id }) => [id, countedQuantities.value[id] ?? 0]),
+    );
 
     const payload: Record<string, unknown> = {
         trip_id: String(trip.id),
@@ -709,7 +708,7 @@ watch(
             noticeKey.value = '';
         }
         showsTicketErrors.value =
-            view === 2 && (previousView === 3 || Object.values(ticketQuantities.value).some((quantity) => quantity > 0));
+            view === 2 && (previousView === 3 || Object.values(countedQuantities.value).some((quantity) => quantity > 0));
         if (previousView !== null) {
             void openView();
             if (createdBooking.value === null) {

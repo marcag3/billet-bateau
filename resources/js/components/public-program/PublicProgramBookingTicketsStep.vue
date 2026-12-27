@@ -43,7 +43,7 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { BookingTicketTypeOption, BookingTripOption } from '../../models/public-booking/public-booking.types';
 import { pickTripBannerUrl } from '../../utilities/public-booking-trip-display';
-import { ticketTypeMaximumReasons } from '../../utilities/public-booking-validation';
+import { ticketTypeMaximumReasons, type TicketQuantityEntry } from '../../utilities/public-booking-validation';
 import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 
@@ -92,7 +92,7 @@ const emit = defineEmits<{
     continue: [];
 }>();
 
-const ticketQuantities = defineModel<Record<string, number>>('ticketQuantities', { required: true });
+const ticketQuantities = defineModel<Record<string, TicketQuantityEntry>>('ticketQuantities', { required: true });
 
 const { t } = useI18n();
 

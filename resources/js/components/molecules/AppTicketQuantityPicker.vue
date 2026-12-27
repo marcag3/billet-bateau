@@ -18,30 +18,26 @@
                         color="primary"
                         icon="remove"
                         class="min-h-11! min-w-11!"
-                        :class="{ disabled: getTicketQuantity(tt.id) === 0 }"
-                        :ripple="getTicketQuantity(tt.id) > 0"
-                        :aria-disabled="getTicketQuantity(tt.id) === 0 || undefined"
+                        :class="{ disabled: isDecreaseBlocked(tt.id) }"
+                        :ripple="!isDecreaseBlocked(tt.id)"
+                        :aria-disabled="isDecreaseBlocked(tt.id) || undefined"
                         :aria-label="t('publicBooking.removeTicket', { type: tt.title })"
                         @click="decrementTicketQuantity(tt.id)"
                     />
-                    <q-input
-                        v-bind="{ inputmode: 'numeric' }"
+                    <AppWholeNumberField
+                        :model-value="ticketQuantities[String(tt.id)] ?? null"
                         class="w-20"
                         dense
                         outlined
                         hide-bottom-space
                         no-error-icon
-                        type="number"
-                        min="0"
-                        :max="maxQuantities?.[String(tt.id)]"
-                        :model-value="getTicketQuantity(tt.id)"
                         :error="getTicketErrorMessage(tt.id) !== ''"
                         :aria-label="t('publicBooking.ticketQuantity', { type: tt.title })"
                         :aria-describedby="getTicketMessage(tt.id) === '' ? undefined : messageId(tt.id)"
                         input-class="text-center"
                         @update:model-value="setTicketQuantity(tt.id, $event)"
                         @focus="selectQuantity"
-                        @blur="markTicketTouched(tt.id)"
+                        @blur="leaveField(tt.id)"
                     />
                     <q-btn
                         round
@@ -75,10 +71,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue';
+import { computed, nextTick, ref, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
-import { normalizePublicBookingTicketQuantity } from '../../utilities/public-booking-validation';
+import {
+    isWholeTicketQuantity,
+    normalizePublicBookingTicketQuantity,
+    ticketEntryErrors,
+    type TicketQuantityEntry,
+} from '../../utilities/public-booking-validation';
+import AppWholeNumberField from '../ui/AppWholeNumberField.vue';
 
 type TicketTypeId = BookingTicketTypeOption['id'];
 
@@ -89,7 +91,7 @@ const props = withDefaults(
         /** By ticket type id. Each one shows once its type was changed or left, unless `showErrors` is set. */
         ticketErrors?: Record<string, string>;
         showErrors?: boolean;
-        /** Most tickets that can be chosen, by ticket type id. More cannot be typed. */
+        /** Most tickets that can be chosen, by ticket type id. More shows an error. */
         maxQuantities?: Record<string, number>;
         /** Why no more tickets of a type can be added, by ticket type id. */
         maximumReasons?: Record<string, string>;
@@ -108,8 +110,10 @@ const props = withDefaults(
     },
 );
 
-const ticketQuantities = defineModel<Record<string, number>>('ticketQuantities', { required: true });
+const ticketQuantities = defineModel<Record<string, TicketQuantityEntry>>('ticketQuantities', { required: true });
 const touchedTicketTypes = ref<Record<string, boolean>>({});
+/** By ticket type id: the last whole number before a text that is not one. */
+const lastQuantities: Record<string, number> = {};
 
 const { t } = useI18n();
 
@@ -123,8 +127,21 @@ const markTicketTouched = (ticketTypeId: TicketTypeId): void => {
     touchedTicketTypes.value[key] = true;
 };
 
+/** Shown at once: typing more never corrects them. */
+const entryErrors = computed(() =>
+    ticketEntryErrors({
+        ticketTypeOptions: props.ticketTypeOptions,
+        ticketQuantities: ticketQuantities.value,
+        maxQuantities: props.maxQuantities,
+        t,
+    }),
+);
+
 const getTicketErrorMessage = (ticketTypeId: TicketTypeId): string => {
     const key = String(ticketTypeId);
+    if (entryErrors.value[key] !== undefined) {
+        return entryErrors.value[key];
+    }
     if (!props.showErrors && touchedTicketTypes.value[key] !== true) {
         return '';
     }
@@ -136,7 +153,10 @@ const getTicketMessage = (ticketTypeId: TicketTypeId): string =>
     getTicketErrorMessage(ticketTypeId) || (props.maximumReasons[ticketTypeId] ?? '');
 
 const getTicketQuantity = (ticketTypeId: TicketTypeId): number =>
-    normalizePublicBookingTicketQuantity(ticketQuantities.value[String(ticketTypeId)] ?? 0);
+    normalizePublicBookingTicketQuantity(ticketQuantities.value[String(ticketTypeId)]);
+
+const isWhole = (ticketTypeId: TicketTypeId): boolean =>
+    isWholeTicketQuantity(ticketQuantities.value[String(ticketTypeId)]);
 
 const getMaxQuantity = (ticketTypeId: TicketTypeId): number =>
     props.maxQuantities?.[String(ticketTypeId)] ?? Infinity;
@@ -153,10 +173,15 @@ const totalLimitMessage = computed((): string => {
     return '';
 });
 
+/** Never from a text that is not a number: both buttons then bring a number back. */
+const isDecreaseBlocked = (ticketTypeId: TicketTypeId): boolean =>
+    isWhole(ticketTypeId) && getTicketQuantity(ticketTypeId) === 0;
+
 const isIncreaseBlocked = (ticketTypeId: TicketTypeId): boolean =>
-    totalLimitMessage.value !== '' ||
-    props.maximumReasons[ticketTypeId] !== undefined ||
-    getTicketQuantity(ticketTypeId) >= getMaxQuantity(ticketTypeId);
+    isWhole(ticketTypeId) &&
+    (totalLimitMessage.value !== '' ||
+        props.maximumReasons[ticketTypeId] !== undefined ||
+        getTicketQuantity(ticketTypeId) >= getMaxQuantity(ticketTypeId));
 
 /** Id of the text that says why « + » is off. */
 const increaseBlockId = (ticketTypeId: TicketTypeId): string | undefined => {
@@ -166,26 +191,49 @@ const increaseBlockId = (ticketTypeId: TicketTypeId): string | undefined => {
     return totalLimitMessage.value !== '' ? totalLimitMessageId : undefined;
 };
 
-const incrementTicketQuantity = (ticketTypeId: TicketTypeId): void => {
+const restoreLastQuantity = (ticketTypeId: TicketTypeId): void => {
+    const key = String(ticketTypeId);
+    ticketQuantities.value[key] = lastQuantities[key] ?? 0;
+};
+
+const incrementTicketQuantity = async (ticketTypeId: TicketTypeId): Promise<void> => {
+    if (!isWhole(ticketTypeId)) {
+        restoreLastQuantity(ticketTypeId);
+        // The parent then gives the limits for this quantity.
+        await nextTick();
+    }
     if (isIncreaseBlocked(ticketTypeId)) {
         return;
     }
-    const key = String(ticketTypeId);
-    ticketQuantities.value[key] = getTicketQuantity(ticketTypeId) + 1;
+    ticketQuantities.value[String(ticketTypeId)] = getTicketQuantity(ticketTypeId) + 1;
     markTicketTouched(ticketTypeId);
 };
 
 const decrementTicketQuantity = (ticketTypeId: TicketTypeId): void => {
-    const key = String(ticketTypeId);
-    ticketQuantities.value[key] = Math.max(0, getTicketQuantity(ticketTypeId) - 1);
+    if (!isWhole(ticketTypeId)) {
+        restoreLastQuantity(ticketTypeId);
+    }
+    ticketQuantities.value[String(ticketTypeId)] = Math.min(
+        Math.max(0, getTicketQuantity(ticketTypeId) - 1),
+        getMaxQuantity(ticketTypeId),
+    );
     markTicketTouched(ticketTypeId);
 };
 
-const setTicketQuantity = (ticketTypeId: TicketTypeId, value: number | string | null): void => {
-    ticketQuantities.value[String(ticketTypeId)] = Math.min(
-        normalizePublicBookingTicketQuantity(value),
-        getMaxQuantity(ticketTypeId),
-    );
+const setTicketQuantity = (ticketTypeId: TicketTypeId, entry: TicketQuantityEntry): void => {
+    const key = String(ticketTypeId);
+    if (isWhole(ticketTypeId)) {
+        lastQuantities[key] = getTicketQuantity(ticketTypeId);
+    }
+    ticketQuantities.value[key] = entry;
+};
+
+/** An empty field counts as 0: it then says so. */
+const leaveField = (ticketTypeId: TicketTypeId): void => {
+    if (isWhole(ticketTypeId)) {
+        ticketQuantities.value[String(ticketTypeId)] = getTicketQuantity(ticketTypeId);
+    }
+    markTicketTouched(ticketTypeId);
 };
 
 /** So that a typed number replaces the one there: « 3 » after « 1 » must not give « 13 ». */

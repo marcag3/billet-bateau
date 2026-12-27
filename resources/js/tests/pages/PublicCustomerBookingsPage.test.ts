@@ -179,6 +179,30 @@ describe('PublicCustomerBookingsPage', () => {
         });
     });
 
+    it.each([
+        ['1,5', 'common.wholeNumberFromZero'],
+        ['12', 'publicBooking.maxPerType'],
+    ])('removes no seat for « %s », and goes to the field that says why', async (typed, reason) => {
+        const wrapper = await mountPage([booking('open')]);
+        await wrapper.get('[data-testid="reduce"]').trigger('click');
+        await flushPromises();
+        const field = new DOMWrapper(document.body).get<HTMLInputElement>('[aria-label="publicBooking.ticketQuantity"]');
+
+        await field.setValue(typed);
+        await clickInDialog('[data-testid="confirm-reduce"]');
+
+        expect(field.element.value).toBe(typed);
+        expect(document.querySelector('.q-dialog')?.textContent).toContain(reason);
+        await vi.waitFor(() => expect(document.activeElement).toBe(field.element));
+        expect(sendPublicJsonMock).not.toHaveBeenCalled();
+
+        await field.setValue('1');
+        await clickInDialog('[data-testid="confirm-reduce"]');
+        expect(sendPublicJsonMock).toHaveBeenCalledExactlyOnceWith('PATCH', `${BOOKINGS_URL}/open/tickets`, {
+            ticket_quantities: { adult: 1, child: 1 },
+        });
+    });
+
     it('explains the minimum of the trip instead of removing too many seats', async () => {
         const wrapper = await mountPage([booking('open', { min_tickets: 3 })]);
         await wrapper.get('[data-testid="reduce"]').trigger('click');

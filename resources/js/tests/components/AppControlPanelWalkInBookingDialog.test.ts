@@ -179,6 +179,24 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         ]);
     });
 
+    it('refuses to send a quantity that is not a whole number, counts it for nothing, and goes to its field', async () => {
+        const wrapper = await openDialog({ bookingQuestions: [] });
+        await type('Nom du contact', 'Sam');
+        await type('Quantité, Enfant', '1');
+        await type('Quantité, Adulte', '2,5');
+
+        expect(total()).toBe('Total à encaisser : 25,00 $');
+        submit();
+        await vi.waitFor(() => expect(document.activeElement).toBe(field('Quantité, Adulte')));
+        expect(field('Quantité, Adulte').value).toBe('2,5');
+        expect(text()).toContain('Entrez un nombre entier, 0 ou plus.');
+
+        await type('Quantité, Adulte', '');
+        submit();
+        await vi.waitFor(() => expect(wrapper.emitted('confirm')).toBeDefined());
+        expect(wrapper.emitted('confirm')).toMatchObject([[{ ticketQuantities: { adult: 0, child: 1 } }]]);
+    });
+
     it('refuses to send when another device takes the seats, and keeps what was typed', async () => {
         const wrapper = await openDialog();
         await type('Nom du contact', 'Sam');

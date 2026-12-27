@@ -166,6 +166,10 @@ const restrictedTemplateSyntax = [
         message: 'Do not hardcode a color. Use a Quasar or Tailwind color, or a variable of `resources/css/tokens.css`.',
     },
     {
+        selector: inTemplateAttribute('/^number$/', 'type'),
+        message: 'A browser can turn « 2,5 » into 25 in such a field. Use `AppWholeNumberField`.',
+    },
+    {
         selector: inTemplateAttribute('/^(secondary|red)/', 'color'),
         message: 'Red is kept for destructive actions and errors: use `color="negative"` for them, another color for the rest.',
     },

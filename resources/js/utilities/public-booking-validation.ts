@@ -1,4 +1,5 @@
 import type { BookingTicketTypeOption, BookingTripOption } from '../models/public-booking/public-booking.types';
+import { parseWholeNumber } from '../validation/zod-fields';
 
 export type PublicBookingTicketValidationResult = {
     errors: Record<string, string>;
@@ -6,25 +7,61 @@ export type PublicBookingTicketValidationResult = {
     canContinue: boolean;
 };
 
+/** What the field of a ticket type holds: a text while it is not a whole number, null while it is empty. */
+export type TicketQuantityEntry = number | string | null;
+
+export function isWholeTicketQuantity(entry: unknown): boolean {
+    return !Number.isNaN(parseWholeNumber(entry));
+}
+
+/** 0 for what is empty or not a whole number: it is never rounded, since nobody chose the result. */
 export function normalizePublicBookingTicketQuantity(value: unknown): number {
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) {
-        return 0;
+    return parseWholeNumber(value) || 0;
+}
+
+/** What each field counts for, by ticket type id. */
+export function countedTicketQuantities(entries: Record<string, TicketQuantityEntry>): Record<string, number> {
+    return Object.fromEntries(
+        Object.entries(entries).map(([id, entry]) => [id, normalizePublicBookingTicketQuantity(entry)]),
+    );
+}
+
+/**
+ * What is wrong with an entry whatever the trip, by ticket type id.
+ *
+ * @param input.maxQuantities Most tickets of each type, by ticket type id.
+ */
+export function ticketEntryErrors(input: {
+    ticketTypeOptions: Pick<BookingTicketTypeOption, 'id'>[];
+    ticketQuantities: Record<string, TicketQuantityEntry>;
+    maxQuantities?: Record<string, number>;
+    t: (key: string, params?: Record<string, string>) => string;
+}): Record<string, string> {
+    const { ticketTypeOptions, ticketQuantities, maxQuantities, t } = input;
+    const errors: Record<string, string> = {};
+
+    for (const { id } of ticketTypeOptions) {
+        const max = maxQuantities?.[id];
+        if (!isWholeTicketQuantity(ticketQuantities[id])) {
+            errors[id] = t('common.wholeNumberFromZero');
+        } else if (max !== undefined && normalizePublicBookingTicketQuantity(ticketQuantities[id]) > max) {
+            errors[id] = t('publicBooking.maxPerType', { max: String(max) });
+        }
     }
 
-    return Math.max(0, Math.floor(numeric));
+    return errors;
 }
 
 export function validatePublicBookingTickets(input: {
     ticketTypeOptions: BookingTicketTypeOption[];
-    ticketQuantities: Record<string, number>;
+    ticketQuantities: Record<string, TicketQuantityEntry>;
     selectedTrip:
         | (Pick<BookingTripOption, 'remaining_capacity'> & Partial<Pick<BookingTripOption, 'ticket_constraints'>>)
         | undefined;
     t: (key: string, params?: Record<string, string>) => string;
 }): PublicBookingTicketValidationResult {
     const { ticketTypeOptions, ticketQuantities, selectedTrip, t } = input;
-    const errors: Record<string, string> = {};
+    const errors = ticketEntryErrors(input);
     const firstTicketTypeId = ticketTypeOptions.length > 0 ? String(ticketTypeOptions[0].id) : null;
     let anySelected = false;
     let totalSelected = 0;
@@ -38,6 +75,19 @@ export function validatePublicBookingTickets(input: {
         const quantity = normalizePublicBookingTicketQuantity(ticketQuantities[ticketTypeId]);
         quantityByTicketTypeId.set(ticketTypeId, quantity);
         totalSelected += quantity;
+    }
+
+    if (Object.keys(errors).length > 0) {
+        return {
+            errors,
+            totalSelected,
+            canContinue: false,
+        };
+    }
+
+    for (const ticketTypeOption of ticketTypeOptions) {
+        const ticketTypeId = String(ticketTypeOption.id);
+        const quantity = quantityByTicketTypeId.get(ticketTypeId) ?? 0;
 
         if (quantity <= 0) {
             continue;
@@ -177,12 +227,13 @@ export function validatePublicBookingTickets(input: {
  */
 export function validateWalkInBookingTickets(input: {
     ticketTypeOptions: BookingTicketTypeOption[];
-    ticketQuantities: Record<string, number>;
+    ticketQuantities: Record<string, TicketQuantityEntry>;
     freeSeats: number | null;
     t: (key: string, params?: Record<string, string>) => string;
 }): PublicBookingTicketValidationResult {
     const { ticketTypeOptions, ticketQuantities, freeSeats, t } = input;
-    const errors: Record<string, string> = {};
+    const errors = ticketEntryErrors(input);
+    const hasEntryErrors = Object.keys(errors).length > 0;
     let firstSelectedTypeId: string | null = null;
     let totalSelected = 0;
 
@@ -195,6 +246,10 @@ export function validateWalkInBookingTickets(input: {
         if (max !== null && quantity > max) {
             errors[id] = t('publicBooking.maxPerType', { max: String(max) });
         }
+    }
+
+    if (hasEntryErrors) {
+        return { errors, totalSelected, canContinue: false };
     }
 
     if (firstSelectedTypeId === null) {
@@ -241,7 +296,7 @@ export function defaultTicketQuantities(
  */
 export function ticketTypeMaximumReasons(input: {
     ticketTypeOptions: BookingTicketTypeOption[];
-    ticketQuantities: Record<string, number>;
+    ticketQuantities: Record<string, TicketQuantityEntry>;
     appliesDependencies: boolean;
     t: (key: string, params?: Record<string, string>) => string;
 }): Record<string, string> {

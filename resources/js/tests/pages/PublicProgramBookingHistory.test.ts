@@ -255,6 +255,41 @@ describe('booking steps in the history of the browser', () => {
         );
     });
 
+    it('goes no further with a quantity that is not a whole number, and forgets only it on a reload', async () => {
+        options.ticket_types = [ticketType('Adult'), ticketType('Child')];
+        await open('/programs/harbor');
+        await chooseTrip();
+        await field('Quantity, Child').setValue('1');
+        await field('Quantity, Adult').setValue('2,5');
+        await press('Continue');
+
+        expect(address()).toContain('step=2');
+        expect(document.activeElement).toBe(field('Quantity, Adult').element);
+        expect(pageText()).toContain('Enter a whole number, 0 or more.');
+
+        await reload();
+        expect(quantity()).toBe('0');
+        expect(field('Quantity, Child').element.value).toBe('1');
+        expect(pageText()).not.toContain('Enter a whole number, 0 or more.');
+    });
+
+    it('keeps what is typed when the seats left are read again, and for another trip', async () => {
+        await open('/programs/harbor');
+        let answer = () => {};
+        const optionsWhenAsked = { ...options, trips: [trip('trip-1', 4), trip('trip-2')] };
+        fetchPublicJsonMock.mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve({ data: optionsWhenAsked }))));
+        await chooseTrip();
+        await field('Quantity, Adult').setValue('2,5');
+        answer();
+        await flushPromises();
+        expect(quantity()).toBe('2,5');
+
+        await press('Back');
+        await chooseTrip('trip-2');
+        expect(quantity()).toBe('2,5');
+        expect(pageText()).toContain('Enter a whole number, 0 or more.');
+    });
+
     it('puts nothing personal in the address', async () => {
         await reachContact();
         await book();

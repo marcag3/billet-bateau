@@ -31,7 +31,7 @@
                     />
                     <AppTicketConstraintNotice
                         :constraints="ticketConstraints"
-                        :quantities="ticketQuantities"
+                        :quantities="countedQuantities"
                         :ticket-type-titles-by-id="ticketTypeTitlesById"
                     />
 
@@ -114,9 +114,11 @@ import { DEFAULT_COUNTRY_CODE } from '../../composables/useCountryOptions';
 import type { GuestSuggestion } from '../../composables/useGuestSuggestions';
 import { useFormBaseline } from '../../composables/useFormBaseline';
 import {
+    countedTicketQuantities,
     defaultTicketQuantities,
     ticketTypeMaximumReasons,
     validateWalkInBookingTickets,
+    type TicketQuantityEntry,
 } from '../../utilities/public-booking-validation';
 import { offeredTicketTypes, type StaffTripTicketConstraints } from '../../utilities/trip-ticket-constraints';
 import { seatsFreeLabel } from '../../utilities/seat-labels';
@@ -172,7 +174,8 @@ const openModel = computed({
     set: (value: boolean) => emit('update:open', value),
 });
 
-const ticketQuantities = ref<Record<string, number>>({});
+const ticketQuantities = ref<Record<string, TicketQuantityEntry>>({});
+const countedQuantities = computed(() => countedTicketQuantities(ticketQuantities.value));
 const { hasChanges: hasChangedTickets, markUnchanged: markTicketsUnchanged } = useFormBaseline(
     () => ticketQuantities.value,
 );
@@ -183,7 +186,7 @@ const ticketTypeTitlesById = computed(() =>
     Object.fromEntries(props.ticketTypeOptions.map(({ id, title }) => [id, title])),
 );
 const total = computed((): string =>
-    formatTicketTotal(props.ticketTypeOptions, ticketQuantities.value, String(locale.value), t),
+    formatTicketTotal(props.ticketTypeOptions, countedQuantities.value, String(locale.value), t),
 );
 
 /** The guest of a trip of today is at the dock. */
@@ -333,7 +336,7 @@ function sendSale(values: GenericObject, boards: boolean): void {
     isSent.value = true;
     emit('confirm', {
         ticketQuantities: Object.fromEntries(
-            props.ticketTypeOptions.map(({ id }) => [id, ticketQuantities.value[id] ?? 0]),
+            props.ticketTypeOptions.map(({ id }) => [id, countedQuantities.value[id] ?? 0]),
         ),
         contactName: String(values.contact_name).trim(),
         contactEmail: values.contact_email,

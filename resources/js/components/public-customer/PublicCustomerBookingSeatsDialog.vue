@@ -6,7 +6,7 @@
             </q-card-section>
             <q-card-section class="column gap-4">
                 <p class="mb-0!">{{ t('publicCustomerBookings.reduceHint') }}</p>
-                <AppTicketQuantityPicker v-model:ticket-quantities="quantities"
+                <AppTicketQuantityPicker ref="pickerRef" v-model:ticket-quantities="entries"
                     :ticket-type-options="booking.ticketTypes" :max-quantities="booking.ticketQuantities"
                     :format-ticket-type-price="formatPrice" />
                 <AppAlertBanner v-if="validationMessage" variant="error" class="mb-0">{{ validationMessage }}</AppAlertBanner>
@@ -15,20 +15,26 @@
                 <q-btn v-close-popup flat no-caps :label="t('publicCustomerBookings.close')" :disable="isSaving" />
                 <q-btn color="primary" no-caps data-testid="confirm-reduce"
                     :label="t('publicCustomerBookings.confirmReduce')" :loading="isSaving"
-                    :disable="!isReduced || validationMessage !== ''" @click="emit('confirm', { ...quantities })" />
+                    :disable="!hasEntryErrors && (!isReduced || validationMessage !== '')" @click="confirm" />
             </q-card-actions>
         </q-card>
     </AppFormDialog>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { CustomerBooking } from '../../composables/useCustomerBookings';
 import { useFormBaseline } from '../../composables/useFormBaseline';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
-import { validatePublicBookingTickets } from '../../utilities/public-booking-validation';
+import {
+    countedTicketQuantities,
+    ticketEntryErrors,
+    validatePublicBookingTickets,
+    type TicketQuantityEntry,
+} from '../../utilities/public-booking-validation';
 import { formatBookingTotal } from '../../utilities/ticket-type-display';
+import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
@@ -41,8 +47,11 @@ const isOpen = defineModel<boolean>({ required: true });
 
 const { t, locale } = useI18n();
 
-const quantities = ref<Record<string, number>>({ ...props.booking.ticketQuantities });
-const { hasChanges } = useFormBaseline(() => quantities.value);
+const pickerRef = useTemplateRef('pickerRef');
+
+const entries = ref<Record<string, TicketQuantityEntry>>({ ...props.booking.ticketQuantities });
+const quantities = computed(() => countedTicketQuantities(entries.value));
+const { hasChanges } = useFormBaseline(() => entries.value);
 
 /** What the customer booked at: the type may have another price today. */
 function formatPrice({ id }: BookingTicketTypeOption): string {
@@ -50,12 +59,25 @@ function formatPrice({ id }: BookingTicketTypeOption): string {
     return price === undefined ? '' : formatBookingTotal(price, String(locale.value), t);
 }
 
+/** The picker shows them. */
+const hasEntryErrors = computed(
+    () =>
+        Object.keys(
+            ticketEntryErrors({
+                ticketTypeOptions: props.booking.ticketTypes,
+                ticketQuantities: entries.value,
+                maxQuantities: props.booking.ticketQuantities,
+                t,
+            }),
+        ).length > 0,
+);
+
 const isReduced = computed(() =>
     Object.entries(props.booking.ticketQuantities).some(([typeId, current]) => quantities.value[typeId] < current),
 );
 
 const validationMessage = computed((): string => {
-    if (!isReduced.value) {
+    if (hasEntryErrors.value || !isReduced.value) {
         return '';
     }
     const total = Object.values(quantities.value).reduce((sum, quantity) => sum + quantity, 0);
@@ -82,4 +104,12 @@ const validationMessage = computed((): string => {
 
     return Object.values(errors)[0] ?? '';
 });
+
+function confirm(): void {
+    if (hasEntryErrors.value) {
+        void focusFirstInvalidField(pickerRef.value);
+        return;
+    }
+    emit('confirm', quantities.value);
+}
 </script>
