@@ -259,9 +259,14 @@ class App:
         await self.page.goto(f"{ORIGIN}/app/login")
         await self.page.fill("input[type=email]", email, timeout=START_TIMEOUT_MS)
         await self.page.fill("input[type=password]", password)
-        await self.page.click("button[type=submit]")
         card = self.page.locator("main .q-card").filter(has=self.page.get_by_text(program, exact=True))
         link = card.locator("a[href*='/programs/'][href*='-context']").first
+        async with self.page.expect_response(lambda r: urllib.parse.urlparse(r.url).path == "/login" and r.request.method == "POST") as answer:
+            await self.page.click("button[type=submit]")
+        if (await answer.value).status == 429:
+            print("sign-in limit: 5 a minute for an account, all scenarios together. Trying again in a minute.", flush=True)
+            await asyncio.sleep(61)
+            await self.page.click("button[type=submit]")
         await link.wait_for(timeout=START_TIMEOUT_MS)
         self.program = re.search(r"/programs/([^/]+)/", await link.get_attribute("href"))[1]
         await self.wait_until_sent()
