@@ -1,6 +1,6 @@
 <template>
     <q-page class="max-w-[560px] mx-auto p-4">
-        <div v-if="loading" class="row justify-center p-8">
+        <div v-if="loading && !isLoadFailed" class="row justify-center p-8">
             <q-spinner color="primary" size="48px" />
         </div>
 
@@ -56,7 +56,8 @@
             </q-card-section>
         </q-card>
 
-        <PublicErrorCard v-else :message="errorMessage" :can-retry="isLoadFailed" show-bookings @retry="loadPreview" />
+        <PublicErrorCard v-else :message="errorMessage" :can-retry="isLoadFailed" :is-retrying="loading" show-bookings
+            @retry="loadPreview" />
     </q-page>
 </template>
 

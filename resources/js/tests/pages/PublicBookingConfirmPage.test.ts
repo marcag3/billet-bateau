@@ -22,14 +22,16 @@ vi.mock('vue-router', () => ({
 vi.mock('../../services/publicApi', () => ({
     fetchPublicJson: fetchPublicJsonMock,
     postPublicJson: postPublicJsonMock,
+    publicApiErrorStatus: () => null,
     PublicApiRequestError: class PublicApiRequestError extends Error { },
 }));
 
 async function mountPage() {
     const wrapper = mount(PublicBookingConfirmPage, {
+        attachTo: document.body,
         global: {
             plugins: [[Quasar, quasarOptions]],
-            stubs: { QPage: { template: '<div><slot /></div>' } },
+            stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
         },
     });
     await flushPromises();
@@ -77,5 +79,22 @@ describe('PublicBookingConfirmPage', () => {
 
         expect(wrapper.text()).toContain('publicBookingConfirm.pastDeadline');
         expect(wrapper.text()).not.toContain('publicBookingConfirm.confirmButton');
+    });
+
+    it('keeps the focus when the guest tries again after a failure', async () => {
+        fetchPublicJsonMock.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+        const wrapper = await mountPage();
+        const button = wrapper.get<HTMLElement>('button');
+        button.element.focus();
+
+        await button.trigger('click');
+        await flushPromises();
+        expect(wrapper.get('h1').text()).toBe('publicBookingConfirm.loadFailed');
+        expect(document.activeElement).toBe(button.element);
+
+        await button.trigger('click');
+        await flushPromises();
+        expect(wrapper.get('h1').text()).toBe('publicBookingConfirm.title');
+        expect(document.activeElement).toBe(wrapper.get('h1').element);
     });
 });

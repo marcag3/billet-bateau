@@ -46,19 +46,18 @@ export function usePublicBookingPreview(options: {
     loadFailedMessage: () => string;
 }) {
     const loading = ref(true);
-    /** The booking may load on another try, unlike one that the server refuses. */
+    /** The booking may load on another try, unlike one that the server refuses. Kept until the next answer. */
     const isLoadFailed = ref(false);
     const errorMessage = ref('');
     const preview = ref<PublicBookingPreview | null>(null);
 
     async function loadPreview(): Promise<void> {
         loading.value = true;
-        isLoadFailed.value = false;
-        errorMessage.value = '';
         preview.value = null;
 
         const token = options.token.value;
         if (token.length !== PUBLIC_BOOKING_TOKEN_LENGTH) {
+            isLoadFailed.value = false;
             errorMessage.value = options.reasonToMessage('invalid');
             loading.value = false;
             return;
@@ -71,6 +70,8 @@ export function usePublicBookingPreview(options: {
                 data?: Record<string, unknown>;
             };
 
+            isLoadFailed.value = false;
+            errorMessage.value = '';
             if (payload.valid !== true) {
                 errorMessage.value = options.reasonToMessage(String(payload.reason ?? 'invalid'));
                 return;

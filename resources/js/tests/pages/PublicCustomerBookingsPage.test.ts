@@ -241,6 +241,108 @@ describe('PublicCustomerBookingsPage', () => {
         expect(replaceMock).toHaveBeenCalledWith({ name: 'public.customer.login' });
     });
 
+    describe('when a dialog closes', () => {
+        const button = (wrapper: Awaited<ReturnType<typeof mountPage>>, testId: string, index = 0) =>
+            wrapper.findAll<HTMLElement>(`[data-testid="${testId}"]`)[index].element;
+        const dialogs = () => document.querySelectorAll('.q-dialog').length;
+
+        async function openFrom(opener: HTMLElement): Promise<void> {
+            opener.focus();
+            opener.click();
+            await vi.waitFor(() => expect(document.activeElement?.closest('.q-dialog')).toBeTruthy());
+        }
+
+        it.each(['reduce', 'change-trip'])('gives the focus back to the button that opened it (%s)', async (testId) => {
+            const wrapper = await mountPage([booking('a'), booking('b')]);
+            const opener = button(wrapper, testId, 1);
+            await openFrom(opener);
+
+            await clickInDialog('.q-dialog .q-card__actions .q-btn, [aria-label="publicCustomerBookings.close"]');
+
+            await vi.waitFor(() => expect(dialogs()).toBe(0));
+            expect(document.activeElement).toBe(opener);
+        });
+
+        it('starts again from the booking when it opens again', async () => {
+            sendPublicJsonMock.mockResolvedValue(undefined);
+            const wrapper = await mountPage([booking('a')]);
+            const quantity = () => document.querySelector<HTMLInputElement>('.q-dialog input')?.value;
+            await openFrom(button(wrapper, 'reduce'));
+            await clickInDialog('[aria-label="publicBooking.removeTicket"]');
+            expect(quantity()).toBe('1');
+            await clickInDialog('[data-testid="confirm-reduce"]');
+
+            button(wrapper, 'reduce').click();
+            await flushPromises();
+
+            expect(quantity()).toBe('2');
+        });
+
+        it('moves the focus to the title when the booking is gone', async () => {
+            sendPublicJsonMock.mockRejectedValue(new PublicApiRequestError('', 404, {}));
+            const wrapper = await mountPage([booking('a'), booking('b')]);
+            await openFrom(button(wrapper, 'reduce'));
+            await clickInDialog('[aria-label="publicBooking.removeTicket"]');
+
+            fetchPublicJsonMock.mockResolvedValue({ data: [booking('b')] });
+            await clickInDialog('[data-testid="confirm-reduce"]');
+
+            await vi.waitFor(() => expect(dialogs()).toBe(0));
+            expect(document.activeElement).toBe(wrapper.get('h1').element);
+        });
+
+        it('stays on the card when one seat is left, which cannot be removed', async () => {
+            sendPublicJsonMock.mockResolvedValue(undefined);
+            const wrapper = await mountPage([booking('a'), booking('b')]);
+            await openFrom(button(wrapper, 'reduce', 1));
+            await clickInDialog('[aria-label="publicBooking.removeTicket"]');
+
+            fetchPublicJsonMock.mockResolvedValue({
+                data: [booking('a'), booking('b', { ticket_quantities: { adult: 1 } })],
+            });
+            await clickInDialog('[data-testid="confirm-reduce"]');
+
+            await vi.waitFor(() => expect(dialogs()).toBe(0));
+            expect(document.activeElement).toBe(button(wrapper, 'change-trip', 1));
+        });
+
+        it('leaves the focus alone when no button had it, as after a tap in Safari', async () => {
+            const wrapper = await mountPage([booking('a')]);
+            button(wrapper, 'reduce').click();
+            await flushPromises();
+            fetchPublicJsonMock.mockResolvedValue({ data: [] });
+            await clickInDialog('.q-dialog .q-card__actions .q-btn');
+
+            await vi.waitFor(() => expect(dialogs()).toBe(0));
+            expect(document.activeElement).toBe(document.body);
+        });
+    });
+
+    it('keeps the focus in the dialog when a trip is chosen, then refused', async () => {
+        sendPublicJsonMock.mockRejectedValue(new PublicApiRequestError('', 422, { errors: { trip_id: ['Full'] } }));
+        const wrapper = await mountPage([booking('open')]);
+        await wrapper.get('[data-testid="change-trip"]').trigger('click');
+        await flushPromises();
+
+        for (const testId of ['pick-trip', 'confirm-trip']) {
+            document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
+            await clickInDialog(`[data-testid="${testId}"]`);
+            expect(document.activeElement?.id).toBe('change-trip-title');
+        }
+    });
+
+    it('closes the dialog when the session ended, since nothing can be saved any more', async () => {
+        sendPublicJsonMock.mockRejectedValue(new PublicApiRequestError('', 401, {}));
+        const wrapper = await mountPage([booking('open')]);
+        await wrapper.get('[data-testid="reduce"]').trigger('click');
+        await flushPromises();
+        await clickInDialog('[aria-label="publicBooking.removeTicket"]');
+        await clickInDialog('[data-testid="confirm-reduce"]');
+
+        await vi.waitFor(() => expect(document.querySelector('.q-dialog')).toBeNull());
+        expect(replaceMock).toHaveBeenCalledWith({ name: 'public.customer.login' });
+    });
+
     describe('when the customer comes back to the page', () => {
         const cards = (wrapper: Awaited<ReturnType<typeof mountPage>>) =>
             wrapper.findAll('[data-testid="upcoming-booking"]').map((card) => /Product of (\S+?)public/.exec(card.text())?.[1]);

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import PublicCustomerLinkPage from '../../pages/PublicCustomerLinkPage.vue';
 import { quasarOptions } from '../../quasar.options';
@@ -36,11 +36,14 @@ const validPreview = {
     },
 };
 
+enableAutoUnmount(afterEach);
+
 async function mountPage() {
     const wrapper = mount(PublicCustomerLinkPage, {
+        attachTo: document.body,
         global: {
             plugins: [[Quasar, quasarOptions]],
-            stubs: { QPage: { template: '<div><slot /></div>' } },
+            stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
         },
     });
     await flushPromises();
@@ -104,5 +107,51 @@ describe('PublicCustomerLinkPage', () => {
         await flushPromises();
         expect(wrapper.text()).toContain('publicCustomerLink.confirmedTitle');
         expect(wrapper.text()).not.toContain('publicCustomerLink.tooMany');
+    });
+
+    describe('« Try again »', () => {
+        async function mountFailedPage() {
+            postPublicJsonMock.mockRejectedValueOnce(new Error('offline'));
+            const wrapper = await mountPage();
+            const button = wrapper.get<HTMLElement>('button');
+            expect(button.text()).toBe('publicCustomerBookings.retry');
+            expect(document.activeElement).toBe(document.body);
+            button.element.focus();
+
+            return { wrapper, button };
+        }
+
+        it('keeps the focus while it loads, and after each new failure', async () => {
+            const { wrapper, button } = await mountFailedPage();
+
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+                let fail = (_: unknown) => {};
+                postPublicJsonMock.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+                await button.trigger('click');
+                expect(button.find('.q-spinner').exists()).toBe(true);
+                expect(document.activeElement).toBe(button.element);
+
+                fail(new Error('offline'));
+                await flushPromises();
+                expect(button.find('.q-spinner').exists()).toBe(false);
+                expect(wrapper.get('h1').text()).toBe('publicCustomerLink.loadFailed');
+                expect(document.activeElement).toBe(button.element);
+            }
+        });
+
+        it.each([
+            ['the link works', validPreview, 'publicCustomerLink.confirmTitle'],
+            ['the link expired', { valid: false, reason: 'expired' }, 'publicCustomerLink.linkExpired'],
+        ])('moves the focus to the title when %s', async (_, answer, title) => {
+            const { wrapper, button } = await mountFailedPage();
+
+            postPublicJsonMock.mockResolvedValueOnce(answer);
+            await button.trigger('click');
+            await flushPromises();
+
+            expect(wrapper.get('h1').text()).toBe(title);
+            expect(wrapper.text()).not.toContain('publicCustomerBookings.retry');
+            expect(document.activeElement).toBe(wrapper.get('h1').element);
+        });
     });
 });

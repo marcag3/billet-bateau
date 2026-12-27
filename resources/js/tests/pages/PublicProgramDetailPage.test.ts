@@ -33,6 +33,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 vi.mock('../../services/publicApi', () => ({
     fetchPublicJson: fetchPublicJsonMock,
     postPublicJson: postPublicJsonMock,
+    publicApiErrorStatus: () => null,
     PublicApiRequestError: class PublicApiRequestError extends Error { },
 }));
 
@@ -144,6 +145,34 @@ describe('PublicProgramDetailPage', () => {
 
         [...texts, 'booking-1', 'arrivalNotice.instruction'].forEach((text) => expect(wrapper.text()).toContain(text));
         expect(wrapper.text().includes('Confirmation sent to')).toBe(confirmationExpiresAt === null);
+    });
+
+    it('keeps the focus when the guest tries again after a failure', async () => {
+        const answer = fetchPublicJsonMock.getMockImplementation();
+        fetchPublicJsonMock.mockRejectedValue(new Error('offline'));
+        const wrapper = mount(PublicProgramDetailPage, {
+            props: { identifier: 'program-1' },
+            attachTo: document.body,
+            global: {
+                plugins: [[Quasar, { ...quasarOptions, lang }], router],
+                stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+            },
+        });
+        await flushPromises();
+        const button = wrapper.get<HTMLElement>('button');
+        button.element.focus();
+
+        await button.trigger('click');
+        await flushPromises();
+        expect(wrapper.get('h1').text()).toBe('publicProgram.loadFailed');
+        expect(document.activeElement).toBe(button.element);
+
+        fetchPublicJsonMock.mockImplementation(answer!);
+        await button.trigger('click');
+        await flushPromises();
+        expect(wrapper.get('h1').text()).toBe('Program One');
+        expect(document.activeElement).toBe(wrapper.get('h1').element);
+        wrapper.unmount();
     });
 
     it('opens each step at the top of the page, with the focus on its title, and goes back from its header', async () => {

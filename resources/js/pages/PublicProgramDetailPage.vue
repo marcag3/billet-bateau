@@ -1,6 +1,6 @@
 <template>
     <q-page class="max-w-[600px] mx-auto">
-        <div v-if="isLoading" class="row justify-center p-4">
+        <div v-if="isLoading && !isLoadFailed" class="row justify-center p-4">
             <q-spinner color="primary" size="48px" />
         </div>
 
@@ -82,7 +82,8 @@
             </div>
         </template>
 
-        <PublicErrorCard v-else class="m-4" :message="errorMessage" :can-retry="isLoadFailed" @retry="load" />
+        <PublicErrorCard v-else class="m-4" :message="errorMessage" :can-retry="isLoadFailed" :is-retrying="isLoading"
+            @retry="load" />
     </q-page>
 </template>
 
@@ -168,6 +169,7 @@ const {
 
 const isLoading = ref(true);
 const errorMessage = ref('');
+/** Until the next answer: the card stays while the guest tries again. */
 const isLoadFailed = ref(false);
 const program = ref<PublicProgram | null>(null);
 usePublicPageTitle(() => (isLoading.value ? undefined : (program.value?.name ?? null)));
@@ -347,8 +349,6 @@ async function load(): Promise<void> {
     const { identifier } = props;
     isLoading.value = true;
     loadedIdentifier.value = '';
-    errorMessage.value = '';
-    isLoadFailed.value = false;
     program.value = null;
     bookingOptionsData.value = null;
     noticeKey.value = '';
@@ -364,6 +364,8 @@ async function load(): Promise<void> {
         return;
     }
 
+    errorMessage.value = '';
+    isLoadFailed.value = false;
     if (programResult.status === 'rejected') {
         isLoadFailed.value = publicApiErrorStatus(programResult.reason) !== 404;
         errorMessage.value = t(isLoadFailed.value ? 'publicProgram.loadFailed' : 'publicProgram.notFound');

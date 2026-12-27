@@ -32,7 +32,7 @@
                 {{ t('publicCustomerBookings.upcoming') }}
             </h2>
             <PublicCustomerBookingCard v-for="booking in upcoming" :key="booking.summary.id" :booking="booking"
-                @change-trip="openTrips(booking)" @reduce="openSeats(booking)" @cancel="onCancel(booking)" />
+                @change-trip="openTrips(booking)" @reduce="openDialog('seats', booking)" @cancel="onCancel(booking)" />
             <div v-if="upcoming.length === 0 && onHold.length === 0" class="column items-start gap-2">
                 <p class="mb-0!">{{ t('publicCustomerBookings.noUpcoming') }}</p>
                 <q-btn color="primary" no-caps :label="t('publicCustomerBookings.seePrograms')"
@@ -60,10 +60,11 @@
         </template>
 
         <template v-if="selected !== null">
-            <PublicCustomerBookingSeatsDialog v-if="openDialog === 'seats'" v-model="isDialogOpen" :booking="selected"
-                :is-saving="isSaving" @confirm="onReduce" />
-            <PublicCustomerBookingTripDialog v-if="openDialog === 'trip'" v-model="isDialogOpen" :booking="selected"
-                :trips="trips" :is-saving="isSaving" :error-message="dialogError" @confirm="onChangeTrip" />
+            <PublicCustomerBookingSeatsDialog v-if="dialogKind === 'seats'" :key="dialogKey" v-model="isDialogOpen"
+                :booking="selected" :is-saving="isSaving" @confirm="onReduce" @hide="restoreFocusAfterDialog" />
+            <PublicCustomerBookingTripDialog v-if="dialogKind === 'trip'" :key="dialogKey" v-model="isDialogOpen"
+                :booking="selected" :trips="trips" :is-saving="isSaving" :error-message="dialogError"
+                @confirm="onChangeTrip" @hide="restoreFocusAfterDialog" />
         </template>
     </q-page>
 </template>
@@ -109,21 +110,17 @@ const confirmingId = ref('');
 const hasHoldExpired = ref(false);
 const titleRef = useTemplateRef<HTMLElement>('titleRef');
 
-const openDialog = ref<'seats' | 'trip' | null>(null);
+/** The dialog stays in the page once closed: Quasar gives the focus back while it hides. */
+const isDialogOpen = ref(false);
+const dialogKind = ref<'seats' | 'trip'>('seats');
+/** A new one each time, so that a dialog starts from the booking and not from what was typed before. */
+const dialogKey = ref(0);
+let dialogOpener: FocusedPlace | null = null;
 /** As it was when its dialog opened: the list may change behind it, and the server refuses what is no longer possible. */
 const selected = ref<CustomerBooking | null>(null);
 const selectedId = computed(() => selected.value?.summary.id ?? '');
 const trips = ref<BookingTripOption[] | null>(null);
 const dialogError = ref('');
-
-const isDialogOpen = computed({
-    get: () => openDialog.value !== null,
-    set: (isOpen) => {
-        if (!isOpen) {
-            openDialog.value = null;
-        }
-    },
-});
 
 /** The one that runs out first on top. */
 const onHold = computed(() =>
@@ -152,6 +149,8 @@ function leaveIfSignedOut(error: unknown): boolean {
         return false;
     }
 
+    // Nothing can be saved any more: the dialog would ask about its changes instead of leaving.
+    isDialogOpen.value = false;
     setFromPayload({ customer: null });
     void router.replace({ name: 'public.customer.login' });
     return true;
@@ -214,20 +213,49 @@ async function refreshQuietly(): Promise<void> {
     hasHoldExpired.value ||= before.some((booking) => holdEnd(booking) <= Date.now() && find(booking) === undefined);
 }
 
-// What had the focus may move in the page, or leave it: the browser then drops the focus.
-watch([bookings, isLoading, isLoadFailed], async () => {
-    const focused = document.activeElement;
-    await nextTick();
-    if (focused === null || document.activeElement !== document.body) {
+type FocusedPlace = { element: HTMLElement; card: Element | null; isByKeyboard: boolean };
+
+/** Null when nothing has the focus, as after a tap in Safari. */
+function focusedPlace(): FocusedPlace | null {
+    const element = document.activeElement;
+
+    return element instanceof HTMLElement && element !== document.body
+        ? { element, card: element.closest('.q-card'), isByKeyboard: element.matches(':focus-visible') }
+        : null;
+}
+
+/** When the browser dropped the focus: back to what had it, else to the same card, else to the title. */
+function restoreFocus({ element, card }: FocusedPlace, focusOtherwise = focusTitle): void {
+    if (document.activeElement !== document.body) {
         return;
     }
 
-    if (!focused.isConnected) {
-        focusTitle();
-    } else if (focused instanceof HTMLElement) {
-        focused.focus({ preventScroll: true });
+    const target = element.isConnected ? element : card?.isConnected ? card.querySelector('button') : null;
+    if (target === null) {
+        focusOtherwise();
+    } else {
+        target.focus({ preventScroll: true });
+    }
+}
+
+// What had the focus may move in the page, or leave it.
+watch([bookings, isLoading, isLoadFailed], async () => {
+    const place = focusedPlace();
+    await nextTick();
+    if (place !== null) {
+        restoreFocus(place);
     }
 });
+
+/** Quasar gives the focus back to the button that opened the dialog, unless it is gone. */
+async function restoreFocusAfterDialog(): Promise<void> {
+    const opener = dialogOpener;
+    await nextTick();
+    if (opener !== null) {
+        // Someone who taps or clicks keeps the view where it is.
+        restoreFocus(opener, opener.isByKeyboard ? focusTitle : () => titleRef.value?.focus({ preventScroll: true }));
+    }
+}
 
 function find(booking: CustomerBooking): CustomerBooking | undefined {
     return bookings.value.find(({ summary }) => summary.id === booking.summary.id);
@@ -262,7 +290,7 @@ async function save(
 
     try {
         await change();
-        openDialog.value = null;
+        isDialogOpen.value = false;
         $q.notify({ type: 'positive', message: successMessage });
         await refresh();
     } catch (error) {
@@ -295,7 +323,7 @@ async function showRefusal(error: unknown, refusalMessage: (error: unknown) => s
     }
 
     const status = publicApiErrorStatus(error);
-    openDialog.value = null;
+    isDialogOpen.value = false;
     $q.notify({
         type: 'negative',
         message:
@@ -303,16 +331,17 @@ async function showRefusal(error: unknown, refusalMessage: (error: unknown) => s
     });
 }
 
-function openSeats(booking: CustomerBooking): void {
+function openDialog(kind: 'seats' | 'trip', booking: CustomerBooking): void {
+    dialogOpener = focusedPlace();
     selected.value = booking;
     dialogError.value = '';
-    openDialog.value = 'seats';
+    dialogKind.value = kind;
+    dialogKey.value += 1;
+    isDialogOpen.value = true;
 }
 
 async function openTrips(booking: CustomerBooking): Promise<void> {
-    selected.value = booking;
-    dialogError.value = '';
-    openDialog.value = 'trip';
+    openDialog('trip', booking);
     await refreshTrips();
 }
 

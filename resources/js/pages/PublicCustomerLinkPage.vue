@@ -1,6 +1,6 @@
 <template>
     <q-page class="max-w-[560px] mx-auto p-4">
-        <div v-if="isLoading" class="row justify-center p-8">
+        <div v-if="isLoading && !isLoadFailed" class="row justify-center p-8">
             <q-spinner color="primary" size="48px" />
         </div>
 
@@ -32,7 +32,8 @@
             </q-card-section>
         </q-card>
 
-        <PublicErrorCard v-else :message="errorMessage" :can-retry="isLoadFailed" :show-bookings="!offersNewLink"
+        <PublicErrorCard v-else :message="errorMessage" :can-retry="isLoadFailed" :is-retrying="isLoading"
+            :show-bookings="!offersNewLink"
             :icon="reason === 'already_confirmed' ? 'check_circle' : undefined"
             :icon-color="reason === 'already_confirmed' ? 'positive' : undefined" @retry="load">
             <template v-if="offersNewLink" #default>
@@ -81,6 +82,7 @@ const { setFromPayload } = useCustomerSession();
 const isLoading = ref(true);
 const isSubmitting = ref(false);
 const isDone = ref(false);
+/** Until the next answer: the card stays while the customer tries again. */
 const isLoadFailed = ref(false);
 const link = ref<LinkPreview | null>(null);
 const reason = ref('');
@@ -101,6 +103,7 @@ const offersNewLink = computed(() => reason.value === 'expired' || reason.value 
 
 function refuse(refusal: string): void {
     link.value = null;
+    isLoadFailed.value = false;
     reason.value = refusal;
     errorMessage.value = t(REASON_KEYS[refusal] ?? 'publicCustomerLink.invalidLink');
 }
@@ -113,9 +116,6 @@ function failureMessage(error: unknown, otherwise: string): string {
 async function load(): Promise<void> {
     isLoading.value = true;
     isDone.value = false;
-    isLoadFailed.value = false;
-    reason.value = '';
-    errorMessage.value = '';
 
     try {
         if (token.value.length === 0) {
@@ -136,9 +136,13 @@ async function load(): Promise<void> {
 
         const { email, booking } = payload.data;
         link.value = { email, booking: booking === null ? null : toPublicBookingPreview(booking) };
+        isLoadFailed.value = false;
+        reason.value = '';
+        errorMessage.value = '';
     } catch (error) {
         link.value = null;
         isLoadFailed.value = true;
+        reason.value = '';
         errorMessage.value = failureMessage(error, t('publicCustomerLink.loadFailed'));
     } finally {
         isLoading.value = false;
