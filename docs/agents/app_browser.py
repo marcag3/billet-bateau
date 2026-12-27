@@ -13,6 +13,8 @@ Write a scenario outside the repo and run it with `docs/agents/browser.sh <scena
 
     run(scenario)
 
+When a scenario fails, `run()` prints what the page shows: its address, dialogs, notices and buttons.
+
 Pass `phone=True` or `locale="en-CA"` to `run()`, `scale=2` for sharp pictures, and `servers` for another stack
 than the one of the working tree. The files of the folder of the scenario are in /work.
 """
@@ -38,6 +40,7 @@ EMAIL, PASSWORD = "local-demo@example.com", "local-demo"
 MAILPIT = "http://127.0.0.1:8025/api/v1"
 PROFILE = "/tmp/profile"
 START_TIMEOUT_MS = 30_000
+ACTION_TIMEOUT_MS = 10_000  # a click on a control that is not there fails early; a slower one passes its own `timeout`
 SERVERS = {"app": 80, "sync": 6080}  # their ports on the host
 
 CADDY = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/config/caddy/server-extra-directives")).read()
@@ -57,6 +60,23 @@ WRITE_FAULT = """(() => {
         };
     }
 })()"""
+
+# What a person would see, for the report of a failure.
+VISIBLE_STATE = """() => {
+    const isVisible = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const texts = (selector, size) => [...document.querySelectorAll(selector)].filter(isVisible)
+        .map((element) => (element.getAttribute('aria-label') || element.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, size))
+        .filter(Boolean);
+    return {
+        address: location.pathname + location.search,
+        dialogs: texts('.q-dialog .q-dialog__inner', 400),
+        menus: texts('.q-menu', 200),
+        notices: texts('.q-notification', 200),
+        errors: texts('.q-field--error .q-field__messages', 100),
+        buttons: [...new Set(texts('button, [role=button], a.q-btn', 60))].slice(0, 60),
+        page: texts('main', 500),
+    };
+}"""
 
 
 class Network:
@@ -147,6 +167,8 @@ class App:
             args=["--no-sandbox", f"--host-resolver-rules={hosts}"],
             **device,
         )
+        self.context.set_default_timeout(ACTION_TIMEOUT_MS)
+        self.context.set_default_navigation_timeout(START_TIMEOUT_MS)
         await self.context.add_init_script(WRITE_FAULT)
         self.page = self.context.pages[0]
         self.page.on("pageerror", lambda error: print("page error:", error, flush=True))
@@ -181,7 +203,7 @@ class App:
     async def sign_in(self, email=EMAIL, password=PASSWORD, program=DEMO_NAME):
         """Signs in to the staff app, and waits for this program and the end of the sync. Another account needs its `program`."""
         await self.page.goto(f"{ORIGIN}/app/login")
-        await self.page.fill("input[type=email]", email)
+        await self.page.fill("input[type=email]", email, timeout=START_TIMEOUT_MS)
         await self.page.fill("input[type=password]", password)
         await self.page.click("button[type=submit]")
         card = self.page.locator("main .q-card").filter(has=self.page.get_by_text(program, exact=True))
@@ -203,6 +225,52 @@ class App:
         """Makes the writes to this table fail on the device, until `fail_writes(None)` or a page load."""
         pattern = rf"^\s*(insert into|update|delete from)\s+\W?{table}\W" if table else None
         await self.page.evaluate("(pattern) => { window.failingWrite = pattern }", pattern)
+
+    def header(self):
+        """The app bar. The title of a page is in a `<header>` too."""
+        return self.page.locator(".q-header")
+
+    async def click_header(self, name):
+        """Clicks a button of the app bar, which hides while the page is scrolled down."""
+        await self.page.evaluate("window.scrollTo(0, 0)")
+        await self.header().get_by_role("button", name=name).click()
+
+    def dialog(self):
+        """The dialog on top, confirmations included: their role is `alertdialog`."""
+        return self.page.locator(".q-dialog").last
+
+    async def choose(self, field, option):
+        """Chooses an option of a select, given its label or its locator, and the text of the option.
+
+        The options open in a menu, or in a dialog on a phone, and only the first ones of a long list are in the page.
+        """
+        select = self.page.get_by_label(field).first if isinstance(field, str) else field
+        # On a phone, the input of a select that filters its options ignores the clicks: its field takes them.
+        await select.locator("xpath=ancestor-or-self::*[contains(concat(' ', @class, ' '), ' q-field ')][1]").click()
+        options = self.page.locator("[role=option]:visible")
+        await options.first.wait_for()
+        wanted = options.filter(has_text=option).first
+        previous = None
+        while await wanted.count() == 0:
+            seen = await options.all_inner_texts()
+            if seen == previous:
+                raise AssertionError(f"No option « {option} ». The last ones are: {seen[-10:]}")
+            previous = seen
+            await options.last.scroll_into_view_if_needed()
+            await options.last.hover()
+            await self.page.mouse.wheel(0, 400)
+            await self.page.wait_for_timeout(300)
+        await wanted.click()
+
+    async def describe(self):
+        """Prints what the page shows, in text."""
+        try:
+            state = await asyncio.wait_for(self.page.evaluate(VISIBLE_STATE), 5)
+        except Exception as error:
+            state = {"unreadable": str(error).splitlines()[:1]}
+        for name, value in state.items():
+            if value:
+                print(f"  {name}: {value if isinstance(value, str) else ' | '.join(value)}", flush=True)
 
     def sync_badge(self):
         return self.page.locator("header button[aria-label*='ync'] .q-badge")
@@ -247,9 +315,18 @@ def run(scenario, phone=False, locale="fr-CA", scale=1, servers=SERVERS):
             try:
                 return await scenario(app)
             except Exception:
-                if os.path.isdir("/work"):
-                    await app.page.screenshot(path="/work/failure.png")
-                    print("The page is in failure.png, beside the scenario.", flush=True)
+                for name, device in (("failure", app), ("failure-2", app.second)):
+                    if device is None or device.page is None:
+                        continue
+                    network = f"app {device.network.app}, sync {device.network.sync}"
+                    print(f"{'Second device' if device is app.second else 'The page'} when it failed ({network}):", flush=True)
+                    await device.describe()
+                    if os.path.isdir("/work"):
+                        try:
+                            await device.page.screenshot(path=f"/work/{name}.png")
+                            print(f"  picture: {name}.png, beside the scenario", flush=True)
+                        except Exception as error:
+                            print(f"  no picture: {str(error).splitlines()[:1]}", flush=True)
                 raise
             finally:
                 if app.second:
