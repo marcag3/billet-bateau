@@ -80,6 +80,10 @@
         "deploy:storage-config": [
             "@php artisan storage:configure --no-interaction"
         ],
+        "fresh": [
+            "@php artisan migrate:fresh --seed",
+            "@php artisan db:seed --class=LocalDemoSeeder"
+        ],
         "test": [
             "@php artisan config:clear --ansi",
             "vendor/bin/pint",

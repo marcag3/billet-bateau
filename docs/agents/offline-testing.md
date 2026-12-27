@@ -18,7 +18,8 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - To block the queue: `await app.context.route("**/api/powersync/upload", lambda route: route.fulfill(status=500))`, then `app.context.unroute(…)` with the same address.
 - `await app.fail_writes("booking_tickets")` makes the local database refuse the writes to this table, and `fail_writes(None)` accepts them again.
 - `other = await app.second_device()` opens a second device, with its own `sign_in()`, `page` and `network`: one can change a trip while the other is offline or has a dialog open.
-- `LocalDemoSeeder` does not put back a trip whose status you changed: it adds a second one with the same guests. Undo your changes in the database before you run it again.
+- `composer fresh`, in the container, makes the local database again from the seeders, with new demo trips that leave from now on. `LocalDemoSeeder` alone does not put back a trip whose status you changed: it adds a second one with the same guests. A new database gives new ids: use `{program}`, and never run it while another scenario runs.
+- `sign_in()` takes back the session of an earlier run, which all the scenarios share. Pass `again=True` to try the sign-in itself, or when the scenario signs out or ends the session.
 - To make a demo trip leave from its card, also click « Partir quand même »: the boat is still on the water with older demo trips. Reverting the departure leaves its `voyage_boat` row: delete it.
 - `await app.choose("Produit", "Rabaska")` picks an option, on a phone and in a long list too. A `q-select` without options does not open: after a page change, wait for its rows first.
 - `sign_in()` syncs the data of no program: open a page of each program online before you read it offline.

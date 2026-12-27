@@ -60,7 +60,7 @@ Before every push, `composer check` must pass, along with the PHP tests your cha
 
 When another session has changes in the tree, they can fail these checks or hide a failure. `docs/agents/check-commit.sh`, run on the host, does the same checks and the PHP suite on a clean copy of the last commit, and remembers a success for a day.
 
-To try the app by hand, run `php artisan db:seed --class=LocalDemoSeeder`: it adds a full trip leaving in 5 minutes, a trip in each other state (boarding, on the water, completed, cancelled), an overbooked one, and two empty trips to book online (in 3 and 24 hours). A second program, « Essai Paris », has one trip in another time zone, to see what mixes two programs. `database/seeders/LocalDemoSeeder.php` holds the login. Sign in on `http://127.0.0.1/app/login`: `localhost` may hold someone else's session, with unsent data.
+To try the app by hand, run `php artisan db:seed --class=LocalDemoSeeder`: it adds a full trip leaving in 5 minutes, a trip in each other state (boarding, on the water, completed, cancelled), an overbooked one, and two empty trips to book online (in 3 and 24 hours). A second program, « Essai Paris », has one trip in another time zone, to see what mixes two programs. The local database is disposable: `composer fresh` makes it again from the seeders, with this data, in a few seconds. `database/seeders/LocalDemoSeeder.php` holds the login. Sign in on `http://127.0.0.1/app/login`: `localhost` may hold someone else's session, with unsent data.
 
 ## Breaking changes
 

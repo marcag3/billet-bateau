@@ -1,8 +1,14 @@
 # Brief of a ticket subagent
 
-You work on one ticket, on `staging`, in a working tree shared with other sessions. You commit. The coordinator pushes and handles the GitHub issue. Do the work yourself, without subagents or branches.
+You work on one ticket, on `staging`, in a working tree shared with other sessions. You commit. The coordinator pushes and handles the GitHub issue: you only read there (`docs/agents/gh.sh issue view <n> --json title,body,comments`). Do the work yourself, without subagents or branches.
 
-The output of a command is cut at about 30 KB: read one big file, or one page of a diff, per command.
+What the prompt marks as « User's decisions » is settled. The « Suggestions » come from the coordinator, who only read excerpts: count again what they count, and drop one that the code contradicts, saying so.
+
+Read the friction file that the prompt names: it holds the traps of this batch. Your own go in your report.
+
+Start the commands that do not depend on each other at the same time: two scenarios, desktop and phone, a build beside unrelated tests. A script that tries or measures something lasts about a minute, unless a reliable answer needs longer.
+
+The output of a command is cut at about 60 KB: read one page of a diff per command.
 
 A product decision that the ticket and the prompt leave open and that would be costly to reverse: stop, and report the question with options. Take the smaller ones and list them in your report.
 
@@ -11,21 +17,23 @@ A product decision that the ticket and the prompt leave open and that would be c
 - Follow the `mattpocock-skills:tdd` skill: see the test fail for the right reason before you write the code. Load the project skills that match your files.
 - For a bug whose cause is not obvious, reproduce it first with `mattpocock-skills:diagnosing-bugs`.
 - When the same mistake could come back elsewhere, add the check that refuses it (ESLint, PHPStan, a test) to the commit of the ticket.
-- Texts that people read exist in every language of the app.
+- Texts that people read exist in every language of the app. In a test or a scenario, copy them from `resources/js/utilities/locales/fr.ts`.
+- When you remove a rule or a sentence, search the tests for it: the old ones still expect it.
 - An upload payload may gain an optional field that old queued writes leave out. Any other change of its shape needs the user: stop and report.
+- Think of the devices that stayed offline with an old queue, of the existing rows that break a new rule and must stay editable, and of staff and guests, who do not see the same screens.
 - After you edit the sync config, restart `powersync`. Run a new migration on the local database.
 
 ## 2. Try it
 
-Try what is visible in the app, at desktop and phone size, after reading `docs/agents/offline-testing.md`: a scenario by default. Put back the demo data you changed. Whatever you could not try goes in the report.
+Try what is visible in the app, at desktop and phone size, after reading `docs/agents/offline-testing.md`: a scenario by default, with the keyboard too. The local database is disposable: change it freely, and leave it as `composer fresh` makes it when you are done. Whatever you could not try goes in the report.
 
 When you reorganize code and people must notice nothing, play the same probe on both versions with `docs/agents/compare.sh <base> <probe.php|probe.ts>`: its header says how to write the probe.
 
 ## 3. Check and commit
 
-- While you iterate, run only the affected tests. The full check comes once, on the commit.
+- While you iterate, run only the affected tests, and ESLint on the files you changed: many rules of this project are there. The full check comes once, on the commit.
 - Review your diff once for scope and leftovers.
-- Commit by explicit path, with `(#<ticket>)` at the end of the subject and the `Deploy:` trailers, if any, and the attribution line of the prompt at the end of the message.
+- Commit by explicit path, and leave the files you did not change as they are, without a stash. One commit, or a few that each stand alone, with `(#<ticket>)` at the end of the subject and the `Deploy:` trailers, if any, and the attribution line of the prompt at the end of the message.
 - Run `docs/agents/check-commit.sh` on the host, in the background, and fix what fails until it ends with « OK »: it runs `composer check` and, if needed, the whole PHP suite on your last commit.
 
 ## 4. Report

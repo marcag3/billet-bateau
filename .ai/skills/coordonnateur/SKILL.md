@@ -39,7 +39,7 @@ Spawn a new subagent with:
 - the user's decisions, marked as such, apart from your own suggestions;
 - the paths and lines you found, and related closed tickets;
 - the cases a hurried reader would miss: offline devices, old queued uploads, existing rows, staff against guests, keyboard and phone;
-- the traps in the friction file that it may meet;
+- the path of the friction file, and the traps in it that this ticket may meet;
 - what done looks like, and the attribution line for its commits.
 
 Take a product question that stops it to the user, then continue the same subagent with the answer.

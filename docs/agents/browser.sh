@@ -18,8 +18,12 @@ FROM mcr.microsoft.com/playwright/python:v$version-noble
 RUN pip install -q --break-system-packages playwright==$version pillow==12.0.0
 DOCKERFILE
 
+# The sign-ins of earlier runs, for `sign_in()`. A container does not see those of another stack: they go by port.
+sessions="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/browser-sessions"
+mkdir -p -m 700 "$sessions"
+
 work=(-v "$(dirname "$scenario"):/work")
 case "$scenario" in "$root"/*) work=() ; target="/repo/${scenario#"$root"/}" ;; *) target="/work/$(basename "$scenario")" ;; esac
 
 exec docker run --rm --init --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONUNBUFFERED=1 \
-    -e PYTHONPATH=/repo/docs/agents -v "$root:/repo:ro" "${work[@]}" "$image" python3 "$target" "$@"
+    -e PYTHONPATH=/repo/docs/agents -v "$root:/repo:ro" -v "$sessions:/sessions" "${work[@]}" "$image" python3 "$target" "$@"

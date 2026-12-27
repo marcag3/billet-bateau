@@ -43,6 +43,7 @@ DEMO_NAME = "Essai local"  # the main program of LocalDemoSeeder, which has a se
 EMAIL, PASSWORD = "local-demo@example.com", "local-demo"
 MAILPIT = "http://127.0.0.1:8025/api/v1"
 PROFILE = "/tmp/profile"
+SESSIONS = "/sessions"  # kept between two runs by browser.sh
 START_TIMEOUT_MS = 30_000
 ACTION_TIMEOUT_MS = 10_000  # a click on a control that is not there fails early; a slower one passes its own `timeout`
 TO_CHECK = re.compile("[1-9][0-9]* (changements? à vérifier|changes? to check)")  # in the name of the sync button
@@ -258,24 +259,51 @@ class App:
         self.network.set("up")
         await self.context.set_offline(False)
 
-    async def sign_in(self, email=EMAIL, password=PASSWORD, program=DEMO_NAME):
-        """Signs in to the staff app, and waits for this program and the end of the sync. Another account needs its `program`."""
+    async def sign_in(self, email=EMAIL, password=PASSWORD, program=DEMO_NAME, again=False):
+        """Signs in to the staff app, and waits for this program and the end of the sync. Another account needs its `program`.
+
+        Takes back the session of an earlier run when it still works, as the server only allows 5 sign-ins a minute.
+        Pass `again=True` to fill the form all the same: to try the sign-in itself, or before the scenario signs out or
+        ends the session, which the other runs share.
+        """
+        card = self.page.locator("main .q-card").filter(has=self.page.get_by_text(program, exact=True))
+        link = card.locator("a[href*='/programs/'][href*='-context']").first
+        kept = f"{SESSIONS}/{self.network.servers['app']}-{email}.json"
+        if again or not await self.take_back_session(kept):
+            await self.fill_sign_in(email, password)
+            if not again and os.path.isdir(SESSIONS):
+                with open(f"{kept}.{os.getpid()}", "w") as file:
+                    json.dump(await self.context.cookies(ORIGIN), file)
+                os.replace(file.name, kept)
+        await link.wait_for(timeout=START_TIMEOUT_MS)
+        self.program = re.search(r"/programs/([^/]+)/", await link.get_attribute("href"))[1]
+        await self.wait_until_sent()
+
+        return self.page
+
+    async def take_back_session(self, kept):
+        """Opens the app with the cookies of an earlier run, and says whether the server still knows them."""
+        if not os.path.exists(kept):
+            return False
+        with open(kept) as file:
+            await self.context.add_cookies(json.load(file))
+        await self.page.goto(f"{ORIGIN}/app/login")
+        if (await self.api("GET", "/api/auth/me"))[0] == 200:
+            await self.page.goto(f"{ORIGIN}/app")
+            return True
+        await self.context.clear_cookies()
+        return False
+
+    async def fill_sign_in(self, email, password):
         await self.page.goto(f"{ORIGIN}/app/login")
         await self.page.fill("input[type=email]", email, timeout=START_TIMEOUT_MS)
         await self.page.fill("input[type=password]", password)
-        card = self.page.locator("main .q-card").filter(has=self.page.get_by_text(program, exact=True))
-        link = card.locator("a[href*='/programs/'][href*='-context']").first
         async with self.page.expect_response(lambda r: urllib.parse.urlparse(r.url).path == "/login" and r.request.method == "POST") as answer:
             await self.page.click("button[type=submit]")
         if (await answer.value).status == 429:
             print("sign-in limit: 5 a minute for an account, all scenarios together. Trying again in a minute.", flush=True)
             await asyncio.sleep(61)
             await self.page.click("button[type=submit]")
-        await link.wait_for(timeout=START_TIMEOUT_MS)
-        self.program = re.search(r"/programs/([^/]+)/", await link.get_attribute("href"))[1]
-        await self.wait_until_sent()
-
-        return self.page
 
     async def go(self, path):
         """Changes page without loading the app again. `path` has no /app, and may hold {program}.
