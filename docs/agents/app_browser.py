@@ -289,7 +289,7 @@ class App:
             await self.context.add_cookies(json.load(file))
         await self.page.goto(f"{ORIGIN}/app/login")
         if (await self.api("GET", "/api/auth/me"))[0] == 200:
-            await self.page.goto(f"{ORIGIN}/app")
+            await self.page.goto(f"{ORIGIN}/app/")
             return True
         await self.context.clear_cookies()
         return False
