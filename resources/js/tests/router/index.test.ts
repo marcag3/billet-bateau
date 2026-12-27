@@ -18,7 +18,11 @@ vi.mock('../../layouts/AppProgramControlContextLayout.vue', () => ({ default: {}
 vi.mock('../../pages/AppProgramControlPanelPage.vue', () => ({ default: {} }));
 vi.mock('../../pages/AppProgramsPage.vue', () => ({ default: {} }));
 vi.mock('../../pages/AppLoginPage.vue', () => ({ default: {} }));
+vi.mock('../../pages/AppProfilePage.vue', () => {
+    throw new Error('Failed to fetch dynamically imported module');
+});
 
+import { setActiveProgramId } from '../../powersync/app-powersync.runtime';
 import router from '../../router';
 
 const controlPanel = '/programs/p1/control-context/control';
@@ -67,5 +71,20 @@ describe('old check-in context links', () => {
 
         expect(router.currentRoute.value.name).toBe('login');
         expect(router.currentRoute.value.query.redirect).toBe(`${controlPanel}?date=2026-08-01`);
+    });
+});
+
+describe('the program whose data are synced', () => {
+    it('follows the page that opens, and stays when the script of the next page is missing', async () => {
+        auth.isSignedIn = true;
+        await router.push('/programs');
+        expect(setActiveProgramId).toHaveBeenLastCalledWith('');
+        await router.push(controlPanel);
+        expect(setActiveProgramId).toHaveBeenLastCalledWith('p1');
+
+        await expect(router.push('/profile')).rejects.toThrow();
+
+        expect(router.currentRoute.value.path).toBe(controlPanel);
+        expect(setActiveProgramId).toHaveBeenLastCalledWith('p1');
     });
 });

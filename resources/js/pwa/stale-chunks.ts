@@ -1,5 +1,3 @@
-import { APP_SERVICE_WORKER_SCOPE } from "./constants";
-
 const CHUNK_RELOAD_GUARD_KEY = "app:chunk-reload";
 
 export function clearChunkReloadGuard(): void {
@@ -17,6 +15,7 @@ export function isLazyChunkLoadError(error: unknown): boolean {
     return (
         /Failed to fetch dynamically imported module/i.test(message) ||
         /Importing a module script failed/i.test(message) ||
+        /is not a valid JavaScript MIME type/i.test(message) ||
         /error loading dynamically imported module/i.test(message) ||
         /Unable to preload CSS/i.test(message)
     );
@@ -36,46 +35,73 @@ async function clearAppRuntimeCaches(): Promise<void> {
     );
 }
 
-async function forceServiceWorkerUpdate(): Promise<void> {
-    if (!("serviceWorker" in navigator)) {
-        return;
-    }
-
-    const registration = await navigator.serviceWorker.getRegistration(
-        APP_SERVICE_WORKER_SCOPE,
-    );
-
-    await registration?.update();
+/** The public pages have none, and must leave the one of the staff app alone. */
+async function findServiceWorkerOf(
+    address: string,
+): Promise<ServiceWorkerRegistration | undefined> {
+    return "serviceWorker" in navigator
+        ? navigator.serviceWorker.getRegistration(address)
+        : undefined;
 }
 
-async function reloadForStaleAssets(): Promise<void> {
+/** `assign()` alone does not load the address that is already open when it holds a `#`. */
+export function loadAddress(address: string): void {
+    const target = new URL(address, window.location.href);
+    const current = new URL(window.location.href);
+
+    if (target.pathname === current.pathname && target.search === current.search) {
+        window.location.reload();
+    } else {
+        window.location.assign(address);
+    }
+}
+
+/**
+ * Loads the app again, at most twice in a row. The second time, it first empties the caches: only the server can
+ * fill them again, so never without it.
+ *
+ * @returns whether the app is loading again
+ */
+export async function reloadForMissingChunk(
+    address: string,
+    { isServerAnswering }: { isServerAnswering: boolean },
+): Promise<boolean> {
     const attempt = sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY);
 
-    if (attempt === "2") {
-        return;
+    if (attempt === "2" || (attempt === "1" && !isServerAnswering)) {
+        return false;
     }
 
     if (attempt === "1") {
-        await clearAppRuntimeCaches();
-        await forceServiceWorkerUpdate();
+        const registration = await findServiceWorkerOf(address);
+        if (registration !== undefined) {
+            try {
+                await registration.update();
+            } catch {
+                return false;
+            }
+            await clearAppRuntimeCaches();
+        }
         sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "2");
     } else {
         sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "1");
     }
 
-    window.location.reload();
-}
-
-export function recoverFromStaleDeploy(): void {
-    void reloadForStaleAssets();
-}
-
-export function handleLazyChunkLoadError(error: unknown): boolean {
-    if (!isLazyChunkLoadError(error)) {
-        return false;
-    }
-
-    void reloadForStaleAssets();
+    loadAddress(address);
 
     return true;
+}
+
+/** Whether the service worker can open this address without network, with the chunk that the browser did not get. */
+export async function isChunkStored(
+    address: string,
+    error: unknown,
+): Promise<boolean> {
+    const chunkUrl = /https?:\/\/\S+/.exec(String(error))?.[0];
+
+    return (
+        chunkUrl !== undefined &&
+        (await findServiceWorkerOf(address))?.active != null &&
+        (await caches.match(chunkUrl, { ignoreVary: true })) !== undefined
+    );
 }

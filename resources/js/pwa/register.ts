@@ -1,14 +1,9 @@
-import type { Router } from "vue-router";
 import {
     APP_SERVICE_WORKER_SCOPE,
     APP_SERVICE_WORKER_SCRIPT_URL,
     WORKER_ASSETS_SCOPE,
 } from "./constants";
-import {
-    clearChunkReloadGuard,
-    handleLazyChunkLoadError,
-    recoverFromStaleDeploy,
-} from "./stale-chunks";
+import { clearChunkReloadGuard } from "./stale-chunks";
 
 let updateTriggersAttached = false;
 
@@ -90,8 +85,9 @@ async function registerForWorkerAssets(): Promise<void> {
     }
 }
 
+/** Also finishes an installation that the network cut. */
 async function checkForServiceWorkerUpdate(): Promise<void> {
-    await ensureAppServiceWorker();
+    await Promise.all([ensureAppServiceWorker(), registerForWorkerAssets()]);
 }
 
 function attachServiceWorkerUpdateTriggers(): void {
@@ -101,9 +97,11 @@ function attachServiceWorkerUpdateTriggers(): void {
 
     updateTriggersAttached = true;
 
-    window.addEventListener("focus", () => {
-        void checkForServiceWorkerUpdate();
-    });
+    for (const type of ["focus", "online"]) {
+        window.addEventListener(type, () => {
+            void checkForServiceWorkerUpdate();
+        });
+    }
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
             void checkForServiceWorkerUpdate();
@@ -126,29 +124,6 @@ function listenForServiceWorkerControllerChange(): void {
     });
 }
 
-export function registerLazyChunkReloadHandlers(router: Router): void {
-    if (!import.meta.env.PROD) {
-        return;
-    }
-
-    router.onError((error) => {
-        handleLazyChunkLoadError(error);
-    });
-
-    window.addEventListener("vite:preloadError", (event) => {
-        event.preventDefault();
-        recoverFromStaleDeploy();
-    });
-
-    window.addEventListener("unhandledrejection", (event) => {
-        if (handleLazyChunkLoadError(event.reason)) {
-            event.preventDefault();
-        }
-    });
-
-    void router.isReady().then(clearChunkReloadGuard);
-}
-
 export function registerAppServiceWorker(): void {
     if (!isProductionServiceWorkerEnvironment()) {
         return;
@@ -157,6 +132,5 @@ export function registerAppServiceWorker(): void {
     listenForServiceWorkerControllerChange();
     attachServiceWorkerUpdateTriggers();
 
-    void ensureAppServiceWorker();
-    void registerForWorkerAssets();
+    void checkForServiceWorkerUpdate();
 }

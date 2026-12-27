@@ -6,8 +6,8 @@ import {
     WORKER_ASSETS_SCOPE,
 } from "../../pwa/constants";
 import {
-    handleLazyChunkLoadError,
     isLazyChunkLoadError,
+    reloadForMissingChunk,
 } from "../../pwa/stale-chunks";
 
 const CHUNK_RELOAD_GUARD_KEY = "app:chunk-reload";
@@ -32,6 +32,16 @@ describe("pwa", () => {
             ).toBe(true);
         });
 
+        it("detects the page that safari gets in place of a script that a new version replaced", () => {
+            expect(
+                isLazyChunkLoadError(
+                    new TypeError(
+                        "'text/html' is not a valid JavaScript MIME type.",
+                    ),
+                ),
+            ).toBe(true);
+        });
+
         it("detects firefox dynamic import failures", () => {
             expect(
                 isLazyChunkLoadError(
@@ -49,43 +59,20 @@ describe("pwa", () => {
         });
     });
 
-    describe("handleLazyChunkLoadError", () => {
+    describe("reloadForMissingChunk", () => {
+        const href = "https://example.test/app/programs";
+
         afterEach(() => {
             sessionStorage.removeItem(CHUNK_RELOAD_GUARD_KEY);
             vi.unstubAllGlobals();
         });
 
-        it("reloads once for stale chunk errors", () => {
+        function stubBrowser() {
             const reload = vi.fn();
-            vi.stubGlobal("location", { reload });
-
-            expect(
-                handleLazyChunkLoadError(
-                    new Error("Failed to fetch dynamically imported module"),
-                ),
-            ).toBe(true);
-            expect(reload).toHaveBeenCalledOnce();
-            expect(sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY)).toBe("1");
-        });
-
-        it("does not reload again when escalation already ran", async () => {
-            const reload = vi.fn();
-            vi.stubGlobal("location", { reload });
-            sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "2");
-
-            expect(
-                handleLazyChunkLoadError(
-                    new Error("Failed to fetch dynamically imported module"),
-                ),
-            ).toBe(true);
-            expect(reload).not.toHaveBeenCalled();
-        });
-
-        it("escalates on second stale chunk error by clearing caches", async () => {
-            const reload = vi.fn();
+            const assign = vi.fn();
             const deleteCache = vi.fn().mockResolvedValue(true);
             const keys = vi.fn().mockResolvedValue(["app-shell-old", "other"]);
-            vi.stubGlobal("location", { reload });
+            vi.stubGlobal("location", { href, reload, assign });
             vi.stubGlobal("caches", { keys, delete: deleteCache });
             vi.stubGlobal("navigator", {
                 serviceWorker: {
@@ -94,20 +81,93 @@ describe("pwa", () => {
                     }),
                 },
             });
+
+            return { reload, assign, deleteCache };
+        }
+
+        it("reloads once for stale chunk errors", async () => {
+            const { reload, deleteCache } = stubBrowser();
+
+            expect(
+                await reloadForMissingChunk(href, { isServerAnswering: true }),
+            ).toBe(true);
+            expect(reload).toHaveBeenCalledOnce();
+            expect(deleteCache).not.toHaveBeenCalled();
+            expect(sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY)).toBe("1");
+        });
+
+        it("opens the page that was asked for", async () => {
+            const { reload, assign } = stubBrowser();
+
+            await reloadForMissingChunk("/app/profile", {
+                isServerAnswering: true,
+            });
+
+            expect(assign).toHaveBeenCalledExactlyOnceWith("/app/profile");
+            expect(reload).not.toHaveBeenCalled();
+        });
+
+        it("does not reload again when escalation already ran", async () => {
+            const { reload } = stubBrowser();
+            sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "2");
+
+            expect(
+                await reloadForMissingChunk(href, { isServerAnswering: true }),
+            ).toBe(false);
+            expect(reload).not.toHaveBeenCalled();
+        });
+
+        it("escalates on second stale chunk error by clearing caches", async () => {
+            const { reload, deleteCache } = stubBrowser();
             sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "1");
 
             expect(
-                handleLazyChunkLoadError(
-                    new Error("Failed to fetch dynamically imported module"),
-                ),
+                await reloadForMissingChunk(href, { isServerAnswering: true }),
             ).toBe(true);
 
-            await vi.waitFor(() => {
-                expect(reload).toHaveBeenCalledOnce();
-            });
-
-            expect(deleteCache).toHaveBeenCalledWith("app-shell-old");
+            expect(reload).toHaveBeenCalledOnce();
+            expect(deleteCache).toHaveBeenCalledExactlyOnceWith("app-shell-old");
             expect(sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY)).toBe("2");
+        });
+
+        it("leaves the caches of the staff app alone on a public page, which no service worker covers", async () => {
+            const { reload, deleteCache } = stubBrowser();
+            vi.mocked(navigator.serviceWorker.getRegistration).mockResolvedValue(
+                undefined,
+            );
+            sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "1");
+
+            await reloadForMissingChunk(href, { isServerAnswering: true });
+
+            expect(reload).toHaveBeenCalledOnce();
+            expect(deleteCache).not.toHaveBeenCalled();
+        });
+
+        it("keeps the caches when the network drops before the new version is found", async () => {
+            const { reload, deleteCache } = stubBrowser();
+            vi.mocked(navigator.serviceWorker.getRegistration).mockResolvedValue({
+                update: vi.fn().mockRejectedValue(new TypeError("Failed to update")),
+            } as unknown as ServiceWorkerRegistration);
+            sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "1");
+
+            expect(
+                await reloadForMissingChunk(href, { isServerAnswering: true }),
+            ).toBe(false);
+
+            expect(reload).not.toHaveBeenCalled();
+            expect(deleteCache).not.toHaveBeenCalled();
+        });
+
+        it("never clears the caches without the server, which alone can fill them again", async () => {
+            const { reload, deleteCache } = stubBrowser();
+            sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "1");
+
+            expect(
+                await reloadForMissingChunk(href, { isServerAnswering: false }),
+            ).toBe(false);
+
+            expect(reload).not.toHaveBeenCalled();
+            expect(deleteCache).not.toHaveBeenCalled();
         });
     });
 
@@ -250,6 +310,24 @@ describe("pwa", () => {
                 APP_SERVICE_WORKER_SCRIPT_URL,
                 { scope: APP_SERVICE_WORKER_SCOPE },
             );
+        });
+
+        it("installs again when the network returns, after a cut stopped the first try", async () => {
+            const { register } = stubServiceWorkerEnvironment();
+            const { registerAppServiceWorker } = await loadRegisterModule();
+            registerAppServiceWorker();
+            await vi.waitFor(() => {
+                expect(register).toHaveBeenCalledTimes(2);
+            });
+
+            const onOnline = vi
+                .mocked(window.addEventListener)
+                .mock.calls.find(([type]) => type === "online")?.[1];
+            (onOnline as () => void)();
+
+            await vi.waitFor(() => {
+                expect(register).toHaveBeenCalledTimes(4);
+            });
         });
 
         it("re-registers when an existing registration uses a stale script url", async () => {

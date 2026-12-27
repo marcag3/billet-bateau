@@ -119,6 +119,8 @@ export default {
         serverUnreachable: "Le serveur est hors d'atteinte. Réessayez quand le réseau sera revenu.",
         pageNeedsIt: "Cette page demande une connexion",
         pageLoadsOnReturn: "Elle se chargera au retour du réseau.",
+        nextPageNeedsIt: "Il faut une connexion Internet pour ouvrir la page demandée. Réessayez quand le réseau sera revenu.",
+        nextPageFailed: "La page demandée n'a pas pu s'ouvrir. Réessayez dans quelques minutes.",
         retry: "Réessayer",
     },
     imageUploadField: {

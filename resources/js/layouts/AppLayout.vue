@@ -91,6 +91,8 @@
                 }}
             </AppAlertBanner>
 
+            <AppPageLoadNotice class="m-4" />
+
             <router-view v-if="!isPageClosed" />
         </q-page-container>
     </q-layout>
@@ -113,6 +115,7 @@ import {
 import AppSyncToolbarMenu from "../components/AppSyncToolbarMenu.vue";
 import AppLanguageSwitcher from "../components/AppLanguageSwitcher.vue";
 import AppUserMenu from "../components/AppUserMenu.vue";
+import AppPageLoadNotice from "../components/molecules/AppPageLoadNotice.vue";
 import AppProgramContextList from "../components/molecules/AppProgramContextList.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCaptionedImage from "../components/ui/AppCaptionedImage.vue";

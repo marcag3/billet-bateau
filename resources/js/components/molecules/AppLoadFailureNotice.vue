@@ -40,7 +40,7 @@ const props = withDefaults(
         /** What failed, when the server answered with an error of its own. */
         fallback: string;
         isRetrying?: boolean;
-        /** For a page that still shows what it loaded before. */
+        /** In place of the usual text when a connection is missing, such as for a page that shows what it loaded before. */
         staleMessage?: string;
     }>(),
     {

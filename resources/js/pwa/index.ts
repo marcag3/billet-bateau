@@ -1,2 +1,6 @@
 export { watchAuthenticatedServiceWorkerRegistration } from "./auth-registration";
-export { registerLazyChunkReloadHandlers } from "./register";
+export {
+    PAGE_TIMEOUT_MS,
+    pageLoadFailure,
+    registerLazyChunkReloadHandlers,
+} from "./page-load";

@@ -113,6 +113,8 @@ export default {
         serverUnreachable: "The server is out of reach. Try again once the network is back.",
         pageNeedsIt: "This page needs a connection",
         pageLoadsOnReturn: "It will load when the network is back.",
+        nextPageNeedsIt: "The page you asked for needs an Internet connection to open. Try again once the network is back.",
+        nextPageFailed: "The page you asked for could not be opened. Try again in a few minutes.",
         retry: "Try again",
     },
     imageUploadField: {

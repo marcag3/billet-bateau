@@ -349,9 +349,6 @@ router.beforeEach(async (to) => {
             if (programId.length === 0) {
                 return { name: "programs.list" };
             }
-            setActiveProgramId(programId);
-        } else {
-            setActiveProgramId("");
         }
 
         void bootstrapDomainModels();
@@ -365,6 +362,15 @@ router.beforeEach(async (to) => {
             redirect: to.fullPath,
         },
     };
+});
+
+/** Once the script of the page is here: when it is missing, the page that stays keeps its program. */
+router.beforeResolve((to) => {
+    if (to.meta.requiresAuth === true) {
+        setActiveProgramId(
+            to.meta.requiresSelectedProgram === true ? String(to.params.programId) : "",
+        );
+    }
 });
 
 export default router;

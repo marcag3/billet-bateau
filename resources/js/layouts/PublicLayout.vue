@@ -10,6 +10,7 @@
             </q-toolbar>
         </q-header>
         <q-page-container class="sm:px-6 md:px-12">
+            <AppPageLoadNotice class="m-4" />
             <router-view />
         </q-page-container>
     </q-layout>
@@ -18,6 +19,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import AppLanguageSwitcher from '../components/AppLanguageSwitcher.vue';
+import AppPageLoadNotice from '../components/molecules/AppPageLoadNotice.vue';
 import PublicCustomerMenu from '../components/PublicCustomerMenu.vue';
 
 const { t } = useI18n();

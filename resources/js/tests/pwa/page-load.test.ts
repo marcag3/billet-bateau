@@ -1,0 +1,184 @@
+import { flushPromises } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter, type Router } from 'vue-router';
+
+const GUARD_KEY = 'app:chunk-reload';
+const CHUNK = 'http://127.0.0.1/build/assets/AppProfilePage-abc.js';
+const page = { render: () => null };
+
+const fetchMock = vi.fn<(url: string) => Promise<Response>>();
+const location = { href: 'http://127.0.0.1/programs', reload: vi.fn(), assign: vi.fn() };
+const deleteCache = vi.fn(async () => true);
+const matchCache = vi.fn(async (): Promise<Response | undefined> => undefined);
+const loadProfile = vi.fn<() => Promise<typeof page>>();
+let router: Router;
+let pwa: typeof import('../../pwa');
+let stopListening: () => void;
+
+const chunkError = () => new TypeError(`Failed to fetch dynamically imported module: ${CHUNK}`);
+
+const serverAnswers = () => fetchMock.mockImplementation(async () => Response.json({}));
+const serverIsOut = () =>
+    fetchMock.mockImplementation(async () => {
+        throw new TypeError('Failed to fetch');
+    });
+
+async function open(address: string): Promise<void> {
+    await router.push(address).catch(() => undefined);
+    await flushPromises();
+}
+
+describe('a page whose script does not load', () => {
+    beforeEach(async () => {
+        vi.resetModules();
+        vi.stubEnv('PROD', true);
+        vi.stubGlobal('fetch', fetchMock);
+        vi.stubGlobal('location', location);
+        vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({ active: {} }) } });
+        vi.stubGlobal('caches', { keys: async () => ['app-shell-local'], delete: deleteCache, match: matchCache });
+        sessionStorage.removeItem(GUARD_KEY);
+        vi.clearAllMocks();
+        matchCache.mockResolvedValue(undefined);
+        loadProfile.mockImplementation(async () => {
+            throw chunkError();
+        });
+
+        router = createRouter({
+            history: createMemoryHistory(),
+            routes: [
+                { path: '/programs', component: page },
+                { path: '/other', component: async () => page },
+                { path: '/profile', component: loadProfile },
+            ],
+        });
+        const addListener = vi.spyOn(window, 'addEventListener');
+        pwa = await import('../../pwa');
+        pwa.registerLazyChunkReloadHandlers(router);
+        const listeners = addListener.mock.calls.map(([type, listener]) => [type, listener] as const);
+        stopListening = () => listeners.forEach(([type, listener]) => window.removeEventListener(type, listener));
+        addListener.mockRestore();
+        await open('/programs');
+    });
+
+    afterEach(() => {
+        stopListening();
+        vi.useRealTimers();
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+    });
+
+    it.each([
+        ['nothing answers', serverIsOut],
+        ['only the gateway answers', () => fetchMock.mockImplementation(async () => new Response('down', { status: 503 }))],
+        [
+            'the login page of a Wi-Fi answers',
+            () => fetchMock.mockImplementation(async () => new Response('<html>', { headers: { 'Content-Type': 'text/html' } })),
+        ],
+    ])('stays on the current page, with the caches, when %s', async (_case, cut) => {
+        cut();
+
+        await open('/profile');
+
+        expect(location.reload).not.toHaveBeenCalled();
+        expect(location.assign).not.toHaveBeenCalled();
+        expect(deleteCache).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(GUARD_KEY)).toBeNull();
+        expect(router.currentRoute.value.path).toBe('/programs');
+        expect(pwa.pageLoadFailure.value?.address).toBe('/profile');
+    });
+
+    it('loads the page that was asked for when the server answers: a new version replaced its script', async () => {
+        serverAnswers();
+
+        await open('/profile');
+
+        expect(location.assign).toHaveBeenCalledExactlyOnceWith('/profile');
+        expect(sessionStorage.getItem(GUARD_KEY)).toBe('1');
+        expect(pwa.pageLoadFailure.value).toBeNull();
+    });
+
+    it('says so when the script is still missing after both loads', async () => {
+        serverAnswers();
+        sessionStorage.setItem(GUARD_KEY, '2');
+
+        await open('/profile');
+
+        expect(location.assign).not.toHaveBeenCalled();
+        expect(pwa.pageLoadFailure.value?.address).toBe('/profile');
+    });
+
+    it('loads the page on the next try once the network is back, since the browser remembers the failed script', async () => {
+        serverIsOut();
+        await open('/profile');
+        serverAnswers();
+
+        await open('/profile');
+
+        expect(location.assign).toHaveBeenCalledExactlyOnceWith('/profile');
+    });
+
+    it('loads a page that the service worker has stored since the failure, still without network', async () => {
+        serverIsOut();
+        await open('/profile');
+        matchCache.mockResolvedValue(new Response());
+
+        await open('/profile');
+
+        expect(matchCache).toHaveBeenLastCalledWith(CHUNK, { ignoreVary: true });
+        expect(location.assign).toHaveBeenCalledExactlyOnceWith('/profile');
+        expect(deleteCache).not.toHaveBeenCalled();
+    });
+
+    it('loads the page on the next try when its script never answered', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        loadProfile.mockImplementation(() => new Promise(() => undefined));
+        void router.push('/profile');
+        await flushPromises();
+        vi.advanceTimersByTime(pwa.PAGE_TIMEOUT_MS);
+        serverAnswers();
+
+        await open('/profile');
+
+        expect(location.assign).toHaveBeenCalledExactlyOnceWith('/profile');
+    });
+
+    it('forgets the failure once another page opens', async () => {
+        serverIsOut();
+        await open('/profile');
+
+        await open('/other');
+
+        expect(pwa.pageLoadFailure.value).toBeNull();
+    });
+
+    it('says that a page is missing when the network never answers, until its script arrives', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        let answer: (loaded: typeof page) => void = () => undefined;
+        loadProfile.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+        const navigation = router.push('/profile');
+        await flushPromises();
+        expect(pwa.pageLoadFailure.value).toBeNull();
+
+        vi.advanceTimersByTime(pwa.PAGE_TIMEOUT_MS);
+        expect(pwa.pageLoadFailure.value?.address).toBe('/profile');
+
+        answer(page);
+        await navigation;
+        expect(router.currentRoute.value.path).toBe('/profile');
+        expect(pwa.pageLoadFailure.value).toBeNull();
+    });
+
+    it('does not count the time of a page that is already loaded, such as one that asks before it changes', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        let agree: () => void = () => undefined;
+        router.beforeResolve(() => new Promise<void>((resolve) => (agree = resolve)));
+
+        const navigation = router.push('/programs?day=2');
+        await flushPromises();
+        vi.advanceTimersByTime(pwa.PAGE_TIMEOUT_MS);
+
+        expect(pwa.pageLoadFailure.value).toBeNull();
+        agree();
+        await navigation;
+    });
+});
