@@ -516,6 +516,8 @@ export function useControlBookingEditForm(
     }
 
     let isRefused = false;
+    /** Another trip that staff chose, or null. Read at the click: a boarding puts the field back during the validation. */
+    let chosenTripId: string | null = null;
 
     const save = handleSubmit(async (values: BookingEditFormValues) => {
         if (saveLockReason.value !== '') {
@@ -531,7 +533,7 @@ export function useControlBookingEditForm(
             return;
         }
 
-        if (moveExceedsCapacity.value) {
+        if (chosenTripId !== null && moveExceedsCapacity.value) {
             $q.notify({ type: 'negative', message: t('programsControl.capacityFull') });
             return;
         }
@@ -540,18 +542,18 @@ export function useControlBookingEditForm(
 
         await runWithNotify(
             async () => {
+                const tripId = chosenTripId ?? savedTripId();
                 const changes = {
-                    tripId: values.tripId,
+                    tripId,
                     contactName: values.contact_name,
                     contactEmail: values.contact_email,
                     contactPhone: values.contact_phone,
                 };
-                // Not `tripChanged`: a boarding puts the field back while the form is validated.
-                if (values.tripId !== savedTripId()) {
+                if (tripId !== savedTripId()) {
                     await takeSeats(
                         () => {
                             assertUnlocked(tripLockReason.value);
-                            return { tripId: values.tripId, count: tickets.value.length };
+                            return { tripId, count: tickets.value.length };
                         },
                         async () => {
                             await updateBooking(bookingId.value, {
@@ -586,6 +588,7 @@ export function useControlBookingEditForm(
 
     async function onSaveSubmit(event?: Event): Promise<void> {
         isRefused = false;
+        chosenTripId = tripChanged.value ? String(tripId.value ?? '').trim() : null;
         await save(event);
         // Only now: the fields are disabled while the booking is saved, and could not take the focus.
         if (isRefused) {

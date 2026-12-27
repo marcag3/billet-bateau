@@ -440,6 +440,65 @@ describe('useControlBookingEditForm', () => {
             expect(notices()).toEqual(['programsControlAdmin.bookingSaved', 'programsControl.checkInNoLongerListed']);
         });
 
+        describe('while the form is validated', () => {
+            beforeEach(() => {
+                table('bookings').delete('booking-2');
+                vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            });
+            afterEach(() => vi.useRealTimers());
+
+            /** The validation starts a few milliseconds after the click: `act` is over by then. */
+            async function saveDuring(form: Awaited<ReturnType<typeof mountForm>>, act: () => unknown) {
+                const saving = form.onSaveSubmit();
+                await act();
+                await flushPromises();
+                expect(notices()).not.toContain('programsControlAdmin.bookingSaved');
+                await vi.advanceTimersByTimeAsync(1_000);
+                await saving;
+            }
+
+            it('says why the booking did not move, and keeps the other changes to save', async () => {
+                const form = await mountForm();
+                form.tripId.value = 'trip-2';
+                form.contactName.value = 'Alicia';
+                await flushPromises();
+
+                await saveDuring(form, () => board('ticket-1', 'booking-1'));
+
+                expect(notices()).toEqual([BOARDED, 'programsControlAdmin.tripLockedByCheckIn']);
+                expect(table('bookings').get('booking-1')).toMatchObject({ trip_id: 'trip-1', contact_name: 'Alice' });
+                expect(form.tripId.value).toBe('trip-1');
+                expect(form.contactName.value).toBe('Alicia');
+                expect(form.hasUnsavedChanges.value).toBe(true);
+            });
+
+            it('saves the other changes when staff did not choose another trip', async () => {
+                const form = await mountForm();
+                form.contactName.value = 'Alicia';
+                await flushPromises();
+
+                await saveDuring(form, () => board('ticket-1', 'booking-1'));
+
+                expect(notices()).toEqual([BOARDED, 'programsControlAdmin.bookingSaved']);
+                expect(table('bookings').get('booking-1')).toMatchObject({ trip_id: 'trip-1', contact_name: 'Alicia' });
+            });
+
+            it('leaves the booking on the trip where another device just moved it', async () => {
+                const form = await mountForm();
+                form.contactName.value = 'Alicia';
+                await flushPromises();
+
+                await saveDuring(form, () =>
+                    table('bookings').update('booking-1', (draft) => {
+                        draft.trip_id = 'trip-2';
+                    }),
+                );
+
+                expect(notices()).toEqual(['programsControlAdmin.bookingSaved']);
+                expect(table('bookings').get('booking-1')).toMatchObject({ trip_id: 'trip-2', contact_name: 'Alicia' });
+            });
+        });
+
         describe('that lasts', () => {
             afterEach(() => vi.useRealTimers());
 
