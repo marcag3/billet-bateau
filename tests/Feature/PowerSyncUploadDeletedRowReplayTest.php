@@ -21,7 +21,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * A device whose upload got no answer sends its creations again, after another device deleted the rows.
+ * A device whose upload got no answer sends it again, after another device deleted the rows or boarded the guest again.
  */
 class PowerSyncUploadDeletedRowReplayTest extends TestCase
 {
@@ -90,7 +90,6 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
     public static function deletions(): array
     {
         return [
-            'passenger' => [['passengers']],
             'passenger and check-in' => [['passengers', 'check_ins']],
             'passenger, check-in and ticket' => [['passengers', 'check_ins', 'booking_tickets']],
         ];
@@ -134,6 +133,74 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
             $this->assertDatabaseEmpty('passengers');
             $this->assertDatabaseEmpty('check_ins');
         }
+    }
+
+    public function test_a_cancelled_boarding_sent_again_leaves_the_guest_boarded_by_another_device_with_their_check_in(): void
+    {
+        $first = $this->boarding($this->ticket->getKey());
+        $second = $this->boarding($this->ticket->getKey());
+        $cancelledBoarding = [...$first, ...$this->deletionsOf($first)];
+        $this->uploadWithoutNotice($cancelledBoarding);
+        $this->uploadWithoutNotice($second);
+
+        foreach (range(1, 3) as $_) {
+            $this->uploadWithoutNotice($cancelledBoarding);
+
+            $this->assertBoardedOnceAs($second[1]['id']);
+        }
+    }
+
+    public function test_a_cancelled_boarding_sent_between_a_check_in_and_its_passenger_leaves_the_guest_with_their_check_in(): void
+    {
+        $first = $this->boarding($this->ticket->getKey());
+        [$checkIn, $passenger] = $this->boarding($this->ticket->getKey());
+        $this->uploadWithoutNotice($first);
+
+        $this->uploadWithoutNotice([$checkIn]);
+        $this->uploadWithoutNotice($this->deletionsOf($first));
+        $this->uploadWithoutNotice([$passenger]);
+
+        $this->assertBoardedOnceAs($passenger['id']);
+    }
+
+    #[DataProvider('linksToTheCheckIn')]
+    public function test_a_boarding_cancelled_offline_leaves_the_check_in_to_the_rest_of_the_group(bool $isLinked): void
+    {
+        $cancelled = $this->boarding($this->ticket->getKey());
+        $rest = $this->boarding($this->ticket()->getKey());
+        $this->uploadWithoutNotice([...$cancelled, ...$rest]);
+        if (! $isLinked) {
+            Passenger::query()->whereKey($rest[1]['id'])->update(['check_in_id' => null]);
+        }
+
+        foreach ([$this->deletionsOf($cancelled), $cancelled] as $crud) {
+            $this->uploadWithoutNotice($crud);
+
+            $this->assertSame($rest[1]['id'], Passenger::query()->sole()->getKey());
+            $this->assertSame($this->booking->getKey(), CheckIn::query()->sole()->getKey());
+        }
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function linksToTheCheckIn(): array
+    {
+        return ['with the check-in' => [true], 'with the booking only' => [false]];
+    }
+
+    public function test_the_check_in_leaves_with_the_last_guest_when_two_devices_offline_each_cancel_a_boarding(): void
+    {
+        $first = $this->boarding($this->ticket->getKey());
+        [, $second] = $this->boarding($this->ticket()->getKey());
+        $this->uploadWithoutNotice([...$first, $second]);
+
+        // This device did not know of the second guest, the next one still sees the first.
+        $this->uploadWithoutNotice($this->deletionsOf($first));
+        $this->uploadWithoutNotice($this->deletionsOf([$second]));
+
+        $this->assertDatabaseEmpty('passengers');
+        $this->assertDatabaseEmpty('check_ins');
     }
 
     public function test_a_guest_boarded_offline_is_accepted_late_after_the_boarding_of_their_group_was_cancelled(): void

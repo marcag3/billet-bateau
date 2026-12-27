@@ -11,8 +11,10 @@ use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
+use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class PowerSyncUploadCheckInTest extends TestCase
@@ -107,6 +109,43 @@ class PowerSyncUploadCheckInTest extends TestCase
         ])->assertOk();
 
         $this->assertDatabaseMissing('check_ins', ['id' => $checkIn->getKey()]);
+    }
+
+    /**
+     * @param  Closure(CheckIn): mixed  $change
+     */
+    #[DataProvider('checkInsLeftBehind')]
+    public function test_delete_removes_the_check_in_of_a_booking_that_can_no_longer_board(Closure $change): void
+    {
+        [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
+        $checkIn = CheckIn::factory()->forBookingAndVoyage($booking, $voyage)->create();
+        $change($checkIn);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'DELETE',
+                    'type' => 'check_ins',
+                    'id' => $checkIn->getKey(),
+                ],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertModelMissing($checkIn);
+    }
+
+    /**
+     * @return array<string, array{Closure(CheckIn): mixed}>
+     */
+    public static function checkInsLeftBehind(): array
+    {
+        return [
+            'cancelled booking' => [static fn (CheckIn $checkIn) => $checkIn->booking->delete()],
+            'booking on another trip' => [static fn (CheckIn $checkIn) => $checkIn->booking->update([
+                'trip_id' => Trip::factory()->create(['program_id' => $checkIn->voyage->program_id])->getKey(),
+            ])],
+            'departure without a trip' => [static fn (CheckIn $checkIn) => $checkIn->voyage->update(['trip_id' => null])],
+        ];
     }
 
     public function test_put_check_in_of_a_booking_moved_to_another_trip_saves_nothing(): void

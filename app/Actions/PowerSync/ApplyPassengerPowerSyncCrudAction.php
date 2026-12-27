@@ -13,6 +13,7 @@ use App\PowerSync\DeletedRows;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\UploadWarnings;
 use App\Support\Bookings\BoardedBooking;
+use App\Support\Bookings\BookingLock;
 use App\Support\Trips\TripSeatOccupancy;
 use App\Support\Voyages\ArrivedManifest;
 use App\Support\Voyages\VoyageProgramResolver;
@@ -50,8 +51,33 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->assertCanChange($passenger, $this->existingVoyageOrFail($passenger->voyage_id), $userId);
+        $voyage = $this->existingVoyageOrFail($passenger->voyage_id);
+        $this->assertCanChange($passenger, $voyage, $userId);
+
+        if ($passenger->booking_id === null) {
+            $passenger->delete();
+
+            return;
+        }
+
+        BookingLock::acquire($passenger->booking_id, $voyage->trip_id);
         $passenger->delete();
+        $this->deleteUnusedCheckIn($passenger->booking_id);
+    }
+
+    /**
+     * The device deletes the check-in with the last passenger that it knows of. Two devices offline that each take one
+     * off may both leave it, or the first may ask too early.
+     */
+    private function deleteUnusedCheckIn(string $bookingId): void
+    {
+        $checkIn = CheckIn::query()->where('booking_id', $bookingId)->first();
+
+        if ($checkIn !== null
+            && ! $checkIn->isInUse()
+            && ! ArrivedManifest::isClosedFor($this->existingVoyageOrFail($checkIn->voyage_id), $checkIn)) {
+            $checkIn->delete();
+        }
     }
 
     /**

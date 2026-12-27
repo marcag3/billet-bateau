@@ -47,4 +47,16 @@ class CheckIn extends Model
     {
         return $this->hasMany(Passenger::class, 'check_in_id');
     }
+
+    /**
+     * Whether someone is still on it, with the check-in itself or only with its booking. The app of the staff applies
+     * the same rule before it deletes one (`writeRemoval()` in `resources/js/composables/useManifest.ts`).
+     */
+    public function isInUse(): bool
+    {
+        return Passenger::query()
+            ->where('check_in_id', $this->getKey())
+            ->orWhere('booking_id', $this->booking_id)
+            ->exists();
+    }
 }

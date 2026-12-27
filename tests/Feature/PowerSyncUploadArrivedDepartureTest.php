@@ -168,7 +168,8 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
             $this->entry('DELETE', 'passengers', $passenger['id'], []),
             $this->entry('DELETE', 'check_ins', $checkIn['id'], []),
         ])
-            ->assertJsonPath('results.*.status', ['rejected', 'rejected', 'rejected', 'rejected'])
+            // Staff read one refusal: the check-in stays because the passenger does.
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected', 'rejected', 'applied'])
             ->assertJsonPath('results.2.errors.voyage', ['Passengers cannot be changed after the departure has arrived.']);
 
         $this->assertDatabaseHas('passengers', [

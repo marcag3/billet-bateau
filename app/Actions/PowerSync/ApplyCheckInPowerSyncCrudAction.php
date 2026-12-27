@@ -9,6 +9,7 @@ use App\Models\Voyage;
 use App\PowerSync\DeletedRows;
 use App\PowerSync\PowerSyncCrudType;
 use App\Support\Bookings\BoardedBooking;
+use App\Support\Bookings\BookingLock;
 use App\Support\Voyages\ArrivedManifest;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Validation\ValidationException;
@@ -35,11 +36,26 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
         return CheckInPatchData::class;
     }
 
+    /**
+     * The check-in stays while someone is on it: another device boarded them since, or their own removal was refused,
+     * which staff are told already.
+     */
     protected function applyDelete(string $id, string $userId): void
     {
+        $seen = CheckIn::query()->whereKey($id)->first();
+
+        if ($seen === null) {
+            return;
+        }
+
+        $voyage = $this->existingVoyageOrFail($seen->voyage_id);
+        VoyageProgramResolver::assertProgramManaged($voyage, $userId);
+        BookingLock::acquire($seen->booking_id, $voyage->trip_id);
+
+        // Read under the lock: another device may be boarding the same booking.
         $checkIn = CheckIn::query()->whereKey($id)->first();
 
-        if ($checkIn === null) {
+        if ($checkIn === null || $checkIn->isInUse()) {
             return;
         }
 
