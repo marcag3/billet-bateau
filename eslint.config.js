@@ -184,6 +184,10 @@ const restrictedTemplateSyntax = [
         message: 'A grey button does not say what to correct. Leave it enabled, and call `focusFirstInvalidField()` after a refused submit.',
     },
     {
+        selector: `VElement[name="q-form"]:has(VAttribute[directive=true][key.argument.name="rules"]) > VStartTag:not(${withAttribute('"greedy"')})`,
+        message: 'Quasar stops at the first rule that fails, so people correct one field at a time. Add `greedy`.',
+    },
+    {
         selector: inTemplateAttribute('/^(secondary|red)/', 'color'),
         message: 'Red is kept for destructive actions and errors: use `color="negative"` for them, another color for the rest.',
     },

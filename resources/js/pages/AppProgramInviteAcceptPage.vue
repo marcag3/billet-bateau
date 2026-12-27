@@ -51,6 +51,7 @@
 
             <q-form
                 v-else-if="!authStore.isAuthenticated"
+                greedy
                 class="column gap-4"
                 @submit.prevent="acceptAsGuest"
             >
