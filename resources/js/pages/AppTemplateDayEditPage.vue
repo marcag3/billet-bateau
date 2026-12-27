@@ -32,10 +32,11 @@
                         <div v-for="ev in slotCalendarEventsForScope(scope)" :key="ev.id"
                             class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
                             :style="slotEventPositionStyle(scope, ev)">
-                            <q-btn dense no-caps padding="0 sm" outline :color="ev.isProductMissing ? 'deep-orange-10' : 'primary'"
-                                class="text-xs flex-1 min-h-0 w-full text-left items-start"
+                            <q-btn dense no-caps align="left" padding="0 sm" outline :color="ev.isProductMissing ? 'deep-orange-10' : 'primary'"
+                                class="text-xs flex-1 min-h-0 w-full text-left items-start *:min-w-0"
                                 @click.stop="openEditSlotDialogByEventId(ev.id)">
-                                <span class="ellipsis block text-xs leading-tight">
+                                <span class="text-xs leading-tight text-left" :class="ev.endsOnLaterDay ? 'line-clamp-(--lines)' : 'ellipsis block'"
+                                    :style="{ '--lines': wholeLines(slotEventPositionStyle(scope, ev).height) }">
                                     <q-icon v-if="ev.isProductMissing" name="warning" size="1.2em"
                                         class="mr-0.5 align-text-bottom" />{{ ev.title }}
                                 </span>
@@ -103,6 +104,7 @@ import {
 import { focusFirstInvalidField } from "../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { normalizeTime } from "../utilities/datetime-input";
+import { formatIsoInTimezone } from "../utilities/program-timezone-datetime";
 import { formatSlotTime, slotProduct, slotTimeHm } from "../utilities/template-day-slot";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useFormBaseline } from "../composables/useFormBaseline";
@@ -120,6 +122,7 @@ import {
     assignOverlappingIntervalColumnLayout,
     calendarOpeningTime,
     computeDayCalendarEventPositionStyle,
+    laterDayEnd,
     normalizeCalendarEventDurationMinutes,
     type DayCalendarLayoutColumns,
 } from "../utilities/day-calendar-event-layout";
@@ -265,6 +268,8 @@ interface SlotCalendarEvent extends DayCalendarLayoutColumns {
     title: string;
     /** Applying the template day skips it. */
     isProductMissing: boolean;
+    /** Its title says when, on several lines if needed. */
+    endsOnLaterDay: boolean;
     /** Calendar date `YYYY-MM-DD` (display only). */
     date: string;
     /** `HH:mm` (24h) for QCalendar interval positioning. */
@@ -289,6 +294,7 @@ const slotCalendarEvents = computed<SlotCalendarEvent[]>(() => {
             time,
             title: slotCalendarTitle(slot, product),
             isProductMissing: isProductMissing(product),
+            endsOnLaterDay: slotLaterDayEnd(slot, product) !== "",
             durationMinutes: normalizeCalendarEventDurationMinutes(waterRoute(product ?? slot)?.duration_minutes),
         });
     }
@@ -311,13 +317,33 @@ function isProductMissing(product: ProductOutput | undefined): boolean {
     return product === undefined && areProductsReady.value;
 }
 
+/** Its block stops at midnight. Empty for a slot that ends on its day. */
+function slotLaterDayEnd(slot: TemplateDaySlotOutput, product: ProductOutput | undefined): string {
+    const end = laterDayEnd(
+        Date.parse(`${slotCalendarDateStr.value}T${slotTimeHm(slot.departure_time)}:00Z`),
+        normalizeCalendarEventDurationMinutes(waterRoute(product ?? slot)?.duration_minutes, 0),
+        "UTC",
+    );
+    if (end === null) {
+        return "";
+    }
+    const time = formatIsoInTimezone(end.iso, "UTC", slotCalendarDateLocale.value, { timeStyle: "short" });
+
+    return t("templateDaysList.untilLaterDay", { time, count: end.daysLater }, end.daysLater);
+}
+
 /** Without its product, a slot shows what it had when it was saved. */
 function slotCalendarTitle(slot: TemplateDaySlotOutput, product: ProductOutput | undefined): string {
     const name = isProductMissing(product)
         ? t("templateDaysList.productMissing")
         : String(product?.name ?? "").trim();
 
-    return [formatSlotTime(slot.departure_time, slotCalendarDateLocale.value), name, shapeDetails(product ?? slot)]
+    return [
+        formatSlotTime(slot.departure_time, slotCalendarDateLocale.value),
+        slotLaterDayEnd(slot, product),
+        name,
+        shapeDetails(product ?? slot),
+    ]
         .filter((part) => part !== "")
         .join(" · ");
 }
@@ -332,6 +358,13 @@ function slotEventPositionStyle(
         columnCount: ev.columnCount,
         durationMinutes: ev.durationMinutes,
     });
+}
+
+/** How many lines of a title fit in a block of this height. */
+function wholeLines(height: string): number {
+    const LINE_HEIGHT_PX = 14;
+
+    return Math.max(1, Math.floor(parseFloat(height) / LINE_HEIGHT_PX));
 }
 
 function openEditSlotDialogByEventId(id: string): void {

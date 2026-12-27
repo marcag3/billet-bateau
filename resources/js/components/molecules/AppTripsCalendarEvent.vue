@@ -11,10 +11,10 @@
             <template v-if="isCompact">
                 <b>{{ hour }}:<wbr>{{ minute }}</b>{{ " " }}
                 <span v-if="showsProduct" class="line-clamp-(--lines)" :style="{ '--lines': lines - 1 }">
-                    {{ event.productName }}
+                    {{ event.shortDescription }}
                 </span>
             </template>
-            <template v-else><b>{{ event.timeLabel }}</b> {{ event.productName }}</template>
+            <template v-else><b>{{ event.timeLabel }}</b> {{ event.shortDescription }}</template>
         </span>
     </q-btn>
 </template>
@@ -29,7 +29,7 @@ const props = defineProps<{
     event: TripCalendarEvent;
     /** Of the block, which follows the duration of the trip. */
     heightPx: number;
-    /** In a column of the week: only the time and the product. */
+    /** In a column of the week: only the time, the product, and the end on a later day. */
     isNarrow: boolean;
 }>();
 

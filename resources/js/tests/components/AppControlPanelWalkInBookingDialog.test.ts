@@ -253,6 +253,15 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         expect(total()).toBe('Total à encaisser : Gratuit');
     });
 
+    it('gives no total for more tickets than the trip has seats, and gives it again once corrected', async () => {
+        await openDialog();
+        await type('Quantité, Adulte', '99999999999999999999');
+        expect(total()).toBe('Total à encaisser : —');
+
+        await type('Quantité, Adulte', '8');
+        expect(total()).toBe('Total à encaisser : 200,00 $');
+    });
+
     it.each([
         ['today', '', 'Enregistrer et embarquer', 'Enregistrer'],
         ['another day', "Cette sortie n'est pas aujourd'hui.", 'Enregistrer', 'Enregistrer et embarquer'],

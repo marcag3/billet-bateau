@@ -68,7 +68,11 @@ class PowerSyncUploadNumberLimitsTest extends TestCase
     #[TestWith(['boats', 'capacity', 99_999_999_999, 'en', 'The capacity field must not be greater than 9999.'])]
     #[TestWith(['ticket_types', 'price_cents', 10_000_000, 'fr', 'Le prix ne peut pas dépasser 99 999,99 $.'])]
     #[TestWith(['ticket_types', 'price_cents', 10_000_000, 'en', 'The price cannot be more than $99,999.99.'])]
-    public function test_the_reason_gives_the_limit_as_staff_know_it(string $type, string $column, int $number, string $locale, string $reason): void
+    #[TestWith(['boats', 'capacity', 9_223_372_036_854_775_808.0, 'fr', 'Le champ capacité ne peut pas dépasser 9999.'])]
+    #[TestWith(['boats', 'capacity', 1e20, 'en', 'The capacity field must not be greater than 9999.'])]
+    #[TestWith(['boats', 'capacity', -1e20, 'en', 'The capacity field must be at least 0.'])]
+    #[TestWith(['ticket_types', 'price_cents', 1e30, 'fr', 'Le prix ne peut pas dépasser 99 999,99 $.'])]
+    public function test_the_only_reason_gives_the_limit_as_staff_know_it(string $type, string $column, int|float $number, string $locale, string $reason): void
     {
         $user = User::factory()->create();
         $row = $this->row($type, Program::factory()->withOwner($user)->create());
@@ -165,7 +169,7 @@ class PowerSyncUploadNumberLimitsTest extends TestCase
     }
 
     /**
-     * @param  array<string, int|string>  $data
+     * @param  array<string, int|float|string>  $data
      */
     private function upload(User $user, string $op, string $type, string $id, array $data, string $locale = 'fr'): TestResponse
     {

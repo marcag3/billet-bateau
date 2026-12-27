@@ -118,6 +118,7 @@ import { publicBookingTripHasAvailability } from '../utilities/public-booking-fi
 import { keepPublicBooking, readKeptPublicBooking } from '../utilities/public-booking-storage';
 import {
     countedTicketQuantities,
+    hasTooManyTickets,
     validatePublicBookingTickets,
     type TicketQuantityEntry,
 } from '../utilities/public-booking-validation';
@@ -274,6 +275,15 @@ const tripTicketTypeOptions = computed((): BookingTicketTypeOption[] =>
     offeredTicketTypes(ticketTypeOptions.value, selectedTrip.value?.ticket_constraints),
 );
 
+const isTooMany = computed(() =>
+    hasTooManyTickets({
+        ticketTypeOptions: tripTicketTypeOptions.value,
+        ticketQuantities: ticketQuantities.value,
+        freeSeats: selectedTrip.value?.remaining_capacity ?? null,
+        maxPerBooking: selectedTrip.value?.ticket_constraints?.max_per_booking,
+    }),
+);
+
 /** What the guest chose so far, null before the trip. */
 const chosenSummary = computed(() =>
     selectedTrip.value === undefined
@@ -282,13 +292,14 @@ const chosenSummary = computed(() =>
               productName: selectedTrip.value.product_name,
               departureAt: String(selectedTrip.value.scheduled_departure_at),
               timezone: programTimezone.value,
-              ticketSummary: formatTicketSummary(tripTicketTypeOptions.value, countedQuantities.value),
+              ticketSummary: isTooMany.value
+                  ? ''
+                  : formatTicketSummary(tripTicketTypeOptions.value, countedQuantities.value),
           },
 );
-const chosenPrice = computed(() => ({
-    ticketTypes: tripTicketTypeOptions.value,
-    quantities: countedQuantities.value,
-}));
+const chosenPrice = computed(() =>
+    isTooMany.value ? null : { ticketTypes: tripTicketTypeOptions.value, quantities: countedQuantities.value },
+);
 
 const ticketValidationState = computed(() =>
     validatePublicBookingTickets({

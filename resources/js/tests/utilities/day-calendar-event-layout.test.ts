@@ -4,6 +4,7 @@ import {
     calendarOpeningTime,
     computeCalendarEventHeightPx,
     DEFAULT_CALENDAR_EVENT_INTERVAL_MINUTES,
+    laterDayEnd,
     normalizeCalendarEventDurationMinutes,
     wallClockHmAfterMinutes,
 } from "../../utilities/day-calendar-event-layout";
@@ -165,5 +166,28 @@ describe("computeCalendarEventHeightPx", () => {
 
     it("matches timeDurationHeight for one hour", () => {
         expect(computeCalendarEventHeightPx(scope, "10:00", 60)).toBe(44);
+    });
+
+    it.each([
+        { time: "22:00", minutes: 120, height: 88 },
+        { time: "23:00", minutes: 90, height: 44 },
+        { time: "10:00", minutes: 25 * 60, height: 14 * 44 },
+        { time: "10:00", minutes: 48 * 60, height: 14 * 44 },
+    ])("stops at midnight for $minutes minutes from $time", ({ time, minutes, height }) => {
+        expect(computeCalendarEventHeightPx(scope, time, minutes)).toBe(height);
+    });
+});
+
+describe("laterDayEnd", () => {
+    const start = Date.parse("2026-06-22T03:00:00Z"); // Sunday at 23:00 in Toronto
+
+    it.each([
+        { minutes: 60, end: null },
+        { minutes: 0, end: null },
+        { minutes: 90, end: { iso: "2026-06-22T04:30:00.000Z", daysLater: 1 } },
+        { minutes: 24 * 60 + 60, end: { iso: "2026-06-23T04:00:00.000Z", daysLater: 2 } },
+        { minutes: 48 * 60, end: { iso: "2026-06-24T03:00:00.000Z", daysLater: 2 } },
+    ])("gives $end after $minutes minutes, in the timezone of the program", ({ minutes, end }) => {
+        expect(laterDayEnd(start, minutes, "America/Toronto")).toEqual(end);
     });
 });

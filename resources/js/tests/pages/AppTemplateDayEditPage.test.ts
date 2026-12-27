@@ -41,7 +41,12 @@ const SLOT = {
     internal_notes: null as string | null,
 };
 
-async function mountPage({ slot = {}, products = [RABASKA, SUNSET] }: { slot?: Partial<typeof SLOT>; products?: (typeof RABASKA | typeof SUNSET)[] }) {
+async function mountPage({ slot = {}, products = [RABASKA, SUNSET], minutes = 45 }: {
+    slot?: Partial<typeof SLOT>;
+    products?: (typeof RABASKA | typeof SUNSET)[];
+    /** Of the route. */
+    minutes?: number | null;
+}) {
     const slots = localCollection([{ ...SLOT, ...slot }]);
     const templateDays = localCollection([{ id: 'day-1', program_id, name: 'Semaine' }]);
     Object.assign(context, {
@@ -51,7 +56,7 @@ async function mountPage({ slot = {}, products = [RABASKA, SUNSET] }: { slot?: P
     Object.assign(context.collections as object, {
         products: shallowRef(localCollection(products)),
         boat_types: shallowRef(localCollection([{ id: 'canoe', program_id, name: 'Canot' }])),
-        water_routes: shallowRef(localCollection([{ id: 'loop', program_id, name: 'Boucle', duration_minutes: 45 }])),
+        water_routes: shallowRef(localCollection([{ id: 'loop', program_id, name: 'Boucle', duration_minutes: minutes }])),
         ticket_types: shallowRef(localCollection([{ id: 'adult', program_id, title: 'Adulte' }])),
         template_days: shallowRef(templateDays),
         template_day_slots: shallowRef(slots),
@@ -154,6 +159,22 @@ describe('the slots of a template day', () => {
 
         expect(text(slotButton())).toContain('10 h 00 · Produit à choisir · Capacité : 8 · Canot · Boucle');
         expect(slotButton().find('.q-icon').text()).toBe('warning');
+    });
+
+    it.each([
+        { minutes: 60, end: '' },
+        { minutes: 90, end: "jusqu'au lendemain 00 h 30 · " },
+        { minutes: 39 * 60, end: "jusqu'à 14 h 00, 2 jours plus tard · " },
+    ])('say when they end on a later day: $minutes minutes from 23:00', async ({ minutes, end }) => {
+        const { slotButton } = await mountPage({ slot: { departure_time: '23:00:00' }, minutes });
+
+        expect(text(slotButton())).toBe(`23 h 00 · ${end}Rabaska · Capacité : 10 · Canot · Boucle`);
+    });
+
+    it('do not make up an end when the duration of their route is unknown', async () => {
+        const { slotButton } = await mountPage({ slot: { departure_time: '23:45:00' }, minutes: null });
+
+        expect(text(slotButton())).toBe('23 h 45 · Rabaska · Capacité : 10 · Canot · Boucle');
     });
 });
 

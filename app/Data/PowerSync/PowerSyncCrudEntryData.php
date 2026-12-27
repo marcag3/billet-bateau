@@ -29,6 +29,27 @@ final class PowerSyncCrudEntryData extends Data
     ) {}
 
     /**
+     * JSON gives a float for a whole number that PHP cannot hold. As the nearest integer, it is refused for its size,
+     * and not first for not being whole.
+     *
+     * @param  array<string, mixed>  $properties
+     * @return array<string, mixed>
+     */
+    public static function prepareForPipeline(array $properties): array
+    {
+        if (is_array($properties['data'] ?? null)) {
+            $properties['data'] = array_map(static fn (mixed $value): mixed => match (true) {
+                ! is_float($value) => $value,
+                $value >= PHP_INT_MAX => PHP_INT_MAX,
+                $value <= PHP_INT_MIN => PHP_INT_MIN,
+                default => $value,
+            }, $properties['data']);
+        }
+
+        return $properties;
+    }
+
+    /**
      * @return array<int, string>
      */
     public static function ops(): array

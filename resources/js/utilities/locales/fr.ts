@@ -759,6 +759,7 @@ export default {
         goToday: "Aujourd'hui",
         prev: "Période précédente",
         next: "Période suivante",
+        until: "jusqu'au {end}",
         viewDay: "Jour",
         viewWeek: "Semaine",
         viewMonth: "Mois",
@@ -1355,6 +1356,7 @@ export default {
             "Impossible de charger cette journée type. Elle a peut-être été supprimée ou vous n'y avez pas accès.",
         detailsSection: "Détails de la journée type",
         slotCalendarSection: "Horaire du jour",
+        untilLaterDay: "jusqu'au lendemain {time} | jusqu'à {time}, {count} jours plus tard",
         slotCalendarHint:
             "Cliquez sur une case horaire pour ajouter un créneau à cette heure. Cliquez sur un créneau existant pour le modifier.",
         saveChanges: "Enregistrer",

@@ -245,6 +245,12 @@ describe('PublicProgramDetailPage', () => {
         const chosen = ['Product', 'Sunday, February 1, 2026 at 5:00 AM', '2 × Adult', '$50.00'];
         chosen.forEach((part) => expect(summary()).toContain(part));
 
+        const quantity = wrapper.get('[aria-label="publicBooking.ticketQuantity"]');
+        await quantity.setValue('99999999999999999999');
+        expect(summary()).toContain('totalLabel—');
+        expect(summary()).not.toMatch(/\$|× Adult|payOnSite/);
+        await quantity.setValue('2');
+
         await press('publicBooking.continue');
         chosen.forEach((part) => expect(summary()).toContain(part));
 

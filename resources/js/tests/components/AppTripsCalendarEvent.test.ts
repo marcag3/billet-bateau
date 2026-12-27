@@ -13,7 +13,7 @@ function mountEvent({ columnCount = 1, heightPx = HOUR, isNarrow = true, isCance
         id: 'trip-1',
         title: '3 h 16 · Tour · 12 places',
         timeLabel: '3 h 16',
-        productName: 'Tour',
+        shortDescription: 'Tour',
         description: 'Tour · 12 places',
         isCancelled,
         date: '2026-06-15',

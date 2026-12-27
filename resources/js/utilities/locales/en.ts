@@ -742,6 +742,7 @@ export default {
         goToday: "Today",
         prev: "Previous period",
         next: "Next period",
+        until: "until {end}",
         viewDay: "Day",
         viewWeek: "Week",
         viewMonth: "Month",
@@ -1329,6 +1330,7 @@ export default {
             "This template day could not be loaded. It may have been removed or you may not have access.",
         detailsSection: "Template day details",
         slotCalendarSection: "Day schedule",
+        untilLaterDay: "until {time} the next day | until {time}, {count} days later",
         slotCalendarHint:
             "Click a time cell to add a slot with that departure time. Click an existing slot to edit it.",
         saveChanges: "Save changes",

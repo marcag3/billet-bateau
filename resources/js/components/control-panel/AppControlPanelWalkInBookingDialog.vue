@@ -116,6 +116,7 @@ import { useFormBaseline } from '../../composables/useFormBaseline';
 import {
     countedTicketQuantities,
     defaultTicketQuantities,
+    hasTooManyTickets,
     ticketTypeMaximumReasons,
     validateWalkInBookingTickets,
     type TicketQuantityEntry,
@@ -185,9 +186,6 @@ const { customAnswers, answerValidation, hasChangedAnswers, resetCustomAnswers }
 const ticketTypeTitlesById = computed(() =>
     Object.fromEntries(props.ticketTypeOptions.map(({ id, title }) => [id, title])),
 );
-const total = computed((): string =>
-    formatTicketTotal(props.ticketTypeOptions, countedQuantities.value, String(locale.value), t),
-);
 
 /** The guest of a trip of today is at the dock. */
 const boardsByDefault = computed(() => props.otherDayNotice === '');
@@ -219,6 +217,16 @@ const ticketValidation = computed(() =>
         freeSeats: freeSeats.value,
         t,
     }),
+);
+
+const total = computed((): string =>
+    hasTooManyTickets({
+        ticketTypeOptions: props.ticketTypeOptions,
+        ticketQuantities: ticketQuantities.value,
+        freeSeats: freeSeats.value,
+    })
+        ? '—'
+        : formatTicketTotal(props.ticketTypeOptions, countedQuantities.value, String(locale.value), t),
 );
 
 /** Shown at once: another device may take the seats while the form is being filled. */

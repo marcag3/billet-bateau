@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BookingTicketTypeOption, BookingTripOption } from '../../models/public-booking/public-booking.types';
-import { validatePublicBookingTickets } from '../../utilities/public-booking-validation';
+import { hasTooManyTickets, validatePublicBookingTickets } from '../../utilities/public-booking-validation';
 
 const ticketTypes: BookingTicketTypeOption[] = [
     {
@@ -255,5 +255,21 @@ describe('validatePublicBookingTickets on a trip with constraints', () => {
             canContinue: false,
             errors: { adult: 'publicBooking.maxPerBooking:{"max":"4"}' },
         });
+    });
+});
+
+describe('hasTooManyTickets', () => {
+    it.each([
+        { name: 'as many as there are seats', adult: 3, child: 3, isTooMany: false },
+        { name: 'more than the seats', adult: 3, child: 4, isTooMany: true },
+        { name: 'more than the maximum of a type', adult: 6, child: 0, isTooMany: true },
+        { name: 'more than a booking takes', adult: 3, child: 2, maxPerBooking: 4, isTooMany: true },
+        { name: 'fewer than the minimum of a type', adult: 1, child: 0, isTooMany: false },
+        { name: 'a text', adult: '2,5', child: 1, isTooMany: false },
+        { name: 'unknown seats', adult: 0, child: 500, freeSeats: null, isTooMany: false },
+    ])('says $isTooMany for $name', ({ adult, child, freeSeats = 6, maxPerBooking, isTooMany }) => {
+        expect(
+            hasTooManyTickets({ ticketTypeOptions: ticketTypes, ticketQuantities: { adult, child }, freeSeats, maxPerBooking }),
+        ).toBe(isTooMany);
     });
 });

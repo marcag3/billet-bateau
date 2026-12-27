@@ -51,7 +51,7 @@ function trip(id: string, at: string): Row {
 }
 
 async function openPage(
-    rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[] },
+    rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[]; waterRoutes?: Row[] },
     collections: Record<string, unknown> = {},
 ) {
     const collection = (initial: Row[] = []) => shallowRef(localCollection(initial));
@@ -69,9 +69,9 @@ async function openPage(
                 },
             ]),
             trips,
-            products: collection([{ id: 'product-1', program_id: PROGRAM_ID, name: 'Tour', capacity: 12 }]),
+            products: collection([{ id: 'product-1', program_id: PROGRAM_ID, name: 'Tour', capacity: 12, water_route_id: 'route-1' }]),
             boat_types: collection(),
-            water_routes: collection(),
+            water_routes: collection(rows.waterRoutes),
             bookings: collection(rows.bookings),
             voyages,
             template_days: collection(),
@@ -265,6 +265,59 @@ describe('click on a trip', () => {
 
         expect(mocks.openEditModal).toHaveBeenCalledExactlyOnceWith('monday');
         expect(mocks.openCreateModal).not.toHaveBeenCalled();
+    });
+});
+
+describe('a trip that ends on a later day', () => {
+    const route = (minutes: number | null): Row => ({
+        id: 'route-1',
+        program_id: PROGRAM_ID,
+        name: 'Loop',
+        duration_minutes: minutes,
+    });
+    /** Of the block of the only trip: what it shows, how a screen reader names it, and its height in hours. */
+    async function openBlock(view: string, at: string, minutes: number | null) {
+        mocks.route.query.view = view;
+        const { wrapper } = await openPage({
+            trips: [trip('trip-1', at)],
+            waterRoutes: [route(minutes)],
+        });
+        const button = await vi.waitFor(() => {
+            const shown = wrapper.findAll('button').filter((one) => one.text().includes('Tour'));
+            expect(shown).toHaveLength(1);
+            return shown[0];
+        });
+
+        return {
+            text: button.text().replace(/\s+/g, ' '),
+            name: button.attributes('aria-label')?.replace(/\s+/g, ' '),
+            hours: () => parseFloat((button.element.parentElement as HTMLElement).style.height) / HOUR_HEIGHT,
+        };
+    }
+
+    it.each([
+        { at: '2026-06-15T23:00', minutes: 90, end: 'until Tuesday 12:30 a.m.', hours: 1 },
+        { at: '2026-06-15T10:00', minutes: 25 * 60, end: 'until Tuesday 11:00 a.m.', hours: 14 },
+        { at: '2026-06-15T10:00', minutes: 52 * 60, end: 'until Wednesday 2:00 p.m.', hours: 14 },
+    ])('says when after $minutes minutes, and stops at midnight', async ({ at, minutes, end, hours }) => {
+        const day = await openBlock('day', at, minutes);
+        expect(day.text).toContain(`· Tour · ${end} ·`);
+        expect(day.hours()).toBe(hours);
+
+        const week = await openBlock('week', at, minutes);
+        expect(week.text).toMatch(new RegExp(`Tour · ${end}$`));
+        expect(week.name!.startsWith(week.text)).toBe(true);
+        expect(week.hours()).toBe(hours);
+
+        expect((await openBlock('month', at, minutes)).text).toContain(`· Tour · ${end} ·`);
+    });
+
+    it.each([
+        { at: '2026-06-15T10:00', minutes: 90 },
+        { at: '2026-06-15T22:30', minutes: 90 },
+        { at: '2026-06-15T23:45', minutes: null },
+    ])('says nothing for $minutes minutes from $at', async ({ at, minutes }) => {
+        expect((await openBlock('day', at, minutes)).text).not.toContain('until');
     });
 });
 

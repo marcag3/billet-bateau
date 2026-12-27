@@ -63,8 +63,11 @@ const props = defineProps<{
     /** Before the booking exists, only its trip and its tickets are known. A line without a value is left out. */
     booking: Pick<PublicBookingPreview, 'productName' | 'departureAt' | 'timezone' | 'ticketSummary'> &
         Partial<PublicBookingPreview>;
-    /** What the guest chose so far, before the booking exists. */
-    price?: { ticketTypes: readonly (PricedTicketType & { id: string })[]; quantities: Readonly<Record<string, number>> };
+    /** What the guest chose so far, before the booking exists. Null shows « — »: the trip does not take these tickets. */
+    price?: {
+        ticketTypes: readonly (PricedTicketType & { id: string })[];
+        quantities: Readonly<Record<string, number>>;
+    } | null;
     /** Of a booking that exists. Without it, no total is shown. */
     total?: BookingTotal | null;
     /** On one line each, without the image and the description of the product. */
@@ -95,6 +98,9 @@ const departure = computed((): string =>
 );
 
 const totalText = computed((): string => {
+    if (props.price === null) {
+        return '—';
+    }
     if (props.price !== undefined) {
         return formatTicketTotal(props.price.ticketTypes, props.price.quantities, String(locale.value), t);
     }
@@ -102,6 +108,9 @@ const totalText = computed((): string => {
 });
 
 const hasSomethingToPay = computed((): boolean => {
+    if (props.price === null) {
+        return false;
+    }
     const total =
         props.price === undefined ? props.total : totalOfChosenTickets(props.price.ticketTypes, props.price.quantities);
     return total != null && isPaymentDue(total);

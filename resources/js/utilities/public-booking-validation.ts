@@ -52,6 +52,30 @@ export function ticketEntryErrors(input: {
     return errors;
 }
 
+/**
+ * Whether the tickets go past a maximum: their total then means nothing, and may be absurd.
+ *
+ * @param input.freeSeats Seats free on the trip, or null without a known capacity.
+ */
+export function hasTooManyTickets(input: {
+    ticketTypeOptions: Pick<BookingTicketTypeOption, 'id' | 'max_per_purchase'>[];
+    ticketQuantities: Record<string, TicketQuantityEntry>;
+    freeSeats: number | null;
+    maxPerBooking?: number | null;
+}): boolean {
+    const { ticketTypeOptions, ticketQuantities, freeSeats, maxPerBooking } = input;
+    const chosen = ticketTypeOptions.map(({ id, max_per_purchase: max }) => ({
+        max,
+        quantity: normalizePublicBookingTicketQuantity(ticketQuantities[id]),
+    }));
+    const total = chosen.reduce((sum, { quantity }) => sum + quantity, 0);
+
+    return (
+        total > Math.min(freeSeats ?? Infinity, maxPerBooking ?? Infinity) ||
+        chosen.some(({ max, quantity }) => quantity > (max ?? Infinity))
+    );
+}
+
 export function validatePublicBookingTickets(input: {
     ticketTypeOptions: BookingTicketTypeOption[];
     ticketQuantities: Record<string, TicketQuantityEntry>;

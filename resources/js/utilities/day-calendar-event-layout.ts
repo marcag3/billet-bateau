@@ -3,6 +3,8 @@
  * overlapping intervals and absolute positioning.
  */
 
+import { toTimezoneDateYmd } from "./program-timezone-datetime";
+
 export interface DayCalendarLayoutColumns {
     columnIndex: number;
     columnCount: number;
@@ -17,6 +19,30 @@ export interface DayCalendarEventPositionScope {
 export const DEFAULT_CALENDAR_EVENT_INTERVAL_MINUTES = 30;
 
 const DEFAULT_MIN_EVENT_HEIGHT_PX = 24;
+
+const DAY_MINUTES = 24 * 60;
+const MINUTE_MS = 60_000;
+
+/**
+ * The end of an event that goes on after its day, which is all that a calendar draws of it. Null when it ends on
+ * its day, at midnight included.
+ */
+export function laterDayEnd(
+    startMs: number,
+    durationMinutes: number,
+    timezone: string,
+): { iso: string; daysLater: number } | null {
+    const dayOf = (ms: number) =>
+        Date.parse(String(toTimezoneDateYmd(new Date(ms).toISOString(), timezone)));
+    const endMs = startMs + durationMinutes * MINUTE_MS;
+    if (durationMinutes <= 0 || dayOf(endMs - 1) === dayOf(startMs)) {
+        return null;
+    }
+    return {
+        iso: new Date(endMs).toISOString(),
+        daysLater: Math.round((dayOf(endMs) - dayOf(startMs)) / (DAY_MINUTES * MINUTE_MS)),
+    };
+}
 
 /** `HH:mm` + minutes, wrapping at 24h (calendar day view). */
 export function wallClockHmAfterMinutes(time: string, minutes: number): string {
@@ -52,6 +78,7 @@ export function calendarOpeningTime(eventTimes: readonly string[]): string {
  * Event bar height in pixels using the same scale as {@link DayCalendarEventPositionScope.timeStartPos}.
  * Prefer this over {@link DayCalendarEventPositionScope.timeDurationHeight} so bar height matches
  * the rendered interval grid when QCalendar's body metrics differ from interval-height alone.
+ * The bar stops at midnight, where the grid ends.
  */
 export function computeCalendarEventHeightPx(
     scope: DayCalendarEventPositionScope,
@@ -63,7 +90,11 @@ export function computeCalendarEventHeightPx(
     if (top === false) {
         return Math.max(scope.timeDurationHeight(durationMinutes), minHeightPx);
     }
-    const endTime = wallClockHmAfterMinutes(startTime, durationMinutes);
+    const [hour, minute] = startTime.split(":").map(Number);
+    const endTime =
+        hour * 60 + minute + durationMinutes >= DAY_MINUTES
+            ? "24:00"
+            : wallClockHmAfterMinutes(startTime, durationMinutes);
     const bottom = scope.timeStartPos(endTime, true);
     if (bottom === false || bottom <= top) {
         return Math.max(scope.timeDurationHeight(durationMinutes), minHeightPx);
