@@ -292,7 +292,7 @@ export default {
                 "Its data are not arriving. The sync status, at the top of the page, tells why.",
         },
         programsMissing: {
-            title: "The list of your programs has not been loaded on this device yet.",
+            title: "The full list of your programs has not been loaded on this device yet.",
             networkHint:
                 "Loading it needs an internet connection. It will appear here as soon as the network is back.",
             blockedHint:

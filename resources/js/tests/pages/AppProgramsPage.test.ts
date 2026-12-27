@@ -26,15 +26,16 @@ beforeEach(() => {
     resetAppMediaConfig();
 });
 
-function openPage(programs: { id: string; name: string; description?: string; banner_object_key?: string }[] = []) {
+function openPage(programs: { id: string; name: string; description?: string; banner_object_key?: string; end_date?: string }[] = []) {
+    const collection = localCollection(programs);
     mocks.context = {
         hasBootstrappedCollection: ref(true),
         persistenceUnavailable: ref(false),
         initialUserScopeSyncComplete: isListReceived,
-        collections: { programs: shallowRef(localCollection(programs)) },
+        collections: { programs: shallowRef(collection) },
     };
 
-    return mountPage(AppProgramsPage);
+    return Object.assign(mountPage(AppProgramsPage), { programs: collection });
 }
 
 async function change(health: Partial<typeof syncHealthSnapshot.value>) {
@@ -43,7 +44,7 @@ async function change(health: Partial<typeof syncHealthSnapshot.value>) {
 }
 
 it('says that a list never received needs a connection, then shows it once it is here', async () => {
-    const page = openPage([{ id: 'program-1', name: 'Essai local' }]);
+    const page = openPage();
     const status = page.get('[role="status"]');
     expect(status.text()).toContain('Synchronisation de vos programmes…');
     expect(page.find('.q-skeleton').exists()).toBe(true);
@@ -52,11 +53,33 @@ it('says that a list never received needs a connection, then shows it once it is
     expect(status.text()).toContain('Il faut une connexion Internet');
     expect(status.text()).not.toContain('Synchronisation de vos programmes…');
     expect(page.find('.q-skeleton').exists()).toBe(false);
+    expect(page.text()).not.toContain('Aucun programme');
 
+    page.programs.insert({ id: 'program-1', name: 'Essai local' });
     isListReceived.value = true;
     await flushPromises();
     expect(page.find('[role="status"]').exists()).toBe(false);
     expect(page.text()).toContain('Modifier');
+});
+
+it('shows a program created before the list was received, under the notice', async () => {
+    const page = openPage([
+        { id: 'program-1', name: 'Créé ici' },
+        { id: 'program-2', name: 'Fini', end_date: '2020-01-01' },
+    ]);
+    await flushPromises();
+    expect(page.get('[role="status"]').text()).toContain('Synchronisation de vos programmes…');
+    expect(page.find('.q-skeleton').exists()).toBe(false);
+    expect(page.text()).toContain('Créé ici');
+
+    await change({ browserOnline: false });
+    expect(page.get('[role="status"]').text()).toContain('La liste complète de vos programmes');
+    expect(page.text()).toContain('Créé ici');
+    expect(page.text()).not.toContain('Fini');
+
+    await page.findAll('.q-tab')[1].trigger('click');
+    expect(page.text()).toContain('Fini');
+    expect(page.text()).not.toContain('Créé ici');
 });
 
 it('points to the sync status when the server answers but the list does not come', async () => {

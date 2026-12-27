@@ -302,7 +302,7 @@ export default {
                 "Ses données n'arrivent pas. L'état de la synchronisation, en haut de la page, dit pourquoi.",
         },
         programsMissing: {
-            title: "La liste de vos programmes n'a pas encore été chargée sur cet appareil.",
+            title: "La liste complète de vos programmes n'a pas encore été chargée sur cet appareil.",
             networkHint:
                 "Il faut une connexion Internet pour la charger. Elle s'affichera ici dès le retour du réseau.",
             blockedHint:

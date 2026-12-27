@@ -28,7 +28,7 @@
                 :network-hint="t('sync.programsMissing.networkHint')"
                 :blocked-hint="t('sync.programsMissing.blockedHint')"
             >
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mt-4">
+                <div v-if="filteredPrograms.length === 0" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mt-4">
                     <q-card v-for="i in 3" :key="`prog-skel-${i}`">
                         <q-skeleton height="160px" square />
                         <q-card-section>
@@ -38,8 +38,9 @@
                     </q-card>
                 </div>
             </AppSyncPendingNotice>
-            <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                <AppEmptyListRow class="col-span-full" :rows="filteredPrograms" is-ready :message="emptyListMessage" />
+            <!-- Also while the list is missing: a program created on this device is already here. -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mt-4">
+                <AppEmptyListRow class="col-span-full" :rows="filteredPrograms" :is-ready="!sync.isContentPending" :message="emptyListMessage" />
                 <div v-for="program in filteredPrograms" :key="String(program.id)">
                     <q-card>
                         <AppCaptionedImage :src="programListBannerSrc(program)" :ratio="16 / 9"
