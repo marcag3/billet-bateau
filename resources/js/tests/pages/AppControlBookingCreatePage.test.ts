@@ -1,12 +1,9 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, ref, shallowRef } from 'vue';
-import { createI18n } from 'vue-i18n';
+import { ref, shallowRef } from 'vue';
 import AppControlBookingCreatePage from '../../pages/AppControlBookingCreatePage.vue';
-import { quasarOptions } from '../../quasar.options';
-import fr from '../../utilities/locales/fr';
 import { localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, push: vi.fn(), notify: vi.fn() }));
 
@@ -62,19 +59,7 @@ async function openPage(questions: string[], rows: Record<string, (Record<string
         powerSyncDbRef: shallowRef({}),
         collections,
     };
-    const wrapper = mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppControlBookingCreatePage))) },
-        {
-            attachTo: document.body,
-            global: {
-                plugins: [
-                    [Quasar, quasarOptions],
-                    createI18n({ legacy: false, locale: 'fr', messages: { fr } }),
-                ],
-                stubs: { RouterLink: true },
-            },
-        },
-    );
+    const wrapper = mountPage(AppControlBookingCreatePage);
     await flushPromises();
 
     return {

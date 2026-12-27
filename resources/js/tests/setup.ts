@@ -1,7 +1,13 @@
+import { createPinia, setActivePinia } from 'pinia';
 import type { App } from 'vue';
-import { afterEach } from 'vitest';
+import { afterEach, beforeEach } from 'vitest';
 
 type AppElement = Element & { __vue_app__?: App };
+
+/** Every test starts with empty stores, which a component finds without the plugin. */
+beforeEach(() => {
+    setActivePinia(createPinia());
+});
 
 /**
  * Every test starts on an empty page. Runs after the `afterEach` of the test files.

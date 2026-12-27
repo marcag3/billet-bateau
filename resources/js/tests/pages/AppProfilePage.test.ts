@@ -1,12 +1,8 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { createPinia, setActivePinia } from 'pinia';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h } from 'vue';
 import AppProfilePage from '../../pages/AppProfilePage.vue';
-import { quasarOptions } from '../../quasar.options';
 import { useAuthStore } from '../../store/auth.store';
-import { i18n } from '../../utilities/i18n';
+import { mountPage } from '../mocks/mount-page';
 
 vi.mock('../../powersync/bootstrap', () => ({
     bootstrapAppPowerSync: vi.fn(async () => undefined),
@@ -19,10 +15,7 @@ let isNetworkUp: boolean;
 let server: { name: string; pending_email?: string };
 
 function openPage() {
-    return mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppProfilePage))) },
-        { attachTo: document.body, global: { plugins: [[Quasar, quasarOptions], i18n] } },
-    );
+    return mountPage(AppProfilePage, { locale: 'en' });
 }
 
 enableAutoUnmount(afterEach);
@@ -30,7 +23,6 @@ enableAutoUnmount(afterEach);
 beforeEach(() => {
     isNetworkUp = true;
     server = { name: 'Marie' };
-    setActivePinia(createPinia());
     vi.stubGlobal(
         'fetch',
         vi.fn(async (_url: string, init?: RequestInit) => {

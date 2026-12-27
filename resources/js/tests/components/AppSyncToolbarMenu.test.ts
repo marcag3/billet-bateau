@@ -1,6 +1,5 @@
 import type { SyncStatus } from '@powersync/common';
 import { mount, type VueWrapper } from '@vue/test-utils';
-import { createPinia, setActivePinia } from 'pinia';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AppSyncToolbarMenu from '../../components/AppSyncToolbarMenu.vue';
@@ -64,7 +63,6 @@ beforeEach(() => {
     vi.useFakeTimers();
     isOnline = true;
     vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => isOnline);
-    setActivePinia(createPinia());
     useAuthStore().$patch({ user: { id: 'user' } as never, isAuthenticated: true });
     trackBrowserOnlineForSyncHealth();
     hasBootstrappedCollection.value = true;

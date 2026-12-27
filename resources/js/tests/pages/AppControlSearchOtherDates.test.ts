@@ -1,14 +1,11 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, ref, shallowRef, type Component } from 'vue';
-import { createI18n } from 'vue-i18n';
+import { ref, shallowRef, type Component } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AppControlBookingsPage from '../../pages/AppControlBookingsPage.vue';
 import AppControlVoyagesPage from '../../pages/AppControlVoyagesPage.vue';
-import { quasarOptions } from '../../quasar.options';
-import fr from '../../utilities/locales/fr';
 import { localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -80,20 +77,10 @@ async function openPage(page: Component, departures: Departure[]) {
     });
     await router.push('/program-1');
 
-    const wrapper = mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(page))) },
-        {
-            attachTo: document.body,
-            global: {
-                plugins: [
-                    router,
-                    [Quasar, quasarOptions],
-                    createI18n({ legacy: false, locale: 'fr', messages: { fr } }),
-                ],
-                stubs: { AppControlBookingEditDialog: true, AppControlVoyageEditDialog: true },
-            },
-        },
-    );
+    const wrapper = mountPage(page, {
+        router,
+        stubs: { AppControlBookingEditDialog: true, AppControlVoyageEditDialog: true },
+    });
     await flushPromises();
 
     const table = () => wrapper.getComponent({ name: 'AppControlAdminTable' });

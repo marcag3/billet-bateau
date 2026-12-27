@@ -1,13 +1,11 @@
-import { enableAutoUnmount, mount } from '@vue/test-utils';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
-import { h, ref, shallowRef } from 'vue';
-import { createI18n } from 'vue-i18n';
+import { ref, shallowRef } from 'vue';
 import AppTemplateDayCreatePage from '../../pages/AppTemplateDayCreatePage.vue';
-import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { button } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, push: vi.fn() }));
 
@@ -27,13 +25,7 @@ it('asks for a name at the field, then creates the template day and opens it', a
         activeProgramIdRef: ref('program-1'),
         collections: { template_days: shallowRef(templateDays) },
     });
-    mount(() => h(QLayout, () => h(QPageContainer, () => h(AppTemplateDayCreatePage))), {
-        attachTo: document.body,
-        global: {
-            plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })],
-            stubs: { RouterLink: true },
-        },
-    });
+    mountPage(AppTemplateDayCreatePage);
     const name = document.querySelector<HTMLInputElement>(`input[aria-label="${fr.templateDaysList.name}"]`)!;
     const type = (value: string) => {
         name.value = value;

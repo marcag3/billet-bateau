@@ -1,12 +1,8 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { createPinia, setActivePinia } from 'pinia';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { h } from 'vue';
 import AppConfirmEmailPage from '../../pages/AppConfirmEmailPage.vue';
-import { quasarOptions } from '../../quasar.options';
 import { useAuthStore } from '../../store/auth.store';
-import { i18n } from '../../utilities/i18n';
+import { mountPage } from '../mocks/mount-page';
 
 vi.mock('../../powersync/bootstrap', () => ({
     bootstrapAppPowerSync: vi.fn(async () => undefined),
@@ -24,10 +20,7 @@ let confirmation: () => Response;
 const sentTokens: string[] = [];
 
 function openPage() {
-    return mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppConfirmEmailPage))) },
-        { attachTo: document.body, global: { plugins: [[Quasar, quasarOptions], i18n], stubs: { RouterLink: true } } },
-    );
+    return mountPage(AppConfirmEmailPage, { locale: 'en' });
 }
 
 enableAutoUnmount(afterEach);
@@ -35,7 +28,6 @@ enableAutoUnmount(afterEach);
 beforeEach(() => {
     sentTokens.length = 0;
     confirmation = () => Response.json({ user: { ...MARIE, email: 'new@example.com', pending_email: null } });
-    setActivePinia(createPinia());
     vi.stubGlobal(
         'fetch',
         vi.fn(async (_url: string, init?: RequestInit) => {

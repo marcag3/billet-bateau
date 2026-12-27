@@ -3,7 +3,6 @@ import type {
     PowerSyncLogger,
 } from "@powersync/common";
 import { flushPromises } from "@vue/test-utils";
-import { createPinia, setActivePinia } from "pinia";
 import { Notify } from "quasar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -107,7 +106,6 @@ function signIn(id: string): void {
 }
 
 beforeEach(() => {
-    setActivePinia(createPinia());
     signIn("user-a");
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 });

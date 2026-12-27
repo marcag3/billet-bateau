@@ -1,13 +1,11 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { QLayout, QPageContainer, Quasar, Screen } from 'quasar';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
+import { Screen } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, ref, shallowRef } from 'vue';
-import { createI18n } from 'vue-i18n';
+import { ref, shallowRef } from 'vue';
 import { createCollection } from '@tanstack/db';
 import AppControlBookingsPage from '../../pages/AppControlBookingsPage.vue';
-import { quasarOptions } from '../../quasar.options';
-import fr from '../../utilities/locales/fr';
 import { localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -62,16 +60,7 @@ async function settle(): Promise<void> {
 
 async function openPage({ isPhone = false } = {}) {
     Screen.lt.sm = isPhone;
-    const wrapper = mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppControlBookingsPage))) },
-        {
-            attachTo: document.body,
-            global: {
-                plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })],
-                stubs: { RouterLink: true, AppControlBookingEditDialog: true },
-            },
-        },
-    );
+    const wrapper = mountPage(AppControlBookingsPage, { stubs: { AppControlBookingEditDialog: true } });
     await settle();
     return {
         text: () => wrapper.get(isPhone ? 'article' : 'tbody tr').text(),

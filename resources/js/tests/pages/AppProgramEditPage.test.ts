@@ -1,11 +1,9 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, reactive, ref, shallowRef } from 'vue';
+import { reactive, ref, shallowRef } from 'vue';
 import AppProgramEditPage from '../../pages/AppProgramEditPage.vue';
-import { quasarOptions } from '../../quasar.options';
-import { i18n } from '../../utilities/i18n';
 import { localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 type Membership = { id: string; program_id: string; user_id: string; role: string };
 type QueueListener = { onResult: (result: { array: unknown[] }) => void };
@@ -44,17 +42,12 @@ function setWaitingCreations(ids: string[]): void {
 }
 
 async function openPage() {
-    const wrapper = mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppProgramEditPage))) },
-        {
-            global: {
-                plugins: [[Quasar, quasarOptions], i18n],
-                stubs: {
-                    AppProgramForm: { template: '<form><slot name="actions" :isSubmitting="false" :fieldsDisabled="false" /></form>' },
-                },
-            },
+    const wrapper = mountPage(AppProgramEditPage, {
+        locale: 'en',
+        stubs: {
+            AppProgramForm: { template: '<form><slot name="actions" :isSubmitting="false" :fieldsDisabled="false" /></form>' },
         },
-    );
+    });
     await flushPromises();
 
     return {

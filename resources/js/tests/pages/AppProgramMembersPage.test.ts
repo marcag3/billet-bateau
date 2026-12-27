@@ -1,11 +1,9 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, ref, shallowRef } from 'vue';
+import { ref, shallowRef } from 'vue';
 import AppProgramMembersPage from '../../pages/AppProgramMembersPage.vue';
-import { quasarOptions } from '../../quasar.options';
-import { i18n } from '../../utilities/i18n';
 import { localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -41,10 +39,7 @@ let answer: Answer;
 
 async function openPage(first: Answer) {
     answer = first;
-    const wrapper = mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppProgramMembersPage))) },
-        { attachTo: document.body, global: { plugins: [[Quasar, quasarOptions], i18n] } },
-    );
+    const wrapper = mountPage(AppProgramMembersPage, { locale: 'en' });
     await flushPromises();
 
     return wrapper;

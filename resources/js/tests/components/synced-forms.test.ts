@@ -1,15 +1,13 @@
-import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
-import { h, reactive, ref, shallowRef, type Component, type SetupContext } from 'vue';
-import { createI18n } from 'vue-i18n';
+import { reactive, ref, shallowRef, type Component } from 'vue';
 import AppPolylineTraceField from '../../components/molecules/AppPolylineTraceField.vue';
 import AppWaterRouteForm from '../../components/molecules/AppWaterRouteForm.vue';
 import AppBoatEditPage from '../../pages/AppBoatEditPage.vue';
 import AppProgramEditPage from '../../pages/AppProgramEditPage.vue';
-import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, route: { params: {} } }));
 
@@ -50,16 +48,7 @@ async function mountForm(form: Component, props: Record<string, unknown> = {}) {
         powerSyncDbRef: shallowRef(null),
         collections: Object.fromEntries(Object.entries(collections).map(([name, rows]) => [name, shallowRef(rows)])),
     };
-    // A page shows nothing out of a layout.
-    const Layout = (_props: object, { attrs }: SetupContext) => h(QLayout, () => h(QPageContainer, () => h(form, attrs)));
-    const wrapper = mount(Object.assign(Layout, { inheritAttrs: false }), {
-        attachTo: document.body,
-        attrs: props,
-        global: {
-            plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })],
-            stubs: { RouterLink: true, [AppPolylineTraceField.__name ?? '']: true },
-        },
-    });
+    const wrapper = mountPage(form, { props, stubs: { [AppPolylineTraceField.__name ?? '']: true } });
     await flushPromises();
 
     return { wrapper, collections };

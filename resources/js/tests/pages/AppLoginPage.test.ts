@@ -1,11 +1,9 @@
-import { flushPromises, mount } from '@vue/test-utils';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import AppLoginPage from '../../pages/AppLoginPage.vue';
 import { countUnsentWrites } from '../../powersync/bootstrap';
-import { quasarOptions } from '../../quasar.options';
-import { i18n } from '../../utilities/i18n';
+import { mountPage } from '../mocks/mount-page';
 
 const auth = reactive({ isAuthenticated: false, isPastSessionLimit: false, login: vi.fn() });
 const replace = vi.fn(async () => undefined);
@@ -20,11 +18,8 @@ vi.mock('vue-router', async (importOriginal) => ({
     useRouter: () => ({ replace, resolve }),
 }));
 
-async function mountPage() {
-    const wrapper = mount(
-        { components: { QLayout, QPageContainer, AppLoginPage }, template: '<q-layout><q-page-container><AppLoginPage /></q-page-container></q-layout>' },
-        { attachTo: document.body, global: { plugins: [[Quasar, quasarOptions], i18n], stubs: { RouterLink: true } } },
-    );
+async function openPage() {
+    const wrapper = mountPage(AppLoginPage, { locale: 'en' });
     await flushPromises();
 
     return wrapper;
@@ -42,7 +37,7 @@ afterEach(() => {
 });
 
 it('says nothing more than the form on an ordinary sign-in', async () => {
-    const wrapper = await mountPage();
+    const wrapper = await openPage();
 
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('not been sent yet');
@@ -52,7 +47,7 @@ it('says nothing more than the form on an ordinary sign-in', async () => {
 it('says why the app closed, and that unsent changes wait for the same person', async () => {
     auth.isPastSessionLimit = true;
     vi.mocked(countUnsentWrites).mockResolvedValueOnce(2);
-    const wrapper = await mountPage();
+    const wrapper = await openPage();
 
     expect(wrapper.get('[role="alert"]').text()).toContain('7 days');
     expect(wrapper.text()).toContain('the same person must sign in');
@@ -61,7 +56,7 @@ it('says why the app closed, and that unsent changes wait for the same person', 
 
 it('returns to the page by itself when the server confirms the session', async () => {
     auth.isPastSessionLimit = true;
-    const wrapper = await mountPage();
+    const wrapper = await openPage();
 
     Object.assign(auth, { isAuthenticated: true, isPastSessionLimit: false });
     await nextTick();
@@ -72,7 +67,7 @@ it('returns to the page by itself when the server confirms the session', async (
 
 it('asks Google to return to the page inside the app', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined);
-    const wrapper = await mountPage();
+    const wrapper = await openPage();
 
     await wrapper.findAll('button').find((button) => button.text().includes('Google'))!.trigger('click');
 

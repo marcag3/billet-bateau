@@ -349,10 +349,15 @@ export default tseslint.config(
     },
     {
         files: ['resources/js/tests/**/*.ts'],
-        ignores: ['resources/js/tests/mocks/local-collection.ts'],
+        ignores: ['resources/js/tests/mocks/{local-collection,mount-page}.ts'],
         rules: {
             'no-restricted-imports': [
                 'error',
+                {
+                    name: 'quasar',
+                    importNames: ['QPageContainer'],
+                    message: 'Mount a page with `mountPage()` from `tests/mocks/mount-page.ts`.',
+                },
                 {
                     name: '@tanstack/db',
                     importNames: ['localOnlyCollectionOptions'],

@@ -1,12 +1,11 @@
-import { DOMWrapper, enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { QLayout, QPageContainer, Quasar, Screen } from 'quasar';
+import { DOMWrapper, enableAutoUnmount, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { Screen } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, nextTick, reactive, ref, shallowRef } from 'vue';
-import { createI18n } from 'vue-i18n';
+import { nextTick, reactive, ref, shallowRef } from 'vue';
 import AppTripsPage from '../../pages/AppTripsPage.vue';
-import { quasarOptions } from '../../quasar.options';
 import en from '../../utilities/locales/en';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const PROGRAM_ID = 'program-1';
 const HOUR_HEIGHT = 44;
@@ -81,24 +80,15 @@ async function openPage(
         },
     };
 
-    const wrapper = mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppTripsPage))) },
-        {
-            attachTo: document.body,
-            global: {
-                plugins: [
-                    [Quasar, quasarOptions],
-                    createI18n({ legacy: false, locale: 'en', messages: { en } }),
-                ],
-                stubs: {
-                    AppTripUpsertModal: {
-                        template: '<div />',
-                        methods: { openCreateModal: mocks.openCreateModal, openEditModal: mocks.openEditModal },
-                    },
-                },
+    const wrapper = mountPage(AppTripsPage, {
+        locale: 'en',
+        stubs: {
+            AppTripUpsertModal: {
+                template: '<div />',
+                methods: { openCreateModal: mocks.openCreateModal, openEditModal: mocks.openEditModal },
             },
         },
-    );
+    });
     await flushPromises();
     if (['day', 'week'].includes(mocks.route.query.view)) {
         await vi.waitFor(() => expect(wrapper.find('.q-calendar-day__day-interval').exists()).toBe(true));

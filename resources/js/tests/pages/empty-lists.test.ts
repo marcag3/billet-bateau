@@ -1,8 +1,6 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { createPinia } from 'pinia';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, ref, shallowRef } from 'vue';
+import { ref, shallowRef } from 'vue';
 import AppBoatEditPage from '../../pages/AppBoatEditPage.vue';
 import AppBoatsPage from '../../pages/AppBoatsPage.vue';
 import AppControlAttendancePage from '../../pages/AppControlAttendancePage.vue';
@@ -17,9 +15,8 @@ import AppTemplateDayEditPage from '../../pages/AppTemplateDayEditPage.vue';
 import AppTemplateDaysPage from '../../pages/AppTemplateDaysPage.vue';
 import AppTicketTypesPage from '../../pages/AppTicketTypesPage.vue';
 import AppTripsPage from '../../pages/AppTripsPage.vue';
-import { quasarOptions } from '../../quasar.options';
-import { i18n } from '../../utilities/i18n';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -37,7 +34,7 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext
 
 const program = { id: 'program-1', timezone: 'America/Toronto', start_date: '2026-01-01', end_date: '2026-12-31' };
 
-function mountPage(page: object, table: string, collection: ReturnType<typeof shallowRef<unknown>>) {
+function openPage(page: object, table: string, collection: ReturnType<typeof shallowRef<unknown>>) {
     const others: Record<string, unknown> = { programs: shallowRef(localCollection([program])) };
     mocks.context = {
         activeProgramIdRef: ref(program.id),
@@ -46,10 +43,7 @@ function mountPage(page: object, table: string, collection: ReturnType<typeof sh
         }),
     };
 
-    return mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(page))) },
-        { attachTo: document.body, global: { plugins: [createPinia(), [Quasar, quasarOptions], i18n], stubs: { RouterLink: true } } },
-    );
+    return mountPage(page, { locale: 'en' });
 }
 
 enableAutoUnmount(afterEach);
@@ -78,7 +72,7 @@ describe.each([
 ])('without any row, the page of %s', (_name, page, table, message) => {
     it('says so once the rows are loaded, not before', async () => {
         const collection = shallowRef<unknown>(null);
-        const wrapper = mountPage(page, table, collection);
+        const wrapper = openPage(page, table, collection);
         await flushPromises();
         expect(wrapper.text()).not.toContain(message);
 

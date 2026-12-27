@@ -1,13 +1,11 @@
-import { enableAutoUnmount, mount } from '@vue/test-utils';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
-import { h, ref, shallowRef } from 'vue';
-import { createI18n } from 'vue-i18n';
+import { ref, shallowRef } from 'vue';
 import AppBoatCreatePage from '../../pages/AppBoatCreatePage.vue';
-import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { button } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -26,13 +24,7 @@ function openPage() {
         activeProgramIdRef: ref('program-1'),
         collections: { boats: shallowRef(boats), boat_types: shallowRef(localCollection([])) },
     };
-    mount(() => h(QLayout, () => h(QPageContainer, () => h(AppBoatCreatePage))), {
-        attachTo: document.body,
-        global: {
-            plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })],
-            stubs: { RouterLink: true },
-        },
-    });
+    mountPage(AppBoatCreatePage);
 
     return () => boats.toArray as unknown as Record<string, unknown>[];
 }

@@ -1,15 +1,12 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { createPinia } from 'pinia';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, ref, shallowRef } from 'vue';
-import { createI18n } from 'vue-i18n';
+import { ref, shallowRef } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AppControlAttendancePage from '../../pages/AppControlAttendancePage.vue';
-import { quasarOptions } from '../../quasar.options';
 import { controlContextNamedRoute } from '../../utilities/control-context-route';
 import en from '../../utilities/locales/en';
 import { localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -61,19 +58,7 @@ async function openPage(query = '') {
     });
     await router.push(`/toronto/attendance${query}`);
 
-    const wrapper = mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppControlAttendancePage))) },
-        {
-            global: {
-                plugins: [
-                    router,
-                    createPinia(),
-                    [Quasar, quasarOptions],
-                    createI18n({ legacy: false, locale: 'en', messages: { en } }),
-                ],
-            },
-        },
-    );
+    const wrapper = mountPage(AppControlAttendancePage, { locale: 'en', router });
     await flushPromises();
 
     const field = (label: string) => wrapper.get<HTMLInputElement>(`input[aria-label="${label}"]`);

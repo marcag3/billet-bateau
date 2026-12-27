@@ -1,16 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { createPinia } from 'pinia';
-import { QLayout, QPageContainer, Quasar } from 'quasar';
-import { computed, h, ref, shallowRef } from 'vue';
-import { createI18n } from 'vue-i18n';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
+import { computed, ref, shallowRef } from 'vue';
 import AppControlPanelStartVoyageModal from '../../components/control-panel/AppControlPanelStartVoyageModal.vue';
 import AppProgramControlPanelPage from '../../pages/AppProgramControlPanelPage.vue';
-import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { button, question } from '../mocks/dialogs';
 import { mockLaneLayout } from '../mocks/lane-layout';
 import { localCollection } from '../mocks/local-collection';
+import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({
     board: {} as Record<string, unknown>,
@@ -89,19 +86,7 @@ function openPanel(trips: ReturnType<typeof trip>[]) {
         shiftSelectedDay: vi.fn(),
         goToToday: vi.fn(),
     };
-    const wrapper = mount(
-        { render: () => h(QLayout, () => h(QPageContainer, () => h(AppProgramControlPanelPage))) },
-        {
-            attachTo: document.body,
-            global: {
-                plugins: [
-                    createPinia(),
-                    [Quasar, quasarOptions],
-                    createI18n({ legacy: false, locale: 'fr', messages: { fr } }),
-                ],
-            },
-        },
-    );
+    const wrapper = mountPage(AppProgramControlPanelPage);
     const lane = () => wrapper.get('.snap-x').element as HTMLElement;
     /** Time of the first card in view. */
     const firstInView = () => wrapper.findAll('section')[lane().scrollLeft / 300].attributes('id');
