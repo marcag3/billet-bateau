@@ -19,71 +19,71 @@
                 <q-tab name="archived" :label="t('programsList.tabArchived')" />
             </q-tabs>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                <template v-if="sync.isContentPending">
-                    <div class="col-span-full">
-                        <AppSyncLoadingBanner
-                            :title="t(sync.contentLoadingTitleKey)"
-                            :hint="t(sync.contentLoadingHintKey)"
-                        />
-                    </div>
-                    <div v-for="i in 3" :key="`prog-skel-${i}`">
-                        <q-card>
-                            <q-skeleton height="160px" square />
-                            <q-card-section>
-                                <q-skeleton type="text" class="text-subtitle1" />
-                                <q-skeleton type="text" width="60%" />
-                            </q-card-section>
-                        </q-card>
-                    </div>
-                </template>
-                <template v-else>
-                    <AppEmptyListRow class="col-span-full" :rows="filteredPrograms" is-ready :message="emptyListMessage" />
-                    <div v-for="program in filteredPrograms" :key="String(program.id)">
-                        <q-card>
-                            <q-img :src="programListBannerSrc(program)" :ratio="16 / 9"
-                                :style="programListBannerStyle(program)"
-                                @error="markProgramBannerLoadFailed(program)">
-                                <div class="absolute-bottom">
-                                    <div class="text-h6">{{ program.name }}</div>
-                                    <div class="text-subtitle2" v-if="programDescription(program)">
-                                        {{ programDescription(program) }}
-                                    </div>
+            <AppSyncPendingNotice
+                v-if="sync.isContentPending"
+                :loading-title="t(sync.contentLoadingTitleKey)"
+                :loading-hint="t(sync.contentLoadingHintKey)"
+                :is-missing="sync.pendingPhase === 'user_scope'"
+                :missing-title="t('sync.programsMissing.title')"
+                :network-hint="t('sync.programsMissing.networkHint')"
+                :blocked-hint="t('sync.programsMissing.blockedHint')"
+            >
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mt-4">
+                    <q-card v-for="i in 3" :key="`prog-skel-${i}`">
+                        <q-skeleton height="160px" square />
+                        <q-card-section>
+                            <q-skeleton type="text" class="text-subtitle1" />
+                            <q-skeleton type="text" width="60%" />
+                        </q-card-section>
+                    </q-card>
+                </div>
+            </AppSyncPendingNotice>
+            <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                <AppEmptyListRow class="col-span-full" :rows="filteredPrograms" is-ready :message="emptyListMessage" />
+                <div v-for="program in filteredPrograms" :key="String(program.id)">
+                    <q-card>
+                        <q-img :src="programListBannerSrc(program)" :ratio="16 / 9"
+                            :style="programListBannerStyle(program)"
+                            @error="markProgramBannerLoadFailed(program)">
+                            <div class="absolute-bottom">
+                                <div class="text-h6">{{ program.name }}</div>
+                                <div class="text-subtitle2" v-if="programDescription(program)">
+                                    {{ programDescription(program) }}
                                 </div>
-                            </q-img>
+                            </div>
+                        </q-img>
 
-                            <q-card-section class="col-grow">
-                                <div v-if="addressDisplayLines(program).length"
-                                    class="row no-wrap items-start text-body2 text-grey-9 gap-2">
-                                    <q-icon name="place" size="sm" class="pt-1" />
-                                    <div>
-                                        <div v-for="(line, i) in addressDisplayLines(
-                                            program,
-                                        )" :key="`addr-${String(program.id)}-${i}`">
-                                            {{ line }}
-                                        </div>
+                        <q-card-section class="col-grow">
+                            <div v-if="addressDisplayLines(program).length"
+                                class="row no-wrap items-start text-body2 text-grey-9 gap-2">
+                                <q-icon name="place" size="sm" class="pt-1" />
+                                <div>
+                                    <div v-for="(line, i) in addressDisplayLines(
+                                        program,
+                                    )" :key="`addr-${String(program.id)}-${i}`">
+                                        {{ line }}
                                     </div>
                                 </div>
-                                <div v-else class="text-caption text-grey-9">
-                                    {{ t("programsList.noAddress") }}
-                                </div>
-                            </q-card-section>
-                            <q-separator />
-                            <q-card-actions align="evenly">
-                                <q-btn icon="edit" color="primary" flat no-caps :label="t('programsList.editProgram')"
-                                    :to="{
-                                        name: 'programs.edit',
-                                        params: { programId: String(program.id) },
-                                    }" />
-                                <q-btn icon="dashboard" color="primary" flat no-caps
-                                    :label="t('programsList.controlPanel')" :to="{
-                                        name: 'programs.control',
-                                        params: { programId: String(program.id) },
-                                    }" />
-                            </q-card-actions>
-                        </q-card>
-                    </div>
-                </template>
+                            </div>
+                            <div v-else class="text-caption text-grey-9">
+                                {{ t("programsList.noAddress") }}
+                            </div>
+                        </q-card-section>
+                        <q-separator />
+                        <q-card-actions align="evenly">
+                            <q-btn icon="edit" color="primary" flat no-caps :label="t('programsList.editProgram')"
+                                :to="{
+                                    name: 'programs.edit',
+                                    params: { programId: String(program.id) },
+                                }" />
+                            <q-btn icon="dashboard" color="primary" flat no-caps
+                                :label="t('programsList.controlPanel')" :to="{
+                                    name: 'programs.control',
+                                    params: { programId: String(program.id) },
+                                }" />
+                        </q-card-actions>
+                    </q-card>
+                </div>
             </div>
         </AppBootstrapGate>
     </q-page>
@@ -106,7 +106,7 @@ import { isProgramArchivedByEndDateYmd } from "../utilities/program-helpers";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
 import AppBootstrapGate from "../components/ui/AppBootstrapGate.vue";
-import AppSyncLoadingBanner from "../components/ui/AppSyncLoadingBanner.vue";
+import AppSyncPendingNotice from "../components/molecules/AppSyncPendingNotice.vue";
 import { usePageLayout } from "../composables/usePageLayout";
 import { useSyncReadiness } from "../composables/useSyncReadiness";
 

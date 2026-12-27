@@ -324,6 +324,13 @@ export function downloadErrorToShow(
         : "";
 }
 
+/** Whether each error of the exchange, if any, is a cut. */
+function hasOnlyNetworkErrors(snapshot: SyncHealthSnapshot): boolean {
+    return [snapshot.downloadError, snapshot.uploadError]
+        .filter((error) => error.trim().length > 0)
+        .every(isBenignNetworkErrorMessage);
+}
+
 /**
  * Whether only the network is missing. The browser may believe it is online: a Wi-Fi without Internet.
  *
@@ -334,12 +341,8 @@ export function isServerOutOfReach(snapshot: SyncHealthSnapshot): boolean {
         return true;
     }
 
-    const errors = [snapshot.downloadError, snapshot.uploadError].filter(
-        (error) => error.trim().length > 0,
-    );
-
     return (
-        errors.every(isBenignNetworkErrorMessage) &&
+        hasOnlyNetworkErrors(snapshot) &&
         (!snapshot.connected || snapshot.uploadError.trim().length > 0)
     );
 }
@@ -384,7 +387,12 @@ export function findSyncObstacle(
         return null;
     }
 
-    return isServerOutOfReach(snapshot) ? "network" : "blocked";
+    if (isServerOutOfReach(snapshot)) {
+        return "network";
+    }
+
+    // Connected again: PowerSync reports the last cut until the first data arrive.
+    return hasOnlyNetworkErrors(snapshot) ? null : "blocked";
 }
 
 /**

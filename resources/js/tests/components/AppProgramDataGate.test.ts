@@ -1,4 +1,5 @@
 import { mount } from "@vue/test-utils";
+import { createPinia } from "pinia";
 import { Quasar } from "quasar";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive, ref } from "vue";
@@ -28,7 +29,7 @@ const mountGate = () =>
     mount(AppProgramDataGate, {
         slots: { default: "No trip yet" },
         global: {
-            plugins: [[Quasar, quasarOptions], i18n],
+            plugins: [createPinia(), [Quasar, quasarOptions], i18n],
             stubs: { QPage: { template: "<main><slot /></main>" } },
         },
     });

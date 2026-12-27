@@ -290,6 +290,14 @@ export default {
             blockedHint:
                 "Its data are not arriving. The sync status, at the top of the page, tells why.",
         },
+        programsMissing: {
+            title: "The list of your programs has not been loaded on this device yet.",
+            networkHint:
+                "Loading it needs an internet connection. It will appear here as soon as the network is back.",
+            blockedHint:
+                "It is not arriving. The sync status, at the top of the page, tells why.",
+        },
+        signInToLoad: "Sign in again to continue loading.",
         unableLoadSync: "Unable to load local sync.",
         persistenceLimited:
             "Browser storage (OPFS/SQLite) is unavailable. The workspace works online only until you use a supported browser.",

@@ -562,6 +562,11 @@ describe("findSyncObstacle", () => {
             { connected: true, uploadError: "Upload failed with 500", troubleSinceMs: longAgo },
             "blocked",
         ],
+        [
+            "the network is back after a long cut, whose error PowerSync still reports",
+            { connected: true, downloadError: "TypeError: Failed to fetch", troubleSinceMs: longAgo },
+            null,
+        ],
     ] as const)("when %s", (_case, overrides, expected) => {
         expect(findSyncObstacle(snapshot(overrides), nowMs)).toBe(expected);
     });

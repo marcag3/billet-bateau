@@ -3,16 +3,11 @@ import type { PowerSyncDatabase } from "@powersync/web";
 import { computed, shallowRef } from "vue";
 import {
     activeProgramIdRef,
-    collectionRefs,
     powerSyncDbRef,
 } from "./powersync-runtime-state";
+import { waitForReceivedRows } from "./received-rows";
 
 export const PROGRAM_SCOPE_STREAM = "program_scope";
-
-const ROWS_CHECK_INTERVAL_MS = 15;
-
-/** Past this, the program opens anyway: a table that cannot be read must not hide the others. */
-const ROWS_PATIENCE_MS = 5_000;
 
 /**
  * - `checking`: the device has not answered yet, for a moment only.
@@ -65,39 +60,11 @@ async function hasProgramBucket(
     return bucket !== null;
 }
 
-/**
- * Waits until the collections hold the rows that PowerSync received. A collection that is already loaded
- * finds them a moment later, in its tracking table, which it then empties.
- */
-async function waitForReceivedRows(db: PowerSyncDatabase): Promise<void> {
-    const trackingTables = Object.values(collectionRefs).flatMap(({ value: collection }) =>
-        collection?.status === "ready" ? [collection.utils.getMeta().trackedTableName] : [],
-    );
-    if (trackingTables.length === 0) {
-        return;
-    }
-
-    const findUnreadRow = `${trackingTables.map((table) => `SELECT 1 FROM ${table}`).join(" UNION ALL ")} LIMIT 1`;
-    const deadline = Date.now() + ROWS_PATIENCE_MS;
-
-    // A write lock: these tables are temporary, so only the connection that writes sees them.
-    while (
-        Date.now() < deadline &&
-        (await db.writeLock((tx) => tx.getOptional(findUnreadRow))) !== null
-    ) {
-        await new Promise((resolve) => setTimeout(resolve, ROWS_CHECK_INTERVAL_MS));
-    }
-}
-
 async function openProgramOnceRead(
     db: PowerSyncDatabase,
     programId: string,
 ): Promise<void> {
-    try {
-        await waitForReceivedRows(db);
-    } catch (error) {
-        console.error("The arrival of the program could not be followed:", error);
-    }
+    await waitForReceivedRows(db);
 
     // The program or the user may have changed in the meantime.
     if (powerSyncDbRef.value === db && activeProgramIdRef.value === programId) {

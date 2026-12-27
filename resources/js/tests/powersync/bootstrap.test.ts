@@ -14,12 +14,15 @@ import {
 import { OPEN_TIMEOUT_MS } from "../../powersync/open-database";
 import {
     activeProgramIdRef,
+    collectionRefs,
     currentUserIdRef,
     hasBootstrappedCollection,
+    initialUserScopeSyncComplete,
     outboxPendingCount,
     persistenceUnavailable,
     powerSyncDbRef,
 } from "../../powersync/powersync-runtime-state";
+import { wirePowerSyncCollections } from "../../powersync/collections.registry";
 import { programLoadState } from "../../powersync/program-load-state";
 import { useAuthStore } from "../../store/auth.store";
 
@@ -41,6 +44,7 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         /** What follows each query, by its SQL. */
         watchers: new Map<string, { onResult: (result: { array: unknown[] }) => void }>(),
         listeners: 0,
+        changeStatus: (_status: unknown): void => undefined,
         init: vi.fn(async () => undefined),
         close: vi.fn(async () => db.init()),
         disconnectAndClear: vi.fn(async () => undefined),
@@ -49,7 +53,9 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         triggers: { dispose: vi.fn() },
         currentStatus: { statusForPriority: () => ({ hasSynced: false }), forStream: () => undefined },
         getOptional: vi.fn(async (): Promise<unknown> => null),
-        registerListener: () => {
+        writeLock: vi.fn(async (_read: unknown): Promise<unknown> => null),
+        registerListener: ({ statusChanged }: { statusChanged: (status: unknown) => void }) => {
+            db.changeStatus = statusChanged;
             db.listeners++;
             return () => db.listeners--;
         },
@@ -371,6 +377,60 @@ describe("a start without the server", () => {
         expect(Notify.create).toHaveBeenCalledWith(
             expect.objectContaining({ type: "warning", message: expect.stringContaining("were erased from this device") }),
         );
+    });
+});
+
+describe("the list of programs", () => {
+    const synced = { statusForPriority: () => ({ hasSynced: true }), forStream: () => undefined };
+
+    beforeEach(() => {
+        vi.mocked(wirePowerSyncCollections).mockImplementationOnce(() => {
+            collectionRefs.programs.value = {
+                status: "ready",
+                utils: { getMeta: () => ({ trackedTableName: "__programs_tracking_1" }) },
+            } as unknown as typeof collectionRefs.programs.value;
+        });
+    });
+
+    it("is received only once its rows are in the collection: it would look empty", async () => {
+        await bootstrapAppPowerSync();
+        const [db] = databases;
+        expect(initialUserScopeSyncComplete.value).toBe(false);
+
+        vi.useFakeTimers();
+        db.writeLock.mockResolvedValue({ found: 1 });
+        db.changeStatus(synced);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(initialUserScopeSyncComplete.value).toBe(false);
+
+        db.writeLock.mockResolvedValue(null);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(initialUserScopeSyncComplete.value).toBe(true);
+    });
+
+    it("shows at once when the device already holds it, even while the database is busy", async () => {
+        setUp.next = (db) => {
+            db.currentStatus = synced;
+            db.writeLock.mockReturnValue(new Promise(() => undefined));
+        };
+
+        await bootstrapAppPowerSync();
+
+        expect(initialUserScopeSyncComplete.value).toBe(true);
+    });
+
+    it("is not received for an account that signed out while its rows were read", async () => {
+        await bootstrapAppPowerSync();
+        const [db] = databases;
+        let answer: (row: null) => void = () => undefined;
+        db.writeLock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        db.changeStatus(synced);
+
+        await teardownAppPowerSync();
+        answer(null);
+        await flushPromises();
+
+        expect(initialUserScopeSyncComplete.value).toBe(false);
     });
 });
 

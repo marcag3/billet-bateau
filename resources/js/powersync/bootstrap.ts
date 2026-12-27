@@ -19,6 +19,7 @@ import {
     applyProgramLoadFromStatus,
     resetProgramLoad,
 } from "./program-load-state";
+import { waitForReceivedRows } from "./received-rows";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
 import {
     applySyncHealthFromStatus,
@@ -36,6 +37,9 @@ import { watchUploadQueueBlock } from "./upload-queue-block";
 
 /** Past this, the start stops waiting for the connection: PowerSync keeps trying in the background. */
 const CONNECT_TIMEOUT_MS = 10_000;
+
+/** The tables of `user_scope` in `deploy/config/powersync/sync-config.yaml`. */
+const USER_SCOPE_COLLECTIONS = ["programs", "program_user"] as const;
 
 let uploadWatchers: AbortController | null = null;
 
@@ -136,9 +140,24 @@ async function connectToServer(
     }
 }
 
-function applyReadinessFromStatus(status: SyncStatus): void {
-    if (isUserScopePrioritySynced(status)) {
+async function showProgramsOnceRead(db: PowerSyncDatabase): Promise<void> {
+    await waitForReceivedRows(db, USER_SCOPE_COLLECTIONS);
+
+    // The user may have signed out in the meantime.
+    if (runtimeState.powerSyncDbRef.value === db) {
         runtimeState.initialUserScopeSyncComplete.value = true;
+    }
+}
+
+function applyReadinessFromStatus(status: SyncStatus): void {
+    const db = runtimeState.powerSyncDbRef.value;
+
+    if (
+        db !== null &&
+        !runtimeState.initialUserScopeSyncComplete.value &&
+        isUserScopePrioritySynced(status)
+    ) {
+        void showProgramsOnceRead(db);
     }
     applyProgramLoadFromStatus(status);
 }
@@ -250,6 +269,10 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     await clearLocalDataOwnedByAnotherUser(db, authenticatedUserId);
 
     runtimeState.currentUserIdRef.value = authenticatedUserId;
+    // Received during an earlier start: the list shows at once, even without the server.
+    runtimeState.initialUserScopeSyncComplete.value = isUserScopePrioritySynced(
+        db.currentStatus,
+    );
 
     runtimeState.setPowerSyncStatusUnsubscribe(
         db.registerListener({
