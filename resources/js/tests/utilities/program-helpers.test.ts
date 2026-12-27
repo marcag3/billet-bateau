@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultProgramDateRange, isProgramArchivedByEndDateYmd } from '../../utilities/program-helpers';
+import { buildInitialProgramSlug, defaultProgramDateRange, isProgramArchivedByEndDateYmd } from '../../utilities/program-helpers';
 
 describe('program-helpers on a device in Tokyo', () => {
     beforeEach(() => {
@@ -24,4 +24,8 @@ describe('program-helpers on a device in Tokyo', () => {
 
         expect(defaultProgramDateRange()).toEqual({ startDate: '2026-06-01', endDate: '2026-12-31' });
     });
+});
+
+it('cuts the first slug of a program with a long name, without a dash at its end, which the local database refuses', () => {
+    expect(buildInitialProgramSlug(`${'a'.repeat(199)} quai`, 'program-1')).toBe('a'.repeat(199));
 });

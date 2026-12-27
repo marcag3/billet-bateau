@@ -237,7 +237,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             if ($room < 1) {
                 return $this->appendUniqueToken($base, $programId);
             }
-            $shortBase = mb_substr($base, 0, (int) $room);
+            $shortBase = rtrim(mb_substr($base, 0, (int) $room), '-');
             $candidate = $shortBase.'-'.$n;
             if (! $this->slugInUse($candidate, $programId)) {
                 return $candidate;

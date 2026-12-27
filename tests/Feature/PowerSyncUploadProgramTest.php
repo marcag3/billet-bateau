@@ -283,6 +283,42 @@ class PowerSyncUploadProgramTest extends TestCase
         ]);
     }
 
+    public function test_a_slug_as_long_as_its_column_makes_room_for_the_suffix_when_it_is_taken(): void
+    {
+        $user = User::factory()->create();
+        // The cut before « -2 » falls right after the dash.
+        $slug = str_repeat('a', 252).'-bb';
+        $taken = Program::factory()->withOwner($user)->create(['slug' => $slug]);
+        $program = Program::factory()->withOwner($user)->create();
+        $createdId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                ['op' => 'PATCH', 'type' => 'programs', 'id' => $program->id, 'data' => ['slug' => $slug]],
+                ['op' => 'PUT', 'type' => 'programs', 'id' => $createdId, 'data' => ['name' => $slug]],
+            ],
+        ])->assertOk()->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+        $this->assertSame($slug, $taken->refresh()->slug);
+        $this->assertSame(str_repeat('a', 252).'-2', $program->refresh()->slug);
+        $this->assertSame(str_repeat('a', 252).'-3', Program::query()->findOrFail($createdId)->slug);
+    }
+
+    public function test_a_slug_cut_to_its_column_does_not_end_with_a_dash(): void
+    {
+        $user = User::factory()->create();
+        $id = (string) Str::ulid();
+
+        // Each « ß » gives two letters, so that this name gives a longer slug than itself.
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                ['op' => 'PUT', 'type' => 'programs', 'id' => $id, 'data' => ['name' => str_repeat('ß', 127).' quai']],
+            ],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertSame(str_repeat('s', 254), Program::query()->findOrFail($id)->slug);
+    }
+
     public function test_put_program_rejects_invalid_theme_color_returns_unprocessable(): void
     {
         $user = User::factory()->create();

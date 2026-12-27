@@ -9,7 +9,8 @@ use Illuminate\Support\Str;
  */
 final class SlugNormalizer
 {
-    private const int SLUG_MAX_LENGTH = 200;
+    /** The length of the column, which the form gives as its limit. */
+    private const int SLUG_MAX_LENGTH = 255;
 
     public static function normalize(mixed $value): ?string
     {
@@ -36,7 +37,7 @@ final class SlugNormalizer
         }
 
         if (mb_strlen($slug) > self::SLUG_MAX_LENGTH) {
-            $slug = Str::limit($slug, self::SLUG_MAX_LENGTH, '');
+            $slug = rtrim(Str::limit($slug, self::SLUG_MAX_LENGTH, ''), '-');
         }
 
         return Str::lower($slug);

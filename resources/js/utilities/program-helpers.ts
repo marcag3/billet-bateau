@@ -36,7 +36,7 @@ export function buildInitialProgramSlug(name: string, id: string): string {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '');
     if (kebab.length > 0) {
-        return kebab.length > 200 ? kebab.slice(0, 200) : kebab;
+        return kebab.slice(0, 200).replace(/-$/, '');
     }
     const h = id.replace(/-/g, '');
     return `p-${h.slice(0, 8)}`.toLowerCase();
