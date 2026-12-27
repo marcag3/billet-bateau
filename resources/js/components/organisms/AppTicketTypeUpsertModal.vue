@@ -199,20 +199,14 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();
                 if (programId.length === 0) {
-                    throw new Error(
-                        "Select a program before adding ticket types.",
-                    );
+                    throw new Error(t("common.selectProgramFirst"));
                 }
                 const id = ulid();
-                const title = String(values.title ?? "").trim();
-                if (title.length === 0) {
-                    throw new Error("Ticket type title is required.");
-                }
                 await writeLocally("ticket_types", (ticketTypes) =>
                     ticketTypes.insert({
                         id,
                         program_id: programId,
-                        title,
+                        title: values.title,
                         price_cents: priceCents,
                         is_pay_what_you_can: values.isPayWhatYouCan ? 1 : 0,
                         min_per_purchase: values.minPerPurchase ?? 0,

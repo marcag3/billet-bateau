@@ -19,4 +19,13 @@ describe('public API requests', () => {
         const languages = fetchMock.mock.calls.map(([, init]) => new Headers(init.headers).get('Accept-Language'));
         expect(languages).toEqual(['fr', 'fr']);
     });
+
+    it('leave the sentence to the page when the server gives none', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', { status: 500 })));
+
+        await expect(sendPublicJson('POST', '/api/public/programs/lake/bookings')).rejects.toMatchObject({
+            status: 500,
+            message: '',
+        });
+    });
 });

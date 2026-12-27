@@ -80,7 +80,6 @@ import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import { useSavedValues } from "../composables/useSavedValues";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
-import { parseOptionalNonNegativeInt } from "../validation/zod-fields";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue";
@@ -234,10 +233,6 @@ const onSaveSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
     }
     await runWithNotify(
         async () => {
-            const cap = parseOptionalNonNegativeInt(values.capacity);
-            if (cap === null) {
-                throw new Error("capacity");
-            }
             const notes = String(values.notes ?? "").trim();
             const nextType = values.boatTypeId;
             const nextTypeId =
@@ -247,7 +242,7 @@ const onSaveSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
             await writeLocally("boats", (boats) =>
                 boats.update(id, (draft) => {
                     draft.name = String(values.name).trim();
-                    draft.capacity = cap;
+                    draft.capacity = values.capacity;
                     draft.notes = notes.length > 0 ? notes : null;
                     draft.boat_type_id = nextTypeId;
                 }),

@@ -79,6 +79,24 @@ const shownErrorSyntax = {
     message: 'Without a network, this shows the text of the browser (« Failed to fetch »). Use `describeError()`.',
 };
 
+// A text with a letter, alone or as one side of `a ? b : c`, `a ?? b` or `a + b`. `t('…')` is a call, so it passes.
+const writtenText = ':matches(Literal[value=/\\p{L}/u], TemplateLiteral:has(> TemplateElement[value.raw=/\\p{L}/u]))';
+const textBranch = ':matches(ConditionalExpression, LogicalExpression, BinaryExpression[operator="+"])';
+const writtenIn = (parent) => `${parent} > ${writtenText}, ${parent} > ${textBranch} > ${writtenText}`;
+
+const writtenErrorSyntax = {
+    selector: [
+        // `describeError()` never shows the text of the two classes left out.
+        'NewExpression[callee.name=/(?<!^Technical|^ServerUnreachable)Error$/]',
+        'CallExpression[callee.name=/^(Error|(notify|set)\\w*Error)$/]',
+        'Property[key.name=/^(message|caption)$/]',
+        'AssignmentExpression[left.object.name=/[eE]rror(Message)?$/][left.property.name="value"]',
+    ]
+        .map(writtenIn)
+        .join(', '),
+    message: 'People may read this error, in the language of the app: use `t()` or `translate()`. If only we read it, throw a `TechnicalError`.',
+};
+
 // `cancelled` and `ready` are also words of bookings and of loading, so only the names that departures alone have count.
 const voyageStatusSyntax = {
     selector: 'BinaryExpression[operator=/^[!=]==?$/]:matches([left.value=/^(underway|completed)$/], [right.value=/^(underway|completed)$/])',
@@ -273,8 +291,15 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, shownErrorSyntax, voyageStatusSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, shownErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
+        },
+    },
+    {
+        files: ['resources/js/{models,utilities}/**/*.ts'],
+        ignores: ['resources/js/utilities/locales/**'],
+        rules: {
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, writtenErrorSyntax],
         },
     },
     {

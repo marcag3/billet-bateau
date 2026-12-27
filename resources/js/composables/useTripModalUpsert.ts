@@ -309,11 +309,7 @@ export function useTripModalUpsert(
             async () => {
                 const pid = powersync.activeProgramIdRef.value.trim();
                 if (pid.length === 0) {
-                    throw new Error("Select a program before adding trips.");
-                }
-                const productId = String(values.productId ?? "").trim();
-                if (productId.length === 0) {
-                    throw new Error("Product is required.");
+                    throw new Error(t("common.selectProgramFirst"));
                 }
                 const tripId = ulid();
                 const iso = programWallClockToIso(
@@ -326,7 +322,7 @@ export function useTripModalUpsert(
                     trips.insert({
                         id: tripId,
                         program_id: pid,
-                        product_id: productId,
+                        product_id: values.productId,
                         scheduled_departure_at: iso,
                         ticket_setup: serializeTicketSetup(values.ticketSetup),
                     }),
@@ -368,10 +364,6 @@ export function useTripModalUpsert(
             : undefined;
         await runWithNotify(
             async () => {
-                const nextProductId = String(values.productId ?? "").trim();
-                if (nextProductId.length === 0) {
-                    throw new Error("Product is required.");
-                }
                 const ticketSetup = serializeTicketSetup(values.ticketSetup);
                 // The server writes the same JSON in another order: that is not a change to upload.
                 const isTicketSetupChanged =
@@ -381,7 +373,7 @@ export function useTripModalUpsert(
                         if (newDepartureAt !== null) {
                             draft.scheduled_departure_at = newDepartureAt;
                         }
-                        draft.product_id = nextProductId;
+                        draft.product_id = values.productId;
                         if (isTicketSetupChanged) {
                             draft.ticket_setup = ticketSetup;
                         }

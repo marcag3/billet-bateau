@@ -30,6 +30,7 @@ export default {
         sortDescending: "Ordre décroissant",
         keep: "Garder",
         stayConnected: "Garder la session",
+        selectProgramFirst: "Sélectionnez d'abord un programme.",
         backToPrograms: "Retour aux programmes",
         mainMenu: "Menu principal",
         switchWorkspaceContext: "Changer de contexte",

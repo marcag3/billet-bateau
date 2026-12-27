@@ -108,6 +108,7 @@ import {
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
+import { TechnicalError } from '../utilities/technical-error';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
@@ -317,7 +318,7 @@ function answersByQuestion(): Record<string, string> {
 async function fetchBookingOptions(): Promise<BookingOptionsPayload> {
     const { data } = (await fetchPublicJson(bookingOptions.url(props.identifier))) as { data?: BookingOptionsPayload };
     if (!data) {
-        throw new Error('No booking options');
+        throw new TechnicalError('No booking options');
     }
     return data;
 }

@@ -8,11 +8,6 @@ import { isValidTimeHm } from '../../utilities/trip-departure-query';
 
 export type Translator = (key: string) => string;
 
-const requiredUlidRefSchema = z.preprocess(
-    (v) => (v == null || v === '' ? '' : String(v)),
-    z.string().refine((s) => isValid(s)),
-);
-
 function buildTripUpsertZodSchema(t: Translator) {
     return z
         .object({
@@ -26,9 +21,10 @@ function buildTripUpsertZodSchema(t: Translator) {
                 .trim()
                 .min(1, t('tripsList.scheduledDepartureTimeRequired'))
                 .refine((s) => isValidTimeHm(s), t('tripsList.scheduledDepartureInvalid')),
-            productId: requiredUlidRefSchema.refine((s) => s.length > 0, {
-                message: t('tripsList.productRequired'),
-            }),
+            productId: z.preprocess(
+                (v) => String(v ?? ''),
+                z.string().refine((id) => isValid(id), t('tripsList.productRequired')),
+            ),
             /** Its fields give the right types: only their values are checked. */
             ticketSetup: z
                 .custom<TicketSetupFormState>((value) => value != null)

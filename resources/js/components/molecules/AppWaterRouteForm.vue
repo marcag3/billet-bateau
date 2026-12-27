@@ -210,13 +210,9 @@ const onSubmit = handleSubmit(async (submitted: WaterRouteFormValues) => {
     try {
         const programId = props.programId.trim();
         if (programId.length === 0) {
-            throw new Error('Select a program before saving water routes.');
+            throw new Error(t('common.selectProgramFirst'));
         }
         const displayName = String(submitted.name ?? '').trim();
-        const duration = Number.parseInt(String(submitted.durationMinutes), 10);
-        if (!Number.isFinite(duration) || duration < 1) {
-            throw new Error('Duration must be a positive integer (minutes).');
-        }
         const traceResolved = resolveTraceForPersist(submitted.traceGeoJson);
         if (traceResolved === null) {
             $q.notify({
@@ -234,7 +230,7 @@ const onSubmit = handleSubmit(async (submitted: WaterRouteFormValues) => {
             await writeLocally('water_routes', (waterRoutes) =>
                 waterRoutes.update(id, (draft) => {
                     draft.name = displayName.length > 0 ? displayName : 'Untitled';
-                    draft.duration_minutes = duration;
+                    draft.duration_minutes = submitted.durationMinutes;
                     if (!isPreparationUnknown) {
                         draft.preparation_minutes = submitted.preparationMinutes;
                     }
@@ -252,7 +248,7 @@ const onSubmit = handleSubmit(async (submitted: WaterRouteFormValues) => {
                 program_id: programId,
                 name: displayName.length > 0 ? displayName : 'Untitled',
                 trace: traceResolved,
-                duration_minutes: duration,
+                duration_minutes: submitted.durationMinutes,
                 preparation_minutes: submitted.preparationMinutes,
             }),
         );

@@ -17,6 +17,17 @@ describe("Trip upsert zod schema", () => {
         expect(r.success).toBe(true);
     });
 
+    it("names the missing product with our own sentence", () => {
+        const { error } = schema.safeParse({
+            scheduledDepartureDate: "2026-05-10",
+            scheduledDepartureTime: "14:30",
+            productId: null,
+            ticketSetup,
+        });
+
+        expect(error?.issues.map(({ message }) => message)).toEqual(["tripsList.productRequired"]);
+    });
+
     it("rejects empty departure time", () => {
         const r = schema.safeParse({
             scheduledDepartureDate: "2026-05-10",

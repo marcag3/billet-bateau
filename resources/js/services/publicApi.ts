@@ -41,6 +41,7 @@ export type PublicApiErrorPayload = {
     errors?: Record<string, string[]>;
 };
 
+/** Its message is empty when the server gives no sentence: the page then has its own. */
 export class PublicApiRequestError extends Error {
     readonly status: number;
 
@@ -110,10 +111,7 @@ export async function sendPublicJson(
     const json = (await parseJsonPayload(response)) as PublicApiErrorPayload & Record<string, unknown>;
 
     if (!response.ok) {
-        const detail = formatPublicApiErrorMessage(json);
-        const message =
-            detail.length > 0 ? detail : `HTTP ${String(response.status)}`;
-        throw new PublicApiRequestError(message, response.status, json);
+        throw new PublicApiRequestError(formatPublicApiErrorMessage(json), response.status, json);
     }
 
     return json;

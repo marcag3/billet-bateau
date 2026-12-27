@@ -133,7 +133,7 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();
                 if (programId.length === 0) {
-                    throw new Error("No active program.");
+                    throw new Error(t("common.selectProgramFirst"));
                 }
                 await writeLocally("guides", (guides) =>
                     guides.insert({

@@ -20,6 +20,13 @@ const field = () => document.querySelector<HTMLInputElement>('.q-dialog input');
 const messages = () =>
     [...document.querySelectorAll('.q-notification[role="alert"]')].map((message) => message.textContent).join();
 
+async function submitName(name: string): Promise<void> {
+    field()!.value = name;
+    field()!.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    document.querySelector('.q-dialog form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+}
+
 async function renameTo(name: string, guides: unknown): Promise<void> {
     mocks.context = { activeProgramIdRef: ref('program-1'), collections: { guides: shallowRef(guides) } };
     wrapper = mount(AppGuideUpsertModal, {
@@ -29,10 +36,7 @@ async function renameTo(name: string, guides: unknown): Promise<void> {
     (wrapper.vm as unknown as { openEditModal: (row: GuideOutput) => void }).openEditModal(guide);
     await vi.waitFor(() => expect(field()?.value).toBe('Marie'));
 
-    field()!.value = name;
-    field()!.dispatchEvent(new Event('input', { bubbles: true }));
-    await flushPromises();
-    document.querySelector('.q-dialog form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await submitName(name);
 }
 
 beforeEach(() => setLocale('fr'));
@@ -47,4 +51,18 @@ it.each([
 
     await vi.waitFor(() => expect(messages()).toContain(reason));
     expect(field()?.value).toBe('Luc');
+});
+
+it('says in the language of the app that no program is selected', async () => {
+    mocks.context = { activeProgramIdRef: ref(''), collections: { guides: shallowRef(null) } };
+    wrapper = mount(AppGuideUpsertModal, {
+        attachTo: document.body,
+        global: { plugins: [[Quasar, quasarOptions], i18n] },
+    });
+    (wrapper.vm as unknown as { openCreateModal: () => void }).openCreateModal();
+    await vi.waitFor(() => expect(field()).not.toBeNull());
+
+    await submitName('Luc');
+
+    await vi.waitFor(() => expect(messages()).toContain("Sélectionnez d'abord un programme."));
 });

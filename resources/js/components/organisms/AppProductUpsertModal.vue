@@ -159,15 +159,10 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
 
     const savedId = await runWithNotify(
         async () => {
-            const name = String(values.name ?? "").trim();
-            if (name.length === 0) {
-                throw new Error("Product name is required.");
-            }
-
             if (wasEditing) {
                 await writeLocally("products", (products) =>
                     products.update(idSnapshot, (draft) => {
-                        draft.name = name;
+                        draft.name = values.name;
                         draft.description = descriptionForPersistence(
                             values.description,
                         );
@@ -181,7 +176,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
 
             const programId = activeProgramId.value;
             if (programId.length === 0) {
-                throw new Error("Select a program before adding products.");
+                throw new Error(t("common.selectProgramFirst"));
             }
 
             const id = ulid();
@@ -189,7 +184,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
                 products.insert({
                     id,
                     program_id: programId,
-                    name,
+                    name: values.name,
                     description: descriptionForPersistence(values.description),
                     capacity: values.capacity,
                     boat_type_id: values.boatTypeId,

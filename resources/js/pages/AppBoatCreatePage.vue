@@ -32,7 +32,6 @@ import {
     createBoatCreateFormSchema,
     type BoatCreateFormValues,
 } from "../models/boats/boats.validation";
-import { parseOptionalNonNegativeInt } from "../validation/zod-fields";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { ulid } from "ulid";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
@@ -81,15 +80,11 @@ const onCreateSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
         async () => {
             const pid = activeProgramIdRef.value.trim();
             if (pid.length === 0) {
-                throw new Error("Select a program roster before adding boats.");
+                throw new Error(t("common.selectProgramFirst"));
             }
             const id = ulid();
             const name = String(values.name).trim();
             const notes = String(values.notes ?? "").trim();
-            const capacity = parseOptionalNonNegativeInt(values.capacity);
-            if (capacity === null) {
-                throw new Error("Boat capacity is required.");
-            }
             const boatTypeId =
                 values.boatTypeId != null &&
                     String(values.boatTypeId).length > 0
@@ -101,7 +96,7 @@ const onCreateSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
                     boat_type_id: boatTypeId,
                     program_id: pid,
                     name: name.length > 0 ? name : "Untitled",
-                    capacity,
+                    capacity: values.capacity,
                     notes: notes.length > 0 ? notes : null,
                 }),
             );
