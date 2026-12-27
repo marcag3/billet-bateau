@@ -118,7 +118,11 @@ describe('boarding', () => {
         expect(collections.check_ins.toArray).toMatchObject([
             { id: 'booking-1', booking_id: 'booking-1', voyage_id: 'trip-1' },
         ]);
-        expect(collections.passengers.toArray).toMatchObject(
+        // The ids made in the same millisecond have no order, and the rows follow their ids.
+        const passengers = collections.passengers.toArray.sort((a, b) =>
+            String(a.booking_ticket_id).localeCompare(String(b.booking_ticket_id)),
+        );
+        expect(passengers).toMatchObject(
             [
                 { booking_ticket_id: 'alex', check_in_id: 'booking-1', voyage_id: 'trip-1' },
                 { booking_ticket_id: 'sam', check_in_id: 'booking-1', voyage_id: 'trip-1' },
