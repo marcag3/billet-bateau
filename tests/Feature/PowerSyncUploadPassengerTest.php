@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-class PowerSyncUploadCheckInTest extends TestCase
+class PowerSyncUploadPassengerTest extends TestCase
 {
     use RefreshDatabase;
 
