@@ -22,10 +22,10 @@ Try what is visible in the app, at desktop and phone size, after reading `docs/a
 - While you iterate, run only the affected tests. The full check comes once, on the commit.
 - Review your diff once for scope and leftovers.
 - Commit by explicit path, with `(#<ticket>)` at the end of the subject and the `Deploy:` trailers, if any, and the attribution line of the prompt at the end of the message.
-- Run `docs/agents/check-commit.sh` on the host, in the background: it runs `composer check`, and the whole PHP suite if needed, on your last commit. Fix what fails until it ends with « OK ». It remembers a success, so the coordinator does not wait for it again.
+- Run `docs/agents/check-commit.sh` on the host, in the background, and fix what fails until it ends with « OK »: it runs `composer check` and, if needed, the whole PHP suite on your last commit.
 
 ## 4. Report
 
 Short, in this order: root cause and what changed, with files; the tests that failed first; the results of the checks; what you tried in the app, and what nobody tried; commits; decisions you took; steps for deploying; defects you saw and left alone, each with its file and what a person would notice.
 
-End with « Friction »: each run, command or search that failed or misled you, with its cause and the time it cost, your own mistakes included. Leave the judgement to the coordinator, who sees whether it comes back from ticket to ticket. « None » when nothing did.
+End with « Friction »: each run, command or search that failed or misled you, with its cause and the time it cost, your own mistakes included. List the small ones too: the coordinator sees which come back. « None » when nothing did.

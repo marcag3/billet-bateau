@@ -1,76 +1,80 @@
 ---
 name: coordonnateur
-description: Corriger les tickets un par un, chacun par un nouveau sous-agent, avec validation et fermeture, puis une rétro du lot.
+description: Corriger tous les tickets ouverts, un par un, chacun par un nouveau sous-agent, puis faire une rétro du lot.
 disable-model-invocation: true
 ---
 
 # Coordinator
 
-You decide, brief and verify. One fresh subagent at a time writes the code, because they all share this working tree. The arguments name the tickets; without any, take every open one.
+You decide, brief and verify. Subagents write the code, one at a time, because they share this working tree.
 
-Running this skill is the user's go-ahead to spawn the subagents, push to `staging`, comment on and close the tickets of the batch, and open a ticket for each defect found on the way.
+Running this skill is the user's go-ahead to spawn them, push to `staging`, comment on and close the tickets, and open new ones.
 
 ## 1. Fix the batch
 
-Read every ticket in full, comments and blockers included (`docs/agents/issue-tracker.md`). The batch is fixed now: a ticket opened later is reported at the end, not started. A `needs-triage`, `needs-info`, `ready-for-human` or `wontfix` ticket joins only if the user named it.
+The batch is every ticket open now, whatever its label. Arguments only change the order or add instructions. Read each ticket in full, comments and blockers included (`docs/agents/issue-tracker.md`).
 
-Order it: blockers first, then small and clear tickets, then the ones waiting for a decision.
+Order: blockers first, then small and clear tickets, then those that wait for a decision.
 
-Done when each ticket is in the batch with a place, or left out with a reason.
+Done when every open ticket has a place.
 
 ## 2. Settle the decisions
 
-Find where each ticket is ambiguous, risky, or marked as to be discussed. Search and read excerpts: the subagent reads the files in full, and your context must last the whole batch. Ask the user everything at once, within the number of questions their instructions allow, each with your recommendation and what it changes for a guest or for staff. Settle the rest yourself and say so in the final report.
+Find what each ticket leaves open: a missing description, an ambiguity, a risk, a choice to discuss. Read excerpts only: your context must last the whole batch.
 
-Start the tickets that wait for no answer.
+Ask the user everything at once, within the number of questions their instructions allow, each with your recommendation and what it changes for a guest or for staff. Settle the rest yourself, for the report. Meanwhile, start the tickets that wait for no answer.
+
+A ticket leaves the batch only when it needs an answer that did not come, or something that only a person can do. Say so in a comment on it.
 
 ## 3. Run each ticket
 
-Finish a ticket before the next one starts.
+Take one ticket through these three steps before the next.
 
 ### Brief
 
-Spawn a new subagent. Its prompt has:
+Spawn a new subagent with:
 
 - "Read `.ai/skills/coordonnateur/BRIEF.md` first and follow it."
 - the ticket word for word, with its number;
 - the user's decisions, marked as such, apart from your own suggestions;
-- the paths and lines you already found, without their content, and related closed tickets;
-- the expected behaviour, with the cases a hurried reader would miss: offline devices, old queued uploads, existing rows, staff against guests, keyboard and phone;
+- the paths and lines you found, and related closed tickets;
+- the cases a hurried reader would miss: offline devices, old queued uploads, existing rows, staff against guests, keyboard and phone;
+- the traps in the friction file that it may meet;
 - what done looks like, and the attribution line for its commits.
 
-If it stops on a product question, take it to the user and continue the same subagent with the answer.
+Take a product question that stops it to the user, then continue the same subagent with the answer.
 
 ### Verify
 
-A report is a claim. Check it yourself:
+A report is a claim. Check it yourself, and send a defect back to the same subagent:
 
-- `git log origin/staging..` lists only this ticket's commits, and the tree holds nothing else of it. Files changed by another session stay as they are.
-- Read every page of `docs/agents/review-diff.sh <page>`, up to « the end »: the code first, then the tests, to skim for the behaviour they claim. Any other way to shorten a diff hides its end.
-- Run `docs/agents/check-commit.sh`: it checks the last commit alone, whatever else is in the tree. « Already checked » is a success of the subagent on the same files.
-- Try whatever the report says was not tried and that a user would see: the phone size is the usual gap.
-- Copy its « Friction » lines, and your own, with the ticket number, to a file of your scratchpad: your context is summarized several times during a batch. Warn the next brief of a trap it may meet. The second time a cause appears, fix it in the repo before the next ticket: a function or a check rather than a line in a guide.
-- What the deploy needs is in a `Deploy:` trailer of the commit (`AGENTS.md`, Commits).
-
-Send a defect back to the same subagent, which still has the context.
+- `git log origin/staging..` lists only this ticket's commits, and nothing of it is left in the tree. Files of another session stay as they are.
+- Read every page of `docs/agents/review-diff.sh <page>`, up to « the end ».
+- `docs/agents/check-commit.sh` ends with « OK ». « Already checked » counts: the subagent ran it on the same files.
+- Try what a user would see and the report says was not tried, the phone size above all.
+- A `Deploy:` trailer says what the deploy needs (`AGENTS.md`, Commits).
 
 ### Close
 
-Push `staging`. Comment on the ticket in the user's language: what changed for people, the commit, what to do when deploying, what was not tried. Then close it, and tell the user in two or three lines.
+1. Push `staging`.
+2. Comment on the ticket in the user's language: what changed for people, the commit, what to do when deploying, what was not tried. Close it.
+3. Open a `needs-triage` ticket for each defect seen and left alone, unless one covers it: what a person notices, the cause if known, the files, whether it was reproduced.
+4. Add the « Friction » lines of the report, and your own, to the friction file in your scratchpad, with the ticket number. When a cause comes back, fix it in the repo before the next ticket, with a function or a check rather than a line in a guide.
+5. Tell the user in two or three lines.
 
-Open a `needs-triage` ticket now for each defect that the subagent or you saw and left alone, after a search for one that covers it: what a person notices, the cause if it is known, the files, and whether it was reproduced. A defect kept for the final report gets lost.
-
-Done when the ticket is closed, each defect has a number, and `git status` shows `staging` level with `origin/staging`.
+Done when the ticket is closed, every defect has a number, and `staging` is level with `origin/staging`.
 
 ## 4. Retro
 
-One for the whole batch, once the last ticket is closed. Read `~/.claude/plugins/cache/mattpocock/mattpocock-skills/*/skills/engineering/retro/SKILL.md` and follow it, from the friction file and the logs of the session, subagents included. Measure across the tickets what no subagent could see alone: failed runs, repeated checks, slow commands. Present the candidates in the report, and apply those the user chooses.
+Once the last ticket is closed, follow `~/.claude/plugins/cache/mattpocock/mattpocock-skills/*/skills/engineering/retro/SKILL.md` for the whole batch, from the friction file and the logs of the session, subagents included. Measure what no subagent could see alone: failed runs, repeated checks, slow commands. Apply only what the user chooses from the report.
 
 ## 5. Report
 
-- Wait for the CI of the last push and give its result.
-- One line per ticket, then the steps for deploying, from the `Deploy:` trailers, the decisions you or a subagent took, and what nobody tried.
-- Give the candidates of the retro, the most costly first, and ask which to apply.
-- List the tickets opened meanwhile by number, those that need a decision first, and ask whether to go on.
+- the CI result of the last push, once it is finished;
+- one line per ticket, and why any left the batch;
+- the steps for deploying, from the `Deploy:` trailers;
+- the decisions that you or a subagent took, and what nobody tried;
+- the candidates of the retro, the most costly first;
+- the tickets opened since the start, for the next batch.
 
-If you are cut short, stop the running subagent, and commit or describe what it left in the tree. Say which tickets are closed and which have not started.
+If you are cut short, stop the running subagent, commit or describe what it left in the tree, and say which tickets are closed and which have not started.
