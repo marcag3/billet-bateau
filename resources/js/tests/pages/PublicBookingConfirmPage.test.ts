@@ -72,6 +72,37 @@ describe('PublicBookingConfirmPage', () => {
         expect(wrapper.text()).not.toContain('publicBookingConfirm.confirmButton');
     });
 
+    it('moves the focus to the title that thanks the guest', async () => {
+        const wrapper = await mountPage();
+        const button = wrapper.get<HTMLElement>('button');
+        button.element.focus();
+
+        await button.trigger('click');
+        await flushPromises();
+
+        expect(wrapper.get('h1').text()).toBe('publicBookingConfirm.successTitle');
+        expect(document.activeElement).toBe(wrapper.get('h1').element);
+    });
+
+    it('keeps the focus on the button when the answer is refused', async () => {
+        const wrapper = await mountPage();
+        const button = wrapper.get<HTMLElement>('button');
+        button.element.focus();
+        let refuse = (_: unknown) => {};
+        postPublicJsonMock.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+
+        await button.trigger('click');
+        // A browser drops the focus of a disabled button, unlike jsdom.
+        expect(button.attributes('disabled')).toBeUndefined();
+        await button.trigger('click');
+        expect(postPublicJsonMock).toHaveBeenCalledTimes(1);
+
+        refuse(new Error('offline'));
+        await flushPromises();
+        expect(wrapper.text()).toContain('publicBookingConfirm.confirmFailed');
+        expect(document.activeElement).toBe(button.element);
+    });
+
     it('explains why a guest can no longer answer', async () => {
         fetchPublicJsonMock.mockResolvedValue({ valid: false, reason: 'past_deadline' });
 

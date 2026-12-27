@@ -58,4 +58,50 @@ describe('PublicBookingCancelPage', () => {
 
         expect(button('publicBookingCancel.seeOtherTrips')?.props('to')).toEqual(to);
     });
+
+    describe('focus', () => {
+        async function mountFocusedPage() {
+            const wrapper = mount(PublicBookingCancelPage, {
+                attachTo: document.body,
+                global: {
+                    plugins: [[Quasar, quasarOptions]],
+                    stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+                },
+            });
+            await flushPromises();
+            const button = wrapper.get<HTMLElement>('button');
+            expect(button.text()).toBe('publicBookingCancel.confirmButton');
+            button.element.focus();
+
+            return { wrapper, button };
+        }
+
+        it('goes to the title that says that the booking is cancelled', async () => {
+            postPublicJsonMock.mockResolvedValue({ data: { id: 'booking-1', program_slug: null } });
+            const { wrapper, button } = await mountFocusedPage();
+
+            await button.trigger('click');
+            await flushPromises();
+
+            expect(wrapper.get('h1').text()).toBe('publicBookingCancel.successTitle');
+            expect(document.activeElement).toBe(wrapper.get('h1').element);
+        });
+
+        it('stays on the button when the server refuses', async () => {
+            let refuse = (_: unknown) => {};
+            postPublicJsonMock.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+            const { wrapper, button } = await mountFocusedPage();
+
+            await button.trigger('click');
+            // A browser drops the focus of a disabled button, unlike jsdom.
+            expect(button.attributes('disabled')).toBeUndefined();
+            await button.trigger('click');
+            expect(postPublicJsonMock).toHaveBeenCalledTimes(1);
+
+            refuse(new Error('offline'));
+            await flushPromises();
+            expect(wrapper.text()).toContain('publicBookingCancel.cancelFailed');
+            expect(document.activeElement).toBe(button.element);
+        });
+    });
 });

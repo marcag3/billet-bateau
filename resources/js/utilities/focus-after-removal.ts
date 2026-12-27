@@ -43,15 +43,17 @@ export function keepFocusNear(opener: Element | null): () => void {
 }
 
 /**
- * To call before a notice leaves the page. When it has the focus (its « Try again » button), the browser would
- * drop it: it goes to the title of the page, above what the notice makes room for.
+ * To call before a notice or the main button of a page leaves it. When it has the focus (the « Try again » button of
+ * the notice), the browser would drop it: it goes to the title of the page, which says what is there now.
+ *
+ * Give that button `loading` without `disable`: the browser drops the focus of a disabled button at once.
  */
-export function moveFocusToPageTitle(notice: HTMLElement): void {
-    if (!notice.contains(document.activeElement)) {
+export function moveFocusToPageTitle(removed: HTMLElement): void {
+    if (!removed.contains(document.activeElement)) {
         return;
     }
 
-    const page = notice.closest<HTMLElement>('.q-page');
+    const page = removed.closest<HTMLElement>('.q-page');
 
     void nextTick(() => {
         const target = page?.querySelector<HTMLElement>('h1') ?? page;

@@ -109,6 +109,53 @@ describe('PublicCustomerLinkPage', () => {
         expect(wrapper.text()).not.toContain('publicCustomerLink.tooMany');
     });
 
+    describe('focus after the main button', () => {
+        async function mountFocusedPage(preview: unknown) {
+            postPublicJsonMock.mockResolvedValueOnce(preview);
+            const wrapper = await mountPage();
+            const button = wrapper.get<HTMLElement>('[data-testid="use-link"]');
+            button.element.focus();
+
+            return { wrapper, button };
+        }
+
+        it.each([
+            ['the booking is confirmed', validPreview, 'publicCustomerLink.confirmedTitle'],
+            [
+                'the customer is signed in',
+                { valid: true, data: { email: 'alex@example.com', booking: null } },
+                'publicCustomerLink.signedInTitle',
+            ],
+        ])('goes to the title when %s', async (_, preview, title) => {
+            const { wrapper, button } = await mountFocusedPage(preview);
+
+            postPublicJsonMock.mockResolvedValueOnce({ customer: { name: 'Alex', email: 'alex@example.com' } });
+            await button.trigger('click');
+            await flushPromises();
+
+            expect(wrapper.get('h1').text()).toBe(title);
+            expect(document.activeElement).toBe(wrapper.get('h1').element);
+        });
+
+        it('stays on the button until the reason of a refusal is known, then goes to it', async () => {
+            const { wrapper, button } = await mountFocusedPage(validPreview);
+
+            let answer = (_: unknown) => {};
+            postPublicJsonMock
+                .mockRejectedValueOnce(new PublicApiRequestError('', 422, {}))
+                .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+            await button.trigger('click');
+            await flushPromises();
+            expect(postPublicJsonMock).toHaveBeenLastCalledWith(PREVIEW_URL, { token: TOKEN });
+            expect(document.activeElement).toBe(button.element);
+
+            answer({ valid: false, reason: 'booking_expired' });
+            await flushPromises();
+            expect(wrapper.get('h1').text()).toBe('publicCustomerLink.bookingExpired');
+            expect(document.activeElement).toBe(wrapper.get('h1').element);
+        });
+    });
+
     describe('« Try again »', () => {
         async function mountFailedPage() {
             postPublicJsonMock.mockRejectedValueOnce(new Error('offline'));

@@ -1,6 +1,6 @@
 <template>
     <q-page class="max-w-[560px] mx-auto p-4">
-        <div v-if="isLoading && !isLoadFailed" class="row justify-center p-8">
+        <div v-if="isLoading && !isLoadFailed && !isSubmitting" class="row justify-center p-8">
             <q-spinner color="primary" size="48px" />
         </div>
 
@@ -26,7 +26,8 @@
                     :timezone="link.booking.timezone" />
                 <q-btn v-if="!isDone" color="positive" no-caps class="full-width" data-testid="use-link"
                     :label="t(link.booking !== null ? 'publicCustomerLink.confirmButton' : 'publicCustomerLink.signInButton')"
-                    :loading="isSubmitting" @click="onUse" />
+                    :loading="isSubmitting" @click="onUse"
+                    @vue:before-unmount="({ el }) => moveFocusToPageTitle(el as HTMLElement)" />
                 <q-btn v-else color="primary" no-caps class="full-width"
                     :label="t('publicCustomerLink.seeBookings')" :to="{ name: 'public.customer.bookings' }" />
             </q-card-section>
@@ -60,6 +61,7 @@ import { useCustomerSession } from '../composables/useCustomerSession';
 import { toPublicBookingPreview, type PublicBookingPreview } from '../composables/usePublicBookingPreview';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { postPublicJson, publicApiErrorStatus } from '../services/publicApi';
+import { moveFocusToPageTitle } from '../utilities/focus-after-removal';
 
 /**
  * Landing page of the links sent to customers. Opening it only reads: mail filters open links on their
@@ -158,7 +160,7 @@ async function onUse(): Promise<void> {
         isDone.value = true;
     } catch (error) {
         if (publicApiErrorStatus(error) === 422) {
-            // The delay passed while the page was open: read the reason again.
+            // The delay passed while the page was open: read the reason again. The card, with its button, stays meanwhile.
             await load();
         } else {
             errorMessage.value = failureMessage(error, t('publicCustomerLink.useFailed'));
