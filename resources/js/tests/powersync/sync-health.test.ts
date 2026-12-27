@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
     deriveSyncHealth,
-    downloadErrorToShow,
+    findSyncAlert,
     findSyncObstacle,
     isBenignNetworkErrorMessage,
     isBenignUploadFailureForSyncHealth,
@@ -388,8 +388,17 @@ describe("the connection to the local database, closed with the tab that held it
 
     test("is not a missing network: staff read why the data stay away", () => {
         expect(isBenignNetworkErrorMessage(CLOSED)).toBe(false);
-        expect(downloadErrorToShow({ ...blockedFor(SYNC_ERROR_GRACE_MS - 1), downloadError: CLOSED }, nowMs)).toBe("");
-        expect(downloadErrorToShow({ ...blockedFor(SYNC_ERROR_GRACE_MS), downloadError: CLOSED }, nowMs)).toBe(CLOSED);
+        expect(findSyncAlert({ ...blockedFor(SYNC_ERROR_GRACE_MS - 1), downloadError: CLOSED }, nowMs)).toBeNull();
+        expect(findSyncAlert({ ...blockedFor(SYNC_ERROR_GRACE_MS), downloadError: CLOSED }, nowMs)).toBe("download");
+    });
+});
+
+describe("findSyncAlert", () => {
+    test.each(["Unauthenticated.", "Server Error"])("says nothing without network after: %s", (error) => {
+        const failing = snapshot({ downloadError: error, uploadError: error, downloadFaultSinceMs: 0 });
+
+        expect(findSyncAlert(failing, nowMs)).not.toBeNull();
+        expect(findSyncAlert({ ...failing, browserOnline: false }, nowMs)).toBeNull();
     });
 });
 

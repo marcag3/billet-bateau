@@ -23,6 +23,8 @@ import { settleDialogs } from '../mocks/dialogs';
 const NETWORK_ERROR = { name: 'TypeError', message: 'network error' } as Error;
 const WILL_LEAVE = 'Your changes will be sent when the network is back';
 const STUCK = 'Your changes are not leaving this device';
+const NOT_ARRIVING = 'A technical problem keeps the server data from arriving.';
+const SESSION_EXPIRED = 'Your session expired. Please sign in again.';
 
 let wrapper: VueWrapper;
 let isOnline: boolean;
@@ -222,18 +224,29 @@ describe('a real failure', () => {
         expect(visible).not.toContain('6 ');
     });
 
-    it('is red as soon as the session expired', async () => {
-        await report({ downloadError: new Error('Unauthenticated.') });
+    it.each(['downloadError', 'uploadError'] as const)(
+        'is red as soon as the session expired, and asks to sign in again (%s)',
+        async (kind) => {
+            await report({ connected: true, [kind]: new Error('Unauthenticated.') });
 
-        expect(redMark()).toBe(true);
-    });
+            expect(redMark()).toBe(true);
+            expect(accessibleName()).toContain('Error, open the menu');
+            const [visible, details] = (await openMenu()).split('Technical details');
+            expect(visible).toContain(SESSION_EXPIRED);
+            expect(visible).not.toMatch(/Unauthenticated|technical problem/);
+            expect(details).toContain('Unauthenticated.');
+        },
+    );
 
     it('is red once a download error lasts, without any new event', async () => {
         await report({ connected: true, downloadError: new Error('Something odd') });
         await vi.advanceTimersByTimeAsync(15_000);
 
         expect(redMark()).toBe(true);
-        expect(await openMenu()).toContain('Something odd');
+        const [visible, details] = (await openMenu()).split('Technical details');
+        expect(visible).toContain(NOT_ARRIVING);
+        expect(visible).not.toContain('Something odd');
+        expect(details).toContain('Something odd');
     });
 
     it('is red when an upload fails for another reason', async () => {
@@ -241,5 +254,9 @@ describe('a real failure', () => {
         await report({ connected: true, uploadError: new Error('Upload response does not match the entries sent.') });
 
         expect(redMark()).toBe(true);
+        const [visible, details] = (await openMenu()).split('Technical details');
+        expect(visible).toContain('Could not sync a pending change to the server yet.');
+        expect(visible).not.toContain('Upload response');
+        expect(details).toContain('Upload response does not match');
     });
 });

@@ -337,6 +337,8 @@ export default {
             title: "Vos changements ne partent pas de cet appareil",
             body: "Cet appareil ne joint plus le serveur depuis le {time}. Vérifiez la connexion Internet, laissez l'application ouverte et ne vous déconnectez pas.",
         },
+        downloadFailed:
+            "Un problème technique empêche les données du serveur d'arriver. Ce que vous voyez peut être ancien. Vos changements sont gardés, et l'application réessaie toute seule.",
         toolbarError: "Erreur, ouvrez le menu",
         diagnosticsQueuedWrites: "Écritures dans la file",
         diagnosticsDownloadError: "Erreur de téléchargement",

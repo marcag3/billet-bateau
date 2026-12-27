@@ -327,6 +327,8 @@ export default {
             title: "Your changes are not leaving this device",
             body: "This device has not reached the server since {time}. Check the internet connection, leave the app open, and do not sign out.",
         },
+        downloadFailed:
+            "A technical problem keeps the server data from arriving. What you see may be old. Your changes are kept, and the app tries again on its own.",
         toolbarError: "Error, open the menu",
         diagnosticsQueuedWrites: "Writes in the queue",
         diagnosticsDownloadError: "Download error",

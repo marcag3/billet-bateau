@@ -3,7 +3,7 @@ import { useI18n } from "vue-i18n";
 import {
     areWaitingChangesStuck,
     deriveSyncHealth,
-    downloadErrorToShow,
+    findSyncAlert,
     isServerOutOfReach,
 } from "../powersync/sync-health";
 import { syncHealthSnapshot } from "../powersync/sync-health-state";
@@ -56,9 +56,17 @@ export function useSyncHealth() {
         return t("sync.toolbarLastSynced", { time: lastSyncedTime });
     });
 
-    const downloadErrorAlert = computed(() =>
-        downloadErrorToShow(syncHealthSnapshot.value, Date.now()),
-    );
+    const alertLabel = computed((): string => {
+        const alert = findSyncAlert(syncHealthSnapshot.value, Date.now());
+
+        if (alert === null) {
+            return "";
+        }
+
+        return alert === "session"
+            ? t("auth.sessionExpired")
+            : t("sync.downloadFailed");
+    });
 
     const hasWaitingChanges = computed(() => outboxPendingCount.value > 0);
 
@@ -76,7 +84,7 @@ export function useSyncHealth() {
     const hasToolbarHealthAlert = computed(
         () =>
             derived.value.toolbarSeverity !== "none" ||
-            downloadErrorAlert.value.length > 0 ||
+            alertLabel.value.length > 0 ||
             stuckSinceLabel.value.length > 0,
     );
 
@@ -124,7 +132,7 @@ export function useSyncHealth() {
         toolbarStatusLabel,
         lastSyncedLabel,
         hasToolbarHealthAlert,
-        downloadErrorAlert,
+        alertLabel,
         hasWaitingChanges,
         stuckSinceLabel,
         waitsForNetwork: computed(

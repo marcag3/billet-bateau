@@ -29,11 +29,11 @@
                     {{ syncHealth.lastSyncedLabel }}
                 </q-item-label>
                 <q-item-label
-                    v-if="syncHealth.downloadErrorAlert.length > 0"
+                    v-if="syncHealth.alertLabel.length > 0"
                     caption
-                    class="text-negative wrap-anywhere"
+                    class="text-negative"
                 >
-                    {{ syncHealth.downloadErrorAlert }}
+                    {{ syncHealth.alertLabel }}
                 </q-item-label>
             </q-item-section>
         </q-item>
@@ -124,9 +124,6 @@
                     <q-item-label class="text-weight-medium">{{
                         t("sync.outboxCommitFailed")
                     }}</q-item-label>
-                    <q-item-label caption class="text-negative">{{
-                        outboxCommitError
-                    }}</q-item-label>
                 </q-item-section>
                 <q-item-section side>
                     <q-btn
@@ -213,7 +210,6 @@ import { useUploadNotices } from "../composables/useUploadNotices";
 
 const props = defineProps<{
     outboxPendingCount: number;
-    outboxCommitError: string;
     hasOutboxCommitError: boolean;
     connectionIconColor: string;
 }>();

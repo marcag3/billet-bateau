@@ -53,7 +53,6 @@
         >
             <AppSyncDiagnosticsPanel
                 :outbox-pending-count="outboxPendingCount"
-                :outbox-commit-error="outboxCommitError"
                 :has-outbox-commit-error="hasOutboxCommitError"
                 :connection-icon-color="connectionIconColor"
                 @dismiss-outbox-commit-error="dismissOutboxCommitError"
@@ -80,7 +79,6 @@ const { notices, visibleBlock } = useUploadNotices();
 
 const {
     outboxPendingCount,
-    outboxCommitError,
     hasOutboxCommitError,
     dismissOutboxCommitError,
 } = getAppPowerSyncContext().useAppPowerSyncOutbox();
@@ -91,7 +89,7 @@ const showErrorBadge = computed(
         visibleBlock.value !== null ||
         hasOutboxCommitError.value ||
         syncHealth.toolbarSeverity === "error" ||
-        syncHealth.downloadErrorAlert.length > 0 ||
+        syncHealth.alertLabel.length > 0 ||
         syncHealth.stuckSinceLabel.length > 0,
 );
 
@@ -119,7 +117,7 @@ const toolbarLabel = computed(() =>
               ]
             : []),
         ...waitingChangesLabels.value,
-        ...(syncHealth.downloadErrorAlert.length > 0 ||
+        ...(syncHealth.alertLabel.length > 0 ||
         (hasOutboxCommitError.value && visibleBlock.value === null)
             ? [t("sync.toolbarError")]
             : []),

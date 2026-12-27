@@ -321,26 +321,36 @@ function isBenignPowerSyncServerErrorMessage(message: string): boolean {
 }
 
 /**
- * The download error that staff should see: neither a cut, which PowerSync repairs alone, nor an error
- * that just appeared. An expired session does not repair itself.
+ * - `session`: it expired, and the person must sign in again.
+ * - `download`: the data of the server do not arrive, for another reason than the network.
+ */
+type SyncAlert = "session" | "download";
+
+/**
+ * What staff should know about the errors of the exchange: neither a cut, which PowerSync repairs alone, nor a
+ * download error that just appeared. An expired session does not repair itself.
  *
  * @param snapshot
  * @param nowMs
  */
-export function downloadErrorToShow(
+export function findSyncAlert(
     snapshot: SyncHealthSnapshot,
     nowMs: number,
-): string {
-    const error = snapshot.downloadError.trim();
-
-    if (!snapshot.browserOnline || isBenignNetworkErrorMessage(error)) {
-        return "";
+): SyncAlert | null {
+    if (!snapshot.browserOnline) {
+        return null;
     }
 
-    return isBenignPowerSyncAuthErrorMessage(error) ||
-        hasLasted(snapshot.downloadFaultSinceMs, SYNC_ERROR_GRACE_MS, nowMs)
-        ? error
-        : "";
+    if (
+        isBenignPowerSyncAuthErrorMessage(snapshot.downloadError) ||
+        isBenignPowerSyncAuthErrorMessage(snapshot.uploadError)
+    ) {
+        return "session";
+    }
+
+    return hasLasted(snapshot.downloadFaultSinceMs, SYNC_ERROR_GRACE_MS, nowMs)
+        ? "download"
+        : null;
 }
 
 /** Whether each error of the exchange, if any, is a cut. */
