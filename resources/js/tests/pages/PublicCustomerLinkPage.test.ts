@@ -83,4 +83,26 @@ describe('PublicCustomerLinkPage', () => {
         expect(wrapper.text()).toContain('publicCustomerLink.bookingExpired');
         expect(wrapper.find('[data-testid="use-link"]').exists()).toBe(false);
     });
+
+    it('says to wait after too many requests, then opens the same link', async () => {
+        const customer = { name: 'Alex', email: 'alex@example.com' };
+        const tooMany = new PublicApiRequestError('Too Many Attempts.', 429, {});
+        postPublicJsonMock.mockRejectedValueOnce(tooMany);
+        const wrapper = await mountPage();
+        expect(wrapper.get('h1').text()).toBe('publicCustomerLink.tooMany');
+
+        postPublicJsonMock.mockResolvedValueOnce(validPreview);
+        await wrapper.get('button').trigger('click');
+        await flushPromises();
+        postPublicJsonMock.mockRejectedValueOnce(tooMany);
+        await wrapper.get('[data-testid="use-link"]').trigger('click');
+        await flushPromises();
+        expect(wrapper.text()).toContain('publicCustomerLink.tooMany');
+
+        postPublicJsonMock.mockResolvedValueOnce({ customer });
+        await wrapper.get('[data-testid="use-link"]').trigger('click');
+        await flushPromises();
+        expect(wrapper.text()).toContain('publicCustomerLink.confirmedTitle');
+        expect(wrapper.text()).not.toContain('publicCustomerLink.tooMany');
+    });
 });

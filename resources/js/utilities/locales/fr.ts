@@ -577,6 +577,7 @@ export default {
         invalidLink: "Ce lien est invalide ou la réservation a été annulée.",
         loadFailed: "Impossible de vérifier ce lien. Réessayez plus tard.",
         useFailed: "La confirmation a échoué. Réessayez.",
+        tooMany: "Trop de demandes. Attendez une minute, puis réessayez.",
     },
     publicCustomerLogin: {
         title: "Connexion",

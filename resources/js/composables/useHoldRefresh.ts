@@ -1,8 +1,8 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue';
 
 /**
- * Reads bookings on hold again when they may have changed: at the end of the hold, and when the guest comes back to the
- * page or to the network.
+ * Reads bookings again when they may have changed: at the end of a hold, and when the guest comes back to the page or
+ * to the network.
  */
 export function useHoldRefresh(expiresAt: () => string | null | undefined, refresh: () => void): void {
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;

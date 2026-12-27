@@ -58,7 +58,7 @@ import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { toPublicBookingPreview, type PublicBookingPreview } from '../composables/usePublicBookingPreview';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
-import { postPublicJson, PublicApiRequestError } from '../services/publicApi';
+import { postPublicJson, publicApiErrorStatus } from '../services/publicApi';
 
 /**
  * Landing page of the links sent to customers. Opening it only reads: mail filters open links on their
@@ -105,6 +105,11 @@ function refuse(refusal: string): void {
     errorMessage.value = t(REASON_KEYS[refusal] ?? 'publicCustomerLink.invalidLink');
 }
 
+/** Too many requests say nothing about the link: it works again a minute later. */
+function failureMessage(error: unknown, otherwise: string): string {
+    return publicApiErrorStatus(error) === 429 ? t('publicCustomerLink.tooMany') : otherwise;
+}
+
 async function load(): Promise<void> {
     isLoading.value = true;
     isDone.value = false;
@@ -131,10 +136,10 @@ async function load(): Promise<void> {
 
         const { email, booking } = payload.data;
         link.value = { email, booking: booking === null ? null : toPublicBookingPreview(booking) };
-    } catch {
+    } catch (error) {
         link.value = null;
         isLoadFailed.value = true;
-        errorMessage.value = t('publicCustomerLink.loadFailed');
+        errorMessage.value = failureMessage(error, t('publicCustomerLink.loadFailed'));
     } finally {
         isLoading.value = false;
     }
@@ -148,11 +153,11 @@ async function onUse(): Promise<void> {
         setFromPayload(await postPublicJson(consumeLink.url(), { token: token.value }));
         isDone.value = true;
     } catch (error) {
-        if (error instanceof PublicApiRequestError && error.status === 422) {
+        if (publicApiErrorStatus(error) === 422) {
             // The delay passed while the page was open: read the reason again.
             await load();
         } else {
-            errorMessage.value = t('publicCustomerLink.useFailed');
+            errorMessage.value = failureMessage(error, t('publicCustomerLink.useFailed'));
         }
     } finally {
         isSubmitting.value = false;

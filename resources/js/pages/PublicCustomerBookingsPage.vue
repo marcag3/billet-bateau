@@ -16,7 +16,7 @@
         <AppAlertBanner v-else-if="isLoadFailed" variant="error">
             {{ t('publicCustomerBookings.loadFailed') }}
             <template #action>
-                <q-btn flat no-caps :label="t('publicCustomerBookings.retry')" @click="refresh" />
+                <q-btn flat no-caps :label="t('publicCustomerBookings.retry')" @click="retry" />
             </template>
         </AppAlertBanner>
 
@@ -69,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -88,6 +88,11 @@ import { PublicApiRequestError, publicApiErrorStatus } from '../services/publicA
 import { formatDepartureLabel } from '../utilities/program-timezone-datetime';
 import { formatBookingTotal } from '../utilities/ticket-type-display';
 
+/** At most 30 reads a minute for someone who keeps switching tabs: the server allows 60 requests. */
+const MIN_REFRESH_GAP_MS = 2000;
+/** The page and the network often come back together: one read is enough. */
+const SAME_RETURN_MS = 100;
+
 const { t, locale } = useI18n();
 const $q = useQuasar();
 const router = useRouter();
@@ -105,7 +110,9 @@ const hasHoldExpired = ref(false);
 const titleRef = useTemplateRef<HTMLElement>('titleRef');
 
 const openDialog = ref<'seats' | 'trip' | null>(null);
-const selectedId = ref('');
+/** As it was when its dialog opened: the list may change behind it, and the server refuses what is no longer possible. */
+const selected = ref<CustomerBooking | null>(null);
+const selectedId = computed(() => selected.value?.summary.id ?? '');
 const trips = ref<BookingTripOption[] | null>(null);
 const dialogError = ref('');
 
@@ -125,7 +132,6 @@ const onHold = computed(() =>
         .sort((a, b) => holdEnd(a) - holdEnd(b)),
 );
 const upcoming = computed(() => bookings.value.filter((booking) => booking.status === 'upcoming'));
-const selected = computed(() => upcoming.value.find((booking) => booking.summary.id === selectedId.value) ?? null);
 /** Latest departure first. */
 const history = computed(() =>
     bookings.value.filter((booking) => booking.status === 'past' || booking.status === 'cancelled').reverse(),
@@ -163,14 +169,39 @@ async function refresh(): Promise<void> {
     }
 }
 
+function retry(): Promise<void> {
+    isLoading.value = true;
+    return refresh();
+}
+
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+let refreshedAt = -Infinity;
+
+/** A read always follows the last call, even when it has to wait. */
+function requestRefresh(): void {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(
+        () => void refreshQuietly(),
+        Math.max(SAME_RETURN_MS, refreshedAt + MIN_REFRESH_GAP_MS - performance.now()),
+    );
+}
+useHoldRefresh(() => onHold.value[0]?.confirmationExpiresAt, requestRefresh);
+onBeforeUnmount(() => clearTimeout(refreshTimer));
+
 /** Without an answer, what the page shows stays. */
-async function refreshHolds(): Promise<void> {
-    if (onHold.value.length === 0 || isSaving.value) {
+async function refreshQuietly(): Promise<void> {
+    if (isSaving.value) {
+        // The change reads the bookings itself, once it is done.
+        return;
+    }
+
+    refreshedAt = performance.now();
+    if (isLoading.value) {
+        requestRefresh();
         return;
     }
 
     const before = onHold.value;
-    const focused = document.activeElement;
 
     try {
         await load();
@@ -179,16 +210,24 @@ async function refreshHolds(): Promise<void> {
         return;
     }
 
+    isLoadFailed.value = false;
     hasHoldExpired.value ||= before.some((booking) => holdEnd(booking) <= Date.now() && find(booking) === undefined);
-    await nextTick();
-    if (focused?.isConnected === false) {
-        focusTitle();
-    }
 }
-useHoldRefresh(
-    () => onHold.value[0]?.confirmationExpiresAt,
-    () => void refreshHolds(),
-);
+
+// What had the focus may move in the page, or leave it: the browser then drops the focus.
+watch([bookings, isLoading, isLoadFailed], async () => {
+    const focused = document.activeElement;
+    await nextTick();
+    if (focused === null || document.activeElement !== document.body) {
+        return;
+    }
+
+    if (!focused.isConnected) {
+        focusTitle();
+    } else if (focused instanceof HTMLElement) {
+        focused.focus({ preventScroll: true });
+    }
+});
 
 function find(booking: CustomerBooking): CustomerBooking | undefined {
     return bookings.value.find(({ summary }) => summary.id === booking.summary.id);
@@ -250,6 +289,7 @@ function holdRefusalMessage(error: unknown): string {
 async function showRefusal(error: unknown, refusalMessage: (error: unknown) => string): Promise<void> {
     if (error instanceof PublicApiRequestError && error.payload.errors?.trip_id !== undefined) {
         dialogError.value = t('publicCustomerBookings.tripRefused');
+        selected.value = bookings.value.find(({ summary }) => summary.id === selectedId.value) ?? selected.value;
         await refreshTrips();
         return;
     }
@@ -264,13 +304,13 @@ async function showRefusal(error: unknown, refusalMessage: (error: unknown) => s
 }
 
 function openSeats(booking: CustomerBooking): void {
-    selectedId.value = booking.summary.id;
+    selected.value = booking;
     dialogError.value = '';
     openDialog.value = 'seats';
 }
 
 async function openTrips(booking: CustomerBooking): Promise<void> {
-    selectedId.value = booking.summary.id;
+    selected.value = booking;
     dialogError.value = '';
     openDialog.value = 'trip';
     await refreshTrips();
@@ -327,6 +367,7 @@ function onCancel(booking: CustomerBooking): void {
             );
             await focusTitleIfMoved(booking);
         },
+        onCancel: () => void focusTitleIfMoved(booking),
     });
 }
 

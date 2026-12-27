@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import PublicCustomerBookingsPage from '../../pages/PublicCustomerBookingsPage.vue';
 import { quasarOptions } from '../../quasar.options';
@@ -28,6 +28,8 @@ vi.mock('../../services/publicApi', async (importOriginal) => ({
     fetchPublicJson: fetchPublicJsonMock,
     sendPublicJson: sendPublicJsonMock,
 }));
+
+enableAutoUnmount(afterEach);
 
 const BOOKINGS_URL = '/api/customer/bookings';
 
@@ -72,7 +74,13 @@ async function mountPage(bookings: unknown[]) {
     fetchPublicJsonMock.mockImplementation(async (url: string) => ({
         data: url === BOOKINGS_URL ? bookings : [{ id: 'trip-2', scheduled_departure_at: '2026-06-20T18:00:00Z', product_name: 'Later' }],
     }));
+
+    return openPage();
+}
+
+async function openPage() {
     const wrapper = mount(PublicCustomerBookingsPage, {
+        attachTo: document.body,
         global: {
             plugins: [[Quasar, quasarOptions]],
             stubs: {
@@ -91,6 +99,12 @@ async function mountPage(bookings: unknown[]) {
 /** Dialogs are rendered at the end of the body. */
 async function clickInDialog(selector: string): Promise<void> {
     await new DOMWrapper(document.body).get(selector).trigger('click');
+    await flushPromises();
+}
+
+async function comeBack(eventName = 'visibilitychange'): Promise<void> {
+    (eventName === 'online' ? window : document).dispatchEvent(new Event(eventName));
+    await vi.advanceTimersByTimeAsync(100);
     await flushPromises();
 }
 
@@ -203,6 +217,174 @@ describe('PublicCustomerBookingsPage', () => {
         expect(replaceMock).toHaveBeenCalledWith({ name: 'public.customer.login' });
     });
 
+    describe('when the customer comes back to the page', () => {
+        const cards = (wrapper: Awaited<ReturnType<typeof mountPage>>) =>
+            wrapper.findAll('[data-testid="upcoming-booking"]').map((card) => /Product of (\S+?)public/.exec(card.text())?.[1]);
+        const answerWith = (bookings: unknown[]) => fetchPublicJsonMock.mockResolvedValue({ data: bookings });
+
+        beforeEach(() => {
+            vi.useFakeTimers({
+                now: new Date('2026-06-01T12:00:00Z'),
+                toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'],
+            });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('shows a booking made in another tab, without hiding the others meanwhile', async () => {
+            const wrapper = await mountPage([booking('open')]);
+            const card = wrapper.get('[data-testid="upcoming-booking"]').element;
+            let answer = (_: unknown) => {};
+            fetchPublicJsonMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+            await comeBack();
+            expect(cards(wrapper)).toEqual(['open']);
+            answer({ data: [booking('new'), booking('open')] });
+            await flushPromises();
+
+            expect(cards(wrapper)).toEqual(['new', 'open']);
+            expect(card.isConnected).toBe(true);
+        });
+
+        it('reads them once when the network returns at the same time', async () => {
+            await mountPage([booking('open')]);
+            fetchPublicJsonMock.mockClear();
+
+            window.dispatchEvent(new Event('online'));
+            await comeBack();
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            expect(fetchPublicJsonMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('stays far below the limit of the server when they switch tabs often, and still ends up to date', async () => {
+            const wrapper = await mountPage([booking('open')]);
+            fetchPublicJsonMock.mockClear();
+
+            for (let count = 0; count < 300; count += 1) {
+                document.dispatchEvent(new Event('visibilitychange'));
+                await vi.advanceTimersByTimeAsync(200);
+            }
+            expect(fetchPublicJsonMock.mock.calls.length).toBeLessThanOrEqual(30);
+
+            answerWith([booking('open'), booking('new')]);
+            document.dispatchEvent(new Event('visibilitychange'));
+            await vi.advanceTimersByTimeAsync(2000);
+            await flushPromises();
+
+            expect(cards(wrapper)).toEqual(['open', 'new']);
+        });
+
+        it.each([
+            ['without network', new Error('offline')],
+            ['after too many requests', new Error('HTTP 429', { cause: new Response(null, { status: 429 }) })],
+        ])('keeps what the page shows %s', async (_, error) => {
+            const wrapper = await mountPage([booking('open')]);
+            fetchPublicJsonMock.mockClear().mockRejectedValue(error);
+            const noticesBefore = document.querySelectorAll('.q-notification').length;
+
+            await comeBack();
+            expect(fetchPublicJsonMock).toHaveBeenCalledTimes(1);
+
+            expect(cards(wrapper)).toEqual(['open']);
+            expect(wrapper.text()).not.toContain('publicCustomerBookings.loadFailed');
+            expect(document.querySelectorAll('.q-notification')).toHaveLength(noticesBefore);
+        });
+
+        it('repairs a page that could not be loaded', async () => {
+            fetchPublicJsonMock.mockRejectedValue(new Error('offline'));
+            const wrapper = await openPage();
+            expect(wrapper.text()).toContain('publicCustomerBookings.loadFailed');
+
+            answerWith([booking('open')]);
+            await comeBack('online');
+
+            expect(cards(wrapper)).toEqual(['open']);
+            expect(wrapper.text()).not.toContain('publicCustomerBookings.loadFailed');
+        });
+
+        it('waits for the first answer before it reads them again', async () => {
+            let fail = (_: unknown) => {};
+            fetchPublicJsonMock.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+            const wrapper = await openPage();
+
+            await comeBack();
+            expect(fetchPublicJsonMock).toHaveBeenCalledTimes(1);
+
+            answerWith([booking('open')]);
+            fail(new Error('offline'));
+            await vi.advanceTimersByTimeAsync(2000);
+            await flushPromises();
+
+            expect(cards(wrapper)).toEqual(['open']);
+        });
+
+        it('asks to sign in when the session ended in another tab', async () => {
+            await mountPage([booking('open')]);
+            fetchPublicJsonMock.mockRejectedValue(new Error('HTTP 401', { cause: new Response(null, { status: 401 }) }));
+
+            await comeBack();
+
+            expect(replaceMock).toHaveBeenCalledWith({ name: 'public.customer.login' });
+        });
+
+        it('leaves an open dialog with its booking and what was chosen, even when the booking was cancelled elsewhere', async () => {
+            const wrapper = await mountPage([booking('open'), booking('other')]);
+            await wrapper.get('[data-testid="reduce"]').trigger('click');
+            await flushPromises();
+            await clickInDialog('[aria-label="publicBooking.removeTicket"]');
+
+            answerWith([booking('open', { status: 'cancelled', block_reason: 'cancelled' }), booking('other')]);
+            await comeBack();
+
+            expect(cards(wrapper)).toEqual(['other']);
+            await clickInDialog('[data-testid="confirm-reduce"]');
+            expect(sendPublicJsonMock).toHaveBeenCalledExactlyOnceWith('PATCH', `${BOOKINGS_URL}/open/tickets`, {
+                ticket_quantities: { adult: 1, child: 1 },
+            });
+        });
+
+        it('keeps the focus on the button of a card that changed place', async () => {
+            const wrapper = await mountPage([booking('a'), booking('b'), booking('c')]);
+            const button = wrapper.findAll<HTMLElement>('[data-testid="change-trip"]')[0].element;
+            button.focus();
+
+            answerWith([booking('b'), booking('c'), booking('a')]);
+            await comeBack();
+
+            expect(cards(wrapper)).toEqual(['b', 'c', 'a']);
+            expect(document.activeElement).toBe(button);
+        });
+
+        it('moves the focus to the title when the card that had it is gone', async () => {
+            const wrapper = await mountPage([booking('a'), booking('b')]);
+            wrapper.findAll<HTMLElement>('[data-testid="change-trip"]')[0].element.focus();
+
+            answerWith([booking('b')]);
+            await comeBack();
+
+            expect(document.activeElement).toBe(wrapper.get('h1').element);
+        });
+
+        it('moves the focus to the title when the card is gone once the customer keeps the booking after all', async () => {
+            const wrapper = await mountPage([booking('a')]);
+            const button = wrapper.get<HTMLElement>('[data-testid="cancel"]');
+            button.element.focus();
+            await button.trigger('click');
+            await vi.advanceTimersByTimeAsync(1000);
+
+            answerWith([]);
+            await comeBack();
+            await clickInDialog('.q-dialog-plugin .q-btn:first-child');
+            await vi.advanceTimersByTimeAsync(1000);
+            await flushPromises();
+
+            expect(document.activeElement).toBe(wrapper.get('h1').element);
+        });
+    });
+
     describe('with a booking on hold', () => {
         const onHold = (id: string, overrides: Record<string, unknown> = {}) =>
             booking(id, { status: 'pending', confirmation_expires_at: '2026-06-01T12:30:00Z', ...overrides });
@@ -268,7 +450,7 @@ describe('PublicCustomerBookingsPage', () => {
             const wrapper = await mountPage([onHold('held'), booking('open')]);
             fetchPublicJsonMock.mockResolvedValue({ data: [booking('open')] });
 
-            await vi.advanceTimersByTimeAsync(30 * 60_000 + 1000);
+            await vi.advanceTimersByTimeAsync(30 * 60_000 + 1100);
             await flushPromises();
 
             expect(holdCards(wrapper)).toHaveLength(0);
@@ -279,8 +461,7 @@ describe('PublicCustomerBookingsPage', () => {
             const wrapper = await mountPage([onHold('held')]);
             fetchPublicJsonMock.mockResolvedValue({ data: [booking('held')] });
 
-            document.dispatchEvent(new Event('visibilitychange'));
-            await flushPromises();
+            await comeBack();
 
             expect(holdCards(wrapper)).toHaveLength(0);
             expect(wrapper.findAll('[data-testid="upcoming-booking"]')).toHaveLength(1);
@@ -291,8 +472,7 @@ describe('PublicCustomerBookingsPage', () => {
             const wrapper = await mountPage([onHold('held')]);
             fetchPublicJsonMock.mockRejectedValue(new Error('offline'));
 
-            document.dispatchEvent(new Event('visibilitychange'));
-            await flushPromises();
+            await comeBack();
 
             expect(holdCards(wrapper)).toHaveLength(1);
         });

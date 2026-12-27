@@ -565,6 +565,7 @@ export default {
         invalidLink: "This link is invalid, or the booking was cancelled.",
         loadFailed: "Unable to check this link. Please try again later.",
         useFailed: "The confirmation failed. Please try again.",
+        tooMany: "Too many requests. Wait a minute, then try again.",
     },
     publicCustomerLogin: {
         title: "Sign in",
