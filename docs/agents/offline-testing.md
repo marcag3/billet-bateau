@@ -25,6 +25,7 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - `sign_in()` syncs the data of no program: open a page of each program online before you read it offline.
 - `await app.more_actions("Marie", "Annuler l'embarquement")` opens the menu « Plus d'actions pour Marie » and clicks the action.
 - `await app.wait_for_notice(text)` and `await app.notices()` also read the notices that have already left the screen.
+- `await app.wait_until_notices_leave()` before you repeat an action that gives the same notice, or look at what one covers.
 - `await app.click_header(name)` clicks a button of the app bar, which hides while the page is scrolled down, and `app.dialog()` finds the dialog on top, confirmations included.
 - Before you cut the network, wait for a row of the page: `sign_in()` does not load the data of the program, and the page then says that the program was never loaded.
 - Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`, or `app.wait_until_told()` for a refusal or a warning of the server) rather than for a duration. An action gives up after 10 seconds, and the failure prints the address, the dialogs, the notices and the buttons of the page, with the disabled ones: read them before the picture. A trap that caught you belongs in `app_browser.py` as a function rather than here as a line.

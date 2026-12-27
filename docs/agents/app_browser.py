@@ -375,6 +375,10 @@ class App:
 
         return [notice for notice in await self.notices() if text in notice][-1]
 
+    async def wait_until_notices_leave(self):
+        """Until no notice covers the page. Quasar adds nothing to `notices()` for one identical to a notice on screen."""
+        await expect(self.page.locator(".q-notification")).to_have_count(0, timeout=START_TIMEOUT_MS)
+
     async def more_actions(self, name, action, within=None):
         """Opens the menu « Plus d'actions pour {name} » and clicks an action, such as the undo of a boarding.
 
