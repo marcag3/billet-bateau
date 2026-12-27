@@ -1,5 +1,11 @@
 <template>
-    <q-form @submit.prevent="onFormSubmit">
+    <q-form
+        ref="formRef"
+        greedy
+        no-error-focus
+        @submit="onFormSubmit"
+        @validation-error="focusFirstInvalidField(formRef)"
+    >
         <div class="column no-wrap gap-4">
             <q-input
                 ref="slotDepartureTimeInputRef"
@@ -92,7 +98,7 @@
                     :label="t('templateDaysList.addSlot')"
                     :loading="isSavingSlot"
                     :disable="isSavingSlot || isDeletingSlot"
-                    @click="emit('submit', true)"
+                    @click="submitAndClose"
                 />
                 <q-btn
                     color="primary"
@@ -111,11 +117,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import type { QForm } from "quasar";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SlotFormState, TicketSetupFormState } from "../../models/template-day-slots/template-day-slot-form";
 import { useProgramProductDetails } from "../../composables/useProgramProductDetails";
 import { slotProduct } from "../../utilities/template-day-slot";
+import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import AppProductSelectField from "../organisms/AppProductSelectField.vue";
 import AppAlertBanner from "../ui/AppAlertBanner.vue";
 import AppTicketSetupFields from "./AppTicketSetupFields.vue";
@@ -153,8 +161,17 @@ function patchModel(partial: Partial<SlotFormState>): void {
     emit("update:modelValue", { ...props.modelValue, ...partial });
 }
 
+const formRef = useTemplateRef<QForm>("formRef");
+
 function onFormSubmit(): void {
     emit("submit", props.editingSlotId != null);
+}
+
+/** For the button that does not submit the form: Enter in a field stands for the other one. */
+async function submitAndClose(): Promise<void> {
+    if (await formRef.value?.validate()) {
+        emit("submit", true);
+    }
 }
 
 const slotDepartureTimeInputRef = ref<{

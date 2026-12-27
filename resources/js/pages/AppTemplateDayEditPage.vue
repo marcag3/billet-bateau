@@ -88,7 +88,6 @@ import {
     createEmptySlotForm,
     parseTicketSetup,
     serializeTicketSetup,
-    ticketSetupErrors,
     type SlotFormState,
 } from "../models/template-day-slots/template-day-slot-form";
 import {
@@ -469,27 +468,13 @@ function cloneSlotFormForAddAnother(form: SlotFormState): SlotFormState {
 async function submitSlotDialog(closeAfter: boolean): Promise<void> {
     const form = slotForm.value;
 
-    // Validate departure time
-    if (!form.departureTime) {
-        $q.notify({
-            type: "negative",
-            message: t("templateDaysList.departureTimeRequired"),
-        });
-        return;
-    }
-
     const product = slotProduct({ product_id: form.productId }, products.value);
+    // The form refuses the rest. It has no field for the product when the program has none.
     if (product === undefined) {
         $q.notify({
             type: "negative",
             message: t("templateDaysList.productRequired"),
         });
-        return;
-    }
-
-    const [ticketSetupError] = Object.values(ticketSetupErrors(form, t, savedTicketSetup.value));
-    if (ticketSetupError !== undefined) {
-        $q.notify({ type: "negative", message: ticketSetupError });
         return;
     }
 

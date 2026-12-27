@@ -107,6 +107,31 @@ async function click(label: string): Promise<void> {
     await settleDialogs();
 }
 
+const field = (label: string) =>
+    document.querySelector<HTMLInputElement>(`.q-dialog :is(input, textarea)[aria-label="${label}"]`)!;
+
+async function type(label: string, value: string): Promise<void> {
+    field(label).value = value;
+    field(label).dispatchEvent(new Event('input'));
+    await settleDialogs();
+}
+
+async function chooseCustomTickets(): Promise<void> {
+    [...document.querySelectorAll<HTMLElement>('.q-dialog .q-radio')]
+        .find((radio) => radio.textContent?.trim() === fr.templateDaysList.ticketPolicyCustom)!
+        .click();
+    await settleDialogs();
+}
+
+/** The message next to each refused field of the slot, by the name of the field. */
+const slotErrors = () =>
+    Object.fromEntries(
+        [...document.querySelectorAll('.q-dialog [aria-invalid="true"]')].map((input) => [
+            input.getAttribute('aria-label'),
+            input.closest('.q-field')?.querySelector('[role="alert"]')?.textContent,
+        ]),
+    );
+
 const text = (element: { text: () => string }) => element.text().replace(/\s/g, ' ');
 
 beforeEach(() => {
@@ -150,14 +175,56 @@ describe('the form of a slot', () => {
         });
     });
 
-    it.each([fr.templateDaysList.addSlot, fr.templateDaysList.addSlotAndAnother])('refuses a slot without a product: %s', async (label) => {
-        const { slots, open, dialogText } = await mountPage({});
+    it.each([fr.templateDaysList.addSlot, fr.templateDaysList.addSlotAndAnother])('shows every error of a new slot at once, and goes to the first: %s', async (label) => {
+        const { slots, open } = await mountPage({});
         await open('[data-testid="add"]');
+        await type(fr.templateDaysList.departureTime, '');
+        await chooseCustomTickets();
+        await type(fr.templateDaysList.minPerBooking, '0');
 
         await click(label);
 
+        expect(slotErrors()).toEqual({
+            [fr.templateDaysList.departureTime]: "L'heure de départ est obligatoire.",
+            [fr.templateDaysList.product]: 'Le produit est obligatoire.',
+            [fr.templateDaysList.allowedTicketTypes]: 'Sélectionnez au moins un type de billet.',
+            [fr.templateDaysList.minPerBooking]: "Entrez un nombre entier d'au moins 1.",
+        });
+        expect(document.activeElement).toBe(field(fr.templateDaysList.departureTime));
         expect(slots.size).toBe(1);
-        expect(dialogText()).toContain(fr.templateDaysList.addSlotTitle);
+    });
+
+    it('shows every error of a slot that exists, and goes to the first', async () => {
+        const { slots, open } = await mountPage({ slot: { product_id: 'deleted-product' } });
+        await open('.q-btn');
+        await type(fr.templateDaysList.departureTime, '');
+        await type(fr.templateDaysList.minPerBooking, '0');
+
+        await click(fr.templateDaysList.saveSlot);
+
+        expect(slotErrors()).toEqual({
+            [fr.templateDaysList.departureTime]: "L'heure de départ est obligatoire.",
+            [fr.templateDaysList.product]: 'Le produit est obligatoire.',
+            [fr.templateDaysList.minPerBooking]: "Entrez un nombre entier d'au moins 1.",
+        });
+        expect(document.activeElement).toBe(field(fr.templateDaysList.departureTime));
+        expect(slots.get('slot-1')).toMatchObject({ product_id: 'deleted-product', ticket_setup: TICKET_SETUP });
+    });
+
+    it('starts another slot without an error once the first is corrected', async () => {
+        const { slots, open, choose } = await mountPage({});
+        await open('[data-testid="add"]');
+        await type(fr.templateDaysList.departureTime, '');
+        await click(fr.templateDaysList.addSlotAndAnother);
+        await type(fr.templateDaysList.departureTime, '15:00');
+        await choose('rabaska');
+
+        await click(fr.templateDaysList.addSlotAndAnother);
+
+        expect(slots.toArray.find(({ id }) => id !== 'slot-1')).toMatchObject({ departure_time: '15:00:00' });
+        expect(field(fr.templateDaysList.departureTime).value).toBe('');
+        expect(slotErrors()).toEqual({});
+        expect(document.activeElement).toBe(field(fr.templateDaysList.departureTime));
     });
 
     it('changes the product without touching the ticket setup', async () => {
@@ -188,20 +255,14 @@ describe('the form of a slot', () => {
     it('refuses a limit per booking that is too large, unless the slot already has it', async () => {
         const ticket_setup = JSON.stringify({ ...JSON.parse(TICKET_SETUP), max_per_booking: 20_000 });
         const { slots, open, choose } = await mountPage({ slot: { ticket_setup } });
-        const type = async (value: string) => {
-            const input = document.querySelector<HTMLInputElement>(`input[aria-label="${fr.templateDaysList.maxPerBooking}"]`)!;
-            input.value = value;
-            input.dispatchEvent(new Event('input'));
-            await settleDialogs();
-        };
         await open('.q-btn');
         await choose('sunset');
-        await type('20001');
+        await type(fr.templateDaysList.maxPerBooking, '20001');
         await click(fr.templateDaysList.saveSlot);
         expect(document.querySelector('.q-dialog')?.textContent).toContain('Trop grand : 9999 au maximum.');
         expect(slots.get('slot-1')).toMatchObject({ product_id: 'rabaska', ticket_setup });
 
-        await type('20000');
+        await type(fr.templateDaysList.maxPerBooking, '20000');
         await click(fr.templateDaysList.saveSlot);
         expect(slots.get('slot-1')).toMatchObject({ product_id: 'sunset', ticket_setup });
     });
@@ -223,6 +284,17 @@ describe('the form of a slot', () => {
 
         expect(dialogText()).toContain(fr.templateDaysList.noProducts);
         expect(document.querySelector('.q-dialog a')?.getAttribute('href')).toBe('/all/products/program-1');
+    });
+
+    it.each([fr.templateDaysList.addSlot, fr.templateDaysList.addSlotAndAnother])('says that a product is needed when the program has none: %s', async (label) => {
+        const { page, slots, open } = await mountPage({ products: [] });
+        const notify = vi.spyOn(page.vm.$q, 'notify');
+        await open('[data-testid="add"]');
+
+        await click(label);
+
+        expect(notify).toHaveBeenCalledExactlyOnceWith({ type: 'negative', message: 'Le produit est obligatoire.' });
+        expect(slots.size).toBe(1);
     });
 });
 

@@ -9,21 +9,23 @@ import {
 
 export type Translator = (key: string, named?: Record<string, unknown>) => string;
 
-function createProfileZodSchema(t: Translator) {
+function createProfileZodSchema(t: Translator, isChangingEmail: () => boolean) {
     return z.object({
         name: zRequiredName(t('profile.validationRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH })),
         email: zTrimmedEmail(
             t('profile.validationRequired'),
             t('profile.validationEmail'),
         ),
-        currentPassword: z.string().optional(),
+        // A rule of the field, not of the object: it applies while another field has an error too.
+        currentPassword: z.string().refine((value) => value !== '' || !isChangingEmail(), t('profile.validationRequired')),
     });
 }
 
 export type ProfileFormValues = z.infer<ReturnType<typeof createProfileZodSchema>>;
 
-export function createProfileFormSchema(t: Translator) {
-    return toTypedSchema(createProfileZodSchema(t));
+/** @param isChangingEmail The server then asks for the current password. */
+export function createProfileFormSchema(t: Translator, isChangingEmail: () => boolean) {
+    return toTypedSchema(createProfileZodSchema(t, isChangingEmail));
 }
 
 function createChangePasswordZodSchema(t: Translator) {

@@ -156,18 +156,20 @@ const passwordFormRef = useTemplateRef<QForm>('passwordFormRef');
 
 usePageLayout({ documentTitleKey: 'profile.title' });
 
-const profileValidationSchema = createProfileFormSchema(t);
+const profileValidationSchema = createProfileFormSchema(t, () => isChangingEmail.value);
 const {
     handleSubmit: handleProfileSubmit,
     defineField: defineProfileField,
     isSubmitting: isProfileSubmitting,
     meta: profileMeta,
     resetForm: resetProfileForm,
+    resetField: resetProfileField,
 } = useForm<ProfileFormValues>({
     validationSchema: profileValidationSchema,
     initialValues: {
         name: '',
         email: '',
+        currentPassword: '',
     } satisfies ProfileFormValues,
 });
 
@@ -181,6 +183,9 @@ const isChangingEmail = computed(
         String(profileEmail.value ?? '').trim().toLowerCase() !==
         String(authStore.user?.email ?? '').trim().toLowerCase(),
 );
+
+// The password field comes and goes with the change: an earlier refusal does not make it red when it appears.
+watch(isChangingEmail, () => resetProfileField('currentPassword'));
 
 /** After a start without the server, the app knows whose local data it opened, but neither their name nor their email. */
 const sessionCheck = useServerLoad(() => authStore.verifySession());

@@ -41,6 +41,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
 });
 
@@ -113,6 +114,62 @@ describe('AppProfilePage', () => {
         await vi.waitFor(() => expect(document.activeElement).toBe(field('name')));
         expect(errorOf(field('name'))).toBe('This field is required.');
         expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('asks for the current password next to its field before the address changes, with the other errors', async () => {
+        useAuthStore().markAuthenticated(MARIE);
+        const page = openPage();
+        await page.get('input[type="email"]').setValue('new@example.com');
+        expect(errorOf(field('current-password'))).toBeUndefined();
+        button('Save profile').click();
+
+        await vi.waitFor(() => expect(document.activeElement).toBe(field('current-password')));
+        expect(errorOf(field('current-password'))).toBe('This field is required.');
+
+        await page.get('input[autocomplete="name"]').setValue('');
+        await page.get('input[type="email"]').setValue('');
+        button('Save profile').click();
+
+        await vi.waitFor(() => expect(document.activeElement).toBe(field('name')));
+        expect(['name', 'email', 'current-password'].map((name) => errorOf(field(name)))).toEqual([
+            'This field is required.',
+            'This field is required.',
+            'This field is required.',
+        ]);
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it.each(['marie@example.com', ' Marie@Example.com '])(
+        'saves the name without a password once the address is back to the saved one: «%s»',
+        async (address) => {
+            useAuthStore().markAuthenticated(MARIE);
+            const page = openPage();
+            await page.get('input[type="email"]').setValue('new@example.com');
+            button('Save profile').click();
+            await vi.waitFor(() => expect(errorOf(field('current-password'))).toBe('This field is required.'));
+
+            await page.get('input[type="email"]').setValue(address);
+            await page.get('input[autocomplete="name"]').setValue('Marie T.');
+            expect(field('current-password')).toBeNull();
+            button('Save profile').click();
+
+            await vi.waitFor(() => expect(server.name).toBe('Marie T.'));
+        },
+    );
+
+    it('shows the password field without an error when it appears after another refusal', async () => {
+        useAuthStore().markAuthenticated(MARIE);
+        const page = openPage();
+        await page.get('input[autocomplete="name"]').setValue('');
+        button('Save profile').click();
+        await vi.waitFor(() => expect(errorOf(field('name'))).toBe('This field is required.'));
+
+        vi.useFakeTimers();
+        await page.get('input[type="email"]').setValue('new@example.com');
+        // The validation comes 5 ms after the change.
+        await vi.advanceTimersByTimeAsync(100);
+
+        expect(errorOf(field('current-password'))).toBeUndefined();
     });
 
     it('shows each missing password and goes to the first', async () => {
