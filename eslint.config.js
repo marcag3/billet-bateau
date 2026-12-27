@@ -216,6 +216,10 @@ const restrictedTemplateSyntax = [
         message: 'A list may only hold list items, not buttons or links. Use `tag="ul"` with each item in a `<li>`, or `role="none"`.',
     },
     {
+        selector: `VElement[name="q-img"]${withContent}`,
+        message: 'Quasar shows this content only once the image is loaded, so nobody reads it without network. Use `AppCaptionedImage`.',
+    },
+    {
         // `@click.stop` without a handler does nothing by itself, so it passes.
         selector: [
             'VElement[name=/^(div|span|li|p|td|tr|img|q-img|q-card|q-card-section|q-item-section|q-item-label)$/]',

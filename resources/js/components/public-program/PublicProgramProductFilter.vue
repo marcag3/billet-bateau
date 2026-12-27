@@ -40,23 +40,14 @@
                             @click="onPick(opt.id)"
                         >
                             <q-item-section>
-                                <q-img
-                                    v-if="hasBanner(opt)"
-                                    height="20rem"
-                                    :src="String(opt.bannerUrl)"
-                                    :alt="opt.name"
-                                    fit="cover"
-                                    ratio="16/9"
-                                >
-                                    <div class="absolute-bottom">
-                                        <p class="text-body1 text-weight-medium">
-                                            {{ opt.name }}
-                                        </p>
-                                        <p v-if="hasDescription(opt)" class="text-body2 mb-0!">
-                                            {{ opt.description }}
-                                        </p>
-                                    </div>
-                                </q-img>
+                                <AppCaptionedImage v-if="hasBanner(opt)" height="20rem" :src="String(opt.bannerUrl)">
+                                    <p class="text-body1 text-weight-medium">
+                                        {{ opt.name }}
+                                    </p>
+                                    <p v-if="hasDescription(opt)" class="text-body2 mb-0!">
+                                        {{ opt.description }}
+                                    </p>
+                                </AppCaptionedImage>
                                 <div
                                     v-else
                                     class="min-h-80 bg-blue-1 rounded-borders flex flex-center"
@@ -83,6 +74,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import AppCaptionedImage from '../ui/AppCaptionedImage.vue';
 import type { PublicBookingProductFilterOption } from '../../models/public-booking/public-booking.types';
 
 const props = defineProps<{

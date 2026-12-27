@@ -42,16 +42,14 @@
                 <AppEmptyListRow class="col-span-full" :rows="filteredPrograms" is-ready :message="emptyListMessage" />
                 <div v-for="program in filteredPrograms" :key="String(program.id)">
                     <q-card>
-                        <q-img :src="programListBannerSrc(program)" :ratio="16 / 9"
+                        <AppCaptionedImage :src="programListBannerSrc(program)" :ratio="16 / 9"
                             :style="programListBannerStyle(program)"
                             @error="markProgramBannerLoadFailed(program)">
-                            <div class="absolute-bottom">
-                                <div class="text-h6">{{ program.name }}</div>
-                                <div class="text-subtitle2" v-if="programDescription(program)">
-                                    {{ programDescription(program) }}
-                                </div>
+                            <div class="text-h6">{{ program.name }}</div>
+                            <div class="text-subtitle2" v-if="programDescription(program)">
+                                {{ programDescription(program) }}
                             </div>
-                        </q-img>
+                        </AppCaptionedImage>
 
                         <q-card-section class="col-grow">
                             <div v-if="addressDisplayLines(program).length"
@@ -103,6 +101,7 @@ import {
     programBannerUrlFromObjectKey,
 } from "../utilities/program-banner-url";
 import { isProgramArchivedByEndDateYmd } from "../utilities/program-helpers";
+import AppCaptionedImage from "../components/ui/AppCaptionedImage.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
 import AppBootstrapGate from "../components/ui/AppBootstrapGate.vue";

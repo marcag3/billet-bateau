@@ -4,6 +4,8 @@ import { ref, shallowRef } from 'vue';
 import AppProgramsPage from '../../pages/AppProgramsPage.vue';
 import { resetSyncHealthSnapshot, syncHealthSnapshot } from '../../powersync/sync-health-state';
 import { useAuthStore } from '../../store/auth.store';
+import { resetAppMediaConfig, setAppMediaConfig } from '../../utilities/media-config';
+import { PROGRAM_BANNER_FALLBACK_URL } from '../../utilities/program-banner-url';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 
@@ -21,9 +23,10 @@ enableAutoUnmount(afterEach);
 beforeEach(() => {
     isListReceived.value = false;
     resetSyncHealthSnapshot();
+    resetAppMediaConfig();
 });
 
-function openPage(programs: { id: string; name: string }[] = []) {
+function openPage(programs: { id: string; name: string; description?: string; banner_object_key?: string }[] = []) {
     mocks.context = {
         hasBootstrappedCollection: ref(true),
         persistenceUnavailable: ref(false),
@@ -82,4 +85,32 @@ it('says that there is no program, even offline, once the list was received empt
 
     expect(page.text()).toContain("Aucun programme pour l'instant");
     expect(page.text()).not.toContain('Il faut une connexion Internet');
+});
+
+it('names each program while its banner loads, and when no picture can be loaded', async () => {
+    setAppMediaConfig({ publicBaseUrl: 'https://media.example', trustedImageOrigins: [] });
+    isListReceived.value = true;
+    const page = openPage([
+        { id: 'program-1', name: 'Essai local', description: 'Au départ du quai', banner_object_key: 'uploads/x.jpg' },
+        { id: 'program-2', name: 'Essai Paris' },
+    ]);
+    const expectNames = () => {
+        for (const text of ['Essai local', 'Au départ du quai', 'Essai Paris']) {
+            expect(page.text()).toContain(text);
+        }
+    };
+    const failImages = async () => {
+        await Promise.all(page.findAll('img').map((image) => image.trigger('error')));
+        await flushPromises();
+    };
+    await flushPromises();
+    expectNames();
+
+    await failImages();
+    expect(page.findAll('img').map((image) => image.attributes('src'))).toEqual([PROGRAM_BANNER_FALLBACK_URL]);
+    expectNames();
+
+    await failImages();
+    expect(page.find('img').exists()).toBe(false);
+    expectNames();
 });

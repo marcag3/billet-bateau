@@ -63,20 +63,13 @@
                     />
                 </nav>
             </q-scroll-area>
-            <q-img
-                class="absolute-top"
-                :src="workspaceProgramBannerUrl"
-                :alt="workspaceProgramName"
-                style="height: 150px"
-            >
-                <div
-                    class="absolute-bottom text-white px-3 pb-3 pt-8"
-                >
+            <div class="absolute-top">
+                <AppCaptionedImage :src="workspaceProgramBannerUrl" height="150px">
                     <div class="text-weight-bold text-base leading-tight">
                         {{ workspaceProgramName }}
                     </div>
-                </div>
-            </q-img>
+                </AppCaptionedImage>
+            </div>
         </q-drawer>
 
         <q-page-container class="app-page-container">
@@ -122,6 +115,7 @@ import AppLanguageSwitcher from "../components/AppLanguageSwitcher.vue";
 import AppUserMenu from "../components/AppUserMenu.vue";
 import AppProgramContextList from "../components/molecules/AppProgramContextList.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
+import AppCaptionedImage from "../components/ui/AppCaptionedImage.vue";
 
 const router = useRouter();
 const $q = useQuasar();

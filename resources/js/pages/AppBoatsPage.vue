@@ -15,15 +15,13 @@
                 <q-card class="full-height">
                     <router-link class="boat-card group block full-height relative-position rounded-borders"
                         :to="{ name: 'boats.edit', params: { programId, boatId: String(b.id) } }">
-                        <q-img :src="boatTypeBannerUrl(b)" :style="boatBannerPlaceholderStyle(b)" fit="cover" ratio="1"
-                            spinner-color="primary" class="rounded-borders" alt="">
-                            <div class="absolute-bottom">
-                                <div class="text-h6">{{ boatDisplayTitle(b) }}</div>
-                                <div v-if="boatTypeSubtitle(b)" class="text-subtitle2">
-                                    {{ boatTypeSubtitle(b) }}
-                                </div>
+                        <AppCaptionedImage :src="boatTypeBannerUrl(b)" :style="boatBannerPlaceholderStyle(b)" ratio="1"
+                            class="rounded-borders text-primary">
+                            <div class="text-h6">{{ boatDisplayTitle(b) }}</div>
+                            <div v-if="boatTypeSubtitle(b)" class="text-subtitle2">
+                                {{ boatTypeSubtitle(b) }}
                             </div>
-                        </q-img>
+                        </AppCaptionedImage>
                         <div class="absolute-full flex flex-center text-white text-body1 text-weight-medium text-center px-4 opacity-0 transition-opacity duration-200 bg-[var(--app-image-overlay)] pointer-events-none z-[600] group-hover:opacity-100 group-focus-visible:opacity-100"
                             aria-hidden="true">
                             {{ t("common.edit") }}
@@ -45,6 +43,7 @@ import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { joinBoatsWithBoatTypes } from "../powersync/joined-queries";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
+import AppCaptionedImage from "../components/ui/AppCaptionedImage.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
 
