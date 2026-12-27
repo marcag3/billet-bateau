@@ -337,6 +337,36 @@ it.each([
     expect(form.text().includes('programsControl.uncancelTrip')).toBe(offersRestoring);
 });
 
+describe('the button that saves the voyage', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.programTimezone = ref('America/Toronto');
+    });
+
+    it('goes to the missing trip, and shows that the route is missing too', async () => {
+        const form = await mountForm({ status: 'ready', trip_id: null, water_route_id: null });
+        button('programsControlAdmin.saveVoyage').click();
+
+        const fieldOf = (label: string) => form.get(`input[aria-label="${label}"]`);
+        await vi.waitFor(() =>
+            expect(document.activeElement).toBe(fieldOf('programsControlAdmin.trip').element),
+        );
+        expect(fieldOf('programsControlAdmin.waterRoute').attributes('aria-invalid')).toBe('true');
+        expect(form.text()).toContain('programsControlAdmin.tripRequired');
+        expect(form.text()).toContain('programsControlAdmin.waterRouteRequired');
+        expect(mocks.updateVoyage).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { status: 'underway', isDisabled: false },
+        { status: 'cancelled', isDisabled: true },
+    ])('is disabled only once the voyage can no longer change: $status', async ({ status, isDisabled }) => {
+        await mountForm({ status });
+
+        expect(button('programsControlAdmin.saveVoyage').disabled).toBe(isDisabled);
+    });
+});
+
 describe('the actions on the voyage', () => {
     const ACTIONS = {
         depart: 'programsControl.depart',

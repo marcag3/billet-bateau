@@ -118,17 +118,13 @@
                         :seed="tripCreateSeed"
                         :submit-fn="submitCreateTrip"
                     >
-                        <template #actions="{ meta, isSubmitting }">
+                        <template #actions="{ isSubmitting }">
                             <q-btn
                                 color="primary"
                                 type="submit"
                                 :label="t('tripsList.create')"
                                 :loading="isSubmitting"
-                                :disable="
-                                    !meta.valid ||
-                                    isSubmitting ||
-                                    programId.length === 0
-                                "
+                                :disable="programId.length === 0"
                                 class="self-start"
                             />
                         </template>
@@ -161,16 +157,14 @@
                         :disabled="isDeleting"
                         :submit-fn="submitUpdateTrip"
                     >
-                        <template
-                            #actions="{ meta, isSubmitting, fieldsDisabled }"
-                        >
+                        <template #actions="{ isSubmitting }">
                             <div class="row gap-2">
                                 <q-btn
                                     color="primary"
                                     type="submit"
                                     :label="t('tripsList.saveChanges')"
                                     :loading="isSubmitting"
-                                    :disable="!meta.valid || fieldsDisabled"
+                                    :disable="isDeleting"
                                 />
                                 <q-btn
                                     flat

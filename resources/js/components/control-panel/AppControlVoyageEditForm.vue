@@ -14,7 +14,7 @@
                 {{ t('programsControlAdmin.cancellationReason', { reason: currentVoyage.cancellation_reason }) }}
             </p>
 
-            <q-form @submit.prevent="onSaveSubmit">
+            <q-form ref="formRef" @submit="onSaveSubmit">
                 <div class="column gap-4">
                     <q-select
                         v-model="tripId"
@@ -86,7 +86,7 @@
                             type="submit"
                             :label="t('programsControlAdmin.saveVoyage')"
                             :loading="isSubmitting"
-                            :disable="!meta.valid || isSubmitting || isDeleting || !fieldsEditable"
+                            :disable="isDeleting || !fieldsEditable"
                         />
                         <q-btn
                             v-if="canDelete"
@@ -179,13 +179,14 @@
 import { useForm } from 'vee-validate';
 import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useQuasar } from 'quasar';
+import { useQuasar, type QForm } from 'quasar';
 import { useLiveQuery } from '../../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import {
     createVoyageAdminFormSchema,
     type VoyageAdminFormValues,
 } from '../../models/voyages/voyages.validation';
+import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import {
     changedProgramInputToIso,
@@ -262,6 +263,7 @@ const voyageId = computed(() => String(props.voyageId ?? '').trim());
 
 const { tripOptions, tripRows, programTimezone } = useProgramTripSelectOptions();
 const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
+const formRef = useTemplateRef<QForm>('formRef');
 const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>('conflictDialog');
 
 const schema = createVoyageAdminFormSchema(t);
@@ -483,7 +485,7 @@ const guideOptions = computed(() =>
     })),
 );
 
-const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
+const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
     const voyage = currentVoyage.value;
     const timezone = programTimezone.value;
     await runWithNotify(
@@ -513,6 +515,11 @@ const onSaveSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
         },
     );
 });
+
+async function onSaveSubmit(event?: Event): Promise<void> {
+    await submit(event);
+    await focusFirstInvalidField(formRef.value);
+}
 
 function confirmDelete(): void {
     confirmDeleteVoyage({

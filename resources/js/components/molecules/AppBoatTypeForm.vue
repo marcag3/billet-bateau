@@ -1,5 +1,5 @@
 <template>
-    <q-form class="column gap-4" @submit="onSubmit">
+    <q-form ref="formRef" class="column gap-4" @submit="onSubmit">
         <q-input
             v-model="name"
             outlined
@@ -37,7 +37,6 @@
                 type="submit"
                 :label="isEditMode ? t('boatTypesList.save') : t('boatTypesList.create')"
                 :loading="isSubmitting"
-                :disable="!meta.valid || isSubmitting"
             />
         </div>
     </q-form>
@@ -45,7 +44,8 @@
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import { computed, ref } from 'vue';
+import type { QForm } from 'quasar';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { useLiveQuery } from '../../composables/useLiveQuery';
@@ -61,6 +61,7 @@ import {
 } from '../../models/boat-types/boat-types.validation';
 import { useSavedValues } from '../../composables/useSavedValues';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
+import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { presignUpload } from '../../actions/App/Http/Controllers/Api/PresignUploadController';
 import type { BoatTypeOutput } from '../../powersync/boat-types.collection';
@@ -93,6 +94,7 @@ const { handleSubmit, defineField, meta, isSubmitting } = form;
 const quasarField = createQuasarFieldBinder(defineField);
 const [name, nameProps] = quasarField('name');
 
+const formRef = useTemplateRef<QForm>('formRef');
 const bannerUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
 const isClearingBanner = ref(false);
 
@@ -175,7 +177,7 @@ async function onRemoveBanner(): Promise<void> {
     }
 }
 
-const onSubmit = handleSubmit(async (values: BoatTypeFormValues) => {
+const submit = handleSubmit(async (values: BoatTypeFormValues) => {
     try {
         if (isEditMode.value) {
             const id = String(props.boatTypeId);
@@ -216,4 +218,9 @@ const onSubmit = handleSubmit(async (values: BoatTypeFormValues) => {
         notifyError(e, t('boatTypesList.errorGeneric'));
     }
 });
+
+async function onSubmit(event?: Event): Promise<void> {
+    await submit(event);
+    await focusFirstInvalidField(formRef.value);
+}
 </script>

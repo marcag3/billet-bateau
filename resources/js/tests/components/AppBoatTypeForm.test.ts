@@ -74,6 +74,7 @@ vi.mock('ulid', () => ({
 
 import { requestFormData, requestJson } from '../../services/http.client';
 import AppBoatTypeForm from '../../components/molecules/AppBoatTypeForm.vue';
+import { button } from '../mocks/dialogs';
 
 describe('AppBoatTypeForm', () => {
     let wrapper: VueWrapper<InstanceType<typeof AppBoatTypeForm>> | null = null;
@@ -179,5 +180,43 @@ describe('AppBoatTypeForm', () => {
             expect(wrapper!.text()).toContain('Name is required');
         });
         expect(mockCollectionRef.value?.insert).not.toHaveBeenCalled();
+    });
+
+    const nameInput = () => wrapper!.get<HTMLInputElement>('input[type="text"]');
+
+    it('goes to the missing name when the button is clicked, and saves once it is typed', async () => {
+        mountForm({ programId: 'p1', boatTypeId: null });
+        button('Create').focus();
+        button('Create').click();
+
+        await vi.waitFor(() => expect(document.activeElement).toBe(nameInput().element));
+        expect(nameInput().attributes('aria-invalid')).toBe('true');
+        expect(wrapper!.text()).toContain('Name is required');
+        expect(mockCollectionRef.value?.insert).not.toHaveBeenCalled();
+
+        await nameInput().setValue('Day cruiser');
+        await vi.waitFor(() => expect(wrapper!.text()).not.toContain('Name is required'));
+        button('Create').click();
+        await vi.waitFor(() => expect(wrapper!.emitted('success')).toHaveLength(1));
+    });
+
+    it('leaves the focus on the button when the device cannot save', async () => {
+        mockCollectionRef.value!.insert.mockImplementation(() => {
+            throw new Error('disk full');
+        });
+        mountForm({ programId: 'p1', boatTypeId: null });
+        await nameInput().setValue('Day cruiser');
+        const isEverDisabled = vi.fn();
+        const observer = new MutationObserver(() => button('Create').disabled && isEverDisabled());
+        observer.observe(button('Create'), { attributes: true });
+        button('Create').focus();
+        button('Create').click();
+
+        await vi.waitFor(() => expect(notifyError).toHaveBeenCalledOnce());
+        await flushPromises();
+        observer.disconnect();
+        // A browser takes the focus away from a disabled button. This DOM does not.
+        expect(isEverDisabled).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(button('Create'));
     });
 });

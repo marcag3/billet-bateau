@@ -31,7 +31,7 @@
 
             <q-card-section>
                 <AppGuideForm :key="editingId" ref="formRef" :seed="formSeed" :submit-fn="onSubmitGuide">
-                    <template #actions="{ meta, isSubmitting: formSubmitting }">
+                    <template #actions="{ isSubmitting: formSubmitting }">
                         <div class="row justify-end gap-2 mt-4">
                             <q-btn
                                 v-close-popup
@@ -48,7 +48,6 @@
                                         ? t('guidesList.saveChanges')
                                         : t('guidesList.create')
                                 "
-                                :disable="!meta.valid"
                             />
                         </div>
                     </template>

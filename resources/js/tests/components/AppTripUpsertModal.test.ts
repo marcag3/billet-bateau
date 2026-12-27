@@ -88,6 +88,7 @@ async function openTrip(
         () => (trips.value.get('trip-1') as unknown as { ticket_setup: string | null }).ticket_setup,
         {
             router,
+            trips: trips.value,
             voyages: voyages.value,
             trip: () => trips.value.get('trip-1') as unknown as Record<string, string | null>,
             sync: async (name: 'trips' | 'products', id: string, change: Record<string, string>): Promise<void> => {
@@ -118,6 +119,11 @@ async function choose(selector: string, label: string): Promise<void> {
 }
 
 const save = () => button(fr.tripsList.saveChanges);
+
+const errorOf = (label: string) =>
+    field(label)?.getAttribute('aria-invalid') === 'true'
+        ? field(label)?.closest('.q-field')?.querySelector('[role="alert"]')?.textContent
+        : undefined;
 
 async function submit(): Promise<void> {
     save().click();
@@ -185,7 +191,10 @@ it('refuses a limit that is too large, unless the trip already has it', async ()
 it('adds constraints to a trip, once a ticket type is chosen', async () => {
     const savedSetup = await openTrip(null);
     await choose('.q-dialog .q-radio', fr.templateDaysList.ticketPolicyCustom);
-    expect(save().disabled).toBe(true);
+    await submit();
+    expect(errorOf(fr.templateDaysList.allowedTicketTypes)).toBe('Sélectionnez au moins un type de billet.');
+    expect(document.activeElement).toBe(field(fr.templateDaysList.allowedTicketTypes));
+    expect(savedSetup()).toBeNull();
 
     field(fr.templateDaysList.allowedTicketTypes)!.click();
     await settleDialogs();
@@ -193,6 +202,34 @@ it('adds constraints to a trip, once a ticket type is chosen', async () => {
     await submit();
 
     expect(JSON.parse(savedSetup()!)).toMatchObject({ policy: 'custom', allowed_ticket_type_ids: ['child'] });
+});
+
+it('shows every error of a new trip at once, and goes to the first', async () => {
+    const { router, trips } = await openTrip(null);
+    await router.push(`/${PROGRAM_ID}?tripModal=create`);
+    await settleDialogs();
+    await choose('.q-dialog .q-radio', fr.templateDaysList.ticketPolicyCustom);
+    await type(fr.templateDaysList.minPerBooking, '0');
+    button(fr.tripsList.create).click();
+    await settleDialogs();
+
+    expect(
+        [
+            fr.tripsList.scheduledDepartureDate,
+            fr.tripsList.scheduledDepartureTime,
+            fr.tripsList.product,
+            fr.templateDaysList.allowedTicketTypes,
+            fr.templateDaysList.minPerBooking,
+        ].map(errorOf),
+    ).toEqual([
+        'La date du départ est obligatoire.',
+        "L'heure du départ est obligatoire.",
+        'Le produit est obligatoire.',
+        'Sélectionnez au moins un type de billet.',
+        "Entrez un nombre entier d'au moins 1.",
+    ]);
+    expect(document.activeElement).toBe(field(fr.tripsList.scheduledDepartureDate));
+    expect(trips.size).toBe(2);
 });
 
 it('removes the constraints of a trip', async () => {
@@ -274,12 +311,14 @@ it('keeps what is typed when a sync changes the trip or its product, and follows
 });
 
 it('keeps a field that was emptied, and its error, when a sync changes the trip', async () => {
-    const { sync } = await openTrip(null);
+    const { sync, trip } = await openTrip(null);
     await type(fr.tripsList.scheduledDepartureTime, '');
     await sync('trips', 'trip-1', { scheduled_departure_at: '2026-06-17T15:00:00Z' });
 
     expect(field(fr.tripsList.scheduledDepartureTime)?.value).toBe('');
-    expect(save().disabled).toBe(true);
+    await submit();
+    expect(errorOf(fr.tripsList.scheduledDepartureTime)).toBe("L'heure du départ est obligatoire.");
+    expect(trip().scheduled_departure_at).toBe('2026-06-17T15:00:00Z');
 });
 
 it('has nothing left to lose once the changes are saved', async () => {

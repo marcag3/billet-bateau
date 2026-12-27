@@ -5,7 +5,7 @@
         :back-label="t('programsControlAdmin.backToVoyages')"
     >
         <AppCardSection :label="t('programsControlAdmin.voyageDetails')">
-            <q-form @submit.prevent="onCreateSubmit">
+            <q-form ref="formRef" @submit="onSubmit">
                 <div class="column gap-4">
                     <q-select
                         v-model="tripId"
@@ -54,7 +54,7 @@
                         type="submit"
                         :label="t('programsControlAdmin.createVoyage')"
                         :loading="isSubmitting"
-                        :disable="!meta.valid || isSubmitting || programId.length === 0"
+                        :disable="programId.length === 0"
                         class="self-start"
                     />
                 </div>
@@ -65,13 +65,15 @@
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import { computed, watch } from 'vue';
+import type { QForm } from 'quasar';
+import { computed, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import {
     createVoyageAdminFormSchema,
     type VoyageAdminFormValues,
 } from '../models/voyages/voyages.validation';
+import { focusFirstInvalidField } from '../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
@@ -93,12 +95,14 @@ const router = useRouter();
 const { createVoyage } = useControlVoyageAdminOps();
 const { runWithNotify } = useNotifyAsyncAction();
 
+const formRef = useTemplateRef<QForm>('formRef');
+
 const programId = computed(() => String(route.params.programId ?? '').trim());
 
 const backTo = computed(() => controlContextNamedRoute(route, 'control.voyages.list'));
 
 const schema = createVoyageAdminFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting, setFieldValue } =
+const { handleSubmit, defineField, isSubmitting, setFieldValue } =
     useForm<VoyageAdminFormValues>({
         validationSchema: schema,
         initialValues: {
@@ -155,7 +159,7 @@ const guideOptions = computed(() =>
     })),
 );
 
-const onCreateSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
+const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
     await runWithNotify(
         async () => {
             const voyageId = await createVoyage(
@@ -185,4 +189,9 @@ const onCreateSubmit = handleSubmit(async (values: VoyageAdminFormValues) => {
         },
     );
 });
+
+async function onSubmit(event?: Event): Promise<void> {
+    await submit(event);
+    await focusFirstInvalidField(formRef.value);
+}
 </script>

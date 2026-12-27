@@ -6,6 +6,8 @@ import AppGuideUpsertModal from '../../components/organisms/AppGuideUpsertModal.
 import type { GuideOutput } from '../../powersync/guides.collection';
 import { quasarOptions } from '../../quasar.options';
 import { i18n, setLocale } from '../../utilities/i18n';
+import fr from '../../utilities/locales/fr';
+import { button } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
@@ -53,16 +55,31 @@ it.each([
     expect(field()?.value).toBe('Luc');
 });
 
-it('says in the language of the app that no program is selected', async () => {
-    mocks.context = { activeProgramIdRef: ref(''), collections: { guides: shallowRef(null) } };
+async function openCreation(programId: string, guides: unknown): Promise<void> {
+    mocks.context = { activeProgramIdRef: ref(programId), collections: { guides: shallowRef(guides) } };
     wrapper = mount(AppGuideUpsertModal, {
         attachTo: document.body,
         global: { plugins: [[Quasar, quasarOptions], i18n] },
     });
     (wrapper.vm as unknown as { openCreateModal: () => void }).openCreateModal();
     await vi.waitFor(() => expect(field()).not.toBeNull());
+}
+
+it('says in the language of the app that no program is selected', async () => {
+    await openCreation('', null);
 
     await submitName('Luc');
 
     await vi.waitFor(() => expect(messages()).toContain("Sélectionnez d'abord un programme."));
+});
+
+it('goes to the missing name when the button is clicked, and adds nobody', async () => {
+    const guides = localCollection([]);
+    await openCreation('program-1', guides);
+    button(fr.guidesList.create).click();
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+    expect(field()?.getAttribute('aria-invalid')).toBe('true');
+    expect(field()?.closest('.q-field')?.textContent).toContain('Le nom est obligatoire.');
+    expect(guides.size).toBe(0);
 });
