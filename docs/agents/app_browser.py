@@ -219,6 +219,8 @@ class App:
         await self.context.add_init_script(KEEP_NOTICES)
         self.page = self.context.pages[0]
         self.page.on("pageerror", lambda error: print("page error:", error, flush=True))
+        self.writes = []
+        self.context.on("request", lambda request: request.method != "GET" and self.writes.append(request))
 
         return self.page
 
@@ -341,6 +343,10 @@ class App:
             return status, json.loads(text)
         except ValueError:
             return status, text
+
+    def sent(self, path):
+        """The body of every write that a page sent to an address that holds this text, oldest first, as JSON."""
+        return [request.post_data_json for request in self.writes if path in request.url]
 
     async def fail_writes(self, table):
         """Makes the writes to this table fail on the device, until `fail_writes(None)` or a page load."""
