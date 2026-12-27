@@ -274,9 +274,12 @@ class App:
         return self.page
 
     async def go(self, path):
-        """Changes page without loading the app again. `path` has no /app, and may hold {program}."""
+        """Changes page without loading the app again. `path` has no /app, and may hold {program}.
+
+        On a public page, it goes to another public page: open the first one with `page.goto()`.
+        """
         change = self.page.evaluate(
-            "(path) => document.querySelector('#app-root').__vue_app__.config.globalProperties.$router.push(path)",
+            "(path) => document.querySelector('#app-root, #public-root').__vue_app__.config.globalProperties.$router.push(path)",
             path.replace("{program}", self.program or ""),
         )
         try:
