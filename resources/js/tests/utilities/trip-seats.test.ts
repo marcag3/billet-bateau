@@ -39,7 +39,7 @@ describe('seats of a trip', () => {
     ])('counts them on a departure with the status $status', ({ status, pending, ...expected }) => {
         const { seats, pendingTickets, releasedTickets } = tripOf({ status, ...guests });
 
-        expect(seats).toEqual({ capacity: 4, ...expected });
+        expect(seats).toEqual({ capacity: 4, aboard: 1, ...expected });
         expect(pendingTickets.map(({ id }) => id)).toEqual(pending);
         expect(releasedTickets.map(({ id }) => id)).toEqual(['eve']);
     });
@@ -102,6 +102,34 @@ describe('whether people fit', () => {
             expect(canBoard('ready', 3, ['eve', 'kim'])).toBe(false);
             expect(canBoard('ready', 0, ['bob'])).toBe(false);
             expect(canBoard('ready', null, ['eve', 'kim'])).toBe(true);
+        });
+
+        describe('of an overbooked trip', () => {
+            const guests = Array.from({ length: 13 }, (_, index) => ticket(`guest-${index + 1}`));
+            const canJoin = (aboardCount: number, joining: Ticket[]) =>
+                hasSeatsToBoard(
+                    tripOf({
+                        status: 'ready',
+                        capacity: 12,
+                        tickets: [...guests, ticket('eve', RELEASED)],
+                        passengers: guests.slice(0, aboardCount).map(({ id }) => aboard(id)),
+                    }),
+                    joining,
+                );
+
+            it('takes the expected guests until the boat is full of people on board', () => {
+                expect(guests.map((guest, index) => canJoin(index, [guest]))).toEqual([...Array(12).fill(true), false]);
+            });
+
+            it('takes a group only when all of it fits', () => {
+                expect(canJoin(10, guests.slice(10, 12))).toBe(true);
+                expect(canJoin(11, guests.slice(11, 13))).toBe(false);
+            });
+
+            it('takes nobody whose seat was given away, alone or with an expected guest', () => {
+                expect(canJoin(0, [ticket('eve')])).toBe(false);
+                expect(canJoin(0, [guests[0], ticket('eve')])).toBe(false);
+            });
         });
 
         it('compares latecomers with the people on board after the departure', () => {

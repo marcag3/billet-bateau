@@ -14,6 +14,8 @@ export type TripSeats = {
     shown: number;
     /** Seats that no new ticket can take, counted like the server does before it accepts one. */
     held: number;
+    /** People on board, whatever the status of the departure. */
+    aboard: number;
     /** What `shown` leaves. Null without a known capacity. */
     free: number | null;
     /**
@@ -90,6 +92,7 @@ export function countTripSeats<T extends SeatTicket>(trip: {
             capacity: seatCapacity(trip.capacity),
             shown,
             held,
+            aboard: passengers.length,
             free: freeSeatCount(shown, trip.capacity),
             awaited: isTripCancelled ? awaitedOnCancelledTrip() : shown - passengers.length,
         },
@@ -104,16 +107,17 @@ export function hasSeatsForTickets({ capacity, held }: TripSeats, count: number)
 }
 
 /**
- * Whether the guests with these tickets can board. Before the departure, the seat of a pending ticket is already
- * counted, unlike the one of a released ticket. Afterwards, only the people on board take a seat.
+ * Whether the guests with these tickets can board, all together. Before the departure, the seat of a pending
+ * ticket is already counted: even on an overbooked trip, its guest boards until the boat is full of people on
+ * board. A released ticket needs a seat that nobody holds. After the departure, only the people on board take one.
  */
 export function hasSeatsToBoard(
     trip: { voyage: Departure; seats: TripSeats; pendingTickets: readonly { id: string }[] },
     tickets: readonly { id: string }[],
 ): boolean {
-    const { capacity, shown } = trip.seats;
+    const { capacity, shown, aboard } = trip.seats;
     const countedIds = new Set(isBeforeDeparture(trip.voyage) ? trip.pendingTickets.map(({ id }) => id) : []);
     const newcomers = tickets.filter(({ id }) => !countedIds.has(id)).length;
 
-    return capacity === null || shown + newcomers <= capacity;
+    return capacity === null || (newcomers === 0 ? aboard + tickets.length : shown + newcomers) <= capacity;
 }

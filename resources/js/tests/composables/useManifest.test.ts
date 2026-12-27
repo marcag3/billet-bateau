@@ -263,6 +263,30 @@ describe('boarding', () => {
             expect(notices()).toEqual([['negative', 'programsControl.capacityFull']]);
         });
     });
+
+    describe('on an overbooked trip', () => {
+        const passengers = [{ id: 'p1', voyage_id: 'trip-1', name: 'kim', booking_id: 'booking-2', booking_ticket_id: 'kim' }];
+        const boardOn = (capacity: number, tickets: ReturnType<typeof ticketOf>[]) => {
+            const device = onDevice({ passengers });
+            return board(cardWith([alex, sam], { passengers, trip: { capacity } }), tickets).then(() => device);
+        };
+
+        it('boards an expected guest while a seat of the boat is empty', async () => {
+            const { column } = await boardOn(2, [alex]);
+
+            expect(column('passengers', 'booking_ticket_id')).toEqual(['alex', 'kim']);
+        });
+
+        it.each([
+            ['a group of which only a part fits', 2, [alex, sam], 'notEnoughSeats'],
+            ['anyone once the boat is full', 1, [alex], 'capacityFull'],
+        ])('refuses %s', async (_what, capacity, tickets, reason) => {
+            const { writes } = await boardOn(capacity, tickets);
+
+            expect(writes).toEqual([]);
+            expect(notices()).toEqual([['negative', `programsControl.${reason}`]]);
+        });
+    });
 });
 
 describe('taking off the manifest', () => {

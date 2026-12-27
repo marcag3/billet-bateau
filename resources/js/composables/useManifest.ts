@@ -70,7 +70,8 @@ export function useManifest() {
         }
 
         if (!hasSeatsToBoard(card, tickets)) {
-            throw new Error(t('programsControl.capacityFull'));
+            const isPartFitting = tickets.some((ticket) => hasSeatsToBoard(card, [ticket]));
+            throw new Error(t(isPartFitting ? 'programsControl.notEnoughSeats' : 'programsControl.capacityFull'));
         }
 
         const voyageId = voyage?.id ?? (await createVoyage(voyageFields));
