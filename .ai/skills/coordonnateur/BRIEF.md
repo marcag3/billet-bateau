@@ -17,6 +17,8 @@ A product decision that the ticket and the prompt leave open and that would be c
 
 Try what is visible in the app, at desktop and phone size, after reading `docs/agents/offline-testing.md`: a scenario by default. Put back the demo data you changed. Whatever you could not try goes in the report.
 
+When you reorganize code and people must notice nothing, play the same probe on both versions with `docs/agents/compare.sh <base> <probe.php|probe.ts>`: its header says how to write the probe.
+
 ## 3. Check and commit
 
 - While you iterate, run only the affected tests. The full check comes once, on the commit.
