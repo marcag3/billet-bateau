@@ -102,6 +102,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertProgramManaged((string) $booking->program_id, $userId);
 
+        // Before the ticket type is looked for: it may have been deleted too.
         if (DeletedRows::has(PowerSyncCrudType::BookingTickets, $id)) {
             return;
         }

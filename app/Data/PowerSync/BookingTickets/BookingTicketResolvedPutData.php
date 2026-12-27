@@ -31,7 +31,7 @@ final class BookingTicketResolvedPutData extends Data
     {
         return [
             'booking_id' => ['required', 'ulid', 'exists:bookings,id'],
-            'ticket_type_id' => ['required', 'ulid', 'exists:ticket_types,id'],
+            'ticket_type_id' => ['required', 'ulid'],
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email:rfc', 'max:255'],
             'country' => ['present', 'string', 'max:255'],

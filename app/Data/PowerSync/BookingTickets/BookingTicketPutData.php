@@ -39,7 +39,7 @@ final class BookingTicketPutData extends Data
     {
         return [
             'booking_id' => ['sometimes', 'nullable', 'ulid', 'exists:bookings,id'],
-            'ticket_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:ticket_types,id'],
+            'ticket_type_id' => ['sometimes', 'nullable', 'ulid'],
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'email' => ['sometimes', 'nullable', 'email:rfc', 'max:255'],
             'country' => ['sometimes', 'nullable', 'string', 'max:255'],

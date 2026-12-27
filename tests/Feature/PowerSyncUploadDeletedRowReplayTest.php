@@ -277,6 +277,20 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
         return ['full trip' => ['full'], 'cancelled booking' => ['cancelled']];
     }
 
+    public function test_a_deleted_ticket_is_ignored_even_when_its_type_was_deleted_too(): void
+    {
+        $creation = $this->ticketCreation((string) Str::ulid());
+        $this->uploadWithoutNotice([$creation]);
+        $this->uploadWithoutNotice($this->deletionsOf([$creation]));
+        $this->ticket->delete();
+        $this->uploadWithoutNotice([$this->entry('DELETE', 'ticket_types', $this->ticketType->getKey())]);
+        $this->upload([$this->ticketCreation((string) Str::ulid())])->assertJsonPath('results.0.status', 'rejected');
+
+        $this->uploadWithoutNotice([$creation]);
+
+        $this->assertDatabaseEmpty('booking_tickets');
+    }
+
     public function test_a_change_sent_again_with_its_creation_tells_staff_nothing_but_a_change_alone_does(): void
     {
         $creation = $this->ticketCreation((string) Str::ulid());
