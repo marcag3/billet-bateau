@@ -65,6 +65,7 @@ export function useSyncReadiness(options: UseSyncReadinessOptions = {}) {
 
     return reactive({
         hasStartFailed: computed(() => powersync.persistenceUnavailable.value),
+        startNeedsReload: computed(() => powersync.isStartScriptMissing.value),
         retryStart: () => void powersync.bootstrapAppPowerSync(),
         requiredStreams,
         isBootstrapping,

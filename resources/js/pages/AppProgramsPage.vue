@@ -12,6 +12,7 @@
             :loading-title="t('sync.preparingLocal')"
             :loading-subcopy="t('sync.preparingLocalHint')"
             :failed="sync.hasStartFailed"
+            :needs-reload="sync.startNeedsReload"
             @retry="sync.retryStart"
         >
             <q-tabs v-model="programTab" class="mb-4" active-color="primary" align="left" dense no-caps>

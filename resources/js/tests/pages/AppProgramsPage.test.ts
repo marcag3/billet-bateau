@@ -31,6 +31,7 @@ function openPage(programs: { id: string; name: string; description?: string; ba
     mocks.context = {
         hasBootstrappedCollection: ref(true),
         persistenceUnavailable: ref(false),
+        isStartScriptMissing: ref(false),
         initialUserScopeSyncComplete: isListReceived,
         collections: { programs: shallowRef(collection) },
     };

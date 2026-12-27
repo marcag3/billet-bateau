@@ -32,6 +32,8 @@ export const hasBootstrappedCollection = ref(false);
 export const initialUserScopeSyncComplete = ref(false);
 /** True when the last start failed: the local data cannot be read or written. */
 export const persistenceUnavailable = ref(false);
+/** True when the last start failed for want of a script of the database: only a page load asks for it again. */
+export const isStartScriptMissing = ref(false);
 export const outboxPendingCount = ref(0);
 export const outboxCommitError = ref("");
 

@@ -10,6 +10,7 @@ import {
     hasBootstrappedCollection,
     initialUserScopeSyncComplete,
     isLoading,
+    isStartScriptMissing,
     outboxCommitError,
     outboxPendingCount,
     persistenceLimitedMessage,
@@ -41,6 +42,7 @@ export type AppPowerSyncContext = {
     hasBootstrappedCollection: Ref<boolean>;
     initialUserScopeSyncComplete: Ref<boolean>;
     persistenceUnavailable: Ref<boolean>;
+    isStartScriptMissing: Ref<boolean>;
     persistenceLimitedMessage: typeof persistenceLimitedMessage;
     powerSyncDbRef: ShallowRef<PowerSyncDatabase | null>;
     currentUserIdRef: Ref<string>;
@@ -65,6 +67,7 @@ const appPowerSyncContext: AppPowerSyncContext = {
     hasBootstrappedCollection,
     initialUserScopeSyncComplete,
     persistenceUnavailable,
+    isStartScriptMissing,
     persistenceLimitedMessage,
     powerSyncDbRef,
     currentUserIdRef,

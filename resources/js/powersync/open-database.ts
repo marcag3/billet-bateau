@@ -1,10 +1,26 @@
 import { PowerSyncDatabase } from "@powersync/web";
 import { appPowerSyncSchema } from "./app.powersync-schema";
 import { createPowerSyncLogger } from "./powersync-logger";
+import { isLazyChunkLoadError } from "../pwa/stale-chunks";
 import { DB_FILENAME } from "./powersync-runtime-state";
 
 /** Long enough to download SQLite on a weak network the first time. */
 export const OPEN_TIMEOUT_MS = 60_000;
+
+/** The script of the worker did not load, or it crashed: PowerSync does not say which. */
+class WorkerFailedError extends Error {
+    override name = "WorkerFailedError";
+}
+
+/**
+ * Whether a script of the database did not load: a new version replaced it, or the network was cut. The shared worker
+ * remembers the failure for as long as one tab of the app is open, so another start in the same page would fail too.
+ *
+ * @param error
+ */
+export function isMissingScriptError(error: unknown): boolean {
+    return error instanceof WorkerFailedError || isLazyChunkLoadError(error);
+}
 
 /**
  * Frees what a database that did not open still holds. Deletes nothing: the file and its unsent
@@ -46,7 +62,7 @@ export async function openAppDatabase(): Promise<PowerSyncDatabase> {
         },
         logger: createPowerSyncLogger({
             onWorkerError: () =>
-                fail(new Error("The PowerSync worker failed.")),
+                fail(new WorkerFailedError("The PowerSync worker failed.")),
         }),
     });
     const timeout = setTimeout(

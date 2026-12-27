@@ -31,7 +31,7 @@ import {
 import { logSyncStatusErrors } from "./powersync-sync-error-logger";
 import { announceLostWrites } from "./lost-writes";
 import { readLocalDataOwner, writeLocalDataOwner } from "./local-data-owner";
-import { openAppDatabase } from "./open-database";
+import { isMissingScriptError, openAppDatabase } from "./open-database";
 import { watchUploadNotices } from "./upload-notices";
 import { watchUploadQueueBlock } from "./upload-queue-block";
 
@@ -217,6 +217,7 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     }
 
     runtimeState.persistenceUnavailable.value = false;
+    runtimeState.isStartScriptMissing.value = false;
     runtimeState.errorMessage.value = "";
     runtimeState.outboxCommitError.value = "";
     resetSyncHealthSnapshot();
@@ -305,6 +306,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
 
 async function startAppPowerSync(): Promise<void> {
     runtimeState.persistenceUnavailable.value = false;
+    runtimeState.isStartScriptMissing.value = false;
     runtimeState.errorMessage.value = "";
     publishSyncHealthSnapshot();
 
@@ -329,6 +331,7 @@ async function startAppPowerSync(): Promise<void> {
         // Closes what was opened, without touching the rows nor the unsent writes.
         await closeAppPowerSync(false);
         runtimeState.persistenceUnavailable.value = true;
+        runtimeState.isStartScriptMissing.value = isMissingScriptError(error);
         runtimeState.errorMessage.value =
             error instanceof Error
                 ? error.message

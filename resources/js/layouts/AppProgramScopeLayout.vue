@@ -5,6 +5,7 @@
         :loading-title="t('sync.preparingLocal')"
         :loading-subcopy="t('sync.preparingLocalHint')"
         :failed="sync.hasStartFailed"
+        :needs-reload="sync.startNeedsReload"
         @retry="sync.retryStart"
     >
         <router-view />

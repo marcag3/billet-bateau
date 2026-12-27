@@ -274,6 +274,8 @@ export default {
         startFailed: {
             title: "The app could not open the data on this device.",
             retryHint: "Tap “Try again”.",
+            missingScriptHint:
+                "A part of the app is missing, maybe because of an update or a network cut. Close its other tabs, then reload it with an internet connection.",
             reloadHint:
                 "The error is still there. Check that the browser allows data storage, then reload the app with an internet connection.",
             keepDataHint:

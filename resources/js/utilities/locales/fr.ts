@@ -283,6 +283,8 @@ export default {
         startFailed: {
             title: "L'application n'a pas pu ouvrir les données de cet appareil.",
             retryHint: "Appuyez sur « Réessayer ».",
+            missingScriptHint:
+                "Il manque une partie de l'application, peut-être à cause d'une mise à jour ou d'une coupure du réseau. Fermez ses autres onglets, puis rechargez-la avec une connexion Internet.",
             reloadHint:
                 "L'erreur persiste. Vérifiez que le navigateur permet le stockage de données, puis rechargez l'application avec une connexion Internet.",
             keepDataHint:

@@ -6,21 +6,24 @@
             </div>
             <div>
                 {{
-                    hasRetried
-                        ? t("sync.startFailed.reloadHint")
-                        : t("sync.startFailed.retryHint")
+                    needsReload
+                        ? t("sync.startFailed.missingScriptHint")
+                        : hasRetried
+                          ? t("sync.startFailed.reloadHint")
+                          : t("sync.startFailed.retryHint")
                 }}
             </div>
             <div>{{ t("sync.startFailed.keepDataHint") }}</div>
             <template #action>
                 <q-btn
-                    v-if="hasRetried"
+                    v-if="needsReload || hasRetried"
                     flat
                     color="negative"
                     :label="t('sync.startFailed.reload')"
                     @click="reloadApp"
                 />
                 <q-btn
+                    v-if="!needsReload"
                     flat
                     color="negative"
                     :label="t('sync.startFailed.retry')"
@@ -65,12 +68,15 @@ const props = withDefaults(
         loadingSubcopy?: string;
         /** The start failed: shows what to do instead of the loading. */
         failed?: boolean;
+        /** The failure is of a script that did not load: another try in the same page would fail too. */
+        needsReload?: boolean;
     }>(),
     {
         ready: false,
         loadingTitle: "",
         loadingSubcopy: "",
         failed: false,
+        needsReload: false,
     },
 );
 

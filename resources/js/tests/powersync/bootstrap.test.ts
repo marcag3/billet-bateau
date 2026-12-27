@@ -18,6 +18,7 @@ import {
     hasBootstrappedCollection,
     initialUserScopeSyncComplete,
     outboxPendingCount,
+    isStartScriptMissing,
     persistenceUnavailable,
     powerSyncDbRef,
 } from "../../powersync/powersync-runtime-state";
@@ -133,6 +134,19 @@ describe("a start that fails", () => {
         expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-a");
         expect(databases[0].database.close).toHaveBeenCalledOnce();
         expect(databases[0].triggers.dispose).toHaveBeenCalledOnce();
+        expect(isStartScriptMissing.value).toBe(false);
+    });
+
+    it("knows that a script of the database is missing, until it starts", async () => {
+        setUp.next = (db) =>
+            db.init.mockRejectedValue(
+                new TypeError("Failed to fetch dynamically imported module: https://app.test/build/assets/IDBBatchAtomicVFS-abc.js"),
+            );
+        await bootstrapAppPowerSync();
+        expect(isStartScriptMissing.value).toBe(true);
+
+        await bootstrapAppPowerSync();
+        expect(isStartScriptMissing.value).toBe(false);
     });
 
     it("does not wait for a worker whose script is missing", async () => {
@@ -149,6 +163,7 @@ describe("a start that fails", () => {
         await bootstrapAppPowerSync();
 
         expect(persistenceUnavailable.value).toBe(true);
+        expect(isStartScriptMissing.value).toBe(true);
     });
 
     it("gives up on a database that never answers, and closes it if it opens later", async () => {
