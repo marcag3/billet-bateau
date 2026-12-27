@@ -469,7 +469,13 @@ def unknown_texts(source, app_source):
 
 def warn_about_unknown_texts():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
-    places = ("resources/js/utilities/locales/*.ts", "lang/*.json", "lang/fr/*.php", "database/seeders/LocalDemoSeeder.php")
+    places = (
+        "resources/js/utilities/locales/*.ts",
+        "resources/js/components/AppLanguageSwitcher.vue",
+        "lang/*.json",
+        "lang/fr/*.php",
+        "database/seeders/LocalDemoSeeder.php",
+    )
     app_source = "\n".join(open(file).read() for place in places for file in glob.glob(os.path.join(root, place)))
     for line, text, near in unknown_texts(open(sys.argv[0]).read(), app_source):
         hint = f" The app has: {', '.join(f'« {other} »' for other in near)}." if near else ""
