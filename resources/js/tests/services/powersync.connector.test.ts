@@ -1,3 +1,4 @@
+import { Notify } from "quasar";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { MAX_UPLOAD_NOTICES } from "../../powersync/upload-notices";
 import { createAppPowerSyncConnector } from "../../services/powersync.connector";
@@ -31,6 +32,9 @@ const upload = ({ db }: TestDatabase) =>
 const notices = ({ all }: TestDatabase) =>
     all("SELECT * FROM upload_notices ORDER BY id");
 
+const announcements = () =>
+    vi.mocked(Notify.create).mock.calls.map(([options]) => (options as { message: string }).message);
+
 function insertDeparture({ insert }: TestDatabase): void {
     insert("programs", { id: "program", name: "Tours", timezone: "America/Toronto" });
     insert("products", { id: "product", program_id: "program", name: "Lake tour" });
@@ -58,6 +62,7 @@ function insertDeparture({ insert }: TestDatabase): void {
 
 beforeEach(() => {
     requestJson.mockReset();
+    vi.mocked(Notify.create).mockClear();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -241,6 +246,63 @@ describe("writes accepted with a warning", () => {
                 reasons: '["This booking had been cancelled."]',
             },
         ]);
+    });
+});
+
+describe("the message after an upload", () => {
+    const guide = (id: string) => ({ op: "PATCH", type: "guides", id }) as const;
+    const warned = (...warnings: string[]) => ({ ...applied, warnings });
+
+    test("counts the notices of the list rather than the writes", async () => {
+        const database = createTestDatabase([guide("a"), guide("a"), guide("b"), guide("c"), guide("c"), guide("d")]);
+        requestJson.mockResolvedValue({
+            results: [rejected("One."), rejected("Two."), rejected("One."), warned("One."), warned("Two."), applied],
+        });
+
+        await upload(database);
+
+        expect(notices(database)).toHaveLength(3);
+        expect(announcements()).toEqual(["2 changes were refused", "1 change was saved with a warning"]);
+    });
+
+    test("counts a row with a refusal and a warning once in each", async () => {
+        const database = createTestDatabase([guide("a"), guide("a")]);
+        requestJson.mockResolvedValue({ results: [warned("One."), rejected("Two.")] });
+
+        await upload(database);
+
+        expect(announcements()).toEqual(["1 change was refused", "1 change was saved with a warning"]);
+    });
+
+    test("counts a notice that an earlier upload had left", async () => {
+        const database = createTestDatabase([guide("a")]);
+        database.insert("upload_notices", {
+            id: "rejected:guides:a",
+            outcome: "rejected",
+            reasons: '["One."]',
+            recorded_at: "2026-07-01T14:00:00Z",
+        });
+        requestJson.mockResolvedValue({ results: [rejected("Two.")] });
+
+        await upload(database);
+
+        expect(announcements()).toEqual(["1 change was refused"]);
+    });
+
+    test("counts a notice that the list keeps past the limit, even when the clock went back", async () => {
+        const database = createTestDatabase([guide("a")]);
+        for (let index = 0; index < MAX_UPLOAD_NOTICES; index++) {
+            // The clock of the device was ahead when it kept these.
+            database.insert("upload_notices", { id: `old-${index}`, recorded_at: "2999-01-01T00:00:00Z" });
+        }
+        requestJson.mockResolvedValue({ results: [rejected("One.")] });
+
+        await upload(database);
+
+        expect(announcements()).toEqual(["1 change was refused"]);
+        const ids = notices(database).map(({ id }) => id);
+        expect(ids).toHaveLength(MAX_UPLOAD_NOTICES);
+        expect(ids).toContain("rejected:guides:a");
     });
 });
 

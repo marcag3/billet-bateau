@@ -129,10 +129,10 @@ export function createAppPowerSyncConnector(
 
                 // Before the queue moves on: PowerSync then restores the server state, and a row
                 // created offline disappears with its name.
-                await recordUploadNotices(database, batch.crud, results);
+                const counts = await recordUploadNotices(database, batch.crud, results);
                 await batch.complete();
                 await clearUploadBlock(database);
-                announceUploadNotices(results);
+                announceUploadNotices(counts);
                 batch = await database.getCrudBatch(100);
             }
         },

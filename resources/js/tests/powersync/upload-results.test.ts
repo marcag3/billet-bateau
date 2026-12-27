@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
     announceUploadNotices,
     parseUploadResults,
-    rejectedUploadResults,
 } from "../../powersync/upload-results";
 import { isUploadNoticesDialogOpen } from "../../powersync/upload-notices";
 
@@ -51,51 +50,20 @@ describe("parseUploadResults", () => {
     });
 });
 
-describe("rejectedUploadResults", () => {
-    test("filters rejected entries only", () => {
-        const results = rejectedUploadResults([
-            {
-                id: "01H1",
-                type: "programs",
-                op: "PUT",
-                status: "applied",
-            },
-            {
-                id: "01H2",
-                type: "boats",
-                op: "PUT",
-                status: "rejected",
-                errors: { capacity: ["Required"] },
-            },
-        ]);
-
-        expect(results).toHaveLength(1);
-        expect(results[0]?.id).toBe("01H2");
-    });
-});
-
 describe("announceUploadNotices", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         isUploadNoticesDialogOpen.value = false;
     });
 
-    test("counts the refused writes and opens their list", () => {
-        const rejected = {
-            id: "01H2",
-            type: "voyage_guide",
-            op: "PUT",
-            status: "rejected" as const,
-        };
-
-        announceUploadNotices([
-            rejected,
-            { ...rejected, status: "applied" },
-            { ...rejected, id: "01H3" },
-        ]);
+    test("says how many changes were refused and opens their list", () => {
+        announceUploadNotices({ rejected: 2, warning: 0 });
 
         expect(Notify.create).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining({ message: "2 changes were refused" }),
+            expect.objectContaining({
+                type: "negative",
+                message: "2 changes were refused",
+            }),
         );
         const [{ actions }] = vi.mocked(Notify.create).mock.calls[0] as [
             { actions: { handler: () => void }[] },
@@ -104,20 +72,8 @@ describe("announceUploadNotices", () => {
         expect(isUploadNoticesDialogOpen.value).toBe(true);
     });
 
-    test("counts the writes accepted with a warning apart", () => {
-        const [applied] = parseUploadResults({
-            results: [
-                {
-                    id: "01H1",
-                    type: "passengers",
-                    op: "PUT",
-                    status: "applied",
-                    warnings: ["This booking had been cancelled."],
-                },
-            ],
-        });
-
-        announceUploadNotices([applied!]);
+    test("says apart how many changes were saved with a warning", () => {
+        announceUploadNotices({ rejected: 0, warning: 1 });
 
         expect(Notify.create).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({
@@ -127,15 +83,8 @@ describe("announceUploadNotices", () => {
         );
     });
 
-    test("does nothing when all entries were applied without a warning", () => {
-        announceUploadNotices([
-            {
-                id: "01H1",
-                type: "programs",
-                op: "PUT",
-                status: "applied",
-            },
-        ]);
+    test("says nothing without a notice", () => {
+        announceUploadNotices({ rejected: 0, warning: 0 });
 
         expect(Notify.create).not.toHaveBeenCalled();
     });

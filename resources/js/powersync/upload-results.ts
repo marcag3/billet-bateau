@@ -1,6 +1,6 @@
 import { Notify } from "quasar";
 import { i18n } from "../utilities/i18n";
-import { isUploadNoticesDialogOpen } from "./upload-notices";
+import { isUploadNoticesDialogOpen, type UploadNoticeCounts } from "./upload-notices";
 
 export type PowerSyncUploadEntryStatus = "applied" | "rejected";
 
@@ -41,34 +41,14 @@ export function parseUploadResults(
 }
 
 /**
- * @param results
- */
-export function rejectedUploadResults(
-    results: PowerSyncUploadEntryResult[],
-): PowerSyncUploadEntryResult[] {
-    return results.filter((result) => result.status === "rejected");
-}
-
-/**
- * @param results
- */
-export function warnedUploadResults(
-    results: PowerSyncUploadEntryResult[],
-): PowerSyncUploadEntryResult[] {
-    return results.filter((result) => (result.warnings ?? []).length > 0);
-}
-
-/**
  * Says at once that writes were refused or accepted with a warning. The list of notices keeps the
- * details.
+ * details, and the messages count what it shows: one change per row, however many writes it covers.
  *
- * @param results
+ * @param counts
  */
-export function announceUploadNotices(
-    results: PowerSyncUploadEntryResult[],
-): void {
-    announce("negative", "rejected", rejectedUploadResults(results).length);
-    announce("warning", "warned", warnedUploadResults(results).length);
+export function announceUploadNotices(counts: UploadNoticeCounts): void {
+    announce("negative", "rejected", counts.rejected);
+    announce("warning", "warned", counts.warning);
 }
 
 function announce(

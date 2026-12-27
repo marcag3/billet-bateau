@@ -13,6 +13,9 @@ export const MAX_UPLOAD_NOTICES = 500;
 /** `warning`: the write was applied, but staff should know something about it. */
 export type UploadNoticeOutcome = "rejected" | "warning";
 
+/** How many notices of each outcome an upload added or completed. */
+export type UploadNoticeCounts = Record<UploadNoticeOutcome, number>;
+
 export type UploadNotice = UploadNoticeSubject & {
     id: string;
     outcome: UploadNoticeOutcome;
@@ -85,7 +88,7 @@ export async function recordUploadNotices(
     db: CommonPowerSyncDatabase,
     entries: CrudEntry[],
     results: PowerSyncUploadEntryResult[],
-): Promise<void> {
+): Promise<UploadNoticeCounts> {
     const notices: UploadNotice[] = [];
 
     for (const [index, result] of results.entries()) {
@@ -106,8 +109,16 @@ export async function recordUploadNotices(
         });
     }
 
-    if (notices.length === 0) {
-        return;
+    const outcomeById = new Map(notices.map(({ id, outcome }) => [id, outcome]));
+    const ids = [...outcomeById.keys()];
+    const outcomes = [...outcomeById.values()];
+    const counts: UploadNoticeCounts = {
+        rejected: outcomes.filter((outcome) => outcome === "rejected").length,
+        warning: outcomes.filter((outcome) => outcome === "warning").length,
+    };
+
+    if (ids.length === 0) {
+        return counts;
     }
 
     await db.writeTransaction(async (tx) => {
@@ -137,13 +148,17 @@ export async function recordUploadNotices(
             );
         }
 
+        // The notices of this upload stay, even when the clock of the device went back since the others.
         await tx.execute(
             `DELETE FROM upload_notices WHERE id NOT IN (
-                SELECT id FROM upload_notices ORDER BY recorded_at DESC LIMIT ?
+                SELECT id FROM upload_notices
+                ORDER BY id IN (${ids.map(() => "?").join(", ")}) DESC, recorded_at DESC LIMIT ?
             )`,
-            [MAX_UPLOAD_NOTICES],
+            [...ids, MAX_UPLOAD_NOTICES],
         );
     });
+
+    return counts;
 }
 
 /**
