@@ -18,16 +18,17 @@ Try what is visible in the app, at desktop and phone size, after reading `docs/a
 
 ## 3. Check and commit
 
-- While you iterate, run only the affected tests. At the end, run `composer check` and, if PHP changed, the whole suite (`php artisan test --compact --no-ansi | tail -4`), side by side in one call.
+- While you iterate, run only the affected tests. The full check comes once, on the commit.
 - Review your diff once for scope and leftovers.
 - Commit by explicit path, with `(#<ticket>)` at the end of the subject and the `Deploy:` trailers, if any, and the attribution line of the prompt at the end of the message.
+- Run `docs/agents/check-commit.sh` on the host, in the background: it runs `composer check`, and the whole PHP suite if needed, on your last commit. Fix what fails until it ends with « OK ». It remembers a success, so the coordinator does not wait for it again.
 
 ## 4. Retro
 
 Read `~/.claude/plugins/cache/mattpocock/mattpocock-skills/*/skills/engineering/retro/SKILL.md` and follow it for your own session: the Skill tool cannot call it. Rather than presenting the candidates, apply those that live in this repo and answer something that really went wrong or cost time here. None is a valid outcome. An automated check beats a written rule. `AGENTS.md` is generated from `.ai/guidelines`: change both.
 
-Run the checks again if code changed, and commit this apart. Ideas for outside the repo go in the report.
+Commit this apart, and run `docs/agents/check-commit.sh` again. Ideas for outside the repo go in the report.
 
 ## 5. Report
 
-Short, in this order: root cause and what changed, with files; the tests that failed first; the results of the checks; what you tried in the app, and what nobody tried; commits; decisions you took; steps for deploying; retro items applied, and those left with the reason.
+Short, in this order: root cause and what changed, with files; the tests that failed first; the results of the checks; what you tried in the app, and what nobody tried; commits; decisions you took; steps for deploying; defects you saw and left alone, each with its file and what a person would notice; retro items applied, and those left with the reason.

@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 You decide, brief and verify. One fresh subagent at a time writes the code, because they all share this working tree. The arguments name the tickets; without any, take every open one.
 
-Running this skill is the user's go-ahead to spawn the subagents, push to `staging`, and comment on and close the tickets of the batch.
+Running this skill is the user's go-ahead to spawn the subagents, push to `staging`, comment on and close the tickets of the batch, and open a ticket for each defect found on the way.
 
 ## 1. Fix the batch
 
@@ -47,10 +47,10 @@ A report is a claim. Check it yourself:
 
 - `git log origin/staging..` lists only this ticket's commits, and the tree holds nothing else of it. Files changed by another session stay as they are.
 - Read every page of `docs/agents/review-diff.sh <page>`, up to « the end »: the code first, then the tests, to skim for the behaviour they claim. Any other way to shorten a diff hides its end.
-- Run `docs/agents/check-commit.sh`: it checks the last commit alone, whatever else is in the tree.
+- Run `docs/agents/check-commit.sh`: it checks the last commit alone, whatever else is in the tree. « Already checked » is a success of the subagent on the same files.
 - Try whatever the report says was not tried and that a user would see: the phone size is the usual gap.
 - The retro was done, and its commits are justified by something that happened.
-- Each idea that the retro left out goes in a tally, with its ticket. A subagent sees a cost once and calls it small: the second time it appears, fix it yourself or put it in the next brief.
+- Each idea that the retro left out goes in a tally, with its ticket, in a file of your scratchpad: your context is summarized several times during a batch. A subagent sees a cost once and calls it small: the second time it appears, fix it yourself or put it in the next brief.
 - What the deploy needs is in a `Deploy:` trailer of the commit (`AGENTS.md`, Commits).
 
 Send a defect back to the same subagent, which still has the context.
@@ -59,13 +59,15 @@ Send a defect back to the same subagent, which still has the context.
 
 Push `staging`. Comment on the ticket in the user's language: what changed for people, the commit, what to do when deploying, what was not tried. Then close it, and tell the user in two or three lines.
 
-Done when the ticket is closed and `git status` shows `staging` level with `origin/staging`.
+Open a `needs-triage` ticket now for each defect that the subagent or you saw and left alone, after a search for one that covers it: what a person notices, the cause if it is known, the files, and whether it was reproduced. A defect kept for the final report gets lost.
+
+Done when the ticket is closed, each defect has a number, and `git status` shows `staging` level with `origin/staging`.
 
 ## 4. Report
 
 - Wait for the CI of the last push and give its result.
 - One line per ticket, then the steps for deploying, from the `Deploy:` trailers, the decisions you or a subagent took, and what nobody tried.
 - Give the tally of retro ideas that are still open.
-- Name the follow-ups and the tickets opened meanwhile, and ask whether to go on.
+- List the tickets opened meanwhile by number, those that need a decision first, and ask whether to go on.
 
 If you are cut short, stop the running subagent, and commit or describe what it left in the tree. Say which tickets are closed and which have not started.
