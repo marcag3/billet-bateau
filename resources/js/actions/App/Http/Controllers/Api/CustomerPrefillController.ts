@@ -1,0 +1,72 @@
+import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
+/**
+* @see \App\Http\Controllers\Api\CustomerPrefillController::show
+* @see app/Http/Controllers/Api/CustomerPrefillController.php:17
+* @route '/api/customer/programs/{program}/prefill'
+*/
+export const show = (args: { program: string | { slug: string } } | [program: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: show.url(args, options),
+    method: 'get',
+})
+
+show.definition = {
+    methods: ["get","head"],
+    url: '/api/customer/programs/{program}/prefill',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Api\CustomerPrefillController::show
+* @see app/Http/Controllers/Api/CustomerPrefillController.php:17
+* @route '/api/customer/programs/{program}/prefill'
+*/
+show.url = (args: { program: string | { slug: string } } | [program: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { program: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'slug' in args) {
+        args = { program: args.slug }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            program: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        program: typeof args.program === 'object'
+        ? args.program.slug
+        : args.program,
+    }
+
+    return show.definition.url
+            .replace('{program}', parsedArgs.program.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Api\CustomerPrefillController::show
+* @see app/Http/Controllers/Api/CustomerPrefillController.php:17
+* @route '/api/customer/programs/{program}/prefill'
+*/
+show.get = (args: { program: string | { slug: string } } | [program: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: show.url(args, options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Api\CustomerPrefillController::show
+* @see app/Http/Controllers/Api/CustomerPrefillController.php:17
+* @route '/api/customer/programs/{program}/prefill'
+*/
+show.head = (args: { program: string | { slug: string } } | [program: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: show.url(args, options),
+    method: 'head',
+})
+
+const CustomerPrefillController = { show }
+
+export default CustomerPrefillController

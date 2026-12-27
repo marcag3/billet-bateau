@@ -19,6 +19,8 @@ const keptPublicBookingSchema = z.object({
     }),
     /** By question: their order may change. */
     answers: z.record(z.string(), z.string()),
+    /** Contact fields and questions that the guest filled, chose or erased. Absent from an older version of the page. */
+    changedFields: z.array(z.string()).optional(),
     /** Those made since the tab was opened, for their final page. */
     bookings: z.array(
         z.custom<CreatedBookingPayload>(

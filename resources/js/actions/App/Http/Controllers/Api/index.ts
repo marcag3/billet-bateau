@@ -5,6 +5,7 @@ import PublicBookingCancelController from './PublicBookingCancelController'
 import PublicBookingAttendanceController from './PublicBookingAttendanceController'
 import CustomerSessionController from './CustomerSessionController'
 import CustomerLinkController from './CustomerLinkController'
+import CustomerPrefillController from './CustomerPrefillController'
 import CustomerBookingController from './CustomerBookingController'
 import PowerSyncCredentialsController from './PowerSyncCredentialsController'
 import PowerSyncUploadController from './PowerSyncUploadController'
@@ -21,6 +22,7 @@ const Api = {
     PublicBookingAttendanceController: Object.assign(PublicBookingAttendanceController, PublicBookingAttendanceController),
     CustomerSessionController: Object.assign(CustomerSessionController, CustomerSessionController),
     CustomerLinkController: Object.assign(CustomerLinkController, CustomerLinkController),
+    CustomerPrefillController: Object.assign(CustomerPrefillController, CustomerPrefillController),
     CustomerBookingController: Object.assign(CustomerBookingController, CustomerBookingController),
     PowerSyncCredentialsController: Object.assign(PowerSyncCredentialsController, PowerSyncCredentialsController),
     PowerSyncUploadController: Object.assign(PowerSyncUploadController, PowerSyncUploadController),
