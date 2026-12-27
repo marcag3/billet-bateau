@@ -170,6 +170,10 @@ const restrictedTemplateSyntax = [
         message: 'A browser can turn « 2,5 » into 25 in such a field. Use `AppWholeNumberField`.',
     },
     {
+        selector: 'VAttribute[directive=true][key.argument.name=/^disabled?$/] MemberExpression[property.name="valid"]',
+        message: 'A grey button does not say what to correct. Leave it enabled, and call `focusFirstInvalidField()` after a refused submit.',
+    },
+    {
         selector: inTemplateAttribute('/^(secondary|red)/', 'color'),
         message: 'Red is kept for destructive actions and errors: use `color="negative"` for them, another color for the rest.',
     },

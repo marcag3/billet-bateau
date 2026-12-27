@@ -2,6 +2,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AppProfilePage from '../../pages/AppProfilePage.vue';
 import { useAuthStore } from '../../store/auth.store';
+import { button } from '../mocks/dialogs';
 import { mountPage } from '../mocks/mount-page';
 
 vi.mock('../../powersync/bootstrap', () => ({
@@ -97,5 +98,32 @@ describe('AppProfilePage', () => {
 
         await vi.waitFor(() => expect(page.text()).toContain('open the link sent to new@example.com'));
         expect(page.get<HTMLInputElement>('input[type="email"]').element.value).toBe('marie@example.com');
+    });
+
+    const field = (autocomplete: string, form = 0) =>
+        document.querySelectorAll('form')[form]!.querySelector<HTMLInputElement>(`input[autocomplete="${autocomplete}"]`)!;
+    const errorOf = (input: HTMLInputElement) => input.closest('.q-field')?.querySelector('[role="alert"]')?.textContent;
+
+    it('goes to the missing name when the profile is saved', async () => {
+        useAuthStore().markAuthenticated(MARIE);
+        const page = openPage();
+        await page.get('input[autocomplete="name"]').setValue('');
+        button('Save profile').click();
+
+        await vi.waitFor(() => expect(document.activeElement).toBe(field('name')));
+        expect(errorOf(field('name'))).toBe('This field is required.');
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('shows each missing password and goes to the first', async () => {
+        useAuthStore().markAuthenticated(MARIE);
+        openPage();
+        button('Change password').click();
+
+        await vi.waitFor(() => expect(document.activeElement).toBe(field('current-password', 1)));
+        expect([...document.querySelectorAll('form')[1]!.querySelectorAll('input')].map(errorOf)).toEqual(
+            Array(3).fill('This field is required.'),
+        );
+        expect(fetch).not.toHaveBeenCalled();
     });
 });

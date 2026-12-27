@@ -14,7 +14,7 @@
 
         <template v-else-if="isProfileKnown">
             <AppCardSection :label="t('profile.profileSection')">
-                <q-form @submit.prevent="onProfileSubmit">
+                <q-form ref="profileFormRef" @submit="onProfileSubmit">
                     <div class="column gap-4">
                         <q-input
                             v-model="profileName"
@@ -65,7 +65,6 @@
                                 type="submit"
                                 :label="t('profile.saveProfile')"
                                 :loading="isProfileSubmitting"
-                                :disable="!profileMeta.valid || isProfileSubmitting"
                             />
                         </div>
                     </div>
@@ -74,7 +73,7 @@
 
             <div class="mt-4">
                 <AppCardSection :label="t('profile.passwordSection')">
-                    <q-form @submit.prevent="onPasswordSubmit">
+                    <q-form ref="passwordFormRef" @submit="onPasswordSubmit">
                         <div class="column gap-4">
                             <q-input
                                 v-model="currentPassword"
@@ -115,7 +114,6 @@
                                     type="submit"
                                     :label="t('profile.changePassword')"
                                     :loading="isPasswordSubmitting"
-                                    :disable="!passwordMeta.valid || isPasswordSubmitting"
                                 />
                             </div>
                         </div>
@@ -129,7 +127,8 @@
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
-import { computed, ref, watch } from 'vue';
+import type { QForm } from 'quasar';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useAuthStore } from '../store/auth.store';
 import { changePassword, updateProfile } from '../models/profile.api';
 import {
@@ -138,6 +137,7 @@ import {
     type ChangePasswordFormValues,
     type ProfileFormValues,
 } from '../models/profile.validation';
+import { focusFirstInvalidField } from '../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { useServerLoad } from '../composables/useServerLoad';
@@ -150,6 +150,9 @@ import AppPageHeader from '../components/ui/AppPageHeader.vue';
 const { t } = useI18n();
 const authStore = useAuthStore();
 const { runWithNotify } = useNotifyAsyncAction();
+
+const profileFormRef = useTemplateRef<QForm>('profileFormRef');
+const passwordFormRef = useTemplateRef<QForm>('passwordFormRef');
 
 usePageLayout({ documentTitleKey: 'profile.title' });
 
@@ -219,7 +222,6 @@ const {
     handleSubmit: handlePasswordSubmit,
     defineField: definePasswordField,
     isSubmitting: isPasswordSubmitting,
-    meta: passwordMeta,
     resetForm: resetPasswordForm,
 } = useForm<ChangePasswordFormValues>({
     validationSchema: passwordValidationSchema,
@@ -236,7 +238,7 @@ const [password, passwordProps] = passwordField('password');
 const [passwordConfirmation, passwordConfirmationProps] =
     passwordField('passwordConfirmation');
 
-const onProfileSubmit = handleProfileSubmit(async (values) => {
+const submitProfile = handleProfileSubmit(async (values) => {
     await runWithNotify(
         async () => {
             const user = await updateProfile({
@@ -254,7 +256,12 @@ const onProfileSubmit = handleProfileSubmit(async (values) => {
     );
 });
 
-const onPasswordSubmit = handlePasswordSubmit(async (values) => {
+async function onProfileSubmit(event?: Event): Promise<void> {
+    await submitProfile(event);
+    await focusFirstInvalidField(profileFormRef.value);
+}
+
+const submitPassword = handlePasswordSubmit(async (values) => {
     await runWithNotify(
         async () => {
             await changePassword({
@@ -270,4 +277,9 @@ const onPasswordSubmit = handlePasswordSubmit(async (values) => {
         },
     );
 });
+
+async function onPasswordSubmit(event?: Event): Promise<void> {
+    await submitPassword(event);
+    await focusFirstInvalidField(passwordFormRef.value);
+}
 </script>
