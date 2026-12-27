@@ -1,8 +1,9 @@
 import type { PowerSyncDatabase, SyncStatus } from "@powersync/web";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     activeProgramIdRef,
+    collectionRefs,
     powerSyncDbRef,
 } from "../../powersync/powersync-runtime-state";
 import {
@@ -25,8 +26,11 @@ function statusWith(hasSyncedByProgram: Record<string, boolean>): SyncStatus {
 }
 
 /** A device with these buckets, named as the PowerSync service names them. */
-function openDevice(status: SyncStatus, buckets: Record<string, number> = {}): PowerSyncDatabase {
-    const sqlite = new DatabaseSync(":memory:");
+function openDevice(
+    status: SyncStatus,
+    buckets: Record<string, number> = {},
+    sqlite = new DatabaseSync(":memory:"),
+): PowerSyncDatabase {
     sqlite.exec("CREATE TABLE ps_buckets (name TEXT, last_applied_op INTEGER)");
     for (const [name, lastAppliedOp] of Object.entries(buckets)) {
         sqlite.prepare("INSERT INTO ps_buckets VALUES (?, ?)").run(name, lastAppliedOp);
@@ -35,6 +39,8 @@ function openDevice(status: SyncStatus, buckets: Record<string, number> = {}): P
         currentStatus: status,
         getOptional: async (sql: string, parameters: string[]) =>
             sqlite.prepare(sql).get(...parameters) ?? null,
+        writeLock: async (read: (tx: unknown) => Promise<unknown>) =>
+            read({ getOptional: async (sql: string) => sqlite.prepare(sql).get() ?? null }),
     } as unknown as PowerSyncDatabase;
     powerSyncDbRef.value = db;
 
@@ -50,6 +56,8 @@ describe("whether the data of the open program are on the device", () => {
         resetProgramLoad();
         activeProgramIdRef.value = "";
         powerSyncDbRef.value = null;
+        collectionRefs.trips.value = null;
+        vi.useRealTimers();
     });
 
     it("says that a program never received is missing, even when another one is synced", async () => {
@@ -90,10 +98,44 @@ describe("whether the data of the open program are on the device", () => {
         await readProgramLoad(openDevice(statusWith({ paris: false })), "paris");
 
         applyProgramLoadFromStatus(statusWith({ paris: true }));
-        expect(programLoadState.value).toBe("loaded");
+        await vi.waitFor(() => expect(programLoadState.value).toBe("loaded"));
 
         applyProgramLoadFromStatus(statusWith({}));
         expect(programLoadState.value).toBe("loaded");
+    });
+
+    describe("when the trips that arrive are not in their collection yet", () => {
+        /** As TanStack DB does: it reads the new rows from a tracking table, and empties it. */
+        async function receiveTrips() {
+            vi.useFakeTimers();
+            const sqlite = new DatabaseSync(":memory:");
+            sqlite.exec("CREATE TEMP TABLE __trips_tracking_1 (id TEXT); INSERT INTO __trips_tracking_1 VALUES ('trip-1')");
+            collectionRefs.trips.value = {
+                status: "ready",
+                utils: { getMeta: () => ({ trackedTableName: "__trips_tracking_1" }) },
+            } as unknown as typeof collectionRefs.trips.value;
+            await readProgramLoad(openDevice(statusWith({ paris: false }), {}, sqlite), "paris");
+            applyProgramLoadFromStatus(statusWith({ paris: true }));
+
+            return { readTrips: () => sqlite.exec("DELETE FROM __trips_tracking_1") };
+        }
+
+        it("waits for them: the lists would look empty", async () => {
+            const { readTrips } = await receiveTrips();
+            await vi.advanceTimersByTimeAsync(500);
+            expect(programLoadState.value).toBe("missing");
+
+            readTrips();
+            await vi.advanceTimersByTimeAsync(100);
+            expect(programLoadState.value).toBe("loaded");
+        });
+
+        it("opens the program anyway when they cannot be read, for the rest of its data", async () => {
+            await receiveTrips();
+
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(programLoadState.value).toBe("loaded");
+        });
     });
 
     it("does not keep the answer of a program for the next one", async () => {

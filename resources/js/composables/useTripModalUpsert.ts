@@ -41,11 +41,13 @@ function stripTripModalKeys(query: LocationQuery): LocationQuery {
  * `tripId`, `departureDate`, `departureTime` from the current route query.
  *
  * @param trips All the trips of the program, those outside of its dates too.
+ * @param areTripsReady Whether they are loaded: until then, a trip is not missing.
  * @param confirmDiscard Asks before the changes of the form are lost.
  */
 export function useTripModalUpsert(
     baseRouteName: TripModalBaseRouteName,
     trips: MaybeRefOrGetter<readonly ProgramTrip[]>,
+    areTripsReady: MaybeRefOrGetter<boolean>,
     confirmDiscard: () => boolean | Promise<boolean>,
 ) {
     const route = useRoute();
@@ -214,12 +216,10 @@ export function useTripModalUpsert(
         };
     });
 
-    const hasBootstrapped = powersync.hasBootstrappedCollection;
-
     const showNotFound = computed(
         () =>
             modalMode.value === "edit" &&
-            hasBootstrapped.value &&
+            toValue(areTripsReady) &&
             editTripId.value.length > 0 &&
             currentTrip.value == null,
     );

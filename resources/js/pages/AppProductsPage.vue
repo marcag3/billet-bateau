@@ -10,7 +10,7 @@
         </template>
 
         <AppEntityList>
-            <AppEmptyListRow :show="products.length === 0" :message="t('productsList.empty')" />
+            <AppEmptyListRow :rows="products" :is-ready="isReady" :message="t('productsList.empty')" />
             <AppEntityListItem
                 v-for="row in products"
                 :key="String(row.id)"
@@ -35,7 +35,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
-import { useLiveQuery } from "@tanstack/vue-db";
+import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
@@ -66,7 +66,7 @@ const productsCollection = powersync.collections.products;
 const boatTypesCollection = powersync.collections.boat_types;
 const waterRoutesCollection = powersync.collections.water_routes;
 
-const { data: productsRaw } = useLiveQuery(
+const { data: productsRaw, isReady } = useLiveQuery(
     (queryBuilder) => {
         const col = productsCollection.value;
         const btCol = boatTypesCollection.value;

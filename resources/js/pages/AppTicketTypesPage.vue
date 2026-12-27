@@ -10,7 +10,7 @@
         </template>
 
         <AppEntityList>
-            <AppEmptyListRow :show="ticketTypeRows.length === 0" :message="t('ticketTypesList.empty')" />
+            <AppEmptyListRow :rows="ticketTypeRows" :is-ready="isReady" :message="t('ticketTypesList.empty')" />
             <AppEntityListItem
                 v-for="row in ticketTypeRows"
                 :key="String(row.id)"
@@ -52,7 +52,7 @@ const $q = useQuasar();
 const { confirm } = useConfirmDialog();
 const { notifyError } = useNotifyErrorFromCatch();
 
-const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
+const { data: ticketTypes, isReady } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
 const ticketTypeRows = computed(() =>
     liveQueryRows<TicketTypeOutput>(ticketTypes.value),

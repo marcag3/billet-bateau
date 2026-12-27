@@ -177,7 +177,7 @@
                     <p v-if="ticketsLockReason" id="booking-tickets-lock" class="text-body2 mb-2!">
                         {{ ticketsLockReason }}
                     </p>
-                    <p v-if="ticketLines.length === 0" class="text-body2 mb-2!">
+                    <p v-if="areTicketsReady && ticketLines.length === 0" class="text-body2 mb-2!">
                         {{ t('programsControlAdmin.noTickets') }}
                     </p>
                     <q-list v-else separator class="mb-2">
@@ -318,6 +318,7 @@ const {
     confirmCancelBooking,
     confirmDeleteBooking,
     ticketLines,
+    areTicketsReady,
     ticketConstraints,
     ticketQuantities,
     ticketQuantitiesWith,

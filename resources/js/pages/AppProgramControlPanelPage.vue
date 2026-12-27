@@ -10,7 +10,7 @@
 
         <AppProgramTimezoneNotice :timezone="programTimezone" class="shrink-0" />
 
-        <template v-if="visibleTripCards.length === 0">
+        <template v-if="isReady && visibleTripCards.length === 0">
             <p class="text-body1 text-grey-9" tabindex="-1" data-focus-anchor>
                 {{ emptyDayMessage }}
             </p>

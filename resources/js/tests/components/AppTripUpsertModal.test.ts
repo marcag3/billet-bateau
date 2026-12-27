@@ -43,7 +43,6 @@ async function openTrip(
     const voyages = collection(voyageRows.map(({ id, status }) => row(id, { trip_id: 'trip-1', status })));
     mocks.context = {
         activeProgramIdRef: ref(PROGRAM_ID),
-        hasBootstrappedCollection: ref(true),
         collections: {
             programs: collection([row(PROGRAM_ID, { timezone: 'America/Toronto' })]),
             products: collection([row(PRODUCT_ID, { name: 'Rabaska', capacity: 10 })]),

@@ -38,7 +38,7 @@
                     </div>
                 </template>
                 <template v-else>
-                    <AppEmptyListRow class="col-span-full" :show="showProgramsEmptyState" :message="emptyListMessage" />
+                    <AppEmptyListRow class="col-span-full" :rows="filteredPrograms" is-ready :message="emptyListMessage" />
                     <div v-for="program in filteredPrograms" :key="String(program.id)">
                         <q-card>
                             <q-img :src="programListBannerSrc(program)" :ratio="16 / 9"
@@ -93,7 +93,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
-import { useLiveQuery } from "@tanstack/vue-db";
+import { useLiveQuery } from "../composables/useLiveQuery";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 
 const powersync = getAppPowerSyncContext();
@@ -186,10 +186,6 @@ const filteredPrograms = computed((): ProgramOutput[] => {
             isProgramArchivedByEndDateYmd(p.end_date, p.timezone),
     ) as unknown as ProgramOutput[];
 });
-
-const showProgramsEmptyState = computed(() =>
-    sync.shouldShowEmpty(filteredPrograms.value.length === 0),
-);
 
 const emptyListMessage = computed(() => {
     if (totalProgramCount.value === 0) {

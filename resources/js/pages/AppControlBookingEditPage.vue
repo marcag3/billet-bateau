@@ -24,7 +24,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { useLiveQuery } from '@tanstack/vue-db';
+import { useLiveQuery } from '../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
@@ -42,7 +42,7 @@ const bookingId = computed(() => String(route.params.bookingId ?? '').trim());
 
 const backTo = computed(() => controlContextNamedRoute(route, 'control.bookings.list'));
 
-const { data: bookingRaw } = useLiveQuery(
+const { data: bookingRaw, isReady } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.bookings.value;
         const id = bookingId.value.trim();
@@ -59,9 +59,7 @@ const currentBooking = computed(() => {
     return rows[0] ?? null;
 });
 
-const showNotFound = computed(
-    () => bookingId.value.length > 0 && bookingRaw.value != null && currentBooking.value == null,
-);
+const showNotFound = computed(() => isReady.value && currentBooking.value == null);
 
 async function onBookingDeleted(): Promise<void> {
     await router.push(backTo.value);

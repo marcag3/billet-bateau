@@ -242,6 +242,7 @@ const {
 } = useTripModalUpsert(
     props.routeName,
     () => props.trips,
+    () => props.areTripsReady,
     () => dialogRef.value?.confirmDiscard() ?? true,
 );
 

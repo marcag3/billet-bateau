@@ -10,7 +10,7 @@
         </template>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            <AppEmptyListRow class="col-span-full" :show="boats.length === 0" :message="t('boatsList.empty')" />
+            <AppEmptyListRow class="col-span-full" :rows="boats" :is-ready="isReady" :message="t('boatsList.empty')" />
             <div v-for="b in boats" :key="String(b.id)">
                 <q-card class="full-height">
                     <router-link class="boat-card group block full-height relative-position rounded-borders"
@@ -39,7 +39,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
-import { useLiveQuery } from "@tanstack/vue-db";
+import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { joinBoatsWithBoatTypes } from "../powersync/joined-queries";
@@ -55,7 +55,7 @@ const boatsCollection = powersync.collections.boats;
 const boatTypesCollection = powersync.collections.boat_types;
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
-const { data: allBoats } = useLiveQuery(
+const { data: allBoats, isReady } = useLiveQuery(
     (queryBuilder) => {
         const col = boatsCollection.value;
         const btCol = boatTypesCollection.value;

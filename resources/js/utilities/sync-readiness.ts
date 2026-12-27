@@ -64,26 +64,6 @@ export function isSyncContentPending(
     return firstPendingSyncPhase(requiredStreams, state, liveQueryLoading) != null;
 }
 
-/**
- * Whether to show an empty list (suppress while streams or live query are still loading).
- */
-export function shouldShowSyncedEmptyState(
-    state: SyncReadinessState,
-    requiredStreams: readonly PowerSyncStream[],
-    liveQueryLoading: boolean,
-    isEmpty: boolean,
-): boolean {
-    if (!state.hasBootstrapped) {
-        return false;
-    }
-
-    if (isSyncContentPending(requiredStreams, state, liveQueryLoading)) {
-        return false;
-    }
-
-    return isEmpty;
-}
-
 export const SYNC_STREAM_LOADING_I18N: Record<
     PowerSyncStream,
     { titleKey: string; hintKey: string }

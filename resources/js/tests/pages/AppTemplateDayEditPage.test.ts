@@ -45,7 +45,6 @@ async function mountPage({ slot = {}, products = [RABASKA, SUNSET] }: { slot?: P
     const slots = localCollection([{ ...SLOT, ...slot }]);
     Object.assign(context, {
         activeProgramIdRef: ref(program_id),
-        hasBootstrappedCollection: ref(true),
     });
     // The slots model keeps the collections object that it gets first.
     Object.assign(context.collections as object, {

@@ -65,7 +65,8 @@
             >
                 <AppEntityList>
                     <AppEmptyListRow
-                        :show="loadError === null && membership.pending_invitations.length === 0"
+                        :rows="membership.pending_invitations"
+                        :is-ready="loadError === null"
                         :message="t('programsMembers.pendingEmpty')"
                     />
                     <q-item
@@ -122,7 +123,8 @@
             >
                 <AppEntityList>
                     <AppEmptyListRow
-                        :show="loadError === null && membership.members.length === 0"
+                        :rows="membership.members"
+                        :is-ready="loadError === null"
                         :message="t('programsMembers.membersEmpty')"
                     />
                     <q-item

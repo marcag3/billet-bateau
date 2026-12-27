@@ -17,7 +17,7 @@ const List = defineComponent({
     props: { names: { type: Array, required: true } },
     template: `
         <AppEntityList>
-            <AppEmptyListRow :show="names.length === 0" message="Nothing" />
+            <AppEmptyListRow :rows="names" is-ready message="Nothing" />
             <AppEntityListItem v-for="name in names" :key="name" :title="name" />
         </AppEntityList>`,
 });

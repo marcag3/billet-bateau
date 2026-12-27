@@ -7,7 +7,7 @@ import AppControlVoyageEditForm from '../../components/control-panel/AppControlV
 import AppCardSection from '../../components/ui/AppCardSection.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import { button, question } from '../mocks/dialogs';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { cardSeats } from '../mocks/card-seats';
 
 const mocks = vi.hoisted(() => ({
@@ -302,6 +302,16 @@ describe('taking someone off the manifest', () => {
         const form = await mountForm({ status }, [booked, unbooked]);
 
         expect(removals(form)).toEqual(offered);
+    });
+
+    it('says that nobody is on board once the passengers are loaded, not before', async () => {
+        const { collection, finish } = loadingCollection([]);
+        const form = await mountForm({ status: 'ready' }, [], { passengers: shallowRef(collection) });
+        expect(form.text()).not.toContain('programsControlAdmin.noPassengers');
+
+        finish();
+        await flushPromises();
+        expect(form.text()).toContain('programsControlAdmin.noPassengers');
     });
 
     it('keeps the focus in the list when the row that has it goes away', async () => {

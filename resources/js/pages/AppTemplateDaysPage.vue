@@ -12,7 +12,7 @@
         </template>
 
         <AppEntityList>
-            <AppEmptyListRow :show="templateDayRows.length === 0" :message="t('templateDaysList.empty')" />
+            <AppEmptyListRow :rows="templateDayRows" :is-ready="isReady" :message="t('templateDaysList.empty')" />
             <AppEntityListItem
                 v-for="td in templateDayRows"
                 :key="String(td.id)"
@@ -31,7 +31,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
-import { useLiveQuery } from "@tanstack/vue-db";
+import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
@@ -53,7 +53,7 @@ const { confirm } = useConfirmDialog();
 const { notifyError } = useNotifyErrorFromCatch();
 const templateDaysCollection = powersync.collections.template_days;
 
-const { data: templateDays } = useLiveQuery(
+const { data: templateDays, isReady } = useLiveQuery(
     (queryBuilder) => {
         const col = templateDaysCollection.value;
         const pid = powersync.activeProgramIdRef.value.trim();

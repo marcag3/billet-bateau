@@ -1,5 +1,5 @@
 <template>
-    <q-item v-if="show">
+    <q-item v-if="isReady && rows.length === 0">
         <q-item-section>
             <q-item-label>{{ message }}</q-item-label>
         </q-item-section>
@@ -7,11 +7,10 @@
 </template>
 
 <script setup lang="ts">
-withDefaults(
-    defineProps<{
-        show?: boolean;
-        message: string;
-    }>(),
-    { show: true },
-);
+defineProps<{
+    rows: readonly unknown[];
+    /** Whether the rows are loaded: until then, nobody knows that the list is empty. */
+    isReady: boolean;
+    message: string;
+}>();
 </script>

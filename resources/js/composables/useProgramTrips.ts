@@ -1,4 +1,4 @@
-import { useLiveQuery } from '@tanstack/vue-db';
+import { useLiveQuery } from './useLiveQuery';
 import { eq } from '@tanstack/db';
 import type { MaybeRefOrGetter } from 'vue';
 import { computed, toRaw, toValue } from 'vue';

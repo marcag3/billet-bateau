@@ -159,7 +159,7 @@
 
         <AppCardSection :label="t('programsControl.passengers')">
             <q-list separator>
-                <AppEmptyListRow :show="passengers.length === 0" :message="t('programsControlAdmin.noPassengers')" />
+                <AppEmptyListRow :rows="passengers" :is-ready="arePassengersReady" :message="t('programsControlAdmin.noPassengers')" />
                 <AppControlVoyagePassengerRow
                     v-for="passenger in passengers"
                     :key="passenger.id"
@@ -180,7 +180,7 @@ import { useForm } from 'vee-validate';
 import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
-import { useLiveQuery } from '@tanstack/vue-db';
+import { useLiveQuery } from '../../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import {
     createVoyageAdminFormSchema,
@@ -285,7 +285,7 @@ const [waterRouteId, waterRouteIdProps] = quasarField('waterRouteId');
 const [boatIds] = quasarField('boatIds');
 const [guideIds] = quasarField('guideIds');
 
-const { data: voyageRaw } = useLiveQuery(
+const { data: voyageRaw, isReady: isVoyageReady } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.voyages.value;
         const id = voyageId.value.trim();
@@ -302,9 +302,7 @@ const currentVoyage = computed(() => {
     return rows[0] ?? null;
 });
 
-const showNotFound = computed(
-    () => voyageId.value.length > 0 && voyageRaw.value != null && currentVoyage.value == null,
-);
+const showNotFound = computed(() => isVoyageReady.value && currentVoyage.value == null);
 
 const voyageStatus = computed(() => String(currentVoyage.value?.status ?? '').trim());
 
@@ -360,7 +358,7 @@ const { data: voyageGuidePivotsRaw } = useLiveQuery(
     [powersync.collections.voyage_guide, voyageId],
 );
 
-const { data: passengersRaw } = useLiveQuery(
+const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.passengers.value;
         const id = voyageId.value.trim();

@@ -28,7 +28,7 @@
         <AppProgramTimezoneNotice :timezone="programTimezone" />
 
         <AppEntityList v-if="tripsViewMode === 'list'">
-            <AppEmptyListRow :show="areTripsReady && trips.length === 0" :message="t('tripsList.empty')" />
+            <AppEmptyListRow :rows="trips" :is-ready="areTripsReady" :message="t('tripsList.empty')" />
             <AppEntityListItem
                 v-for="tr in trips"
                 :key="String(tr.id)"

@@ -19,6 +19,7 @@
 
         <AppControlAdminTable
             :rows="rows"
+            :is-ready="isReady"
             :columns="columns"
             :rows-per-page-options="[25, 50, 100, 0]"
             :no-data-label="t('programsAttendance.empty')"
@@ -47,7 +48,7 @@ const { t, locale } = useI18n();
 usePageLayout({ documentTitleKey: 'programsAttendance.title' });
 
 const { range, shortcut, chooseShortcut, chooseRange } = useAttendancePeriodRoute();
-const { programTimezone, rows, totals } = useProgramAttendance(range);
+const { programTimezone, rows, totals, isReady } = useProgramAttendance(range);
 
 const summary = computed(() => {
     const rate = absenceRate(totals.value);

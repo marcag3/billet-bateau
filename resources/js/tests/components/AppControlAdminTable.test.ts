@@ -28,6 +28,7 @@ function mountTable({
         attachTo,
         props: {
             rows,
+            isReady: true,
             columns: [
                 { name: 'name', label: 'Nom', field: 'name', sortable: true },
                 { name: 'seats', label: 'Places', field: 'seats', sortable: true },

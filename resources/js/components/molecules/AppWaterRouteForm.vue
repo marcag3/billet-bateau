@@ -64,7 +64,7 @@ import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { useQuasar, type QForm } from 'quasar';
 import { ulid } from 'ulid';
-import { useLiveQuery } from '@tanstack/vue-db';
+import { useLiveQuery } from '../../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import {
     createEmptyWaterRouteFormValues,

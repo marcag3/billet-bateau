@@ -1,5 +1,5 @@
 import { computed, type Ref } from 'vue';
-import { useLiveQuery } from '@tanstack/vue-db';
+import { useLiveQuery } from './useLiveQuery';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { LocalDataNotReadyError } from '../powersync/local-writes';
 import {

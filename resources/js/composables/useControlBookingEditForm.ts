@@ -2,7 +2,7 @@ import { useForm } from 'vee-validate';
 import { computed, ref, toValue, watch, type MaybeRefOrGetter } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
-import { useLiveQuery } from '@tanstack/vue-db';
+import { useLiveQuery } from './useLiveQuery';
 import { eq } from '@tanstack/db';
 import {
     createBookingEditFormSchema,
@@ -146,7 +146,7 @@ export function useControlBookingEditForm(
     const program = useProgram(powersync.activeProgramIdRef);
     const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
-    const { data: bookingRaw } = useLiveQuery(
+    const { data: bookingRaw, isReady: isBookingReady } = useLiveQuery(
         (qb) => {
             const col = powersync.collections.bookings.value;
             const id = bookingId.value.trim();
@@ -177,9 +177,7 @@ export function useControlBookingEditForm(
         () => currentBooking.value != null && isCancelledWithTrip(currentBooking.value),
     );
 
-    const showNotFound = computed(
-        () => bookingId.value.length > 0 && bookingRaw.value != null && currentBooking.value == null,
-    );
+    const showNotFound = computed(() => isBookingReady.value && currentBooking.value == null);
 
     const { data: ticketsRaw, isReady: areTicketsReady } = useLiveQuery(
         (qb) => {
@@ -870,6 +868,7 @@ export function useControlBookingEditForm(
         confirmCancelBooking,
         confirmDeleteBooking,
         ticketLines,
+        areTicketsReady,
         ticketConstraints,
         ticketQuantities,
         ticketQuantitiesWith,

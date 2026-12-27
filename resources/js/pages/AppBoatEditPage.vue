@@ -71,7 +71,7 @@ import {
 } from "../models/boats/boats.validation";
 import { focusFirstInvalidField } from "../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
-import { useLiveQuery } from "@tanstack/vue-db";
+import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
@@ -98,7 +98,7 @@ const boatsCollection = powersync.collections.boats;
 const programId = computed(() => String(route.params.programId ?? "").trim());
 const boatId = computed(() => String(route.params.boatId ?? "").trim());
 
-const { data: boats } = useLiveQuery(
+const { data: boats, isReady: areBoatsReady } = useLiveQuery(
     (queryBuilder) => {
         const col = boatsCollection.value;
         const pid = programId.value;
@@ -131,7 +131,6 @@ const neighbors = computed(() => {
     };
 });
 
-const hasBootstrapped = powersync.hasBootstrappedCollection;
 const isDeleting = ref(false);
 
 const backTo = computed(() => ({
@@ -143,7 +142,7 @@ const backTo = computed(() => ({
 
 const showNotFound = computed(
     () =>
-        hasBootstrapped.value &&
+        areBoatsReady.value &&
         boatId.value.length > 0 &&
         currentBoat.value == null,
 );

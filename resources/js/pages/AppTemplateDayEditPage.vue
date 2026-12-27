@@ -75,7 +75,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
 import { useRoute } from "vue-router";
-import { useLiveQuery } from "@tanstack/vue-db";
+import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
@@ -141,11 +141,9 @@ const backTo = computed(() => ({
     params: { programId: programId.value },
 }));
 
-const hasBootstrapped = powersync.hasBootstrappedCollection;
-
 // --- Template day query ---
 
-const { data: templateDays } = useLiveQuery(
+const { data: templateDays, isReady: areTemplateDaysReady } = useLiveQuery(
     (queryBuilder) => {
         const col = templateDaysCollection.value;
         const pid = powersync.activeProgramIdRef.value.trim();
@@ -165,7 +163,7 @@ const currentTemplateDay = computed(() => {
 
 const showNotFound = computed(
     () =>
-        hasBootstrapped.value &&
+        areTemplateDaysReady.value &&
         templateDayId.value.length > 0 &&
         currentTemplateDay.value == null,
 );

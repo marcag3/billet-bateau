@@ -334,6 +334,20 @@ export default tseslint.config(
         },
     },
     {
+        files: ['resources/js/**/*.{ts,vue}'],
+        ignores: ['resources/js/composables/useLiveQuery.ts', 'resources/js/tests/**'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    name: '@tanstack/vue-db',
+                    importNames: ['useLiveQuery'],
+                    message: 'Its `isReady` is also true before the query can run, and a list then looks empty. Use `composables/useLiveQuery.ts`.',
+                },
+            ],
+        },
+    },
+    {
         files: ['resources/js/tests/**/*.ts'],
         ignores: ['resources/js/tests/mocks/local-collection.ts'],
         rules: {

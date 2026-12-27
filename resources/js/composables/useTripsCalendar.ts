@@ -1,7 +1,7 @@
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { useLiveQuery } from "@tanstack/vue-db";
+import { useLiveQuery } from "./useLiveQuery";
 import { eq } from "@tanstack/db";
 import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";

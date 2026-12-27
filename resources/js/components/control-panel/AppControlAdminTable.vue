@@ -9,7 +9,7 @@
         :rows="rows"
         :columns="columns"
         row-key="id"
-        :loading="loading"
+        :hide-no-data="!isReady"
         :no-data-label="noDataLabel"
         :table-row-class-fn="rowClass"
         :binary-state-sort="true"
@@ -146,7 +146,8 @@ const props = withDefaults(
     defineProps<{
         rows: TableRow[];
         columns: TableColumn[];
-        loading?: boolean;
+        /** Whether the rows are loaded: until then, nobody knows that the table is empty. */
+        isReady: boolean;
         noDataLabel?: string;
         /** What the search finds outside the filters, offered when the table is empty. Needs `rowName`. */
         hiddenMatches?: HiddenMatch[];
@@ -160,7 +161,6 @@ const props = withDefaults(
         rowsPerPageOptions?: number[];
     }>(),
     {
-        loading: false,
         noDataLabel: '',
         hiddenMatches: () => [],
         searchPlaceholder: '',
@@ -192,7 +192,7 @@ watch(search, (value) => {
 });
 
 const emptySearchMessage = computed(() =>
-    search.value.trim().length > 0 && props.rows.length === 0
+    props.isReady && search.value.trim().length > 0 && props.rows.length === 0
         ? [props.noDataLabel, ...props.hiddenMatches.map(hiddenMatchMessage)].join(' ')
         : '',
 );

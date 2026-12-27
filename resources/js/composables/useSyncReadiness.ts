@@ -8,7 +8,6 @@ import {
     firstPendingSyncPhase,
     isBootstrapPending,
     isSyncContentPending,
-    shouldShowSyncedEmptyState,
     type PowerSyncStream,
 } from "../utilities/sync-readiness";
 
@@ -64,15 +63,6 @@ export function useSyncReadiness(options: UseSyncReadinessOptions = {}) {
         () => contentLoadingI18nKeys(pendingPhase.value).hintKey,
     );
 
-    function shouldShowEmpty(isEmpty: boolean): boolean {
-        return shouldShowSyncedEmptyState(
-            readinessState.value,
-            requiredStreams.value,
-            liveQueryLoading.value,
-            isEmpty,
-        );
-    }
-
     return reactive({
         hasStartFailed: computed(() => powersync.persistenceUnavailable.value),
         retryStart: () => void powersync.bootstrapAppPowerSync(),
@@ -82,6 +72,5 @@ export function useSyncReadiness(options: UseSyncReadinessOptions = {}) {
         pendingPhase,
         contentLoadingTitleKey,
         contentLoadingHintKey,
-        shouldShowEmpty,
     });
 }

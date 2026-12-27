@@ -40,6 +40,7 @@
             ref="table"
             v-model:search="searchText"
             :rows="tableRows"
+            :is-ready="areBookingsReady"
             :columns="tableColumns"
             :no-data-label="noDataLabel"
             :hidden-matches="hiddenMatches"
@@ -122,7 +123,7 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useRoute } from 'vue-router';
-import { useLiveQuery } from '@tanstack/vue-db';
+import { useLiveQuery } from '../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
@@ -221,7 +222,7 @@ const activeProgramIdRef = powersync.activeProgramIdRef;
 const program = useProgram(activeProgramIdRef);
 const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
-const { data: bookingsRaw } = useLiveQuery(
+const { data: bookingsRaw, isReady: areBookingsReady } = useLiveQuery(
     (qb) => {
         const bookingsCol = powersync.collections.bookings.value;
         const tripsCol = powersync.collections.trips.value;

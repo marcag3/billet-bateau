@@ -1,5 +1,5 @@
 import { computed, type Ref } from 'vue';
-import { useLiveQuery } from '@tanstack/vue-db';
+import { useLiveQuery } from './useLiveQuery';
 import { eq } from '@tanstack/db';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
@@ -50,7 +50,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
 
     const program = useProgram(activeProgramIdRef);
 
-    const { data: tripsRaw } = useLiveQuery(
+    const { data: tripsRaw, isReady } = useLiveQuery(
         (qb) => {
             const trips = collections.trips.value;
             const products = collections.products.value;
@@ -177,5 +177,5 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
 
     const totals = computed(() => sumAttendanceCounts(rows.value));
 
-    return { programTimezone, rows, totals };
+    return { programTimezone, rows, totals, isReady };
 }

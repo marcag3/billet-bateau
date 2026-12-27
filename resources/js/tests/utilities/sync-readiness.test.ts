@@ -3,7 +3,6 @@ import {
     firstPendingSyncPhase,
     isBootstrapPending,
     isSyncContentPending,
-    shouldShowSyncedEmptyState,
 } from "../../utilities/sync-readiness";
 
 const bootstrapped: {
@@ -74,26 +73,5 @@ describe("sync-readiness", () => {
         expect(
             isSyncContentPending(["user_scope", "program_scope"], bootstrapped, false),
         ).toBe(false);
-    });
-
-    test("shouldShowSyncedEmptyState is false while content is pending", () => {
-        expect(
-            shouldShowSyncedEmptyState(
-                {
-                    hasBootstrapped: true,
-                    initialUserScopeSyncComplete: false,
-                    isProgramLoaded: false,
-                },
-                ["user_scope"],
-                false,
-                true,
-            ),
-        ).toBe(false);
-    });
-
-    test("shouldShowSyncedEmptyState is true when sync is ready and list is empty", () => {
-        expect(
-            shouldShowSyncedEmptyState(bootstrapped, ["user_scope"], false, true),
-        ).toBe(true);
     });
 });

@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import AppControlBookingEditDialog from '../../components/control-panel/AppControlBookingEditDialog.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -334,6 +334,18 @@ describe('AppControlBookingEditDialog', () => {
             await press("Annuler l'embarquement");
             expect(text(question() as Element)).not.toContain('15 juin');
         });
+    });
+
+    it('says that there is no ticket once they are loaded, not before', async () => {
+        const { collection, finish } = loadingCollection([]);
+        collections().booking_tickets.value = collection as never;
+        await openSheet();
+        expect(text(sheet())).toContain('Marie');
+        expect(text(sheet())).not.toContain('Aucun billet sur cette réservation');
+
+        finish();
+        await settle();
+        expect(text(sheet())).toContain('Aucun billet sur cette réservation');
     });
 
     it('boards a guest of today at once, from the main button', async () => {

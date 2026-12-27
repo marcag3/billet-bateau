@@ -15,7 +15,8 @@
 
         <AppEntityList>
             <AppEmptyListRow
-                :show="guides.length === 0"
+                :rows="guides"
+                :is-ready="isReady"
                 :message="t('guidesList.empty')"
             />
             <AppEntityListItem
@@ -35,7 +36,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
-import { useLiveQuery } from "@tanstack/vue-db";
+import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
@@ -58,7 +59,7 @@ const { notifyError } = useNotifyErrorFromCatch();
 const guidesCollection = powersync.collections.guides;
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
-const { data: guidesRaw } = useLiveQuery(
+const { data: guidesRaw, isReady } = useLiveQuery(
     (queryBuilder) => {
         const col = guidesCollection.value;
         const pid = activeProgramIdRef.value.trim();

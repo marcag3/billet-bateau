@@ -28,6 +28,7 @@
             ref="table"
             v-model:search="searchText"
             :rows="tableRows"
+            :is-ready="areVoyagesReady"
             :columns="tableColumns"
             :no-data-label="noDataLabel"
             :hidden-matches="hiddenMatches"
@@ -89,7 +90,7 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useRoute } from 'vue-router';
-import { useLiveQuery } from '@tanstack/vue-db';
+import { useLiveQuery } from '../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
@@ -164,7 +165,7 @@ const statusFilterOptions = computed(() =>
     })),
 );
 
-const { data: voyagesRaw } = useLiveQuery(
+const { data: voyagesRaw, isReady: areVoyagesReady } = useLiveQuery(
     (qb) => {
         const voyagesCol = powersync.collections.voyages.value;
         const tripsCol = powersync.collections.trips.value;
