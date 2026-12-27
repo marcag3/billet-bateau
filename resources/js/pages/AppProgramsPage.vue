@@ -48,7 +48,8 @@
                             :style="programListBannerStyle(program)"
                             @error="markProgramBannerLoadFailed(program)">
                             <div class="text-h6">{{ program.name }}</div>
-                            <div class="text-subtitle2" v-if="programDescription(program)">
+                            <!-- As many lines as fit under a short name on a computer. The page of the program has the whole text. -->
+                            <div class="text-subtitle2 line-clamp-7" v-if="programDescription(program)">
                                 {{ programDescription(program) }}
                             </div>
                         </AppCaptionedImage>

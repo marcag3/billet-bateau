@@ -50,9 +50,9 @@
                                 </AppCaptionedImage>
                                 <div
                                     v-else
-                                    class="min-h-80 bg-blue-1 rounded-borders flex flex-center"
+                                    class="full-width min-h-80 bg-blue-1 rounded-borders flex flex-center"
                                 >
-                                    <div class="text-center p-4">
+                                    <div class="full-width text-center p-4 break-words">
                                         <q-icon name="image_not_supported" size="32px" color="grey-7" />
                                         <p class="text-body1 mt-2! text-weight-medium">
                                             {{ opt.name }}

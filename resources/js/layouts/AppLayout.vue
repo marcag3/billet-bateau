@@ -26,12 +26,13 @@
             </q-toolbar>
         </q-header>
 
-        <q-drawer v-if="showSideNav" v-model="leftDrawerOpen" show-if-above bordered :width="260" class="bg-white">
-            <q-scroll-area style="
-                    height: calc(100% - 150px);
-                    margin-top: 150px;
-                    border-right: 1px solid #ddd;
-                ">
+        <q-drawer v-if="showSideNav" v-model="leftDrawerOpen" show-if-above bordered :width="260" class="bg-white column no-wrap">
+            <AppCaptionedImage :src="workspaceProgramBannerUrl" height="150px" class="col-auto">
+                <div class="text-weight-bold text-base leading-tight">
+                    {{ workspaceProgramName }}
+                </div>
+            </AppCaptionedImage>
+            <q-scroll-area class="col" style="border-right: 1px solid #ddd">
                 <q-item v-ripple clickable class="mt-2 font-semibold text-primary" @click="backToPrograms">
                     <q-item-section avatar>
                         <q-icon name="arrow_back" />
@@ -63,13 +64,6 @@
                     />
                 </nav>
             </q-scroll-area>
-            <div class="absolute-top">
-                <AppCaptionedImage :src="workspaceProgramBannerUrl" height="150px">
-                    <div class="text-weight-bold text-base leading-tight">
-                        {{ workspaceProgramName }}
-                    </div>
-                </AppCaptionedImage>
-            </div>
         </q-drawer>
 
         <q-page-container class="app-page-container">
