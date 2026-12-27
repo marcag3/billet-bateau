@@ -13,13 +13,17 @@ Write a scenario outside the repo and run it with `docs/agents/browser.sh <scena
 
     run(scenario)
 
-When a scenario fails, `run()` prints what the page shows: its address, dialogs, notices and buttons.
+`run()` starts by naming the texts of the scenario that the app does not have. When a scenario fails, it prints what
+the page shows: its address, dialogs, notices and buttons.
 
 Pass `phone=True` or `locale="en-CA"` to `run()`, `scale=2` for sharp pictures, and `servers` for another stack
 than the one of the working tree. The files of the folder of the scenario are in /work.
 """
 
+import ast
 import asyncio
+import difflib
+import glob
 import json
 import os
 import re
@@ -428,7 +432,53 @@ def mails(to, limit=20):
     return [read(f"/message/{message['ID']}") for message in read(f"/search?{query}")["messages"]]
 
 
+def unknown_texts(source, app_source):
+    """The texts that a scenario looks for and that the app does not have, each with the closest ones it has."""
+    quoted = re.findall(r'"((?:[^"\\\n]|\\.)+)"|\'((?:[^\'\\\n]|\\.)+)\'|`([^`]+)`', app_source)
+    texts = {re.sub(r"\\(.)", r"\1", "".join(groups)) for groups in quoted}
+    # « Ouvrir : {name} » accepts any name.
+    patterns = [
+        re.compile(".+".join(map(re.escape, re.split(r"\{\w+\}", text))), re.I)
+        for text in texts
+        if re.search(r"\{\w+\}", text) and len(re.sub(r"\{\w+\}|\W", "", text)) > 3
+    ]
+    everything = "\n".join(texts).casefold()
+
+    wanted, typed = {}, set()
+    for call in (node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)):
+        name = getattr(call.func, "attr", "")
+        values = call.args if name in ("get_by_text", "get_by_label", "get_by_placeholder", "fill", "insert_text") else []
+        values = values + [keyword.value for keyword in call.keywords if keyword.arg in ("name", "has_text")]
+        for value in values:
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                if name in ("fill", "insert_text"):
+                    typed.add(value.value)
+                else:
+                    wanted.setdefault(value.value, value.lineno)
+
+    for text, line in wanted.items():
+        if text in typed or text.casefold() in everything or any(pattern.search(text) for pattern in patterns):
+            continue
+        words = {word for word in re.findall(r"\w{4,}", text.casefold())}
+        near = sorted(
+            (other for other in texts if len(other) < 80 and words & set(re.findall(r"\w{4,}", other.casefold()))),
+            key=lambda other: -difflib.SequenceMatcher(None, text.casefold(), other.casefold()).ratio(),
+        )
+        yield line, text, near[:3]
+
+
+def warn_about_unknown_texts():
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
+    places = ("resources/js/utilities/locales/*.ts", "lang/*.json", "lang/fr/*.php", "database/seeders/LocalDemoSeeder.php")
+    app_source = "\n".join(open(file).read() for place in places for file in glob.glob(os.path.join(root, place)))
+    for line, text, near in unknown_texts(open(sys.argv[0]).read(), app_source):
+        hint = f" The app has: {', '.join(f'« {other} »' for other in near)}." if near else ""
+        print(f"Line {line}: « {text} » is neither a text of the app nor of its demo data.{hint}", flush=True)
+
+
 def run(scenario, phone=False, locale="fr-CA", scale=1, servers=SERVERS):
+    warn_about_unknown_texts()
+
     async def main():
         network = Network(servers)
         await network.start()
