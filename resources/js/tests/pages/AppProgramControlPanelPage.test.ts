@@ -73,13 +73,15 @@ function openPanel(trips: ReturnType<typeof trip>[]) {
     const tripCards = shallowRef(trips);
     const selectedDateYmd = ref('2026-06-15');
     const showFinishedTrips = ref(false);
+    const findTripCard = (tripId: string) => tripCards.value.find((card) => card.trip.id === tripId) ?? null;
     mocks.board = {
         selectedDateYmd,
         todayYmd: ref('2026-06-15'),
         isReady: ref(true),
         showFinishedTrips,
         tripCards,
-        findTripCard: (tripId: string) => tripCards.value.find((card) => card.trip.id === tripId) ?? null,
+        findTripCard,
+        loadCard: async (tripId: string) => findTripCard(tripId),
         tripDateYmds: ref(['2026-06-15', '2026-09-05', '2027-01-02']),
         programDateBounds: computed(() => ({ startYmd: '', endYmd: '' })),
         programTimezone: ref('UTC'),
@@ -458,9 +460,8 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
         tripCards.value = [];
         await confirmBoarding();
 
-        expect(mocks.checkInBooking.mock.calls).toEqual([
-            [{ card: null, bookingId: 'Luc', tickets: [ticketOf('Luc')] }],
-        ]);
+        expect(mocks.checkInBooking.mock.calls).toMatchObject([[{ bookingId: 'Luc', tickets: [ticketOf('Luc')] }]]);
+        expect(await mocks.checkInBooking.mock.lastCall![0].currentCard()).toBeNull();
     });
 
     it('marks the guests of a group who boarded on another device', async () => {
@@ -482,6 +483,7 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
             expect(mocks.checkInBooking).toHaveBeenCalled();
         });
         expect(mocks.checkInBooking.mock.lastCall![0].tickets).toEqual([ticketOf('Zoé')]);
+        expect(await mocks.checkInBooking.mock.lastCall![0].currentCard()).toEqual(tripCards.value[0]);
     });
 
     it('asks for a guest of last evening whose trip is still on the water', async () => {

@@ -33,7 +33,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
     const dayFilterYmd = computed(() => selectedDateYmd.value.trim());
 
     const { collections } = powersync;
-    const { rows: tripCardRows, isReady } = useTripCardRows(programId);
+    const { rows: tripCardRows, isReady, loadCard } = useTripCardRows(programId);
 
     const program = useProgram(programId);
 
@@ -87,6 +87,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
         showFinishedTrips,
         tripCards,
         findTripCard,
+        loadCard,
         tripDateYmds,
         programDateBounds,
         programTimezone,

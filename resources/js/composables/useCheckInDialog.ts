@@ -49,5 +49,5 @@ export function useCheckInDialog(findCard: (tripId: string) => ControlPanelTripC
         return tickets.value.filter((ticket) => ticketIds.includes(ticket.id));
     }
 
-    return { isOpen, tickets, card, blockedLabels, listTickets, takeAnswer };
+    return { isOpen, tripId, tickets, card, blockedLabels, listTickets, takeAnswer };
 }

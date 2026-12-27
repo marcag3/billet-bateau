@@ -5,6 +5,7 @@ import { LocalDataNotReadyError } from '../powersync/local-writes';
 import {
     areControlPanelQueryCollectionsReady,
     buildControlPanelTripCardsQuery,
+    mapControlPanelTripCardRow,
     type ControlPanelTripCardQueryRow,
 } from '../powersync/control-panel-queries';
 
@@ -45,9 +46,17 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
         return (await liveRows.toArrayWhenReady()) as unknown as ControlPanelTripCardQueryRow[];
     }
 
+    /** The card of a trip from the rows of now, to ask before a write. Null once the trip is gone. */
+    async function loadCard(tripId: string): Promise<ReturnType<typeof mapControlPanelTripCardRow> | null> {
+        const row = (await loadRows()).find(({ id }) => String(id) === tripId);
+
+        return row === undefined ? null : mapControlPanelTripCardRow(row, Date.now());
+    }
+
     return {
         rows: computed(() => (data.value ?? []) as unknown as ControlPanelTripCardQueryRow[]),
         loadRows,
+        loadCard,
         /** False until every collection of the query is loaded: a trip could still miss its departure. */
         isReady,
     };

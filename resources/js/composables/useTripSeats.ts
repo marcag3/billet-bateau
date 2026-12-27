@@ -12,7 +12,7 @@ import { useTripCardRows } from './useTripCardRows';
 export function useTripSeats(programId: Readonly<Ref<string>>) {
     const { t, locale } = useI18n();
     const nowMs = useCurrentTime();
-    const { rows: tripCardRows, isReady, loadRows } = useTripCardRows(programId);
+    const { rows: tripCardRows, isReady, loadRows, loadCard } = useTripCardRows(programId);
     const tripSeats = computed(() => seatsByTripId(tripCardRows.value, nowMs.value));
 
     /** Whether this many new tickets have a seat on the trip. True for an unknown trip. */
@@ -42,5 +42,5 @@ export function useTripSeats(programId: Readonly<Ref<string>>) {
         return [formatTripSelectLabel(trip, timezone, String(locale.value)), seatsLabel].filter((part) => part !== '').join(' · ');
     }
 
-    return { nowMs, tripCardRows, isReady, hasSeats, hasSeatsNow, assertSeats, tripSelectLabel };
+    return { nowMs, tripCardRows, isReady, loadCard, hasSeats, hasSeatsNow, assertSeats, tripSelectLabel };
 }

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { shallowRef } from 'vue';
+import { ref, shallowRef } from 'vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import { useManifest } from '../../composables/useManifest';
+import { useTripCardRows } from '../../composables/useTripCardRows';
 import { cardSeats } from '../mocks/card-seats';
 import { localCollection } from '../mocks/local-collection';
 
@@ -24,7 +25,10 @@ vi.mock('../../powersync/write-together', async () => ({
 
 type Row = Record<string, unknown>;
 
-const TABLES = ['bookings', 'booking_tickets', 'voyages', 'check_ins', 'passengers'] as const;
+const TABLES = [
+    'bookings', 'booking_tickets', 'voyages', 'check_ins', 'passengers', 'trips', 'products', 'boat_types',
+    'water_routes', 'voyage_boat', 'voyage_guide',
+] as const;
 type Table = (typeof TABLES)[number];
 
 /** A device with these rows, and the writes it makes, in order. */
@@ -92,7 +96,7 @@ beforeEach(() => mocks.notify.mockReset());
 
 describe('boarding', () => {
     const board = (card: ControlPanelTripCardModel | null, tickets = [alex, sam]) =>
-        useManifest().board({ card, bookingId: tickets[0].booking_id, tickets });
+        useManifest().board({ currentCard: async () => card, bookingId: tickets[0].booking_id, tickets });
 
     it('creates the departure, checks in, boards, then confirms the booking last', async () => {
         const held = ticketOf('alex', { awaiting_confirmation: true });
@@ -439,7 +443,7 @@ describe('giving seats away', () => {
             booking_tickets: [pending('alex'), pending('sam')],
             voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status }],
         });
-        await useManifest().releaseSeats({ card, ticketIds: ['alex', 'sam'] });
+        await useManifest().releaseSeats({ currentCard: async () => card, ticketIds: ['alex', 'sam'] });
 
         return {
             writes,
@@ -492,7 +496,7 @@ describe('selling without a booking', () => {
     async function sell(input: { boards: boolean; voyage?: Row; trip?: Row; isTripGone?: boolean }) {
         const device = onDevice({ voyages: input.voyage ? [input.voyage] : [] });
         await useManifest().sellWalkIn({
-            card: input.isTripGone ? null : cardWith([], { trip: input.trip }),
+            currentCard: async () => (input.isTripGone ? null : cardWith([], { trip: input.trip })),
             programId: 'program-1',
             ticketQuantities: { adult: 2, child: 1 },
             contactName: 'Sam',
@@ -562,5 +566,171 @@ describe('selling without a booking', () => {
 
         expect(writes).toEqual([]);
         expect(notices()).toEqual([['negative', `programsControl.${reason}`]]);
+    });
+});
+
+describe('several at the same time on this device', () => {
+    afterEach(() => vi.useRealTimers());
+
+    /** Trips of this many seats, where each guest has a booking of their own, read by the live query of the panel. */
+    function onTrips(
+        capacity: number,
+        { guests, aboard = 0, status }: { guests: Row[]; aboard?: number; status?: string },
+    ) {
+        const names = guests.map(({ id }) => String(id));
+        const device = onDevice({
+            boat_types: [{ id: 'type-1', name: 'Rabaska' }],
+            water_routes: [{ id: 'route-1', name: 'Boucle' }],
+            products: [{ id: 'product-1', capacity, boat_type_id: 'type-1', water_route_id: 'route-1' }],
+            trips: [
+                { id: 'trip-1', program_id: 'program-1', product_id: 'product-1', scheduled_departure_at: '2026-06-15T18:00:00Z' },
+            ],
+            bookings: guests.map(({ id, booking_id }) => ({ id: booking_id ?? `of-${id}`, trip_id: 'trip-1' }))
+                .filter(({ id }, index, all) => all.findIndex((other) => other.id === id) === index),
+            booking_tickets: guests.map((guest) => ({ booking_id: `of-${guest.id}`, name: guest.id, ...guest })),
+            voyages: status || aboard > 0 ? [{ id: 'trip-1', trip_id: 'trip-1', status: status ?? 'ready' }] : [],
+            passengers: Array.from({ length: aboard }, (_, index) => ({
+                id: `aboard-${index}`, voyage_id: 'trip-1', name: `aboard-${index}`, booking_id: null, booking_ticket_id: null,
+            })),
+        });
+        const { loadCard } = useTripCardRows(ref('program-1'));
+        const currentCard = () => loadCard('trip-1');
+        const { board, remove, releaseSeats, sellWalkIn } = useManifest();
+        const bookingOf = (name: string) => String(guests[names.indexOf(name)].booking_id ?? `of-${name}`);
+
+        return {
+            ...device,
+            board: (...chosen: string[]) =>
+                board({
+                    currentCard,
+                    bookingId: bookingOf(chosen[0]),
+                    tickets: chosen.map((name) => ticketOf(name, { booking_id: bookingOf(name) })),
+                }),
+            undo: (name: string) => remove({ bookingId: bookingOf(name) }),
+            release: (...ticketIds: string[]) => releaseSeats({ currentCard, ticketIds }),
+            sell: (contactName: string, boards: boolean) =>
+                sellWalkIn({
+                    currentCard, boards, contactName, programId: 'program-1', ticketQuantities: { adult: 1 },
+                    contactEmail: null, contactPhone: null, country: 'CA', customFieldMap: {},
+                }),
+            /** Who boarded during the test. */
+            boarded: () =>
+                device.collections.passengers.toArray
+                    .map(({ name }) => String(name))
+                    .filter((name) => !name.startsWith('aboard-'))
+                    .sort(),
+        };
+    }
+
+    const SUCCESS = ['positive', 'programsControl.checkInSuccess'];
+    const FULL = ['negative', 'programsControl.capacityFull'];
+    const guest = (id: string, overrides: Row = {}): Row => ({ id, ...overrides });
+    const releasedGuest = (id: string) => guest(id, { released_at: '2026-06-15T17:56:00Z' });
+
+    it.each([
+        ['expected on an overbooked trip', [guest('alex'), guest('kim')]],
+        ['readmitted', [releasedGuest('alex'), releasedGuest('kim')]],
+    ])('boards only the first of two guests %s when one seat is empty', async (_who, guests) => {
+        const { board, boarded } = onTrips(3, { guests, aboard: 2 });
+
+        await Promise.all([board('alex'), board('kim')]);
+
+        expect(boarded()).toEqual(['alex']);
+        expect(notices()).toEqual([SUCCESS, FULL]);
+    });
+
+    it('boards everyone who has a seat, on the one departure that the first of them creates', async () => {
+        const names = ['alex', 'kim', 'lou', 'sam'];
+        const { board, boarded, column } = onTrips(4, { guests: names.map((name) => guest(name)) });
+
+        await Promise.all(names.map((name) => board(name)));
+
+        expect(boarded()).toEqual(names);
+        expect(column('voyages', 'id')).toEqual(['trip-1']);
+        expect(notices()).toEqual(names.map(() => SUCCESS));
+    });
+
+    it('checks in a booking once when two of its guests board one after the other', async () => {
+        const guests = [guest('alex', { booking_id: 'booking-1' }), guest('sam', { booking_id: 'booking-1' })];
+        const { board, boarded, column } = onTrips(2, { guests });
+
+        await Promise.all([board('alex'), board('sam')]);
+
+        expect(boarded()).toEqual(['alex', 'sam']);
+        expect(column('check_ins', 'id')).toEqual(['booking-1']);
+        expect(notices()).toEqual([SUCCESS, SUCCESS]);
+    });
+
+    it('says that only a part of a group still fits after the first boarding', async () => {
+        const group = ['kim', 'lou'].map((name) => guest(name, { booking_id: 'booking-1' }));
+        const { board, boarded } = onTrips(4, { guests: [guest('alex'), ...group], aboard: 2 });
+
+        await Promise.all([board('alex'), board('kim', 'lou')]);
+
+        expect(boarded()).toEqual(['alex']);
+        expect(notices()).toEqual([SUCCESS, ['negative', 'programsControl.notEnoughSeats']]);
+    });
+
+    it.each([
+        { boards: true, message: 'walkInCheckedIn', aboard: ['Ana'] },
+        { boards: false, message: 'walkInAdded', aboard: [] },
+    ])('sells the last seat once, boarding at once: $boards', async ({ boards, message, aboard }) => {
+        const { sell, boarded, column } = onTrips(3, { guests: [], aboard: 2 });
+
+        await Promise.all([sell('Ana', boards), sell('Bob', boards)]);
+
+        expect(column('booking_tickets', 'name')).toEqual(['Ana']);
+        expect(boarded()).toEqual(aboard);
+        expect(notices()).toEqual([['positive', `programsControl.${message}`], FULL]);
+    });
+
+    it('boards a guest in the seat given away just before', async () => {
+        vi.useFakeTimers({ now: new Date('2026-06-15T17:58:00Z'), toFake: ['Date'] });
+        const { release, board, boarded } = onTrips(1, { guests: [guest('alex'), releasedGuest('kim')] });
+
+        await Promise.all([release('alex'), board('kim')]);
+
+        expect(boarded()).toEqual(['kim']);
+        expect(notices()).toEqual([['positive', 'programsControl.seatsReleased: 1'], SUCCESS]);
+    });
+
+    it('boards a guest in the seat of someone taken off just before', async () => {
+        const { undo, board, boarded } = onTrips(1, { guests: [guest('alex'), guest('kim')] });
+        await board('alex');
+
+        await Promise.all([undo('alex'), board('kim')]);
+
+        expect(boarded()).toEqual(['kim']);
+        expect(notices()).toEqual([SUCCESS, ['positive', 'programsControl.checkInUndone'], SUCCESS]);
+    });
+
+    it('boards the next guest after a boarding that failed', async () => {
+        const { board, boarded, collections } = onTrips(2, { guests: [guest('alex'), guest('kim')] });
+        vi.spyOn(collections.check_ins, 'insert').mockImplementationOnce(() => {
+            throw new Error('Disk full');
+        });
+
+        await Promise.all([board('alex'), board('kim')]);
+
+        expect(boarded()).toEqual(['kim']);
+        expect(notices()).toEqual([['negative', 'Disk full'], SUCCESS]);
+    });
+
+    it('boards the next guests in turn after 10 seconds when a write never ends', async () => {
+        const { board, boarded, collections } = onTrips(1, { guests: ['alex', 'kim', 'lou'].map((name) => guest(name)) });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        vi.spyOn(collections.voyages, 'insert').mockReturnValueOnce({
+            isPersisted: { promise: new Promise(() => {}) },
+        } as never);
+
+        void board('alex');
+        const others = Promise.all([board('kim'), board('lou')]);
+        await vi.advanceTimersByTimeAsync(9_000);
+        expect(notices()).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1_000);
+        await others;
+
+        expect(boarded()).toEqual(['kim']);
+        expect(notices()).toEqual([SUCCESS, FULL]);
     });
 });

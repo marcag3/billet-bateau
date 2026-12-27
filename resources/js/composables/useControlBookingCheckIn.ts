@@ -26,6 +26,8 @@ export function useControlBookingCheckIn(booking: {
     contactName: Readonly<Ref<string>>;
     /** Card of the trip of the booking. */
     card: Readonly<Ref<ControlPanelTripCardModel | null>>;
+    /** The same for any trip, from the rows of now. */
+    loadCard: (tripId: string) => Promise<ControlPanelTripCardModel | null>;
     tickets: Readonly<Ref<BookingTicketOutput[]>>;
     passengers: Readonly<Ref<PassengerOutput[]>>;
     programTimezone: Readonly<Ref<string>>;
@@ -106,16 +108,17 @@ export function useControlBookingCheckIn(booking: {
 
     const canUndoCheckIn = computed(() => hasBoarded.value && undoBlockedReason.value === '');
 
-    async function board(
-        card: ControlPanelTripCardModel | null,
-        tickets: ControlPanelBookingTicketRow[],
-    ): Promise<void> {
+    async function board(tripId: string, tickets: ControlPanelBookingTicketRow[]): Promise<void> {
         if (isCheckingIn.value) {
             return;
         }
         isCheckingIn.value = true;
         try {
-            await manifest.board({ card, bookingId: booking.id.value, tickets });
+            await manifest.board({
+                currentCard: () => booking.loadCard(tripId),
+                bookingId: booking.id.value,
+                tickets,
+            });
         } finally {
             isCheckingIn.value = false;
         }
@@ -137,11 +140,11 @@ export function useControlBookingCheckIn(booking: {
             confirmOtherDay({ trip: card.trip, guestName: name, onOk: () => onConfirmCheckIn([id]) });
             return;
         }
-        void board(card, tickets);
+        void board(String(card.trip.id), tickets);
     }
 
     function onConfirmCheckIn(ticketIds: string[]): void {
-        void board(checkInDialog.card.value, checkInDialog.takeAnswer(ticketIds));
+        void board(checkInDialog.tripId.value, checkInDialog.takeAnswer(ticketIds));
     }
 
     function onUndoCheckIn(): void {

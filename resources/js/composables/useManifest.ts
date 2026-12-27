@@ -9,6 +9,7 @@ import {
 import { describeError } from '../utilities/describe-error';
 import { hasSeatsForTickets, hasSeatsToBoard } from '../utilities/trip-seats';
 import { canDoVoyageAction, findTripVoyage, voyageActionBlock } from '../utilities/trip-voyage';
+import { createTurnQueue } from '../utilities/turn-queue';
 import { useBookingAdminCrud, type WalkInBookingUpsertInput } from './useBookingAdminCrud';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
 import { useControlVoyageAdminOps } from './useControlVoyageAdminOps';
@@ -20,22 +21,29 @@ type BoardingInput = {
     tickets: ControlPanelBookingTicketRow[];
 };
 
-/** The card of the trip as it is now, or null when the trip is gone since staff opened the dialog. */
-type CurrentCard = { card: ControlPanelTripCardModel | null };
+type CurrentCard = {
+    /** Reads the card of the trip as it is now: null when the trip is gone since staff opened the dialog. */
+    currentCard: () => Promise<ControlPanelTripCardModel | null>;
+};
 
 /** Tickets being boarded right now: a second press before they are on the manifest changes nothing. */
 const boardingTicketIds = new Set<string>();
 
+/** Every verb of every `useManifest()` waits for the one before: each counts the seats that the last one left. */
+const inTurn = createTurnQueue(10_000);
+
 /**
  * Everything that puts someone on the manifest of a departure or takes them off, and the seats that this
- * gives away. Each verb reads the rows again before it writes, since another device may have changed them
- * while a dialog was open, and tells staff the result or why nothing changed. None of them throws.
+ * gives away. Each verb reads the rows again before it writes, since another device or the verb before may have
+ * changed them, and tells staff the result or why nothing changed. None of them throws.
  */
 export function useManifest() {
     const { t } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
     const { confirmBooking, createWalkInBooking } = useBookingAdminCrud();
     const { voyageFieldsOf, createVoyage } = useControlVoyageAdminOps();
+
+    const notifyInTurn: typeof runWithNotify = (work, notices) => inTurn(() => runWithNotify(work, notices));
 
     /** @param block Of `voyageActionBlock()`. */
     function assertPossible(block: string | null): void {
@@ -147,7 +155,6 @@ export function useManifest() {
      * confirms the booking. The rest of it stays pending (absent after departure).
      */
     async function board(input: Omit<BoardingInput, 'card'> & CurrentCard): Promise<void> {
-        const { card } = input;
         const bookingId = input.bookingId.trim();
         const chosen = input.tickets.filter(
             (ticket) => String(ticket.booking_id).trim() === bookingId && !boardingTicketIds.has(ticket.id),
@@ -158,8 +165,9 @@ export function useManifest() {
         }
 
         chosen.forEach((ticket) => boardingTicketIds.add(ticket.id));
-        await runWithNotify(
+        await notifyInTurn(
             async () => {
+                const card = await input.currentCard();
                 const tickets = chosen.filter((ticket) => ticketBoardingBlock(ticket.id, card) !== 'unlisted');
                 if (card === null || (tickets.length === 0 && canDoVoyageAction(card.voyage, 'board'))) {
                     throw new Error(t('programsControl.checkInNoLongerListed'));
@@ -178,7 +186,7 @@ export function useManifest() {
      * a guest with a booking then counts as absent.
      */
     async function remove(who: { passengerId: string } | { bookingId: string }): Promise<void> {
-        await runWithNotify(
+        await notifyInTurn(
             async () => {
                 const [passengers, voyages] = await Promise.all([
                     readyCollection('passengers').toArrayWhenReady(),
@@ -223,13 +231,14 @@ export function useManifest() {
      * Gives away the seats of guests who are not here, except those who boarded, cancelled or changed trip
      * meanwhile. Boarding one of them later readmits them.
      */
-    async function releaseSeats({ card, ticketIds }: CurrentCard & { ticketIds: string[] }): Promise<void> {
+    async function releaseSeats({ currentCard, ticketIds }: CurrentCard & { ticketIds: string[] }): Promise<void> {
         if (ticketIds.length === 0) {
             return;
         }
 
-        await runWithNotify(
+        await notifyInTurn(
             async () => {
+                const card = await currentCard();
                 if (card !== null) {
                     const voyage = findTripVoyage(
                         await readyCollection('voyages').toArrayWhenReady(),
@@ -266,15 +275,22 @@ export function useManifest() {
 
     /** Sells seats to a guest without a booking, who boards at once if `boards`. One notice for both. */
     async function sellWalkIn({
-        card,
+        currentCard,
         boards,
         ...sale
     }: Omit<WalkInBookingUpsertInput, 'tripId'> & CurrentCard & { boards: boolean }): Promise<void> {
-        await runWithNotify(
+        /** Read again to board: the tickets of the sale are then on it. */
+        async function savedCard(): Promise<ControlPanelTripCardModel> {
+            const card = await currentCard();
+            if (card === null) {
+                throw new Error(t('programsControl.walkInTripGone'));
+            }
+            return card;
+        }
+
+        await notifyInTurn(
             async () => {
-                if (card === null) {
-                    throw new Error(t('programsControl.walkInTripGone'));
-                }
+                const card = await savedCard();
                 const tripId = String(card.trip.id);
                 const voyages = await readyCollection('voyages').toArrayWhenReady();
                 assertPossible(voyageActionBlock(findTripVoyage(voyages, tripId), 'addBooking'));
@@ -294,7 +310,7 @@ export function useManifest() {
                     ticket_type_id: null,
                 }));
                 try {
-                    await writeBoarding({ card, bookingId, tickets });
+                    await writeBoarding({ card: await savedCard(), bookingId, tickets });
                 } catch (error: unknown) {
                     // Staff who read only the reason would sell a second time.
                     const reason = describeError(error, t('programsControl.errorGeneric'));
