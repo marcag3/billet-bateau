@@ -6,9 +6,9 @@ import Cropper, {
 } from 'cropperjs';
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import {
-    clampCoverPan,
-    computeCoverBaseScale,
+    coverSelection,
     fitCropToSurface,
+    zoomImage,
     type ImageCropRect,
 } from '../utilities/image-crop';
 
@@ -16,12 +16,9 @@ const MIN_ZOOM_MULTIPLIER = 1;
 const MAX_ZOOM_MULTIPLIER = 3;
 
 function buildFixedAspectCropTemplate(aspectRatio: number): string {
-    const aspectRatioAttribute =
-        aspectRatio > 0 ? ` aspect-ratio="${String(aspectRatio)}"` : '';
-
     return `<cropper-canvas background>
   <cropper-image scalable translatable></cropper-image>
-  <cropper-selection initial-coverage="1" outlined${aspectRatioAttribute}>
+  <cropper-selection outlined aspect-ratio="${String(aspectRatio)}">
     <cropper-grid role="grid" bordered covered></cropper-grid>
     <cropper-crosshair centered></cropper-crosshair>
     <cropper-handle action="move" plain></cropper-handle>
@@ -29,22 +26,37 @@ function buildFixedAspectCropTemplate(aspectRatio: number): string {
 </cropper-canvas>`;
 }
 
-function readImageScale(image: CropperImage): number {
-    const [a, b] = image.$getTransform();
+/**
+ * Where the image is in the canvas, as the export computes it. Not what the browser measures on the screen: that is
+ * smaller while the dialog opens, and the selection is not.
+ */
+function getImageBounds(image: CropperImage): ImageCropRect {
+    const { naturalWidth, naturalHeight } = image.$image;
+    const [scale, , , , moveX, moveY] = image.$getTransform();
+    const width = naturalWidth * scale;
+    const height = naturalHeight * scale;
 
-    return Math.sqrt(a * a + b * b);
+    // The image is scaled around its center.
+    return {
+        x: (naturalWidth - width) / 2 + moveX,
+        y: (naturalHeight - height) / 2 + moveY,
+        width,
+        height,
+    };
 }
 
-function getBoundsInContainer(element: Element, container: Element): ImageCropRect {
-    const elementRect = element.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
+function placeImage(image: CropperImage, { x, y, width, height }: ImageCropRect): void {
+    const { naturalWidth, naturalHeight } = image.$image;
+    const scale = width / naturalWidth;
 
-    return {
-        x: elementRect.left - containerRect.left,
-        y: elementRect.top - containerRect.top,
-        width: elementRect.width,
-        height: elementRect.height,
-    };
+    image.$setTransform(
+        scale,
+        0,
+        0,
+        scale,
+        x - (naturalWidth - width) / 2,
+        y - (naturalHeight - height) / 2,
+    );
 }
 
 function getSelectionBounds(selection: CropperSelection): ImageCropRect {
@@ -56,54 +68,24 @@ function getSelectionBounds(selection: CropperSelection): ImageCropRect {
     };
 }
 
-function centerImageOnSelection(
+/** Selects the same part of the image, as large as the canvas allows. */
+function fitToCanvas(
     cropperImage: CropperImage,
     cropperSelection: CropperSelection,
     canvas: CropperCanvas,
+    image: ImageCropRect,
+    selection: ImageCropRect,
 ): void {
-    const canvasRect = canvas.getBoundingClientRect();
-    const targetCenterX = canvasRect.left + cropperSelection.x + cropperSelection.width / 2;
-    const targetCenterY = canvasRect.top + cropperSelection.y + cropperSelection.height / 2;
-    const imageRect = cropperImage.getBoundingClientRect();
-    const imageCenterX = imageRect.left + imageRect.width / 2;
-    const imageCenterY = imageRect.top + imageRect.height / 2;
+    const { aspectRatio } = cropperSelection;
+    const fitted = fitCropToSurface(image, selection, aspectRatio, {
+        width: canvas.offsetWidth,
+        height: canvas.offsetHeight,
+    });
+    const { x, y, width, height } = fitted.selection;
 
-    cropperImage.$move(targetCenterX - imageCenterX, targetCenterY - imageCenterY);
-}
-
-function clampImageToSelection(
-    cropperImage: CropperImage,
-    cropperSelection: CropperSelection,
-    canvas: CropperCanvas,
-): void {
-    const imageBounds = getBoundsInContainer(cropperImage, canvas);
-    const clampedPosition = clampCoverPan(imageBounds, getSelectionBounds(cropperSelection));
-    const deltaX = clampedPosition.x - imageBounds.x;
-    const deltaY = clampedPosition.y - imageBounds.y;
-
-    if (deltaX !== 0 || deltaY !== 0) {
-        cropperImage.$move(deltaX, deltaY);
-    }
-}
-
-function fitImageToCoverSelection(
-    cropperImage: CropperImage,
-    cropperSelection: CropperSelection,
-    canvas: CropperCanvas,
-): number {
-    const coverScale = computeCoverBaseScale(
-        cropperImage.$image.naturalWidth,
-        cropperImage.$image.naturalHeight,
-        cropperSelection.width,
-        cropperSelection.height,
-    );
-
-    cropperImage.$resetTransform();
-    cropperImage.$scale(coverScale);
-    centerImageOnSelection(cropperImage, cropperSelection, canvas);
-    clampImageToSelection(cropperImage, cropperSelection, canvas);
-
-    return readImageScale(cropperImage);
+    // Without a ratio, or the cropper rounds the size again, to one that the image may not cover.
+    cropperSelection.$change(x, y, width, height, NaN);
+    placeImage(cropperImage, fitted.image);
 }
 
 export function useImageCropper() {
@@ -113,7 +95,6 @@ export function useImageCropper() {
     const isAdjusted = ref(false);
     const zoom = ref(MIN_ZOOM_MULTIPLIER);
 
-    let baseImageScale = 1;
     let boundCanvas: CropperCanvas | null = null;
     let onCanvasAction: ((event: Event) => void) | null = null;
 
@@ -135,7 +116,10 @@ export function useImageCropper() {
 
         onCanvasAction = () => {
             isAdjusted.value = true;
-            clampImageToSelection(cropperImage, cropperSelection, canvas);
+            placeImage(
+                cropperImage,
+                coverSelection(getImageBounds(cropperImage), getSelectionBounds(cropperSelection)),
+            );
         };
 
         canvas.addEventListener(EVENT_ACTION, onCanvasAction);
@@ -146,7 +130,6 @@ export function useImageCropper() {
         unbindPanClamping();
         cropper.value?.destroy();
         cropper.value = null;
-        baseImageScale = 1;
         zoom.value = MIN_ZOOM_MULTIPLIER;
         isReady.value = false;
         isAdjusted.value = false;
@@ -174,10 +157,9 @@ export function useImageCropper() {
 
         await cropperImage.$ready();
 
-        cropperSelection.$center();
-        cropperSelection.$render();
-
-        baseImageScale = fitImageToCoverSelection(cropperImage, cropperSelection, canvas);
+        const { naturalWidth, naturalHeight } = cropperImage.$image;
+        const wholeImage = { x: 0, y: 0, width: naturalWidth, height: naturalHeight };
+        fitToCanvas(cropperImage, cropperSelection, canvas, wholeImage, wholeImage);
         bindPanClamping(canvas, cropperImage, cropperSelection);
         zoom.value = MIN_ZOOM_MULTIPLIER;
         isReady.value = true;
@@ -186,33 +168,20 @@ export function useImageCropper() {
     function setZoomMultiplier(multiplier: number): void {
         const cropperImage = cropper.value?.getCropperImage();
         const cropperSelection = cropper.value?.getCropperSelection();
-        const canvas = cropper.value?.getCropperCanvas();
 
-        if (
-            cropperImage == null ||
-            cropperSelection == null ||
-            canvas == null ||
-            !isReady.value
-        ) {
+        if (cropperImage == null || cropperSelection == null || !isReady.value) {
             return;
         }
 
-        const clampedMultiplier = Math.min(
-            MAX_ZOOM_MULTIPLIER,
-            Math.max(MIN_ZOOM_MULTIPLIER, multiplier),
+        isAdjusted.value = true;
+        placeImage(
+            cropperImage,
+            zoomImage(
+                getImageBounds(cropperImage),
+                getSelectionBounds(cropperSelection),
+                Math.min(MAX_ZOOM_MULTIPLIER, multiplier),
+            ),
         );
-        const targetScale = baseImageScale * clampedMultiplier;
-        const delta = targetScale / readImageScale(cropperImage) - 1;
-
-        if (delta !== 0) {
-            isAdjusted.value = true;
-            const canvasRect = canvas.getBoundingClientRect();
-            const zoomOriginX = canvasRect.left + cropperSelection.x + cropperSelection.width / 2;
-            const zoomOriginY = canvasRect.top + cropperSelection.y + cropperSelection.height / 2;
-
-            cropperImage.$zoom(delta, zoomOriginX, zoomOriginY);
-            clampImageToSelection(cropperImage, cropperSelection, canvas);
-        }
     }
 
     /** Keeps the same part of the image selected, and visible, after the container got another size. */
@@ -230,22 +199,13 @@ export function useImageCropper() {
             return;
         }
 
-        const imageBounds = getBoundsInContainer(cropperImage, canvas);
-        const fitted = fitCropToSurface(
-            imageBounds,
+        fitToCanvas(
+            cropperImage,
+            cropperSelection,
+            canvas,
+            getImageBounds(cropperImage),
             getSelectionBounds(cropperSelection),
-            cropperSelection.aspectRatio,
-            { width: canvas.offsetWidth, height: canvas.offsetHeight },
         );
-        const { x, y, width, height } = fitted.selection;
-        const scale = fitted.image.width / imageBounds.width;
-
-        cropperSelection.$change(x, y, width, height);
-        cropperImage.$scale(scale);
-        baseImageScale *= scale;
-
-        const scaledBounds = getBoundsInContainer(cropperImage, canvas);
-        cropperImage.$move(fitted.image.x - scaledBounds.x, fitted.image.y - scaledBounds.y);
     }
 
     function getSelection(): CropperSelection | null {

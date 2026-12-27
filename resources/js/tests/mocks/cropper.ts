@@ -10,15 +10,11 @@ class FakeCropper {
     image = Object.assign(document.createElement('div'), {
         $image: new Image(),
         $ready: async () => {},
-        $getTransform: () => [1, 0, 0, 1],
-        $resetTransform: () => {},
-        $scale: () => {},
-        $move: () => {},
-        $zoom: () => {},
+        $getTransform: () => [1, 0, 0, 1, 0, 0],
+        $setTransform: () => {},
     });
     selection = Object.assign(document.createElement('div'), {
-        $center: () => {},
-        $render: () => {},
+        $change: () => {},
         $toCanvas: cropper.toCanvas,
     });
     canvas = document.createElement('div');

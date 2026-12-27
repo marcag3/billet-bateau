@@ -55,9 +55,44 @@ export function clampCoverPan(
     };
 }
 
+/** How many times larger the image is than what just covers the selection. */
+function readZoom(image: ImageCropRect, selection: ImageCropRect): number {
+    return 1 / computeCoverBaseScale(image.width, image.height, selection.width, selection.height);
+}
+
 /**
- * The same part of the image, selected in a crop surface that has another size. The new selection is centered, and
- * as large as at the opening: it fits in the image, itself entirely visible in the surface.
+ * The image at another zoom, where 1 just covers the selection. The same point of the image stays at the center of the
+ * selection, except where that would leave a part of it empty.
+ */
+export function zoomImage(
+    image: ImageCropRect,
+    selection: ImageCropRect,
+    zoom: number,
+    newSelection = selection,
+): ImageCropRect {
+    const scale =
+        Math.max(1, zoom) *
+        computeCoverBaseScale(image.width, image.height, newSelection.width, newSelection.height);
+    const selectionCenterX = selection.x + selection.width / 2;
+    const selectionCenterY = selection.y + selection.height / 2;
+    const zoomedImage = {
+        x: newSelection.x + newSelection.width / 2 - (selectionCenterX - image.x) * scale,
+        y: newSelection.y + newSelection.height / 2 - (selectionCenterY - image.y) * scale,
+        width: image.width * scale,
+        height: image.height * scale,
+    };
+
+    return { ...zoomedImage, ...clampCoverPan(zoomedImage, newSelection) };
+}
+
+/** The image after a move or a zoom by hand, brought back over the whole selection. */
+export function coverSelection(image: ImageCropRect, selection: ImageCropRect): ImageCropRect {
+    return zoomImage(image, selection, readZoom(image, selection));
+}
+
+/**
+ * The same part of the image, selected in a crop surface that has another size. The new selection is centered, and as
+ * large as it can be: it fits in the image, itself entirely visible in the surface.
  */
 export function fitCropToSurface(
     image: ImageCropRect,
@@ -66,10 +101,9 @@ export function fitCropToSurface(
     surface: { width: number; height: number },
 ): { image: ImageCropRect; selection: ImageCropRect } {
     const visibleImage = containedSize(image.width / image.height, surface);
-    const size = containedSize(aspectRatio, visibleImage);
     // Whole pixels, as the cropper rounds them.
-    const width = Math.floor(size.width);
-    const height = Math.floor(size.height);
+    const width = Math.floor(containedSize(aspectRatio, visibleImage).width);
+    const height = Math.round(width / aspectRatio);
     const fittedSelection = {
         x: Math.floor((surface.width - width) / 2),
         y: Math.floor((surface.height - height) / 2),
@@ -77,18 +111,8 @@ export function fitCropToSurface(
         height,
     };
 
-    const scale = Math.max(width / selection.width, height / selection.height);
-    const selectionCenterX = selection.x + selection.width / 2;
-    const selectionCenterY = selection.y + selection.height / 2;
-    const fittedImage = {
-        x: fittedSelection.x + width / 2 - (selectionCenterX - image.x) * scale,
-        y: fittedSelection.y + height / 2 - (selectionCenterY - image.y) * scale,
-        width: image.width * scale,
-        height: image.height * scale,
-    };
-
     return {
-        image: { ...fittedImage, ...clampCoverPan(fittedImage, fittedSelection) },
+        image: zoomImage(image, selection, readZoom(image, selection), fittedSelection),
         selection: fittedSelection,
     };
 }
