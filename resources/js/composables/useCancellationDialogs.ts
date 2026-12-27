@@ -348,19 +348,25 @@ export function useCancellationDialogs() {
         });
     }
 
-    function confirmDeleteVoyage(input: { passengerCount: number; onOk: OnOk }): void {
-        confirm({
-            title: t('programsControlAdmin.deleteVoyageTitle'),
-            message: [
-                ...(input.passengerCount > 0
-                    ? [t('programsControl.leavesManifest', { count: input.passengerCount }, input.passengerCount)]
-                    : []),
-                t('programsControlAdmin.deleteVoyageMessage'),
-            ],
-            okLabel: t('common.delete'),
-            cancelLabel: t('common.keep'),
-            isDestructive: true,
-            onOk: input.onOk,
+    /** @param input.onOk Gets the ids of the boardings that the dialog counts: more may arrive while it is open. */
+    function confirmDeleteVoyage(input: {
+        voyageId: string;
+        onOk: (seenPassengerIds: string[]) => ReturnType<OnOk>;
+    }): Promise<void> {
+        return confirmWithRows(tripRows, ({ passengers }) => {
+            const seen = passengers.filter(({ voyage_id }) => voyage_id === input.voyageId);
+            const count = boardedPeople(seen).length;
+            return {
+                title: t('programsControlAdmin.deleteVoyageTitle'),
+                message: [
+                    ...(count > 0 ? [t('programsControl.leavesManifest', { count }, count)] : []),
+                    t('programsControlAdmin.deleteVoyageMessage'),
+                ],
+                okLabel: t('common.delete'),
+                cancelLabel: t('common.keep'),
+                isDestructive: true,
+                onOk: () => input.onOk(seen.map(({ id }) => id)),
+            };
         });
     }
 

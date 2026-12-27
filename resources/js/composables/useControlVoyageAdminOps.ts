@@ -187,13 +187,19 @@ export function useControlVoyageAdminOps() {
         }
     }
 
-    async function deleteVoyage(voyageId: string): Promise<void> {
+    /**
+     * @param seenPassengerIds The boardings that staff were told about. The server keeps the departure for any other,
+     *                         which another device sent.
+     */
+    async function deleteVoyage(voyageId: string, seenPassengerIds: string[]): Promise<void> {
         const voyage = await savedVoyage(voyageId);
         if (voyage === null) {
             return; // Another device deleted it.
         }
         assertPossible(voyageActionBlock(voyage, 'delete'));
-        await writeLocally('voyages', (voyages) => voyages.delete(voyageId));
+        await writeLocally('voyages', (voyages) =>
+            voyages.delete(voyageId, { metadata: { seen_passenger_ids: seenPassengerIds } }),
+        );
     }
 
     /** Returns whether the departure started. If not, staff were told why. */

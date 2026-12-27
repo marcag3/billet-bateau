@@ -344,11 +344,11 @@ function onOpenBookingFromVoyage(bookingId: string): void {
 }
 
 function confirmDelete(row: VoyageTableRow): void {
-    confirmDeleteVoyage({
-        passengerCount: row.passengerCount,
-        onOk: async () => {
+    void confirmDeleteVoyage({
+        voyageId: String(row.id),
+        onOk: async (seenPassengerIds) => {
             try {
-                await deleteVoyage(String(row.id));
+                await deleteVoyage(String(row.id), seenPassengerIds);
                 $q.notify({ type: 'positive', message: t('programsControlAdmin.voyageDeleted') });
             } catch (error) {
                 notifyError(error, t('programsControl.errorGeneric'));

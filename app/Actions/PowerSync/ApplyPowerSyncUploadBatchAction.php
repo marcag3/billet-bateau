@@ -81,7 +81,7 @@ final class ApplyPowerSyncUploadBatchAction
         $results = [];
         $positionsByCancelledBooking = [];
         $crud = array_values($crud);
-        $departureReplay = new DepartureReplay($crud, $userId);
+        $departureReplay = new DepartureReplay($crud, $userId, $this->uploadWarnings);
 
         foreach ($crud as $position => $entryPayload) {
             if (! is_array($entryPayload)) {
@@ -219,15 +219,13 @@ final class ApplyPowerSyncUploadBatchAction
                 $this->uploadWarnings->pullAnnouncedCancellations();
 
                 if ($isIgnored($entry)) {
-                    Log::info('PowerSync upload entry skipped: its departure was deleted.', [
+                    Log::info('PowerSync upload entry skipped: its departure was deleted, or stays for other people.', [
                         'user_id' => $userId,
                         'entry' => $entryPayload,
                     ]);
-
-                    return [];
+                } else {
+                    $this->router->apply($entry, $userId);
                 }
-
-                $this->router->apply($entry, $userId);
 
                 return $this->uploadWarnings->pull();
             });

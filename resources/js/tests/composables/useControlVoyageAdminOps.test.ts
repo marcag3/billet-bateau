@@ -423,9 +423,18 @@ describe('deleteVoyage', () => {
     ])('looks at the departure again, which another device may have changed: %s', async (status, reason) => {
         const collections = useCollections({ voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status }] });
 
-        const deletion = useControlVoyageAdminOps().deleteVoyage('voyage-1');
+        const deletion = useControlVoyageAdminOps().deleteVoyage('voyage-1', []);
 
         await (reason === undefined ? deletion : expect(deletion).rejects.toThrow(reason));
         expect(collections.voyages.size).toBe(reason === undefined ? 0 : 1);
+    });
+
+    it('tells the server which boardings staff saw', async () => {
+        const collections = useCollections({ voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status: 'ready' }] });
+        const remove = vi.spyOn(collections.voyages, 'delete');
+
+        await useControlVoyageAdminOps().deleteVoyage('voyage-1', ['passenger-1']);
+
+        expect(remove.mock.lastCall?.[1]?.metadata).toEqual({ seen_passenger_ids: ['passenger-1'] });
     });
 });

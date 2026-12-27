@@ -108,16 +108,26 @@ final class VoyageLifecycle
      */
     public function delete(Voyage $voyage): void
     {
-        if ($voyage->status === VoyageStatus::Underway || $voyage->status === VoyageStatus::Completed) {
-            $this->refuse(__('This departure cannot be deleted while underway or completed.'));
-        }
+        $block = self::deletionBlock($voyage);
 
-        // Without its trip, a cancelled departure has nothing left to reopen or to restore.
-        if ($voyage->status === VoyageStatus::Cancelled && $voyage->trip_id !== null) {
-            $this->refuse(__('This departure was cancelled and cannot be deleted: its trip would open to bookings again. To go back, restore the trip.'));
+        if ($block !== null) {
+            $this->refuse($block);
         }
 
         $voyage->delete();
+    }
+
+    /**
+     * Why the departure cannot be deleted, null when it can.
+     */
+    public static function deletionBlock(Voyage $voyage): ?string
+    {
+        return match (true) {
+            $voyage->status === VoyageStatus::Underway, $voyage->status === VoyageStatus::Completed => __('This departure cannot be deleted while underway or completed.'),
+            // Without its trip, a cancelled departure has nothing left to reopen or to restore.
+            $voyage->status === VoyageStatus::Cancelled && $voyage->trip_id !== null => __('This departure was cancelled and cannot be deleted: its trip would open to bookings again. To go back, restore the trip.'),
+            default => null,
+        };
     }
 
     /**

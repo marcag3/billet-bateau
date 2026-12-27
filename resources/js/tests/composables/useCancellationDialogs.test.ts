@@ -142,9 +142,24 @@ describe('useCancellationDialogs', () => {
     });
 
     it('warns that deleting the departure takes everyone off its manifest', async () => {
-        await open(({ confirmDeleteVoyage }) => confirmDeleteVoyage({ passengerCount: 2, onOk }));
-
+        mocks.rows = {
+            passengers: [
+                { id: 'p1', voyage_id: 'voyage-1', booking_ticket_id: 'ticket-1' },
+                { id: 'p2', voyage_id: 'voyage-1' },
+                { id: 'p3', voyage_id: 'voyage-2' },
+                // Another device boarded the same guest.
+                { id: 'p4', voyage_id: 'voyage-1', booking_ticket_id: 'ticket-1' },
+            ],
+        };
+        await open(({ confirmDeleteVoyage }) => confirmDeleteVoyage({ voyageId: 'voyage-1', onOk }));
         expect(lines()[0]).toBe('2 personnes embarquées seront retirées du manifeste.');
+
+        // They board while the question is open: staff did not read about them.
+        mocks.rows.passengers = [...mocks.rows.passengers, { id: 'p5', voyage_id: 'voyage-1' }];
+        buttons()[1].click();
+        await flushPromises();
+
+        expect(onOk).toHaveBeenCalledExactlyOnceWith(['p1', 'p2', 'p4']);
     });
 
     it('gives the planned departure too when it is not the time of the trip', async () => {

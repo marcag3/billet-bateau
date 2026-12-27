@@ -523,12 +523,12 @@ async function onSaveSubmit(event?: Event): Promise<void> {
 }
 
 function confirmDelete(): void {
-    confirmDeleteVoyage({
-        passengerCount: peopleOnBoard.value.length,
-        onOk: async () => {
+    void confirmDeleteVoyage({
+        voyageId: voyageId.value,
+        onOk: async (seenPassengerIds) => {
             isDeleting.value = true;
             try {
-                await deleteVoyage(voyageId.value);
+                await deleteVoyage(voyageId.value, seenPassengerIds);
                 $q.notify({ type: 'positive', message: t('programsControlAdmin.voyageDeleted') });
                 emit('deleted');
             } catch (error) {

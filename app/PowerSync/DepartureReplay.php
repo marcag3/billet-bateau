@@ -2,21 +2,27 @@
 
 namespace App\PowerSync;
 
+use App\Actions\PowerSync\ApplyPassengerPowerSyncCrudAction;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
+use App\Data\PowerSync\Voyages\VoyageDeletionData;
 use App\Enums\VoyageStatus;
 use App\Models\Trip;
 use App\Models\Voyage;
 use App\Support\Bookings\BookingLock;
 use App\Support\Voyages\VoyageAlias;
 use App\Support\Voyages\VoyageCreation;
+use App\Support\Voyages\VoyageLifecycle;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Spatie\LaravelData\Optional;
 
 /**
  * What a batch still says about a departure that was deleted since, or deleted and created again: a device whose
  * upload got no answer sends it all again, and it must not undo what staff did meanwhile.
  *
  * Someone who boarded never disappears. As soon as the batch holds a guest who was never deleted, or a trip that
- * really left, the departure comes back for them.
+ * really left, the departure comes back for them. A departure that a device deletes stays for the guests that its staff
+ * did not see.
  *
  * One for each batch.
  *
@@ -30,12 +36,19 @@ final class DepartureReplay
     /**
      * @param  list<mixed>  $crud
      */
-    public function __construct(private readonly array $crud, private readonly string $userId) {}
+    public function __construct(
+        private readonly array $crud,
+        private readonly string $userId,
+        private readonly UploadWarnings $uploadWarnings,
+    ) {}
 
     /**
-     * Whether to leave the entry out, without a notice. Otherwise, the departure that it needs is there if it can be.
-     * Must run in the transaction of the entry, before anything checks it. Someone who does not manage the program
-     * gets the same answer as for a departure that never existed.
+     * Whether to leave the entry out. Staff read nothing about it, except when guests keep a departure that they
+     * deleted. Otherwise, the departure that it needs is there if it can be. Must run in the transaction of the entry,
+     * before anything checks it. Someone who does not manage the program gets the same answer as for a departure that
+     * never existed.
+     *
+     * @throws ValidationException when a deletion does not say correctly who staff saw on board
      */
     public function isIgnored(int $position, PowerSyncCrudEntryData $entry): bool
     {
@@ -49,11 +62,18 @@ final class DepartureReplay
             return false;
         }
 
-        if ($entry->op === PowerSyncCrudEntryData::OP_DELETE) {
-            return $this->isDeletionOfAnother($position, $voyageId);
+        $departureId = VoyageAlias::voyageId($voyageId);
+
+        // Whoever boards while another device deletes the departure waits, then brings it back, and the other way round.
+        if ($entry->type !== PowerSyncCrudType::Voyages || $entry->op === PowerSyncCrudEntryData::OP_DELETE) {
+            BookingLock::trips(Voyage::query()->whereKey($departureId)->value('trip_id'));
         }
 
-        if (Voyage::query()->whereKey(VoyageAlias::voyageId($voyageId))->exists()) {
+        if ($entry->op === PowerSyncCrudEntryData::OP_DELETE) {
+            return $this->isKept($position, $entry, $departureId);
+        }
+
+        if (Voyage::query()->whereKey($departureId)->exists()) {
             return false;
         }
 
@@ -86,12 +106,15 @@ final class DepartureReplay
     }
 
     /**
-     * Whether the deletion is not about the departure on the server, which other people count on. The departure that
-     * the device deleted is gone already, or it did not know who boarded on it.
+     * Whether the departure stays although the device deletes it, because other people count on it: someone boarded on
+     * it whom staff did not see, or it is not the one that the device deleted. Whoever staff saw on board leaves it.
+     * Must run under the lock of the trip.
+     *
+     * @throws ValidationException
      */
-    private function isDeletionOfAnother(int $position, string $voyageId): bool
+    private function isKept(int $position, PowerSyncCrudEntryData $entry, string $departureId): bool
     {
-        $voyage = Voyage::query()->whereKey($voyageId)->first();
+        $voyage = Voyage::query()->whereKey($departureId)->first();
 
         if ($voyage?->program?->userCanManage($this->userId) !== true) {
             return false;
@@ -100,21 +123,53 @@ final class DepartureReplay
         // The device created it again after this deletion, and the server knows: the deletion was applied before.
         if (array_any(
             array_slice($this->crud, $position + 1),
-            fn (mixed $later): bool => $this->isCreationOf($voyageId, $later) && $this->knownCreation($later) !== null,
+            fn (mixed $later): bool => $this->isCreationOf($entry->id, $later) && $this->knownCreation($later) !== null,
         )) {
             return true;
         }
 
-        $created = $this->lastCreation($position, $voyageId);
+        $isOfAnother = $departureId !== $entry->id || $this->hasJoinedAnother($position, $entry->id);
+        $seenIds = VoyageDeletionData::validateAndCreate($entry->data ?? [])->seen_passenger_ids;
 
-        if ($created === null) {
+        // Queued before the app said who staff saw: only a batch that also creates the departure tells.
+        if ($seenIds === null || $seenIds instanceof Optional) {
+            return $isOfAnother || ($this->lastCreation($position, $entry->id) !== null
+                && $voyage->passengers()->whereKeyNot($this->passengerIdsSent($this->crud, $entry->id))->exists());
+        }
+
+        $isUnseenOnBoard = $voyage->passengers()->whereKeyNot($seenIds)->exists();
+
+        // Deleted with everyone on it, or refused.
+        if (! $isOfAnother && (! $isUnseenOnBoard || VoyageLifecycle::deletionBlock($voyage) !== null)) {
             return false;
         }
 
-        $creation = $this->knownCreation($created);
+        foreach ($voyage->passengers()->whereKey($seenIds)->pluck('id') as $id) {
+            ApplyPassengerPowerSyncCrudAction::run(
+                new PowerSyncCrudEntryData(PowerSyncCrudEntryData::OP_DELETE, PowerSyncCrudType::Passengers, $id, null),
+                $this->userId,
+            );
+        }
 
-        return ($creation !== null && $creation->created_voyage_id !== $voyageId)
-            || $voyage->passengers()->whereKeyNot($this->passengerIdsSent($this->crud, $voyageId))->exists();
+        if ($isUnseenOnBoard) {
+            $this->uploadWarnings->add(
+                __('Guests had boarded this departure from another device. It is not deleted, and they stay on its manifest. If nobody is on board, delete it again.'),
+            );
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether the departure that the device created earlier in the batch is not the one on the server: another device
+     * had created it before, or has since.
+     */
+    private function hasJoinedAnother(int $position, string $voyageId): bool
+    {
+        $created = $this->lastCreation($position, $voyageId);
+        $creation = $created === null ? null : $this->knownCreation($created);
+
+        return $creation !== null && $creation->created_voyage_id !== $voyageId;
     }
 
     /**

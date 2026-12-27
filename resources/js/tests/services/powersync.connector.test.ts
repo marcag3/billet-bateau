@@ -222,6 +222,17 @@ describe("what a write says beside its columns", () => {
             { ...cancellation, data: { cancelled_by: "staff", is_email_announced: true } },
         ]);
     });
+
+    test("is all the data of a deletion", async () => {
+        requestJson.mockResolvedValue({ results: [applied] });
+        const deletion = { op: "DELETE", type: "voyages", id: "voyage" } as const;
+
+        await upload(createTestDatabase([{ ...deletion, metadata: '{"seen_passenger_ids":["passenger"]}' }]));
+
+        expect(JSON.parse(requestJson.mock.calls[0]![1].body).crud).toEqual([
+            { ...deletion, data: { seen_passenger_ids: ["passenger"] } },
+        ]);
+    });
 });
 
 describe("writes accepted with a warning", () => {
