@@ -1,6 +1,7 @@
 import { computed, reactive, type Ref } from "vue";
 import { useRoute } from "vue-router";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { programLoadState } from "../powersync/program-load-state";
 import { resolveRouteSyncStreams } from "../utilities/route-sync-streams";
 import {
     contentLoadingI18nKeys,
@@ -28,8 +29,7 @@ export function useSyncReadiness(options: UseSyncReadinessOptions = {}) {
         hasBootstrapped: powersync.hasBootstrappedCollection.value,
         initialUserScopeSyncComplete:
             powersync.initialUserScopeSyncComplete.value,
-        initialProgramScopeSyncComplete:
-            powersync.initialProgramScopeSyncComplete.value,
+        isProgramLoaded: programLoadState.value === "loaded",
     }));
 
     const liveQueryLoading = computed(

@@ -1,12 +1,18 @@
 import type { PowerSyncDatabase } from "@powersync/web";
 import { watch } from "vue";
-import { isProgramScopePrioritySynced } from "./program-scope-sync-status";
+import { SESSION_LIMIT_MS } from "../store/session-confirmation";
+import { PROGRAM_SCOPE_STREAM, readProgramLoad } from "./program-load-state";
 import {
     activeProgramIdRef,
-    initialProgramScopeSyncComplete,
     powerSyncDbRef,
     powerSyncConnectorConnected,
 } from "./powersync-runtime-state";
+
+/**
+ * How long PowerSync keeps the data of a program that is no longer open. Longer than the app opens
+ * without the server: offline, a program that was loaded stays known as loaded, even without any row.
+ */
+const PROGRAM_SCOPE_TTL_SECONDS = SESSION_LIMIT_MS / 1000 + 24 * 60 * 60;
 
 let programScopeUnsubscribe: null | (() => void) = null;
 
@@ -51,8 +57,9 @@ export async function attachUserScopeStream(
 /**
  * Subscribe to `program_scope` for the current active program (or tear down when none).
  * Safe to call repeatedly (e.g. after `db.connect()` when the router already set the program).
+ * Resolves once the device has told whether it holds the data of the program.
  */
-export function attachProgramScopeStreamSubscription(): void {
+export async function attachProgramScopeStreamSubscription(): Promise<void> {
     if (typeof window === "undefined") {
         return;
     }
@@ -67,13 +74,11 @@ export function attachProgramScopeStreamSubscription(): void {
         return;
     }
 
-    initialProgramScopeSyncComplete.value = false;
-
     const attachSeq = ++programScopeAttachSeq;
 
     void db
-        .syncStream("program_scope", { program_id: newPid })
-        .subscribe()
+        .syncStream(PROGRAM_SCOPE_STREAM, { program_id: newPid })
+        .subscribe({ ttl: PROGRAM_SCOPE_TTL_SECONDS })
         .then((sub) => {
             if (attachSeq !== programScopeAttachSeq) {
                 sub.unsubscribe();
@@ -83,14 +88,12 @@ export function attachProgramScopeStreamSubscription(): void {
             programScopeUnsubscribe = () => {
                 sub.unsubscribe();
             };
-
-            if (isProgramScopePrioritySynced(db.currentStatus)) {
-                initialProgramScopeSyncComplete.value = true;
-            }
         })
         .catch((err) => {
             console.error("program_scope subscribe failed:", err);
         });
+
+    await readProgramLoad(db, newPid);
 }
 
 export function detachAllPowerSyncStreams(): void {
@@ -105,6 +108,6 @@ export function registerProgramScopeStreamWatch(): void {
         return;
     }
     watch(activeProgramIdRef, () => {
-        attachProgramScopeStreamSubscription();
+        void attachProgramScopeStreamSubscription();
     });
 }

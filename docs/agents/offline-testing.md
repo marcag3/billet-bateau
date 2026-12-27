@@ -23,7 +23,7 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - `await app.choose("Produit", "Rabaska")` picks an option, on a phone and in a long list too. A `q-select` without options does not open: after a page change, wait for its rows first.
 - `sign_in()` syncs the data of no program: open a page of each program online before you read it offline.
 - `await app.click_header(name)` clicks a button of the app bar, which hides while the page is scrolled down, and `app.dialog()` finds the dialog on top, confirmations included.
-- Before you cut the network, wait for a row of the page: `sign_in()` does not load the data of the program, and the page then stays empty.
+- Before you cut the network, wait for a row of the page: `sign_in()` does not load the data of the program, and the page then says that the program was never loaded.
 - Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`) rather than for a duration. An action gives up after 10 seconds, and the failure prints the address, the dialogs, the notices and the buttons of the page, with the disabled ones: read them before the picture. A trap that caught you belongs in `app_browser.py` as a function rather than here as a line.
 
 ## Call the API

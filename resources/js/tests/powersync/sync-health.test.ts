@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
     deriveSyncHealth,
+    findSyncObstacle,
     isBenignNetworkErrorMessage,
     isBenignUploadFailureForSyncHealth,
     isInsideConnectingGrace,
@@ -31,7 +32,6 @@ function snapshot(
         downloadError: "",
         uploadError: "",
         userScopeHasSynced: false,
-        programScopeHasSynced: false,
         connectingSinceMs: null,
         troubleSinceMs: null,
         downloadFaultSinceMs: null,
@@ -535,5 +535,34 @@ describe("shouldSuppressPowerSyncErrorForSentry", () => {
                 onlinePastGrace,
             ),
         ).toBe(true);
+    });
+});
+
+describe("findSyncObstacle", () => {
+    const longAgo = nowMs - SYNC_ERROR_GRACE_MS;
+
+    test.each([
+        ["the browser is offline", { browserOnline: false }, "network"],
+        ["a request was cut", { downloadError: "TypeError: Failed to fetch" }, "network"],
+        ["the app connects", { connecting: true, troubleSinceMs: nowMs - 1 }, null],
+        ["the network never answers", { connecting: true, troubleSinceMs: longAgo }, "network"],
+        ["the data arrive", { connected: true, downloading: true }, null],
+        [
+            "the server just failed",
+            { downloadError: "Credentials failed with 503", troubleSinceMs: nowMs - 1 },
+            null,
+        ],
+        [
+            "the server keeps failing",
+            { downloadError: "Credentials failed with 503", troubleSinceMs: longAgo },
+            "blocked",
+        ],
+        [
+            "a refused upload holds the download",
+            { connected: true, uploadError: "Upload failed with 500", troubleSinceMs: longAgo },
+            "blocked",
+        ],
+    ] as const)("when %s", (_case, overrides, expected) => {
+        expect(findSyncObstacle(snapshot(overrides), nowMs)).toBe(expected);
     });
 });

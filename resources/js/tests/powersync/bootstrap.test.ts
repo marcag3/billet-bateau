@@ -13,12 +13,14 @@ import {
 } from "../../powersync/bootstrap";
 import { OPEN_TIMEOUT_MS } from "../../powersync/open-database";
 import {
+    activeProgramIdRef,
     currentUserIdRef,
     hasBootstrappedCollection,
     outboxPendingCount,
     persistenceUnavailable,
     powerSyncDbRef,
 } from "../../powersync/powersync-runtime-state";
+import { programLoadState } from "../../powersync/program-load-state";
 import { useAuthStore } from "../../store/auth.store";
 
 const OWNER_KEY = "billbateau.powersync.owner";
@@ -45,7 +47,8 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         connect: vi.fn(async (_connector: PowerSyncBackendConnector) => undefined),
         database: { close: vi.fn(async () => undefined) },
         triggers: { dispose: vi.fn() },
-        currentStatus: { statusForPriority: () => ({ hasSynced: false }) },
+        currentStatus: { statusForPriority: () => ({ hasSynced: false }), forStream: () => undefined },
+        getOptional: vi.fn(async (): Promise<unknown> => null),
         registerListener: () => {
             db.listeners++;
             return () => db.listeners--;
@@ -307,6 +310,19 @@ describe("a start without the server", () => {
         expect(persistenceUnavailable.value).toBe(false);
         expect(currentUserIdRef.value).toBe("user-a");
         expect(databases[0].disconnectAndClear).not.toHaveBeenCalled();
+    });
+
+    it("knows whether the open program is on the device before the page shows", async () => {
+        activeProgramIdRef.value = "paris";
+        setUp.next = (db) => db.getOptional.mockResolvedValue({ found: 1 });
+
+        await bootstrapAppPowerSync();
+
+        expect(programLoadState.value).toBe("loaded");
+
+        await teardownAppPowerSync();
+        expect(programLoadState.value).toBe("checking");
+        activeProgramIdRef.value = "";
     });
 
     it("exchanges nothing with the server until it confirms the user", async () => {

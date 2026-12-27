@@ -7,13 +7,7 @@
         :failed="sync.hasStartFailed"
         @retry="sync.retryStart"
     >
-        <q-page v-if="sync.isContentPending" class="p-4">
-            <AppSyncLoadingBanner
-                :title="t(sync.contentLoadingTitleKey)"
-                :hint="t(sync.contentLoadingHintKey)"
-            />
-        </q-page>
-        <router-view v-else />
+        <router-view />
     </AppBootstrapGate>
 </template>
 
@@ -21,7 +15,6 @@
 import { useI18n } from "vue-i18n";
 import { useSyncReadiness } from "../composables/useSyncReadiness";
 import AppBootstrapGate from "../components/ui/AppBootstrapGate.vue";
-import AppSyncLoadingBanner from "../components/ui/AppSyncLoadingBanner.vue";
 
 const { t } = useI18n();
 const sync = useSyncReadiness();

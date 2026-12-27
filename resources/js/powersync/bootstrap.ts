@@ -15,7 +15,10 @@ import {
 } from "./streams";
 import type { SyncStatus } from "@powersync/common";
 import * as runtimeState from "./powersync-runtime-state";
-import { isProgramScopePrioritySynced } from "./program-scope-sync-status";
+import {
+    applyProgramLoadFromStatus,
+    resetProgramLoad,
+} from "./program-load-state";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
 import {
     applySyncHealthFromStatus,
@@ -137,9 +140,7 @@ function applyReadinessFromStatus(status: SyncStatus): void {
     if (isUserScopePrioritySynced(status)) {
         runtimeState.initialUserScopeSyncComplete.value = true;
     }
-    if (isProgramScopePrioritySynced(status)) {
-        runtimeState.initialProgramScopeSyncComplete.value = true;
-    }
+    applyProgramLoadFromStatus(status);
 }
 
 function handlePowerSyncStatusChanged(status: SyncStatus): void {
@@ -162,7 +163,7 @@ function applyCurrentPowerSyncStatus(db: PowerSyncDatabase): void {
 async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     runtimeState.hasBootstrappedCollection.value = false;
     runtimeState.initialUserScopeSyncComplete.value = false;
-    runtimeState.initialProgramScopeSyncComplete.value = false;
+    resetProgramLoad();
     runtimeState.setPowerSyncConnectorConnected(false);
     runtimeState.currentUserIdRef.value = "";
 
@@ -271,7 +272,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
 
     runtimeState.setPowerSyncConnectorConnected(true);
 
-    attachProgramScopeStreamSubscription();
+    await attachProgramScopeStreamSubscription();
 
     runtimeState.hasBootstrappedCollection.value = true;
     runtimeState.errorMessage.value = "";

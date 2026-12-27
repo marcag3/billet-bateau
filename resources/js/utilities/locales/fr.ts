@@ -289,6 +289,13 @@ export default {
         syncingProgramScope: "Chargement des données du programme…",
         syncingProgramScopeHint:
             "Synchronisation des bateaux, des sorties et des autres détails de l'espace de travail.",
+        programMissing: {
+            title: "Ce programme n'a pas encore été chargé sur cet appareil.",
+            networkHint:
+                "Il faut une connexion Internet pour le charger. Il s'affichera ici dès le retour du réseau.",
+            blockedHint:
+                "Ses données n'arrivent pas. L'état de la synchronisation, en haut de la page, dit pourquoi.",
+        },
         unableLoadSync: "Impossible de charger la synchronisation locale.",
         persistenceLimited:
             "Le stockage du navigateur (OPFS/SQLite) n'est pas disponible. L'espace de travail ne fonctionne qu'en ligne avec ce navigateur.",
