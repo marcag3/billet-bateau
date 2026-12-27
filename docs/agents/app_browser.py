@@ -74,8 +74,20 @@ VISIBLE_STATE = """() => {
         notices: texts('.q-notification', 200),
         errors: texts('.q-field--error .q-field__messages', 100),
         buttons: [...new Set(texts('button, [role=button], a.q-btn', 60))].slice(0, 60),
+        disabled: texts(':is(button, [role=button], a.q-btn):is(:disabled, [aria-disabled=true])', 60),
         page: texts('main', 500),
     };
+}"""
+
+# No CSRF token: Laravel accepts a request that the browser marks as coming from the same origin (Sec-Fetch-Site).
+API_CALL = """async ([method, path, body, timeout]) => {
+    const response = await fetch(path, {
+        method,
+        headers: { Accept: 'application/json', ...(body === null ? {} : { 'Content-Type': 'application/json' }) },
+        body: body === null ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(timeout),
+    });
+    return [response.status, await response.text()];
 }"""
 
 
@@ -220,6 +232,19 @@ class App:
             "(path) => document.querySelector('#app-root').__vue_app__.config.globalProperties.$router.push(path)",
             path.replace("{program}", self.program or ""),
         )
+
+    async def api(self, method, path, body=None):
+        """Calls the server from the page, with its session, and returns the status and the content: parsed JSON, or text.
+
+        `path` starts with /api, and may hold {program}. Any answer comes back, a 401 or a 500 too. Only a server that
+        does not answer raises an error: « Failed to fetch », or « signal timed out ».
+        """
+        path = path.replace("{program}", self.program or "")
+        status, text = await self.page.evaluate(API_CALL, [method, path, body, START_TIMEOUT_MS])
+        try:
+            return status, json.loads(text)
+        except ValueError:
+            return status, text
 
     async def fail_writes(self, table):
         """Makes the writes to this table fail on the device, until `fail_writes(None)` or a page load."""

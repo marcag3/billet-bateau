@@ -22,9 +22,22 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - To make a demo trip leave from its card, also click « Partir quand même »: the boat is still on the water with older demo trips. Reverting the departure leaves its `voyage_boat` row: delete it.
 - `await app.choose("Produit", "Rabaska")` picks an option, on a phone and in a long list too. A `q-select` without options does not open: after a page change, wait for its rows first.
 - `sign_in()` syncs the data of no program: open a page of each program online before you read it offline.
-- `await app.click_header(name)` clicks a button of the app bar, and `app.dialog()` finds the dialog on top, confirmations included.
+- `await app.click_header(name)` clicks a button of the app bar, which hides while the page is scrolled down, and `app.dialog()` finds the dialog on top, confirmations included.
 - Before you cut the network, wait for a row of the page: `sign_in()` does not load the data of the program, and the page then stays empty.
-- Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`) rather than for a duration. An action gives up after 10 seconds, and the failure prints the address, the dialogs, the notices and the buttons of the page: read them before the picture. A trap that caught you belongs in `app_browser.py` as a function rather than here as a line.
+- Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`) rather than for a duration. An action gives up after 10 seconds, and the failure prints the address, the dialogs, the notices and the buttons of the page, with the disabled ones: read them before the picture. A trap that caught you belongs in `app_browser.py` as a function rather than here as a line.
+
+## Call the API
+
+`app.api(method, path, body)` calls the server with the session of the page, to check that it refuses what the screen hides:
+
+```python
+status, me = await app.api("GET", "/api/auth/me")
+entry = {"op": "PATCH", "type": "boats", "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "data": {"name": "X"}}
+status, body = await app.api("POST", "/api/powersync/upload", {"crud": [entry]})
+assert body["results"][0]["status"] == "rejected", body  # the reasons are in its "errors"
+```
+
+An upload answers 200 even when it refuses an entry: read the `status` of each result. An entry that is accepted changes the local database: undo it. A GET to an address that does not exist answers 200 with the page of the app: `body` is then text.
 
 ## Read the emails
 
