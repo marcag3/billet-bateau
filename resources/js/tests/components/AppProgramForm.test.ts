@@ -1,12 +1,13 @@
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
 import AppProgramForm from '../../components/molecules/AppProgramForm.vue';
 import { createEmptyProgramEditFormValues } from '../../models/programs/programs.validation';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { settleDialogs } from '../mocks/dialogs';
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => ({ collections: { programs: shallowRef(null) }, isServerOutOfReach: ref(false) }),
@@ -14,6 +15,14 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 vi.mock('../../composables/useServerOutOfReach', () => ({ useServerOutOfReach: () => ref(false) }));
 
 enableAutoUnmount(afterEach);
+
+beforeEach(() => {
+    vi.useFakeTimers();
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 const TOO_LONG = '255 caractères au maximum : raccourcissez cette question.';
 const TOO_MANY = '20 questions au maximum : retirez celle-ci.';
@@ -58,9 +67,10 @@ const questionInputs = (wrapper: VueWrapper) =>
 const addButton = (wrapper: VueWrapper) =>
     wrapper.findAll('button').find((button) => button.text().includes(fr.programsCreate.addBookingQuestion))!;
 
+/** Waits for the answer of the form: its validation starts 5 ms after the submit. */
 async function submit(wrapper: VueWrapper): Promise<void> {
     await wrapper.get('form').trigger('submit');
-    await flushPromises();
+    await settleDialogs();
 }
 
 describe('the limits of the booking questions of a program', () => {
