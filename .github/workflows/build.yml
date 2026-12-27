@@ -53,7 +53,8 @@ jobs:
             VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}
             VITE_SENTRY_RELEASE=${{ github.sha }}
             SENTRY_RELEASE=${{ github.sha }}
-            SENTRY_UPLOAD=${{ github.ref_name == 'main' && 'true' || 'false' }}
+            SENTRY_ENVIRONMENT=${{ github.ref_name == 'main' && 'production' || 'staging' }}
+            SENTRY_UPLOAD=true
             SENTRY_ORG=${{ secrets.SENTRY_ORG }}
             SENTRY_PROJECT=${{ secrets.SENTRY_VUE_PROJECT }}
           secrets: |

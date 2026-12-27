@@ -127,18 +127,23 @@ ENV DISABLE_WAYFINDER=true
 ARG VITE_SENTRY_DSN=
 ARG VITE_SENTRY_RELEASE=
 ARG VITE_SENTRY_SEND_DEFAULT_PII=false
+ARG SENTRY_ENVIRONMENT=production
 ARG SENTRY_UPLOAD=false
 ARG SENTRY_ORG=
 ARG SENTRY_PROJECT=
 ENV VITE_SENTRY_DSN=$VITE_SENTRY_DSN
 ENV VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE
 ENV VITE_SENTRY_SEND_DEFAULT_PII=$VITE_SENTRY_SEND_DEFAULT_PII
+ENV VITE_SENTRY_ENVIRONMENT=$SENTRY_ENVIRONMENT
 ENV SENTRY_UPLOAD=$SENTRY_UPLOAD
 ENV SENTRY_ORG=$SENTRY_ORG
 ENV SENTRY_PROJECT=$SENTRY_PROJECT
 
 RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
     npm run build
+
+# The Sentry plugin deletes the source maps once it has sent them, but leaves the one of the service worker, built later.
+RUN find public/build -name '*.map' -delete
 
 ############################################
 # Production runtime target
@@ -149,7 +154,8 @@ WORKDIR /var/www/html
 
 ARG SENTRY_RELEASE=
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
-ENV SENTRY_ENVIRONMENT=production
+ARG SENTRY_ENVIRONMENT=production
+ENV SENTRY_ENVIRONMENT=$SENTRY_ENVIRONMENT
 
 # Built into the frontend above: the content security policy has to allow it.
 ARG VITE_SENTRY_DSN=

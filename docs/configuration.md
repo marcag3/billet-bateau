@@ -84,7 +84,7 @@ Dev: copy `.env.example` → `.env`, which works as it is, then run `composer se
 | `CUSTOMER_LOGIN_LINK_MINUTES`  | `30`                    | `config/bookings.php`    |
 | `SENTRY_LARAVEL_DSN`           | disabled                | `config/sentry.php`      |
 | `SENTRY_RELEASE`               | image `github.sha`      | `config/sentry.php`      |
-| `SENTRY_ENVIRONMENT`           | `production` in image   | `config/sentry.php`      |
+| `SENTRY_ENVIRONMENT`           | `production` in an image of `main`, else `staging`; build argument of the image | `config/sentry.php`, `resources/js/sentry.ts` |
 | `SENTRY_TRACES_SAMPLE_RATE`    | —                       | `config/sentry.php`      |
 | `VITE_SENTRY_DSN`              | disabled; build argument of the image | `resources/js/sentry.ts`, `config/csp.php` |
 | `CSP_ENFORCE`                  | `false` (reported in the browser console only) | `config/csp.php` |

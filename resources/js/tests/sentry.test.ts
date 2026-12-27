@@ -150,6 +150,18 @@ describe("an error of PowerSync", () => {
     });
 });
 
+describe("the environment", () => {
+    it.each([
+        ["is the one that the image was built for", "staging", "staging"],
+        ["is the mode of the build without one", "", "test"],
+    ])("%s", (_case, value, environment) => {
+        vi.stubEnv("VITE_SENTRY_ENVIRONMENT", value);
+        startSentry();
+
+        expect(Sentry.getClient()!.getOptions().environment).toBe(environment);
+    });
+});
+
 describe("personal data", () => {
     it.each([
         ["is left out by default", undefined, false],
