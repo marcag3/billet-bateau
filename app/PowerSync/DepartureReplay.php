@@ -134,7 +134,7 @@ final class DepartureReplay
         // Queued before the app said who staff saw: only a batch that also creates the departure tells.
         if ($seenIds === null || $seenIds instanceof Optional) {
             return $isOfAnother || ($this->lastCreation($position, $entry->id) !== null
-                && $voyage->passengers()->whereKeyNot($this->passengerIdsSent($this->crud, $entry->id))->exists());
+                && $voyage->passengers()->whereKeyNot($this->idsSent($this->crud, PowerSyncCrudType::Passengers, $entry->id))->exists());
         }
 
         $isUnseenOnBoard = $voyage->passengers()->whereKeyNot($seenIds)->exists();
@@ -178,17 +178,40 @@ final class DepartureReplay
      */
     private function isNeeded(int $position, string $voyageId, Trip $trip): bool
     {
+        $rest = $this->restUntilDeletion($position, $voyageId);
+
+        return $this->hasLeft($rest, $voyageId, $trip) || array_any(
+            $this->idsSent($rest, PowerSyncCrudType::Passengers, $voyageId),
+            fn (string $id): bool => ! $this->isDeletedLater($position, PowerSyncCrudType::Passengers, $id)
+                && ! DeletedRows::has(PowerSyncCrudType::Passengers, $id),
+        );
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    private function restUntilDeletion(int $position, string $voyageId): array
+    {
+        $rest = array_slice($this->crud, $position);
+        $deletedAt = array_find_key(
+            $rest,
+            fn (mixed $entry): bool => $this->isAbout($voyageId, $entry, PowerSyncCrudEntryData::OP_DELETE),
+        );
+
+        return array_slice($rest, 0, $deletedAt);
+    }
+
+    /**
+     * Whether the entries hold a start that the server never saw.
+     *
+     * @param  list<mixed>  $crud
+     */
+    private function hasLeft(array $crud, string $voyageId, Trip $trip): bool
+    {
         $status = null;
         $startedAt = null;
-        $rest = [];
 
-        foreach (array_slice($this->crud, $position) as $entry) {
-            if ($this->isAbout($voyageId, $entry, PowerSyncCrudEntryData::OP_DELETE)) {
-                break;
-            }
-
-            $rest[] = $entry;
-
+        foreach ($crud as $entry) {
             if ($this->isAbout($voyageId, $entry, PowerSyncCrudEntryData::OP_PATCH)) {
                 $status = $entry['data']['status'] ?? $status;
                 $startedAt = ($entry['data']['status'] ?? null) === VoyageStatus::Underway->value
@@ -197,15 +220,9 @@ final class DepartureReplay
             }
         }
 
-        $hasLeft = in_array($status, [VoyageStatus::Underway->value, VoyageStatus::Completed->value], true)
+        return in_array($status, [VoyageStatus::Underway->value, VoyageStatus::Completed->value], true)
             && is_string($startedAt)
             && ! VoyageCreation::hasStartedAt((string) $trip->getKey(), $startedAt);
-
-        return $hasLeft || array_any(
-            $this->passengerIdsSent($rest, $voyageId),
-            fn (string $id): bool => ! $this->isDeletedLater($position, PowerSyncCrudType::Passengers, $id)
-                && ! DeletedRows::has(PowerSyncCrudType::Passengers, $id),
-        );
     }
 
     /**
@@ -234,6 +251,16 @@ final class DepartureReplay
 
         if ($voyage === null) {
             return null;
+        }
+
+        $rest = $this->restUntilDeletion($position, $voyageId);
+
+        // The boat really left, and cannot leave without the boats and guides deleted with the departure.
+        if ($this->hasLeft($rest, $voyageId, $trip)) {
+            DeletedRows::forgetLastDeletedCrew([
+                ...$this->idsSent($rest, PowerSyncCrudType::VoyageBoat, $voyageId),
+                ...$this->idsSent($rest, PowerSyncCrudType::VoyageGuide, $voyageId),
+            ]);
         }
 
         $created = $this->lastCreation($position + 1, $voyageId);
@@ -297,14 +324,14 @@ final class DepartureReplay
      * @param  list<mixed>  $crud
      * @return list<string>
      */
-    private function passengerIdsSent(array $crud, string $voyageId): array
+    private function idsSent(array $crud, PowerSyncCrudType $type, string $voyageId): array
     {
-        $passengers = array_filter($crud, static fn (mixed $entry): bool => is_array($entry)
-            && ($entry['type'] ?? null) === PowerSyncCrudType::Passengers->value
+        $creations = array_filter($crud, static fn (mixed $entry): bool => is_array($entry)
+            && ($entry['type'] ?? null) === $type->value
             && ($entry['op'] ?? null) === PowerSyncCrudEntryData::OP_PUT
             && ($entry['data']['voyage_id'] ?? null) === $voyageId);
 
-        return array_values(array_filter(array_column($passengers, 'id'), is_string(...)));
+        return array_values(array_filter(array_column($creations, 'id'), is_string(...)));
     }
 
     private function isDeletedLater(int $position, PowerSyncCrudType $type, string $id): bool

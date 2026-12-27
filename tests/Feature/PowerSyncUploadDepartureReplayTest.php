@@ -14,6 +14,7 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -155,10 +156,14 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $this->assertSame($this->trip->getKey(), Voyage::query()->sole()->getKey());
     }
 
-    public function test_a_trip_that_left_brings_its_deleted_departure_back(): void
+    /**
+     * @param  list<string>  $appliedTypes
+     */
+    #[DataProvider('partsAppliedBeforeAStart')]
+    public function test_a_trip_that_left_brings_its_deleted_departure_back_with_its_boat_and_guide(array $appliedTypes): void
     {
         $crud = [$this->creation(), ...$this->crew(), $this->start()];
-        $this->uploadWithoutNotice([$crud[0]]);
+        $this->uploadWithoutNotice($this->only(array_slice($crud, 0, 3), $appliedTypes));
         $this->deleteDeparture();
 
         $this->uploadWithoutNotice($crud, $crud);
@@ -167,6 +172,83 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $this->assertSame(VoyageStatus::Underway, $voyage->status);
         $this->assertSame([$this->boat->getKey()], $voyage->boats->modelKeys());
         $this->assertSame([$this->guide->getKey()], $voyage->guides->modelKeys());
+    }
+
+    /**
+     * @return array<string, array{list<string>}>
+     */
+    public static function partsAppliedBeforeAStart(): array
+    {
+        return [
+            'departure' => [['voyages']],
+            'departure, boat and guide' => [['voyages', 'voyage_boat', 'voyage_guide']],
+        ];
+    }
+
+    public function test_a_boat_taken_off_before_the_departure_was_deleted_stays_off_when_the_trip_left(): void
+    {
+        [$takenOff, $guide] = $this->crew();
+        $otherBoat = Boat::factory()->create(['program_id' => $this->trip->program_id]);
+        $crud = [
+            $this->creation(),
+            $takenOff,
+            $guide,
+            $this->entry('PUT', 'voyage_boat', (string) Str::ulid(), ['voyage_id' => $this->trip->getKey(), 'boat_id' => $otherBoat->getKey()]),
+            $this->start(),
+        ];
+        $this->uploadWithoutNotice(array_slice($crud, 0, 4), [$this->entry('DELETE', 'voyage_boat', $takenOff['id'])]);
+        // The clock of the database stands still during a test.
+        DB::table('deleted_rows')->where('id', $takenOff['id'])->update(['deleted_at' => now()->subMinute()]);
+        $this->deleteDeparture();
+
+        $this->uploadWithoutNotice($crud, $crud);
+
+        $voyage = Voyage::query()->sole();
+        $this->assertSame([$otherBoat->getKey()], $voyage->boats->modelKeys());
+        $this->assertSame([$this->guide->getKey()], $voyage->guides->modelKeys());
+    }
+
+    public function test_a_guest_alone_brings_the_departure_back_without_the_boat_and_guide_deleted_with_it(): void
+    {
+        $crud = [$this->creation(), ...$this->crew(), ...$this->boarding()];
+        $this->uploadWithoutNotice(array_slice($crud, 0, 3));
+        $this->deleteDeparture();
+
+        $this->uploadWithoutNotice($crud);
+
+        $this->assertOnlyOnBoard($crud[4]['id']);
+        $this->assertDatabaseEmpty('voyage_boat');
+        $this->assertDatabaseEmpty('voyage_guide');
+    }
+
+    /**
+     * Another device boarded the same guest, and staff took them off with every boarding that the server had.
+     */
+    #[DataProvider('secondBoardings')]
+    public function test_a_guest_taken_off_with_the_departure_comes_back_only_for_a_boarding_that_staff_never_saw(bool $isBoardingSynced, bool $isCreatedByBoth): void
+    {
+        $second = [...($isCreatedByBoth ? [$this->creation()] : []), ...$this->boarding()];
+        $this->uploadWithoutNotice([$this->creation(), ...$this->boarding()], ...($isBoardingSynced ? [$second] : []));
+        $this->deleteDeparture();
+
+        foreach (range(1, 2) as $_) {
+            $this->uploadWithoutNotice($second);
+
+            $isBoardingSynced ? $this->assertNoDeparture() : $this->assertOnlyOnBoard(array_last($second)['id']);
+        }
+    }
+
+    /**
+     * @return array<string, array{bool, bool}>
+     */
+    public static function secondBoardings(): array
+    {
+        return [
+            'applied without an answer' => [true, false],
+            'applied without an answer, with the departure' => [true, true],
+            'never applied' => [false, false],
+            'never applied, with the departure' => [false, true],
+        ];
     }
 
     public function test_a_start_sent_after_its_departure_was_deleted_is_refused_because_the_departure_is_gone(): void
