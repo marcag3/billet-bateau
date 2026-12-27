@@ -46,6 +46,11 @@ PROFILE = "/tmp/profile"
 SESSIONS = "/sessions"  # kept between two runs by browser.sh
 START_TIMEOUT_MS = 30_000
 ACTION_TIMEOUT_MS = 10_000  # a click on a control that is not there fails early; a slower one passes its own `timeout`
+ROUTER = "document.querySelector('#app-root, #public-root').__vue_app__.config.globalProperties.$router"
+# The addresses of the app when it has no page at this one, else null.
+KNOWN_PATHS = f"""(path) => {ROUTER}.resolve(path).params.pathMatch === undefined
+    ? null
+    : {ROUTER}.getRoutes().map((route) => route.path).filter((known) => !known.includes('pathMatch'))"""
 TO_CHECK = re.compile("[1-9][0-9]* (changements? à vérifier|changes? to check)")  # in the name of the sync button
 SERVERS = {"app": 80, "sync": 6080}  # their ports on the host
 
@@ -310,10 +315,13 @@ class App:
 
         On a public page, it goes to another public page: open the first one with `page.goto()`.
         """
-        change = self.page.evaluate(
-            "(path) => document.querySelector('#app-root, #public-root').__vue_app__.config.globalProperties.$router.push(path)",
-            path.replace("{program}", self.program or ""),
-        )
+        path = path.replace("{program}", self.program or "")
+        known = await self.page.evaluate(KNOWN_PATHS, path)
+        if known is not None:
+            last = path.split("?")[0].rsplit("/", 1)[-1]
+            near = [other for other in known if last in other.split("/")] + difflib.get_close_matches(path, known, n=5, cutoff=0.4)
+            raise ValueError(f"No page has the address {path!r}. The closest ones: {', '.join(dict.fromkeys(near)) or known}")
+        change = self.page.evaluate(f"(path) => {ROUTER}.push(path)", path)
         try:
             await asyncio.wait_for(change, 10)
         except TimeoutError:
