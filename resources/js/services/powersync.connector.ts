@@ -1,7 +1,8 @@
-import type {
-    CommonPowerSyncDatabase,
-    CrudEntry,
-    PowerSyncBackendConnector,
+import {
+    UpdateType,
+    type CommonPowerSyncDatabase,
+    type CrudEntry,
+    type PowerSyncBackendConnector,
 } from "@powersync/common";
 import { credentials, upload } from "../routes/api/powersync";
 import { JsonRequestError, requestJson } from "./http.client";
@@ -47,6 +48,8 @@ function timesBeforeChange({ table, opData, previousValues }: CrudEntry): Record
 /** The previous values name a refused deletion on this device; `undefined` leaves them out of the JSON. */
 function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
     const extra: Record<string, unknown> = {
+        // Not a column of the client schema, so PowerSync leaves it out. The payload keeps its shape all the same.
+        ...(entry.op === UpdateType.PUT && { id: entry.id }),
         ...timesBeforeChange(entry),
         ...(entry.metadata != null && (JSON.parse(entry.metadata) as Record<string, unknown>)),
     };

@@ -39,7 +39,7 @@ function clientColumns(): Record<string, string[]> {
     return Object.fromEntries(
         Object.entries(appPowerSyncSchema.props).filter(([, definition]) => !definition.localOnly).map(([table, definition]) => [
             table,
-            [...new Set(['id', ...definition.columns.map((column) => column.name)])].sort(),
+            ['id', ...definition.columns.map((column) => column.name)].sort(),
         ]),
     );
 }
@@ -47,6 +47,10 @@ function clientColumns(): Record<string, string[]> {
 describe('synced columns', () => {
     it('match between the sync streams and the client schema', () => {
         expect(clientColumns()).toEqual(syncedColumns());
+    });
+
+    it('make a schema that PowerSync accepts: it only warns, at each start', () => {
+        expect(() => appPowerSyncSchema.validate()).not.toThrow();
     });
 
     it('match between the sync streams and the collections', () => {

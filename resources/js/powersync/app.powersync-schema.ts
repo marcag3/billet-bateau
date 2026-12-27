@@ -12,7 +12,6 @@ function keepPrevious(...columns: string[]) {
 const WITH_METADATA = { trackMetadata: true };
 
 const programsTable = new Table({
-    id: column.text,
     name: column.text,
     description: column.text,
     theme_color: column.text,
@@ -36,14 +35,12 @@ const programsTable = new Table({
 }, keepPrevious('name', 'timezone'));
 
 const programUserTable = new Table({
-    id: column.text,
     program_id: column.text,
     user_id: column.text,
     role: column.text,
 });
 
 const boatTypesTable = new Table({
-    id: column.text,
     program_id: column.text,
     name: column.text,
     banner_object_key: column.text,
@@ -54,7 +51,6 @@ const boatTypesTable = new Table({
 }, keepPrevious('program_id', 'name'));
 
 const boatsTable = new Table({
-    id: column.text,
     boat_type_id: column.text,
     program_id: column.text,
     name: column.text,
@@ -63,7 +59,6 @@ const boatsTable = new Table({
 }, keepPrevious('program_id', 'name'));
 
 const productsTable = new Table({
-    id: column.text,
     program_id: column.text,
     boat_type_id: column.text,
     water_route_id: column.text,
@@ -78,7 +73,6 @@ const productsTable = new Table({
 }, keepPrevious('program_id', 'name'));
 
 const tripsTable = new Table({
-    id: column.text,
     program_id: column.text,
     product_id: column.text,
     scheduled_departure_at: column.text,
@@ -86,7 +80,6 @@ const tripsTable = new Table({
 }, { ...keepPrevious('program_id', 'product_id', 'scheduled_departure_at'), ...WITH_METADATA });
 
 const ticketTypesTable = new Table({
-    id: column.text,
     program_id: column.text,
     title: column.text,
     price_cents: column.integer,
@@ -98,7 +91,6 @@ const ticketTypesTable = new Table({
 }, keepPrevious('program_id', 'title'));
 
 const bookingTicketsTable = new Table({
-    id: column.text,
     booking_id: column.text,
     ticket_type_id: column.text,
     name: column.text,
@@ -110,7 +102,6 @@ const bookingTicketsTable = new Table({
 }, keepPrevious('booking_id', 'name', 'email'));
 
 const bookingsTable = new Table({
-    id: column.text,
     program_id: column.text,
     trip_id: column.text,
     contact_name: column.text,
@@ -124,7 +115,6 @@ const bookingsTable = new Table({
 }, { ...keepPrevious('program_id', 'trip_id', 'contact_name', 'contact_email', 'contact_phone'), ...WITH_METADATA });
 
 const waterRoutesTable = new Table({
-    id: column.text,
     program_id: column.text,
     name: column.text,
     trace: column.text,
@@ -133,13 +123,11 @@ const waterRoutesTable = new Table({
 }, keepPrevious('program_id', 'name'));
 
 const templateDaysTable = new Table({
-    id: column.text,
     program_id: column.text,
     name: column.text,
 }, keepPrevious('program_id', 'name'));
 
 const templateDaySlotsTable = new Table({
-    id: column.text,
     template_day_id: column.text,
     product_id: column.text,
     sort_order: column.integer,
@@ -152,21 +140,18 @@ const templateDaySlotsTable = new Table({
 }, keepPrevious('template_day_id', 'departure_time'));
 
 const templateDayDatesTable = new Table({
-    id: column.text,
     program_id: column.text,
     template_day_id: column.text,
     service_date: column.text,
 }, keepPrevious('program_id', 'template_day_id', 'service_date'));
 
 const guidesTable = new Table({
-    id: column.text,
     program_id: column.text,
     name: column.text,
     staff_user_id: column.text,
 }, keepPrevious('program_id', 'name'));
 
 const voyagesTable = new Table({
-    id: column.text,
     program_id: column.text,
     user_id: column.text,
     trip_id: column.text,
@@ -183,7 +168,6 @@ const voyagesTable = new Table({
 });
 
 const passengersTable = new Table({
-    id: column.text,
     voyage_id: column.text,
     name: column.text,
     booking_id: column.text,
@@ -192,13 +176,11 @@ const passengersTable = new Table({
 }, keepPrevious('voyage_id', 'name', 'booking_id', 'notes'));
 
 const voyageBoatTable = new Table({
-    id: column.text,
     voyage_id: column.text,
     boat_id: column.text,
 }, keepPrevious('voyage_id', 'boat_id'));
 
 const voyageGuideTable = new Table({
-    id: column.text,
     voyage_id: column.text,
     guide_id: column.text,
 }, keepPrevious('voyage_id', 'guide_id'));

@@ -20,7 +20,7 @@ type QueuedWrite = {
 export function createTestDatabase(queue: QueuedWrite[] = []) {
     const sqlite = new DatabaseSync(':memory:');
     for (const [table, { columns }] of Object.entries(appPowerSyncSchema.props)) {
-        const names = [...new Set(['id', ...columns.map((column) => column.name)])];
+        const names = ['id', ...columns.map((column) => column.name)];
         sqlite.exec(`CREATE TABLE "${table}" (${names.map((name) => `"${name}"`).join(', ')})`);
     }
 

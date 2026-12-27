@@ -332,6 +332,19 @@ describe("the message after an upload", () => {
     });
 });
 
+test("a new row carries its id in its data too, as it always did, and a change does not", async () => {
+    const database = createTestDatabase([
+        { op: "PUT", type: "guides", id: "guide", data: { name: "Alex" } },
+        { op: "PATCH", type: "guides", id: "guide", data: { name: "Alexe" } },
+    ]);
+    requestJson.mockResolvedValue({ results: [applied, applied] });
+
+    await upload(database);
+
+    const { crud } = JSON.parse(requestJson.mock.calls[0]![1].body) as { crud: { data: unknown }[] };
+    expect(crud.map(({ data }) => data)).toEqual([{ id: "guide", name: "Alex" }, { name: "Alexe" }]);
+});
+
 describe("failed uploads", () => {
     const write = { op: "PATCH", type: "guides", id: "guide" } as const;
     const block = ({ all }: TestDatabase) => all("SELECT * FROM upload_blocks");
