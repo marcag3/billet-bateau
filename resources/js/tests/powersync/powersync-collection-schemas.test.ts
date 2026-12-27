@@ -33,6 +33,12 @@ describe('PowerSync collection Zod schemas', () => {
         expect(parsed.is_active).toBe(true);
     });
 
+    it('takes a program whose description is over the limit of the form: any change of a row checks all of it', () => {
+        const description = 'a'.repeat(1200);
+
+        expect(programSchema.parse({ id: '01HQABCDEFGHJKMNPQRSTVWXYZ', description }).description).toBe(description);
+    });
+
     it('parses program is_active from in-memory boolean rows', () => {
         const parsed = programSchema.parse({
             id: '01HQABCDEFGHJKMNPQRSTVWXYZ',

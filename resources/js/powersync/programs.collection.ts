@@ -10,10 +10,7 @@ export const programSchema = z.object({
         .min(1, "Program name is required")
         .nullable()
         .default(null),
-    description: z.string()
-        .max(1000, "Description must be under 1000 characters")
-        .nullable()
-        .default(null),
+    description: z.string().nullable().default(null),
     theme_color: z.string()
         .regex(/^#[0-9a-fA-F]{6}$/, "Theme color must be a valid hex color (e.g. #FF5733)")
         .nullable()

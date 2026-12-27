@@ -24,6 +24,9 @@ class Program extends Model
     use HasUlids;
     use ResolvesMediaUrl;
 
+    /** Also the limit of the form, in `programs.validation.ts`. */
+    public const int DESCRIPTION_MAX_LENGTH = 1000;
+
     protected $fillable = [
         'id',
         'name',

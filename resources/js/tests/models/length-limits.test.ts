@@ -1,13 +1,57 @@
 import type { TypedSchema } from 'vee-validate';
 import { describe, expect, it } from 'vitest';
-import { createBookingEditFormSchema, createBookingTicketRowSchema } from '../../models/bookings/bookings.validation';
+import textLimits from '../../../../tests/Fixtures/text-limits.json';
+import { createBoatTypeFormSchema } from '../../models/boat-types/boat-types.validation';
+import { createBoatCreateFormSchema } from '../../models/boats/boats.validation';
+import {
+    createBookingAdminFormSchema,
+    createBookingEditFormSchema,
+    createBookingTicketRowSchema,
+} from '../../models/bookings/bookings.validation';
+import { createGuideFormSchema } from '../../models/guides/guides.validation';
+import { createProductUpsertFormSchema } from '../../models/products/products.validation';
 import { createProgramCreateFormSchema, createProgramEditFormSchema } from '../../models/programs/programs.validation';
 import { createWalkInBookingContactFormSchema } from '../../models/public-booking/public-booking.validation';
+import { createTemplateDayFormSchema } from '../../models/template-days/template-days.validation';
+import { createTicketTypeFormSchema } from '../../models/ticket-types/ticket-types.validation';
+import { createWaterRouteFormSchema } from '../../models/water-routes/water-routes.validation';
 import { setLocale, translate } from '../../utilities/i18n';
 
-const forms: { form: string; schema: () => TypedSchema; field: string; max: number }[] = [
-    { form: 'new program', schema: () => createProgramCreateFormSchema(translate), field: 'emailSignature', max: 1000 },
-    { form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'emailSignature', max: 1000 },
+type FormField = { form: string; schema: () => TypedSchema; field: string };
+
+const formsByColumn: Record<string, FormField[]> = {
+    'programs.name': [
+        { form: 'new program', schema: () => createProgramCreateFormSchema(translate), field: 'name' },
+        { form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'name' },
+    ],
+    'programs.description': [
+        { form: 'new program', schema: () => createProgramCreateFormSchema(translate), field: 'description' },
+        { form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'description' },
+    ],
+    'programs.email_signature': [
+        { form: 'new program', schema: () => createProgramCreateFormSchema(translate), field: 'emailSignature' },
+        { form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'emailSignature' },
+    ],
+    'boats.name': [{ form: 'boat', schema: () => createBoatCreateFormSchema(translate), field: 'name' }],
+    'boat_types.name': [{ form: 'boat type', schema: () => createBoatTypeFormSchema(translate), field: 'name' }],
+    'products.name': [{ form: 'product', schema: () => createProductUpsertFormSchema(translate), field: 'name' }],
+    'products.description': [{ form: 'product', schema: () => createProductUpsertFormSchema(translate), field: 'description' }],
+    'water_routes.name': [{ form: 'route', schema: () => createWaterRouteFormSchema(translate), field: 'name' }],
+    'ticket_types.title': [{ form: 'ticket type', schema: () => createTicketTypeFormSchema(translate), field: 'title' }],
+    'template_days.name': [{ form: 'template day', schema: () => createTemplateDayFormSchema(translate), field: 'name' }],
+    'guides.name': [{ form: 'guide', schema: () => createGuideFormSchema(translate), field: 'name' }],
+    'bookings.contact_name': [
+        { form: 'new booking', schema: () => createBookingAdminFormSchema(translate), field: 'contact_name' },
+        { form: 'booking', schema: () => createBookingEditFormSchema(translate), field: 'contact_name' },
+        { form: 'walk-in booking', schema: () => createWalkInBookingContactFormSchema(translate), field: 'contact_name' },
+    ],
+    'booking_tickets.name': [{ form: 'ticket', schema: () => createBookingTicketRowSchema(translate), field: 'name' }],
+};
+
+const texts = textLimits.cases.flatMap(({ type, column, max }) =>
+    (formsByColumn[`${type}.${column}`] ?? []).map((form) => ({ ...form, max })),
+);
+const emails = [
     { form: 'booking', schema: () => createBookingEditFormSchema(translate), field: 'contact_email', max: 255 },
     { form: 'ticket', schema: () => createBookingTicketRowSchema(translate), field: 'email', max: 255 },
     { form: 'walk-in booking', schema: () => createWalkInBookingContactFormSchema(translate), field: 'contact_email', max: 255 },
@@ -16,7 +60,11 @@ const forms: { form: string; schema: () => TypedSchema; field: string; max: numb
 /** A valid address of this length. */
 const text = (length: number): string => 'a@example.com'.padStart(length, 'a');
 
-describe.each(forms)('$field of a $form', ({ schema, field, max }) => {
+it('knows a form for each text that the server limits', () => {
+    expect(Object.keys(formsByColumn)).toEqual(textLimits.cases.map(({ type, column }) => `${type}.${column}`));
+});
+
+describe.each([...texts, ...emails])('$field of a $form', ({ schema, field, max }) => {
     const errorsOf = async (value: string) =>
         (await schema().parse({ [field]: value })).errors.find(({ path }) => path === field)?.errors;
 
@@ -27,6 +75,6 @@ describe.each(forms)('$field of a $form', ({ schema, field, max }) => {
         setLocale(locale);
 
         expect(await errorsOf(text(max + 1))).toEqual([message]);
-        expect(await errorsOf(text(max))).toBeUndefined();
+        expect(await errorsOf(` ${text(max)} `)).toBeUndefined();
     });
 });

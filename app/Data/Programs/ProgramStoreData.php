@@ -2,6 +2,7 @@
 
 namespace App\Data\Programs;
 
+use App\Models\Program;
 use App\Rules\ValidIanaTimezone;
 use App\Support\BookingQuestions;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -35,7 +36,7 @@ final class ProgramStoreData extends Data
         return [
             'id' => ['nullable', 'ulid'],
             'name' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:'.Program::DESCRIPTION_MAX_LENGTH],
             'theme_color' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'is_active' => ['required', 'boolean'],
             'slug' => ['required', 'string', 'max:255', 'lowercase', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/u'],

@@ -112,4 +112,11 @@ class ProgramControllerTest extends TestCase
             'timezone' => 'America/Toronto',
         ])->assertUnprocessable();
     }
+
+    public function test_store_refuses_a_description_past_its_limit(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->postJson('/api/programs', ['description' => str_repeat('é', 1001)])
+            ->assertJsonValidationErrors('description');
+    }
 }

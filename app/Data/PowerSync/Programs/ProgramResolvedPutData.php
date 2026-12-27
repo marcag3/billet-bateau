@@ -44,6 +44,7 @@ final class ProgramResolvedPutData extends Data
     {
         return [
             'name' => ['required', 'string', 'max:255'],
+            // Its limit is for the one that is sent: the saved one may be older than it.
             'description' => ['nullable', 'string'],
             'theme_color' => ['required', 'string', 'regex:/^#([0-9a-fA-F]{6})$/'],
             'is_active' => ['required', 'boolean'],

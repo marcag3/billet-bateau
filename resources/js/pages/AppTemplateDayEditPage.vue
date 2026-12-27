@@ -10,9 +10,9 @@
 
         <template v-if="currentTemplateDay">
             <AppCardSection :label="t('templateDaysList.detailsSection')">
-                <q-form @submit.prevent="onSaveNameSubmit">
+                <q-form ref="nameFormRef" @submit.prevent="onSaveNameSubmit">
                     <div class="column gap-4">
-                        <q-input v-model="editName" outlined :label="t('templateDaysList.name')"
+                        <q-input v-model="editName" v-bind="editNameProps" outlined :label="t('templateDaysList.name')"
                             :disable="isSavingName" />
                         <q-btn color="primary" type="submit" :label="t('templateDaysList.saveChanges')"
                             :loading="isSavingName" :disable="isSavingName" class="self-start" />
@@ -71,9 +71,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { useForm } from "vee-validate";
+import { computed, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
-import { useQuasar } from "quasar";
+import { useQuasar, type QForm } from "quasar";
 import { useRoute } from "vue-router";
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
@@ -94,6 +95,12 @@ import {
     deleteTemplateDaySlotRow,
     patchTemplateDaySlotRow,
 } from "../models/template-day-slots/template-day-slots.model";
+import {
+    createTemplateDayFormSchema,
+    type TemplateDayFormValues,
+} from "../models/template-days/template-days.validation";
+import { focusFirstInvalidField } from "../validation/focus-first-invalid-field";
+import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { normalizeTime } from "../utilities/datetime-input";
 import { formatSlotTime, slotProduct, slotTimeHm } from "../utilities/template-day-slot";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
@@ -101,6 +108,7 @@ import { useFormBaseline } from "../composables/useFormBaseline";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { useProgramProductDetails } from "../composables/useProgramProductDetails";
+import { useSavedValues } from "../composables/useSavedValues";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
 import AppFormDialog from "../components/molecules/AppFormDialog.vue";
@@ -170,31 +178,22 @@ const showNotFound = computed(
 
 // --- Name edit ---
 
-const editName = ref("");
-const isSavingName = ref(false);
+const nameFormRef = useTemplateRef<QForm>("nameFormRef");
+const nameForm = useForm<TemplateDayFormValues>({
+    validationSchema: createTemplateDayFormSchema(t),
+    initialValues: { name: "" },
+});
+const { isSubmitting: isSavingName } = nameForm;
+const [editName, editNameProps] = createQuasarFieldBinder(nameForm.defineField)("name");
 
-watch(
-    currentTemplateDay,
-    (td) => {
-        if (td) {
-            editName.value = String(td.name ?? "");
-        }
-    },
-    { immediate: true },
-);
+useSavedValues(nameForm, () => {
+    const td = currentTemplateDay.value;
+    return td === null ? null : { id: String(td.id), values: { name: String(td.name ?? "") } };
+});
 
-async function onSaveNameSubmit() {
+const saveName = nameForm.handleSubmit(async ({ name }) => {
     const td = currentTemplateDay.value;
     if (!td) return;
-    const name = editName.value.trim();
-    if (name.length === 0) {
-        $q.notify({
-            type: "negative",
-            message: t("templateDaysList.nameRequired"),
-        });
-        return;
-    }
-    isSavingName.value = true;
     await runWithNotify(
         async () => {
             await writeLocally("template_days", (templateDays) =>
@@ -208,7 +207,11 @@ async function onSaveNameSubmit() {
             errorGeneric: t("templateDaysList.errorGeneric"),
         },
     );
-    isSavingName.value = false;
+});
+
+async function onSaveNameSubmit(event?: Event): Promise<void> {
+    await saveName(event);
+    await focusFirstInvalidField(nameFormRef.value);
 }
 
 // --- Products ---

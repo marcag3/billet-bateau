@@ -43,6 +43,13 @@ export function zRequiredTrimmedString(requiredMessage: string): z.ZodString {
     return z.string().trim().min(1, requiredMessage);
 }
 
+/** Same limit as the server, for the names that staff give: a guest who books online has `GUEST_NAME_MAX_LENGTH`. */
+export const NAME_MAX_LENGTH = 255;
+
+export function zRequiredName(requiredMessage: string, tooLongMessage: string): z.ZodString {
+    return zRequiredTrimmedString(requiredMessage).max(NAME_MAX_LENGTH, tooLongMessage);
+}
+
 /**
  * Required trimmed string, lowercased for persistence (e.g. URL slugs).
  */

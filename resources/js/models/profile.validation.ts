@@ -1,16 +1,17 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
 import {
+    NAME_MAX_LENGTH,
+    zRequiredName,
     zRequiredPassword,
-    zRequiredTrimmedString,
     zTrimmedEmail,
 } from '../validation/zod-fields';
 
-export type Translator = (key: string) => string;
+export type Translator = (key: string, named?: Record<string, unknown>) => string;
 
 function createProfileZodSchema(t: Translator) {
     return z.object({
-        name: zRequiredTrimmedString(t('profile.validationRequired')),
+        name: zRequiredName(t('profile.validationRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH })),
         email: zTrimmedEmail(
             t('profile.validationRequired'),
             t('profile.validationEmail'),

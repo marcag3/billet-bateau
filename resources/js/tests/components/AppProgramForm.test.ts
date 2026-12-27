@@ -21,7 +21,7 @@ const ADD_STOPPED = '20 questions au maximum : retirez-en une pour en ajouter un
 
 const questions = (count: number): string[] => Array.from({ length: count }, (_, index) => `Question no ${index + 1} ?`);
 
-async function mountForm(savedQuestions: string[] | null = null) {
+async function mountForm(savedQuestions: string[] | null = null, savedDescription = '') {
     const submitFn = vi.fn().mockResolvedValue('program-1');
     const wrapper = mount(AppProgramForm, {
         attachTo: document.body,
@@ -36,6 +36,7 @@ async function mountForm(savedQuestions: string[] | null = null) {
                           ...createEmptyProgramEditFormValues(),
                           name: 'Avant',
                           slug: 'avant',
+                          description: savedDescription,
                           startDate: '2026-06-01',
                           endDate: '2026-09-01',
                       },
@@ -50,6 +51,8 @@ async function mountForm(savedQuestions: string[] | null = null) {
 }
 
 const nameInput = (wrapper: VueWrapper) => wrapper.findAll<HTMLInputElement>('input')[0]!;
+const descriptionInput = (wrapper: VueWrapper) =>
+    wrapper.get<HTMLTextAreaElement>(`textarea[aria-label="${fr.programsCreate.description}"]`);
 const questionInputs = (wrapper: VueWrapper) =>
     wrapper.findAll<HTMLInputElement>('input').filter((input) => /^Question \d+$/.test(input.attributes('aria-label') ?? ''));
 const addButton = (wrapper: VueWrapper) =>
@@ -126,5 +129,40 @@ describe('the limits of the booking questions of a program', () => {
         await inputs[2]!.setValue('Autre ?');
         await submit(wrapper);
         expect(submitFn).toHaveBeenCalledOnce();
+    });
+});
+
+describe('the limit of the description of a program', () => {
+    const TOO_LONG_DESCRIPTION = 'Trop long : 1000 caractères au maximum.';
+
+    it('refuses a longer one next to it, and moves the focus there', async () => {
+        const { wrapper, submitFn } = await mountForm([]);
+        const description = descriptionInput(wrapper);
+        await description.setValue('é'.repeat(1001));
+        await submit(wrapper);
+
+        expect(submitFn).not.toHaveBeenCalled();
+        expect(description.element.closest('.q-field')?.textContent).toContain(TOO_LONG_DESCRIPTION);
+        expect(document.activeElement).toBe(description.element);
+
+        await description.setValue(` ${'é'.repeat(1000)} `);
+        await submit(wrapper);
+        expect(submitFn).toHaveBeenCalledOnce();
+    });
+
+    it('lets a program already over it save its other fields, until its description changes', async () => {
+        const saved = 'é'.repeat(1200);
+        const { wrapper, submitFn } = await mountForm([], saved);
+        await nameInput(wrapper).setValue('Après');
+        await submit(wrapper);
+
+        expect(submitFn).toHaveBeenCalledWith(
+            expect.objectContaining({ values: expect.objectContaining({ name: 'Après', description: saved }) }),
+        );
+
+        await descriptionInput(wrapper).setValue(`${saved}!`);
+        await submit(wrapper);
+        expect(submitFn).toHaveBeenCalledOnce();
+        expect(wrapper.text()).toContain(TOO_LONG_DESCRIPTION);
     });
 });

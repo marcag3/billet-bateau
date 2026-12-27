@@ -2,9 +2,10 @@ import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
 import {
     coerceStringInput,
+    NAME_MAX_LENGTH,
     zHexColorSix,
     zLowercaseSlug,
-    zRequiredTrimmedString,
+    zRequiredName,
 } from '../../validation/zod-fields';
 import { defaultProgramDateRange, normalizeThemeColor } from '../../utilities/program-helpers';
 import { foldUnicodeForProgramSlug } from '../../utilities/program-slug';
@@ -22,6 +23,24 @@ const programTimezone = (t: Translator) =>
         .string()
         .min(1, t('programsCreate.validationRequired'))
         .refine((value) => isSupportedTimezone(value), t('programsCreate.validationTimezone'));
+
+/** Same limit as `App\Models\Program::DESCRIPTION_MAX_LENGTH`. */
+const DESCRIPTION_MAX_LENGTH = 1000;
+
+/**
+ * @param savedDescription Gives the one that the program already has, accepted as it is: it may be older than the limit.
+ */
+const description = (t: Translator, savedDescription: () => string = () => '') =>
+    z.preprocess(
+        coerceStringInput,
+        z
+            .string()
+            .trim()
+            .refine(
+                (value) => value.length <= DESCRIPTION_MAX_LENGTH || value === savedDescription().trim(),
+                t('common.tooLong', { max: DESCRIPTION_MAX_LENGTH }),
+            ),
+    );
 
 /** Same limit as the server. */
 const EMAIL_SIGNATURE_MAX_LENGTH = 1000;
@@ -72,8 +91,8 @@ function createProgramCreateZodSchema(t: Translator) {
     return withProgramDateOrder(
         t,
         z.object({
-            name: zRequiredTrimmedString(t('programsCreate.validationRequired')),
-            description: z.string(),
+            name: zRequiredName(t('programsCreate.validationRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH })),
+            description: description(t),
             themeColor: zHexColorSix(t('programsCreate.validationHex')),
             isActive: z.boolean(),
             startDate: isoYmd(t),
@@ -115,12 +134,12 @@ export function createProgramCreateFormSchema(t: Translator) {
     return toTypedSchema(createProgramCreateZodSchema(t));
 }
 
-export function createProgramEditZodSchema(t: Translator) {
+export function createProgramEditZodSchema(t: Translator, savedDescription?: () => string) {
     return withProgramDateOrder(
         t,
         z.object({
-            name: zRequiredTrimmedString(t('programsCreate.validationRequired')),
-            description: z.preprocess(coerceStringInput, z.string().trim()),
+            name: zRequiredName(t('programsCreate.validationRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH })),
+            description: description(t, savedDescription),
             themeColor: z.preprocess(
                 coerceStringInput,
                 zHexColorSix(t('programsCreate.validationHex')).transform((hex) =>
@@ -158,6 +177,6 @@ export function createEmptyProgramEditFormValues(): ProgramEditFormValues {
 /**
  * Program edit form — aligns with updateProgramWithOptionalAddress.
  */
-export function createProgramEditFormSchema(t: Translator) {
-    return toTypedSchema(createProgramEditZodSchema(t));
+export function createProgramEditFormSchema(t: Translator, savedDescription?: () => string) {
+    return toTypedSchema(createProgramEditZodSchema(t, savedDescription));
 }

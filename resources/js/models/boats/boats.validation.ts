@@ -1,14 +1,14 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
-import { zRequiredTrimmedString, zRequiredWholeNumber } from '../../validation/zod-fields';
+import { NAME_MAX_LENGTH, zRequiredName, zRequiredWholeNumber } from '../../validation/zod-fields';
 
-export type Translator = (key: string) => string;
+export type Translator = (key: string, named?: Record<string, unknown>) => string;
 
 /**
  * Boat or boat-type name field — trim + required (shared i18n key with boat-types form).
  */
 export function boatEntityNameSchema(t: Translator) {
-    return zRequiredTrimmedString(t('boatsList.nameRequired'));
+    return zRequiredName(t('boatsList.nameRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH }));
 }
 
 const boatTypeIdValueSchema = z.preprocess(

@@ -1,12 +1,13 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
 import {
+    NAME_MAX_LENGTH,
+    zRequiredName,
     zRequiredPassword,
-    zRequiredTrimmedString,
     zTrimmedEmail,
 } from '../validation/zod-fields';
 
-export type Translator = (key: string) => string;
+export type Translator = (key: string, named?: Record<string, unknown>) => string;
 
 function createLoginZodSchema(t: Translator) {
     return z.object({
@@ -24,7 +25,7 @@ export function createLoginFormSchema(t: Translator) {
 function createSetupZodSchema(t: Translator) {
     return z
         .object({
-            organizationName: zRequiredTrimmedString(t('setup.validationRequired')),
+            organizationName: zRequiredName(t('setup.validationRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH })),
             email: zTrimmedEmail(t('setup.validationRequired'), t('auth.validationEmail')),
             password: zRequiredPassword(t('setup.validationRequired')),
             passwordConfirmation: zRequiredPassword(t('setup.validationRequired')),

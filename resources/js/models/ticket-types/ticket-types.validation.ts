@@ -1,9 +1,9 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
 import { parsePriceInput } from '../../utilities/price-input';
-import { zOptionalWholeNumber, zRequiredTrimmedString } from '../../validation/zod-fields';
+import { NAME_MAX_LENGTH, zOptionalWholeNumber, zRequiredName } from '../../validation/zod-fields';
 
-export type Translator = (key: string) => string;
+export type Translator = (key: string, named?: Record<string, unknown>) => string;
 
 type TicketTypeFormSchemaOptions = {
     editingTicketTypeId?: string | null;
@@ -14,7 +14,7 @@ function createTicketTypeFormZodSchema(t: Translator, options: TicketTypeFormSch
 
     return z
         .object({
-            title: zRequiredTrimmedString(t('ticketTypesList.validationTitleRequired')),
+            title: zRequiredName(t('ticketTypesList.validationTitleRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH })),
             /** As typed, in dollars: `parsePriceInput` gives the cents. */
             price: z
                 .string()

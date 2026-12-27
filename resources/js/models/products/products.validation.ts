@@ -2,11 +2,15 @@ import { toTypedSchema } from "@vee-validate/zod";
 import { z } from "zod";
 import {
     coerceStringInput,
-    zRequiredTrimmedString,
+    NAME_MAX_LENGTH,
+    zRequiredName,
     zRequiredWholeNumber,
 } from "../../validation/zod-fields";
 
-export type Translator = (key: string) => string;
+export type Translator = (key: string, named?: Record<string, unknown>) => string;
+
+/** Same limit as the server. */
+const DESCRIPTION_MAX_LENGTH = 65535;
 
 const optionalIdSchema = z.preprocess(
     (v) => (v == null || v === "" ? null : String(v)),
@@ -15,8 +19,11 @@ const optionalIdSchema = z.preprocess(
 
 function createProductUpsertFormZodSchema(t: Translator) {
     return z.object({
-        name: zRequiredTrimmedString(t("productsList.nameRequired")),
-        description: z.preprocess(coerceStringInput, z.string().trim()),
+        name: zRequiredName(t("productsList.nameRequired"), t("common.tooLong", { max: NAME_MAX_LENGTH })),
+        description: z.preprocess(
+            coerceStringInput,
+            z.string().trim().max(DESCRIPTION_MAX_LENGTH, t("common.tooLong", { max: DESCRIPTION_MAX_LENGTH })),
+        ),
         capacity: zRequiredWholeNumber(
             1,
             t("productsList.capacityRequired"),

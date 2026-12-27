@@ -7,6 +7,7 @@ use App\Data\PowerSync\Casts\SlugInputCast;
 use App\Data\PowerSync\Casts\ThemeColorCast;
 use App\Data\PowerSync\Casts\TrimmedNullableStringCast;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
+use App\Models\Program;
 use App\Support\Media\ImageUpload;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -62,7 +63,7 @@ final class ProgramPatchData extends Data
     {
         return [
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:65535'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:'.Program::DESCRIPTION_MAX_LENGTH],
             'theme_color' => ['sometimes', 'nullable', 'string', 'regex:/^#([0-9a-fA-F]{6})$/'],
             'is_active' => ['sometimes', 'nullable', 'boolean'],
             'slug' => ['sometimes', 'nullable', 'string', 'max:255'],

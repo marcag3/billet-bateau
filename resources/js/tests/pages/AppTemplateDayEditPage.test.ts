@@ -1,4 +1,4 @@
-import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { enableAutoUnmount, mount, type VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
@@ -43,6 +43,7 @@ const SLOT = {
 
 async function mountPage({ slot = {}, products = [RABASKA, SUNSET] }: { slot?: Partial<typeof SLOT>; products?: (typeof RABASKA | typeof SUNSET)[] }) {
     const slots = localCollection([{ ...SLOT, ...slot }]);
+    const templateDays = localCollection([{ id: 'day-1', program_id, name: 'Semaine' }]);
     Object.assign(context, {
         activeProgramIdRef: ref(program_id),
     });
@@ -52,7 +53,7 @@ async function mountPage({ slot = {}, products = [RABASKA, SUNSET] }: { slot?: P
         boat_types: shallowRef(localCollection([{ id: 'canoe', program_id, name: 'Canot' }])),
         water_routes: shallowRef(localCollection([{ id: 'loop', program_id, name: 'Boucle', duration_minutes: 45 }])),
         ticket_types: shallowRef(localCollection([{ id: 'adult', program_id, title: 'Adulte' }])),
-        template_days: shallowRef(localCollection([{ id: 'day-1', program_id, name: 'Semaine' }])),
+        template_days: shallowRef(templateDays),
         template_day_slots: shallowRef(slots),
     });
     const router = createRouter({
@@ -85,7 +86,9 @@ async function mountPage({ slot = {}, products = [RABASKA, SUNSET] }: { slot?: P
     await settleDialogs();
 
     return {
+        page,
         slots,
+        savedName: () => templateDays.get('day-1')?.name,
         slotButton: () => page.get<HTMLElement>('[data-testid="slots"] .q-btn'),
         async open(selector: string) {
             page.get<HTMLElement>(`[data-testid="slots"] ${selector}`).element.click();
@@ -199,5 +202,32 @@ describe('the form of a slot', () => {
 
         expect(dialogText()).toContain(fr.templateDaysList.noProducts);
         expect(document.querySelector('.q-dialog a')?.getAttribute('href')).toBe('/all/products/program-1');
+    });
+});
+
+describe('the name of a template day', () => {
+    const nameField = (page: VueWrapper) => page.get<HTMLInputElement>(`input[aria-label="${fr.templateDaysList.name}"]`);
+
+    it.each([
+        ['is too long', 'é'.repeat(256), 'Trop long : 255 caractères au maximum.'],
+        ['is missing', '  ', fr.templateDaysList.nameRequired],
+    ])('is refused next to its field when it %s', async (_case, typed, message) => {
+        const { page, savedName } = await mountPage({});
+        const field = nameField(page);
+        await field.setValue(typed);
+        await click(fr.templateDaysList.saveChanges);
+
+        expect(field.element.closest('.q-field')?.textContent).toContain(message);
+        expect(document.activeElement).toBe(field.element);
+        expect(savedName()).toBe('Semaine');
+    });
+
+    it('is saved without its outer spaces', async () => {
+        const { page, savedName } = await mountPage({});
+        expect(nameField(page).element.value).toBe('Semaine');
+        await nameField(page).setValue(` ${'é'.repeat(255)} `);
+        await click(fr.templateDaysList.saveChanges);
+
+        expect(savedName()).toBe('é'.repeat(255));
     });
 });
