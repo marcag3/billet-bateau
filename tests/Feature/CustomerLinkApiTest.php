@@ -339,9 +339,9 @@ class CustomerLinkApiTest extends TestCase
         $this->useLink($token)->assertOk();
     }
 
-    public function test_opening_and_using_links_share_a_limit_of_thirty_a_minute(): void
+    public function test_opening_and_using_links_share_a_limit_of_sixty_a_minute(): void
     {
-        for ($attempt = 0; $attempt < 15; $attempt++) {
+        for ($attempt = 0; $attempt < 30; $attempt++) {
             $this->postJson('/api/customer/link/preview', ['token' => Str::random(64)])->assertOk();
             $this->useLink(Str::random(64));
         }

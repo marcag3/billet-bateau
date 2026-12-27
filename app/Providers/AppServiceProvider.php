@@ -60,8 +60,9 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by($request->ip()),
         ]);
 
+        // By address, enough for a group of 30 on the same Wi-Fi: see the limits of the guests in routes/api.php too.
         RateLimiter::for('public-booking', fn (Request $request): array => [
-            Limit::perMinute(10)->by('ip|'.$request->ip()),
+            Limit::perMinute(30)->by('ip|'.$request->ip()),
             Limit::perHour(5)->by('email|'.Str::lower(trim((string) $request->input('contact_email')))),
         ]);
 
@@ -69,7 +70,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('booking-email', fn (Request $request): Limit => Limit::perMinute(10)->by('ip|'.$request->ip()));
 
         RateLimiter::for('customer-link-request', fn (Request $request): array => [
-            Limit::perMinute(5)->by('ip|'.$request->ip()),
+            Limit::perMinute(30)->by('ip|'.$request->ip()),
             Limit::perHour(5)->by('email|'.Customer::normalizeEmail($request->string('email')->value())),
         ]);
 

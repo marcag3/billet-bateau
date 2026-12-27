@@ -21,7 +21,9 @@ use App\Http\Controllers\Auth\SessionController;
 use Illuminate\Support\Facades\Route;
 
 // Each limit names its counter, its third argument: without one, all of them count together.
-Route::prefix('public')->middleware('throttle:120,1,public')->group(function (): void {
+// Guests count by Internet address, which a group shares on the same Wi-Fi. In one minute, 30 of them must be able to
+// book (8 public requests each) and to sign in (2 for the session, 2 for the link).
+Route::prefix('public')->middleware('throttle:240,1,public')->group(function (): void {
     Route::get('programs', [PublicProgramController::class, 'index'])->name('api.public.programs.index');
     Route::get('programs/{program:slug}', [PublicProgramController::class, 'show'])
         ->where('program', '[^/]+')
@@ -66,17 +68,17 @@ Route::prefix('customer')->middleware('web')->group(function (): void {
         ->middleware('throttle:customer-link-request')
         ->name('api.customer.link.send');
     Route::post('link/preview', [CustomerLinkController::class, 'preview'])
-        ->middleware('throttle:30,1,customer-link')
+        ->middleware('throttle:60,1,customer-link')
         ->name('api.customer.link.preview');
     Route::post('link/use', [CustomerLinkController::class, 'use'])
-        ->middleware('throttle:30,1,customer-link')
+        ->middleware('throttle:60,1,customer-link')
         ->name('api.customer.link.use');
     Route::get('programs/{program:slug}/prefill', [CustomerPrefillController::class, 'show'])
         ->middleware('throttle:60,1,customer-prefill')
         ->where('program', '[^/]+')
         ->name('api.customer.programs.prefill');
 
-    Route::prefix('bookings')->middleware('throttle:60,1,customer-bookings')->group(function (): void {
+    Route::prefix('bookings')->middleware('throttle:120,1,customer-bookings')->group(function (): void {
         Route::get('/', [CustomerBookingController::class, 'index'])->name('api.customer.bookings.index');
         Route::get('{bookingId}/trips', [CustomerBookingController::class, 'trips'])
             ->whereUlid('bookingId')

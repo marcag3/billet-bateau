@@ -88,7 +88,7 @@ import { PublicApiRequestError, publicApiErrorStatus } from '../services/publicA
 import { formatDepartureLabel } from '../utilities/program-timezone-datetime';
 import { formatBookingTotal } from '../utilities/ticket-type-display';
 
-/** At most 30 reads a minute for someone who keeps switching tabs: the server allows 60 requests. */
+/** At most 30 reads a minute for someone who keeps switching tabs: the server allows 120 for one Internet address. */
 const MIN_REFRESH_GAP_MS = 2000;
 /** The page and the network often come back together: one read is enough. */
 const SAME_RETURN_MS = 100;
