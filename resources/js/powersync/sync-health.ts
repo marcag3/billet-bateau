@@ -546,7 +546,15 @@ export function shouldSuppressPowerSyncErrorForSentry(
         return true;
     }
 
-    if (isInsideConnectingGrace(options.connectingSinceMs, options.nowMs)) {
+    // Each attempt starts this delay again: alone, it would hide a server that always refuses at once.
+    if (
+        isInsideConnectingGrace(options.connectingSinceMs, options.nowMs) &&
+        !hasLasted(
+            options.downloadFaultSinceMs,
+            SYNC_ERROR_GRACE_MS,
+            options.nowMs,
+        )
+    ) {
         return true;
     }
 

@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/vue";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createPowerSyncLogger } from "../../powersync/powersync-logger";
 import { SYNC_ERROR_GRACE_MS } from "../../powersync/sync-health";
-import { publishSyncHealthSnapshot, resetSyncHealthSnapshot } from "../../powersync/sync-health-state";
+import { applySyncHealthFromStatus, publishSyncHealthSnapshot, resetSyncHealthSnapshot } from "../../powersync/sync-health-state";
 
 vi.mock("@sentry/vue", () => ({
     addBreadcrumb: vi.fn(),
@@ -42,6 +42,27 @@ describe("a sync error, which PowerSync logs apart from its message", () => {
         ["no error", undefined],
     ])("is reported with %s", (_name, error) => {
         logSyncError(error);
+
+        expect(Sentry.captureException).toHaveBeenCalledOnce();
+    });
+
+    test("is reported once it lasts, even though each attempt starts a new delay to connect", () => {
+        vi.useFakeTimers();
+        let status: object = { hasSynced: true, statusForPriority: () => ({ hasSynced: true }) };
+        const fail = () => {
+            applySyncHealthFromStatus({ ...status, connecting: true } as never);
+            logSyncError(new Error("Server Error"));
+            // PowerSync keeps it until a sync succeeds.
+            status = { ...status, downloadError: new Error("Server Error") };
+            applySyncHealthFromStatus({ ...status, connecting: false } as never);
+        };
+
+        for (let elapsedMs = 0; elapsedMs < SYNC_ERROR_GRACE_MS; elapsedMs += 5_000) {
+            fail();
+            expect(Sentry.captureException).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(5_000);
+        }
+        fail();
 
         expect(Sentry.captureException).toHaveBeenCalledOnce();
     });
