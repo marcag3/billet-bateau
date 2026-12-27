@@ -12,6 +12,7 @@ use App\Models\Voyage;
 use App\Models\WaterRoute;
 use App\PowerSync\UploadWarnings;
 use App\Support\Voyages\VoyageAlias;
+use App\Support\Voyages\VoyageCreation;
 use App\Support\Voyages\VoyageLifecycle;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Validation\ValidationException;
@@ -80,11 +81,25 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 
         $status = VoyageStatus::from($resolved->status);
         $departure = $this->existingDeparture($id, $resolved->trip_id);
+        $creationId = $resolved->trip_id === null || $dto->creation_id instanceof Optional ? null : $dto->creation_id;
+        $isSentAgain = $creationId !== null && VoyageCreation::find($creationId, (string) $resolved->trip_id) !== null;
 
         if ($departure !== null) {
             VoyageProgramResolver::assertProgramManaged($departure, $userId);
-            $this->joinExistingDeparture($departure, $status, $this->cancellationReason($dto));
 
+            // Applied before, and staff may have changed the departure since. A cancellation gives its warning again.
+            if ($isSentAgain && $departure->status !== VoyageStatus::Cancelled) {
+                return;
+            }
+
+            $this->joinExistingDeparture($departure, $status, $this->cancellationReason($dto));
+            $this->rememberCreation($creationId, $id, $resolved, null);
+
+            return;
+        }
+
+        // `DepartureReplay` found the departure, which another device has just deleted.
+        if ($isSentAgain) {
             return;
         }
 
@@ -101,11 +116,19 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             'arrived_at' => $dto->arrived_at instanceof Optional ? null : $dto->arrived_at,
             'status' => $isCreatedAsIs ? $status : VoyageStatus::Draft,
         ]);
+        $this->rememberCreation($creationId, $id, $resolved, $voyage);
 
         if ($status === VoyageStatus::Cancelled) {
             $this->lifecycle->cancel($voyage, $this->cancellationReason($dto), isCreatedForIt: true);
         } elseif (! $isCreatedAsIs) {
             $this->lifecycle->change($voyage, new VoyagePatchData(status: $status->value));
+        }
+    }
+
+    private function rememberCreation(?string $creationId, string $id, VoyageResolvedPutData $resolved, ?Voyage $created): void
+    {
+        if ($creationId !== null && $resolved->trip_id !== null) {
+            VoyageCreation::remember($creationId, $id, $resolved->trip_id, $resolved->water_route_id, $created);
         }
     }
 

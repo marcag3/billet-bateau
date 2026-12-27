@@ -14,6 +14,7 @@ use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\Voyage;
 use App\PowerSync\DeletedRows;
+use App\PowerSync\DepartureReplay;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\PowerSyncUploadRouter;
@@ -21,6 +22,7 @@ use App\PowerSync\UnsentEmailWarnings;
 use App\PowerSync\UploadWarnings;
 use App\Support\ProgramTimezone;
 use App\Support\Voyages\VoyageAlias;
+use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -78,8 +80,10 @@ final class ApplyPowerSyncUploadBatchAction
     {
         $results = [];
         $positionsByCancelledBooking = [];
+        $crud = array_values($crud);
+        $departureReplay = new DepartureReplay($crud, $userId);
 
-        foreach (array_values($crud) as $position => $entryPayload) {
+        foreach ($crud as $position => $entryPayload) {
             if (! is_array($entryPayload)) {
                 $results[] = $this->reject(
                     entryPayload: $entryPayload,
@@ -98,6 +102,7 @@ final class ApplyPowerSyncUploadBatchAction
                 $userId,
                 $results,
                 array_slice($crud, $position + 1),
+                static fn (PowerSyncCrudEntryData $entry): bool => $departureReplay->isIgnored($position, $entry),
             );
 
             if ($results[$position]->status === PowerSyncUploadEntryStatus::Applied) {
@@ -183,8 +188,9 @@ final class ApplyPowerSyncUploadBatchAction
      * @param  array<string, mixed>  $entryPayload
      * @param  list<PowerSyncUploadEntryResultData>  $earlierResults
      * @param  array<array-key, mixed>  $laterEntries
+     * @param  Closure(PowerSyncCrudEntryData): bool  $isIgnored
      */
-    private function applyEntry(array $entryPayload, string $userId, array $earlierResults, array $laterEntries): PowerSyncUploadEntryResultData
+    private function applyEntry(array $entryPayload, string $userId, array $earlierResults, array $laterEntries, Closure $isIgnored): PowerSyncUploadEntryResultData
     {
         $rawId = $this->rawString($entryPayload, 'id') ?? '';
         $rawType = $this->rawString($entryPayload, 'type');
@@ -204,12 +210,21 @@ final class ApplyPowerSyncUploadBatchAction
         }
 
         try {
-            $warnings = DB::transaction(function () use ($entry, $userId): array {
+            $warnings = DB::transaction(function () use ($entry, $userId, $entryPayload, $isIgnored): array {
                 // Left by an entry that was refused.
                 $this->uploadWarnings->pull();
                 $this->uploadWarnings->pullCancelledWithTrip();
                 $this->uploadWarnings->pullAnnouncedReschedules();
                 $this->uploadWarnings->pullAnnouncedCancellations();
+
+                if ($isIgnored($entry)) {
+                    Log::info('PowerSync upload entry skipped: its departure was deleted.', [
+                        'user_id' => $userId,
+                        'entry' => $entryPayload,
+                    ]);
+
+                    return [];
+                }
 
                 $this->router->apply($entry, $userId);
 

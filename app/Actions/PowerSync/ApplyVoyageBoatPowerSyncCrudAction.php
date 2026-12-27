@@ -6,6 +6,8 @@ use App\Data\PowerSync\VoyageBoat\VoyageBoatPutData;
 use App\Enums\VoyageStatus;
 use App\Models\Boat;
 use App\Models\Voyage;
+use App\PowerSync\DeletedRows;
+use App\PowerSync\PowerSyncCrudType;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -73,6 +75,13 @@ final class ApplyVoyageBoatPowerSyncCrudAction extends PowerSyncCrudAction
         if ($existing !== null && $existing->voyage_id === $voyageId && $existing->boat_id === $boatId) {
             VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
+            return;
+        }
+
+        VoyageProgramResolver::assertProgramManaged($voyage, $userId);
+
+        // Sent again, after another device took it off or deleted the departure.
+        if ($existing === null && DeletedRows::has(PowerSyncCrudType::VoyageBoat, $id)) {
             return;
         }
 

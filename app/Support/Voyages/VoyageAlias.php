@@ -49,7 +49,7 @@ final class VoyageAlias
         ]);
     }
 
-    private static function voyageId(string $id): string
+    public static function voyageId(string $id): string
     {
         return (string) (DB::table('voyage_aliases')->where('id', $id)->value('voyage_id') ?? $id);
     }

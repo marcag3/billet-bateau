@@ -22,6 +22,7 @@ final class VoyagePutData extends Data
         public string|Optional|null $status = new Optional,
         public string|Optional|null $user_id = new Optional,
         public string|Optional|null $cancellation_reason = new Optional,
+        public string|Optional|null $creation_id = new Optional,
     ) {}
 
     /**
@@ -39,6 +40,7 @@ final class VoyagePutData extends Data
             'status' => ['sometimes', 'nullable', 'string', Rule::in(['draft', 'ready', 'underway', 'completed', 'cancelled'])],
             'user_id' => ['sometimes', 'nullable', 'ulid', 'exists:users,id'],
             'cancellation_reason' => ['sometimes', 'nullable', 'string', 'max:'.Voyage::CANCELLATION_REASON_MAX_LENGTH],
+            'creation_id' => ['sometimes', 'nullable', 'string', 'ulid'],
         ];
     }
 }

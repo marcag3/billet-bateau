@@ -121,18 +121,23 @@ export function useControlVoyageAdminOps() {
 
         const voyageId = newTripVoyageId(voyages, input.tripId);
         await writeLocally('voyages', (collection) =>
-            collection.insert({
-                id: voyageId,
-                program_id: input.programId,
-                user_id: null,
-                trip_id: input.tripId,
-                water_route_id: input.waterRouteId,
-                scheduled_departure_at: input.scheduledDepartureAt ?? null,
-                started_at: input.startedAt ?? null,
-                arrived_at: input.arrivedAt ?? null,
-                status: input.status ?? 'ready',
-                cancellation_reason: input.cancellationReason ?? null,
-            }),
+            collection.insert(
+                {
+                    id: voyageId,
+                    program_id: input.programId,
+                    user_id: null,
+                    trip_id: input.tripId,
+                    water_route_id: input.waterRouteId,
+                    scheduled_departure_at: input.scheduledDepartureAt ?? null,
+                    started_at: input.startedAt ?? null,
+                    arrived_at: input.arrivedAt ?? null,
+                    status: input.status ?? 'ready',
+                    cancellation_reason: input.cancellationReason ?? null,
+                },
+                // The id of the departure is the one of its trip. This one tells the server whether a departure
+                // deleted since is sent again or created again.
+                { metadata: { creation_id: ulid() } },
+            ),
         );
 
         if (pivots != null) {

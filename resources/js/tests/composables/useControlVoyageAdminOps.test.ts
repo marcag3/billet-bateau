@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
+import { appPowerSyncSchema } from '../../powersync/app.powersync-schema';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import { localCollection } from '../mocks/local-collection';
 
@@ -61,6 +62,19 @@ describe('startDeparture', () => {
 
         expect(collections.voyages.toArray).toMatchObject([{ id: 'trip-1', status: 'underway' }]);
         expect(mocks.notify.mock.lastCall?.[0]).toMatchObject({ type: 'positive' });
+    });
+
+    it('names each creation, so that the server tells a departure created again from one sent again', async () => {
+        const creationIds: unknown[] = [];
+        for (let creation = 1; creation <= 2; creation++) {
+            const insert = vi.spyOn(useCollections().voyages, 'insert');
+            await depart();
+            creationIds.push((insert.mock.lastCall?.[1]?.metadata as { creation_id: string }).creation_id);
+        }
+
+        expect(creationIds).toEqual([expect.stringMatching(/^[0-9A-Z]{26}$/), expect.stringMatching(/^[0-9A-Z]{26}$/)]);
+        expect(creationIds[0]).not.toBe(creationIds[1]);
+        expect(appPowerSyncSchema.props.voyages.trackMetadata).toBe(true);
     });
 
     it.each(['insert', 'update'] as const)(

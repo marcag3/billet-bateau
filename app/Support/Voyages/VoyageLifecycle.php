@@ -77,6 +77,10 @@ final class VoyageLifecycle
             $voyage->update(['status' => $requested]);
         }
 
+        if ($requested === VoyageStatus::Underway) {
+            VoyageCreation::rememberStart($voyage);
+        }
+
         return VoyageChangeOutcome::Applied;
     }
 

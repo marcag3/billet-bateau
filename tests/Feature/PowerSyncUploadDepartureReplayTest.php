@@ -1,0 +1,541 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\VoyageStatus;
+use App\Models\Boat;
+use App\Models\Booking;
+use App\Models\BookingTicket;
+use App\Models\Guide;
+use App\Models\Passenger;
+use App\Models\Program;
+use App\Models\TicketType;
+use App\Models\Trip;
+use App\Models\User;
+use App\Models\Voyage;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/**
+ * A device whose upload got no answer creates its departure again, after another device deleted it. The creation says
+ * which one it is, because a departure made again on purpose has the same id: the one of its trip.
+ */
+class PowerSyncUploadDepartureReplayTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const string STARTED_AT = '2026-07-01T14:00:00.123Z';
+
+    private User $staff;
+
+    private Trip $trip;
+
+    private Booking $booking;
+
+    private BookingTicket $ticket;
+
+    private Boat $boat;
+
+    private Guide $guide;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Notification::fake();
+        $this->staff = User::factory()->create();
+        $program = Program::factory()->withOwner($this->staff)->create();
+        $this->trip = $this->tripOf($program);
+        $this->booking = Booking::factory()->forTrip($this->trip)->create(['contact_email' => 'guest@example.com']);
+        $this->ticket = BookingTicket::factory()->create([
+            'booking_id' => $this->booking->getKey(),
+            'ticket_type_id' => TicketType::factory()->forProgram($program)->create()->getKey(),
+        ]);
+        $this->boat = Boat::factory()->create(['program_id' => $program->getKey()]);
+        $this->guide = Guide::factory()->create(['program_id' => $program->getKey()]);
+    }
+
+    #[DataProvider('waysToSendADeparture')]
+    public function test_a_deleted_departure_stays_deleted_with_all_that_was_on_it_when_it_is_sent_again(bool $hasIdOfTrip, bool $isSplit): void
+    {
+        $voyageId = $hasIdOfTrip ? $this->trip->getKey() : (string) Str::ulid();
+        $creation = [$this->creation($voyageId)];
+        $rest = [...$this->crew($voyageId), ...$this->boarding($voyageId)];
+        $batches = $isSplit ? [$creation, $rest] : [[...$creation, ...$rest]];
+        $this->uploadWithoutNotice(...$batches);
+        $this->deleteDeparture();
+
+        $this->uploadWithoutNotice(...$batches, ...$batches);
+
+        $this->assertNoDeparture();
+    }
+
+    /**
+     * @return array<string, array{bool, bool}>
+     */
+    public static function waysToSendADeparture(): array
+    {
+        return [
+            'one batch' => [true, false],
+            'two batches' => [true, true],
+            'with an id of its own' => [false, false],
+        ];
+    }
+
+    public function test_a_joined_departure_stays_deleted_when_the_device_that_joined_it_sends_its_own_again(): void
+    {
+        $ownId = (string) Str::ulid();
+        $joining = [$this->creation($ownId), ...$this->boarding($ownId)];
+        $this->uploadWithoutNotice([$this->creation()], $joining);
+        $this->deleteDeparture();
+
+        $this->uploadWithoutNotice($joining);
+
+        $this->assertNoDeparture();
+    }
+
+    public function test_a_departure_created_again_on_purpose_takes_guests_and_stays_when_the_old_one_is_sent_again(): void
+    {
+        $old = [$this->creation(), ...$this->crew(), ...$this->boarding()];
+        $new = [$this->creation(), ...$this->boarding()];
+        $this->uploadWithoutNotice($old);
+        $this->deleteDeparture();
+
+        foreach ([$new, $old, $new] as $crud) {
+            $this->uploadWithoutNotice($crud);
+
+            $this->assertOnlyOnBoard($new[2]['id']);
+            $this->assertDatabaseEmpty('voyage_boat');
+        }
+    }
+
+    /**
+     * @param  list<string>  $appliedTypes
+     */
+    #[DataProvider('partsAppliedBeforeAFailure')]
+    public function test_a_guest_whose_boarding_never_arrived_brings_the_deleted_departure_back(array $appliedTypes, bool $isSplit): void
+    {
+        $crud = [$this->creation(), ...$this->crew(), ...$this->boarding()];
+        $this->uploadWithoutNotice($this->only($crud, $appliedTypes));
+        $this->deleteDeparture();
+
+        $this->uploadWithoutNotice(...($isSplit ? [array_slice($crud, 0, 3), array_slice($crud, 3)] : [$crud]));
+
+        $this->assertOnlyOnBoard($crud[4]['id']);
+        $this->assertSame(VoyageStatus::Ready, Voyage::query()->sole()->status);
+    }
+
+    /**
+     * @return array<string, array{list<string>, bool}>
+     */
+    public static function partsAppliedBeforeAFailure(): array
+    {
+        return [
+            'departure' => [['voyages'], false],
+            'departure and check-in' => [['voyages', 'check_ins'], false],
+            'guest in the next batch' => [['voyages', 'voyage_boat', 'voyage_guide'], true],
+        ];
+    }
+
+    public function test_a_guest_whose_boarding_never_arrived_joins_the_departure_created_since(): void
+    {
+        $ownId = (string) Str::ulid();
+        $old = [$this->creation($ownId), ...$this->boarding($ownId)];
+        $this->uploadWithoutNotice([$old[0]]);
+        $this->deleteDeparture();
+        $this->uploadWithoutNotice([$this->creation()]);
+
+        $this->uploadWithoutNotice([$old[1], $old[2]]);
+
+        $this->assertOnlyOnBoard($old[2]['id']);
+        $this->assertSame($this->trip->getKey(), Voyage::query()->sole()->getKey());
+    }
+
+    public function test_a_trip_that_left_brings_its_deleted_departure_back(): void
+    {
+        $crud = [$this->creation(), ...$this->crew(), $this->start()];
+        $this->uploadWithoutNotice([$crud[0]]);
+        $this->deleteDeparture();
+
+        $this->uploadWithoutNotice($crud, $crud);
+
+        $voyage = Voyage::query()->sole();
+        $this->assertSame(VoyageStatus::Underway, $voyage->status);
+        $this->assertSame([$this->boat->getKey()], $voyage->boats->modelKeys());
+        $this->assertSame([$this->guide->getKey()], $voyage->guides->modelKeys());
+    }
+
+    public function test_a_start_sent_after_its_departure_was_deleted_is_refused_because_the_departure_is_gone(): void
+    {
+        $this->uploadWithoutNotice([$this->creation(), ...$this->crew()]);
+        $this->deleteDeparture();
+
+        $this->upload([$this->start()])->assertJsonPath('results.0.errors.row', [
+            'This item was not found on the server. It may have been deleted.',
+        ]);
+
+        $this->assertNoDeparture();
+    }
+
+    public function test_a_departure_undone_then_deleted_stays_deleted_when_its_start_is_sent_again(): void
+    {
+        $crud = [$this->creation(), ...$this->crew(), ...$this->boarding(), $this->start()];
+        $this->uploadWithoutNotice($crud, [$this->undoStart()]);
+        $this->deleteDeparture();
+
+        $this->uploadWithoutNotice($crud, [...$crud, $this->undoStart()]);
+
+        $this->assertNoDeparture();
+    }
+
+    public function test_a_trip_restored_on_another_device_stays_restored_when_its_cancellation_is_sent_again(): void
+    {
+        $cancellation = [$this->creation(status: 'cancelled')];
+        $this->uploadWithoutNotice($cancellation, [$this->restoration()]);
+        Notification::fake();
+
+        $this->uploadWithoutNotice($cancellation);
+
+        $this->assertNoDeparture();
+        $this->assertNotSoftDeleted($this->booking);
+        Notification::assertNothingSent();
+    }
+
+    public function test_a_trip_cancelled_and_restored_in_one_batch_emails_nobody_when_it_is_sent_again(): void
+    {
+        $crud = [$this->creation(status: 'cancelled'), $this->restoration()];
+        $this->uploadWithoutNotice($crud);
+        Notification::fake();
+
+        $this->uploadWithoutNotice($crud);
+
+        $this->assertNoDeparture();
+        $this->assertNotSoftDeleted($this->booking);
+        Notification::assertNothingSent();
+    }
+
+    public function test_guests_boarded_offline_after_the_trip_was_cancelled_then_restored_are_on_the_manifest(): void
+    {
+        $crud = [$this->creation(status: 'cancelled'), $this->restoration(), ...$this->boarding()];
+
+        foreach (range(1, 2) as $_) {
+            $this->uploadWithoutNotice($crud);
+
+            $this->assertOnlyOnBoard($crud[3]['id']);
+            $this->assertNotSoftDeleted($this->booking);
+        }
+    }
+
+    public function test_a_cancellation_sent_again_leaves_a_departure_with_guests_that_was_restored_since(): void
+    {
+        $boarding = [$this->creation(), ...$this->boarding()];
+        $cancellation = $this->creation(status: 'cancelled');
+        $this->uploadWithoutNotice($boarding);
+        $this->upload([$cancellation]);
+        $this->uploadWithoutNotice([$this->entry('PATCH', 'voyages', $this->trip->getKey(), ['status' => 'ready'])]);
+        Notification::fake();
+
+        $this->uploadWithoutNotice([$cancellation]);
+
+        $this->assertOnlyOnBoard($boarding[2]['id']);
+        $this->assertSame(VoyageStatus::Ready, Voyage::query()->sole()->status);
+        Notification::assertNothingSent();
+    }
+
+    /**
+     * @param  int  $firstSent  Where the batch starts: the first creation may have left in the one before.
+     */
+    #[DataProvider('startsOfTheBatch')]
+    public function test_a_departure_deleted_then_created_again_on_one_device_is_there_once_with_its_guest(int $firstSent): void
+    {
+        $first = $this->boarding();
+        $second = $this->boarding();
+        $crud = [
+            $this->creation(),
+            ...$first,
+            $this->entry('DELETE', 'passengers', $first[1]['id']),
+            $this->entry('DELETE', 'check_ins', $first[0]['id']),
+            $this->deletion(),
+            $this->creation(),
+            ...$second,
+        ];
+        $this->uploadWithoutNotice($crud);
+
+        foreach (range(1, 2) as $_) {
+            $this->uploadWithoutNotice(array_slice($crud, $firstSent));
+
+            $this->assertOnlyOnBoard($second[1]['id']);
+        }
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function startsOfTheBatch(): array
+    {
+        return ['whole batch' => [0], 'from the deletion' => [5]];
+    }
+
+    public function test_a_departure_deleted_by_its_device_stays_deleted_when_both_are_sent_again(): void
+    {
+        $crud = [$this->creation(), $this->deletion()];
+
+        $this->uploadWithoutNotice($crud, $crud);
+
+        $this->assertNoDeparture();
+    }
+
+    public function test_a_deletion_sent_again_leaves_the_departure_that_another_device_created_since(): void
+    {
+        $crud = [$this->creation(), $this->deletion()];
+        $this->uploadWithoutNotice($crud, [$this->creation(), ...$this->crew()]);
+
+        $this->uploadWithoutNotice($crud);
+
+        $this->assertSame([$this->boat->getKey()], Voyage::query()->sole()->boats->modelKeys());
+    }
+
+    public function test_a_device_that_deletes_the_departure_it_created_keeps_the_guests_of_the_others(): void
+    {
+        $creation = $this->creation();
+        $boarding = $this->boarding();
+        $this->uploadWithoutNotice([$creation], $boarding);
+
+        $this->uploadWithoutNotice([$creation, $this->deletion()]);
+
+        $this->assertOnlyOnBoard($boarding[1]['id']);
+    }
+
+    public function test_a_creation_queued_before_the_app_named_it_still_creates_the_departure_again(): void
+    {
+        $creation = $this->creation();
+        unset($creation['data']['creation_id']);
+        $crud = [$creation, ...$this->boarding()];
+        $this->uploadWithoutNotice($crud);
+        $this->deleteDeparture();
+
+        $this->uploadWithoutNotice($crud);
+
+        $this->assertSame($this->trip->getKey(), Voyage::query()->sole()->getKey());
+        $this->assertDatabaseEmpty('passengers');
+    }
+
+    public function test_someone_who_left_the_program_gets_the_same_answer_for_a_deleted_departure_as_for_an_unknown_one(): void
+    {
+        $crud = fn (): array => [$this->creation(), ...$this->crew(), ...$this->boarding(), $this->start()];
+        $deleted = $crud();
+        $this->uploadWithoutNotice([$deleted[0]]);
+        $this->deleteDeparture();
+        $this->trip->program->users()->detach($this->staff);
+
+        $answer = $this->upload($deleted);
+
+        $answer->assertJsonPath('results.*.status', array_fill(0, 6, 'rejected'));
+        $this->assertSame($this->upload($crud())->json('results.*.errors'), $answer->json('results.*.errors'));
+        $this->assertNoDeparture();
+    }
+
+    public function test_an_id_of_creation_used_by_another_program_does_not_hide_a_departure(): void
+    {
+        $creation = $this->creation();
+        $this->uploadWithoutNotice([$creation]);
+        $this->deleteDeparture();
+        $otherStaff = User::factory()->create();
+        $otherTrip = $this->tripOf(Program::factory()->withOwner($otherStaff)->create());
+
+        $this->staff = $otherStaff;
+        $this->trip = $otherTrip;
+        $this->uploadWithoutNotice([$this->creation(creationId: $creation['data']['creation_id'])]);
+
+        $this->assertSame($otherTrip->getKey(), Voyage::query()->sole()->getKey());
+    }
+
+    #[DataProvider('invalidCreationIds')]
+    public function test_an_invalid_id_of_creation_is_refused(mixed $creationId): void
+    {
+        $creation = $this->creation();
+        $creation['data']['creation_id'] = $creationId;
+
+        $this->upload([$creation])->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertNoDeparture();
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function invalidCreationIds(): array
+    {
+        return ['text' => ['not-a-ulid'], 'number' => [12], 'list' => [['01ARZ3NDEKTSV4RRFFQ69G5FAV']]];
+    }
+
+    private function assertNoDeparture(): void
+    {
+        foreach (['voyages', 'check_ins', 'passengers', 'voyage_boat', 'voyage_guide'] as $table) {
+            $this->assertDatabaseEmpty($table);
+        }
+    }
+
+    private function assertOnlyOnBoard(string $passengerId): void
+    {
+        $passenger = Passenger::query()->sole();
+        $this->assertSame($passengerId, $passenger->getKey());
+        $this->assertSame(Voyage::query()->sole()->getKey(), $passenger->voyage_id);
+        $this->assertSame($this->booking->getKey(), $passenger->check_in_id);
+    }
+
+    private function tripOf(Program $program): Trip
+    {
+        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create([
+            'scheduled_departure_at' => now()->addWeek(),
+        ]);
+        $trip->product->update(['capacity' => 10]);
+
+        return $trip;
+    }
+
+    /**
+     * Another device takes the guests off, then deletes the departure.
+     */
+    private function deleteDeparture(): void
+    {
+        $voyage = Voyage::query()->sole();
+        $this->uploadWithoutNotice([
+            ...$voyage->passengers->map(fn (Passenger $passenger): array => $this->entry('DELETE', 'passengers', $passenger->getKey())),
+            $this->deletion($voyage->getKey()),
+        ]);
+        $this->assertNoDeparture();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function creation(?string $voyageId = null, string $status = 'ready', ?string $creationId = null): array
+    {
+        return $this->entry('PUT', 'voyages', $voyageId ?? $this->trip->getKey(), [
+            'program_id' => $this->trip->program_id,
+            'trip_id' => $this->trip->getKey(),
+            'water_route_id' => $this->trip->product->water_route_id,
+            'status' => $status,
+            'creation_id' => $creationId ?? (string) Str::ulid(),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function deletion(?string $voyageId = null): array
+    {
+        return $this->entry('DELETE', 'voyages', $voyageId ?? $this->trip->getKey());
+    }
+
+    /**
+     * What the app sends when staff restore a trip that they cancelled before it had a departure.
+     *
+     * @return array<string, mixed>
+     */
+    private function restoration(): array
+    {
+        return $this->entry('PATCH', 'voyages', $this->trip->getKey(), ['status' => 'draft', 'cancellation_reason' => null]);
+    }
+
+    /**
+     * @return array{array<string, mixed>, array<string, mixed>}
+     */
+    private function crew(?string $voyageId = null): array
+    {
+        $voyageId ??= $this->trip->getKey();
+
+        return [
+            $this->entry('PUT', 'voyage_boat', (string) Str::ulid(), ['voyage_id' => $voyageId, 'boat_id' => $this->boat->getKey()]),
+            $this->entry('PUT', 'voyage_guide', (string) Str::ulid(), ['voyage_id' => $voyageId, 'guide_id' => $this->guide->getKey()]),
+        ];
+    }
+
+    /**
+     * @return array{array<string, mixed>, array<string, mixed>}
+     */
+    private function boarding(?string $voyageId = null): array
+    {
+        $voyageId ??= $this->trip->getKey();
+        $bookingId = $this->booking->getKey();
+
+        return [
+            $this->entry('PUT', 'check_ins', $bookingId, ['booking_id' => $bookingId, 'voyage_id' => $voyageId]),
+            $this->entry('PUT', 'passengers', (string) Str::ulid(), [
+                'voyage_id' => $voyageId,
+                'name' => 'Marie Tremblay',
+                'booking_id' => $bookingId,
+                'booking_ticket_id' => $this->ticket->getKey(),
+                'check_in_id' => $bookingId,
+            ]),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function start(): array
+    {
+        return $this->entry('PATCH', 'voyages', $this->trip->getKey(), ['status' => 'underway', 'started_at' => self::STARTED_AT]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function undoStart(): array
+    {
+        return $this->entry('PATCH', 'voyages', $this->trip->getKey(), [
+            'status' => 'ready',
+            'started_at' => null,
+            'undone_started_at' => self::STARTED_AT,
+        ]);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $crud
+     * @param  list<string>  $types
+     * @return list<array<string, mixed>>
+     */
+    private function only(array $crud, array $types): array
+    {
+        return array_values(array_filter($crud, static fn (array $entry): bool => in_array($entry['type'], $types, true)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function entry(string $op, string $type, string $id, array $data = []): array
+    {
+        return ['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $crud
+     */
+    private function upload(array $crud): TestResponse
+    {
+        return $this->actingAs($this->staff)
+            ->postJson('/api/powersync/upload', ['crud' => $crud])
+            ->assertOk()
+            ->assertJsonCount(count($crud), 'results');
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  ...$batches
+     */
+    private function uploadWithoutNotice(array ...$batches): void
+    {
+        foreach ($batches as $crud) {
+            $this->upload($crud)
+                ->assertJsonPath('results.*.errors', array_fill(0, count($crud), null))
+                ->assertJsonPath('results.*.status', array_fill(0, count($crud), 'applied'))
+                ->assertJsonPath('results.*.warnings', array_fill(0, count($crud), null));
+        }
+    }
+}

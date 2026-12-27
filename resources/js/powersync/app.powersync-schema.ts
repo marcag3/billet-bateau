@@ -177,7 +177,10 @@ const voyagesTable = new Table({
     status: column.text,
     cancelled_from_status: column.text,
     cancellation_reason: column.text,
-}, keepPrevious('program_id', 'trip_id', 'water_route_id', 'scheduled_departure_at', 'started_at', 'arrived_at'));
+}, {
+    ...keepPrevious('program_id', 'trip_id', 'water_route_id', 'scheduled_departure_at', 'started_at', 'arrived_at'),
+    ...WITH_METADATA,
+});
 
 const passengersTable = new Table({
     id: column.text,
