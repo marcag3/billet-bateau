@@ -1,7 +1,9 @@
 import { LogLevels } from "@powersync/common";
 import * as Sentry from "@sentry/vue";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createPowerSyncLogger } from "../../powersync/powersync-logger";
+import { SYNC_ERROR_GRACE_MS } from "../../powersync/sync-health";
+import { publishSyncHealthSnapshot, resetSyncHealthSnapshot } from "../../powersync/sync-health-state";
 
 vi.mock("@sentry/vue", () => ({
     addBreadcrumb: vi.fn(),
@@ -11,6 +13,11 @@ vi.mock("@sentry/vue", () => ({
 beforeEach(() => {
     vi.mocked(Sentry.captureMessage).mockClear();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+    resetSyncHealthSnapshot();
 });
 
 const logSyncError = (error: unknown): void =>
@@ -36,6 +43,27 @@ describe("a sync error, which PowerSync logs apart from its message", () => {
     ])("is reported with %s", (_name, error) => {
         logSyncError(error);
 
+        expect(Sentry.captureMessage).toHaveBeenCalledOnce();
+    });
+
+    /** As the shared worker of the tabs relays it: a plain object. */
+    const closedRemote = {
+        __powersyncError: true,
+        name: "ConnectionClosedError",
+        message: "Called operation on closed remote",
+        relay: { origin: "shared-sync-worker" },
+    };
+
+    test("is not reported when the tab that held the database closed, unless it lasts", () => {
+        vi.useFakeTimers();
+        logSyncError(closedRemote);
+        publishSyncHealthSnapshot({ downloadError: "ConnectionClosedError: Called operation on closed remote" });
+        vi.advanceTimersByTime(SYNC_ERROR_GRACE_MS - 1);
+        logSyncError(closedRemote);
+        expect(Sentry.captureMessage).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(1);
+        logSyncError(closedRemote);
         expect(Sentry.captureMessage).toHaveBeenCalledOnce();
     });
 });

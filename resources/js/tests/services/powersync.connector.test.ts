@@ -412,6 +412,7 @@ test("an expired session is not reported to Sentry when the server answers in Fr
             shouldSuppressPowerSyncErrorForSentry(String(error), {
                 browserOnline: true,
                 connectingSinceMs: null,
+                downloadFaultSinceMs: null,
                 nowMs: 0,
             }),
         ).toBe(true);

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
     deriveSyncHealth,
+    downloadErrorToShow,
     findSyncObstacle,
     isBenignNetworkErrorMessage,
     isBenignUploadFailureForSyncHealth,
@@ -281,6 +282,7 @@ describe("isBenignUploadFailureForSyncHealth", () => {
             isBenignUploadFailureForSyncHealth("Failed to fetch", {
                 browserOnline: false,
                 connectingSinceMs: null,
+                troubleSinceMs: null,
                 nowMs,
             }),
         ).toBe(true);
@@ -291,6 +293,7 @@ describe("isBenignUploadFailureForSyncHealth", () => {
             isBenignUploadFailureForSyncHealth("Failed to fetch", {
                 browserOnline: true,
                 connectingSinceMs: nowMs - 1_000,
+                troubleSinceMs: null,
                 nowMs,
             }),
         ).toBe(true);
@@ -303,6 +306,7 @@ describe("isBenignUploadFailureForSyncHealth", () => {
                 isBenignUploadFailureForSyncHealth(message, {
                     browserOnline: true,
                     connectingSinceMs: null,
+                    troubleSinceMs: null,
                     nowMs,
                 }),
             ).toBe(true);
@@ -354,6 +358,38 @@ describe("shouldReportUploadSyncErrorToSentry", () => {
                 nowMs,
             ),
         ).toBe(false);
+    });
+});
+
+describe("the connection to the local database, closed with the tab that held it", () => {
+    const CLOSED = "ConnectionClosedError: Called operation on closed remote";
+    const blockedFor = (durationMs: number) =>
+        snapshot({
+            hasSynced: false,
+            troubleSinceMs: nowMs - durationMs,
+            downloadFaultSinceMs: nowMs - durationMs,
+        });
+
+    test.each([
+        CLOSED,
+        "Called operation on closed remote",
+        "Remote peer closed with request in flight",
+        "Error: Tab closed while handling uploadCrud",
+    ])("is a failure only once it lasts: %s", (message) => {
+        const recent = blockedFor(SYNC_ERROR_GRACE_MS - 1);
+        const lasting = blockedFor(SYNC_ERROR_GRACE_MS);
+
+        expect(shouldReportUploadSyncErrorToSentry(message, recent, nowMs)).toBe(false);
+        expect(shouldReportUploadSyncErrorToSentry(message, lasting, nowMs)).toBe(true);
+        expect(shouldReportDownloadSyncErrorToSentry(message, lasting, nowMs)).toBe(true);
+        expect(shouldSuppressPowerSyncErrorForSentry(message, { ...recent, nowMs })).toBe(true);
+        expect(shouldSuppressPowerSyncErrorForSentry(message, { ...lasting, nowMs })).toBe(false);
+    });
+
+    test("is not a missing network: staff read why the data stay away", () => {
+        expect(isBenignNetworkErrorMessage(CLOSED)).toBe(false);
+        expect(downloadErrorToShow({ ...blockedFor(SYNC_ERROR_GRACE_MS - 1), downloadError: CLOSED }, nowMs)).toBe("");
+        expect(downloadErrorToShow({ ...blockedFor(SYNC_ERROR_GRACE_MS), downloadError: CLOSED }, nowMs)).toBe(CLOSED);
     });
 });
 
@@ -436,6 +472,7 @@ describe("shouldSuppressPowerSyncErrorForSentry", () => {
     const onlinePastGrace = {
         browserOnline: true,
         connectingSinceMs: nowMs - SYNC_CONNECTING_GRACE_MS - 1,
+        downloadFaultSinceMs: null,
         nowMs,
     };
 
@@ -486,6 +523,7 @@ describe("shouldSuppressPowerSyncErrorForSentry", () => {
             shouldSuppressPowerSyncErrorForSentry("Invalid token", {
                 browserOnline: false,
                 connectingSinceMs: null,
+                downloadFaultSinceMs: null,
                 nowMs,
             }),
         ).toBe(true);
@@ -496,6 +534,7 @@ describe("shouldSuppressPowerSyncErrorForSentry", () => {
             shouldSuppressPowerSyncErrorForSentry("Invalid token", {
                 browserOnline: true,
                 connectingSinceMs: nowMs - 1_000,
+                downloadFaultSinceMs: null,
                 nowMs,
             }),
         ).toBe(true);

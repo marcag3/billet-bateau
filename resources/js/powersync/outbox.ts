@@ -64,6 +64,7 @@ export function isBenignPowerSyncUploadFailure(
     return isBenignUploadFailureForSyncHealth(formattedMessage, {
         browserOnline: snapshot.browserOnline,
         connectingSinceMs: snapshot.connectingSinceMs,
+        troubleSinceMs: snapshot.troubleSinceMs,
         nowMs: Date.now(),
     });
 }

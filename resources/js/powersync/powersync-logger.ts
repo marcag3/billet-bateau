@@ -89,6 +89,7 @@ export function createPowerSyncLogger(
                     shouldSuppressPowerSyncErrorForSentry(message, {
                         browserOnline: snapshot.browserOnline,
                         connectingSinceMs: snapshot.connectingSinceMs,
+                        downloadFaultSinceMs: snapshot.downloadFaultSinceMs,
                         nowMs: Date.now(),
                     }),
                 )

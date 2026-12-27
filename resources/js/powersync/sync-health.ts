@@ -258,6 +258,13 @@ const BENIGN_POWERSYNC_RECONNECT_FRAGMENTS = [
     "error: closed",
 ] as const;
 
+/**
+ * The shared worker syncs through the local database of one of the tabs. When that tab closes or reloads, PowerSync
+ * goes on with another one at its next attempt. Not a cut: the network has nothing to do with it.
+ */
+const CLOSED_TAB_PATTERN =
+    /\b(?:called operation on closed remote|remote peer closed with request in flight|tab closed while handling)\b/i;
+
 /** Expected when the Laravel session has expired; auth store prompts re-login. */
 const BENIGN_POWERSYNC_AUTH_FRAGMENTS = ["unauthenticated"] as const;
 
@@ -290,6 +297,18 @@ function isBenignPowerSyncReconnectErrorMessage(message: string): boolean {
     return messageIncludesFragment(
         message,
         BENIGN_POWERSYNC_RECONNECT_FRAGMENTS,
+    );
+}
+
+/** Whether a tab has just closed. One that lasts means that PowerSync did not find another tab. */
+function isRecentClosedTabError(
+    message: string,
+    sinceMs: number | null,
+    nowMs: number,
+): boolean {
+    return (
+        CLOSED_TAB_PATTERN.test(message) &&
+        !hasLasted(sinceMs, SYNC_ERROR_GRACE_MS, nowMs)
     );
 }
 
@@ -414,7 +433,7 @@ export function areWaitingChangesStuck(
 }
 
 /**
- * Whether an upload failure should be hidden: a cut, which PowerSync repairs alone.
+ * Whether an upload failure should be hidden: a cut or a tab that closed, which PowerSync repairs alone.
  *
  * @param formattedMessage
  * @param options
@@ -424,6 +443,7 @@ export function isBenignUploadFailureForSyncHealth(
     options: {
         browserOnline: boolean;
         connectingSinceMs: number | null;
+        troubleSinceMs: number | null;
         nowMs: number;
     },
 ): boolean {
@@ -439,7 +459,14 @@ export function isBenignUploadFailureForSyncHealth(
         return true;
     }
 
-    return isBenignNetworkErrorMessage(formattedMessage);
+    return (
+        isBenignNetworkErrorMessage(formattedMessage) ||
+        isRecentClosedTabError(
+            formattedMessage,
+            options.troubleSinceMs,
+            options.nowMs,
+        )
+    );
 }
 
 /**
@@ -461,6 +488,7 @@ export function shouldReportUploadSyncErrorToSentry(
     return !isBenignUploadFailureForSyncHealth(formattedMessage, {
         browserOnline: snapshot.browserOnline,
         connectingSinceMs: snapshot.connectingSinceMs,
+        troubleSinceMs: snapshot.troubleSinceMs,
         nowMs,
     });
 }
@@ -485,6 +513,7 @@ export function shouldReportDownloadSyncErrorToSentry(
         shouldSuppressPowerSyncErrorForSentry(downloadError, {
             browserOnline: snapshot.browserOnline,
             connectingSinceMs: snapshot.connectingSinceMs,
+            downloadFaultSinceMs: snapshot.downloadFaultSinceMs,
             nowMs,
         })
     ) {
@@ -505,6 +534,7 @@ export function shouldSuppressPowerSyncErrorForSentry(
     options: {
         browserOnline: boolean;
         connectingSinceMs: number | null;
+        downloadFaultSinceMs: number | null;
         nowMs: number;
     },
 ): boolean {
@@ -523,6 +553,11 @@ export function shouldSuppressPowerSyncErrorForSentry(
     return (
         isBenignNetworkErrorMessage(message) ||
         isBenignPowerSyncReconnectErrorMessage(message) ||
+        isRecentClosedTabError(
+            message,
+            options.downloadFaultSinceMs,
+            options.nowMs,
+        ) ||
         isBenignPowerSyncAuthErrorMessage(message) ||
         isBenignPowerSyncServerErrorMessage(message)
     );
