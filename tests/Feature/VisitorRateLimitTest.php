@@ -115,6 +115,8 @@ class VisitorRateLimitTest extends TestCase
     }
 
     #[TestWith(['POST', '/api/public/programs/lake-tours/bookings', 30])]
+    #[TestWith(['POST', '/api/public/bookings/hold/resend', 30])]
+    #[TestWith(['POST', '/api/public/bookings/hold/email', 30])]
     #[TestWith(['POST', '/api/customer/link', 30])]
     #[TestWith(['GET', '/api/customer/bookings', 120])]
     public function test_one_address_has_a_limit_a_minute_whoever_calls(string $method, string $url, int $limit): void

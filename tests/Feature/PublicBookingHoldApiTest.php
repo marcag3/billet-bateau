@@ -310,7 +310,7 @@ class PublicBookingHoldApiTest extends TestCase
 
     public function test_requests_are_limited_per_ip_with_a_sentence(): void
     {
-        for ($attempt = 0; $attempt < 10; $attempt++) {
+        for ($attempt = 0; $attempt < 30; $attempt++) {
             $this->resend(Str::random(64))->assertNotFound();
         }
 
