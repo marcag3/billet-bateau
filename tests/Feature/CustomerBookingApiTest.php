@@ -6,7 +6,6 @@ use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Customer;
 use App\Models\CustomerLink;
 use App\Models\Passenger;
@@ -317,7 +316,6 @@ class CustomerBookingApiTest extends TestCase
 
         return [
             'departure time passed' => [static fn (Booking $booking) => $booking->trip->update(['scheduled_departure_at' => now()->subMinute()]), 'past_departure'],
-            'checked in' => [static fn (Booking $booking) => CheckIn::factory()->forBookingAndVoyage($booking, $voyage($booking, VoyageStatus::Draft))->create(), 'checked_in'],
             'someone on the manifest' => [static fn (Booking $booking) => Passenger::factory()->forVoyage($voyage($booking, VoyageStatus::Draft))->create(['booking_id' => $booking->getKey()]), 'checked_in'],
             'one seat given away' => [static fn (Booking $booking) => $booking->bookingTickets()->first()->update(['released_at' => now()]), 'seat_released'],
             'underway' => [static fn (Booking $booking) => $voyage($booking, VoyageStatus::Underway), 'voyage_started'],

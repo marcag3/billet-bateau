@@ -12,8 +12,6 @@ use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
-use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
@@ -22,7 +20,6 @@ use App\Models\Voyage;
 use App\Support\Trips\TripSeatOccupancy;
 use App\Support\Voyages\VoyageLifecycle;
 use Closure;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -178,56 +175,6 @@ class CustomerBookingConcurrencyTest extends TestCase
         $this->assertSame(4, TripSeatOccupancy::forTrip($trip->getKey()));
     }
 
-    public function test_two_devices_boarding_the_same_group_at_once_share_one_check_in(): void
-    {
-        $trip = $this->trip(capacity: 10);
-        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
-        $booking = Booking::factory()->forTrip($trip)->create();
-        $tickets = BookingTicket::factory()->count(2)->create([
-            'booking_id' => $booking->getKey(),
-            'ticket_type_id' => $this->ticketType->getKey(),
-        ]);
-
-        $applied = $this->race([
-            self::checkInAndBoard($tickets[0], $voyage, $this->staff),
-            self::checkInAndBoard($tickets[1], $voyage, $this->staff),
-        ]);
-
-        $this->assertSame([true, true], $applied);
-        $this->assertSame([$booking->getKey()], CheckIn::query()->pluck('id')->all());
-        $this->assertEqualsCanonicalizing(
-            $tickets->modelKeys(),
-            Passenger::query()->where('check_in_id', $booking->getKey())->pluck('booking_ticket_id')->all(),
-        );
-        $this->assertDatabaseCount('passengers', 2);
-    }
-
-    public function test_a_cancelled_boarding_sent_again_while_another_device_boards_the_guest_leaves_them_their_check_in(): void
-    {
-        $trip = $this->trip(capacity: 1);
-        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
-        $ticket = $this->booking($trip)->bookingTickets()->sole();
-        $checkIn = CheckIn::factory()->forBookingAndVoyage($ticket->booking, $voyage)->create(['id' => $ticket->booking_id]);
-        $board = self::checkInAndBoard($ticket, $voyage, $this->staff);
-        $cancel = self::uploadAll([['op' => 'DELETE', 'type' => 'check_ins', 'id' => $checkIn->getKey()]], $this->staff);
-
-        // The cancellation arrives while the passenger is written, but not committed yet.
-        $applied = $this->race([
-            static fn () => DB::transaction(static function () use ($board): void {
-                $board();
-                usleep(1_000_000);
-            }),
-            static function () use ($cancel): void {
-                usleep(500_000);
-                $cancel();
-            },
-        ]);
-
-        $this->assertSame([true, true], $applied);
-        $this->assertModelExists($checkIn);
-        $this->assertSame($checkIn->getKey(), Passenger::query()->sole()->check_in_id);
-    }
-
     #[DataProvider('idsOfTheSecondDeparture')]
     public function test_two_devices_creating_the_departure_of_a_trip_at_once_share_one(bool $sharesTheTripId): void
     {
@@ -302,14 +249,6 @@ class CustomerBookingConcurrencyTest extends TestCase
     }
 
     /**
-     * The upload of a device that boards one guest of a group.
-     */
-    private static function checkInAndBoard(BookingTicket $ticket, Voyage $voyage, User $staff): Closure
-    {
-        return self::uploadAll(self::boarding($ticket, $voyage->getKey()), $staff);
-    }
-
-    /**
      * @return list<array<string, mixed>>
      */
     private static function boarding(BookingTicket $ticket, string $voyageId): array
@@ -319,12 +258,6 @@ class CustomerBookingConcurrencyTest extends TestCase
         return [
             [
                 'op' => 'PUT',
-                'type' => 'check_ins',
-                'id' => $bookingId,
-                'data' => ['booking_id' => $bookingId, 'voyage_id' => $voyageId],
-            ],
-            [
-                'op' => 'PUT',
                 'type' => 'passengers',
                 'id' => (string) Str::ulid(),
                 'data' => [
@@ -332,7 +265,6 @@ class CustomerBookingConcurrencyTest extends TestCase
                     'name' => 'Guest',
                     'booking_id' => $bookingId,
                     'booking_ticket_id' => $ticket->getKey(),
-                    'check_in_id' => $bookingId,
                 ],
             ],
         ];

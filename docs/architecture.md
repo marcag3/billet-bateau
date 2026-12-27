@@ -34,9 +34,9 @@ If `program_scope` never subscribes, program data stays empty — see `resources
 
 ## Synced data
 
-**Downlink:** `programs`, `program_user`, `boat_types`, `boats`, `products`, `trips`, `water_routes`, `template_days`, `template_day_slots`, `template_day_dates`, `ticket_types`, `bookings`, `booking_tickets`, `voyages`, `voyage_boat`, `voyage_guide`, `passengers`, `check_ins`, `guides`.
+**Downlink:** `programs`, `program_user`, `boat_types`, `boats`, `products`, `trips`, `water_routes`, `template_days`, `template_day_slots`, `template_day_dates`, `ticket_types`, `bookings`, `booking_tickets`, `voyages`, `voyage_boat`, `voyage_guide`, `passengers`, `guides`.
 
-**Uplink** (`POST /api/powersync/upload`, types in `App\PowerSync\PowerSyncCrudType`): programs, products, boats, boat types, trips, water routes, templates, ticket types, **bookings**, booking tickets, **voyages**, voyage_boat, voyage_guide, **passengers**, **guides**, **check_ins**.
+**Uplink** (`POST /api/powersync/upload`, types in `App\PowerSync\PowerSyncCrudType`): programs, products, boats, boat types, trips, water routes, templates, ticket types, **bookings**, booking tickets, **voyages**, voyage_boat, voyage_guide, **passengers**, **guides**.
 
 Bookings made by staff, walk-ins included, use uplink `bookings`; public guests use `POST /api/public/…/bookings`.
 

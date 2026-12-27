@@ -121,7 +121,6 @@ describe('useControlBookingEditForm', () => {
                 voyage_boat: collectionOf([]),
                 voyage_guide: collectionOf([]),
                 passengers: collectionOf([]),
-                check_ins: collectionOf([]),
                 ticket_types: collectionOf([]),
             },
         };
@@ -428,7 +427,10 @@ describe('useControlBookingEditForm', () => {
                 const promise = new Promise<void>((resolve) => {
                     finish = resolve;
                 });
-                vi.spyOn(table('check_ins'), 'insert').mockReturnValueOnce({ isPersisted: { promise } } as never);
+                const { insert } = table('passengers');
+                vi.spyOn(table('passengers'), 'insert').mockImplementationOnce(
+                    (row) => ({ isPersisted: { promise: promise.then(() => insert(row).isPersisted.promise) } }) as never,
+                );
                 const boarding = board(ticketId, bookingId);
 
                 return { finish, boarding };

@@ -6,7 +6,7 @@ use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
@@ -229,14 +229,14 @@ class PublicBookingCancelApiTest extends TestCase
             ->assertJsonValidationErrors(['token']);
     }
 
-    public function test_cancel_is_blocked_when_booking_has_check_in(): void
+    public function test_cancel_is_blocked_once_someone_boarded(): void
     {
         [$booking, $plainToken, $trip] = $this->createCancellableBooking();
         $voyage = Voyage::factory()->forTrip($trip)->create([
             'status' => VoyageStatus::Draft,
         ]);
 
-        CheckIn::factory()->forBookingAndVoyage($booking, $voyage)->create();
+        Passenger::factory()->forVoyage($voyage)->create(['booking_id' => $booking->getKey()]);
 
         $this->getJson('/api/public/bookings/cancel/'.$plainToken)
             ->assertOk()

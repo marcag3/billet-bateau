@@ -188,16 +188,8 @@ const passengersTable = new Table({
     name: column.text,
     booking_id: column.text,
     booking_ticket_id: column.text,
-    check_in_id: column.text,
     notes: column.text,
 }, keepPrevious('voyage_id', 'name', 'booking_id', 'notes'));
-
-const checkInsTable = new Table({
-    id: column.text,
-    booking_id: column.text,
-    voyage_id: column.text,
-    notes: column.text,
-}, keepPrevious('booking_id', 'voyage_id', 'notes'));
 
 const voyageBoatTable = new Table({
     id: column.text,
@@ -253,7 +245,6 @@ export const appPowerSyncSchema = new Schema({
     guides: guidesTable,
     voyages: voyagesTable,
     passengers: passengersTable,
-    check_ins: checkInsTable,
     voyage_boat: voyageBoatTable,
     voyage_guide: voyageGuideTable,
     upload_notices: uploadNoticesTable,
@@ -307,9 +298,6 @@ export const appVoyagesPowerSyncTable = appPowerSyncSchema.props.voyages;
 
 /** @type {import('@powersync/web').Table} */
 export const appPassengersPowerSyncTable = appPowerSyncSchema.props.passengers;
-
-/** @type {import('@powersync/web').Table} */
-export const appCheckInsPowerSyncTable = appPowerSyncSchema.props.check_ins;
 
 /** @type {import('@powersync/web').Table} */
 export const appVoyageBoatPowerSyncTable = appPowerSyncSchema.props.voyage_boat;

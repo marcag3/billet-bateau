@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Log;
 
@@ -100,11 +99,6 @@ class Booking extends Model
         return $this->belongsTo(Customer::class, 'customer_id');
     }
 
-    public function checkIn(): HasOne
-    {
-        return $this->hasOne(CheckIn::class, 'booking_id');
-    }
-
     public function passengers(): HasMany
     {
         return $this->hasMany(Passenger::class, 'booking_id');
@@ -151,7 +145,6 @@ class Booking extends Model
     {
         return $this->trip()->where('scheduled_departure_at', '>', now())->exists()
             && ! $this->hasDeparted()
-            && $this->checkIn()->doesntExist()
             && $this->passengers()->doesntExist();
     }
 

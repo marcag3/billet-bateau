@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
@@ -157,8 +157,8 @@ class PowerSyncUploadTripRescheduleNotificationTest extends TestCase
         return [
             'on the water' => [static fn (Booking $booking) => $voyage($booking, VoyageStatus::Underway)],
             'back' => [static fn (Booking $booking) => $voyage($booking, VoyageStatus::Completed)],
-            'boarded' => [static fn (Booking $booking) => CheckIn::factory()
-                ->forBookingAndVoyage($booking, $voyage($booking, VoyageStatus::Ready))->create()],
+            'boarded' => [static fn (Booking $booking) => Passenger::factory()
+                ->forVoyage($voyage($booking, VoyageStatus::Ready))->create(['booking_id' => $booking->getKey()])],
         ];
     }
 

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Passenger;
 use App\Models\Trip;
 use App\Models\Voyage;
@@ -75,7 +74,6 @@ class GuestBookingRightsTest extends TestCase
     {
         return [
             'departure time passed' => [static fn (Booking $booking) => $booking->trip->update(['scheduled_departure_at' => now()->subMinute()]), 'past_departure'],
-            'checked in' => [static fn (Booking $booking) => CheckIn::factory()->forBookingAndVoyage($booking, self::voyage($booking, VoyageStatus::Draft))->create(), 'checked_in'],
             'someone on the manifest' => [static fn (Booking $booking) => Passenger::factory()->forVoyage(self::voyage($booking, VoyageStatus::Draft))->create(['booking_id' => $booking->getKey()]), 'checked_in'],
             'departure ready' => [static fn (Booking $booking) => self::voyage($booking, VoyageStatus::Ready), 'voyage_started'],
             'one seat given away' => [static fn (Booking $booking) => $booking->bookingTickets()->first()->update(['released_at' => now()]), 'seat_released'],

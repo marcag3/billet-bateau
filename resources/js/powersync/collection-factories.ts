@@ -14,7 +14,6 @@ import { createTemplateDayDatesCollection } from "./template-day-dates.collectio
 import { createGuidesCollection } from "./guides.collection";
 import { createVoyagesCollection } from "./voyages.collection";
 import { createPassengersCollection } from "./passengers.collection";
-import { createCheckInsCollection } from "./check-ins.collection";
 import { createVoyageBoatCollection } from "./voyage-boat.collection";
 import { createVoyageGuideCollection } from "./voyage-guide.collection";
 
@@ -36,7 +35,6 @@ export const collectionFactories = {
     guides: createGuidesCollection,
     voyages: createVoyagesCollection,
     passengers: createPassengersCollection,
-    check_ins: createCheckInsCollection,
     voyage_boat: createVoyageBoatCollection,
     voyage_guide: createVoyageGuideCollection,
 };

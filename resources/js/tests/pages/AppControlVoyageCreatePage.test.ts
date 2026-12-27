@@ -29,7 +29,7 @@ async function openPage() {
         ],
         water_routes: [{ ...program, id: 'route-1', name: 'Boucle' } as { id: string }],
     };
-    const names = ['boat_types', 'voyages', 'voyage_boat', 'voyage_guide', 'boats', 'guides', 'passengers', 'bookings', 'check_ins'];
+    const names = ['boat_types', 'voyages', 'voyage_boat', 'voyage_guide', 'boats', 'guides', 'passengers', 'bookings'];
     const collections = Object.fromEntries(
         [...Object.keys(rows), ...names].map((name) => [name, shallowRef(localCollection(rows[name] ?? []))]),
     );

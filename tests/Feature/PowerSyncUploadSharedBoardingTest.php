@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
@@ -100,7 +99,6 @@ class PowerSyncUploadSharedBoardingTest extends TestCase
             $this->uploadWithoutNotice($crud);
 
             $this->assertDatabaseEmpty('passengers');
-            $this->assertDatabaseEmpty('check_ins');
         }
     }
 
@@ -124,11 +122,11 @@ class PowerSyncUploadSharedBoardingTest extends TestCase
         $boardingOnA = $this->boarding();
         $this->arrive();
 
-        $this->upload($boardingOnA)->assertJsonPath('results.*.warnings', [null, [self::ARRIVED]]);
+        $this->upload($boardingOnA)->assertJsonPath('results.*.warnings', [[self::ARRIVED]]);
         $this->travel(1)->minutes();
         $this->uploadWithoutNotice($this->boarding());
 
-        $this->upload($boardingOnA)->assertJsonPath('results.*.warnings', [null, [self::ARRIVED]]);
+        $this->upload($boardingOnA)->assertJsonPath('results.*.warnings', [[self::ARRIVED]]);
     }
 
     private function arrive(): void
@@ -139,52 +137,43 @@ class PowerSyncUploadSharedBoardingTest extends TestCase
     }
 
     /**
-     * @param  array{array<string, mixed>, array<string, mixed>}  $boarding
+     * @param  array{array<string, mixed>}  $boarding
      */
     private function assertOnBoardOnceAs(array $boarding): void
     {
         $passenger = Passenger::query()->sole();
-        $this->assertSame($boarding[1]['id'], $passenger->getKey());
-        $this->assertSame($boarding[1]['data']['name'], $passenger->name);
+        $this->assertSame($boarding[0]['id'], $passenger->getKey());
+        $this->assertSame($boarding[0]['data']['name'], $passenger->name);
         $this->assertSame($this->ticket->getKey(), $passenger->booking_ticket_id);
-        $this->assertSame(CheckIn::query()->sole()->getKey(), $passenger->check_in_id);
         $this->assertSame(1, TripSeatOccupancy::forTrip($this->trip->getKey()));
     }
 
     /**
-     * What the control panel sends to board the guest: the check-in has the id of the booking on every device.
+     * What the control panel sends to board the guest.
      *
-     * @return array{array<string, mixed>, array<string, mixed>}
+     * @return array{array<string, mixed>}
      */
     private function boarding(string $name = 'Marie Tremblay'): array
     {
         return [
-            $this->entry('PUT', 'check_ins', $this->ticket->booking_id, [
-                'booking_id' => $this->ticket->booking_id,
-                'voyage_id' => $this->voyage->getKey(),
-            ]),
             $this->entry('PUT', 'passengers', (string) Str::ulid(), [
                 'voyage_id' => $this->voyage->getKey(),
                 'name' => $name,
                 'booking_id' => $this->ticket->booking_id,
                 'booking_ticket_id' => $this->ticket->getKey(),
-                'check_in_id' => $this->ticket->booking_id,
             ]),
         ];
     }
 
     /**
-     * What it sends to take the guest off: the boardings that the device sees, then the check-in.
+     * What it sends to take the guest off: the boardings that the device sees.
      *
-     * @param  array{array<string, mixed>, array<string, mixed>}  ...$boardings
+     * @param  array{array<string, mixed>}  ...$boardings
      * @return list<array<string, mixed>>
      */
     private function removal(array ...$boardings): array
     {
-        return [
-            ...array_map(fn (array $boarding): array => $this->entry('DELETE', 'passengers', $boarding[1]['id']), array_values($boardings)),
-            $this->entry('DELETE', 'check_ins', $this->ticket->booking_id),
-        ];
+        return array_map(fn (array $boarding): array => $this->entry('DELETE', 'passengers', $boarding[0]['id']), array_values($boardings));
     }
 
     /**

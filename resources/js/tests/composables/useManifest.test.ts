@@ -26,7 +26,7 @@ vi.mock('../../powersync/write-together', async () => ({
 type Row = Record<string, unknown>;
 
 const TABLES = [
-    'bookings', 'booking_tickets', 'voyages', 'check_ins', 'passengers', 'trips', 'products', 'boat_types',
+    'bookings', 'booking_tickets', 'voyages', 'passengers', 'trips', 'products', 'boat_types',
     'water_routes', 'voyage_boat', 'voyage_guide',
 ] as const;
 type Table = (typeof TABLES)[number];
@@ -98,7 +98,7 @@ describe('boarding', () => {
     const board = (card: ControlPanelTripCardModel | null, tickets = [alex, sam]) =>
         useManifest().board({ currentCard: async () => card, bookingId: tickets[0].booking_id, tickets });
 
-    it('creates the departure, checks in, boards, then confirms the booking last', async () => {
+    it('creates the departure, boards, then confirms the booking last', async () => {
         const held = ticketOf('alex', { awaiting_confirmation: true });
         const { collections, writes } = onDevice({
             bookings: [{ id: 'booking-1', confirmation_expires_at: '2026-07-10T18:00:00Z' }],
@@ -108,15 +108,11 @@ describe('boarding', () => {
 
         expect([...new Set(writes)]).toEqual([
             'insert voyages',
-            'insert check_ins',
             'insert passengers',
             'update bookings',
         ]);
         expect(collections.voyages.toArray).toMatchObject([
             { id: 'trip-1', trip_id: 'trip-1', program_id: 'program-1', water_route_id: 'route-1', status: 'ready' },
-        ]);
-        expect(collections.check_ins.toArray).toMatchObject([
-            { id: 'booking-1', booking_id: 'booking-1', voyage_id: 'trip-1' },
         ]);
         // The ids made in the same millisecond have no order, and the rows follow their ids.
         const passengers = collections.passengers.toArray.sort((a, b) =>
@@ -124,8 +120,8 @@ describe('boarding', () => {
         );
         expect(passengers).toMatchObject(
             [
-                { booking_ticket_id: 'alex', check_in_id: 'booking-1', voyage_id: 'trip-1' },
-                { booking_ticket_id: 'sam', check_in_id: 'booking-1', voyage_id: 'trip-1' },
+                { booking_ticket_id: 'alex', booking_id: 'booking-1', voyage_id: 'trip-1' },
+                { booking_ticket_id: 'sam', booking_id: 'booking-1', voyage_id: 'trip-1' },
             ].map((row) => expect.objectContaining(row)),
         );
         expect(collections.bookings.get('booking-1')?.confirmation_expires_at).toBeNull();
@@ -200,7 +196,7 @@ describe('boarding', () => {
         await board(cardWith([sam], { passengers: collections.passengers.toArray }));
 
         expect(column('passengers', 'booking_ticket_id')).toEqual(['alex', 'sam']);
-        expect([column('voyages', 'id'), column('check_ins', 'id')]).toEqual([['trip-1'], ['booking-1']]);
+        expect(column('voyages', 'id')).toEqual(['trip-1']);
         expect(notices().map(([type]) => type)).toEqual(['negative', 'positive']);
     });
 
@@ -302,7 +298,6 @@ describe('taking off the manifest', () => {
         id,
         voyage_id: 'voyage-1',
         booking_id: 'booking-1',
-        check_in_id: 'check-in-1',
         ...overrides,
     });
 
@@ -310,52 +305,26 @@ describe('taking off the manifest', () => {
         const device = onDevice({
             voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status }],
             passengers,
-            check_ins: [
-                { id: 'check-in-1', booking_id: 'booking-1', voyage_id: 'voyage-1' },
-                { id: 'check-in-2', booking_id: 'booking-2', voyage_id: 'voyage-1' },
-            ],
         });
-        return {
-            ...device,
-            left: () => ({ passengers: device.column('passengers', 'id'), checkIns: device.column('check_ins', 'id') }),
-        };
+        return { ...device, left: () => device.column('passengers', 'id') };
     }
 
     describe('one person', () => {
         const remove = (passengerId: string) => useManifest().remove({ passengerId });
 
-        it('takes the check-in with the last guest of the booking', async () => {
+        it('takes one guest of the booking at a time', async () => {
             const device = onManifest([guest('p1'), guest('p2')]);
 
             await remove('p1');
-            expect(device.left()).toEqual({ passengers: ['p2'], checkIns: ['check-in-1', 'check-in-2'] });
+            expect(device.left()).toEqual(['p2']);
 
             await remove('p2');
-            expect(device.left()).toEqual({ passengers: [], checkIns: ['check-in-2'] });
-            expect(device.writes).toEqual(['delete passengers', 'delete passengers', 'delete check_ins']);
+            expect(device.left()).toEqual([]);
+            expect(device.writes).toEqual(['delete passengers', 'delete passengers']);
             expect(notices()).toEqual([
                 ['positive', 'programsControl.checkInUndone'],
                 ['positive', 'programsControl.checkInUndone'],
             ]);
-        });
-
-        it.each([
-            { link: 'the booking only', passenger: { check_in_id: null } },
-            { link: 'the check-in only', passenger: { booking_id: null } },
-        ])('finds the check-in of a guest who has $link', async ({ passenger }) => {
-            const device = onManifest([guest('p1', passenger)]);
-
-            await remove('p1');
-
-            expect(device.left()).toEqual({ passengers: [], checkIns: ['check-in-2'] });
-        });
-
-        it('keeps the check-in for a guest of the booking who does not name it', async () => {
-            const device = onManifest([guest('p1'), guest('p2', { check_in_id: null })]);
-
-            await remove('p1');
-
-            expect(device.left().checkIns).toEqual(['check-in-1', 'check-in-2']);
         });
 
         it('takes every boarding of a guest whom several devices boarded, on another departure of the trip too', async () => {
@@ -368,17 +337,17 @@ describe('taking off the manifest', () => {
 
             await remove('p3');
 
-            expect(device.left()).toEqual({ passengers: ['p2'], checkIns: ['check-in-1', 'check-in-2'] });
+            expect(device.left()).toEqual(['p2']);
             expect(notices()).toEqual([['positive', 'programsControl.checkInUndone']]);
         });
 
         it('takes only the person when they have no booking', async () => {
-            const walkIn = { booking_id: null, check_in_id: null };
+            const walkIn = { booking_id: null };
             const device = onManifest([guest('p1', walkIn), guest('p2', walkIn)]);
 
             await remove('p1');
 
-            expect(device.left()).toEqual({ passengers: ['p2'], checkIns: ['check-in-1', 'check-in-2'] });
+            expect(device.left()).toEqual(['p2']);
             expect(notices()).toEqual([['positive', 'programsControl.passengerRemoved']]);
         });
 
@@ -387,7 +356,7 @@ describe('taking off the manifest', () => {
 
             await remove('p1');
 
-            expect(device.left()).toEqual({ passengers: [], checkIns: ['check-in-2'] });
+            expect(device.left()).toEqual([]);
         });
 
         it.each([
@@ -415,15 +384,15 @@ describe('taking off the manifest', () => {
 
     describe('a whole booking', () => {
         const remove = () => useManifest().remove({ bookingId: 'booking-1' });
-        const other = guest('p3', { booking_id: 'booking-2', check_in_id: 'check-in-2' });
+        const other = guest('p3', { booking_id: 'booking-2' });
 
-        it('takes all its guests and its check-in, even when no guest names it', async () => {
-            const device = onManifest([guest('p1', { check_in_id: null }), guest('p2', { check_in_id: null }), other]);
+        it('takes all its guests', async () => {
+            const device = onManifest([guest('p1'), guest('p2'), other]);
 
             await remove();
 
-            expect(device.left()).toEqual({ passengers: ['p3'], checkIns: ['check-in-2'] });
-            expect(device.writes).toEqual(['delete passengers', 'delete passengers', 'delete check_ins']);
+            expect(device.left()).toEqual(['p3']);
+            expect(device.writes).toEqual(['delete passengers', 'delete passengers']);
             expect(notices()).toEqual([['positive', 'programsControl.checkInUndone']]);
         });
 
@@ -546,7 +515,6 @@ describe('selling without a booking', () => {
             'insert bookings',
             'insert booking_tickets',
             'insert voyages',
-            'insert check_ins',
             'insert passengers',
         ]);
         expect(notices()).toEqual([['positive', 'programsControl.walkInCheckedIn']]);
@@ -679,14 +647,13 @@ describe('several at the same time on this device', () => {
         expect(notices()).toEqual(names.map(() => SUCCESS));
     });
 
-    it('checks in a booking once when two of its guests board one after the other', async () => {
+    it('boards two guests of a booking one after the other', async () => {
         const guests = [guest('alex', { booking_id: 'booking-1' }), guest('sam', { booking_id: 'booking-1' })];
-        const { board, boarded, column } = onTrips(2, { guests });
+        const { board, boarded } = onTrips(2, { guests });
 
         await Promise.all([board('alex'), board('sam')]);
 
         expect(boarded()).toEqual(['alex', 'sam']);
-        expect(column('check_ins', 'id')).toEqual(['booking-1']);
         expect(notices()).toEqual([SUCCESS, SUCCESS]);
     });
 
@@ -735,7 +702,7 @@ describe('several at the same time on this device', () => {
 
     it('boards the next guest after a boarding that failed', async () => {
         const { board, boarded, collections } = onTrips(2, { guests: [guest('alex'), guest('kim')] });
-        vi.spyOn(collections.check_ins, 'insert').mockImplementationOnce(() => {
+        vi.spyOn(collections.passengers, 'insert').mockImplementationOnce(() => {
             throw new Error('Disk full');
         });
 

@@ -385,6 +385,7 @@ export default {
                 voyage_boat: "Boat of a departure",
                 voyage_guide: "Guide of a departure",
                 guides: "Guide",
+                // Only for writes of an app older than the removal of this table, still queued or noted on the device.
                 check_ins: "Check-in",
             },
         },

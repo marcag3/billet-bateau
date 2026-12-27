@@ -46,7 +46,6 @@ function passenger(ticketId: string, name: string): Row {
         name,
         booking_id: 'booking-1',
         booking_ticket_id: ticketId,
-        check_in_id: 'booking-1',
     };
 }
 
@@ -78,7 +77,7 @@ function useData(data: Data = {}): void {
     };
     const names = [
         ...Object.keys(rows),
-        ...['boat_types', 'water_routes', 'voyage_boat', 'voyage_guide', 'passengers', 'check_ins'].filter(
+        ...['boat_types', 'water_routes', 'voyage_boat', 'voyage_guide', 'passengers'].filter(
             (name) => !(name in rows),
         ),
     ];

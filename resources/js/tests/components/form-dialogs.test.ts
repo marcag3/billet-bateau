@@ -84,7 +84,6 @@ function useData(): void {
         passengers: [],
         bookings: [],
         booking_tickets: [],
-        check_ins: [],
         template_days: [named('day-1', 'Semaine')],
         template_day_slots: [
             {

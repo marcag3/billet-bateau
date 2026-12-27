@@ -25,7 +25,6 @@ final class GuestBookingRights
     private const array RELATIONS = [
         'trip',
         'trip.voyages:id,trip_id,status',
-        'checkIn:id,booking_id',
         'passengers:id,booking_id',
         'bookingTickets',
     ];
@@ -54,7 +53,7 @@ final class GuestBookingRights
             return 'past_departure';
         }
 
-        if ($booking->checkIn !== null || $booking->passengers->isNotEmpty()) {
+        if ($booking->passengers->isNotEmpty()) {
             return 'checked_in';
         }
 

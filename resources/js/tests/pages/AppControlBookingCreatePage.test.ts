@@ -51,7 +51,6 @@ async function openPage(questions: string[], rows: Record<string, (Record<string
         bookings: collectionOf('bookings'),
         booking_tickets: collectionOf('booking_tickets'),
         passengers: collectionOf('passengers'),
-        check_ins: collectionOf('check_ins'),
         voyage_boat: collectionOf('voyage_boat'),
         voyage_guide: collectionOf('voyage_guide'),
     };

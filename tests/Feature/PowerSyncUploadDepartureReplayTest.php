@@ -109,7 +109,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         foreach ([$new, $old, $new] as $crud) {
             $this->uploadWithoutNotice($crud);
 
-            $this->assertOnlyOnBoard($new[2]['id']);
+            $this->assertOnlyOnBoard($new[1]['id']);
             $this->assertDatabaseEmpty('voyage_boat');
         }
     }
@@ -126,7 +126,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
 
         $this->uploadWithoutNotice(...($isSplit ? [array_slice($crud, 0, 3), array_slice($crud, 3)] : [$crud]));
 
-        $this->assertOnlyOnBoard($crud[4]['id']);
+        $this->assertOnlyOnBoard($crud[3]['id']);
         $this->assertSame(VoyageStatus::Ready, Voyage::query()->sole()->status);
     }
 
@@ -137,9 +137,23 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
     {
         return [
             'departure' => [['voyages'], false],
-            'departure and check-in' => [['voyages', 'check_ins'], false],
             'guest in the next batch' => [['voyages', 'voyage_boat', 'voyage_guide'], true],
         ];
+    }
+
+    public function test_a_check_in_without_its_guest_from_an_app_not_updated_leaves_the_departure_deleted(): void
+    {
+        $crud = [$this->creation(), $this->entry('PUT', 'check_ins', $this->booking->getKey(), [
+            'booking_id' => $this->booking->getKey(),
+            'voyage_id' => $this->trip->getKey(),
+        ])];
+        $this->uploadWithoutNotice([$crud[0]]);
+        $this->deleteDeparture();
+
+        $this->upload($crud)->assertJsonPath('results.*.status', ['applied', 'rejected']);
+        $this->upload([$crud[1]])->assertJsonPath('results.*.status', ['rejected']);
+
+        $this->assertNoDeparture();
     }
 
     public function test_a_guest_whose_boarding_never_arrived_joins_the_departure_created_since(): void
@@ -150,9 +164,9 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $this->deleteDeparture();
         $this->uploadWithoutNotice([$this->creation()]);
 
-        $this->uploadWithoutNotice([$old[1], $old[2]]);
+        $this->uploadWithoutNotice([$old[1]]);
 
-        $this->assertOnlyOnBoard($old[2]['id']);
+        $this->assertOnlyOnBoard($old[1]['id']);
         $this->assertSame($this->trip->getKey(), Voyage::query()->sole()->getKey());
     }
 
@@ -216,7 +230,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
 
         $this->uploadWithoutNotice($crud);
 
-        $this->assertOnlyOnBoard($crud[4]['id']);
+        $this->assertOnlyOnBoard($crud[3]['id']);
         $this->assertDatabaseEmpty('voyage_boat');
         $this->assertDatabaseEmpty('voyage_guide');
     }
@@ -307,7 +321,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         foreach (range(1, 2) as $_) {
             $this->uploadWithoutNotice($crud);
 
-            $this->assertOnlyOnBoard($crud[3]['id']);
+            $this->assertOnlyOnBoard($crud[2]['id']);
             $this->assertNotSoftDeleted($this->booking);
         }
     }
@@ -323,7 +337,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
 
         $this->uploadWithoutNotice([$cancellation]);
 
-        $this->assertOnlyOnBoard($boarding[2]['id']);
+        $this->assertOnlyOnBoard($boarding[1]['id']);
         $this->assertSame(VoyageStatus::Ready, Voyage::query()->sole()->status);
         Notification::assertNothingSent();
     }
@@ -339,8 +353,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $crud = [
             $this->creation(),
             ...$first,
-            $this->entry('DELETE', 'passengers', $first[1]['id']),
-            $this->entry('DELETE', 'check_ins', $first[0]['id']),
+            $this->entry('DELETE', 'passengers', $first[0]['id']),
             $this->deletion(),
             $this->creation(),
             ...$second,
@@ -350,7 +363,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         foreach (range(1, 2) as $_) {
             $this->uploadWithoutNotice(array_slice($crud, $firstSent));
 
-            $this->assertOnlyOnBoard($second[1]['id']);
+            $this->assertOnlyOnBoard($second[0]['id']);
         }
     }
 
@@ -359,7 +372,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
      */
     public static function startsOfTheBatch(): array
     {
-        return ['whole batch' => [0], 'from the deletion' => [5]];
+        return ['whole batch' => [0], 'from the deletion' => [3]];
     }
 
     public function test_a_departure_deleted_by_its_device_stays_deleted_when_both_are_sent_again(): void
@@ -389,7 +402,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
 
         $this->uploadWithoutNotice([$creation, $this->deletion()]);
 
-        $this->assertOnlyOnBoard($boarding[1]['id']);
+        $this->assertOnlyOnBoard($boarding[0]['id']);
     }
 
     public function test_a_creation_queued_before_the_app_named_it_still_creates_the_departure_again(): void
@@ -416,7 +429,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
 
         $answer = $this->upload($deleted);
 
-        $answer->assertJsonPath('results.*.status', array_fill(0, 6, 'rejected'));
+        $answer->assertJsonPath('results.*.status', array_fill(0, 5, 'rejected'));
         $this->assertSame($this->upload($crud())->json('results.*.errors'), $answer->json('results.*.errors'));
         $this->assertNoDeparture();
     }
@@ -457,7 +470,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
 
     private function assertNoDeparture(): void
     {
-        foreach (['voyages', 'check_ins', 'passengers', 'voyage_boat', 'voyage_guide'] as $table) {
+        foreach (['voyages', 'passengers', 'voyage_boat', 'voyage_guide'] as $table) {
             $this->assertDatabaseEmpty($table);
         }
     }
@@ -467,7 +480,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $passenger = Passenger::query()->sole();
         $this->assertSame($passengerId, $passenger->getKey());
         $this->assertSame(Voyage::query()->sole()->getKey(), $passenger->voyage_id);
-        $this->assertSame($this->booking->getKey(), $passenger->check_in_id);
+        $this->assertSame($this->booking->getKey(), $passenger->booking_id);
     }
 
     private function tripOf(Program $program): Trip
@@ -539,7 +552,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
     }
 
     /**
-     * @return array{array<string, mixed>, array<string, mixed>}
+     * @return array{array<string, mixed>}
      */
     private function boarding(?string $voyageId = null): array
     {
@@ -547,13 +560,11 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $bookingId = $this->booking->getKey();
 
         return [
-            $this->entry('PUT', 'check_ins', $bookingId, ['booking_id' => $bookingId, 'voyage_id' => $voyageId]),
             $this->entry('PUT', 'passengers', (string) Str::ulid(), [
                 'voyage_id' => $voyageId,
                 'name' => 'Marie Tremblay',
                 'booking_id' => $bookingId,
                 'booking_ticket_id' => $this->ticket->getKey(),
-                'check_in_id' => $bookingId,
             ]),
         ];
     }

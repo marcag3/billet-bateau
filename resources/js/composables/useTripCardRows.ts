@@ -24,7 +24,6 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
         booking_tickets: collections.booking_tickets.value,
         voyage_boat: collections.voyage_boat.value,
         voyage_guide: collections.voyage_guide.value,
-        check_ins: collections.check_ins.value,
     }));
 
     const { data, isReady, collection } = useLiveQuery(

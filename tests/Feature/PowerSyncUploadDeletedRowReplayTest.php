@@ -6,7 +6,6 @@ use App\Actions\ReduceCustomerBookingAction;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
@@ -90,12 +89,12 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
     public static function deletions(): array
     {
         return [
-            'passenger and check-in' => [['passengers', 'check_ins']],
-            'passenger, check-in and ticket' => [['passengers', 'check_ins', 'booking_tickets']],
+            'passenger' => [['passengers']],
+            'passenger and ticket' => [['passengers', 'booking_tickets']],
         ];
     }
 
-    public function test_a_guest_boarded_again_after_a_cancelled_boarding_is_on_the_manifest_once_with_their_check_in(): void
+    public function test_a_guest_boarded_again_after_a_cancelled_boarding_is_on_the_manifest_once(): void
     {
         $first = $this->boarding($this->ticket->getKey());
         $second = $this->boarding($this->ticket->getKey());
@@ -105,7 +104,7 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
         foreach ([$second, $first, $second] as $crud) {
             $this->uploadWithoutNotice($crud);
 
-            $this->assertBoardedOnceAs($second[1]['id']);
+            $this->assertBoardedOnceAs($second[0]['id']);
         }
     }
 
@@ -118,7 +117,7 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
         foreach (range(1, 2) as $_) {
             $this->uploadWithoutNotice($crud);
 
-            $this->assertBoardedOnceAs($second[1]['id']);
+            $this->assertBoardedOnceAs($second[0]['id']);
         }
     }
 
@@ -131,11 +130,10 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
             $this->uploadWithoutNotice($crud);
 
             $this->assertDatabaseEmpty('passengers');
-            $this->assertDatabaseEmpty('check_ins');
         }
     }
 
-    public function test_a_cancelled_boarding_sent_again_leaves_the_guest_boarded_by_another_device_with_their_check_in(): void
+    public function test_a_cancelled_boarding_sent_again_leaves_the_guest_boarded_by_another_device(): void
     {
         $first = $this->boarding($this->ticket->getKey());
         $second = $this->boarding($this->ticket->getKey());
@@ -146,61 +144,21 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
         foreach (range(1, 3) as $_) {
             $this->uploadWithoutNotice($cancelledBoarding);
 
-            $this->assertBoardedOnceAs($second[1]['id']);
+            $this->assertBoardedOnceAs($second[0]['id']);
         }
     }
 
-    public function test_a_cancelled_boarding_sent_between_a_check_in_and_its_passenger_leaves_the_guest_with_their_check_in(): void
-    {
-        $first = $this->boarding($this->ticket->getKey());
-        [$checkIn, $passenger] = $this->boarding($this->ticket->getKey());
-        $this->uploadWithoutNotice($first);
-
-        $this->uploadWithoutNotice([$checkIn]);
-        $this->uploadWithoutNotice($this->deletionsOf($first));
-        $this->uploadWithoutNotice([$passenger]);
-
-        $this->assertBoardedOnceAs($passenger['id']);
-    }
-
-    #[DataProvider('linksToTheCheckIn')]
-    public function test_a_boarding_cancelled_offline_leaves_the_check_in_to_the_rest_of_the_group(bool $isLinked): void
+    public function test_a_boarding_cancelled_offline_leaves_the_rest_of_the_group_on_board(): void
     {
         $cancelled = $this->boarding($this->ticket->getKey());
         $rest = $this->boarding($this->ticket()->getKey());
         $this->uploadWithoutNotice([...$cancelled, ...$rest]);
-        if (! $isLinked) {
-            Passenger::query()->whereKey($rest[1]['id'])->update(['check_in_id' => null]);
-        }
 
         foreach ([$this->deletionsOf($cancelled), $cancelled] as $crud) {
             $this->uploadWithoutNotice($crud);
 
-            $this->assertSame($rest[1]['id'], Passenger::query()->sole()->getKey());
-            $this->assertSame($this->booking->getKey(), CheckIn::query()->sole()->getKey());
+            $this->assertBoardedOnceAs($rest[0]['id']);
         }
-    }
-
-    /**
-     * @return array<string, array{bool}>
-     */
-    public static function linksToTheCheckIn(): array
-    {
-        return ['with the check-in' => [true], 'with the booking only' => [false]];
-    }
-
-    public function test_the_check_in_leaves_with_the_last_guest_when_two_devices_offline_each_cancel_a_boarding(): void
-    {
-        $first = $this->boarding($this->ticket->getKey());
-        [, $second] = $this->boarding($this->ticket()->getKey());
-        $this->uploadWithoutNotice([...$first, $second]);
-
-        // This device did not know of the second guest, the next one still sees the first.
-        $this->uploadWithoutNotice($this->deletionsOf($first));
-        $this->uploadWithoutNotice($this->deletionsOf([$second]));
-
-        $this->assertDatabaseEmpty('passengers');
-        $this->assertDatabaseEmpty('check_ins');
     }
 
     public function test_a_guest_boarded_offline_is_accepted_late_after_the_boarding_of_their_group_was_cancelled(): void
@@ -213,20 +171,7 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
         $this->travel(2)->months();
         $this->uploadWithoutNotice($late);
 
-        $this->assertBoardedOnceAs($late[1]['id']);
-    }
-
-    public function test_an_old_check_in_with_an_id_of_its_own_is_ignored_once_the_guest_was_boarded_again(): void
-    {
-        $old = $this->boarding($this->ticket->getKey(), checkInId: (string) Str::ulid());
-        $new = $this->boarding($this->ticket->getKey());
-        $this->uploadWithoutNotice($old);
-        $this->uploadWithoutNotice($this->deletionsOf($old));
-        $this->uploadWithoutNotice($new);
-
-        $this->uploadWithoutNotice($old);
-
-        $this->assertBoardedOnceAs($new[1]['id']);
+        $this->assertBoardedOnceAs($late[0]['id']);
     }
 
     public function test_passengers_of_a_deleted_departure_do_not_come_back_with_it(): void
@@ -245,7 +190,6 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
         $this->uploadWithoutNotice($crud);
 
         $this->assertDatabaseEmpty('passengers');
-        $this->assertDatabaseEmpty('check_ins');
     }
 
     /**
@@ -306,10 +250,10 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
 
     public function test_someone_who_left_the_program_gets_the_same_answer_for_a_deleted_row_as_for_an_unknown_one(): void
     {
-        $crudOf = fn (string $ticketId, ?string $checkInId = null): array => [
+        $crudOf = fn (string $ticketId): array => [
             $this->ticketCreation($ticketId),
             $this->entry('PATCH', 'booking_tickets', $ticketId, ['name' => 'Marie Roy']),
-            ...$this->boarding($this->ticket->getKey(), $checkInId),
+            ...$this->boarding($this->ticket->getKey()),
         ];
         $crud = $crudOf((string) Str::ulid());
         $this->uploadWithoutNotice($crud);
@@ -317,9 +261,9 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
         $this->trip->program->users()->detach($this->staff);
 
         $deleted = $this->upload($crud);
-        $unknown = $this->upload($crudOf((string) Str::ulid(), (string) Str::ulid()));
+        $unknown = $this->upload($crudOf((string) Str::ulid()));
 
-        $deleted->assertJsonPath('results.*.status', array_fill(0, 4, 'rejected'));
+        $deleted->assertJsonPath('results.*.status', array_fill(0, 3, 'rejected'));
         $this->assertSame($unknown->json('results.*.errors'), $deleted->json('results.*.errors'));
     }
 
@@ -327,10 +271,8 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
     {
         $passenger = Passenger::query()->sole();
         $this->assertSame($passengerId, $passenger->getKey());
-        $this->assertSame($this->booking->getKey(), $passenger->check_in_id);
-        $checkIn = CheckIn::query()->sole();
-        $this->assertSame($this->booking->getKey(), $checkIn->booking_id);
-        $this->assertSame($this->voyage->getKey(), $checkIn->voyage_id);
+        $this->assertSame($this->booking->getKey(), $passenger->booking_id);
+        $this->assertSame($this->voyage->getKey(), $passenger->voyage_id);
     }
 
     private function ticket(): BookingTicket
@@ -354,26 +296,18 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
     }
 
     /**
-     * What the control panel sends to board one ticket: the check-in has the id of the booking.
+     * What the control panel sends to board one ticket.
      *
-     * @return array{array<string, mixed>, array<string, mixed>}
+     * @return array{array<string, mixed>}
      */
-    private function boarding(string $ticketId, ?string $checkInId = null): array
+    private function boarding(string $ticketId): array
     {
-        $bookingId = $this->booking->getKey();
-        $checkInId ??= $bookingId;
-
         return [
-            $this->entry('PUT', 'check_ins', $checkInId, [
-                'booking_id' => $bookingId,
-                'voyage_id' => $this->voyage->getKey(),
-            ]),
             $this->entry('PUT', 'passengers', (string) Str::ulid(), [
                 'voyage_id' => $this->voyage->getKey(),
                 'name' => 'Marie Tremblay',
-                'booking_id' => $bookingId,
+                'booking_id' => $this->booking->getKey(),
                 'booking_ticket_id' => $ticketId,
-                'check_in_id' => $checkInId,
             ]),
         ];
     }

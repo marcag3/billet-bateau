@@ -6,7 +6,6 @@ use App\Enums\VoyageStatus;
 use App\Models\Boat;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Guide;
 use App\Models\Passenger;
 use App\Models\Program;
@@ -80,7 +79,7 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
         $this->assertSame(VoyageStatus::Underway, $voyage->status);
         $this->assertEqualsCanonicalizing(
             [$this->tickets[0]->getKey(), $this->tickets[1]->getKey()],
-            $voyage->passengers()->whereNotNull('check_in_id')->pluck('booking_ticket_id')->all(),
+            $voyage->passengers()->pluck('booking_ticket_id')->all(),
         );
         $this->assertSame([$this->boat->getKey()], $voyage->boats->modelKeys());
         $this->assertSame([$this->guide->getKey()], $voyage->guides->modelKeys());
@@ -103,15 +102,14 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
         $second = [$this->creation($secondId), ...$this->boarding($this->tickets[0], $secondId)];
 
         $this->upload([$this->creation(), ...$this->boarding($this->tickets[0])]);
-        $this->upload($second)->assertJsonPath('results.*.status', ['applied', 'applied', 'applied']);
-        $this->upload($second)->assertJsonPath('results.*.status', ['applied', 'applied', 'applied']);
+        $this->upload($second)->assertJsonPath('results.*.status', ['applied', 'applied']);
+        $this->upload($second)->assertJsonPath('results.*.status', ['applied', 'applied']);
 
         // One boarding for each device, on the same ticket.
         $this->assertSame(
             array_fill(0, 2, ['voyage_id' => $this->trip->getKey(), 'booking_ticket_id' => $this->tickets[0]->getKey()]),
             Passenger::query()->get(['voyage_id', 'booking_ticket_id'])->toArray(),
         );
-        $this->assertSame($this->trip->getKey(), CheckIn::query()->sole()->voyage_id);
     }
 
     public function test_device_deleting_the_departure_it_created_leaves_the_one_of_the_other_device(): void
@@ -169,7 +167,7 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
         Notification::fake();
         $this->upload([$this->creation(status: 'cancelled')]);
         $this->upload([$this->creation(), ...$this->boarding($this->tickets[0])])
-            ->assertJsonPath('results.*.status', ['applied', 'applied', 'applied']);
+            ->assertJsonPath('results.*.status', ['applied', 'applied']);
 
         $this->upload([$this->entry('PATCH', 'voyages', $this->trip->getKey(), ['status' => 'ready'])])
             ->assertJsonPath('results.0.status', 'applied');
@@ -202,7 +200,7 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
             ...$this->boarding($this->tickets[0], $ready->getKey()),
             $this->creation($newId),
             ...$this->boarding($this->tickets[1], $newId),
-        ])->assertJsonPath('results.*.status', array_fill(0, 6, 'applied'));
+        ])->assertJsonPath('results.*.status', array_fill(0, 4, 'applied'));
 
         $this->assertDatabaseCount('voyages', 2);
         $this->assertSame([$this->tickets[0]->getKey()], $ready->passengers()->pluck('booking_ticket_id')->all());
@@ -224,7 +222,7 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
         $this->upload([$this->creation(), $this->creation($joinedId)]);
 
         $this->upload($this->boarding($this->tickets[0], $joinedId), User::factory()->create())
-            ->assertJsonPath('results.*.status', ['rejected', 'rejected']);
+            ->assertJsonPath('results.*.status', ['rejected']);
 
         $this->assertDatabaseEmpty('passengers');
     }
@@ -265,23 +263,18 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
     }
 
     /**
-     * @return array{array<string, mixed>, array<string, mixed>}
+     * @return array{array<string, mixed>}
      */
     private function boarding(BookingTicket $ticket, ?string $voyageId = null): array
     {
         $voyageId ??= $this->trip->getKey();
 
         return [
-            $this->entry('PUT', 'check_ins', $ticket->booking_id, [
-                'booking_id' => $ticket->booking_id,
-                'voyage_id' => $voyageId,
-            ]),
             $this->entry('PUT', 'passengers', (string) Str::ulid(), [
                 'voyage_id' => $voyageId,
                 'name' => $ticket->name,
                 'booking_id' => $ticket->booking_id,
                 'booking_ticket_id' => $ticket->getKey(),
-                'check_in_id' => $ticket->booking_id,
             ]),
         ];
     }

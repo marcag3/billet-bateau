@@ -62,7 +62,6 @@ it('gives each collection its name, its table and its indexes', () => {
         ['guides', 'guides', 'guides', ['id']],
         ['voyages', 'voyages', 'voyages', ['id', 'program_id', 'trip_id']],
         ['passengers', 'passengers', 'passengers', ['id', 'voyage_id', 'booking_ticket_id']],
-        ['check_ins', 'check_ins', 'check_ins', ['id', 'voyage_id', 'booking_id']],
         ['voyage_boat', 'voyage_boat', 'voyage_boat', ['id', 'voyage_id']],
         ['voyage_guide', 'voyage_guide', 'voyage_guide', ['id', 'voyage_id']],
     ]);

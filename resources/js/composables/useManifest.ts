@@ -1,7 +1,6 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { readyCollection, writeLocally } from '../powersync/local-writes';
-import type { PassengerOutput } from '../powersync/passengers.collection';
 import {
     ticketBoardingBlock,
     type ControlPanelBookingTicketRow,
@@ -52,14 +51,13 @@ export function useManifest() {
     }
 
     /**
-     * The order matters: the departure, the check-in, the passengers, then the confirmation. A try after a
-     * failure halfway finds what the first one wrote.
+     * The order matters: the departure, the passengers, then the confirmation. A try after a failure halfway
+     * finds what the first one wrote.
      */
     async function writeBoarding({ card, bookingId, tickets: chosenTickets }: BoardingInput): Promise<void> {
         const { trip } = card;
-        const [voyages, checkIns, passengers] = await Promise.all([
+        const [voyages, passengers] = await Promise.all([
             readyCollection('voyages').toArrayWhenReady(),
-            readyCollection('check_ins').toArrayWhenReady(),
             readyCollection('passengers').toArrayWhenReady(),
         ]);
 
@@ -83,23 +81,6 @@ export function useManifest() {
 
         const voyageId = voyage?.id ?? (await createVoyage(voyageFields));
 
-        const existingCheckIn = checkIns.find(
-            (checkIn) => String(checkIn.booking_id ?? '').trim() === bookingId,
-        );
-        // One check-in per booking, sharing its id: two offline devices that each board
-        // part of the same group then upload the same row instead of rejecting one another.
-        const checkInId = existingCheckIn?.id ?? bookingId;
-        if (existingCheckIn == null) {
-            await writeLocally('check_ins', (collection) =>
-                collection.insert({
-                    id: checkInId,
-                    booking_id: bookingId,
-                    voyage_id: voyageId,
-                    notes: null,
-                }),
-            );
-        }
-
         for (const ticket of tickets) {
             const name = ticket.name.trim();
             if (name.length === 0) {
@@ -112,40 +93,15 @@ export function useManifest() {
                     name,
                     booking_id: bookingId,
                     booking_ticket_id: ticket.id,
-                    check_in_id: checkInId,
                     notes: null,
                 }),
             );
         }
 
-        // Whoever boards is confirmed. Sent last: the server then sees the check-in and does not
-        // email a confirmation to someone on the boat.
+        // Whoever boards is confirmed. Sent last: the server then sees them on board and does
+        // not email them a confirmation.
         if (tickets.some((ticket) => ticket.awaiting_confirmation)) {
             await confirmBooking(bookingId);
-        }
-    }
-
-    /**
-     * Takes them off the manifest, then their check-ins that nobody is left on: a check-in alone makes its
-     * booking count as boarded.
-     */
-    async function writeRemoval(leaving: PassengerOutput[]): Promise<void> {
-        const savedCheckIns = await readyCollection('check_ins').toArrayWhenReady();
-
-        for (const { id } of leaving) {
-            await writeLocally('passengers', (passengers) => passengers.delete(id));
-        }
-
-        // Read after the deletions: another device may have boarded the rest of the group meanwhile.
-        const staying = await readyCollection('passengers').toArrayWhenReady();
-        const isOn = (checkIn: (typeof savedCheckIns)[number]) => (passenger: PassengerOutput) =>
-            passenger.check_in_id === checkIn.id ||
-            (checkIn.booking_id !== null && passenger.booking_id === checkIn.booking_id);
-
-        for (const checkIn of savedCheckIns) {
-            if (leaving.some(isOn(checkIn)) && !staying.some(isOn(checkIn))) {
-                await writeLocally('check_ins', (checkIns) => checkIns.delete(checkIn.id));
-            }
         }
     }
 
@@ -218,7 +174,9 @@ export function useManifest() {
                     );
                 }
 
-                await writeRemoval(leaving);
+                for (const { id } of leaving) {
+                    await writeLocally('passengers', (rows) => rows.delete(id));
+                }
 
                 return leaving.some((passenger) => passenger.booking_id !== null);
             },

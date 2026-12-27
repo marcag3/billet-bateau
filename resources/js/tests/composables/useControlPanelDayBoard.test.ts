@@ -29,7 +29,6 @@ const TRIP_ROWS: [table: string, row: Row][] = [
     ['voyages', { id: 'voyage-1', trip_id: 'trip-1', water_route_id: 'route-1', status: 'ready' }],
     ['voyage_boat', { id: 'vb-1', voyage_id: 'voyage-1', boat_id: 'boat-1' }],
     ['voyage_guide', { id: 'vg-1', voyage_id: 'voyage-1', guide_id: 'guide-1' }],
-    ['check_ins', { id: 'booking-1', booking_id: 'booking-1', voyage_id: 'voyage-1' }],
     ['passengers', { id: 'passenger-1', voyage_id: 'voyage-1', booking_id: 'booking-1', booking_ticket_id: 'ticket-1', name: 'Camille' }],
 ];
 
@@ -48,7 +47,7 @@ const FULL_CARD = {
 async function openBoard(rows: [string, Row][] = []) {
     const names = [
         'programs', 'trips', 'products', 'boat_types', 'water_routes', 'voyages', 'passengers', 'bookings',
-        'booking_tickets', 'voyage_boat', 'voyage_guide', 'check_ins',
+        'booking_tickets', 'voyage_boat', 'voyage_guide',
     ];
     const tables = Object.fromEntries(
         names.map((name) => [name, localCollection<Row>(rows.filter(([table]) => table === name).map(([, row]) => row))]),

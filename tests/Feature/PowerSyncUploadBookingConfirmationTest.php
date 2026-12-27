@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Customer;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
@@ -130,7 +130,7 @@ class PowerSyncUploadBookingConfirmationTest extends TestCase
     public function test_confirming_sends_no_email_to_a_checked_in_or_cancelled_guest(): void
     {
         $checkedIn = $this->booking(now()->addMinutes(10));
-        CheckIn::factory()->create(['booking_id' => $checkedIn->getKey()]);
+        Passenger::factory()->create(['booking_id' => $checkedIn->getKey()]);
         $cancelled = $this->booking(now()->addMinutes(10));
         $cancelled->delete();
 

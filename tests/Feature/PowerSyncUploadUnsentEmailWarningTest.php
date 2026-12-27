@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
@@ -197,6 +197,15 @@ class PowerSyncUploadUnsentEmailWarningTest extends TestCase
         $this->assertSame([null], $this->upload([$this->cancellation()]));
     }
 
+    public function test_a_guest_on_board_is_only_reported_as_boarded(): void
+    {
+        $voyage = Voyage::factory()->forTrip($this->booking->trip)->create(['status' => VoyageStatus::Underway]);
+        Passenger::factory()->forVoyage($voyage)->create(['booking_id' => $this->booking->getKey()]);
+
+        $this->assertSame([null], $this->upload([$this->reschedule('18:30')]));
+        $this->assertSame([["Quelqu'un avait déjà embarqué avec cette réservation et reste au manifeste."]], $this->upload([$this->cancellation()]));
+    }
+
     /**
      * @param  Closure(Booking): mixed  $arrange
      */
@@ -216,8 +225,6 @@ class PowerSyncUploadUnsentEmailWarningTest extends TestCase
     {
         return [
             'no address' => [static fn (Booking $booking) => $booking->update(['contact_email' => ' '])],
-            'boarded' => [static fn (Booking $booking) => CheckIn::factory()
-                ->forBookingAndVoyage($booking, Voyage::factory()->forTrip($booking->trip)->create(['status' => VoyageStatus::Underway]))->create()],
             'on hold' => [static fn (Booking $booking) => $booking->update(['confirmation_expires_at' => now()->addMinutes(10)])],
             'expired' => [static fn (Booking $booking) => $booking->update(['confirmation_expires_at' => now()->subMinute()])],
         ];

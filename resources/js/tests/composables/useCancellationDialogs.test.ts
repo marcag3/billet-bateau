@@ -421,7 +421,6 @@ describe('useCancellationDialogs', () => {
         ['no address', { bookings: [booking('b1', { contact_email: ' ' })] }, TELL_THE_GUEST],
         ['on hold', { bookings: [booking('b1', { confirmation_expires_at: '2026-06-15T12:10:00Z' })] }, TELL_THE_GUEST],
         ['past trip', { trips: [{ ...trip, scheduled_departure_at: new Date('2026-06-15T11:59:00Z') }] }, NOBODY_TO_TELL],
-        ['checked in', { check_ins: [{ booking_id: 'b1' }] }, NOBODY_TO_TELL],
     ])('promises no email when the server sends none: %s', async (_case, rows, expected) => {
         mocks.rows = { trips: [{ ...trip }], bookings: [booking('b1')], ...rows };
         await cancelBooking();

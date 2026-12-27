@@ -6,7 +6,6 @@ use App\Enums\VoyageStatus;
 use App\Models\Boat;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Guide;
 use App\Models\Passenger;
 use App\Models\Program;
@@ -82,14 +81,14 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
         $this->travel(1)->minutes();
         $replayed = $this->upload($crud);
 
-        $first->assertJsonPath('results.*.status', ['applied', 'applied', 'applied', 'applied'])
-            ->assertJsonPath('results.*.warnings', [null, [self::ARRIVED], null, null]);
+        $first->assertJsonPath('results.*.status', ['applied', 'applied', 'applied'])
+            ->assertJsonPath('results.*.warnings', [[self::ARRIVED], null, null]);
         $this->assertSame($first->json(), $replayed->json());
 
         $passenger = Passenger::query()->sole();
         $this->assertSame($this->voyage->getKey(), $passenger->voyage_id);
         $this->assertSame($ticket->getKey(), $passenger->booking_ticket_id);
-        $this->assertSame($this->booking->getKey(), $passenger->check_in_id);
+        $this->assertSame($this->booking->getKey(), $passenger->booking_id);
         $this->assertTrue($this->booking->fresh()->isConfirmed());
         $this->assertSame(VoyageStatus::Completed, $this->voyage->fresh()->status);
         Notification::assertNothingSent();
@@ -119,8 +118,8 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
             ]),
             ...$this->boarding($ticket),
         ])
-            ->assertJsonPath('results.*.status', ['applied', 'applied', 'applied', 'applied'])
-            ->assertJsonPath('results.3.warnings', [self::ARRIVED]);
+            ->assertJsonPath('results.*.status', ['applied', 'applied', 'applied'])
+            ->assertJsonPath('results.2.warnings', [self::ARRIVED]);
 
         $this->assertDatabaseHas('passengers', [
             'voyage_id' => $this->voyage->getKey(),
@@ -134,7 +133,7 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
         $this->arrive();
 
         $this->upload($this->boarding($this->booking->bookingTickets->first()))
-            ->assertJsonPath('results.1.warnings', [
+            ->assertJsonPath('results.0.warnings', [
                 'This booking had been cancelled. This guest stays on the manifest, and the booking stays cancelled.',
                 self::ARRIVED,
             ]);
@@ -143,62 +142,56 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
         $this->assertSoftDeleted($this->booking);
     }
 
-    public function test_rest_of_a_group_boarded_by_a_second_device_joins_the_same_check_in(): void
+    public function test_rest_of_a_group_boarded_by_a_second_device_joins_the_first_guest(): void
     {
         [$first, $second] = $this->booking->bookingTickets;
         $this->upload($this->boarding($first));
         $this->arrive();
 
         $this->upload($this->boarding($second))
-            ->assertJsonPath('results.*.status', ['applied', 'applied'])
-            ->assertJsonPath('results.*.warnings', [null, [self::ARRIVED]]);
+            ->assertJsonPath('results.*.status', ['applied'])
+            ->assertJsonPath('results.*.warnings', [[self::ARRIVED]]);
 
-        $this->assertSame(2, CheckIn::query()->sole()->passengers()->count());
+        $this->assertSame(2, $this->booking->passengers()->count());
     }
 
     public function test_whoever_was_on_the_manifest_at_the_arrival_cannot_be_changed_or_removed(): void
     {
-        [$checkIn, $passenger] = $this->boarding($this->booking->bookingTickets->first());
-        $this->upload([$checkIn, $passenger]);
+        [$passenger] = $this->boarding($this->booking->bookingTickets->first());
+        $this->upload([$passenger]);
         $this->arrive();
 
         $this->upload([
             $this->entry('PATCH', 'passengers', $passenger['id'], ['name' => 'Someone Else']),
             $this->entry('PUT', 'passengers', $passenger['id'], [...$passenger['data'], 'name' => 'Someone Else']),
             $this->entry('DELETE', 'passengers', $passenger['id'], []),
-            $this->entry('DELETE', 'check_ins', $checkIn['id'], []),
         ])
-            // Staff read one refusal: the check-in stays because the passenger does.
-            ->assertJsonPath('results.*.status', ['rejected', 'rejected', 'rejected', 'applied'])
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected', 'rejected'])
             ->assertJsonPath('results.2.errors.voyage', ['Passengers cannot be changed after the departure has arrived.']);
 
         $this->assertDatabaseHas('passengers', [
             'id' => $passenger['id'],
             'name' => $passenger['data']['name'],
-            'check_in_id' => $checkIn['id'],
+            'booking_id' => $this->booking->getKey(),
         ]);
     }
 
     public function test_check_in_undone_offline_leaves_nobody_on_the_manifest(): void
     {
-        [$checkIn, $passenger] = $this->boarding($this->booking->bookingTickets->first());
-        [, $laterPassenger] = $this->boarding($this->booking->bookingTickets->first());
-        $undoOf = fn (array $passenger): array => [
-            $this->entry('DELETE', 'passengers', $passenger['id'], []),
-            $this->entry('DELETE', 'check_ins', $checkIn['id'], []),
-        ];
+        [$passenger] = $this->boarding($this->booking->bookingTickets->first());
+        [$laterPassenger] = $this->boarding($this->booking->bookingTickets->first());
+        $undoOf = fn (array $passenger): array => $this->entry('DELETE', 'passengers', $passenger['id'], []);
         $this->arrive();
 
-        $this->upload([$checkIn, $passenger, ...$undoOf($passenger)])
-            ->assertJsonPath('results.*.status', ['applied', 'applied', 'applied', 'applied'])
-            ->assertJsonPath('results.*.warnings', [null, null, null, null]);
+        $this->upload([$passenger, $undoOf($passenger)])
+            ->assertJsonPath('results.*.status', ['applied', 'applied'])
+            ->assertJsonPath('results.*.warnings', [null, null]);
         $this->assertDatabaseEmpty('passengers');
 
         // The connection dropped between the check-in and its undoing.
-        $this->upload([$checkIn, $laterPassenger])->assertJsonPath('results.1.warnings', [self::ARRIVED]);
-        $this->upload($undoOf($laterPassenger))->assertJsonPath('results.*.status', ['applied', 'applied']);
+        $this->upload([$laterPassenger])->assertJsonPath('results.0.warnings', [self::ARRIVED]);
+        $this->upload([$undoOf($laterPassenger)])->assertJsonPath('results.*.status', ['applied']);
         $this->assertDatabaseEmpty('passengers');
-        $this->assertDatabaseEmpty('check_ins');
     }
 
     public function test_late_start_does_not_bring_the_departure_back_and_keeps_its_boat_and_guide(): void
@@ -249,13 +242,13 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
         ];
 
         $first = $this->upload($crud)
-            ->assertJsonPath('results.*.status', array_fill(0, 7, 'applied'))
-            ->assertJsonPath('results.*.warnings', array_fill(0, 7, null));
-        $manifest = Voyage::query()->with('passengers', 'checkIns', 'boats', 'guides')->findOrFail($voyageId);
+            ->assertJsonPath('results.*.status', array_fill(0, 6, 'applied'))
+            ->assertJsonPath('results.*.warnings', array_fill(0, 6, null));
+        $manifest = Voyage::query()->with('passengers', 'boats', 'guides')->findOrFail($voyageId);
 
         $this->travel(1)->minutes();
         $this->assertSame($first->json(), $this->upload($crud)->json());
-        $this->assertEquals($manifest->toArray(), $manifest->fresh(['passengers', 'checkIns', 'boats', 'guides'])->toArray());
+        $this->assertEquals($manifest->toArray(), $manifest->fresh(['passengers', 'boats', 'guides'])->toArray());
     }
 
     public function test_non_member_cannot_add_anyone(): void
@@ -263,9 +256,8 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
         $this->arrive();
 
         $this->upload($this->boarding($this->booking->bookingTickets->first()), User::factory()->create())
-            ->assertJsonPath('results.*.status', ['rejected', 'rejected']);
+            ->assertJsonPath('results.*.status', ['rejected']);
 
-        $this->assertDatabaseEmpty('check_ins');
         $this->assertDatabaseEmpty('passengers');
     }
 
@@ -282,23 +274,18 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
     /**
      * What the control panel sends to board one ticket.
      *
-     * @return array{array<string, mixed>, array<string, mixed>}
+     * @return array{array<string, mixed>}
      */
     private function boarding(BookingTicket $ticket, ?string $voyageId = null): array
     {
         $voyageId ??= $this->voyage->getKey();
 
         return [
-            $this->entry('PUT', 'check_ins', $ticket->booking_id, [
-                'booking_id' => $ticket->booking_id,
-                'voyage_id' => $voyageId,
-            ]),
             $this->entry('PUT', 'passengers', (string) Str::ulid(), [
                 'voyage_id' => $voyageId,
                 'name' => $ticket->name,
                 'booking_id' => $ticket->booking_id,
                 'booking_ticket_id' => $ticket->getKey(),
-                'check_in_id' => $ticket->booking_id,
             ]),
         ];
     }

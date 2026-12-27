@@ -12,5 +12,4 @@ export type ControlPanelQueryCollections = Pick<
     | 'booking_tickets'
     | 'voyage_boat'
     | 'voyage_guide'
-    | 'check_ins'
 >;

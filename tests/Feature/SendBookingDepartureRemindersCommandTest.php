@@ -6,7 +6,7 @@ use App\Enums\DepartureReminder;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
@@ -279,10 +279,9 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
             'cancelled' => [static fn (Booking $booking) => $booking->delete()],
             'one seat given away' => [static fn (Booking $booking) => $booking->bookingTickets()->firstOrFail()->update(['released_at' => now()])],
             'no ticket left' => [static fn (Booking $booking) => $booking->bookingTickets()->delete()],
-            'boarded early' => [static fn (Booking $booking) => CheckIn::factory()->forBookingAndVoyage(
-                $booking,
+            'boarded early' => [static fn (Booking $booking) => Passenger::factory()->forVoyage(
                 Voyage::factory()->forTrip($booking->trip)->create(['status' => VoyageStatus::Draft]),
-            )->create()],
+            )->create(['booking_id' => $booking->getKey()])],
         ];
     }
 
@@ -294,7 +293,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         $this->assertSame([], $this->remindersSentAt(['2026-06-17 14:00', '2026-06-19 07:00']));
     }
 
-    public function test_command_skips_booking_with_check_in(): void
+    public function test_command_skips_booking_once_someone_boarded(): void
     {
         Notification::fake();
 
@@ -302,7 +301,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         $voyage = Voyage::factory()->forTrip($trip)->create([
             'status' => VoyageStatus::Draft,
         ]);
-        CheckIn::factory()->forBookingAndVoyage($booking, $voyage)->create();
+        Passenger::factory()->forVoyage($voyage)->create(['booking_id' => $booking->getKey()]);
 
         $this->artisan('bookings:send-departure-reminders')
             ->expectsOutput('Sent 0 departure reminder(s).')

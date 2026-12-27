@@ -7,8 +7,8 @@ use App\Enums\BookingCancelledBy;
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Customer;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
@@ -169,7 +169,7 @@ class BookingMailContentTest extends TestCase
 
     public function test_mail_promises_no_change_once_the_booking_is_blocked(): void
     {
-        CheckIn::factory()->create(['booking_id' => $this->booking->getKey()]);
+        Passenger::factory()->create(['booking_id' => $this->booking->getKey()]);
 
         $text = $this->text(new BookingModifiedNotification($this->booking));
 

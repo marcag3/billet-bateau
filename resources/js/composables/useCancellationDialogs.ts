@@ -138,13 +138,12 @@ export function useCancellationDialogs() {
 
     /** Waits for the rows, for the same reason as `tripRows()`. */
     async function guestEmailRows() {
-        const [bookings, voyages, checkIns, passengers] = await Promise.all([
+        const [bookings, voyages, passengers] = await Promise.all([
             collections.bookings.value?.toArrayWhenReady() ?? [],
             collections.voyages.value?.toArrayWhenReady() ?? [],
-            collections.check_ins.value?.toArrayWhenReady() ?? [],
             collections.passengers.value?.toArrayWhenReady() ?? [],
         ]);
-        return { bookings, voyages, checkIns, passengers } satisfies GuestEmailRows;
+        return { bookings, voyages, passengers } satisfies GuestEmailRows;
     }
 
     function ticketsLabel(count: number): string {

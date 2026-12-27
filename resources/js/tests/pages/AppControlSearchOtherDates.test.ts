@@ -57,13 +57,12 @@ async function openPage(page: Component, departures: Departure[]) {
                     deleted_at: isCancelled ? `${TODAY}T10:00:00Z` : null,
                 })),
             ),
-            check_ins: collection(
+            passengers: collection(
                 rows.filter(({ isCheckedIn }) => isCheckedIn).map(({ id }) => ({ id, booking_id: id })),
             ),
             booking_tickets: collection(),
             boat_types: collection(),
             water_routes: collection(),
-            passengers: collection(),
         },
     };
 

@@ -3,7 +3,6 @@
 namespace App\Support\Voyages;
 
 use App\Enums\VoyageStatus;
-use App\Models\CheckIn;
 use App\Models\Passenger;
 use App\Models\Voyage;
 
@@ -13,19 +12,19 @@ use App\Models\Voyage;
  */
 final class ArrivedManifest
 {
-    public static function isClosedFor(Voyage $voyage, CheckIn|Passenger $row): bool
+    public static function isClosedFor(Voyage $voyage, Passenger $passenger): bool
     {
-        return $voyage->status === VoyageStatus::Completed && ! self::wasAddedLate($voyage, $row);
+        return $voyage->status === VoyageStatus::Completed && ! self::wasAddedLate($voyage, $passenger);
     }
 
     /**
-     * Whether the row reached the server after the arrival did. Compares two dates of the server, because
+     * Whether they reached the server after the arrival did. Compares two dates of the server, because
      * the clock of a device may be wrong: `updated_at` is when the arrival was saved, since a departure
      * that has arrived no longer changes.
      */
-    public static function wasAddedLate(Voyage $voyage, CheckIn|Passenger $row): bool
+    public static function wasAddedLate(Voyage $voyage, Passenger $passenger): bool
     {
         return $voyage->status === VoyageStatus::Completed
-            && ($row->wasRecentlyCreated || $row->created_at?->gt($voyage->updated_at));
+            && ($passenger->wasRecentlyCreated || $passenger->created_at?->gt($voyage->updated_at));
     }
 }

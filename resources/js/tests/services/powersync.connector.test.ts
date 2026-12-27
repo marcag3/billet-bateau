@@ -71,7 +71,7 @@ describe("refused writes", () => {
         const database = createTestDatabase([
             { op: "PATCH", type: "bookings", id: "booking", data: { contact_name: "Julie Roy" } },
             { op: "PUT", type: "passengers", id: "passenger", data: { name: "Sam", booking_id: "booking", voyage_id: "voyage" } },
-            { op: "PUT", type: "check_ins", id: "check-in", data: { booking_id: "booking", voyage_id: "voyage" } },
+            { op: "PUT", type: "booking_tickets", id: "ticket", data: { booking_id: "booking" } },
         ]);
         insertDeparture(database);
         requestJson.mockResolvedValue({
@@ -106,17 +106,32 @@ describe("refused writes", () => {
 
     test("name a deleted row from its previous values, which are not sent", async () => {
         const database = createTestDatabase([
-            { op: "DELETE", type: "check_ins", id: "check-in", old: { booking_id: "booking", voyage_id: "voyage" } },
+            { op: "DELETE", type: "passengers", id: "passenger", old: { name: "Sam", booking_id: "booking", voyage_id: "voyage" } },
         ]);
         insertDeparture(database);
         requestJson.mockResolvedValue({ results: [rejected("Already arrived.")] });
 
         await upload(database);
 
-        expect(notices(database)).toMatchObject([{ op: "DELETE", name: "Julie Roy" }]);
+        expect(notices(database)).toMatchObject([{ op: "DELETE", name: "Sam", booking_name: "Julie Roy" }]);
         expect(JSON.parse(requestJson.mock.calls[0]![1].body)).toEqual({
-            crud: [{ op: "DELETE", type: "check_ins", id: "check-in" }],
+            crud: [{ op: "DELETE", type: "passengers", id: "passenger" }],
         });
+    });
+
+    test("queued by an older version for a table that the app no longer has are named too", async () => {
+        const database = createTestDatabase([
+            { op: "PUT", type: "check_ins", id: "check-in", data: { booking_id: "booking", voyage_id: "voyage" } },
+        ]);
+        insertDeparture(database);
+        requestJson.mockResolvedValue({ results: [rejected("Unknown type.")] });
+
+        await upload(database);
+
+        expect(notices(database)).toMatchObject([
+            { entity_type: "check_ins", name: "Julie Roy", departure_at: "2026-07-01T14:15:00Z" },
+        ]);
+        expect(database.complete).toHaveBeenCalledOnce();
     });
 
     test("to the same row share one notice", async () => {

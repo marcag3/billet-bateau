@@ -88,11 +88,6 @@ class Voyage extends Model
         return $this->belongsToMany(Guide::class, 'voyage_guide')->withTimestamps();
     }
 
-    public function checkIns(): HasMany
-    {
-        return $this->hasMany(CheckIn::class, 'voyage_id');
-    }
-
     public function passengers(): HasMany
     {
         return $this->hasMany(Passenger::class, 'voyage_id');

@@ -62,7 +62,6 @@ async function openPage(page: Component, { isPhone = false, collections = {} as 
             boat_types: collection(),
             water_routes: collection(),
             passengers: collection(),
-            check_ins: collection(),
             ...collections,
         },
     };
@@ -130,13 +129,11 @@ describe.each([{ isPhone: false }, { isPhone: true }])('numbers of a table that 
     const passengers = [{ id: 'p1', booking_id: 'First', voyage_id: 'First' }];
     const loaded = {
         booking_tickets: [{ id: 't1', booking_id: 'First' }],
-        check_ins: [{ id: 'First', booking_id: 'First' }],
         passengers,
     };
 
     it.each([
         { table: 'booking_tickets', before: ['—', 'Checked in'] },
-        { table: 'check_ins', before: ['1', '—'] },
         { table: 'passengers', before: ['1', '—'] },
     ] as const)('of the bookings, without the $table', async ({ table, before }) => {
         const { collection, finish } = loadingCollection<{ id: string }>(loaded[table] as unknown as { id: string }[]);
@@ -151,7 +148,7 @@ describe.each([{ isPhone: false }, { isPhone: true }])('numbers of a table that 
         const cells = () => ['Tickets', 'Check-in'].map((label) => cellOf(wrapper, 'First', label, isPhone));
 
         expect(cells()).toEqual(before);
-        expect(total()).toBe(table === 'check_ins' ? 'Total tickets: 1' : 'Total tickets: —');
+        expect(total()).toBe('Total tickets: —');
 
         finish();
         await flushPromises();
@@ -163,7 +160,6 @@ describe.each([{ isPhone: false }, { isPhone: true }])('numbers of a table that 
         const boardedTwice = ['p1', 'p2'].map((id) => ({ id, booking_id: 'First', booking_ticket_id: 't1', voyage_id: 'First' }));
         const collections = {
             booking_tickets: shallowRef(localCollection(['t1', 't2'].map((id) => ({ id, booking_id: 'First' })))),
-            check_ins: shallowRef(localCollection([{ id: 'First', booking_id: 'First' }])),
             passengers: shallowRef(localCollection(boardedTwice)),
         };
 

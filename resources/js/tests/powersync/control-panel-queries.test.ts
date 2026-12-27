@@ -47,7 +47,6 @@ const allCollections = {
     booking_tickets: mockCollection('booking_tickets'),
     voyage_boat: mockCollection('voyage_boat'),
     voyage_guide: mockCollection('voyage_guide'),
-    check_ins: mockCollection('check_ins'),
 };
 
 type Row = { id: string } & Record<string, unknown>;
@@ -76,7 +75,6 @@ async function loadTripCardRow(
         water_routes: [{ id: 'route-1', name: 'Loop' }],
         voyage_boat: [],
         voyage_guide: [],
-        check_ins: [],
         ...rows,
     };
     const collections = Object.fromEntries(
@@ -228,7 +226,6 @@ describe('control-panel-queries', () => {
                             voyage_id: 'v1',
                             name: 'Ada',
                             booking_id: 'b-1',
-                            check_in_id: null,
                             notes: null,
                         },
                     ],
@@ -401,7 +398,6 @@ describe('control-panel-queries', () => {
                         voyage_id: 'v1',
                         name: 'Ada',
                         booking_id: 'b1',
-                        check_in_id: 'ci-1',
                         notes: null,
                     },
                     {
@@ -409,7 +405,6 @@ describe('control-panel-queries', () => {
                         voyage_id: 'v1',
                         name: 'Bob',
                         booking_id: 'b2',
-                        check_in_id: 'ci-2',
                         notes: null,
                     },
                 ],
@@ -461,7 +456,6 @@ describe('control-panel-queries', () => {
                         voyage_id: 'v1',
                         name: 'Ada',
                         booking_id: 'b1',
-                        check_in_id: 'ci-1',
                         notes: null,
                     },
                 ],

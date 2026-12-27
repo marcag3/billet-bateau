@@ -3,7 +3,6 @@
 namespace App\Support\Bookings;
 
 use App\Models\Booking;
-use App\Models\CheckIn;
 use App\Models\Passenger;
 use App\Models\Voyage;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,13 +55,9 @@ final class BoardedBooking
      */
     public static function leavePreviousTrips(Booking $booking): bool
     {
-        $onAnotherTrip = static fn (Builder $query): Builder => $query->whereNot('trip_id', $booking->trip_id);
-
-        CheckIn::query()->whereBelongsTo($booking)->whereHas('voyage', $onAnotherTrip)->delete();
-
         return Passenger::query()
             ->whereBelongsTo($booking)
-            ->whereHas('voyage', $onAnotherTrip)
-            ->update(['booking_id' => null, 'booking_ticket_id' => null, 'check_in_id' => null]) > 0;
+            ->whereHas('voyage', static fn (Builder $query): Builder => $query->whereNot('trip_id', $booking->trip_id))
+            ->update(['booking_id' => null, 'booking_ticket_id' => null]) > 0;
     }
 }

@@ -14,7 +14,6 @@ type EmailBooking = {
 export type GuestEmailRows = {
     bookings: readonly EmailBooking[];
     voyages: readonly { trip_id: string | null; status: string | null }[];
-    checkIns: readonly { booking_id: string | null }[];
     passengers: readonly { booking_id: string | null }[];
 };
 
@@ -36,13 +35,13 @@ function hasAddress(booking: EmailBooking): boolean {
 function isAwaitingDeparture(
     booking: EmailBooking,
     departureAt: Date | string | null,
-    { voyages, checkIns, passengers }: GuestEmailRows,
+    { voyages, passengers }: GuestEmailRows,
     nowMs: number,
 ): boolean {
     return (
         new Date(departureAt ?? '').getTime() > nowMs &&
         !voyages.some((voyage) => voyage.trip_id === booking.trip_id && hasDeparted(voyage)) &&
-        ![...checkIns, ...passengers].some(({ booking_id }) => booking_id === booking.id)
+        !passengers.some(({ booking_id }) => booking_id === booking.id)
     );
 }
 

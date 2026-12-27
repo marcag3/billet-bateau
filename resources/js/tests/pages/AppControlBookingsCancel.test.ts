@@ -21,7 +21,7 @@ enableAutoUnmount(afterEach);
 type Row = Record<string, unknown>;
 
 const TABLES = [
-    ...['programs', 'products', 'trips', 'voyages', 'bookings', 'booking_tickets', 'passengers', 'check_ins'],
+    ...['programs', 'products', 'trips', 'voyages', 'bookings', 'booking_tickets', 'passengers'],
     ...['boat_types', 'water_routes'],
 ];
 const LEFT = 'Le bateau est parti : la réservation ne peut plus être annulée.';
@@ -91,8 +91,6 @@ describe.each([{ isPhone: false }, { isPhone: true }])('cancelling from the book
         ['absent, on the water', voyage('underway'), LEFT],
         ['absent, back', voyage('completed'), LEFT],
         ['on board', { passengers: [{ id: 'p1', booking_id: 'b1', voyage_id: 'trip-1' }] }, ON_BOARD],
-        // Left behind by an old removal: nobody is on board, and staff have no check-in to undo.
-        ['with a check-in alone', { check_ins: [{ id: 'b1', booking_id: 'b1', voyage_id: 'trip-1' }] }, null],
     ])('%s', async (_state, rows, reason) => {
         useData(rows);
         const { text, cancel } = await openPage(size);

@@ -174,7 +174,7 @@ final class DepartureReplay
 
     /**
      * Whether the rest of the batch, up to the deletion of the departure by the device itself, holds something that
-     * nobody deleted: a guest, or a start that the server never saw. A check-in alone is nobody.
+     * nobody deleted: a guest, or a start that the server never saw.
      */
     private function isNeeded(int $position, string $voyageId, Trip $trip): bool
     {
@@ -236,8 +236,7 @@ final class DepartureReplay
 
         return isset($this->ignoredIds[$voyageId])
             || ($entry->type !== PowerSyncCrudType::Voyages && (
-                $entry->type === PowerSyncCrudType::CheckIns
-                || DeletedRows::has($entry->type, $entry->id)
+                DeletedRows::has($entry->type, $entry->id)
                 || $this->isDeletedLater($position, $entry->type, $entry->id)
             ));
     }

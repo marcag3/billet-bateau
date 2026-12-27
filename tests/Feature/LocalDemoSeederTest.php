@@ -241,7 +241,7 @@ class LocalDemoSeederTest extends TestCase
     public function test_running_again_moves_the_unused_trips_without_duplicates(): void
     {
         $this->seed(LocalDemoSeeder::class);
-        $tables = ['users', 'programs', 'program_user', 'products', 'boats', 'boat_types', 'guides', 'water_routes', 'ticket_types', 'trips', 'bookings', 'booking_tickets', 'voyages', 'voyage_boat', 'voyage_guide', 'check_ins', 'passengers'];
+        $tables = ['users', 'programs', 'program_user', 'products', 'boats', 'boat_types', 'guides', 'water_routes', 'ticket_types', 'trips', 'bookings', 'booking_tickets', 'voyages', 'voyage_boat', 'voyage_guide', 'passengers'];
         $countRows = fn (): array => array_map(fn (string $table): int => $this->app['db']->table($table)->count(), $tables);
         $rowsAfterFirstRun = $countRows();
         $passwordHash = User::query()->sole()->password;

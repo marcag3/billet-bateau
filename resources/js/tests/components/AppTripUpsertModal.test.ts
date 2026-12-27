@@ -52,8 +52,7 @@ async function openTrip(
             trips,
             voyages,
             bookings: collection(bookings.map((booking, index) => row(`booking-${index}`, booking))),
-            check_ins: collection([row('check-in-1', { booking_id: 'booking-boarded' })]),
-            passengers: collection(),
+            passengers: collection([row('passenger-1', { booking_id: 'booking-boarded' })]),
         },
     };
     const router = createRouter({

@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
-use App\Models\CheckIn;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
@@ -69,7 +69,7 @@ class PublicBookingAttendanceApiTest extends TestCase
     public function test_guest_cannot_confirm_once_checked_in(): void
     {
         $voyage = Voyage::factory()->forTrip($this->trip)->create(['status' => VoyageStatus::Draft]);
-        CheckIn::factory()->forBookingAndVoyage($this->booking, $voyage)->create();
+        Passenger::factory()->forVoyage($voyage)->create(['booking_id' => $this->booking->getKey()]);
 
         $this->assertRefused('checked_in');
     }

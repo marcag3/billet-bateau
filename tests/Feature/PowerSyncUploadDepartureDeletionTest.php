@@ -6,7 +6,6 @@ use App\Enums\VoyageStatus;
 use App\Models\Boat;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Guide;
 use App\Models\Program;
 use App\Models\TicketType;
@@ -73,7 +72,6 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
             $this->assertSame(VoyageStatus::Ready, $voyage->status);
             $this->assertSame([$this->boat->getKey()], $voyage->boats->modelKeys());
             $this->assertSame([$this->guide->getKey()], $voyage->guides->modelKeys());
-            $this->assertDatabaseCount('check_ins', $hasBooking ? 1 : 0);
         }
     }
 
@@ -88,7 +86,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
     public function test_a_deletion_sent_again_leaves_the_guest_of_the_departure_created_since(): void
     {
         $seen = $this->boarding($this->tickets[0]);
-        $deletion = $this->deletion([$seen[1]['id']]);
+        $deletion = $this->deletion([$seen[0]['id']]);
         $this->uploadWithoutNotice([$this->creation(), ...$seen], [$deletion]);
         $this->assertDatabaseEmpty('voyages');
         $boarding = $this->boarding($this->tickets[1]);
@@ -96,7 +94,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
 
         $this->assertKeptWithWarning($deletion);
 
-        $this->assertOnBoard($boarding[1]['id']);
+        $this->assertOnBoard($boarding[0]['id']);
     }
 
     public function test_guests_that_staff_saw_leave_with_the_departure(): void
@@ -105,9 +103,9 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
         $second = $this->walkIn();
         $this->uploadWithoutNotice([$this->creation(), ...$this->crew(), ...$first, $second]);
 
-        $this->uploadWithoutNotice([$this->deletion([$first[1]['id'], $second['id']])]);
+        $this->uploadWithoutNotice([$this->deletion([$first[0]['id'], $second['id']])]);
 
-        foreach (['voyages', 'passengers', 'check_ins', 'voyage_boat', 'voyage_guide'] as $table) {
+        foreach (['voyages', 'passengers', 'voyage_boat', 'voyage_guide'] as $table) {
             $this->assertDatabaseEmpty($table);
         }
     }
@@ -118,10 +116,9 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
         $unseen = $this->boarding($this->tickets[1]);
         $this->uploadWithoutNotice([$this->creation(), ...$seen], $unseen);
 
-        $this->assertKeptWithWarning($this->deletion([$seen[1]['id']]));
+        $this->assertKeptWithWarning($this->deletion([$seen[0]['id']]));
 
-        $this->assertOnBoard($unseen[1]['id']);
-        $this->assertSame($this->tickets[1]->booking_id, CheckIn::query()->sole()->booking_id);
+        $this->assertOnBoard($unseen[0]['id']);
     }
 
     public function test_a_guest_boarded_by_both_devices_stays_for_the_other_one(): void
@@ -130,10 +127,9 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
         $unseen = $this->boarding($this->tickets[0]);
         $this->uploadWithoutNotice([$this->creation(), ...$seen], $unseen);
 
-        $this->assertKeptWithWarning($this->deletion([$seen[1]['id']]));
+        $this->assertKeptWithWarning($this->deletion([$seen[0]['id']]));
 
-        $this->assertOnBoard($unseen[1]['id']);
-        $this->assertSame($this->tickets[0]->booking_id, CheckIn::query()->sole()->booking_id);
+        $this->assertOnBoard($unseen[0]['id']);
     }
 
     public function test_a_guest_taken_off_since_does_not_keep_the_departure(): void
@@ -141,7 +137,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
         $boarding = $this->boarding($this->tickets[0]);
         $this->uploadWithoutNotice(
             [$this->creation(), ...$boarding],
-            [$this->entry('DELETE', 'passengers', $boarding[1]['id'])],
+            [$this->entry('DELETE', 'passengers', $boarding[0]['id'])],
             [$this->deletion([])],
         );
 
@@ -156,7 +152,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
             $this->entry('PATCH', 'voyages', $this->trip->getKey(), ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.000Z']),
         ]);
 
-        $this->upload([$this->deletion([$seen[1]['id']])])
+        $this->upload([$this->deletion([$seen[0]['id']])])
             ->assertJsonPath('results.0.errors.voyage', ['This departure cannot be deleted while underway or completed.']);
 
         $this->assertDatabaseCount('passengers', 2);
@@ -168,16 +164,15 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
         $ownId = $hasIdOfTrip ? $this->trip->getKey() : (string) Str::ulid();
         $own = $this->boarding($this->tickets[0], $ownId);
         $other = $isGuestOnBoard ? $this->boarding($this->tickets[1]) : [];
-        $crud = [$this->creation($ownId), ...$own, $this->deletion([$own[1]['id']], $ownId)];
+        $crud = [$this->creation($ownId), ...$own, $this->deletion([$own[0]['id']], $ownId)];
         $this->uploadWithoutNotice([$this->creation(), ...$this->crew(), ...$other]);
 
         foreach (range(1, 2) as $_) {
             $this->upload($crud)
-                ->assertJsonPath('results.*.status', array_fill(0, 4, 'applied'))
-                ->assertJsonPath('results.3.warnings', $isGuestOnBoard ? [self::KEPT] : null);
+                ->assertJsonPath('results.*.status', array_fill(0, 3, 'applied'))
+                ->assertJsonPath('results.2.warnings', $isGuestOnBoard ? [self::KEPT] : null);
 
-            $this->assertOnBoard(...array_column(array_slice($other, 1), 'id'));
-            $this->assertDatabaseCount('check_ins', $isGuestOnBoard ? 1 : 0);
+            $this->assertOnBoard(...array_column($other, 'id'));
             $this->assertSame([$this->boat->getKey()], Voyage::query()->sole()->boats->modelKeys());
         }
     }
@@ -199,12 +194,12 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
     {
         $old = $this->boarding($this->tickets[0]);
         $new = $this->boarding($this->tickets[0]);
-        $crud = [$this->creation(), ...$old, $this->deletion([$old[1]['id']]), $this->creation(), ...$new];
+        $crud = [$this->creation(), ...$old, $this->deletion([$old[0]['id']]), $this->creation(), ...$new];
 
-        foreach ([$crud, $crud, array_slice($crud, 3)] as $sent) {
+        foreach ([$crud, $crud, array_slice($crud, 2)] as $sent) {
             $this->uploadWithoutNotice($sent);
 
-            $this->assertOnBoard($new[1]['id']);
+            $this->assertOnBoard($new[0]['id']);
         }
     }
 
@@ -224,7 +219,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
         $this->uploadWithoutNotice([$this->creation(), ...$boarding, $this->walkIn()]);
         $this->staff = User::factory()->create();
 
-        $this->upload([$this->deletion([$boarding[1]['id']])])
+        $this->upload([$this->deletion([$boarding[0]['id']])])
             ->assertJsonPath('results.0.errors.authorization', ['This action is unauthorized.']);
 
         $this->assertDatabaseCount('passengers', 2);
@@ -300,20 +295,18 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
     }
 
     /**
-     * @return array{array<string, mixed>, array<string, mixed>}
+     * @return array{array<string, mixed>}
      */
     private function boarding(BookingTicket $ticket, ?string $voyageId = null): array
     {
         $voyageId ??= $this->trip->getKey();
 
         return [
-            $this->entry('PUT', 'check_ins', $ticket->booking_id, ['booking_id' => $ticket->booking_id, 'voyage_id' => $voyageId]),
             $this->entry('PUT', 'passengers', (string) Str::ulid(), [
                 'voyage_id' => $voyageId,
                 'name' => 'Marie Tremblay',
                 'booking_id' => $ticket->booking_id,
                 'booking_ticket_id' => $ticket->getKey(),
-                'check_in_id' => $ticket->booking_id,
             ]),
         ];
     }

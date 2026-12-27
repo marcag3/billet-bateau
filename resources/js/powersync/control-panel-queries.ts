@@ -174,7 +174,6 @@ export function buildControlPanelTripCardsQuery(
                                     name: passenger.name,
                                     booking_id: passenger.booking_id,
                                     booking_ticket_id: passenger.booking_ticket_id,
-                                    check_in_id: passenger.check_in_id,
                                     notes: passenger.notes,
                                 })),
                         ),
@@ -475,8 +474,7 @@ export function areControlPanelQueryCollectionsReady(
         isLiveQueryCollectionPresent(cols.bookings) &&
         isLiveQueryCollectionPresent(cols.booking_tickets) &&
         isLiveQueryCollectionPresent(cols.voyage_boat) &&
-        isLiveQueryCollectionPresent(cols.voyage_guide) &&
-        isLiveQueryCollectionPresent(cols.check_ins)
+        isLiveQueryCollectionPresent(cols.voyage_guide)
     );
 }
 

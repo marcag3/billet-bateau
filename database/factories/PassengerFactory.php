@@ -24,7 +24,6 @@ class PassengerFactory extends Factory
             'voyage_id' => Voyage::factory(),
             'name' => fake()->name(),
             'booking_id' => null,
-            'check_in_id' => null,
             'notes' => fake()->optional()->sentence(),
         ];
     }

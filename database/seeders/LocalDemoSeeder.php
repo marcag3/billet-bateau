@@ -8,7 +8,6 @@ use App\Models\Boat;
 use App\Models\BoatType;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Guide;
 use App\Models\Passenger;
 use App\Models\Product;
@@ -592,25 +591,18 @@ class LocalDemoSeeder extends Seeder
     }
 
     /**
-     * Checks in these tickets of the booking. The check-in has the id of the booking, like the ones that devices create.
+     * Boards the guests of these tickets of the booking.
      *
      * @param  list<string>  $ticketNames
      */
     private function board(Booking $booking, Voyage $voyage, array $ticketNames): void
     {
-        $checkIn = CheckIn::query()->create([
-            'id' => $booking->getKey(),
-            'booking_id' => $booking->getKey(),
-            'voyage_id' => $voyage->getKey(),
-        ]);
-
         foreach ($booking->bookingTickets->whereIn('name', $ticketNames) as $ticket) {
             Passenger::query()->create([
                 'voyage_id' => $voyage->getKey(),
                 'name' => $ticket->name,
                 'booking_id' => $booking->getKey(),
                 'booking_ticket_id' => $ticket->getKey(),
-                'check_in_id' => $checkIn->getKey(),
             ]);
         }
     }

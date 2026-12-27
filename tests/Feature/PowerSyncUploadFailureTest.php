@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
-use App\Models\CheckIn;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
@@ -30,44 +30,44 @@ class PowerSyncUploadFailureTest extends TestCase
         Exceptions::fake();
         [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
         $attempts = 0;
-        CheckIn::creating(function () use (&$attempts): void {
+        Passenger::creating(function () use (&$attempts): void {
             if (++$attempts === 1) {
                 throw $this->databaseError('40P01', 'deadlock detected');
             }
         });
         $entry = [
             'op' => 'PUT',
-            'type' => 'check_ins',
+            'type' => 'passengers',
             'id' => $booking->getKey(),
-            'data' => ['booking_id' => $booking->getKey(), 'voyage_id' => $voyage->getKey()],
+            'data' => ['voyage_id' => $voyage->getKey(), 'name' => 'Guest', 'booking_id' => $booking->getKey()],
         ];
 
         $this->upload($user, $entry)->assertInternalServerError();
-        $this->assertDatabaseCount('check_ins', 0);
+        $this->assertDatabaseCount('passengers', 0);
 
         $this->upload($user, $entry)->assertOk()->assertJsonPath('results.0.status', 'applied');
-        $this->assertDatabaseHas('check_ins', ['id' => $booking->getKey()]);
+        $this->assertDatabaseHas('passengers', ['id' => $booking->getKey()]);
     }
 
     public function test_rejects_a_constraint_violation_without_exposing_sql(): void
     {
         Exceptions::fake();
         [$user, $voyage, $booking] = $this->readyVoyageWithBooking();
-        CheckIn::creating(function (): void {
+        Passenger::creating(function (): void {
             throw $this->databaseError('23505', 'duplicate key value violates unique constraint');
         });
 
         $response = $this->upload($user, [
             'op' => 'PUT',
-            'type' => 'check_ins',
+            'type' => 'passengers',
             'id' => $booking->getKey(),
-            'data' => ['booking_id' => $booking->getKey(), 'voyage_id' => $voyage->getKey()],
+            'data' => ['voyage_id' => $voyage->getKey(), 'name' => 'Guest', 'booking_id' => $booking->getKey()],
         ]);
 
         $response->assertOk()
             ->assertJsonPath('results.0.status', 'rejected')
             ->assertJsonPath('results.0.errors', ['error' => ['This change could not be saved.']]);
-        $this->assertDatabaseCount('check_ins', 0);
+        $this->assertDatabaseCount('passengers', 0);
         Exceptions::assertReported(QueryException::class);
     }
 
@@ -151,7 +151,7 @@ class PowerSyncUploadFailureTest extends TestCase
             }
         };
 
-        return new QueryException('pgsql', 'insert into check_ins', [], $error);
+        return new QueryException('pgsql', 'insert into passengers', [], $error);
     }
 
     /**

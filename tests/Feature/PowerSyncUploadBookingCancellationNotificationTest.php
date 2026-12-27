@@ -6,7 +6,7 @@ use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
@@ -142,8 +142,8 @@ class PowerSyncUploadBookingCancellationNotificationTest extends TestCase
         return [
             'past trip' => [static fn (Booking $booking) => $booking->trip->update(['scheduled_departure_at' => now()->subMinute()])],
             'left early' => [static fn (Booking $booking) => Voyage::factory()->forTrip($booking->trip)->create(['status' => VoyageStatus::Underway])],
-            'boarded' => [static fn (Booking $booking) => CheckIn::factory()
-                ->forBookingAndVoyage($booking, Voyage::factory()->forTrip($booking->trip)->create(['status' => VoyageStatus::Ready]))->create()],
+            'boarded' => [static fn (Booking $booking) => Passenger::factory()
+                ->forVoyage(Voyage::factory()->forTrip($booking->trip)->create(['status' => VoyageStatus::Ready]))->create(['booking_id' => $booking->getKey()])],
             'no address' => [static fn (Booking $booking) => $booking->update(['contact_email' => null])],
             'on hold' => [static fn (Booking $booking) => $booking->update(['confirmation_expires_at' => now()->addMinutes(10)])],
             'no ticket' => [static fn (Booking $booking) => $booking->bookingTickets()->delete()],

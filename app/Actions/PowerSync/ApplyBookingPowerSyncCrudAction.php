@@ -64,9 +64,9 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
-            if ($booking->checkIn()->exists()) {
+            if ($booking->passengers()->exists()) {
                 throw ValidationException::withMessages([
-                    'booking' => __('This booking has a check-in and cannot be deleted.'),
+                    'booking' => __('Someone boarded with this booking, and it cannot be deleted.'),
                 ]);
             }
         });
@@ -240,7 +240,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if ($change->isConfirmed && ! $change->isMoved && ! $change->isRestored) {
-            if ($booking->checkIn()->doesntExist()) {
+            if ($booking->passengers()->doesntExist()) {
                 BookingMail::send($booking, new BookingConfirmationNotification($booking));
             }
 

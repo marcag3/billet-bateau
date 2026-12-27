@@ -6,7 +6,6 @@ use App\Models\Boat;
 use App\Models\BoatType;
 use App\Models\Booking;
 use App\Models\BookingTicket;
-use App\Models\CheckIn;
 use App\Models\Guide;
 use App\Models\Passenger;
 use App\Models\Product;
@@ -197,33 +196,6 @@ class PowerSyncUploadCrossProgramTest extends TestCase
         ]);
     }
 
-    public function test_put_rejects_moving_another_programs_check_in(): void
-    {
-        $victimCheckIn = CheckIn::factory()->create([
-            'voyage_id' => $this->voyageIn($this->victimProgram)->getKey(),
-            'booking_id' => Booking::factory()->create(['program_id' => $this->victimProgram->getKey()])->getKey(),
-        ]);
-        $trip = Trip::factory()->create([
-            'program_id' => $this->attackerProgram->getKey(),
-            'product_id' => Product::factory()->create(['program_id' => $this->attackerProgram->getKey()])->getKey(),
-        ]);
-        $attackerVoyage = Voyage::factory()->forTrip($trip)->create();
-        $attackerBooking = Booking::factory()->create([
-            'program_id' => $this->attackerProgram->getKey(),
-            'trip_id' => $trip->getKey(),
-        ]);
-
-        $this->upload('PUT', 'check_ins', $victimCheckIn->getKey(), [
-            'voyage_id' => $attackerVoyage->getKey(),
-            'booking_id' => $attackerBooking->getKey(),
-        ])->assertJsonPath('results.0.status', 'rejected');
-
-        $this->assertDatabaseHas('check_ins', [
-            'id' => $victimCheckIn->getKey(),
-            'voyage_id' => $victimCheckIn->voyage_id,
-        ]);
-    }
-
     public function test_put_rejects_moving_another_programs_voyage_guide_assignment(): void
     {
         $victimVoyage = $this->voyageIn($this->victimProgram);
@@ -266,23 +238,6 @@ class PowerSyncUploadCrossProgramTest extends TestCase
         ])->assertJsonPath('results.0.status', 'rejected');
 
         $this->assertDatabaseHas('voyage_boat', ['id' => $assignmentId, 'voyage_id' => $victimVoyage->getKey()]);
-    }
-
-    public function test_put_rejects_passenger_linked_to_another_programs_check_in(): void
-    {
-        $foreignCheckIn = CheckIn::factory()->create([
-            'voyage_id' => $this->voyageIn($this->victimProgram)->getKey(),
-            'booking_id' => Booking::factory()->create(['program_id' => $this->victimProgram->getKey()])->getKey(),
-        ]);
-        $passengerId = (string) Str::ulid();
-
-        $this->upload('PUT', 'passengers', $passengerId, [
-            'voyage_id' => $this->voyageIn($this->attackerProgram)->getKey(),
-            'name' => 'Linked',
-            'check_in_id' => $foreignCheckIn->getKey(),
-        ])->assertJsonPath('results.0.status', 'rejected');
-
-        $this->assertDatabaseMissing('passengers', ['id' => $passengerId]);
     }
 
     public function test_patch_rejects_cancelling_booking_with_another_programs_voyage(): void
@@ -419,7 +374,6 @@ class PowerSyncUploadCrossProgramTest extends TestCase
                 'ticket_type_id' => TicketType::factory()->create(['program_id' => $this->attackerProgram->getKey()])->getKey(),
             ])->getKey(),
             'passengers' => Passenger::factory()->create(['voyage_id' => $own['voyage_id']])->getKey(),
-            'check_ins' => CheckIn::factory()->create(Arr::only($own, ['voyage_id', 'booking_id']))->getKey(),
         };
 
         $this->upload('PATCH', $type, $id, [$column => $foreign[$column]])
@@ -438,8 +392,6 @@ class PowerSyncUploadCrossProgramTest extends TestCase
             'bookings to a trip' => ['bookings', 'trip_id'],
             'booking_tickets to a booking' => ['booking_tickets', 'booking_id'],
             'passengers to a departure' => ['passengers', 'voyage_id'],
-            'check_ins to a departure' => ['check_ins', 'voyage_id'],
-            'check_ins to a booking' => ['check_ins', 'booking_id'],
         ];
     }
 
@@ -467,7 +419,6 @@ class PowerSyncUploadCrossProgramTest extends TestCase
         match ($type) {
             'booking_tickets' => BookingTicket::factory()->create(['id' => $id, ...$parents]),
             'passengers' => Passenger::factory()->create(['id' => $id, ...$parents]),
-            'check_ins' => CheckIn::factory()->create(['id' => $id, ...$parents]),
             'voyage_boat', 'voyage_guide' => DB::table($type)->insert(['id' => $id, ...$parents]),
         };
 
@@ -490,8 +441,6 @@ class PowerSyncUploadCrossProgramTest extends TestCase
             'PATCH booking_tickets' => ['PATCH', 'booking_tickets', ['booking_id', 'ticket_type_id']],
             'PUT passengers' => ['PUT', 'passengers', ['voyage_id']],
             'PATCH passengers' => ['PATCH', 'passengers', ['voyage_id']],
-            'PUT check_ins' => ['PUT', 'check_ins', ['voyage_id', 'booking_id']],
-            'PATCH check_ins' => ['PATCH', 'check_ins', ['voyage_id', 'booking_id']],
             'PUT voyage_boat' => ['PUT', 'voyage_boat', ['voyage_id', 'boat_id']],
             'PUT voyage_guide' => ['PUT', 'voyage_guide', ['voyage_id', 'guide_id']],
         ];

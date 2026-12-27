@@ -53,10 +53,6 @@ class PowerSyncUploadOfflineReplayTest extends TestCase
                 'voyage_id' => $voyageId,
                 'boat_id' => $boat->getKey(),
             ]),
-            $this->entry('PUT', 'check_ins', $bookingId, [
-                'booking_id' => $bookingId,
-                'voyage_id' => $voyageId,
-            ]),
             $this->passengerPut($voyageId, $bookingId, $ticketId),
             $this->entry('PATCH', 'voyages', $voyageId, [
                 'status' => 'underway',
@@ -70,7 +66,6 @@ class PowerSyncUploadOfflineReplayTest extends TestCase
         $this->assertDatabaseCount('bookings', 1);
         $this->assertDatabaseCount('booking_tickets', 1);
         $this->assertDatabaseCount('voyage_boat', 1);
-        $this->assertDatabaseCount('check_ins', 1);
         $this->assertDatabaseCount('passengers', 1);
         $this->assertSame(VoyageStatus::Underway, Voyage::query()->findOrFail($voyageId)->status);
     }

@@ -19,10 +19,7 @@ export type BookingSituation = {
     /** Null for a trip without a departure yet, or that was deleted. */
     voyage: Departure;
     ticketCount: number;
-    /**
-     * Who is on a manifest with this booking. A check-in without a passenger does not count: old removals left
-     * some behind, and staff have nobody to take off.
-     */
+    /** Who is on a manifest with this booking. */
     passengerCount: number;
 };
 

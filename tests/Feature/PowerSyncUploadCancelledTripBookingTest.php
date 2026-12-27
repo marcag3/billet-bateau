@@ -176,8 +176,8 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
         $day = [...$sale, ...$this->boarding($sale[0]['id'], $sale[1], $sale[2])];
 
         $first = $this->upload($day)
-            ->assertJsonPath('results.*.status', array_fill(0, 8, 'applied'))
-            ->assertJsonPath('results.*.warnings', [null, null, null, null, null, null, [self::BOARDED], [self::BOARDED]]);
+            ->assertJsonPath('results.*.status', array_fill(0, 7, 'applied'))
+            ->assertJsonPath('results.*.warnings', [null, null, null, null, null, [self::BOARDED], [self::BOARDED]]);
 
         $this->assertSame($first->json(), $this->upload($day)->json());
         $this->assertSame(2, $this->assertCancelledWithTrip($sale[0]['id'])->passengers()->count());
@@ -190,7 +190,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
         $sale = $this->sale();
 
         $this->upload([...$sale, ...$this->boarding($sale[0]['id'], $sale[1])])
-            ->assertJsonPath('results.*.warnings', [[self::WARNING], null, null, null, null, null, [self::BOARDED]]);
+            ->assertJsonPath('results.*.warnings', [[self::WARNING], null, null, null, null, [self::BOARDED]]);
     }
 
     public function test_guest_boarded_twice_does_not_hide_the_rest_of_the_group(): void
@@ -201,7 +201,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
         $secondBoarding = $this->boarding($sale[0]['id'], $sale[1]);
 
         $this->upload([...$sale, ...$boarding, ...$secondBoarding])
-            ->assertJsonPath('results.*.warnings', [[self::WARNING], null, null, null, null, null, [self::BOARDED], null, null, null]);
+            ->assertJsonPath('results.*.warnings', [[self::WARNING], null, null, null, null, [self::BOARDED], null, null]);
     }
 
     public function test_booking_moved_to_a_cancelled_trip_is_cancelled_with_it_even_when_full(): void
@@ -369,16 +369,11 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
                 'water_route_id' => $this->voyage->water_route_id,
                 'status' => 'ready',
             ]),
-            $this->entry('PUT', 'check_ins', $bookingId, [
-                'booking_id' => $bookingId,
-                'voyage_id' => $this->voyage->getKey(),
-            ]),
             ...array_map(fn (array $ticket): array => $this->entry('PUT', 'passengers', (string) Str::ulid(), [
                 'voyage_id' => $this->voyage->getKey(),
                 'name' => $ticket['data']['name'],
                 'booking_id' => $bookingId,
                 'booking_ticket_id' => $ticket['id'],
-                'check_in_id' => $bookingId,
             ]), $tickets),
         ];
     }

@@ -75,7 +75,7 @@
             </template>
 
             <template #cell-checkIn="{ row }">
-                <template v-if="!areCheckInsReady || !arePassengersReady">—</template>
+                <template v-if="!arePassengersReady">—</template>
                 <template v-else>
                     {{ checkInFilterLabel(row.isCheckedIn ? 'checked_in' : 'not_checked_in') }}
                     <template v-if="row.isCheckedIn && row.boardedCount < row.ticketCount">
@@ -294,26 +294,6 @@ const { data: ticketsRaw, isReady: areTicketsReady } = useLiveQuery(
     [powersync.collections.booking_tickets, powersync.collections.bookings, activeProgramIdRef],
 );
 
-const { data: checkInsRaw, isReady: areCheckInsReady } = useLiveQuery(
-    (qb) => {
-        const checkInsCol = powersync.collections.check_ins.value;
-        const bookingsCol = powersync.collections.bookings.value;
-        const pid = activeProgramIdRef.value.trim();
-        if (!checkInsCol || !bookingsCol || pid.length === 0) {
-            return undefined;
-        }
-        return qb
-            .from({ ci: checkInsCol })
-            .innerJoin({ b: bookingsCol }, ({ ci, b }) => eq(ci.booking_id, b.id))
-            .where(({ b }) => eq(b.program_id, pid))
-            .select(({ ci, b }) => ({
-                bookingId: b.id,
-                checkInId: ci.id,
-            }));
-    },
-    [powersync.collections.check_ins, powersync.collections.bookings, activeProgramIdRef],
-);
-
 const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.passengers.value;
@@ -366,17 +346,6 @@ const customAnswersByBookingId = computed(() => {
     return map;
 });
 
-const checkedInBookingIds = computed(() => {
-    const set = new Set<string>();
-    for (const row of liveQueryRows<{ bookingId: string }>(checkInsRaw.value)) {
-        const id = String(row.bookingId ?? '').trim();
-        if (id.length > 0) {
-            set.add(id);
-        }
-    }
-    return set;
-});
-
 function cancelBlockOf(booking: Pick<BookingTableRow, 'id' | 'trip_id' | 'deleted_at'>): string | null | undefined {
     if (!areVoyagesReady.value || !areTicketsReady.value || !arePassengersReady.value) {
         return undefined;
@@ -398,7 +367,7 @@ const bookings = computed((): BookingTableRow[] =>
             departure: departureLabel(toIsoOrNull(row.tripDepartureAt)),
             isCancelled: isBookingCancelled(row.deleted_at),
             ticketCount: ticketCountByBookingId.value.get(String(row.id)) ?? 0,
-            isCheckedIn: checkedInBookingIds.value.has(String(row.id)),
+            isCheckedIn: boardedCountByBookingId.value.has(String(row.id)),
             boardedCount: boardedCountByBookingId.value.get(String(row.id)) ?? 0,
             confirmation: bookingConfirmationState(row.confirmation_expires_at, nowMs.value),
             customAnswers: customAnswersByBookingId.value.get(String(row.id)) ?? {},

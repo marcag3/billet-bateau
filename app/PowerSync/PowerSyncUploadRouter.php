@@ -6,7 +6,6 @@ use App\Actions\PowerSync\ApplyBoatPowerSyncCrudAction;
 use App\Actions\PowerSync\ApplyBoatTypePowerSyncCrudAction;
 use App\Actions\PowerSync\ApplyBookingPowerSyncCrudAction;
 use App\Actions\PowerSync\ApplyBookingTicketPowerSyncCrudAction;
-use App\Actions\PowerSync\ApplyCheckInPowerSyncCrudAction;
 use App\Actions\PowerSync\ApplyGuidePowerSyncCrudAction;
 use App\Actions\PowerSync\ApplyPassengerPowerSyncCrudAction;
 use App\Actions\PowerSync\ApplyProductPowerSyncCrudAction;
@@ -47,7 +46,6 @@ final class PowerSyncUploadRouter
             PowerSyncCrudType::VoyageBoat => ApplyVoyageBoatPowerSyncCrudAction::run($entry, $userId),
             PowerSyncCrudType::VoyageGuide => ApplyVoyageGuidePowerSyncCrudAction::run($entry, $userId),
             PowerSyncCrudType::Guides => ApplyGuidePowerSyncCrudAction::run($entry, $userId),
-            PowerSyncCrudType::CheckIns => ApplyCheckInPowerSyncCrudAction::run($entry, $userId),
         };
     }
 }
