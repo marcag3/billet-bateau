@@ -7,7 +7,7 @@
                     {{ t("tripsCalendar.applyTemplateDay") }}
                 </q-item-label>
                 <q-item v-for="templateDay in templateDays" :key="templateDay.id" clickable
-                    @click="emit('apply', templateDay.id)">
+                    @click="emit('apply', templateDay)">
                     <q-item-section avatar>
                         <q-icon name="event_note" />
                     </q-item-section>
@@ -37,12 +37,8 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import AppMoreActionsMenu from "../ui/AppMoreActionsMenu.vue";
+import type { TemplateDayOption } from "../../composables/useDayTripsActions";
 import type { ClearableTrips } from "../../composables/useTripsCalendar";
-
-export interface TemplateDayOption {
-    id: string;
-    name: string;
-}
 
 const props = defineProps<{
     /** Names the menu, such as « jeudi 24 décembre ». */
@@ -53,23 +49,23 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    apply: [templateDayId: string];
+    apply: [templateDay: TemplateDayOption];
     clear: [];
 }>();
 
 const { t } = useI18n();
 
-const canClear = computed(() => (props.clearableTrips?.removable ?? 0) > 0);
+const canClear = computed(() => (props.clearableTrips?.ids.length ?? 0) > 0);
 
 const clearHint = computed(() => {
     if (props.clearableTrips == null) {
         return "";
     }
-    const { removable, booked } = props.clearableTrips;
-    if (removable > 0) {
-        return t("tripsCalendar.clearTripsCount", { count: removable }, removable);
+    const { ids, bookedCount } = props.clearableTrips;
+    if (ids.length > 0) {
+        return t("tripsCalendar.clearTripsCount", { count: ids.length }, ids.length);
     }
-    return booked > 0
+    return bookedCount > 0
         ? t("tripsCalendar.clearTripsAllBooked")
         : t("tripsCalendar.clearTripsNone");
 });

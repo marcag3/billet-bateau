@@ -1,3 +1,5 @@
+import { isBookingCancelled } from './booking-actions';
+
 type AttendanceTicket = { id: string; booking_id: string | null; released_at?: string | null };
 
 type AttendancePassenger = {
@@ -123,15 +125,14 @@ export function computeTripAttendance(input: {
         if (booking == null) {
             continue;
         }
-        const deletedAt = normalizeId(booking.deleted_at);
         if (normalizeId(booking.confirmation_expires_at).length > 0) {
             continue;
         }
-        if (deletedAt.length === 0) {
+        if (!isBookingCancelled(booking.deleted_at)) {
             counts.absent += input.hasDeparted ? 1 : 0;
         } else if (booking.cancelled_by === 'customer') {
             counts.cancelledByCustomer += 1;
-            if (isLateCancellation(deletedAt, input.departureAt)) {
+            if (isLateCancellation(String(booking.deleted_at), input.departureAt)) {
                 counts.cancelledLate += 1;
             }
         } else if (

@@ -1,6 +1,13 @@
 <template>
     <q-page class="max-w-[560px] mx-auto p-4 column gap-4">
-        <h1 class="text-h5 text-weight-bold mb-0">{{ t('publicCustomerBookings.title') }}</h1>
+        <div>
+            <h1 ref="titleRef" tabindex="-1" class="text-h5 text-weight-bold mb-0 outline-none!">{{ t('publicCustomerBookings.title') }}</h1>
+            <div role="status">
+                <AppAlertBanner v-if="hasHoldExpired" variant="info" class="mt-4 mb-0!">
+                    {{ t('publicBooking.expiredBody') }}
+                </AppAlertBanner>
+            </div>
+        </div>
 
         <div v-if="isLoading" class="row justify-center p-8">
             <q-spinner color="primary" size="48px" />
@@ -14,10 +21,19 @@
         </AppAlertBanner>
 
         <template v-else>
-            <h2 class="text-subtitle1 text-weight-medium mb-0">{{ t('publicCustomerBookings.upcoming') }}</h2>
+            <template v-if="onHold.length > 0">
+                <h2 class="text-subtitle1 text-weight-medium mb-0">{{ t('publicCustomerBookings.toConfirm') }}</h2>
+                <PublicCustomerHoldCard v-for="booking in onHold" :key="booking.summary.id" :booking="booking"
+                    :is-saving="isSaving" :is-confirming="confirmingId === booking.summary.id"
+                    @confirm="onConfirm(booking)" @cancel="onCancel(booking)" />
+            </template>
+
+            <h2 v-if="upcoming.length > 0 || onHold.length === 0" class="text-subtitle1 text-weight-medium mb-0">
+                {{ t('publicCustomerBookings.upcoming') }}
+            </h2>
             <PublicCustomerBookingCard v-for="booking in upcoming" :key="booking.summary.id" :booking="booking"
                 @change-trip="openTrips(booking)" @reduce="openSeats(booking)" @cancel="onCancel(booking)" />
-            <div v-if="upcoming.length === 0" class="column items-start gap-2">
+            <div v-if="upcoming.length === 0 && onHold.length === 0" class="column items-start gap-2">
                 <p class="mb-0!">{{ t('publicCustomerBookings.noUpcoming') }}</p>
                 <q-btn color="primary" no-caps :label="t('publicCustomerBookings.seePrograms')"
                     :to="{ name: 'public.home' }" />
@@ -53,17 +69,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import PublicCustomerBookingCard from '../components/public-customer/PublicCustomerBookingCard.vue';
 import PublicCustomerBookingSeatsDialog from '../components/public-customer/PublicCustomerBookingSeatsDialog.vue';
 import PublicCustomerBookingTripDialog from '../components/public-customer/PublicCustomerBookingTripDialog.vue';
+import PublicCustomerHoldCard from '../components/public-customer/PublicCustomerHoldCard.vue';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import { useConfirmDialog } from '../composables/useConfirmDialog';
 import { useCustomerBookings, type CustomerBooking } from '../composables/useCustomerBookings';
 import { useCustomerSession } from '../composables/useCustomerSession';
+import { useHoldRefresh } from '../composables/useHoldRefresh';
+import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import type { BookingTripOption } from '../models/public-booking/public-booking.types';
 import { PublicApiRequestError, publicApiErrorStatus } from '../services/publicApi';
 import { formatDepartureLabel } from '../utilities/program-timezone-datetime';
@@ -72,13 +91,18 @@ import { formatBookingTotal } from '../utilities/ticket-type-display';
 const { t, locale } = useI18n();
 const $q = useQuasar();
 const router = useRouter();
-const { confirm } = useConfirmDialog();
+const { confirm: askToConfirm } = useConfirmDialog();
 const { customer, setFromPayload } = useCustomerSession();
-const { bookings, load, loadTrips, changeTrip, reduce, cancel } = useCustomerBookings();
+const { bookings, load, loadTrips, changeTrip, reduce, confirm, cancel } = useCustomerBookings();
+usePublicPageTitle(() => t('publicCustomerBookings.title'));
 
 const isLoading = ref(true);
 const isLoadFailed = ref(false);
 const isSaving = ref(false);
+const confirmingId = ref('');
+/** The time to confirm a booking passed while the page was open. */
+const hasHoldExpired = ref(false);
+const titleRef = useTemplateRef<HTMLElement>('titleRef');
 
 const openDialog = ref<'seats' | 'trip' | null>(null);
 const selectedId = ref('');
@@ -94,10 +118,22 @@ const isDialogOpen = computed({
     },
 });
 
+/** The one that runs out first on top. */
+const onHold = computed(() =>
+    bookings.value
+        .filter((booking) => booking.status === 'pending')
+        .sort((a, b) => holdEnd(a) - holdEnd(b)),
+);
 const upcoming = computed(() => bookings.value.filter((booking) => booking.status === 'upcoming'));
 const selected = computed(() => upcoming.value.find((booking) => booking.summary.id === selectedId.value) ?? null);
 /** Latest departure first. */
-const history = computed(() => bookings.value.filter((booking) => booking.status !== 'upcoming').reverse());
+const history = computed(() =>
+    bookings.value.filter((booking) => booking.status === 'past' || booking.status === 'cancelled').reverse(),
+);
+
+function holdEnd(booking: CustomerBooking): number {
+    return Date.parse(booking.confirmationExpiresAt ?? '');
+}
 
 function departureLabel(booking: CustomerBooking): string {
     const { departureAt, timezone } = booking.summary;
@@ -127,9 +163,62 @@ async function refresh(): Promise<void> {
     }
 }
 
+/** Without an answer, what the page shows stays. */
+async function refreshHolds(): Promise<void> {
+    if (onHold.value.length === 0 || isSaving.value) {
+        return;
+    }
+
+    const before = onHold.value;
+    const focused = document.activeElement;
+
+    try {
+        await load();
+    } catch (error) {
+        leaveIfSignedOut(error);
+        return;
+    }
+
+    hasHoldExpired.value ||= before.some((booking) => holdEnd(booking) <= Date.now() && find(booking) === undefined);
+    await nextTick();
+    if (focused?.isConnected === false) {
+        focusTitle();
+    }
+}
+useHoldRefresh(
+    () => onHold.value[0]?.confirmationExpiresAt,
+    () => void refreshHolds(),
+);
+
+function find(booking: CustomerBooking): CustomerBooking | undefined {
+    return bookings.value.find(({ summary }) => summary.id === booking.summary.id);
+}
+
+function focusTitle(): void {
+    titleRef.value?.focus({ preventScroll: true });
+    titleRef.value?.scrollIntoView?.({ block: 'nearest' });
+}
+
+/** The card, which had the focus, is gone. */
+async function focusTitleIfMoved(booking: CustomerBooking): Promise<void> {
+    await nextTick();
+    if (find(booking)?.status !== booking.status) {
+        focusTitle();
+    }
+}
+
 /** Runs a change, then shows the bookings as the server has them now, whether it was accepted or not. */
-async function save(change: () => Promise<void>, successMessage: string): Promise<void> {
+async function save(
+    change: () => Promise<void>,
+    successMessage: string,
+    refusalMessage: (error: unknown) => string = defaultRefusalMessage,
+): Promise<void> {
+    if (isSaving.value) {
+        return;
+    }
+
     isSaving.value = true;
+    hasHoldExpired.value = false;
     dialogError.value = '';
 
     try {
@@ -140,14 +229,25 @@ async function save(change: () => Promise<void>, successMessage: string): Promis
     } catch (error) {
         if (!leaveIfSignedOut(error)) {
             await refresh();
-            await showRefusal(error);
+            await showRefusal(error, refusalMessage);
         }
     } finally {
         isSaving.value = false;
     }
 }
 
-async function showRefusal(error: unknown): Promise<void> {
+function defaultRefusalMessage(): string {
+    return t('publicCustomerBookings.changeRefused');
+}
+
+/** The server knows why: the time has passed, or the trip was cancelled. */
+function holdRefusalMessage(error: unknown): string {
+    return publicApiErrorStatus(error) === 422 && error instanceof Error && error.message !== ''
+        ? error.message
+        : t('publicCustomerBookings.holdGone');
+}
+
+async function showRefusal(error: unknown, refusalMessage: (error: unknown) => string): Promise<void> {
     if (error instanceof PublicApiRequestError && error.payload.errors?.trip_id !== undefined) {
         dialogError.value = t('publicCustomerBookings.tripRefused');
         await refreshTrips();
@@ -158,11 +258,8 @@ async function showRefusal(error: unknown): Promise<void> {
     openDialog.value = null;
     $q.notify({
         type: 'negative',
-        message: t(
-            status === 422 || status === 404
-                ? 'publicCustomerBookings.changeRefused'
-                : 'publicCustomerBookings.changeFailed',
-        ),
+        message:
+            status === 422 || status === 404 ? refusalMessage(error) : t('publicCustomerBookings.changeFailed'),
     });
 }
 
@@ -199,14 +296,37 @@ function onChangeTrip(tripId: string): Promise<void> {
     return save(() => changeTrip(selectedId.value, tripId), t('publicCustomerBookings.tripChanged'));
 }
 
+async function onConfirm(booking: CustomerBooking): Promise<void> {
+    if (isSaving.value) {
+        return;
+    }
+
+    confirmingId.value = booking.summary.id;
+    await save(() => confirm(booking.summary.id), t('publicCustomerBookings.holdConfirmed'), holdRefusalMessage);
+    confirmingId.value = '';
+    await focusTitleIfMoved(booking);
+}
+
 function onCancel(booking: CustomerBooking): void {
-    confirm({
+    const isOnHold = booking.status === 'pending';
+    const departure = departureLabel(booking).replace('\n', ', ');
+
+    askToConfirm({
         title: t('publicCustomerBookings.cancel'),
-        message: t('publicCustomerBookings.cancelConfirm', { departure: departureLabel(booking).replace('\n', ', ') }),
+        message: t(isOnHold ? 'publicCustomerBookings.cancelHoldConfirm' : 'publicCustomerBookings.cancelConfirm', {
+            departure,
+        }),
         okLabel: t('publicCustomerBookings.cancel'),
         cancelLabel: t('publicBookingCancel.keepBooking'),
         isDestructive: true,
-        onOk: () => save(() => cancel(booking.summary.id), t('publicCustomerBookings.cancelDone')),
+        onOk: async () => {
+            await save(
+                () => cancel(booking.summary.id),
+                t('publicCustomerBookings.cancelDone'),
+                isOnHold ? holdRefusalMessage : undefined,
+            );
+            await focusTitleIfMoved(booking);
+        },
     });
 }
 

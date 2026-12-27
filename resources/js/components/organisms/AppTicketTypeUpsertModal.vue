@@ -73,6 +73,7 @@ import AppTicketTypeForm from "../molecules/AppTicketTypeForm.vue";
 import type { TicketTypeFormValues } from "../../models/ticket-types/ticket-types.validation";
 import type { TicketTypeOutput } from "../../powersync/ticket-types.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { writeLocally } from "../../powersync/local-writes";
 import { formatPriceInput, parsePriceInput } from "../../utilities/price-input";
 import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
 import { useProgramTicketTypes } from "../../composables/useProgramTicketTypes";
@@ -80,8 +81,6 @@ import { useProgramTicketTypes } from "../../composables/useProgramTicketTypes";
 const { t, locale } = useI18n();
 const powersync = getAppPowerSyncContext();
 const { runWithNotify } = useNotifyAsyncAction();
-
-const ticketTypesCollection = powersync.collections.ticket_types;
 
 const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
@@ -185,47 +184,37 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
 
     await runWithNotify(
         async () => {
-            const col = ticketTypesCollection.value;
-            if (!col) {
-                throw new Error("Ticket types collection not ready.");
-            }
             if (wasEditing) {
-                await col.update(idSnapshot, (draft) => {
-                    draft.title = values.title;
-                    draft.price_cents = priceCents;
-                    draft.is_pay_what_you_can = values.isPayWhatYouCan ? 1 : 0;
-                    draft.min_per_purchase = values.minPerPurchase;
-                    draft.max_per_purchase = values.maxPerPurchase;
-                    draft.depends_on_ticket_type_id = values.dependsOnTicketTypeId;
-                    draft.max_per_reference_ticket = values.maxPerReferenceTicket;
-                }).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("ticket_types", (ticketTypes) =>
+                    ticketTypes.update(idSnapshot, (draft) => {
+                        draft.title = values.title;
+                        draft.price_cents = priceCents;
+                        draft.is_pay_what_you_can = values.isPayWhatYouCan ? 1 : 0;
+                        draft.min_per_purchase = values.minPerPurchase;
+                        draft.max_per_purchase = values.maxPerPurchase;
+                        draft.depends_on_ticket_type_id = values.dependsOnTicketTypeId;
+                        draft.max_per_reference_ticket = values.maxPerReferenceTicket;
+                    }),
+                );
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();
                 if (programId.length === 0) {
-                    throw new Error(
-                        "Select a program before adding ticket types.",
-                    );
+                    throw new Error(t("common.selectProgramFirst"));
                 }
                 const id = ulid();
-                const title = String(values.title ?? "").trim();
-                if (title.length === 0) {
-                    throw new Error("Ticket type title is required.");
-                }
-                await col
-                    .insert({
+                await writeLocally("ticket_types", (ticketTypes) =>
+                    ticketTypes.insert({
                         id,
                         program_id: programId,
-                        title,
+                        title: values.title,
                         price_cents: priceCents,
                         is_pay_what_you_can: values.isPayWhatYouCan ? 1 : 0,
                         min_per_purchase: values.minPerPurchase ?? 0,
                         max_per_purchase: values.maxPerPurchase,
                         depends_on_ticket_type_id: values.dependsOnTicketTypeId,
                         max_per_reference_ticket: values.maxPerReferenceTicket,
-                    })
-                    .isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                    }),
+                );
             }
             closeModal();
         },

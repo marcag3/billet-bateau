@@ -1,70 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import {
-    boardingExceedsCapacity,
     buildManifestEntries,
-    groupTicketsByBookingId,
-    isControlPanelManifestModifiable,
-    isSeatReleaseOpen,
     manifestEntryBoarding,
     manifestGroupMark,
     manifestPersonMark,
     manifestStateCounts,
-    splitUnboardedTickets,
     type ControlPanelBookingTicketRow,
 } from '../../utilities/control-panel-manifest';
+import { cardSeats } from '../mocks/card-seats';
 
 describe('control-panel-manifest', () => {
-    it('groupTicketsByBookingId keeps the tickets of a booking together', () => {
-        expect(
-            groupTicketsByBookingId([
-                { id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
-                { id: 't2', name: 'Bob', booking_id: 'b1', ticket_type_id: null },
-                { id: 't3', name: 'Eve', booking_id: 'b2', ticket_type_id: null },
-            ]),
-        ).toEqual([
-            {
-                bookingId: 'b1',
-                tickets: [
-                    { id: 't1', name: 'Ada', booking_id: 'b1', ticket_type_id: null },
-                    { id: 't2', name: 'Bob', booking_id: 'b1', ticket_type_id: null },
-                ],
-                ticketCount: 2,
-            },
-            {
-                bookingId: 'b2',
-                tickets: [{ id: 't3', name: 'Eve', booking_id: 'b2', ticket_type_id: null }],
-                ticketCount: 1,
-            },
-        ]);
-    });
-
-    it('splitUnboardedTickets separates seats still held from seats given away', () => {
-        const here = { id: 't1', booking_id: 'b1', released_at: null };
-        const late = { id: 't2', booking_id: 'b1', released_at: null };
-        const givenAway = { id: 't3', booking_id: 'b2', released_at: '2026-07-10T17:55:00Z' };
-        const readmitted = { id: 't4', booking_id: 'b2', released_at: '2026-07-10T17:55:00Z' };
-
-        expect(
-            splitUnboardedTickets(
-                [here, late, givenAway, readmitted],
-                [
-                    { booking_id: 'b1', booking_ticket_id: 't1' },
-                    { booking_id: 'b2', booking_ticket_id: 't4' },
-                ],
-            ),
-        ).toEqual({ pending: [late], released: [givenAway] });
-    });
-
-    it('isSeatReleaseOpen starts exactly 5 minutes before departure', () => {
-        const departure = '2026-07-10T18:00:00Z';
-
-        expect(isSeatReleaseOpen(departure, Date.parse('2026-07-10T17:54:59Z'))).toBe(false);
-        expect(isSeatReleaseOpen(departure, Date.parse('2026-07-10T17:55:00Z'))).toBe(true);
-        expect(isSeatReleaseOpen(new Date(departure), Date.parse('2026-07-10T18:10:00Z'))).toBe(true);
-        expect(isSeatReleaseOpen(null, Date.parse('2026-07-10T18:00:00Z'))).toBe(false);
-    });
-
     describe('released seats', () => {
         const row = (id: string, bookingId: string) => ({
             id,
@@ -73,11 +19,16 @@ describe('control-panel-manifest', () => {
             ticket_type_id: null,
         });
         const passenger = { id: 'p1', name: 'Ada', booking_id: 'b1' } as never;
-        const card = (status: string, pending: string[], released: string[]) => ({
+        const card = (status: string, pending: string[], released: string[], capacity: number) => ({
             voyage: { id: 'v1', status } as never,
             passengers: [passenger],
-            pendingBookingGroups: groupTicketsByBookingId(pending.map((id) => row(id, 'b2'))),
-            releasedBookingGroups: groupTicketsByBookingId(released.map((id) => row(id, 'b2'))),
+            ...cardSeats({
+                capacity,
+                status,
+                passengers: [passenger],
+                pending: pending.map((id) => row(id, 'b2')),
+                released: released.map((id) => row(id, 'b2')),
+            }),
             ticketTypeIdsByTicketId: {},
         });
 
@@ -85,7 +36,7 @@ describe('control-panel-manifest', () => {
             entries.flatMap((entry) => entry.people).filter((person) => person.state === 'released');
 
         it('free a seat and allow readmission while there is room', () => {
-            const entries = buildManifestEntries(card('ready', ['t2'], ['t3']), 3);
+            const entries = buildManifestEntries(card('ready', ['t2'], ['t3'], 3));
 
             expect(entries.map((entry) => entry.people.map((person) => person.state))).toEqual([
                 ['present'],
@@ -95,14 +46,20 @@ describe('control-panel-manifest', () => {
         });
 
         it('cannot be readmitted once the boat is full', () => {
-            const entries = buildManifestEntries(card('ready', ['t2'], ['t3']), 2);
+            const entries = buildManifestEntries(card('ready', ['t2'], ['t3'], 2));
+
+            expect(released(entries)).toMatchObject([{ canCheckIn: false }]);
+        });
+
+        it('cannot be readmitted on a trip that has no seat at all', () => {
+            const entries = buildManifestEntries(card('ready', [], ['t3'], 0));
 
             expect(released(entries)).toMatchObject([{ canCheckIn: false }]);
         });
 
         it('are boarded from the line of the booking only when nobody else is expected', () => {
             const boarding = (pending: string[]) => {
-                const entry = buildManifestEntries(card('ready', pending, ['t3']), 3)[1];
+                const entry = buildManifestEntries(card('ready', pending, ['t3'], 3))[1];
                 return entry && manifestEntryBoarding(entry);
             };
 
@@ -111,29 +68,12 @@ describe('control-panel-manifest', () => {
         });
 
         it('count as absent after departure, with the rest of the booking', () => {
-            const entries = buildManifestEntries(card('underway', ['t2'], ['t3']), 3);
+            const entries = buildManifestEntries(card('underway', ['t2'], ['t3'], 3));
 
             expect(entries.map((entry) => entry.people.map((person) => person.state))).toEqual([
                 ['present'],
                 ['absent', 'absent'],
             ]);
-        });
-
-        it('need a free seat to board, unlike pending tickets', () => {
-            const ready = card('ready', ['t2'], ['t3', 't4']);
-
-            expect(boardingExceedsCapacity(ready, [row('t2', 'b2')], 2)).toBe(false);
-            expect(boardingExceedsCapacity(ready, [row('t3', 'b2')], 2)).toBe(true);
-            expect(boardingExceedsCapacity(ready, [row('t3', 'b2')], 3)).toBe(false);
-            expect(boardingExceedsCapacity(ready, [row('t3', 'b2'), row('t4', 'b2')], 3)).toBe(true);
-            expect(boardingExceedsCapacity(ready, [row('t3', 'b2')], null)).toBe(false);
-        });
-
-        it('compare a late check-in after departure with the people on board', () => {
-            const underway = card('underway', ['t2'], ['t3']);
-
-            expect(boardingExceedsCapacity(underway, [row('t3', 'b2')], 2)).toBe(false);
-            expect(boardingExceedsCapacity(underway, [row('t3', 'b2')], 1)).toBe(true);
         });
     });
 
@@ -162,15 +102,15 @@ describe('control-panel-manifest', () => {
                 {
                     voyage: status == null ? null : { id: 'v1', status },
                     passengers,
-                    pendingBookingGroups: groupTicketsByBookingId(pending),
-                    releasedBookingGroups: [],
+                    ...cardSeats({ capacity: 12, status, passengers, pending }),
                     ticketTypeIdsByTicketId,
                 } as unknown as ControlPanelTripCardModel,
-                12,
             );
         const ids = Array.from({ length: 10 }, (_, index) => `t${index}`);
         const countLabel = (key: string, named: Record<string, number>) =>
             `${named.count} ${key.replace('programsControl.', '')}`;
+
+        const ON_BOARD = 'programsControlAdmin.cancelLockedByCheckIn';
 
         it('puts a boarded group of ten on one line, with each person and their ticket type', () => {
             const [group, ...others] = manifest(
@@ -181,7 +121,7 @@ describe('control-panel-manifest', () => {
             );
 
             expect(others).toEqual([]);
-            expect(group).toMatchObject({ bookingId: 'b1', name: 'asd2', canRemoveBooking: false });
+            expect(group).toMatchObject({ bookingId: 'b1', name: 'asd2', cancelBlock: ON_BOARD });
             expect(manifestStateCounts(group.people, countLabel)).toEqual(['10 presentCount']);
             expect(group.people).toHaveLength(10);
             expect(group.people[2]).toMatchObject({
@@ -220,13 +160,14 @@ describe('control-panel-manifest', () => {
             expect(names(manifest('ready', [passenger('t2', 'Jean', 'b2')], [first]))).toEqual(expected);
         });
 
-        it('lets staff remove a booking only until someone boards with it', () => {
-            expect(manifest(null, [], [ticket('t1')])[0].canRemoveBooking).toBe(true);
-            expect(manifest('ready', [], [ticket('t1')])[0].canRemoveBooking).toBe(true);
-            expect(
-                manifest('ready', [passenger('t2')], [ticket('t1')])[0].canRemoveBooking,
-            ).toBe(false);
-            expect(manifest('underway', [], [ticket('t1')])[0].canRemoveBooking).toBe(false);
+        it.each<[string, Parameters<typeof manifest>, string | null]>([
+            ['no departure yet', [null, [], [ticket('t1')]], null],
+            ['still expected', ['ready', [], [ticket('t1')]], null],
+            ['partly on board', ['ready', [passenger('t2')], [ticket('t1')]], ON_BOARD],
+            ['absent', ['underway', [], [ticket('t1')]], 'programsControl.cancelBookingAfterDeparture'],
+            ['trip cancelled', ['cancelled', [], [ticket('t1')]], 'programsControl.cancelBookingTripCancelled'],
+        ])('says why staff cannot cancel a booking: %s', (_state, input, expected) => {
+            expect(manifest(...input)[0].cancelBlock).toBe(expected);
         });
 
         it('keeps every passenger without a ticket or without a booking', () => {
@@ -299,21 +240,5 @@ describe('control-panel-manifest', () => {
             expect(manifestGroupMark(group.people.slice(0, 1))).toBe('attendanceConfirmed');
             expect(manifestGroupMark([])).toBeNull();
         });
-    });
-
-    it('isControlPanelManifestModifiable is false once underway or terminal', () => {
-        expect(isControlPanelManifestModifiable(null)).toBe(true);
-        expect(isControlPanelManifestModifiable({ status: 'ready' } as never)).toBe(
-            true,
-        );
-        expect(isControlPanelManifestModifiable({ status: 'underway' } as never)).toBe(
-            false,
-        );
-        expect(isControlPanelManifestModifiable({ status: 'completed' } as never)).toBe(
-            false,
-        );
-        expect(isControlPanelManifestModifiable({ status: 'cancelled' } as never)).toBe(
-            false,
-        );
     });
 });

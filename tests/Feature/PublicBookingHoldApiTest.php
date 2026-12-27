@@ -118,7 +118,7 @@ class PublicBookingHoldApiTest extends TestCase
             ],
             'cancelled with its trip' => [
                 static function (Booking $booking) use ($voyage): void {
-                    $booking->update(['cancelled_by_voyage_id' => $voyage($booking, VoyageStatus::Cancelled)->getKey()]);
+                    $booking->forceFill(['cancelled_by_voyage_id' => $voyage($booking, VoyageStatus::Cancelled)->getKey()])->save();
                     $booking->delete();
                 },
                 'trip_cancelled',

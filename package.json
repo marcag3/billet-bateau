@@ -7,7 +7,8 @@
         "dev": "vite",
         "test": "vitest",
         "typecheck": "vue-tsc",
-        "lint": "eslint \"resources/js/**/*.{ts,vue}\""
+        "lint": "eslint \"resources/js/**/*.{ts,vue}\"",
+        "unused": "knip --include files,exports,types --no-progress"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
@@ -21,8 +22,9 @@
         "eslint-plugin-vue": "^10.14.0",
         "globals": "^17.15.1",
         "happy-dom": "^21.0.4",
+        "knip": "^6.58.0",
         "laravel-vite-plugin": "^3.2.2",
-        "sass-embedded": "^1.109.0",
+        "sass-embedded": "^2.2.0",
         "tailwindcss": "^4.3.3",
         "typescript": "~6.0.3",
         "typescript-eslint": "^8.77.0",

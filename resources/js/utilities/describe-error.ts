@@ -1,9 +1,10 @@
-import { isServerUnreachable, JsonRequestError } from '../services/http.client';
+import { isServerUnreachable, JsonRequestError, UnexplainedRequestError } from '../services/http.client';
 import { translate } from './i18n';
+import { TechnicalError } from './technical-error';
 
 /**
  * The sentence to show for a failure. The text of the error itself is worded for people, except when the network
- * is missing or when the server crashed.
+ * is missing, when the server crashed or said nothing, and for a `TechnicalError`.
  *
  * @param error
  * @param generic says what failed, when the error itself does not
@@ -14,6 +15,10 @@ export function describeError(error: unknown, generic: string): string {
     }
 
     if (error instanceof JsonRequestError && error.status >= 500) {
+        return generic;
+    }
+
+    if (error instanceof TechnicalError || error instanceof UnexplainedRequestError) {
         return generic;
     }
 

@@ -51,6 +51,7 @@ import { ulid } from 'ulid';
 import { useLiveQuery } from '@tanstack/vue-db';
 import { eq } from '@tanstack/db';
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { writeLocally } from '../../powersync/local-writes';
 
 const powersync = getAppPowerSyncContext();
 import {
@@ -137,18 +138,15 @@ async function uploadBannerIfNeeded(boatTypeUlid: string): Promise<void> {
     if (result == null) {
         return;
     }
-    const col = boatTypesCollection.value;
-    if (!col) {
-        return;
-    }
-    await col.update(boatTypeUlid, (draft) => {
-        draft.banner_object_key = result.objectKey;
-        draft.banner_mime_type = result.mimeType;
-        draft.banner_size_bytes = result.sizeBytes;
-        draft.banner_etag = result.etag;
-        draft.banner_uploaded_at = new Date().toISOString();
-    }).isPersisted.promise;
-    void powersync.refreshOutboxSnapshot();
+    await writeLocally('boat_types', (boatTypes) =>
+        boatTypes.update(boatTypeUlid, (draft) => {
+            draft.banner_object_key = result.objectKey;
+            draft.banner_mime_type = result.mimeType;
+            draft.banner_size_bytes = result.sizeBytes;
+            draft.banner_etag = result.etag;
+            draft.banner_uploaded_at = new Date().toISOString();
+        }),
+    );
 }
 
 async function onRemoveBanner(): Promise<void> {
@@ -159,20 +157,17 @@ async function onRemoveBanner(): Promise<void> {
     if (id == null || id.length === 0) {
         return;
     }
-    const col = boatTypesCollection.value;
-    if (!col) {
-        return;
-    }
     isClearingBanner.value = true;
     try {
-        await col.update(id, (draft) => {
-            draft.banner_object_key = null;
-            draft.banner_mime_type = null;
-            draft.banner_size_bytes = null;
-            draft.banner_etag = null;
-            draft.banner_uploaded_at = null;
-        }).isPersisted.promise;
-        void powersync.refreshOutboxSnapshot();
+        await writeLocally('boat_types', (boatTypes) =>
+            boatTypes.update(id, (draft) => {
+                draft.banner_object_key = null;
+                draft.banner_mime_type = null;
+                draft.banner_size_bytes = null;
+                draft.banner_etag = null;
+                draft.banner_uploaded_at = null;
+            }),
+        );
     } catch (e) {
         notifyError(e, t('boatTypesList.errorGeneric'));
     } finally {
@@ -182,19 +177,16 @@ async function onRemoveBanner(): Promise<void> {
 
 const onSubmit = handleSubmit(async (values: BoatTypeFormValues) => {
     try {
-        const col = boatTypesCollection.value;
-        if (!col) {
-            throw new Error('Boat types collection not ready.');
-        }
         const trimmed = String(values.name ?? '').trim();
         const displayName = trimmed.length > 0 ? trimmed : 'Untitled';
 
         if (isEditMode.value) {
             const id = String(props.boatTypeId);
-            await col.update(id, (draft) => {
-                draft.name = displayName;
-            }).isPersisted.promise;
-            void powersync.refreshOutboxSnapshot();
+            await writeLocally('boat_types', (boatTypes) =>
+                boatTypes.update(id, (draft) => {
+                    draft.name = displayName;
+                }),
+            );
             emit('success', { id, mode: 'edit' });
             try {
                 await uploadBannerIfNeeded(id);
@@ -205,8 +197,8 @@ const onSubmit = handleSubmit(async (values: BoatTypeFormValues) => {
         }
 
         const id = ulid();
-        await col
-            .insert({
+        await writeLocally('boat_types', (boatTypes) =>
+            boatTypes.insert({
                 id,
                 program_id: props.programId,
                 name: displayName,
@@ -215,9 +207,8 @@ const onSubmit = handleSubmit(async (values: BoatTypeFormValues) => {
                 banner_size_bytes: null,
                 banner_etag: null,
                 banner_uploaded_at: null,
-            })
-            .isPersisted.promise;
-        void powersync.refreshOutboxSnapshot();
+            }),
+        );
         emit('success', { id, mode: 'create' });
         try {
             await uploadBannerIfNeeded(id);

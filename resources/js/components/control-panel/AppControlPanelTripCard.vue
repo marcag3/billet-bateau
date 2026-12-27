@@ -42,7 +42,7 @@
             </div>
         </div>
 
-        <q-card-actions v-if="!manifestReadOnly" class="shrink-0 mx-22">
+        <q-card-actions v-if="!isTripFinished(card.voyage)" class="shrink-0 mx-22">
             <q-btn v-if="showDepart" class="col min-h-11!" color="primary" no-caps :label="t('programsControl.depart')"
                 :aria-label="t('programsControl.departName', { departure: names.departure })"
                 @click="emit('open-depart')" />
@@ -75,6 +75,7 @@
                     </q-item-section>
                 </q-item>
             </q-list>
+            <p v-if="absentGuestsNotice" class="text-body2 text-center mt-2! mb-0!">{{ absentGuestsNotice }}</p>
         </div>
 
         <div class="shrink-0 mx-10 mb-14 min-h-11 text-center min-w-0">
@@ -86,9 +87,9 @@
                     {{ departedBoatLabel }}
                 </div>
             </template>
-            <AppMoreActionsMenu v-if="showCancel || showArrive" :name="forDeparture(t('programsControl.moreActionsTrip'))"
+            <AppMoreActionsMenu v-if="canCancel || canRevertDepart" :name="forDeparture(t('programsControl.moreActionsTrip'))"
                 :label="t('programsControl.moreActions')">
-                <q-item v-if="showArrive" clickable class="text-negative"
+                <q-item v-if="canRevertDepart" clickable class="text-negative"
                     :aria-label="forDeparture(t('programsControlAdmin.revertDepart'))" @click="emit('revert-depart')">
                     <q-item-section avatar>
                         <q-icon name="undo" />
@@ -117,17 +118,13 @@ import { useCancellationDialogs } from '../../composables/useCancellationDialogs
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import {
     buildManifestEntries,
-    isControlPanelManifestModifiable,
-    isSeatReleaseOpen,
     manifestStateCounts,
     type ControlPanelBookingTicketRow,
     type ManifestEntry,
     type ManifestPerson,
 } from '../../utilities/control-panel-manifest';
 import {
-    controlPanelCardOccupiedCount,
     controlPanelProductTitle,
-    hasControlPanelTripDeparted,
     isTripLate,
     otherDayOfTrip,
     plannedDepartureTimes,
@@ -149,7 +146,7 @@ import {
     TRIP_LATE_DISPLAY,
     tripDisplayStatusLabel,
 } from '../../utilities/trip-display-status';
-import { canRestoreTrip } from '../../utilities/trip-voyage';
+import { canDoVoyageAction, isBeforeDeparture, isDepartureOffered, isTripFinished } from '../../utilities/trip-voyage';
 import AppMoreActionsMenu from '../ui/AppMoreActionsMenu.vue';
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 import AppControlPanelManifestEntry from './AppControlPanelManifestEntry.vue';
@@ -176,7 +173,7 @@ const emit = defineEmits<{
     cancel: [];
     uncancel: [];
     'open-walk-in': [];
-    'remove-booking': [bookingId: string];
+    'remove-booking': [bookingId: string, announced: { isEmailAnnounced: boolean }];
     'remove-passenger': [passengerId: string];
     'check-in-booking': [bookingId: string, tickets: ControlPanelBookingTicketRow[]];
     'release-seats': [];
@@ -236,25 +233,9 @@ const departureTimeLabel = computed((): string => {
     }
 });
 
-const passengerCount = computed((): number => controlPanelCardOccupiedCount(props.card));
+const seatsLabel = computed((): string => seatsTakenLabel(props.card.seats.shown, props.card.seats.capacity, t));
 
-const tripCapacity = computed((): number | null => {
-    const cap = props.card.trip.capacity;
-    if (cap == null || !Number.isFinite(Number(cap))) {
-        return null;
-    }
-    return Math.max(0, Math.floor(Number(cap)));
-});
-
-const seatsLabel = computed((): string =>
-    seatsTakenLabel(passengerCount.value, tripCapacity.value, t),
-);
-
-const overbooked = computed((): string =>
-    overbookedLabel(passengerCount.value, tripCapacity.value, t),
-);
-
-const voyageStatus = computed(() => String(props.card.voyage?.status ?? '').trim());
+const overbooked = computed((): string => overbookedLabel(props.card.seats.shown, props.card.seats.capacity, t));
 
 const tripDisplayStatus = computed(() => resolveTripDisplayStatus(props.card.voyage?.status));
 
@@ -262,28 +243,14 @@ const tripDisplayStatusStyle = computed((): { color: string } => ({
     color: TRIP_DISPLAY_STATUS[tripDisplayStatus.value].color,
 }));
 
-const manifestReadOnly = computed(
-    () => voyageStatus.value === 'completed' || voyageStatus.value === 'cancelled',
-);
-
-const manifestModifiable = computed(() =>
-    isControlPanelManifestModifiable(props.card.voyage),
-);
-
+/** Not on a trip whose capacity is unknown. */
 const canAddWalkIn = computed(
-    () =>
-        manifestModifiable.value &&
-        tripCapacity.value != null &&
-        passengerCount.value < tripCapacity.value,
+    () => canDoVoyageAction(props.card.voyage, 'addBooking') && (props.card.seats.free ?? 0) > 0,
 );
 
-const seatsFree = computed((): string =>
-    seatsFreeLabel(passengerCount.value, tripCapacity.value, t),
-);
+const seatsFree = computed((): string => seatsFreeLabel(props.card.seats.shown, props.card.seats.capacity, t));
 
-const manifestEntries = computed((): ManifestEntry[] =>
-    buildManifestEntries(props.card, tripCapacity.value),
-);
+const manifestEntries = computed((): ManifestEntry[] => buildManifestEntries(props.card));
 
 /** Present (or on board when the trip was cancelled), expected and absent. Seats given away and cancelled bookings are only in the list. */
 const attendanceCounts = computed((): string[] =>
@@ -295,40 +262,44 @@ const attendanceCounts = computed((): string[] =>
     ),
 );
 
-const pendingTickets = computed(() =>
-    props.card.pendingBookingGroups.flatMap((group) => group.tickets),
-);
+/** Said once for the card: each absent guest has the same reason. */
+const absentGuestsNotice = computed((): string => {
+    const block = manifestEntries.value.find(({ people }) => people.some(({ state }) => state === 'absent'))?.cancelBlock;
+    return block == null ? '' : t(block);
+});
 
 const releaseSeatsLabel = computed(() =>
-    t('programsControl.releaseSeats', { count: pendingTickets.value.length }),
+    t('programsControl.releaseSeats', { count: props.card.pendingTickets.length }),
 );
 
 const showReleaseSeats = computed(
     () =>
-        manifestModifiable.value &&
-        pendingTickets.value.length > 0 &&
-        isSeatReleaseOpen(props.card.trip.scheduled_departure_at, props.nowMs),
+        props.card.pendingTickets.length > 0 &&
+        canDoVoyageAction(props.card.voyage, 'releaseSeats', { trip: props.card.trip, nowMs: props.nowMs }),
 );
 
 const isOtherDay = computed(
     () => otherDayOfTrip(props.card.trip, props.programTimezone, props.nowMs) !== null,
 );
 
-const showDepart = computed(() => tripDisplayStatus.value === 'boarding');
+const showDepart = computed(() => isDepartureOffered(props.card.voyage));
 
-const showArrive = computed(() => voyageStatus.value === 'underway');
+const showArrive = computed(() => canDoVoyageAction(props.card.voyage, 'arrive'));
 
-const showCancel = computed(() => manifestModifiable.value);
+const canRevertDepart = computed(() => canDoVoyageAction(props.card.voyage, 'revertDeparture'));
 
-const showUncancel = computed(
-    () =>
-        voyageStatus.value === 'cancelled' &&
-        canRestoreTrip(props.card.trip, props.programTimezone, props.nowMs),
+const canCancel = computed(() => canDoVoyageAction(props.card.voyage, 'cancel'));
+
+const showUncancel = computed(() =>
+    canDoVoyageAction(props.card.voyage, 'uncancel', {
+        trip: props.card.trip,
+        timezone: props.programTimezone,
+        nowMs: props.nowMs,
+    }),
 );
 
-const showDepartedAssignment = computed(() =>
-    hasControlPanelTripDeparted(props.card.voyage),
-);
+/** On a cancelled trip too. */
+const showDepartedAssignment = computed(() => !isBeforeDeparture(props.card.voyage));
 
 const departedAssignmentLabels = computed(() =>
     resolveControlPanelDepartedAssignmentLabels(
@@ -369,7 +340,7 @@ function onRemoveBooking(entry: ManifestEntry): void {
         name: entry.name,
         ticketCount: entry.people.length,
         departure: props.names.departure,
-        onOk: () => emit('remove-booking', bookingId),
+        onOk: (announced) => emit('remove-booking', bookingId, announced),
     });
 }
 

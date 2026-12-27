@@ -7,6 +7,7 @@ import { JsonRequestError } from '../../services/http.client';
 import { describeError } from '../../utilities/describe-error';
 import { i18n } from '../../utilities/i18n';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
+import { TechnicalError } from '../../utilities/technical-error';
 
 const GENERIC = 'It failed.';
 const OUT_OF_REACH = 'The server is out of reach. Try again once the network is back.';
@@ -74,6 +75,18 @@ describe('describeError', () => {
         expect(await describeFailureOf(requests[0]![1])).toBe(
             "Le serveur est hors d'atteinte. Réessayez quand le réseau sera revenu.",
         );
+    });
+
+    it('never shows an error worded for us', async () => {
+        expect(describeError(new TechnicalError('No canvas.'), GENERIC)).toBe(GENERIC);
+
+        const sendImage = requests.at(-1)![1];
+        serverAnswers(async () => Response.json({ data: {} }));
+        expect(await describeFailureOf(sendImage)).toBe(GENERIC);
+
+        // A refusal of the web server in front of the app, without a sentence.
+        serverAnswers(async () => new Response('<html>', { status: 413 }));
+        expect(await describeFailureOf(sendImage)).toBe(GENERIC);
     });
 
     it('uses the sentence of the caller for an unknown failure', () => {

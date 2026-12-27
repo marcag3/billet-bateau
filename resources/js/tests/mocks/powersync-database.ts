@@ -10,6 +10,7 @@ type QueuedWrite = {
     id: string;
     data?: Record<string, unknown>;
     old?: Record<string, unknown>;
+    metadata?: string;
 };
 
 /**
@@ -44,6 +45,7 @@ export function createTestDatabase(queue: QueuedWrite[] = []) {
                           table: write.type,
                           opData: write.data,
                           previousValues: write.old,
+                          metadata: write.metadata,
                           toJSON: () => write,
                       })),
                       complete,

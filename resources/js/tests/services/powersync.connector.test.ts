@@ -149,7 +149,7 @@ describe("refused writes", () => {
     });
 });
 
-describe("an undone departure or arrival", () => {
+describe("an undone or corrected departure or arrival", () => {
     const sentData = async (data: Record<string, unknown>, old?: Record<string, unknown>) => {
         requestJson.mockResolvedValue({ results: [applied] });
         await upload(createTestDatabase([{ op: "PATCH", type: "voyages", id: "voyage", data, old }]));
@@ -175,12 +175,47 @@ describe("an undone departure or arrival", () => {
         expect(await sentData(data, { trip_id: "trip" })).toEqual(data);
     });
 
-    test("is not what a corrected time or another change is", async () => {
+    test.each([
+        ["started_at", "2026-07-01T14:00:00.789Z", "2026-07-01T14:00:00.789Z"],
+        ["arrived_at", "2026-07-01 14:00:00Z", "2026-07-01T14:00:00.000Z"],
+        ["started_at", null, null],
+    ])("is sent with the %s that the device replaced: %s", async (column, previous, sent) => {
+        const data = { [column]: "2026-07-01T14:05:00.000Z" };
+
+        expect(await sentData(data, { started_at: null, arrived_at: null, [column]: previous })).toEqual({
+            ...data,
+            [`replaced_${column}`]: sent,
+        });
+    });
+
+    test("is sent as it was queued when the device did not keep the replaced time", async () => {
         const data = { started_at: "2026-07-01T14:05:00.000Z" };
 
-        expect(
-            await sentData(data, { started_at: "2026-07-01T14:00:00.000Z", arrived_at: "2026-07-01T15:00:00.000Z" }),
-        ).toEqual(data);
+        expect(await sentData(data)).toEqual(data);
+        requestJson.mockClear();
+        expect(await sentData(data, { trip_id: "trip" })).toEqual(data);
+    });
+
+    test("is neither a first departure nor another change", async () => {
+        const old = { started_at: null, arrived_at: "2026-07-01T15:00:00.000Z" };
+        const departure = { status: "underway", started_at: "2026-07-01T14:05:00.000Z" };
+
+        expect(await sentData(departure, old)).toEqual(departure);
+        requestJson.mockClear();
+        expect(await sentData({ trip_id: "trip" }, old)).toEqual({ trip_id: "trip" });
+    });
+});
+
+describe("what a write says beside its columns", () => {
+    test("is sent among its data", async () => {
+        requestJson.mockResolvedValue({ results: [applied] });
+        const cancellation = { op: "PATCH", type: "bookings", id: "booking", data: { cancelled_by: "staff" } } as const;
+
+        await upload(createTestDatabase([{ ...cancellation, metadata: '{"is_email_announced":true}' }]));
+
+        expect(JSON.parse(requestJson.mock.calls[0]![1].body).crud).toEqual([
+            { ...cancellation, data: { cancelled_by: "staff", is_email_announced: true } },
+        ]);
     });
 });
 

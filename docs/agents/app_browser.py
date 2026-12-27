@@ -13,7 +13,10 @@ Write a scenario outside the repo and run it with `docs/agents/browser.sh <scena
 
     run(scenario)
 
-Pass `phone=True` or `locale="en-CA"` to `run()`. The files of the folder of the scenario are in /work.
+When a scenario fails, `run()` prints what the page shows: its address, dialogs, notices and buttons.
+
+Pass `phone=True` or `locale="en-CA"` to `run()`, `scale=2` for sharp pictures, and `servers` for another stack
+than the one of the working tree. The files of the folder of the scenario are in /work.
 """
 
 import asyncio
@@ -22,19 +25,23 @@ import os
 import re
 import shutil
 import sys
+import time
 import urllib.parse
 import urllib.request
 
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import async_playwright, expect
 
 __all__ = ["DEMO_NAME", "ORIGIN", "expect", "mails", "re", "run", "sys"]
 
 ORIGIN = "http://127.0.0.1"
-DEMO_NAME = "Essai local"  # the account and the program of LocalDemoSeeder
+DEMO_NAME = "Essai local"  # the main program of LocalDemoSeeder, which has a second one: « Essai Paris »
 EMAIL, PASSWORD = "local-demo@example.com", "local-demo"
 MAILPIT = "http://127.0.0.1:8025/api/v1"
 PROFILE = "/tmp/profile"
 START_TIMEOUT_MS = 30_000
+ACTION_TIMEOUT_MS = 10_000  # a click on a control that is not there fails early; a slower one passes its own `timeout`
+SERVERS = {"app": 80, "sync": 6080}  # their ports on the host
 
 CADDY = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/config/caddy/server-extra-directives")).read()
 SCOPE = re.search(r'Service-Worker-Allowed "([^"]+)"', CADDY)[1]
@@ -54,22 +61,53 @@ WRITE_FAULT = """(() => {
     }
 })()"""
 
+# What a person would see, for the report of a failure.
+VISIBLE_STATE = """() => {
+    const isVisible = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const texts = (selector, size) => [...document.querySelectorAll(selector)].filter(isVisible)
+        .map((element) => (element.getAttribute('aria-label') || element.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, size))
+        .filter(Boolean);
+    return {
+        address: location.pathname + location.search,
+        dialogs: texts('.q-dialog .q-dialog__inner', 400),
+        menus: texts('.q-menu', 200),
+        notices: texts('.q-notification', 200),
+        errors: texts('.q-field--error .q-field__messages', 100),
+        buttons: [...new Set(texts('button, [role=button], a.q-btn', 60))].slice(0, 60),
+        disabled: texts(':is(button, [role=button], a.q-btn):is(:disabled, [aria-disabled=true])', 60),
+        page: texts('main', 500),
+    };
+}"""
+
+# No CSRF token: Laravel accepts a request that the browser marks as coming from the same origin (Sec-Fetch-Site).
+API_CALL = """async ([method, path, body, timeout]) => {
+    const response = await fetch(path, {
+        method,
+        headers: { Accept: 'application/json', ...(body === null ? {} : { 'Content-Type': 'application/json' }) },
+        body: body === null ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(timeout),
+    });
+    return [response.status, await response.text()];
+}"""
+
 
 class Network:
     """A proxy between the browser and the servers, on the same origin.
 
-    It adds the headers of deploy/config/caddy, which the dev server leaves out.
+    It adds the headers of deploy/config/caddy that the server leaves out: a container created before compose.yaml
+    mounted them has none.
     """
 
     MODES = ("up", "refuse", "hang", "503")
 
-    def __init__(self):
+    def __init__(self, servers=SERVERS):
+        self.servers = servers
         self.app = self.sync = "up"
         self.open = {"app": set(), "sync": set()}
         self.ports = {}  # free ones, so that several scenarios can run at once
 
     async def start(self):
-        for target, name in ((80, "app"), (6080, "sync")):
+        for name, target in self.servers.items():
             server = await asyncio.start_server(lambda r, w, t=target, n=name: self.serve(r, w, t, n), "127.0.0.1", 0)
             self.ports[name] = server.sockets[0].getsockname()[1]
 
@@ -106,8 +144,11 @@ class Network:
         try:
             while data := await reader.read(65536):
                 if is_answer and data.startswith(b"HTTP/1.1 "):
-                    extra = f"\r\nService-Worker-Allowed: {SCOPE}\r\n"
-                    if b"application/wasm" in data[:1000]:
+                    head = data.split(b"\r\n\r\n", 1)[0].lower()
+                    extra = "\r\n"
+                    if b"service-worker-allowed:" not in head:
+                        extra += f"Service-Worker-Allowed: {SCOPE}\r\n"
+                    if b"application/wasm" in head and b"cache-control:" not in head:
                         extra += f"Cache-Control: {ASSETS}\r\n"
                     data = data.replace(b"\r\n", extra.encode(), 1)
                 writer.write(data)
@@ -119,23 +160,27 @@ class Network:
 
 
 class App:
-    def __init__(self, playwright, network, phone, locale):
-        self.playwright, self.network, self.phone, self.locale = playwright, network, phone, locale
-        self.context = self.page = self.program = None
+    def __init__(self, playwright, network, phone, locale, profile=PROFILE, scale=1):
+        self.playwright, self.network, self.phone, self.locale, self.profile = playwright, network, phone, locale, profile
+        self.scale = scale
+        self.context = self.page = self.program = self.second = None
 
     async def open(self):
         """Opens the browser on its profile: after `close()`, a cold start with the same local data."""
-        device = {**self.playwright.devices["Pixel 7"], "viewport": {"width": 375, "height": 812}, "device_scale_factor": 1} if self.phone else {}
+        device = {**self.playwright.devices["Pixel 7"], "viewport": {"width": 375, "height": 812}} if self.phone else {}
+        device["device_scale_factor"] = self.scale
         device.pop("default_browser_type", None)
         ports = self.network.ports
         hosts = f"MAP 127.0.0.1:80 127.0.0.1:{ports['app']}, MAP localhost:6080 127.0.0.1:{ports['sync']}"
         self.context = await self.playwright.chromium.launch_persistent_context(
-            PROFILE,
+            self.profile,
             locale=self.locale,
             timezone_id="America/Toronto",
             args=["--no-sandbox", f"--host-resolver-rules={hosts}"],
             **device,
         )
+        self.context.set_default_timeout(ACTION_TIMEOUT_MS)
+        self.context.set_default_navigation_timeout(START_TIMEOUT_MS)
         await self.context.add_init_script(WRITE_FAULT)
         self.page = self.context.pages[0]
         self.page.on("pageerror", lambda error: print("page error:", error, flush=True))
@@ -145,12 +190,21 @@ class App:
     async def close(self):
         await self.context.close()
 
+    async def second_device(self):
+        """Opens another browser, to sign in on too. It has its own local data and its own `network` to cut."""
+        network = Network(self.network.servers)
+        await network.start()
+        self.second = App(self.playwright, network, self.phone, self.locale, f"{self.profile}-2", self.scale)
+        await self.second.open()
+
+        return self.second
+
     async def restart(self, mode="up"):
         """Closes the browser, empties its HTTP cache, which it may do at any time, and opens it on another network."""
         cookies = await self.context.cookies()  # this browser does not always write them to disk
         await self.close()
         for cache in ("Cache", "Code Cache"):
-            shutil.rmtree(f"{PROFILE}/Default/{cache}", ignore_errors=True)
+            shutil.rmtree(f"{self.profile}/Default/{cache}", ignore_errors=True)
         self.network.set(mode)
         page = await self.open()
         await self.context.add_cookies(cookies)
@@ -158,13 +212,14 @@ class App:
 
         return page
 
-    async def sign_in(self, email=EMAIL, password=PASSWORD):
-        """Signs in to the staff app, and waits for the list of programs and the end of the sync."""
+    async def sign_in(self, email=EMAIL, password=PASSWORD, program=DEMO_NAME):
+        """Signs in to the staff app, and waits for this program and the end of the sync. Another account needs its `program`."""
         await self.page.goto(f"{ORIGIN}/app/login")
-        await self.page.fill("input[type=email]", email)
+        await self.page.fill("input[type=email]", email, timeout=START_TIMEOUT_MS)
         await self.page.fill("input[type=password]", password)
         await self.page.click("button[type=submit]")
-        link = self.page.locator("main a[href*='/programs/'][href*='-context']").first
+        card = self.page.locator("main .q-card").filter(has=self.page.get_by_text(program, exact=True))
+        link = card.locator("a[href*='/programs/'][href*='-context']").first
         await link.wait_for(timeout=START_TIMEOUT_MS)
         self.program = re.search(r"/programs/([^/]+)/", await link.get_attribute("href"))[1]
         await self.wait_until_sent()
@@ -178,10 +233,69 @@ class App:
             path.replace("{program}", self.program or ""),
         )
 
+    async def api(self, method, path, body=None):
+        """Calls the server from the page, with its session, and returns the status and the content: parsed JSON, or text.
+
+        `path` starts with /api, and may hold {program}. Any answer comes back, a 401 or a 500 too. Only a server that
+        does not answer raises an error: « Failed to fetch », or « signal timed out ».
+        """
+        path = path.replace("{program}", self.program or "")
+        status, text = await self.page.evaluate(API_CALL, [method, path, body, START_TIMEOUT_MS])
+        try:
+            return status, json.loads(text)
+        except ValueError:
+            return status, text
+
     async def fail_writes(self, table):
         """Makes the writes to this table fail on the device, until `fail_writes(None)` or a page load."""
         pattern = rf"^\s*(insert into|update|delete from)\s+\W?{table}\W" if table else None
         await self.page.evaluate("(pattern) => { window.failingWrite = pattern }", pattern)
+
+    def header(self):
+        """The app bar. The title of a page is in a `<header>` too."""
+        return self.page.locator(".q-header")
+
+    async def click_header(self, name):
+        """Clicks a button of the app bar, which hides while the page is scrolled down."""
+        await self.page.evaluate("window.scrollTo(0, 0)")
+        await self.header().get_by_role("button", name=name).click()
+
+    def dialog(self):
+        """The dialog on top, confirmations included: their role is `alertdialog`."""
+        return self.page.locator(".q-dialog").last
+
+    async def choose(self, field, option):
+        """Chooses an option of a select, given its label or its locator, and the text of the option.
+
+        The options open in a menu, or in a dialog on a phone, and only the first ones of a long list are in the page.
+        """
+        select = self.page.get_by_label(field).first if isinstance(field, str) else field
+        # On a phone, the input of a select that filters its options ignores the clicks: its field takes them.
+        await select.locator("xpath=ancestor-or-self::*[contains(concat(' ', @class, ' '), ' q-field ')][1]").click()
+        options = self.page.locator("[role=option]:visible")
+        await options.first.wait_for()
+        wanted = options.filter(has_text=option).first
+        previous = None
+        while await wanted.count() == 0:
+            seen = await options.all_inner_texts()
+            if seen == previous:
+                raise AssertionError(f"No option « {option} ». The last ones are: {seen[-10:]}")
+            previous = seen
+            await options.last.scroll_into_view_if_needed()
+            await options.last.hover()
+            await self.page.mouse.wheel(0, 400)
+            await self.page.wait_for_timeout(300)
+        await wanted.click()
+
+    async def describe(self):
+        """Prints what the page shows, in text."""
+        try:
+            state = await asyncio.wait_for(self.page.evaluate(VISIBLE_STATE), 5)
+        except Exception as error:
+            state = {"unreadable": str(error).splitlines()[:1]}
+        for name, value in state.items():
+            if value:
+                print(f"  {name}: {value if isinstance(value, str) else ' | '.join(value)}", flush=True)
 
     def sync_badge(self):
         return self.page.locator("header button[aria-label*='ync'] .q-badge")
@@ -191,8 +305,18 @@ class App:
         await expect(self.sync_badge()).to_have_text(re.compile("[↑!]"), timeout=timeout)
 
     async def wait_until_sent(self, timeout=START_TIMEOUT_MS):
-        """Until the sync button has no badge: connected, with nothing left to send or receive."""
-        await expect(self.sync_badge()).to_have_count(0, timeout=timeout)
+        """Until the sync button has had no badge for a second: connected, with nothing left to send or receive.
+
+        The badge appears a moment after the click that writes, so its absence right after proves nothing.
+        """
+        deadline = time.monotonic() + timeout / 1000
+        while True:
+            left = max(1, (deadline - time.monotonic()) * 1000)
+            await expect(self.sync_badge()).to_have_count(0, timeout=left)
+            try:
+                await self.sync_badge().first.wait_for(state="attached", timeout=1000)
+            except PlaywrightTimeoutError:
+                return
 
 
 def mails(to, limit=20):
@@ -206,21 +330,32 @@ def mails(to, limit=20):
     return [read(f"/message/{message['ID']}") for message in read(f"/search?{query}")["messages"]]
 
 
-def run(scenario, phone=False, locale="fr-CA"):
+def run(scenario, phone=False, locale="fr-CA", scale=1, servers=SERVERS):
     async def main():
-        network = Network()
+        network = Network(servers)
         await network.start()
         async with async_playwright() as playwright:
-            app = App(playwright, network, phone, locale)
+            app = App(playwright, network, phone, locale, scale=scale)
             await app.open()
             try:
                 return await scenario(app)
             except Exception:
-                if os.path.isdir("/work"):
-                    await app.page.screenshot(path="/work/failure.png")
-                    print("The page is in failure.png, beside the scenario.", flush=True)
+                for name, device in (("failure", app), ("failure-2", app.second)):
+                    if device is None or device.page is None:
+                        continue
+                    network = f"app {device.network.app}, sync {device.network.sync}"
+                    print(f"{'Second device' if device is app.second else 'The page'} when it failed ({network}):", flush=True)
+                    await device.describe()
+                    if os.path.isdir("/work"):
+                        try:
+                            await device.page.screenshot(path=f"/work/{name}.png")
+                            print(f"  picture: {name}.png, beside the scenario", flush=True)
+                        except Exception as error:
+                            print(f"  no picture: {str(error).splitlines()[:1]}", flush=True)
                 raise
             finally:
+                if app.second:
+                    await app.second.close()
                 await app.close()
 
     sys.exit(asyncio.run(main()))

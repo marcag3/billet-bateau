@@ -5,15 +5,14 @@ import {
     controlPanelDepartureCounts,
     controlPanelOpeningTripId,
     controlPanelTripNames,
-    hasControlPanelTripDeparted,
     normalizeCalendarYmd,
-    isControlPanelTripFinished,
     nextTripDateYmd,
     isTripLate,
     plannedDepartureTimes,
     resolveControlPanelDepartedAssignmentLabels,
     voyageArrivedOnDateYmd,
 } from '../../utilities/control-panel-day-board';
+import { cardSeats } from '../mocks/card-seats';
 
 describe('control-panel-day-board', () => {
     it('addDaysToYmd shifts calendar days', () => {
@@ -55,28 +54,14 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        activeBookedCount: 2,
+                        seats: { awaited: 0, capacity: 12 },
                         passengers: [{}, {}],
-                        activePendingBookingGroups: [],
-                        trip: { capacity: 12 },
-                        voyage: {
-                            id: 'v1',
-                            trip_id: 't1',
-                            status: 'completed',
-                            arrived_at: '2026-06-05T18:00:00.000Z',
-                        },
+                        voyage: { status: 'completed' },
                     },
                     {
-                        activeBookedCount: 1,
+                        seats: { awaited: 0, capacity: 8 },
                         passengers: [{}],
-                        activePendingBookingGroups: [],
-                        trip: { capacity: 8 },
-                        voyage: {
-                            id: 'v2',
-                            trip_id: 't2',
-                            status: 'underway',
-                            arrived_at: null,
-                        },
+                        voyage: { status: 'underway' },
                     },
                 ],
                 '2026-06-05',
@@ -96,16 +81,9 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        activeBookedCount: 1,
+                        seats: { awaited: 0, capacity: 10 },
                         passengers: [{}, {}],
-                        activePendingBookingGroups: [],
-                        trip: { capacity: 10 },
-                        voyage: {
-                            id: 'v1',
-                            trip_id: 't1',
-                            status: 'completed',
-                            arrived_at: '2026-06-06T12:00:00.000Z',
-                        },
+                        voyage: { status: 'completed' },
                     },
                 ],
                 '2026-06-05',
@@ -125,10 +103,8 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        activeBookedCount: 4,
+                        seats: { awaited: 4, capacity: 20 },
                         passengers: [],
-                        activePendingBookingGroups: [],
-                        trip: { capacity: 20 },
                         voyage: null,
                     },
                 ],
@@ -149,16 +125,9 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        activeBookedCount: 3,
+                        seats: { awaited: 1, capacity: 10 },
                         passengers: [{}, {}],
-                        activePendingBookingGroups: [{ ticketCount: 1 }],
-                        trip: { capacity: 10 },
-                        voyage: {
-                            id: 'v1',
-                            trip_id: 't1',
-                            status: 'ready',
-                            arrived_at: null,
-                        },
+                        voyage: { status: 'ready' },
                     },
                 ],
                 '2026-06-05',
@@ -178,16 +147,9 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        activeBookedCount: 0,
+                        seats: { awaited: 0, capacity: 10 },
                         passengers: [{}],
-                        activePendingBookingGroups: [],
-                        trip: { capacity: 10 },
-                        voyage: {
-                            id: 'v1',
-                            trip_id: 't1',
-                            status: 'underway',
-                            arrived_at: null,
-                        },
+                        voyage: { status: 'underway' },
                     },
                 ],
                 '2026-06-05',
@@ -207,16 +169,9 @@ describe('control-panel-day-board', () => {
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        activeBookedCount: 3,
+                        seats: { awaited: 3, capacity: 10 },
                         passengers: [],
-                        activePendingBookingGroups: [],
-                        trip: { capacity: 10 },
-                        voyage: {
-                            id: 'v1',
-                            trip_id: 't1',
-                            status: 'cancelled',
-                            arrived_at: null,
-                        },
+                        voyage: { status: 'cancelled' },
                     },
                 ],
                 '2026-06-05',
@@ -231,22 +186,18 @@ describe('control-panel-day-board', () => {
         });
     });
 
-    it('computeControlPanelDayStatsFromCards ignores null or invalid trip capacity', () => {
+    it('computeControlPanelDayStatsFromCards ignores the trips without a known capacity', () => {
         expect(
             computeControlPanelDayStatsFromCards(
                 [
                     {
-                        activeBookedCount: 0,
+                        seats: { awaited: 0, capacity: null },
                         passengers: [],
-                        activePendingBookingGroups: [],
-                        trip: { capacity: null },
                         voyage: null,
                     },
                     {
-                        activeBookedCount: 0,
+                        seats: { awaited: 0, capacity: 6 },
                         passengers: [],
-                        activePendingBookingGroups: [],
-                        trip: { capacity: 6.9 },
                         voyage: null,
                     },
                 ],
@@ -264,30 +215,11 @@ describe('control-panel-day-board', () => {
 
     it('controlPanelDepartureCounts expects a boarded passenger whose booking was cancelled', () => {
         const card = {
-            voyage: { status: 'ready' },
-            bookedCount: 0,
-            activeBookedCount: 0,
             passengers: [{ id: 'p1', booking_id: 'cancelled-booking' }],
-            pendingBookingGroups: [],
+            ...cardSeats({ status: 'ready', passengers: [{}] }),
         };
 
         expect(controlPanelDepartureCounts(card)).toEqual({ boarded: 1, expected: 1 });
-    });
-
-    it('isControlPanelTripFinished is true for completed or cancelled voyages', () => {
-        expect(isControlPanelTripFinished(null)).toBe(false);
-        expect(isControlPanelTripFinished({ status: 'underway' })).toBe(false);
-        expect(isControlPanelTripFinished({ status: 'completed' })).toBe(true);
-        expect(isControlPanelTripFinished({ status: 'cancelled' })).toBe(true);
-    });
-
-    it('hasControlPanelTripDeparted is true after departure has started', () => {
-        expect(hasControlPanelTripDeparted(null)).toBe(false);
-        expect(hasControlPanelTripDeparted({ status: 'draft' })).toBe(false);
-        expect(hasControlPanelTripDeparted({ status: 'ready' })).toBe(false);
-        expect(hasControlPanelTripDeparted({ status: 'underway' })).toBe(true);
-        expect(hasControlPanelTripDeparted({ status: 'completed' })).toBe(true);
-        expect(hasControlPanelTripDeparted({ status: 'cancelled' })).toBe(true);
     });
 
     it('resolveControlPanelDepartedAssignmentLabels joins boat and guide names', () => {
@@ -345,9 +277,7 @@ describe('controlPanelOpeningTripId', () => {
         const cards = Object.entries(trips).map(([departure, [status, guests]]) => ({
             trip: { id: departure, scheduled_departure_at: `2026-06-15T${departure}:00Z` },
             voyage: status === null ? null : { status },
-            bookedCount: guests,
-            passengers: Array.from({ length: guests }),
-            pendingBookingGroups: [],
+            seats: { shown: guests },
         }));
         return controlPanelOpeningTripId(cards, Date.parse(`2026-06-15T${time}:00Z`));
     }

@@ -65,7 +65,7 @@
 import { computed, nextTick, ref, toRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
-import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { writeLocally } from "../../powersync/local-writes";
 import { useConfirmDialog } from "../../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
 import { useProgramProducts } from "../../composables/useProgramProducts";
@@ -73,8 +73,6 @@ import { useProgramWaterRoutes } from "../../composables/useProgramWaterRoutes";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppMapSelect from "../molecules/AppMapSelect.vue";
 import AppWaterRouteForm from "../molecules/AppWaterRouteForm.vue";
-
-const powersync = getAppPowerSyncContext();
 
 const props = defineProps<{
     modelValue: string | null;
@@ -182,12 +180,7 @@ function onDelete(option: { value: string; label: string }): void {
         isDestructive: true,
         onOk: async () => {
             try {
-                const col = powersync.collections.water_routes.value;
-                if (!col) {
-                    return;
-                }
-                await col.delete(option.value).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("water_routes", (waterRoutes) => waterRoutes.delete(option.value));
                 emit("update:modelValue", null);
                 // The button that had the focus is gone.
                 void nextTick(() => selectRef.value?.focus());

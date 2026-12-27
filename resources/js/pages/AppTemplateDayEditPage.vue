@@ -78,6 +78,7 @@ import { useRoute } from "vue-router";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import type { ProductOutput } from "../powersync/products.collection";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
@@ -198,14 +199,11 @@ async function onSaveNameSubmit() {
     isSavingName.value = true;
     await runWithNotify(
         async () => {
-            const col = templateDaysCollection.value;
-            if (!col) throw new Error("Template days collection not ready.");
-            await col
-                .update(String(td.id), (draft) => {
+            await writeLocally("template_days", (templateDays) =>
+                templateDays.update(String(td.id), (draft) => {
                     draft.name = name;
-                })
-                .isPersisted.promise;
-            void powersync.refreshOutboxSnapshot();
+                }),
+            );
         },
         {
             successMessage: t("templateDaysList.changesSaved"),

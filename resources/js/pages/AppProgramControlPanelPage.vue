@@ -36,8 +36,8 @@
                     :now-ms="nowMs" @open-depart="openDepartModal(item)"
                     @arrive="confirmArrive(item)" @revert-depart="confirmRevertDepart(item)"
                     @cancel="confirmCancel(item)" @uncancel="confirmUncancel(item)" @open-walk-in="openWalkInModal(item)"
-                    @remove-booking="cancelBooking"
-                    @remove-passenger="removePassenger"
+                    @remove-booking="cancelWalkInBooking"
+                    @remove-passenger="(passengerId) => manifest.remove({ passengerId })"
                     @check-in-booking="(bookingId, tickets) => onCheckInBooking(item, bookingId, tickets)"
                     @release-seats="openReleaseSeatsDialog(item)"
                     @open-booking="openBookingModal" />
@@ -48,8 +48,7 @@
             :format-ticket-type-price="formatTicketTypePrice" :booking-questions="bookingQuestions"
             :departure="tripNames[walkInTripId]?.departure ?? ''" :unavailable-reason="walkInUnavailableReason"
             :other-day-notice="otherDayNotice(walkInCard?.trip)"
-            :booked-count="walkInOccupiedCount"
-            :trip-capacity="walkInTripCapacity" :ticket-constraints="walkInTicketConstraints"
+            :seats="walkInCard?.seats ?? null" :ticket-constraints="walkInTicketConstraints"
             :suggest-guests="suggestGuests" @confirm="onConfirmWalkIn" @hide="restoreAfterDialog" />
 
         <AppControlBookingEditDialog v-model:open="bookingEditDialogOpen" :booking-id="bookingEditId"
@@ -66,7 +65,7 @@
             :title="t('programsControl.releaseSeatsTitle')" :message="t('programsControl.releaseSeatsMessage')"
             :confirm-label="(count) => t('programsControl.releaseSeats', { count })"
             :cancel-label="t('programsControl.keepSeats')"
-            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="releaseSeats"
+            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmReleaseSeats"
             @hide="restoreAfterDialog" />
 
         <AppControlPanelStartVoyageModal v-model:open="departModalOpen" :boat-options="boatOptions"
@@ -83,7 +82,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
-import { useQuasar, type QPage } from "quasar";
+import type { QPage } from "quasar";
 import { usePageLayout } from "../composables/usePageLayout";
 import {
     useControlPanelDayBoard,
@@ -92,12 +91,9 @@ import {
 import { useControlPanelFocus } from "../composables/useControlPanelFocus";
 import { useControlPanelTripLane } from "../composables/useControlPanelTripLane";
 import { useOpeningScroll } from "../composables/useOpeningScroll";
-import { useControlPanelVoyageOps } from "../composables/useControlPanelVoyageOps";
-import type { VoyageUndoInput } from "../composables/useControlVoyageAdminOps";
-import { useControlPanelWalkInBooking } from "../composables/useControlPanelWalkInBooking";
-import { useControlPanelCheckIn } from "../composables/useControlPanelCheckIn";
-import { useControlPanelUndoCheckIn } from "../composables/useControlPanelUndoCheckIn";
-import { useControlPanelSeatRelease } from "../composables/useControlPanelSeatRelease";
+import { useBookingAdminCrud } from "../composables/useBookingAdminCrud";
+import { useControlVoyageAdminOps, type VoyageUndoInput } from "../composables/useControlVoyageAdminOps";
+import { useManifest } from "../composables/useManifest";
 import { useCurrentTime } from "../composables/useCurrentTime";
 import { useCheckInDialog } from "../composables/useCheckInDialog";
 import { useCancellationDialogs } from "../composables/useCancellationDialogs";
@@ -125,24 +121,19 @@ import { parseTripTicketConstraints } from "../utilities/trip-ticket-constraints
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
 import { formatSpokenTime, formatYmd } from "../utilities/program-timezone-datetime";
 import { preferredScrollBehavior } from "../utilities/scroll-behavior";
-import {
-    isControlPanelManifestModifiable,
-    type ControlPanelBookingTicketRow,
-} from "../utilities/control-panel-manifest";
+import type { ControlPanelBookingTicketRow } from "../utilities/control-panel-manifest";
+import { isTripFinished, voyageActionBlock } from "../utilities/trip-voyage";
 import {
     computeControlPanelDayStatsFromCards,
-    controlPanelCardOccupiedCount,
     controlPanelDepartureCounts,
     controlPanelOpeningTripId,
     controlPanelTripNames,
-    isControlPanelTripFinished,
     nextTripDateYmd,
     plannedDepartureTimes,
 } from "../utilities/control-panel-day-board";
 
 const { t, locale } = useI18n();
 const route = useRoute();
-const $q = useQuasar();
 const { confirm } = useConfirmDialog();
 const { confirmCancelTrip, confirmUncancelTrip, confirmRevertDeparture } = useCancellationDialogs();
 
@@ -175,11 +166,11 @@ const visibleTripCards = computed(() => {
     if (showFinishedTrips.value) {
         return tripCards.value;
     }
-    return tripCards.value.filter((card) => !isControlPanelTripFinished(card.voyage));
+    return tripCards.value.filter((card) => !isTripFinished(card.voyage));
 });
 
 const finishedTripCount = computed(
-    () => tripCards.value.filter((card) => isControlPanelTripFinished(card.voyage)).length,
+    () => tripCards.value.filter((card) => isTripFinished(card.voyage)).length,
 );
 
 const tripNames = computed(() =>
@@ -218,11 +209,9 @@ const nextTripDay = computed((): { ymd: string; label: string } | null => {
 });
 
 const { startDeparture, markArrival, revertDeparture, cancelTrip, uncancelTrip } =
-    useControlPanelVoyageOps();
-const { addWalkInBooking, cancelBooking } = useControlPanelWalkInBooking();
-const { checkInBooking } = useControlPanelCheckIn();
-const { removePassenger } = useControlPanelUndoCheckIn();
-const { releaseSeats } = useControlPanelSeatRelease();
+    useControlVoyageAdminOps();
+const { cancelWalkInBooking } = useBookingAdminCrud();
+const manifest = useManifest();
 
 const { data: boatsRaw } = useProgramBoats(programId);
 
@@ -330,19 +319,13 @@ const walkInTripId = ref("");
 /** Follows the live card: seats can be taken by another device while the form is being filled. */
 const walkInCard = computed(() => findTripCard(walkInTripId.value));
 
-const walkInOccupiedCount = computed((): number =>
-    walkInCard.value == null ? 0 : controlPanelCardOccupiedCount(walkInCard.value),
-);
-
 /** The trip can leave, arrive or be cancelled on another device while the form is being filled. */
 const walkInUnavailableReason = computed((): string => {
     if (walkInCard.value == null) {
         return t("programsControl.walkInTripGone");
     }
-    if (isControlPanelTripFinished(walkInCard.value.voyage)) {
-        return t("programsControl.walkInTripFinished");
-    }
-    return isControlPanelManifestModifiable(walkInCard.value.voyage) ? "" : t("programsControl.walkInTripLeft");
+    const block = voyageActionBlock(walkInCard.value.voyage, "addBooking");
+    return block === null ? "" : t(block);
 });
 
 const {
@@ -365,6 +348,7 @@ watch([selectedDateYmd, todayYmd], () => {
 
 const releaseDialogOpen = ref(false);
 const releaseTickets = ref<ControlPanelBookingTicketRow[]>([]);
+const releaseTripId = ref("");
 
 const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
@@ -420,8 +404,13 @@ function showToday(): void {
 watch(showFinishedTrips, () => tripBarRef.value?.centerVisibleTrips(), { flush: 'post' });
 
 function openReleaseSeatsDialog(card: ControlPanelTripCardModel): void {
-    releaseTickets.value = card.pendingBookingGroups.flatMap((group) => group.tickets);
+    releaseTickets.value = card.pendingTickets;
+    releaseTripId.value = String(card.trip.id);
     releaseDialogOpen.value = true;
+}
+
+function onConfirmReleaseSeats(ticketIds: string[]): void {
+    void manifest.releaseSeats({ card: findTripCard(releaseTripId.value), ticketIds });
 }
 
 function openBookingModal(bookingId: string): void {
@@ -432,14 +421,6 @@ function openBookingModal(bookingId: string): void {
 const walkInTicketConstraints = computed(() =>
     parseTripTicketConstraints(walkInCard.value?.trip.ticket_setup),
 );
-
-const walkInTripCapacity = computed((): number | null => {
-    const cap = walkInCard.value?.trip.capacity;
-    if (cap == null || !Number.isFinite(Number(cap))) {
-        return null;
-    }
-    return Number(cap);
-});
 
 /** For the notice of a departure or an arrival. Once undone, an arrived trip is back among the cards. */
 function undoOf(card: ControlPanelTripCardModel): VoyageUndoInput {
@@ -475,7 +456,6 @@ async function onConfirmDepart(payload: {
     try {
         const isStarted = await startDeparture({
             trip: card.trip,
-            existingVoyage: card.voyage,
             boatIds: payload.boatIds,
             guideIds: payload.guideIds,
             undo: undoOf(card),
@@ -521,7 +501,6 @@ function confirmCancel(card: ControlPanelTripCardModel): void {
         onOk: (reason) =>
             cancelTrip({
                 trip: card.trip,
-                existingVoyage: card.voyage,
                 timezone: programTimezone.value,
                 reason,
             }),
@@ -549,20 +528,11 @@ function openWalkInModal(card: ControlPanelTripCardModel): void {
 
 async function onConfirmWalkIn(payload: WalkInBookingConfirmPayload): Promise<void> {
     const card = walkInCard.value;
-    if (card == null) {
-        return;
-    }
-
-    if (isControlPanelTripFinished(card.voyage)) {
-        $q.notify({ type: "negative", message: t("programsControl.departureFinished") });
-        return;
-    }
-
     if (payload.boards) {
         // The dialog showed the date: the next guest boards without the question.
-        confirmedOtherDayYmd.value = otherDayOf(card.trip);
+        confirmedOtherDayYmd.value = otherDayOf(card?.trip);
     }
-    await addWalkInBooking({ card, programId: programId.value, ...payload });
+    await manifest.sellWalkIn({ card, programId: programId.value, ...payload });
 }
 
 function onCheckInBooking(
@@ -588,7 +558,7 @@ function onCheckInBooking(
         return;
     }
 
-    void checkInBooking({ card, bookingId, tickets });
+    void manifest.board({ card, bookingId, tickets });
 }
 
 function onConfirmCheckIn(ticketIds: string[]): void {
@@ -598,6 +568,6 @@ function onConfirmCheckIn(ticketIds: string[]): void {
         return;
     }
     confirmedOtherDayYmd.value = otherDayOf(card?.trip);
-    void checkInBooking({ card, bookingId: tickets[0].booking_id, tickets });
+    void manifest.board({ card, bookingId: tickets[0].booking_id, tickets });
 }
 </script>

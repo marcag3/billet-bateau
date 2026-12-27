@@ -6,6 +6,8 @@ use App\Data\PowerSync\CheckIns\CheckInPatchData;
 use App\Data\PowerSync\CheckIns\CheckInPutData;
 use App\Models\CheckIn;
 use App\Models\Voyage;
+use App\PowerSync\DeletedRows;
+use App\PowerSync\PowerSyncCrudType;
 use App\Support\Bookings\BoardedBooking;
 use App\Support\Voyages\ArrivedManifest;
 use App\Support\Voyages\VoyageProgramResolver;
@@ -77,7 +79,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
         VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
         if ($existing !== null) {
-            VoyageProgramResolver::assertProgramManaged($this->existingVoyageOrFail($existing->voyage_id), $userId);
+            $this->assertProgramUnchanged($this->existingVoyageOrFail($existing->voyage_id)->program_id, $voyage->program_id);
         }
 
         // The booking moved to another trip while the device was offline. Its check-in is for that trip:
@@ -86,10 +88,16 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->assertUniqueBookingCheckIn($bookingId, $id);
-
         // Read under the lock: another device may be boarding the rest of the group.
         $checkIn = CheckIn::query()->firstOrNew(['id' => $id]);
+
+        // Sent again, or for a guest boarded again: their passenger then brings it back.
+        if (! $checkIn->exists && DeletedRows::has(PowerSyncCrudType::CheckIns, $id)) {
+            return;
+        }
+
+        $this->assertUniqueBookingCheckIn($bookingId, $id);
+
         $checkIn->fill([
             'booking_id' => $bookingId,
             'voyage_id' => $voyageId,
@@ -128,6 +136,7 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
+            $this->assertProgramUnchanged($voyage->program_id, $nextVoyage->program_id);
             $this->assertCanChange($checkIn, $nextVoyage, $userId);
             $checkIn->voyage_id = $patch->voyage_id;
             $voyage = $nextVoyage;

@@ -60,7 +60,6 @@ async function openPage(questions: string[], rows: Record<string, (Record<string
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
         powerSyncDbRef: shallowRef({}),
-        refreshOutboxSnapshot: vi.fn(),
         collections,
     };
     const wrapper = mount(

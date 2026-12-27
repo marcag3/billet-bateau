@@ -45,7 +45,11 @@ const restrictedSyntax = [
     {
         selector:
             'ExpressionStatement > CallExpression[callee.property.name=/^(insert|update|delete)$/]:matches([callee.object.name=/[cC]ol(lection)?$/], [callee.object.property.name=/[cC]ol(lection)?$/])',
-        message: 'The write may still fail on this device, and the page would announce a success. Use `await ….isPersisted.promise`.',
+        message: 'The write may still fail on this device, and the page would announce a success. Use `await writeLocally()`.',
+    },
+    {
+        selector: 'ExpressionStatement > CallExpression[callee.name=/^write(Locally|Together)$/]',
+        message: 'The write may still fail on this device, and nobody would know. Await it.',
     },
     {
         selector: 'CallExpression[callee.name=/^watch(Effect)?$/] CallExpression[callee.name="resetForm"]',
@@ -65,9 +69,43 @@ const loadedRowsSyntax = {
     message: 'This reads the rows loaded so far, which may be none, and the count is then wrong. Use `await ….toArrayWhenReady()`.',
 };
 
+const localWriteSyntax = {
+    selector: 'Identifier[name="isPersisted"]',
+    message: 'Write with `writeLocally()` of `powersync/local-writes.ts`: it also says when the data is not ready.',
+};
+
 const shownErrorSyntax = {
     selector: 'ConditionalExpression[test.operator="instanceof"][consequent.property.name="message"]',
     message: 'Without a network, this shows the text of the browser (« Failed to fetch »). Use `describeError()`.',
+};
+
+// A text with a letter, alone or as one side of `a ? b : c`, `a ?? b` or `a + b`. `t('…')` is a call, so it passes.
+const writtenText = ':matches(Literal[value=/\\p{L}/u], TemplateLiteral:has(> TemplateElement[value.raw=/\\p{L}/u]))';
+const textBranch = ':matches(ConditionalExpression, LogicalExpression, BinaryExpression[operator="+"])';
+const writtenIn = (parent) => `${parent} > ${writtenText}, ${parent} > ${textBranch} > ${writtenText}`;
+
+const writtenErrorSyntax = {
+    selector: [
+        // `describeError()` never shows the text of the two classes left out.
+        'NewExpression[callee.name=/(?<!^Technical|^ServerUnreachable)Error$/]',
+        'CallExpression[callee.name=/^(Error|(notify|set)\\w*Error)$/]',
+        'Property[key.name=/^(message|caption)$/]',
+        'AssignmentExpression[left.object.name=/[eE]rror(Message)?$/][left.property.name="value"]',
+    ]
+        .map(writtenIn)
+        .join(', '),
+    message: 'People may read this error, in the language of the app: use `t()` or `translate()`. If only we read it, throw a `TechnicalError`.',
+};
+
+// `cancelled` and `ready` are also words of bookings and of loading, so only the names that departures alone have count.
+const voyageStatusSyntax = {
+    selector: 'BinaryExpression[operator=/^[!=]==?$/]:matches([left.value=/^(underway|completed)$/], [right.value=/^(underway|completed)$/])',
+    message: 'The rules on the status of a departure are in `utilities/trip-voyage.ts`. Use `canDoVoyageAction()`, `voyageActionBlock()` or `hasDeparted()`.',
+};
+
+const cancelledBookingSyntax = {
+    selector: 'BinaryExpression[operator=/^[!=]==?$/]:matches([left.property.name="deleted_at"], [right.property.name="deleted_at"])',
+    message: 'Whether a booking is cancelled is decided once, in `utilities/booking-actions.ts`. Use `isBookingCancelled()`.',
 };
 
 // `Literal` and `TemplateElement` are the texts inside a bound attribute, such as `:class="isDark && '…'"`.
@@ -229,9 +267,9 @@ export default tseslint.config(
         rules: {
             // `npm run typecheck` finds unknown names, in templates too. This rule does not know the types of the browser.
             'no-undef': 'off',
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax],
             // The core rule does not read Vue templates.
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, ...restrictedTemplateSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, ...restrictedTemplateSyntax],
             'vue/no-bare-strings-in-template': bareStringsInTemplate,
             'no-restricted-properties': [
                 'error',
@@ -253,8 +291,15 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, shownErrorSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
+        },
+    },
+    {
+        files: ['resources/js/{models,utilities}/**/*.ts'],
+        ignores: ['resources/js/utilities/locales/**'],
+        rules: {
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, writtenErrorSyntax],
         },
     },
     {

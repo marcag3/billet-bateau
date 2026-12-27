@@ -39,8 +39,6 @@ class Booking extends Model
         'morning_reminder_sent_at',
         'departure_informed_at',
         'attendance_confirmed_at',
-        'cancelled_by',
-        'cancelled_by_voyage_id',
         'confirmation_expires_at',
         'customer_id',
         'created_at',
@@ -163,12 +161,11 @@ class Booking extends Model
     }
 
     /**
-     * Fills the confirmation without saving it. The guest gets an email about the departure right away.
+     * @param  Builder<Booking>  $query
      */
-    public function markConfirmed(): void
+    public function scopeWithContactEmail(Builder $query): void
     {
-        $this->confirmation_expires_at = null;
-        $this->departure_informed_at = now();
+        $query->whereRaw("trim(coalesce(contact_email, '')) <> ''");
     }
 
     /**
@@ -191,6 +188,21 @@ class Booking extends Model
     }
 
     /**
+     * The bookings that the owner of an address can still confirm: the same rule as `PublicBookingStatus::Pending`.
+     *
+     * @param  Builder<Booking>  $query
+     */
+    public function scopeOnHoldForEmail(Builder $query, string $email): void
+    {
+        $query
+            ->forEmail($email)
+            ->where('confirmation_expires_at', '>', now())
+            ->whereDoesntHave('trip.voyages', static function (Builder $query): void {
+                $query->whereIn('status', [VoyageStatus::Underway, VoyageStatus::Completed]);
+            });
+    }
+
+    /**
      * Upcoming bookings of a guest that hold seats, in any program.
      *
      * @param  Builder<Booking>  $query
@@ -208,23 +220,28 @@ class Booking extends Model
     }
 
     /**
-     * Starts reminders over after the booking moved to another trip or was reactivated. The guest gets
-     * an email about it right away, so reminders that were due before now are not sent.
-     */
-    public function restartDepartureFollowUp(): void
-    {
-        $this->early_reminder_sent_at = null;
-        $this->morning_reminder_sent_at = null;
-        $this->attendance_confirmed_at = null;
-        $this->departure_informed_at = now();
-    }
-
-    /**
      * The device that booked online keeps the secret itself, in no email and no address.
      */
     public static function hashGuestToken(#[\SensitiveParameter] string $token): string
     {
         return hash('sha256', $token);
+    }
+
+    public static function hashCancelToken(#[\SensitiveParameter] string $token): string
+    {
+        return hash('sha256', $token);
+    }
+
+    /**
+     * The booking of the links to cancel it and to answer a reminder, null once it is cancelled.
+     */
+    public static function findByCancelToken(#[\SensitiveParameter] string $token): ?self
+    {
+        if (preg_match('/^[A-Za-z0-9]{64}$/D', $token) !== 1) {
+            return null;
+        }
+
+        return self::query()->where('cancel_token_hash', self::hashCancelToken($token))->first();
     }
 
     public function plainCancelToken(): ?string

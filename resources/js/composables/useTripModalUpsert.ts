@@ -1,32 +1,26 @@
-import { computed, ref } from "vue";
+import { computed, ref, toValue, type MaybeRefOrGetter } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
 import { onBeforeRouteUpdate, useRoute, useRouter, type LocationQuery } from "vue-router";
 import { ulid } from "ulid";
-import { useLiveQuery } from "@tanstack/vue-db";
-import { eq } from "@tanstack/db";
 import { parseTicketSetup, serializeTicketSetup } from "../models/template-day-slots/template-day-slot-form";
 import type { TripUpsertFormValues } from "../models/trips/trips.validation";
 import { controlContextNamedRoute } from "../utilities/control-context-route";
-import { currentTripVoyage } from "../utilities/trip-voyage";
 import { parseTripCreateDepartureQuery } from "../utilities/trip-departure-query";
 import {
     formatIsoInTimezone,
     isoToProgramDateAndTime,
     programWallClockToIso,
+    toIsoOrNull,
 } from "../utilities/program-timezone-datetime";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import {
-    joinTripsWithRelationsFrom,
-    selectTripWithRelationsProjection,
-    type TripWithRelationsRow,
-} from "../powersync/joined-queries";
-import { liveQueryRows } from "../powersync/live-query-casts";
+import { writeLocally } from "../powersync/local-writes";
 import { useCancellationDialogs } from "./useCancellationDialogs";
 import { useConfirmDialog } from "./useConfirmDialog";
 import { useNotifyAsyncAction } from "./useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "./useNotifyErrorFromCatch";
 import { useProgramTimezone } from "./useProgramTimezone";
+import type { ProgramTrip } from "./useProgramTrips";
 
 export const TRIP_MODAL_QUERY_KEY = "tripModal" as const;
 export const TRIP_MODAL_TRIP_ID_QUERY_KEY = "tripId" as const;
@@ -46,10 +40,12 @@ function stripTripModalKeys(query: LocationQuery): LocationQuery {
  * Route-driven trip create/edit modal: reads `tripModal=create|edit` and optional
  * `tripId`, `departureDate`, `departureTime` from the current route query.
  *
+ * @param trips All the trips of the program, those outside of its dates too.
  * @param confirmDiscard Asks before the changes of the form are lost.
  */
 export function useTripModalUpsert(
     baseRouteName: TripModalBaseRouteName,
+    trips: MaybeRefOrGetter<readonly ProgramTrip[]>,
     confirmDiscard: () => boolean | Promise<boolean>,
 ) {
     const route = useRoute();
@@ -57,10 +53,6 @@ export function useTripModalUpsert(
     const { t, locale } = useI18n();
     const $q = useQuasar();
     const powersync = getAppPowerSyncContext();
-    const tripsCollection = powersync.collections.trips;
-    const productsCollection = powersync.collections.products;
-    const boatTypesCollection = powersync.collections.boat_types;
-    const waterRoutesCollection = powersync.collections.water_routes;
     const { runWithNotify } = useNotifyAsyncAction();
     const { confirm } = useConfirmDialog();
     const { confirmReschedule } = useCancellationDialogs();
@@ -178,57 +170,19 @@ export function useTripModalUpsert(
         });
     }
 
-    const { data: tripsJoined } = useLiveQuery(
-        (queryBuilder) => {
-            const col = tripsCollection.value;
-            const pCol = productsCollection.value;
-            const btCol = boatTypesCollection.value;
-            const wrCol = waterRoutesCollection.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || !pCol || !btCol || !wrCol || pid.length === 0) {
-                return undefined;
-            }
-            return joinTripsWithRelationsFrom(queryBuilder, col, pCol, btCol, wrCol)
-                .where(({ trip }) => eq(trip.program_id, pid))
-                .select(selectTripWithRelationsProjection);
-        },
-        [
-            tripsCollection,
-            productsCollection,
-            boatTypesCollection,
-            waterRoutesCollection,
-            powersync.activeProgramIdRef,
-        ],
-    );
+    /** In the order in which they were created. */
+    const tripsById = computed(() => [...toValue(trips)].sort((a, b) => (a.id < b.id ? -1 : 1)));
 
-    const currentTrip = computed((): TripWithRelationsRow | null => {
+    const currentTrip = computed((): ProgramTrip | null => {
         const id = editTripId.value;
         if (id.length === 0) {
             return null;
         }
-        const rows = (tripsJoined.value ?? []) as unknown as TripWithRelationsRow[];
-        return rows.find((row) => String(row.id) === id) ?? null;
+        return tripsById.value.find((row) => row.id === id) ?? null;
     });
 
-    const { data: voyageRows, isReady: areVoyagesReady } = useLiveQuery(
-        (queryBuilder) => {
-            const col = powersync.collections.voyages.value;
-            const tripId = editTripId.value;
-            if (!col || tripId.length === 0) {
-                return undefined;
-            }
-            return queryBuilder
-                .from({ v: col })
-                .where(({ v }) => eq(v.trip_id, tripId))
-                .select(({ v }) => ({ id: v.id, status: v.status }));
-        },
-        [powersync.collections.voyages, editTripId],
-    );
-
     /** The current departure of the trip, or `null` when it has none. */
-    const currentVoyage = computed(() =>
-        currentTripVoyage(liveQueryRows<{ id: string; status: string | null }>(voyageRows.value)),
-    );
+    const currentVoyage = computed(() => currentTrip.value?.voyage ?? null);
 
     /** Its page, whose way back is the list of the day of the trip. */
     const voyageRoute = computed(() =>
@@ -246,7 +200,7 @@ export function useTripModalUpsert(
 
     const neighbors = computed(() => {
         const id = editTripId.value;
-        const list = (tripsJoined.value ?? []) as unknown as TripWithRelationsRow[];
+        const list = tripsById.value;
         const ids = list.map((t) => String(t.id));
         const idx = id.length === 0 ? -1 : ids.indexOf(id);
         if (idx < 0) {
@@ -305,7 +259,7 @@ export function useTripModalUpsert(
         };
     });
 
-    function formatSwitcherLabel(tr: TripWithRelationsRow) {
+    function formatSwitcherLabel(tr: ProgramTrip) {
         const raw = tr.scheduled_departure_at;
         if (raw == null || String(raw) === "") {
             return String(tr.id ?? "");
@@ -321,7 +275,7 @@ export function useTripModalUpsert(
     }
 
     const tripSwitcherOptions = computed(() =>
-        ((tripsJoined.value ?? []) as unknown as TripWithRelationsRow[]).map((tr) => ({
+        tripsById.value.map((tr) => ({
             label: formatSwitcherLabel(tr),
             value: String(tr.id),
         })),
@@ -353,17 +307,9 @@ export function useTripModalUpsert(
     ): Promise<void> {
         await runWithNotify(
             async () => {
-                const col = tripsCollection.value;
-                if (!col) {
-                    throw new Error("Trips collection not ready.");
-                }
                 const pid = powersync.activeProgramIdRef.value.trim();
                 if (pid.length === 0) {
-                    throw new Error("Select a program before adding trips.");
-                }
-                const productId = String(values.productId ?? "").trim();
-                if (productId.length === 0) {
-                    throw new Error("Product is required.");
+                    throw new Error(t("common.selectProgramFirst"));
                 }
                 const tripId = ulid();
                 const iso = programWallClockToIso(
@@ -372,16 +318,15 @@ export function useTripModalUpsert(
                     programTimezone.value,
                 );
 
-                await col
-                    .insert({
+                await writeLocally("trips", (trips) =>
+                    trips.insert({
                         id: tripId,
                         program_id: pid,
-                        product_id: productId,
+                        product_id: values.productId,
                         scheduled_departure_at: iso,
                         ticket_setup: serializeTicketSetup(values.ticketSetup),
-                    })
-                    .isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                    }),
+                );
                 await closeModal();
             },
             {
@@ -406,36 +351,34 @@ export function useTripModalUpsert(
             saved.date === values.scheduledDepartureDate && saved.time === values.scheduledDepartureTime
                 ? null
                 : programWallClockToIso(values.scheduledDepartureDate, values.scheduledDepartureTime, timezone);
-        if (
-            newDepartureAt !== null &&
-            !(await confirmReschedule({ trip: tr, departureAt: newDepartureAt, timezone }))
-        ) {
+        const { isConfirmed, isEmailAnnounced } =
+            newDepartureAt === null
+                ? { isConfirmed: true, isEmailAnnounced: false }
+                : await confirmReschedule({ trip: tr, departureAt: newDepartureAt, timezone });
+        if (!isConfirmed) {
             return;
         }
+        // Sent with the change: the server warns staff when it arrives too late for the emails.
+        const metadata = isEmailAnnounced
+            ? { announced_previous_departure_at: toIsoOrNull(tr.scheduled_departure_at) }
+            : undefined;
         await runWithNotify(
             async () => {
-                const nextProductId = String(values.productId ?? "").trim();
-                if (nextProductId.length === 0) {
-                    throw new Error("Product is required.");
-                }
-                const col = tripsCollection.value;
-                if (!col) {
-                    throw new Error("Trips collection not ready.");
-                }
                 const ticketSetup = serializeTicketSetup(values.ticketSetup);
                 // The server writes the same JSON in another order: that is not a change to upload.
                 const isTicketSetupChanged =
                     ticketSetup !== serializeTicketSetup(parseTicketSetup(tr.ticket_setup));
-                await col.update(id, (draft) => {
-                    if (newDepartureAt !== null) {
-                        draft.scheduled_departure_at = newDepartureAt;
-                    }
-                    draft.product_id = nextProductId;
-                    if (isTicketSetupChanged) {
-                        draft.ticket_setup = ticketSetup;
-                    }
-                }).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("trips", (trips) =>
+                    trips.update(id, { metadata }, (draft) => {
+                        if (newDepartureAt !== null) {
+                            draft.scheduled_departure_at = newDepartureAt;
+                        }
+                        draft.product_id = values.productId;
+                        if (isTicketSetupChanged) {
+                            draft.ticket_setup = ticketSetup;
+                        }
+                    }),
+                );
             },
             {
                 successMessage: t("tripsList.changesSaved"),
@@ -458,12 +401,7 @@ export function useTripModalUpsert(
             onOk: async () => {
                 isDeleting.value = true;
                 try {
-                    const col = tripsCollection.value;
-                    if (!col) {
-                        return;
-                    }
-                    await col.delete(String(tr.id)).isPersisted.promise;
-                    void powersync.refreshOutboxSnapshot();
+                    await writeLocally("trips", (trips) => trips.delete(String(tr.id)));
                     $q.notify({
                         type: "positive",
                         message: t("tripsList.deleted"),
@@ -508,7 +446,6 @@ export function useTripModalUpsert(
         tripCreateSeed,
         tripFormSeed,
         currentTrip,
-        areVoyagesReady,
         currentVoyage,
         voyageRoute,
         neighbors,

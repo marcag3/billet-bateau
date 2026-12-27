@@ -1,41 +1,9 @@
 import type { ControlPanelTripCardModel } from '../composables/useControlPanelDayBoard';
-import { ARRIVAL_DEADLINE_MINUTES } from './arrival-deadline';
-import { isSeatReleased, ticketsWithoutPassenger } from './booking-attendance';
+import { bookingActionBlock } from './booking-actions';
 import type { TranslatePlural } from './seat-labels';
+import { canDoVoyageAction, hasDeparted, isBeforeDeparture } from './trip-voyage';
 
 type TranslateName = (key: string, named: { name: string }) => string;
-
-export const SEAT_RELEASE_MINUTES = ARRIVAL_DEADLINE_MINUTES;
-
-/** Manifest edits allowed only before the trip has departed (not underway / terminal). */
-export function isControlPanelManifestModifiable(
-    voyage: { status?: string | null } | null,
-): boolean {
-    const status = String(voyage?.status ?? '').trim();
-    return (
-        status !== 'underway' && status !== 'completed' && status !== 'cancelled'
-    );
-}
-
-/** Once the trip has left, only a guest with a booking can be taken off: they then count as absent. */
-export function canRemovePassenger(
-    voyage: { status?: string | null } | null,
-    passenger: { booking_id: string | null },
-): boolean {
-    return (
-        isControlPanelManifestModifiable(voyage) ||
-        (voyage?.status === 'underway' && passenger.booking_id !== null)
-    );
-}
-
-/** Staff may give away the seats of guests who are not here, from 5 minutes before departure. */
-export function isSeatReleaseOpen(departureAt: Date | string | null, nowMs: number): boolean {
-    if (departureAt == null) {
-        return false;
-    }
-    const departureMs = new Date(departureAt).getTime();
-    return nowMs >= departureMs - SEAT_RELEASE_MINUTES * 60 * 1000;
-}
 
 export type ControlPanelBookingTicketRow = {
     id: string;
@@ -46,12 +14,6 @@ export type ControlPanelBookingTicketRow = {
     attendance_confirmed?: boolean;
     /** The guest has not confirmed their email address yet: the seat is held for a limited time. */
     awaiting_confirmation?: boolean;
-};
-
-export type ControlPanelPendingBookingGroup = {
-    bookingId: string;
-    tickets: ControlPanelBookingTicketRow[];
-    ticketCount: number;
 };
 
 /**
@@ -85,8 +47,8 @@ export type ManifestEntry = {
     name: string;
     /** In the order of the tickets, whatever their state, then the passengers without a ticket. */
     people: ManifestPerson[];
-    /** False once part of the group has boarded: removing would cancel their booking too. */
-    canRemoveBooking: boolean;
+    /** Why staff cannot cancel the booking, null when they can or when there is none. A key, of `bookingActionBlock()`. */
+    cancelBlock: string | null;
 };
 
 export type ManifestMark =
@@ -119,83 +81,19 @@ function personDisplayName(raw: unknown): string {
     return trimmed.length > 0 ? trimmed : '—';
 }
 
-export function groupTicketsByBookingId(
-    tickets: ControlPanelBookingTicketRow[],
-): ControlPanelPendingBookingGroup[] {
-    const byBooking = new Map<string, ControlPanelBookingTicketRow[]>();
-
-    for (const ticket of tickets) {
-        const bookingId = String(ticket.booking_id ?? '').trim();
-        if (bookingId.length === 0) {
-            continue;
-        }
-        const list = byBooking.get(bookingId) ?? [];
-        list.push(ticket);
-        byBooking.set(bookingId, list);
-    }
-
-    const groups: ControlPanelPendingBookingGroup[] = [];
-
-    for (const [bookingId, bookingTickets] of byBooking) {
-        groups.push({ bookingId, tickets: bookingTickets, ticketCount: bookingTickets.length });
-    }
-
-    return groups;
-}
-
-/** Splits the tickets nobody boarded with: those still holding a seat, and those given away. */
-export function splitUnboardedTickets<
-    T extends { id: string; booking_id: string | null; released_at?: string | null },
->(
-    tickets: readonly T[],
-    passengers: readonly { booking_id: string | null; booking_ticket_id?: string | null }[],
-): { pending: T[]; released: T[] } {
-    const unboarded = ticketsWithoutPassenger(tickets, passengers);
-    return {
-        pending: unboarded.filter((ticket) => !isSeatReleased(ticket)),
-        released: unboarded.filter(isSeatReleased),
-    };
-}
-
-/**
- * Whether checking these tickets in would put more people than seats on the boat. Pending tickets
- * already hold a seat until departure; released tickets and new walk-ins need a free one.
- */
-export function boardingExceedsCapacity(
-    card: Pick<ControlPanelTripCardModel, 'voyage' | 'passengers' | 'pendingBookingGroups'>,
-    tickets: readonly { id: string }[],
-    capacity: number | null,
-): boolean {
-    if (capacity == null || !Number.isFinite(Number(capacity))) {
-        return false;
-    }
-    const seatedTicketIds = new Set(
-        isControlPanelManifestModifiable(card.voyage)
-            ? card.pendingBookingGroups.flatMap((group) => group.tickets.map((ticket) => ticket.id))
-            : [],
-    );
-    const newSeats = tickets.filter((ticket) => !seatedTicketIds.has(ticket.id)).length;
-    const seatsAfter = card.passengers.length + seatedTicketIds.size + newSeats;
-
-    return seatsAfter > Math.max(0, Math.floor(Number(capacity)));
-}
-
 /**
  * Why a ticket that staff were shown can no longer board. `unlisted`: its booking was cancelled, moved or not
  * confirmed in time, or the ticket or the trip was deleted.
  */
 export function ticketBoardingBlock(
     ticketId: string,
-    card: Pick<
-        ControlPanelTripCardModel,
-        'passengers' | 'pendingBookingGroups' | 'releasedBookingGroups'
-    > | null,
+    card: Pick<ControlPanelTripCardModel, 'passengers' | 'pendingTickets' | 'releasedTickets'> | null,
 ): 'onBoard' | 'unlisted' | null {
     if (card?.passengers.some((passenger) => passenger.booking_ticket_id === ticketId)) {
         return 'onBoard';
     }
-    const isListed = [...(card?.pendingBookingGroups ?? []), ...(card?.releasedBookingGroups ?? [])].some(
-        (group) => group.tickets.some((ticket) => ticket.id === ticketId),
+    const isListed = [...(card?.pendingTickets ?? []), ...(card?.releasedTickets ?? [])].some(
+        (ticket) => ticket.id === ticketId,
     );
     return isListed ? null : 'unlisted';
 }
@@ -235,23 +133,15 @@ export function buildManifestEntries(
         ControlPanelTripCardModel,
         | 'voyage'
         | 'passengers'
-        | 'pendingBookingGroups'
-        | 'releasedBookingGroups'
+        | 'seats'
+        | 'pendingTickets'
+        | 'releasedTickets'
         | 'ticketTypeIdsByTicketId'
     >,
-    capacity: number | null,
 ): ManifestEntry[] {
-    const voyageStatus = String(card.voyage?.status ?? '').trim();
-    const underway = voyageStatus === 'underway';
-    const departed = underway || voyageStatus === 'completed';
-    const cancelled = voyageStatus === 'cancelled';
-    const modifiable = isControlPanelManifestModifiable(card.voyage);
-    const seatsTaken = card.pendingBookingGroups.reduce(
-        (sum, group) => sum + group.ticketCount,
-        card.passengers.length,
-    );
-    const hasFreeSeat = capacity == null || capacity <= 0 || seatsTaken < capacity;
-
+    const departed = hasDeparted(card.voyage);
+    const cancelled = !departed && !isBeforeDeparture(card.voyage);
+    const canBoard = canDoVoyageAction(card.voyage, 'board');
     type OrderedPerson = ManifestPerson & { orderKey: string };
     const peopleByEntry = new Map<string, { bookingId: string | null; people: OrderedPerson[] }>();
     const add = (bookingId: string | null, person: OrderedPerson): void => {
@@ -261,11 +151,11 @@ export function buildManifestEntries(
         peopleByEntry.set(key, entry);
     };
     const addTickets = (
-        groups: readonly ControlPanelPendingBookingGroup[],
+        tickets: readonly ControlPanelBookingTicketRow[],
         state: ManifestPersonState,
         canCheckIn: boolean,
     ): void => {
-        for (const ticket of groups.flatMap((group) => group.tickets)) {
+        for (const ticket of tickets) {
             add(ticket.booking_id, {
                 key: `ticket-${ticket.id}`,
                 orderKey: ticket.id,
@@ -296,17 +186,17 @@ export function buildManifestEntries(
             ticket: null,
             ticketId,
             canCheckIn: false,
-            canRemove: canRemovePassenger(card.voyage, { booking_id: bookingId }),
+            canRemove: canDoVoyageAction(card.voyage, 'removePassenger', { booking_id: bookingId }),
         });
     }
 
     if (departed) {
         // Given away or not, a guest who did not board is absent.
-        addTickets(card.pendingBookingGroups, 'absent', underway);
-        addTickets(card.releasedBookingGroups, 'absent', underway);
+        addTickets(card.pendingTickets, 'absent', canBoard);
+        addTickets(card.releasedTickets, 'absent', canBoard);
     } else {
-        addTickets(card.pendingBookingGroups, cancelled ? 'cancelled' : 'pending', modifiable);
-        addTickets(card.releasedBookingGroups, 'released', modifiable && hasFreeSeat);
+        addTickets(card.pendingTickets, cancelled ? 'cancelled' : 'pending', canBoard);
+        addTickets(card.releasedTickets, 'released', canBoard && card.seats.free !== 0);
     }
 
     const entries = [...peopleByEntry].map(([key, { bookingId, people }]) => {
@@ -334,10 +224,19 @@ export function buildManifestEntries(
             bookingId,
             name: ordered.length > 1 ? (groupNames.get(key) ?? name) : ordered[0].name,
             people: ordered,
-            canRemoveBooking:
-                modifiable &&
-                ordered.some((person) => person.state === 'pending') &&
-                ordered.every((person) => person.state !== 'present'),
+            cancelBlock:
+                bookingId === null
+                    ? null
+                    : bookingActionBlock(
+                          {
+                              // The card leaves out cancelled bookings, except on a cancelled trip.
+                              booking: { deleted_at: null },
+                              voyage: card.voyage,
+                              ticketCount: ordered.length,
+                              passengerCount: ordered.filter((person) => person.passengerId !== null).length,
+                          },
+                          'cancel',
+                      ),
         };
     });
 }

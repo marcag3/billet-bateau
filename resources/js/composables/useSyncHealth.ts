@@ -7,6 +7,7 @@ import {
     isServerOutOfReach,
 } from "../powersync/sync-health";
 import { syncHealthSnapshot } from "../powersync/sync-health-state";
+import { programLoadState } from "../powersync/program-load-state";
 import {
     outboxCommitError,
     outboxPendingCount,
@@ -96,7 +97,7 @@ export function useSyncHealth() {
     const connecting = computed(() => snapshot.value.connecting);
     const userScopeSynced = computed(() => snapshot.value.userScopeHasSynced);
     const programScopeSynced = computed(
-        () => snapshot.value.programScopeHasSynced,
+        () => programLoadState.value === "loaded",
     );
     const uploadError = computed(() => snapshot.value.uploadError);
 

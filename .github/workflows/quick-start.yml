@@ -1,0 +1,60 @@
+name: quick start
+
+# Plays the commands of « Try it on your computer » in README.md as they are, on an empty machine: also the only
+# check that starts the database on an empty volume.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "staging"
+    paths:
+      - ".env.example"
+      - ".github/workflows/quick-start.yml"
+      - "Dockerfile"
+      - "README.md"
+      - "compose.yaml"
+      - "composer.json"
+      - "deploy/config/**"
+      - "deploy/entrypoint.d/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quick-start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the commands of the README
+        run: |
+          # The checkout stands for the clone.
+          sed -n '/^## Try it on your computer/,/^### /p' README.md \
+            | sed -n '/^```bash/,/^```/{/^```/d;p}' \
+            | grep -vE '^(git clone|cd) ' > "$RUNNER_TEMP/quick-start.sh"
+          cat "$RUNNER_TEMP/quick-start.sh"
+          grep -q 'docker compose up' "$RUNNER_TEMP/quick-start.sh"
+          grep -q 'db:seed' "$RUNNER_TEMP/quick-start.sh"
+
+      - name: Play them
+        run: bash -ex "$RUNNER_TEMP/quick-start.sh"
+
+      - name: Open the app
+        run: |
+          curl -fsS --retry 5 --retry-all-errors http://127.0.0.1/api/public/programs/essai-local | grep -o '"slug":"essai-local"'
+          curl -fsS http://127.0.0.1/app/login | grep -o '/build/assets/[^"]*\.js' | head -n 1
+          curl -fsSI http://127.0.0.1/build/app-sw.js | grep -i '^service-worker-allowed:'
+          curl -fsS --retry 10 --retry-all-errors http://127.0.0.1:6080/probes/liveness
+
+      - name: Play the setup a second time
+        run: docker compose exec -T laravel.test composer setup
+
+      - name: Logs
+        if: ${{ failure() }}
+        run: docker compose ps --all; docker compose logs --tail 60

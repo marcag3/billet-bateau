@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations, through `docs/agents/gh.sh` with the same arguments: it tries again when the connection drops, without posting an issue or a comment twice.
 
 ## Conventions
 

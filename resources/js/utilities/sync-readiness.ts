@@ -8,7 +8,7 @@ export const SYNC_STREAM_PRIORITY: readonly PowerSyncStream[] = [
 export type SyncReadinessState = {
     hasBootstrapped: boolean;
     initialUserScopeSyncComplete: boolean;
-    initialProgramScopeSyncComplete: boolean;
+    isProgramLoaded: boolean;
 };
 
 export function isStreamSyncComplete(
@@ -19,7 +19,7 @@ export function isStreamSyncComplete(
         return state.initialUserScopeSyncComplete;
     }
 
-    return state.initialProgramScopeSyncComplete;
+    return state.isProgramLoaded;
 }
 
 export function isBootstrapPending(hasBootstrapped: boolean): boolean {

@@ -181,20 +181,21 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
     public function test_check_in_undone_offline_leaves_nobody_on_the_manifest(): void
     {
         [$checkIn, $passenger] = $this->boarding($this->booking->bookingTickets->first());
-        $undo = [
+        [, $laterPassenger] = $this->boarding($this->booking->bookingTickets->first());
+        $undoOf = fn (array $passenger): array => [
             $this->entry('DELETE', 'passengers', $passenger['id'], []),
             $this->entry('DELETE', 'check_ins', $checkIn['id'], []),
         ];
         $this->arrive();
 
-        $this->upload([$checkIn, $passenger, ...$undo])
+        $this->upload([$checkIn, $passenger, ...$undoOf($passenger)])
             ->assertJsonPath('results.*.status', ['applied', 'applied', 'applied', 'applied'])
             ->assertJsonPath('results.*.warnings', [null, null, null, null]);
         $this->assertDatabaseEmpty('passengers');
 
         // The connection dropped between the check-in and its undoing.
-        $this->upload([$checkIn, $passenger])->assertJsonPath('results.1.warnings', [self::ARRIVED]);
-        $this->upload($undo)->assertJsonPath('results.*.status', ['applied', 'applied']);
+        $this->upload([$checkIn, $laterPassenger])->assertJsonPath('results.1.warnings', [self::ARRIVED]);
+        $this->upload($undoOf($laterPassenger))->assertJsonPath('results.*.status', ['applied', 'applied']);
         $this->assertDatabaseEmpty('passengers');
         $this->assertDatabaseEmpty('check_ins');
     }

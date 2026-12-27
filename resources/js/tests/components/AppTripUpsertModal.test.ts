@@ -1,12 +1,12 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { defineComponent, h, ref, shallowRef } from 'vue';
+import { ref, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
-import AppTripUpsertModal from '../../components/organisms/AppTripUpsertModal.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { tripDialog } from '../mocks/trip-dialog';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
 
@@ -22,7 +22,8 @@ const PRODUCT_ID = '01HZY7R5TS4QXF58T1TEF0C8WX';
 const STORED =
     '{"notes": "Groupe scolaire", "policy": "custom", "max_per_booking": 6, "min_per_booking": 2, "allowed_ticket_type_ids": ["adult", "deleted"]}';
 
-const beforeUpdate = vi.fn(async () => {});
+type Update = { transaction: { mutations: { metadata: unknown }[] } };
+const beforeUpdate = vi.fn<(update?: Update) => Promise<void>>(async () => {});
 
 async function openTrip(
     ticketSetup: string | null,
@@ -43,7 +44,6 @@ async function openTrip(
     mocks.context = {
         activeProgramIdRef: ref(PROGRAM_ID),
         hasBootstrappedCollection: ref(true),
-        refreshOutboxSnapshot: vi.fn(),
         collections: {
             programs: collection([row(PROGRAM_ID, { timezone: 'America/Toronto' })]),
             products: collection([row(PRODUCT_ID, { name: 'Rabaska', capacity: 10 })]),
@@ -63,7 +63,7 @@ async function openTrip(
             {
                 path: '/:programId',
                 name: 'trips',
-                component: defineComponent({ setup: () => () => h(AppTripUpsertModal, { routeName: 'trips' }) }),
+                component: tripDialog(),
             },
             {
                 path: '/:programId/control-context/voyages/:voyageId/edit',
@@ -329,6 +329,19 @@ it('says how many guests get an email before it saves another time', async () =>
     button(fr.tripsList.reschedule).click();
     await settleDialogs();
     expect(trip().scheduled_departure_at).toBe('2026-06-15T20:30:00.000Z');
+});
+
+it.each([
+    ['announced', 'a@example.com', { announced_previous_departure_at: '2026-06-15T15:00:00.000Z' }],
+    ['not announced', null, undefined],
+])('tells the server whether emails were announced for the new time: %s', async (_case, address, metadata) => {
+    await openTrip(null, [], { bookings: [guest(address)] });
+    await type(fr.tripsList.scheduledDepartureTime, '16:30');
+    await submit();
+    button(fr.tripsList.reschedule).click();
+    await settleDialogs();
+
+    expect(beforeUpdate.mock.lastCall?.[0]?.transaction.mutations[0].metadata).toEqual(metadata);
 });
 
 it('leaves the form as it was when the new time is given up', async () => {

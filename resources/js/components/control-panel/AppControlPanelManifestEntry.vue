@@ -76,8 +76,10 @@ const boarding = computed(() => manifestEntryBoarding(props.entry));
 
 const boardLabel = computed(() => manifestEntryBoardLabel(props.entry, t));
 
+const canCancelBooking = computed(() => props.entry.bookingId !== null && props.entry.cancelBlock === null);
+
 const removeLabel = computed(() => {
-    if (props.entry.canRemoveBooking) {
+    if (canCancelBooking.value) {
         return t('programsControl.removeWalkInName', { name: props.entry.name });
     }
     return isGroup.value ? undefined : personRemoveLabel(props.entry.people[0]);
@@ -120,7 +122,7 @@ function onBoardPerson(person: ManifestPerson): void {
 }
 
 function onRemove(): void {
-    if (props.entry.canRemoveBooking) {
+    if (canCancelBooking.value) {
         emit('remove-booking');
     } else {
         emit('remove-person', props.entry.people[0]);

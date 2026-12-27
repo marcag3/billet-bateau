@@ -7,6 +7,8 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import PublicErrorCard from '../components/molecules/PublicErrorCard.vue';
+import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 
 const { t } = useI18n();
+usePublicPageTitle(() => t('notFoundPage.title'));
 </script>

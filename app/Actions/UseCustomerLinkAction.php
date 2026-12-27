@@ -2,10 +2,14 @@
 
 namespace App\Actions;
 
+use App\Data\Programs\GuestBookingSummaryData;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\CustomerLink;
-use App\Models\Trip;
+use App\Notifications\BookingConfirmationNotification;
+use App\Support\BookingMail;
+use App\Support\Bookings\BookingLifecycle;
+use App\Support\Bookings\BookingLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -15,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  */
 final class UseCustomerLinkAction
 {
-    public function __construct(private readonly CancelPublicBookingAction $cancelAction) {}
+    public function __construct(private readonly BookingLifecycle $lifecycle) {}
 
     /**
      * Only reads: mail filters open links on their own.
@@ -32,19 +36,11 @@ final class UseCustomerLinkAction
             return ['valid' => false, 'reason' => $refusal ?? 'invalid'];
         }
 
-        $booking?->load([
-            'program:id,name,slug,is_active,end_date,line_1,line_2,city,postal_code,country,timezone',
-            'trip:id,scheduled_departure_at,product_id',
-            'trip.product:id,name,description,banner_object_key,boat_type_id',
-            'trip.product.boatType:id,banner_object_key',
-            'bookingTickets.ticketType:id,title',
-        ]);
-
         return [
             'valid' => true,
             'data' => [
                 'email' => $link->email,
-                'booking' => $booking === null ? null : $this->cancelAction->toPreviewData($booking),
+                'booking' => $booking === null ? null : GuestBookingSummaryData::forBooking($booking),
                 'confirmation_expires_at' => $booking?->confirmation_expires_at?->toIso8601String(),
             ],
         ];
@@ -62,8 +58,8 @@ final class UseCustomerLinkAction
             // Seats are counted under the lock of the trip. Without it, another guest could see this
             // booking as expired and take its seats while it is being confirmed.
             if ($booking !== null) {
-                Trip::query()->whereKey($booking->trip_id)->lockForUpdate()->first();
-                $booking = Booking::query()->whereKey($booking->getKey())->lockForUpdate()->first();
+                $locked = BookingLock::acquire((string) $booking->getKey(), $booking->trip_id);
+                $booking = $locked?->trashed() ? null : $locked;
             }
 
             $link = $link === null ? null : CustomerLink::query()->whereKey($link->getKey())->lockForUpdate()->first();
@@ -81,7 +77,10 @@ final class UseCustomerLinkAction
             CustomerLink::useAllOf($booking);
 
             $customer = $this->account(Customer::fromBooking($booking));
-            $this->confirm($booking, $customer);
+
+            if ($this->lifecycle->confirmByGuest($booking, $customer)) {
+                BookingMail::send($booking, new BookingConfirmationNotification($booking));
+            }
 
             return $customer;
         });
@@ -97,22 +96,6 @@ final class UseCustomerLinkAction
             'locale' => $customer->locale,
             'email_verified_at' => now(),
         ]);
-    }
-
-    private function confirm(Booking $booking, Customer $customer): void
-    {
-        $wasConfirmed = $booking->isConfirmed();
-        $booking->customer_id = $customer->getKey();
-
-        if (! $wasConfirmed) {
-            $booking->markConfirmed();
-        }
-
-        $booking->save();
-
-        if (! $wasConfirmed) {
-            SendBookingConfirmationNotificationAction::run($booking);
-        }
     }
 
     /**

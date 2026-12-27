@@ -9,6 +9,8 @@ use App\Models\BookingTicket;
 use App\Models\CheckIn;
 use App\Models\Passenger;
 use App\Models\Voyage;
+use App\PowerSync\DeletedRows;
+use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\UploadWarnings;
 use App\Support\Bookings\BoardedBooking;
 use App\Support\Trips\TripSeatOccupancy;
@@ -78,7 +80,9 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 
         $existing = Passenger::query()->whereKey($id)->first();
         if ($existing !== null) {
-            VoyageProgramResolver::assertProgramManaged($this->existingVoyageOrFail($existing->voyage_id), $userId);
+            $this->assertProgramUnchanged($this->existingVoyageOrFail($existing->voyage_id)->program_id, $voyage->program_id);
+        } elseif (DeletedRows::has(PowerSyncCrudType::Passengers, $id)) {
+            return;
         }
 
         $bookingId = $dto->booking_id instanceof Optional ? null : $dto->booking_id;
@@ -97,10 +101,18 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 
         $checkInId = $this->resolveCheckInId(
             $dto->check_in_id instanceof Optional ? null : $dto->check_in_id,
+            $keptBookingId,
             $voyage,
         );
 
-        $passenger = Passenger::query()->firstOrNew(['id' => $id])->fill([
+        $passenger = Passenger::query()->firstOrNew(['id' => $id]);
+
+        // Another device took them off since the first read.
+        if ($existing !== null && ! $passenger->exists) {
+            return;
+        }
+
+        $passenger->fill([
             'voyage_id' => $voyageId,
             'name' => trim($name),
             'booking_id' => $keptBookingId,
@@ -143,6 +155,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
+            $this->assertProgramUnchanged($voyage->program_id, $nextVoyage->program_id);
             $this->assertCanChange($passenger, $nextVoyage, $userId);
             $passenger->voyage_id = $patch->voyage_id;
             $voyage = $nextVoyage;
@@ -167,7 +180,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($patch->check_in_id instanceof Optional)) {
-            $passenger->check_in_id = $this->resolveCheckInId($patch->check_in_id, $voyage);
+            $passenger->check_in_id = $this->resolveCheckInId($patch->check_in_id, $passenger->booking_id, $voyage);
         }
 
         if (! ($patch->notes instanceof Optional)) {
@@ -205,12 +218,16 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
      * Resolves to null when the check-in is gone, was refused or is for another departure of the program:
      * the booking moved, or was checked in twice. The guest still boarded.
      */
-    private function resolveCheckInId(?string $checkInId, Voyage $voyage): ?string
+    private function resolveCheckInId(?string $checkInId, ?string $bookingId, Voyage $voyage): ?string
     {
-        $checkIn = $checkInId === null ? null : CheckIn::query()->whereKey($checkInId)->first();
+        if ($checkInId === null) {
+            return null;
+        }
+
+        $checkIn = CheckIn::query()->whereKey($checkInId)->first();
 
         if ($checkIn === null) {
-            return null;
+            return $this->restoreCheckIn($checkInId, $bookingId, $voyage) ? $checkInId : null;
         }
 
         if ($this->existingVoyageOrFail($checkIn->voyage_id)->program_id !== $voyage->program_id) {
@@ -220,6 +237,24 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         return (string) $checkIn->voyage_id === (string) $voyage->getKey() ? $checkInId : null;
+    }
+
+    /**
+     * Boarding a booking again gives its check-in the id of the one that was cancelled. The check-in alone looks
+     * like a creation sent again, and is ignored: only a passenger who was not deleted tells them apart. Runs under
+     * the lock that `BoardedBooking` takes.
+     */
+    private function restoreCheckIn(string $checkInId, ?string $bookingId, Voyage $voyage): bool
+    {
+        if ($bookingId === null
+            || ! DeletedRows::has(PowerSyncCrudType::CheckIns, $checkInId)
+            || CheckIn::query()->where('booking_id', $bookingId)->exists()) {
+            return false;
+        }
+
+        CheckIn::query()->create(['id' => $checkInId, 'booking_id' => $bookingId, 'voyage_id' => $voyage->getKey()]);
+
+        return true;
     }
 
     /**

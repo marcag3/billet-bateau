@@ -12,7 +12,7 @@
                     size="32px"
                 />
                 <h1 class="text-h5 text-weight-bold text-dark mb-0">
-                    {{ t(confirmed ? 'publicBookingConfirm.successTitle' : 'publicBookingConfirm.title') }}
+                    {{ title }}
                 </h1>
             </q-card-section>
 
@@ -66,6 +66,7 @@ import {
     show as confirmPreview,
 } from '../actions/App/Http/Controllers/Api/PublicBookingAttendanceController';
 import { usePublicBookingPreview } from '../composables/usePublicBookingPreview';
+import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { postPublicJson, PublicApiRequestError } from '../services/publicApi';
 
 const { t } = useI18n();
@@ -83,6 +84,8 @@ const { loading, isLoadFailed, errorMessage, preview, loadPreview } = usePublicB
 });
 
 const confirmed = computed((): boolean => preview.value?.attendanceConfirmed === true);
+const title = computed(() => t(confirmed.value ? 'publicBookingConfirm.successTitle' : 'publicBookingConfirm.title'));
+usePublicPageTitle(() => title.value);
 
 function reasonToMessage(reason: string): string {
     switch (reason) {

@@ -161,6 +161,9 @@
                                     @click="confirmDeleteBooking"
                                 />
                             </div>
+                            <p v-if="cancelBlockedReason" id="booking-cancel-blocked" class="text-body2 mt-2! mb-0!">
+                                {{ cancelBlockedReason }}
+                            </p>
                         </div>
                     </q-form>
                 </section>
@@ -183,8 +186,8 @@
                             :key="line.ticket.id"
                             :line="line"
                             :can-edit="!areTicketsReadOnly"
-                            :can-remove="ticketsLockReason === ''"
-                            lock-reason-id="booking-tickets-lock"
+                            :can-remove="canRemoveTicket"
+                            :lock-reason-id="ticketsLockReason ? 'booking-tickets-lock' : 'booking-cancel-blocked'"
                             @edit="openEditTicket(line.ticket)"
                             @remove="confirmDeleteTicket(line)"
                         />
@@ -308,6 +311,7 @@ const {
     isDeleting,
     isCancelling,
     saveLockReason,
+    cancelBlockedReason,
     canCancelBooking,
     canDeleteBooking,
     onSaveSubmit,
@@ -319,6 +323,7 @@ const {
     ticketQuantitiesWith,
     ticketsLockReason,
     addTicketBlockedReason,
+    canRemoveTicket,
     areTicketsReadOnly,
     openAddTicket,
     openEditTicket,
@@ -387,7 +392,7 @@ const hasNoEmail = computed(() => String(contactEmail.value ?? '').trim() === ''
 /** The buttons come and go with the check-in, the status and the tickets. */
 const { restoreAfterDialog } = useControlPanelFocus(
     () => rootRef.value,
-    [status, hasBoarded, boardLabel, ticketLines, ticketsLockReason, ticketDialogOpen, checkInDialogOpen],
+    [status, hasBoarded, boardLabel, ticketLines, ticketsLockReason, cancelBlockedReason, ticketDialogOpen, checkInDialogOpen],
 );
 
 const { confirmDiscard } = useUnsavedChanges(() =>

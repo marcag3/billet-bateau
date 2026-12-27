@@ -8,6 +8,7 @@ import type { BookingTicketTypeOption } from '../../models/public-booking/public
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { button as namedButton, pressEscape, question } from '../mocks/dialogs';
+import { cardSeats } from '../mocks/card-seats';
 
 enableAutoUnmount(afterEach);
 
@@ -24,6 +25,9 @@ function ticketType(id: string, title: string): BookingTicketTypeOption {
     };
 }
 
+/** Of the ten seats of the trip. */
+const seatsTaken = (taken: number) => cardSeats({ capacity: 10, passengers: Array(taken).fill({}) }).seats;
+
 async function openDialog(props = {}) {
     const wrapper = mount(AppControlPanelWalkInBookingDialog, {
         attachTo: document.body,
@@ -35,8 +39,7 @@ async function openDialog(props = {}) {
             departure: '12 h',
             otherDayNotice: '',
             unavailableReason: '',
-            bookedCount: 2,
-            tripCapacity: 10,
+            seats: seatsTaken(2),
             ticketConstraints: null,
             suggestGuests: () => [],
             ...props,
@@ -92,7 +95,7 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         expect(field('Quantité, Adulte').value).toBe('1');
         expect(field('Quantité, Enfant').value).toBe('0');
 
-        await wrapper.setProps({ bookedCount: 9 });
+        await wrapper.setProps({ seats: seatsTaken(9) });
 
         expect(text()).toContain('Départ de 12 h · 1 place libre');
         expect(button('Ajouter un billet Adulte').getAttribute('aria-disabled')).toBe('true');
@@ -182,7 +185,7 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         await type('Allergies ?', 'Non');
         await type('Quantité, Adulte', '3');
 
-        await wrapper.setProps({ bookedCount: 8, bookingQuestions: ['Allergies ?'] });
+        await wrapper.setProps({ seats: seatsTaken(8), bookingQuestions: ['Allergies ?'] });
 
         expect(text()).toContain("Il n'y a pas assez de places libres pour les billets choisis.");
         expect(field('Quantité, Adulte').value).toBe('3');
@@ -193,7 +196,7 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         await vi.waitFor(() => expect(document.activeElement).toBe(field('Quantité, Adulte')));
         expect(wrapper.emitted('confirm')).toBeUndefined();
 
-        await wrapper.setProps({ bookedCount: 7 });
+        await wrapper.setProps({ seats: seatsTaken(7) });
         submit();
         await vi.waitFor(() => expect(wrapper.emitted('confirm')).toHaveLength(1));
     });

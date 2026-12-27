@@ -1,3 +1,4 @@
+import { isBookingCancelled } from './booking-actions';
 import { bookingConfirmationState } from './booking-confirmation';
 import { filterRowsBySearch, foldForSearch } from './control-admin-table-filters';
 import { programTodayYmd, toIsoOrNull, toTimezoneDateYmd } from './program-timezone-datetime';
@@ -79,7 +80,7 @@ export function listGuests(input: {
             email: textOrNull(booking.contact_email),
             phone: textOrNull(booking.contact_phone),
             country: countries.get(booking.id) ?? null,
-            departures: textOrNull(booking.deleted_at) === null && departureAt !== '' ? [departureAt] : [],
+            departures: !isBookingCancelled(booking.deleted_at) && departureAt !== '' ? [departureAt] : [],
         };
         if (name === null || (guest.email === null && guest.phone === null)) {
             continue;

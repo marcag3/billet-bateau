@@ -8,11 +8,11 @@ For now, every product is free, and trips run in the summer: price and payment w
 
 PHP, Composer and npm run inside the `laravel.test` container. These instructions write commands bare: prefix each one with `docker compose exec -T laravel.test`. Git runs on the host.
 
-Before every push, `composer check` must pass, along with the PHP tests your change affects. It runs Pint, PHPStan, typecheck, ESLint and Vitest without changing a file, and its final table shows which one failed.
+Before every push, `composer check` must pass, along with the PHP tests your change affects. It runs Pint, PHPStan, typecheck, ESLint, knip (unused files and exports) and Vitest without changing a file, and its final table shows which one failed.
 
-When another session has changes in the tree, they can fail these checks or hide a failure. `docs/agents/check-commit.sh`, run on the host, does the same checks and the PHP suite on a clean copy of the last commit.
+When another session has changes in the tree, they can fail these checks or hide a failure. `docs/agents/check-commit.sh`, run on the host, does the same checks and the PHP suite on a clean copy of the last commit, and remembers a success for a day.
 
-To try the app by hand, run `php artisan db:seed --class=LocalDemoSeeder`: it adds a full trip leaving in 5 minutes, a trip in each other state (boarding, on the water, completed, cancelled), an overbooked one, and two empty trips to book online (in 3 and 24 hours); `database/seeders/LocalDemoSeeder.php` holds the login. Sign in on `http://127.0.0.1/app/login`: `localhost` may hold someone else's session, with unsent data.
+To try the app by hand, run `php artisan db:seed --class=LocalDemoSeeder`: it adds a full trip leaving in 5 minutes, a trip in each other state (boarding, on the water, completed, cancelled), an overbooked one, and two empty trips to book online (in 3 and 24 hours). A second program, « Essai Paris », has one trip in another time zone, to see what mixes two programs. `database/seeders/LocalDemoSeeder.php` holds the login. Sign in on `http://127.0.0.1/app/login`: `localhost` may hold someone else's session, with unsent data.
 
 ## Breaking changes
 

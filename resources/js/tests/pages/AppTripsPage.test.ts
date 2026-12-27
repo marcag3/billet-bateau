@@ -6,7 +6,7 @@ import { createI18n } from 'vue-i18n';
 import AppTripsPage from '../../pages/AppTripsPage.vue';
 import { quasarOptions } from '../../quasar.options';
 import en from '../../utilities/locales/en';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 
 const PROGRAM_ID = 'program-1';
 const HOUR_HEIGHT = 44;
@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
     route: { name: 'trips', params: { programId: 'program-1' }, query: {} as Record<string, string> },
     openCreateModal: vi.fn(),
+    openEditModal: vi.fn(),
 }));
 
 vi.mock('vue-router', async (importOriginal) => ({
@@ -50,13 +51,15 @@ function trip(id: string, at: string): Row {
     };
 }
 
-async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[] }) {
+async function openPage(
+    rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[] },
+    collections: Record<string, unknown> = {},
+) {
     const collection = (initial: Row[] = []) => shallowRef(localCollection(initial));
     const trips = collection(rows.trips);
     const voyages = collection(rows.voyages);
     mocks.context = {
         activeProgramIdRef: ref(PROGRAM_ID),
-        refreshOutboxSnapshot: vi.fn(),
         collections: {
             programs: collection([
                 {
@@ -74,6 +77,7 @@ async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[]
             voyages,
             template_days: collection(),
             template_day_slots: collection(),
+            ...collections,
         },
     };
 
@@ -89,7 +93,7 @@ async function openPage(rows: { trips?: Row[]; bookings?: Row[]; voyages?: Row[]
                 stubs: {
                     AppTripUpsertModal: {
                         template: '<div />',
-                        methods: { openCreateModal: mocks.openCreateModal },
+                        methods: { openCreateModal: mocks.openCreateModal, openEditModal: mocks.openEditModal },
                     },
                 },
             },
@@ -133,6 +137,17 @@ afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+});
+
+it('says that the program has no trip once they are loaded, not before', async () => {
+    mocks.route.query.view = 'list';
+    const { collection, finish } = loadingCollection<Row>([]);
+    const { wrapper } = await openPage({}, { trips: shallowRef(collection) });
+    expect(wrapper.text()).not.toContain(en.tripsList.empty);
+
+    finish();
+    await flushPromises();
+    expect(wrapper.text()).toContain(en.tripsList.empty);
 });
 
 describe('hours of the trips calendar', () => {
@@ -201,6 +216,26 @@ describe('click on the hours of the trips calendar', () => {
         });
     });
 
+    it('offers nothing on a day outside of the program', async () => {
+        mocks.openCreateModal.mockClear();
+        mocks.route.query.view = 'week';
+        vi.setSystemTime('2026-12-31T18:00:00.000Z');
+        const { wrapper } = await openPage({});
+        // Sunday, December 27 to Saturday, January 2: the program ends on Thursday.
+        const tenOClock = wrapper
+            .findAll('.q-calendar-day__day')
+            .map((day) => day.findAll('.q-calendar-day__day-interval')[10].get('div'));
+
+        await tenOClock[5].trigger('click');
+        expect(mocks.openCreateModal).not.toHaveBeenCalled();
+
+        await tenOClock[4].trigger('click');
+        expect(mocks.openCreateModal).toHaveBeenCalledExactlyOnceWith({
+            departureDate: '2026-12-31',
+            departureTime: '10:00',
+        });
+    });
+
     it("offers a time that the device's own clock skips", async () => {
         vi.stubEnv('TZ', 'America/Toronto');
         vi.setSystemTime('2026-03-08T18:00:00.000Z');
@@ -213,6 +248,22 @@ describe('click on the hours of the trips calendar', () => {
             departureDate: '2026-03-08',
             departureTime: '02:30',
         });
+    });
+});
+
+describe('click on a trip', () => {
+    it.each(['day', 'week', 'month', 'list'])('opens it from the %s, and not a new one', async (view) => {
+        mocks.openCreateModal.mockClear();
+        mocks.openEditModal.mockClear();
+        mocks.route.query.view = view;
+        const { wrapper } = await openPage({ trips: [trip('monday', '2026-06-15T14:00')] });
+
+        const names = (text: string) => text.includes('Tour');
+        await vi.waitFor(() => expect(wrapper.findAll('button').some((button) => names(button.text()))).toBe(true));
+        await wrapper.findAll('button').find((button) => names(button.text()))!.trigger('click');
+
+        expect(mocks.openEditModal).toHaveBeenCalledExactlyOnceWith('monday');
+        expect(mocks.openCreateModal).not.toHaveBeenCalled();
     });
 });
 
@@ -318,7 +369,7 @@ describe('deletion of the trips of a day', () => {
                 'new',
                 'other-day',
             ]);
-        });
+        }, { timeout: 4000 });
     });
 
     it.each([

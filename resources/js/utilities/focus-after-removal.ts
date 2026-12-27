@@ -27,6 +27,22 @@ export function moveFocusFromRow(row: HTMLElement): void {
 }
 
 /**
+ * To call before a dialog opens. The dialog gives the focus back to the button that opened it, unless that button
+ * left the page meanwhile, for example because a trip left. What this returns, once the dialog is closed, then
+ * moves the focus to the button that opens the row of that button, or to the title of its section.
+ */
+export function keepFocusNear(opener: Element | null): () => void {
+    const place = opener?.closest('tr, article, section');
+
+    return () => {
+        const active = document.activeElement;
+        if (place?.isConnected && (active === null || active === document.body)) {
+            place.querySelector<HTMLElement>('[data-row-id], [data-focus-anchor]')?.focus({ preventScroll: true });
+        }
+    };
+}
+
+/**
  * To call before a notice leaves the page. When it has the focus (its « Try again » button), the browser would
  * drop it: it goes to the title of the page, above what the notice makes room for.
  */

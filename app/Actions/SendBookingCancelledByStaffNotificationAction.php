@@ -5,9 +5,7 @@ namespace App\Actions;
 use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
 use App\Notifications\BookingCancellationNotification;
-use App\Support\AppLocale;
-use App\Support\BookingMailFormatter;
-use Illuminate\Support\Facades\Notification;
+use App\Support\BookingMail;
 use Lorisleiva\Actions\Concerns\AsAction;
 
 /**
@@ -23,7 +21,6 @@ final class SendBookingCancelledByStaffNotificationAction
         $booking = Booking::onlyTrashed()
             ->whereKey($bookingId)
             ->has('bookingTickets')
-            ->with(BookingMailFormatter::RELATIONS)
             ->first();
 
         if (
@@ -31,16 +28,11 @@ final class SendBookingCancelledByStaffNotificationAction
             || $booking->cancelled_by !== BookingCancelledBy::Staff
             || $booking->isCancelledWithTrip()
             || ! $booking->isConfirmed()
-            || trim((string) $booking->contact_email) === ''
             || ! $booking->isAwaitingDeparture()
         ) {
             return;
         }
 
-        Notification::route('mail', $booking->contact_email)
-            ->notify(
-                (new BookingCancellationNotification($booking))
-                    ->locale(AppLocale::normalize($booking->contact_locale)),
-            );
+        BookingMail::send($booking, new BookingCancellationNotification($booking));
     }
 }

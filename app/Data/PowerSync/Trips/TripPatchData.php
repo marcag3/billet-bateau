@@ -18,6 +18,8 @@ final class TripPatchData extends Data
         public CarbonImmutable|Optional|null $scheduled_departure_at = new Optional,
         public string|Optional|null $product_id = new Optional,
         public string|array|Optional|null $ticket_setup = new Optional,
+        /** The time that guests knew, only when the app told staff that emails would give them the new one. */
+        public CarbonImmutable|Optional|null $announced_previous_departure_at = new Optional,
     ) {}
 
     /**
@@ -30,6 +32,7 @@ final class TripPatchData extends Data
             'scheduled_departure_at' => ['sometimes', 'date'],
             'product_id' => ['sometimes', 'nullable', 'ulid', 'exists:products,id'],
             'ticket_setup' => ['sometimes', 'nullable'],
+            'announced_previous_departure_at' => ['sometimes', 'nullable', 'date'],
         ];
     }
 }

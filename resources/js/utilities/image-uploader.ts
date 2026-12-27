@@ -1,4 +1,5 @@
 import { fetchFromServer, requestJson } from '../services/http.client';
+import { TechnicalError } from './technical-error';
 import { translate } from './i18n';
 
 type PresignResponse = {
@@ -53,7 +54,7 @@ export async function uploadImageViaPresignedPut(
     const envelope = presignPayload as { data?: unknown };
     const data = envelope.data as PresignResponse | undefined;
     if (data == null || typeof data.url !== 'string' || typeof data.object_key !== 'string') {
-        throw new Error('Invalid presign response.');
+        throw new TechnicalError('Invalid presign response.');
     }
 
     const putHeaders = new Headers();

@@ -1,8 +1,8 @@
 # Seats are derived from tickets and the manifest
 
-Devices check people in and give seats away offline, then upload in any order. We store no seat count and no "seat taken" state: both the server and the client derive the seats taken on a trip from its tickets, its passengers and the time. Six rules follow.
+Devices check people in and give seats away offline, then upload in any order. We store no seat count and no "seat taken" state: both the server and the client derive the seats taken on a trip from its tickets, its passengers and the time. Seven rules follow.
 
-**Someone who boarded never disappears from the manifest, even over capacity.** The server accepts a passenger without checking capacity, and checks capacity only when a ticket takes a seat (`TripSeatOccupancy::guard()`). Two offline devices can fill the same last seat. By the time the second one syncs, that person is on the boat, and rejecting the row would only erase them from the list of who is on the water. An over-full trip is shown as it is, for staff to sort out.
+**Someone who boarded never disappears from the manifest, even over capacity.** The server accepts a passenger without checking capacity, and checks capacity only when a ticket takes a seat (`TripSeatOccupancy::guard()`). Two offline devices can fill the same last seat. By the time the second one syncs, that person is on the boat, and rejecting the row would only erase them from the list of who is on the water. An over-full trip is shown as it is, for staff to sort out. The app does check before staff board someone: on an overbooked trip, a guest whose seat is counted boards until the boat is full of people on board, and a guest whose seat was given away does not.
 
 **A released seat is `released_at` plus the passengers.** Staff giving a seat away sets `released_at` on the ticket. The ticket stops holding a seat only while no passenger uses it. Readmitting a guest adds a passenger and leaves `released_at` as it is, so "released then boarded" and "boarded then released" give the same count, whichever upload arrives first. A release dated before the arrival deadline of the trip is ignored: seats are never given away that early, so it was made offline for the trip the guest has since left.
 
@@ -13,6 +13,8 @@ Devices check people in and give seats away offline, then upload in any order. W
 **A departure that has arrived still accepts whoever a device boarded offline.** The upload does not say when the person boarded, so the server accepts every addition and the device asks staff to check. It never removes or changes anyone who was on the manifest at the arrival. Only a late addition can be undone, because the device may have undone the check-in itself before it synced (`app/Support/Voyages/ArrivedManifest.php`). A late start does not bring back a departure that has arrived or was cancelled: only staff reverting the arrival or restoring the departure do.
 
 **A trip has one departure, whoever creates it.** The first check-in creates it, so two offline devices each create theirs. A device gives it the id of its trip, and both then upload the same row. A departure that arrives under another id, from a device not updated yet, joins the one of the trip: its id becomes an alias (`app/Support/Voyages/VoyageAlias.php`). A device that cancels the trip without knowing of its departure is warned when someone had boarded. Duplicates from before this rule are left as they are, listed by `voyages:duplicates`: the trip card shows the departure that is the furthest along, with the passengers of all of them.
+
+**A deleted passenger, check-in or ticket stays deleted.** A device whose upload got no answer sends its creations again, maybe after another device deleted the rows. A trigger keeps the ids of the deleted rows in `deleted_rows`, without expiry, and the server ignores their creation (`app/PowerSync/DeletedRows.php`). A check-in is the exception: it has the id of its booking, so boarding again after a cancelled boarding sends the same creation as a replay. The server ignores it too, and a passenger who was not deleted brings the check-in back.
 
 ## Considered options
 
@@ -26,25 +28,24 @@ Devices check people in and give seats away offline, then upload in any order. W
 
 ## Where the calculation lives
 
-A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupancy-cases.json` holds the shared cases: PHPUnit (`TripSeatOccupancyTest`) and Vitest (`control-panel-queries.test.ts`) both run them, so add the new case there first. Every writer takes its locks in the order given in `app/Support/Bookings/GuestBookingLock.php`: the trips by id, the booking, then the voyages.
+A change to who holds a seat touches all of these. `tests/Fixtures/seat-occupancy-cases.json` holds the shared cases: PHPUnit (`TripSeatOccupancyTest`) and Vitest (`control-panel-queries.test.ts`) both run them, so add the new case there first. Every writer of a booking takes its locks through `app/Support/Bookings/BookingLock.php`, which holds their order.
 
 | Side   | File                                                                 | Role                                                                                           |
 | ------ | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Server | `app/Support/Trips/TripSeatOccupancy.php`                            | Seats taken, and the capacity guard around writes                                              |
 | Server | `app/Actions/CreatePublicBookingAction.php`                          | Public booking, checks capacity and starts the hold                                            |
 | Server | `app/Actions/UseCustomerLinkAction.php`                              | Guest confirming, refused once the hold expired                                                |
-| Server | `app/Actions/ChangeCustomerBookingTripAction.php`                    | Guest moving their booking, guarded, with both trips locked                                    |
-| Server | `app/Support/Bookings/GuestBookingLock.php`                          | Locks taken before a guest changes or cancels their booking                                    |
-| Server | `app/Actions/CancelVoyageAction.php`                                 | Staff cancelling a trip and its bookings, with the trip locked                                 |
-| Server | `app/Actions/PowerSync/ApplyBooking{,Ticket}PowerSyncCrudAction.php` | Staff bookings and tickets, guarded, except a confirmation                                     |
+| Server | `app/Support/Bookings/BookingLifecycle.php`                          | Every booking cancelled, restored, moved or confirmed, guarded, except a confirmation          |
+| Server | `app/Actions/ChangeCustomerBookingTripAction.php`                    | Which trips a guest may move their booking to                                                  |
+| Server | `app/Support/Bookings/BookingLock.php`                               | Locks of whoever changes a booking, in the only order that avoids deadlocks                    |
+| Server | `app/Support/Voyages/VoyageLifecycle.php`                            | Staff cancelling or restoring a trip, and its bookings with it                                 |
+| Server | `app/Actions/PowerSync/ApplyBooking{,Ticket}PowerSyncCrudAction.php` | Staff bookings, through `BookingLifecycle`, and tickets, guarded                               |
 | Server | `app/Actions/PowerSync/ApplyPassengerPowerSyncCrudAction.php`        | Boarding, unguarded on purpose                                                                 |
 | Server | `app/Support/Bookings/BoardedBooking.php`                            | Booking of whoever boarded, cancelled or moved meanwhile                                       |
 | Server | `app/Support/Voyages/ArrivedManifest.php`                            | What can still change on a manifest after the arrival                                          |
 | Client | `resources/js/utilities/trip-voyage.ts`                            | The departure of a trip, and the id a new one gets                                             |
 | Client | `resources/js/utilities/booking-confirmation.ts`                     | Confirmed, pending or expired                                                                  |
 | Client | `resources/js/utilities/booking-attendance.ts`                       | Which tickets nobody boarded with, and the attendance counts                                   |
-| Client | `resources/js/utilities/control-panel-manifest.ts`                   | Pending and released tickets, lines of the manifest, capacity check at boarding                |
-| Client | `resources/js/powersync/control-panel-queries.ts`                    | Trip card: leaves out cancelled and expired bookings, except whoever boarded. `seatsTakenByTripId()` counts every trip |
-| Client | `resources/js/utilities/control-panel-day-board.ts`                  | Seats shown on the card, without the absent guests after the departure, and seats reserved, with them |
-| Client | `resources/js/composables/useTripSeats.ts` | Uses `seatsTakenByTripId()` to show the seats left, and to refuse a new ticket on a full trip before it is written |
-| Client | `resources/js/composables/useControlBookingEditForm.ts`              | Uses `seatsTakenByTripId()` to move, restore or confirm a booking                              |
+| Client | `resources/js/utilities/trip-seats.ts`                               | What a capacity means, the seats taken as shown and as held (with the absent guests), and whether people fit: every write that takes a seat asks here |
+| Client | `resources/js/powersync/control-panel-queries.ts`                    | Reads the rows of a trip and gives them to `trip-seats.ts`                                     |
+| Client | `resources/js/composables/useManifest.ts`                          | Every write that boards someone, takes them off or gives seats away: the order of the writes, the check-in that leaves with the last guest |

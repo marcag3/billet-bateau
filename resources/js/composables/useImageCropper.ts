@@ -5,6 +5,7 @@ import Cropper, {
     type CropperSelection,
 } from 'cropperjs';
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
+import { TechnicalError } from '../utilities/technical-error';
 import {
     clampCoverPan,
     computeCoverBaseScale,
@@ -168,7 +169,7 @@ export function useImageCropper() {
         const canvas = cropper.value.getCropperCanvas();
 
         if (cropperImage == null || cropperSelection == null || canvas == null) {
-            throw new Error('Unable to initialize cropper.');
+            throw new TechnicalError('Unable to initialize cropper.');
         }
 
         await cropperImage.$ready();

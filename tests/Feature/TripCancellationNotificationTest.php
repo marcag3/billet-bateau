@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Actions\CancelVoyageAction;
-use App\Actions\UncancelVoyageAction;
+use App\Data\PowerSync\Voyages\VoyagePatchData;
+use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\BookingReactivationNotification;
 use App\Notifications\TripCancellationNotification;
+use App\Support\Voyages\VoyageLifecycle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
@@ -131,9 +132,8 @@ class TripCancellationNotificationTest extends TestCase
 
     public function test_an_email_sent_late_never_contradicts_the_booking(): void
     {
-        $staffId = (string) $this->staff->getKey();
-        CancelVoyageAction::run($this->voyage, $staffId);
-        UncancelVoyageAction::run($this->voyage, $staffId);
+        app(VoyageLifecycle::class)->cancel($this->voyage);
+        app(VoyageLifecycle::class)->change($this->voyage->refresh(), new VoyagePatchData(status: 'ready'));
         $this->assertCount(2, $this->sentMails());
 
         $this->sendLate(TripCancellationNotification::class);
@@ -141,7 +141,7 @@ class TripCancellationNotificationTest extends TestCase
         $this->sendLate(BookingReactivationNotification::class);
         $this->assertCount(3, $this->sentMails());
 
-        CancelVoyageAction::run($this->voyage, $staffId);
+        app(VoyageLifecycle::class)->cancel($this->voyage);
         $this->assertCount(4, $this->sentMails());
         $this->sendLate(BookingReactivationNotification::class);
         $this->assertCount(4, $this->sentMails());
@@ -224,7 +224,11 @@ class TripCancellationNotificationTest extends TestCase
 
     private function linkOfCancellation(): string
     {
-        $this->booking->forceFill(['cancelled_by_voyage_id' => $this->voyage->getKey()])->save();
+        $this->booking->forceFill([
+            'deleted_at' => now(),
+            'cancelled_by' => BookingCancelledBy::Staff,
+            'cancelled_by_voyage_id' => $this->voyage->getKey(),
+        ])->save();
 
         return (string) $this->toMail(new TripCancellationNotification($this->booking->fresh()))->actionUrl;
     }

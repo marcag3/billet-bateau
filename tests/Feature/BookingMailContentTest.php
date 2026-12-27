@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Actions\CancelBookingWithTripAction;
 use App\Actions\SendBookingModifiedNotificationAction;
 use App\Enums\BookingCancelledBy;
 use App\Enums\DepartureReminder;
@@ -22,6 +21,7 @@ use App\Notifications\BookingModifiedNotification;
 use App\Notifications\BookingReactivationNotification;
 use App\Notifications\CustomerLoginLinkNotification;
 use App\Notifications\TripCancellationNotification;
+use App\Support\Bookings\BookingLifecycle;
 use App\Support\Bookings\BookingSnapshot;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -119,6 +119,31 @@ class BookingMailContentTest extends TestCase
             'modification' => [static fn (Booking $booking) => new BookingModifiedNotification($booking)],
             'reactivation' => [static fn (Booking $booking) => new BookingReactivationNotification($booking)],
         ];
+    }
+
+    /**
+     * @param  Closure(Booking): BaseNotification  $makeNotification
+     */
+    #[DataProvider('mailsOfAnActiveBooking')]
+    public function test_every_mail_describes_an_active_booking_alike(Closure $makeNotification): void
+    {
+        $this->program->update(['city' => 'Québec']);
+        $this->booking->trip->product->update(['name' => 'Tour des îles', 'description' => 'Habillez-vous chaudement.']);
+        BookingTicket::query()->update(['price_cents' => 2500, 'is_pay_what_you_can' => false]);
+
+        $text = $this->text($makeNotification($this->booking->fresh()));
+
+        $this->assertStringContainsString(implode("\n\n", [
+            "Référence de réservation : {$this->booking->getKey()}",
+            'Sortie : Tour des îles',
+            'Départ : jeudi 24 décembre 2026 à 10:30',
+            '**Soyez au quai au plus tard 5 minutes avant le départ. Après, votre place pourra être cédée.** Pour votre sortie : au plus tard le jeudi 24 décembre à 10 h 25.',
+            'Adresse : Québec',
+            'Billets : 2 × Adulte',
+            "Total : 50,00\u{a0}$",
+            'Rien à payer maintenant : le paiement se fait sur place.',
+            'Habillez-vous chaudement.',
+        ]), $text);
     }
 
     public function test_guest_booked_by_staff_finds_the_change_of_departure(): void
@@ -257,7 +282,7 @@ class BookingMailContentTest extends TestCase
     {
         $confirmed = $this->calendar(new BookingConfirmationNotification($this->booking));
         $this->travel(1)->minutes();
-        CancelBookingWithTripAction::run($this->booking, Voyage::factory()->forTrip($this->booking->trip)->create());
+        app(BookingLifecycle::class)->cancelAllWithTrip(Voyage::factory()->forTrip($this->booking->trip)->create());
         $cancelled = $this->calendar($makeNotification($this->booking->fresh()));
         $this->travel(1)->minutes();
         $this->booking->fresh()->restore();
@@ -281,7 +306,7 @@ class BookingMailContentTest extends TestCase
     {
         return [
             'by the guest' => [static function (Booking $booking): BookingCancellationNotification {
-                $booking->update(['cancelled_by' => BookingCancelledBy::Customer, 'cancelled_by_voyage_id' => null]);
+                $booking->forceFill(['cancelled_by' => BookingCancelledBy::Customer, 'cancelled_by_voyage_id' => null])->save();
 
                 return new BookingCancellationNotification($booking);
             }],

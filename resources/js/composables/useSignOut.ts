@@ -11,7 +11,7 @@ export function useSignOut(onSignedOut: () => Promise<unknown>) {
     const { t } = useI18n();
     const $q = useQuasar();
     const authStore = useAuthStore();
-    const { outboxPendingCount } = getAppPowerSyncContext();
+    const { outboxPendingCount, countOutboxWrites } = getAppPowerSyncContext();
     const { confirm } = useConfirmDialog();
     const isSigningOut = ref(false);
     let dismissFailure: () => void = () => undefined;
@@ -57,15 +57,32 @@ export function useSignOut(onSignedOut: () => Promise<unknown>) {
         await onSignedOut();
     }
 
-    function signOut(): void {
+    /** Yes when the queue cannot be read: signing out erases it. */
+    async function hasUnsentWrites(): Promise<boolean> {
+        isSigningOut.value = true;
+        try {
+            return (await countOutboxWrites()) > 0;
+        } catch (error) {
+            console.error('The upload queue could not be counted:', error);
+            return true;
+        } finally {
+            isSigningOut.value = false;
+        }
+    }
+
+    async function signOut(): Promise<void> {
+        if (isSigningOut.value) {
+            return;
+        }
+
         // Before the question: nobody should accept a loss for a sign-out that cannot happen.
         if (!navigator.onLine) {
             announceFailure('auth.signOutUnreachable');
             return;
         }
 
-        if (outboxPendingCount.value <= 0) {
-            void closeSession();
+        if (!(await hasUnsentWrites())) {
+            await closeSession();
             return;
         }
 

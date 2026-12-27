@@ -148,7 +148,7 @@ class PowerSyncUploadBookingCancellationNotificationTest extends TestCase
             'on hold' => [static fn (Booking $booking) => $booking->update(['confirmation_expires_at' => now()->addMinutes(10)])],
             'no ticket' => [static fn (Booking $booking) => $booking->bookingTickets()->delete()],
             'cancelled by the guest' => [static function (Booking $booking): void {
-                $booking->update(['cancelled_by' => BookingCancelledBy::Customer]);
+                $booking->forceFill(['cancelled_by' => BookingCancelledBy::Customer])->save();
                 $booking->delete();
             }],
         ];
@@ -168,7 +168,7 @@ class PowerSyncUploadBookingCancellationNotificationTest extends TestCase
 
     public function test_an_email_that_leaves_after_the_departure_is_dropped(): void
     {
-        $this->booking->update(['cancelled_by' => BookingCancelledBy::Staff]);
+        $this->booking->forceFill(['cancelled_by' => BookingCancelledBy::Staff])->save();
         $this->booking->delete();
         $this->travelTo('2027-06-03T18:01:00Z');
 

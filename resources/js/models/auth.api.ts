@@ -1,3 +1,4 @@
+import { TechnicalError } from '../utilities/technical-error';
 import { translate } from '../utilities/i18n';
 import { csrfCookie } from '../routes/sanctum';
 import { status as setupStatus, store as setupStore } from '../routes/setup';
@@ -205,7 +206,7 @@ export async function logout({ signal }: { signal?: AbortSignal } = {}) {
         return;
     }
 
-    throw new Error(`Sign-out failed with ${response.status}`);
+    throw new TechnicalError(`Sign-out failed with ${response.status}`);
 }
 
 export async function requestPasswordReset({ email }) {

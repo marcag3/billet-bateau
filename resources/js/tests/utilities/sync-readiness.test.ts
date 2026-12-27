@@ -9,11 +9,11 @@ import {
 const bootstrapped: {
     hasBootstrapped: boolean;
     initialUserScopeSyncComplete: boolean;
-    initialProgramScopeSyncComplete: boolean;
+    isProgramLoaded: boolean;
 } = {
     hasBootstrapped: true,
     initialUserScopeSyncComplete: true,
-    initialProgramScopeSyncComplete: true,
+    isProgramLoaded: true,
 };
 
 describe("sync-readiness", () => {
@@ -29,7 +29,7 @@ describe("sync-readiness", () => {
                 {
                     hasBootstrapped: false,
                     initialUserScopeSyncComplete: false,
-                    initialProgramScopeSyncComplete: false,
+                    isProgramLoaded: false,
                 },
                 false,
             ),
@@ -43,7 +43,7 @@ describe("sync-readiness", () => {
                 {
                     hasBootstrapped: true,
                     initialUserScopeSyncComplete: false,
-                    initialProgramScopeSyncComplete: false,
+                    isProgramLoaded: false,
                 },
                 false,
             ),
@@ -57,7 +57,7 @@ describe("sync-readiness", () => {
                 {
                     hasBootstrapped: true,
                     initialUserScopeSyncComplete: true,
-                    initialProgramScopeSyncComplete: false,
+                    isProgramLoaded: false,
                 },
                 false,
             ),
@@ -82,7 +82,7 @@ describe("sync-readiness", () => {
                 {
                     hasBootstrapped: true,
                     initialUserScopeSyncComplete: false,
-                    initialProgramScopeSyncComplete: false,
+                    isProgramLoaded: false,
                 },
                 ["user_scope"],
                 false,

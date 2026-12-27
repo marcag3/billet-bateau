@@ -58,9 +58,11 @@
                         v-model:contact-email="contactEmail" v-model:contact-phone="contactPhone"
                         v-model:country="country" :contact-name-props="contactNameProps"
                         :contact-email-props="contactEmailProps" :contact-phone-props="contactPhoneProps"
-                        :country-props="countryProps" :submit-error="submitError" v-model:custom-answers="customAnswers"
+                        :country-props="countryProps" :submit-error="submitError" :custom-answers="customAnswers"
                         :custom-questions="customQuestions" :custom-answer-errors="customAnswerErrors"
-                        :is-submitting="isSubmitting" @back="goBackToStep(2)"
+                        :is-submitting="isSubmitting" @update:contact-phone="markChanged('contact_phone')"
+                        @update:country="markChanged('country')" @update:custom-answers="changeAnswers"
+                        @back="goBackToStep(2)"
                         @submit="onContactSubmit">
                         <template #summary>
                             <PublicBookingSummary v-if="chosenSummary" is-compact :booking="chosenSummary"
@@ -105,8 +107,11 @@ import {
     postPublicJson,
     publicApiErrorStatus,
 } from '../services/publicApi';
+import { useCustomerPrefill } from '../composables/useCustomerPrefill';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
+import { usePublicPageTitle } from '../composables/usePublicPageTitle';
+import { TechnicalError } from '../utilities/technical-error';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
@@ -149,6 +154,7 @@ type PublicProgram = {
 
 const { t, locale } = useI18n();
 const { customer, isKnown: isCustomerKnown } = useCustomerSession();
+const { prefill, loadPrefill, forgetPrefill } = useCustomerPrefill(() => props.identifier);
 const {
     requestedTripId,
     requestedBookingId,
@@ -164,6 +170,7 @@ const isLoading = ref(true);
 const errorMessage = ref('');
 const isLoadFailed = ref(false);
 const program = ref<PublicProgram | null>(null);
+usePublicPageTitle(() => (isLoading.value ? undefined : (program.value?.name ?? null)));
 
 const bookingOptionsData = ref<BookingOptionsPayload | null>(null);
 
@@ -191,6 +198,8 @@ const createdBooking = computed(
 /** Email of the account that the contact and the bookings belong to, null without one, undefined while unknown. */
 const account = ref<string | null | undefined>();
 const customAnswers = ref<string[]>([]);
+/** Contact fields and questions that the guest filled, chose or erased: nothing else fills them. */
+const changedFields = ref<string[]>([]);
 /** From the server, by index of the question. */
 const refusedAnswers = ref<Record<number, string>>({});
 const showsAnswerErrors = ref(false);
@@ -315,7 +324,7 @@ function answersByQuestion(): Record<string, string> {
 async function fetchBookingOptions(): Promise<BookingOptionsPayload> {
     const { data } = (await fetchPublicJson(bookingOptions.url(props.identifier))) as { data?: BookingOptionsPayload };
     if (!data) {
-        throw new Error('No booking options');
+        throw new TechnicalError('No booking options');
     }
     return data;
 }
@@ -343,6 +352,7 @@ async function load(): Promise<void> {
     bookingOptionsData.value = null;
     noticeKey.value = '';
     submitError.value = '';
+    forgetPrefill();
     resetTripFilters();
 
     const [programResult, optionsResult] = await Promise.allSettled([
@@ -377,6 +387,7 @@ function restoreBooking(options: BookingOptionsPayload): void {
     account.value = kept?.account;
     lastTripId.value = requestedTripId.value || (kept?.tripId ?? '');
     bookings.value = kept?.bookings ?? [];
+    changedFields.value = kept?.changedFields ?? [];
     setContact(kept?.contact ?? BLANK_CONTACT);
     applyBookingOptions(options, kept?.ticketQuantities ?? {}, kept?.answers ?? {});
 }
@@ -393,6 +404,7 @@ function keepBooking(): void {
             country: String(country.value ?? ''),
         },
         answers: answersByQuestion(),
+        changedFields: changedFields.value,
         bookings: bookings.value,
     });
 }
@@ -411,6 +423,22 @@ function eraseContact(): void {
     setContact(BLANK_CONTACT);
     customAnswers.value = customQuestions.value.map(() => '');
     showsAnswerErrors.value = false;
+    changedFields.value = [];
+}
+
+function markChanged(field: string): void {
+    if (!changedFields.value.includes(field)) {
+        changedFields.value.push(field);
+    }
+}
+
+function changeAnswers(answers: string[]): void {
+    customQuestions.value.forEach((question, index) => {
+        if (answers[index] !== customAnswers.value[index]) {
+            markChanged(question);
+        }
+    });
+    customAnswers.value = answers;
 }
 
 function resetTripFilters(): void {
@@ -543,6 +571,8 @@ async function finishBooking(booking: CreatedBookingPayload): Promise<void> {
     lastTripId.value = '';
     ticketQuantities.value = {};
     eraseContact();
+    // The booking just made is now the last one.
+    forgetPrefill();
     keepBooking();
 }
 
@@ -607,8 +637,45 @@ watch([currentView, customer], () => {
     }
 });
 
+/** From the step before the contact, so that the answer is often there when the contact shows. */
+watch([currentView, () => customer.value?.email], ([view, email]) => {
+    if ((view === 2 || view === 3) && email !== undefined && prefill.value === null) {
+        void loadPrefill();
+    }
+});
+
+/** The answer may come while the guest types: it fills only what they left alone. */
+watch([currentView, prefill, customQuestions, isSubmitting], () => {
+    if (currentView.value !== 3 || prefill.value === null || isSubmitting.value) {
+        return;
+    }
+    const { phone, country: lastCountry, answers } = prefill.value;
+    const isUnchanged = (field: string): boolean => !changedFields.value.includes(field);
+    if (phone !== null && !contactPhone.value && isUnchanged('contact_phone')) {
+        contactPhone.value = phone;
+    }
+    if (lastCountry !== null && country.value === DEFAULT_COUNTRY_CODE && isUnchanged('country')) {
+        country.value = lastCountry;
+    }
+    customAnswers.value = customQuestions.value.map((question, index) => {
+        const current = customAnswers.value[index] ?? '';
+        return current === '' && isUnchanged(question) ? (answers[question] ?? '') : current;
+    });
+});
+
 watch(
-    [account, selectedTripId, ticketQuantities, contactName, contactEmail, contactPhone, country, customAnswers, bookings],
+    [
+        account,
+        selectedTripId,
+        ticketQuantities,
+        contactName,
+        contactEmail,
+        contactPhone,
+        country,
+        customAnswers,
+        changedFields,
+        bookings,
+    ],
     () => {
         if (isReady.value) {
             keepBooking();

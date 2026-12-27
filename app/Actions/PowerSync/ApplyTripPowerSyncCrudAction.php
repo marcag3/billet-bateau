@@ -10,6 +10,8 @@ use App\Data\PowerSync\Values\TicketSetupParser;
 use App\Models\Product;
 use App\Models\Trip;
 use App\PowerSync\ModifiedBookings;
+use App\PowerSync\UploadWarnings;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -24,6 +26,7 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
 {
     public function __construct(
         private readonly ModifiedBookings $modifiedBookings,
+        private readonly UploadWarnings $uploadWarnings,
     ) {}
 
     protected function tableName(): string
@@ -134,6 +137,10 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->save($trip);
+
+        if ($patch->announced_previous_departure_at instanceof CarbonImmutable) {
+            $this->uploadWarnings->addAnnouncedReschedule($trip, $patch->announced_previous_departure_at);
+        }
     }
 
     /**

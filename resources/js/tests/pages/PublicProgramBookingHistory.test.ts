@@ -2,6 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
+import AppCountrySelect from '../../components/molecules/AppCountrySelect.vue';
 import { useCustomerSession } from '../../composables/useCustomerSession';
 import PublicProgramDetailPage from '../../pages/PublicProgramDetailPage.vue';
 import { quasarOptions } from '../../quasar.options';
@@ -517,6 +518,144 @@ describe('booking steps in the history of the browser', () => {
 
             expect(pageText()).not.toContain('jane@example.com');
             expect(pageText()).toContain(BOOKING_HIDDEN);
+        });
+    });
+
+    describe('for a customer who booked before', () => {
+        const session = useCustomerSession();
+        const signInAs = async (email: string | null) => {
+            session.setFromPayload({ customer: email === null ? null : { name: email.split('@')[0], email } });
+            await flushPromises();
+        };
+        const prefill = (values = {}) => ({
+            data: {
+                email: 'jane@example.com',
+                phone: '+33 6 12 34 56 78',
+                country: 'FR',
+                answers: { 'Allergies?': 'Nuts' },
+                ...values,
+            },
+        });
+        /** What the server answers for the customer, which a test can change or hold back. */
+        let answerPrefill: () => Promise<unknown>;
+
+        const country = () => wrapper.getComponent(AppCountrySelect);
+        const values = () => [
+            field('Contact name').element.value,
+            field('Contact email').element.value,
+            field('Phone (optional)').element.value,
+            country().props('modelValue'),
+            field('Allergies?').element.value,
+        ];
+        const FILLED = ['jane', 'jane@example.com', '+33 6 12 34 56 78', 'FR', 'Nuts'];
+
+        const goToContact = async () => {
+            await chooseTrip();
+            await chooseTickets(2);
+            await press('Continue');
+        };
+
+        beforeEach(async () => {
+            options.booking_questions = ['Allergies?'];
+            answerPrefill = async () => prefill();
+            const answer = fetchPublicJsonMock.getMockImplementation()!;
+            fetchPublicJsonMock.mockImplementation((path: string) =>
+                path.endsWith('/prefill') ? answerPrefill() : answer(path),
+            );
+            await signInAs('jane@example.com');
+        });
+
+        it('fills the contact and the answers, and books without typing', async () => {
+            await open('/programs/harbor');
+            await goToContact();
+
+            expect(values()).toEqual(FILLED);
+            await book();
+            expect(postPublicJsonMock).toHaveBeenCalledExactlyOnceWith(
+                expect.any(String),
+                expect.objectContaining({
+                    contact_name: 'jane',
+                    contact_email: 'jane@example.com',
+                    contact_phone: '+33 6 12 34 56 78',
+                    country: 'FR',
+                    custom_answers: ['Nuts'],
+                }),
+            );
+        });
+
+        it('leaves the form as it is for a guest, without asking the server', async () => {
+            await signInAs(null);
+            await open('/programs/harbor');
+            await goToContact();
+
+            expect(values()).toEqual(['', '', '', 'CA', '']);
+            expect(fetchPublicJsonMock).not.toHaveBeenCalledWith(expect.stringContaining('/prefill'));
+        });
+
+        it.each([
+            ['does not answer', () => Promise.reject(new Error('Failed to fetch'))],
+            ['has nothing', async () => prefill({ phone: null, country: null, answers: [] })],
+        ])('leaves the rest empty when the server %s', async (_, answer) => {
+            answerPrefill = answer;
+            await open('/programs/harbor');
+            await goToContact();
+
+            expect(values()).toEqual(['jane', 'jane@example.com', '', 'CA', '']);
+            expect(wrapper.find('.q-field--error').exists()).toBe(false);
+        });
+
+        it('keeps what the guest typed or chose before the answer', async () => {
+            let release = (): void => undefined;
+            answerPrefill = () => new Promise((resolve) => (release = () => resolve(prefill())));
+            await open('/programs/harbor');
+            await goToContact();
+            await field('Phone (optional)').setValue('514 555-0100');
+            country().vm.$emit('update:modelValue', 'BE');
+            await flushPromises();
+            country().vm.$emit('update:modelValue', 'CA');
+            release();
+            await flushPromises();
+
+            expect(values()).toEqual(['jane', 'jane@example.com', '514 555-0100', 'CA', 'Nuts']);
+        });
+
+        it('does not fill again what the guest erased, even after a reload', async () => {
+            await open('/programs/harbor');
+            await goToContact();
+            await field('Phone (optional)').setValue('');
+            await field('Allergies?').setValue('');
+            country().vm.$emit('update:modelValue', 'CA');
+            await press('Back');
+            await press('Continue');
+            const left = ['jane', 'jane@example.com', '', 'CA', ''];
+            expect(values()).toEqual(left);
+
+            await reload();
+            expect(values()).toEqual(left);
+        });
+
+        it('fills the next booking from the one just made', async () => {
+            await open('/programs/harbor');
+            await goToContact();
+            await field('Phone (optional)').setValue('514 555-0100');
+            await book();
+            answerPrefill = async () => prefill({ phone: '514 555-0100' });
+            await press('Book another');
+            await goToContact();
+
+            expect(values()).toEqual(['jane', 'jane@example.com', '514 555-0100', 'FR', 'Nuts']);
+        });
+
+        it('leaves nothing of the customer who signed out or gave their place to another', async () => {
+            await open('/programs/harbor');
+            await goToContact();
+            await signInAs('bob@example.com');
+            // The server still answers for Jane: her session and the page of Bob crossed.
+            expect(values()).toEqual(['bob', 'bob@example.com', '', 'CA', '']);
+
+            await signInAs(null);
+            expect(values()).toEqual(['', '', '', 'CA', '']);
+            expect(sessionStorage.getItem('public-booking:program-1')).not.toMatch(/jane|bob|\+33|Nuts/);
         });
     });
 });

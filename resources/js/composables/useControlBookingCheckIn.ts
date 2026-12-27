@@ -3,7 +3,6 @@ import { useI18n } from 'vue-i18n';
 import type { BookingTicketOutput } from '../powersync/booking-tickets.collection';
 import type { PassengerOutput } from '../powersync/passengers.collection';
 import { ticketsWithoutPassenger } from '../utilities/booking-attendance';
-import { isControlPanelTripFinished } from '../utilities/control-panel-day-board';
 import {
     buildManifestEntries,
     manifestEntryBoarding,
@@ -11,11 +10,11 @@ import {
     manifestStateCounts,
     type ControlPanelBookingTicketRow,
 } from '../utilities/control-panel-manifest';
+import { voyageActionBlock } from '../utilities/trip-voyage';
 import { useCheckInDialog } from './useCheckInDialog';
 import { useConfirmDialog } from './useConfirmDialog';
-import { useControlPanelCheckIn } from './useControlPanelCheckIn';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
-import { useControlPanelUndoCheckIn } from './useControlPanelUndoCheckIn';
+import { useManifest } from './useManifest';
 import { useOtherDayBoarding } from './useOtherDayBoarding';
 
 /**
@@ -34,8 +33,7 @@ export function useControlBookingCheckIn(booking: {
 }) {
     const { t } = useI18n();
     const { confirm } = useConfirmDialog();
-    const { checkInBooking } = useControlPanelCheckIn();
-    const { undoCheckInForBooking } = useControlPanelUndoCheckIn();
+    const manifest = useManifest();
 
     const { otherDayNotice: noticeOf, confirmOtherDay } = useOtherDayBoarding(
         booking.programTimezone,
@@ -52,7 +50,7 @@ export function useControlBookingCheckIn(booking: {
         const card = booking.card.value;
         return card == null
             ? null
-            : (buildManifestEntries(card, card.trip.capacity).find(
+            : (buildManifestEntries(card).find(
                   (entry) => entry.bookingId === booking.id.value,
               ) ?? null);
     });
@@ -97,20 +95,13 @@ export function useControlBookingCheckIn(booking: {
         if (boarding.value != null || isEveryoneOnBoard) {
             return '';
         }
-        return isControlPanelTripFinished(booking.card.value?.voyage ?? null)
-            ? t('programsControl.departureFinished')
-            : t('programsControl.capacityFull');
+        return t(voyageActionBlock(booking.card.value?.voyage ?? null, 'board') ?? 'programsControl.capacityFull');
     });
 
     /** The server refuses to change the manifest of a departure that has arrived. */
     const undoBlockedReason = computed((): string => {
-        const voyage = booking.card.value?.voyage ?? null;
-        if (!hasBoarded.value || !isControlPanelTripFinished(voyage)) {
-            return '';
-        }
-        return voyage?.status === 'completed'
-            ? t('programsControlAdmin.undoBlockedByArrival')
-            : t('programsControlAdmin.undoBlockedByCancellation');
+        const block = voyageActionBlock(booking.card.value?.voyage ?? null, 'undoCheckIn');
+        return hasBoarded.value && block !== null ? t(block) : '';
     });
 
     const canUndoCheckIn = computed(() => hasBoarded.value && undoBlockedReason.value === '');
@@ -124,7 +115,7 @@ export function useControlBookingCheckIn(booking: {
         }
         isCheckingIn.value = true;
         try {
-            await checkInBooking({ card, bookingId: booking.id.value, tickets });
+            await manifest.board({ card, bookingId: booking.id.value, tickets });
         } finally {
             isCheckingIn.value = false;
         }
@@ -161,7 +152,7 @@ export function useControlBookingCheckIn(booking: {
             okLabel: t('programsControl.undoCheckIn'),
             cancelLabel: t('programsControl.keepCheckIn'),
             isDestructive: true,
-            onOk: () => undoCheckInForBooking(booking.id.value, booking.passengers.value),
+            onOk: () => manifest.remove({ bookingId: booking.id.value }),
         });
     }
 
@@ -172,7 +163,6 @@ export function useControlBookingCheckIn(booking: {
         boardLabel,
         boardBlockedReason,
         otherDayNotice,
-        undoBlockedReason,
         canUndoCheckIn,
         isCheckingIn,
         checkInDialogOpen: checkInDialog.isOpen,

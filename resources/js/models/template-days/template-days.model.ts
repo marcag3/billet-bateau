@@ -1,5 +1,7 @@
 import { ulid } from "ulid";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { writeLocally } from "../../powersync/local-writes";
+import { translate } from "../../utilities/i18n";
 
 const powersync = getAppPowerSyncContext();
 
@@ -14,20 +16,17 @@ export interface CreateTemplateDayParams {
 export async function createTemplateDayRow(
     params: CreateTemplateDayParams,
 ): Promise<string> {
-    const col = powersync.collections.template_days.value;
-    if (!col) {
-        throw new Error("Template days collection not ready.");
-    }
     const pid = powersync.activeProgramIdRef.value.trim();
     if (pid.length === 0) {
-        throw new Error("Select a program before adding template days.");
+        throw new Error(translate("common.selectProgramFirst"));
     }
     const id = ulid();
-    await col.insert({
-        id,
-        program_id: pid,
-        name: params.name.trim().length > 0 ? params.name.trim() : "Untitled",
-    }).isPersisted.promise;
-    void powersync.refreshOutboxSnapshot();
+    await writeLocally("template_days", (templateDays) =>
+        templateDays.insert({
+            id,
+            program_id: pid,
+            name: params.name.trim().length > 0 ? params.name.trim() : "Untitled",
+        }),
+    );
     return id;
 }

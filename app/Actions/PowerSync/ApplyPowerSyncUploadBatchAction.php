@@ -9,12 +9,17 @@ use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Data\PowerSync\PowerSyncUploadBatchResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryStatus;
+use App\Enums\VoyageStatus;
 use App\Models\Booking;
+use App\Models\Voyage;
+use App\PowerSync\DeletedRows;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\PowerSyncUploadRouter;
+use App\PowerSync\UnsentEmailWarnings;
 use App\PowerSync\UploadWarnings;
 use App\Support\ProgramTimezone;
+use App\Support\Voyages\VoyageAlias;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -49,18 +54,22 @@ final class ApplyPowerSyncUploadBatchAction
             return PowerSyncUploadBatchResultData::fromResults([]);
         }
 
+        $unsentEmails = new UnsentEmailWarnings;
+
         try {
-            return PowerSyncUploadBatchResultData::fromResults($this->applyEntries($crud, $userId));
+            $results = $this->applyEntries($crud, $userId, $unsentEmails);
         } finally {
             $this->notifyModifiedBookings();
         }
+
+        return PowerSyncUploadBatchResultData::fromResults($unsentEmails->addTo($results, $crud));
     }
 
     /**
      * @param  array<array-key, mixed>  $crud
      * @return list<PowerSyncUploadEntryResultData>
      */
-    private function applyEntries(array $crud, string $userId): array
+    private function applyEntries(array $crud, string $userId, UnsentEmailWarnings $unsentEmails): array
     {
         $results = [];
         $positionsByCancelledBooking = [];
@@ -79,12 +88,19 @@ final class ApplyPowerSyncUploadBatchAction
                 continue;
             }
 
-            $results[] = $this->applyEntry($entryPayload, $userId, array_slice($crud, $position + 1));
+            $results[] = $this->applyEntry(
+                $entryPayload,
+                $userId,
+                $results,
+                array_slice($crud, $position + 1),
+            );
 
             if ($results[$position]->status === PowerSyncUploadEntryStatus::Applied) {
                 foreach ($this->uploadWarnings->pullCancelledWithTrip() as $bookingId) {
                     $positionsByCancelledBooking[$bookingId] ??= $position;
                 }
+
+                $unsentEmails->collect($position, $this->uploadWarnings);
             }
         }
 
@@ -160,9 +176,10 @@ final class ApplyPowerSyncUploadBatchAction
 
     /**
      * @param  array<string, mixed>  $entryPayload
+     * @param  list<PowerSyncUploadEntryResultData>  $earlierResults
      * @param  array<array-key, mixed>  $laterEntries
      */
-    private function applyEntry(array $entryPayload, string $userId, array $laterEntries): PowerSyncUploadEntryResultData
+    private function applyEntry(array $entryPayload, string $userId, array $earlierResults, array $laterEntries): PowerSyncUploadEntryResultData
     {
         $rawId = $this->rawString($entryPayload, 'id') ?? '';
         $rawType = $this->rawString($entryPayload, 'type');
@@ -186,6 +203,8 @@ final class ApplyPowerSyncUploadBatchAction
                 // Left by an entry that was refused.
                 $this->uploadWarnings->pull();
                 $this->uploadWarnings->pullCancelledWithTrip();
+                $this->uploadWarnings->pullAnnouncedReschedules();
+                $this->uploadWarnings->pullAnnouncedCancellations();
 
                 $this->router->apply($entry, $userId);
 
@@ -209,8 +228,21 @@ final class ApplyPowerSyncUploadBatchAction
                 );
             }
 
-            if ($exception instanceof ValidationException && $this->isRecordedAgainLater($entry, $laterEntries)) {
-                Log::info('PowerSync upload undo skipped: the same batch records the departure or arrival again.', [
+            if ($exception instanceof ModelNotFoundException && $this->isCreationIgnored($entry, $earlierResults)) {
+                Log::info('PowerSync upload patch skipped: the row was created by the same batch, then deleted.', [
+                    'user_id' => $userId,
+                    'entry' => $entryPayload,
+                ]);
+
+                return PowerSyncUploadEntryResultData::applied(
+                    id: $entry->id,
+                    type: $entry->type->value,
+                    op: $entry->op,
+                );
+            }
+
+            if ($exception instanceof ValidationException && $this->isTimeChangedAgainLater($entry, $laterEntries)) {
+                Log::info('PowerSync upload patch skipped: the same batch changes the departure or arrival time again.', [
                     'user_id' => $userId,
                     'errors' => $exception->errors(),
                     'entry' => $entryPayload,
@@ -285,19 +317,62 @@ final class ApplyPowerSyncUploadBatchAction
     }
 
     /**
-     * Whether the entry undoes a departure or an arrival that the device records again further in the batch.
-     * Sent again, the undo finds the second one, and is refused although it had worked: nothing is lost.
+     * Whether the row of a PATCH is missing because its creation, earlier in the batch, was sent again after another
+     * device deleted the row. Staff who read that the change was lost would look for a row that is gone on purpose.
+     *
+     * @param  list<PowerSyncUploadEntryResultData>  $earlierResults
+     */
+    private function isCreationIgnored(PowerSyncCrudEntryData $entry, array $earlierResults): bool
+    {
+        return array_any($earlierResults, static fn (PowerSyncUploadEntryResultData $earlier): bool => $earlier->status === PowerSyncUploadEntryStatus::Applied
+            && $earlier->op === PowerSyncCrudEntryData::OP_PUT
+            && $earlier->type === $entry->type->value
+            && $earlier->id === $entry->id)
+            && DeletedRows::has($entry->type, $entry->id);
+    }
+
+    /**
+     * Whether the device changes the same departure or arrival time again further in the batch. Sent again, the
+     * first change finds the result of the last one, and is refused although it had worked. When it is another
+     * device that recorded the time, the last change is refused too, and staff read one reason instead of two.
+     *
+     * A first departure or arrival only counts once the trip is completed: before that, it is refused for a reason
+     * that the later changes do not repeat.
      *
      * @param  array<array-key, mixed>  $laterEntries
      */
-    private function isRecordedAgainLater(PowerSyncCrudEntryData $entry, array $laterEntries): bool
+    private function isTimeChangedAgainLater(PowerSyncCrudEntryData $entry, array $laterEntries): bool
     {
-        return $entry->type === PowerSyncCrudType::Voyages
-            && array_any(['started_at', 'arrived_at'], static fn (string $column): bool => isset($entry->data["undone_{$column}"])
-                && array_any($laterEntries, static fn (mixed $later): bool => is_array($later)
-                    && ($later['type'] ?? null) === $entry->type->value
-                    && ($later['id'] ?? null) === $entry->id
-                    && isset($later['data'][$column], $later['data']['status'])));
+        if ($entry->type !== PowerSyncCrudType::Voyages) {
+            return false;
+        }
+
+        $data = $entry->data ?? [];
+
+        return array_any(['started_at', 'arrived_at'], fn (string $column): bool => array_key_exists($column, $data)
+            && array_any($laterEntries, fn (mixed $later): bool => is_array($later)
+                && ($later['type'] ?? null) === $entry->type->value
+                && ($later['id'] ?? null) === $entry->id
+                && is_array($later['data'] ?? null)
+                && array_key_exists($column, $later['data'])
+                && (isset($later['data']['status']) || $this->saysWhichTimeItChanges($later['data'], $column)))
+            && ($this->saysWhichTimeItChanges($data, $column) || $this->hasArrived($entry)));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     */
+    private function saysWhichTimeItChanges(array $data, string $column): bool
+    {
+        return isset($data["undone_{$column}"]) || array_key_exists("replaced_{$column}", $data);
+    }
+
+    private function hasArrived(PowerSyncCrudEntryData $entry): bool
+    {
+        return Voyage::query()
+            ->whereKey(VoyageAlias::resolve($entry)->id)
+            ->where('status', VoyageStatus::Completed)
+            ->exists();
     }
 
     /**

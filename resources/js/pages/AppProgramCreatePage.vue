@@ -50,6 +50,7 @@ import type { ProgramCreateFormValues } from "../models/programs/programs.valida
 import type { ProgramFormSubmitPayload } from "../models/programs/program-form";
 import { useServerOutOfReach } from "../composables/useServerOutOfReach";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 import { describeError } from "../utilities/describe-error";
 import {
     normalizeThemeColor,
@@ -94,46 +95,41 @@ async function onCreateProgram({
     try {
         await ensureBootstrapped();
 
-        const col = powersync.collections.programs.value;
-        if (!col) {
-            throw new Error(t("sync.startFailed.title"));
-        }
-
         const formValues = values as ProgramCreateFormValues;
         const id = ulid();
         const themeColor = normalizeThemeColor(formValues.themeColor);
         const addressFields = normalizeAddressRowFields({ ...formValues.address });
 
-        await col.insert({
-            id,
-            name: formValues.name.trim(),
-            description:
-                formValues.description.trim().length > 0
-                    ? formValues.description.trim()
+        await writeLocally("programs", (programs) =>
+            programs.insert({
+                id,
+                name: formValues.name.trim(),
+                description:
+                    formValues.description.trim().length > 0
+                        ? formValues.description.trim()
+                        : null,
+                theme_color: themeColor,
+                is_active: formValues.isActive ? 1 : 0,
+                slug: buildInitialProgramSlug(formValues.name, id),
+                start_date: formValues.startDate,
+                end_date: formValues.endDate,
+                timezone: formValues.timezone,
+                booking_questions: JSON.stringify(bookingQuestions),
+                email_signature: formValues.emailSignature.trim().length > 0
+                    ? formValues.emailSignature.trim()
                     : null,
-            theme_color: themeColor,
-            is_active: formValues.isActive ? 1 : 0,
-            slug: buildInitialProgramSlug(formValues.name, id),
-            start_date: formValues.startDate,
-            end_date: formValues.endDate,
-            timezone: formValues.timezone,
-            booking_questions: JSON.stringify(bookingQuestions),
-            email_signature: formValues.emailSignature.trim().length > 0
-                ? formValues.emailSignature.trim()
-                : null,
-            line_1: addressFields.line_1,
-            line_2: addressFields.line_2,
-            city: addressFields.city,
-            postal_code: addressFields.postal_code,
-            country: addressFields.country,
-            banner_object_key: null,
-            banner_mime_type: null,
-            banner_size_bytes: null,
-            banner_etag: null,
-            banner_uploaded_at: null,
-        }).isPersisted.promise;
-
-        void powersync.refreshOutboxSnapshot();
+                line_1: addressFields.line_1,
+                line_2: addressFields.line_2,
+                city: addressFields.city,
+                postal_code: addressFields.postal_code,
+                country: addressFields.country,
+                banner_object_key: null,
+                banner_mime_type: null,
+                banner_size_bytes: null,
+                banner_etag: null,
+                banner_uploaded_at: null,
+            }),
+        );
 
         return id;
     } catch (error) {

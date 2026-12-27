@@ -5,7 +5,6 @@ namespace App\Support\Bookings;
 use App\Models\Booking;
 use App\Models\CheckIn;
 use App\Models\Passenger;
-use App\Models\Trip;
 use App\Models\Voyage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
@@ -18,7 +17,7 @@ final class BoardedBooking
 {
     /**
      * Must run inside a transaction, once the user is known to manage the voyage. Takes the locks in the
-     * order of {@see GuestBookingLock}, so that a guest cancelling or moving at the same moment waits or
+     * order of {@see BookingLock}, so that a guest cancelling or moving at the same moment waits or
      * is waited for, then reads the voyage again.
      *
      * @throws ValidationException
@@ -31,8 +30,7 @@ final class BoardedBooking
             ]);
         }
 
-        Trip::query()->whereKey($voyage->trip_id)->lockForUpdate()->first(['id']);
-        $booking = Booking::withTrashed()->whereKey($bookingId)->lockForUpdate()->first();
+        $booking = BookingLock::acquire($bookingId, $voyage->trip_id);
         $voyage->refresh();
 
         if ($booking === null) {

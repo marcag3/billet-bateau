@@ -1,3 +1,4 @@
+import { isBookingCancelled } from './booking-actions';
 import { bookingConfirmationState } from './booking-confirmation';
 
 type ScopeBooking = {
@@ -47,16 +48,16 @@ function scopeOf(
     };
 }
 
-/** What `CancelVoyageAction` cancels on the server. */
+/** What `VoyageLifecycle::cancelTrip()` cancels on the server. */
 export function tripCancellationScope(input: ScopeInput): CancellationScope {
     return scopeOf(
         input,
-        (booking) => booking.trip_id === input.tripId && !isFilled(booking.deleted_at),
+        (booking) => booking.trip_id === input.tripId && !isBookingCancelled(booking.deleted_at),
     );
 }
 
 /**
- * What `UncancelVoyageAction` restores on the server. The server cancels the bookings of a cancelled trip:
+ * What `VoyageLifecycle::restoreTrip()` restores on the server. The server cancels the bookings of a cancelled trip:
  * those still active here are cancelled, then restored, once the device syncs.
  */
 export function tripRestorationScope(input: ScopeInput & { voyageId: string }): CancellationScope {
@@ -64,6 +65,6 @@ export function tripRestorationScope(input: ScopeInput & { voyageId: string }): 
         input,
         (booking) =>
             booking.cancelled_by_voyage_id === input.voyageId ||
-            (booking.trip_id === input.tripId && !isFilled(booking.deleted_at)),
+            (booking.trip_id === input.tripId && !isBookingCancelled(booking.deleted_at)),
     );
 }

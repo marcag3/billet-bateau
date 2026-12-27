@@ -6,12 +6,11 @@ import {
     buildProgramTripDepartureRowsQuery,
     buildProgramTripsJoinedSubquery,
     mapControlPanelTripCardRow,
-    seatsTakenByTripId,
+    seatsByTripId,
     tripDepartureMatchesLocalDateYmd,
 } from '../../powersync/control-panel-queries';
 import type { ControlPanelQueryCollections } from '../../powersync/control-panel-collection-types';
 import {
-    controlPanelCardOccupiedCount,
     reduceTripDepartureDateYmds,
 } from '../../utilities/control-panel-day-board';
 import seatOccupancy from '../../../../tests/Fixtures/seat-occupancy-cases.json';
@@ -306,14 +305,14 @@ describe('control-panel-queries', () => {
             ],
         } as never, NOW_MS);
 
-        expect(mapped.bookedCount).toBe(2);
-        expect(mapped.pendingBookingGroups.flatMap((group) => group.tickets)).toEqual([
+        expect(mapped.seats.held).toBe(2);
+        expect(mapped.pendingTickets).toEqual([
             { id: 'bt-1', name: 'Ada', booking_id: 'b-1', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false },
             { id: 'bt-2', name: 'bob@example.com', booking_id: 'b-2', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false },
         ]);
     });
 
-    it('mapControlPanelTripCardRow derives pending groups from passengers', () => {
+    it('mapControlPanelTripCardRow derives pending tickets from passengers', () => {
         const mapped = mapControlPanelTripCardRow({
             id: 'trip-1',
             program_id: 'prog-1',
@@ -355,12 +354,8 @@ describe('control-panel-queries', () => {
             ],
         } as never, NOW_MS);
 
-        expect(mapped.pendingBookingGroups).toEqual([
-            {
-                bookingId: 'b2',
-                tickets: [{ id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false }],
-                ticketCount: 1,
-            },
+        expect(mapped.pendingTickets).toEqual([
+            { id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false },
         ]);
     });
 
@@ -386,9 +381,9 @@ describe('control-panel-queries', () => {
             ],
         } as never, NOW_MS);
 
-        expect(mapped.bookedCount).toBe(1);
-        expect(mapped.activeBookedCount).toBe(0);
-        expect(mapped.pendingBookingGroups.flatMap((group) => group.tickets)).toEqual([
+        expect(mapped.seats.held).toBe(1);
+        expect(mapped.seats.awaited).toBe(0);
+        expect(mapped.pendingTickets).toEqual([
             { id: 'bt-1', name: 'Ada', booking_id: 'b1', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false },
         ]);
     });
@@ -448,9 +443,9 @@ describe('control-panel-queries', () => {
         } as never, NOW_MS);
 
         expect(mapped.passengers.map(({ name }) => name)).toEqual(['Ada', 'Bob']);
-        expect(mapped.pendingBookingGroups).toEqual([]);
+        expect(mapped.pendingTickets).toEqual([]);
         expect(mapped.ticketTypeIdsByTicketId['bt-1']).toBe('adult');
-        expect(controlPanelCardOccupiedCount(mapped)).toBe(2);
+        expect(mapped.seats.shown).toBe(2);
     });
 
     it('mapControlPanelTripCardRow includes passengers from soft-deleted bookings on cancelled trips', () => {
@@ -485,8 +480,8 @@ describe('control-panel-queries', () => {
         } as never, NOW_MS);
 
         expect(mapped.passengers).toHaveLength(1);
-        expect(mapped.bookedCount).toBe(1);
-        expect(mapped.activeBookedCount).toBe(0);
+        expect(mapped.seats.held).toBe(1);
+        expect(mapped.seats.awaited).toBe(0);
     });
 
     it('counts everyone who had boarded a cancelled trip once, with or without a booking', async () => {
@@ -503,7 +498,7 @@ describe('control-panel-queries', () => {
             ],
         });
 
-        expect(seatsTakenByTripId([row], NOW_MS).get('trip-1')).toBe(3);
+        expect(seatsByTripId([row], NOW_MS).get('trip-1')?.held).toBe(3);
     });
 
     it('mapControlPanelTripCardRow excludes soft-deleted bookings on active trips', () => {
@@ -535,8 +530,8 @@ describe('control-panel-queries', () => {
             ],
         } as never, NOW_MS);
 
-        expect(mapped.bookedCount).toBe(1);
-        expect(mapped.pendingBookingGroups.flatMap((group) => group.tickets)).toEqual([
+        expect(mapped.seats.held).toBe(1);
+        expect(mapped.pendingTickets).toEqual([
             { id: 'bt-2', name: 'Bob', booking_id: 'b2', ticket_type_id: null, attendance_confirmed: false, awaiting_confirmation: false },
         ]);
     });
@@ -561,9 +556,9 @@ describe('control-panel-queries', () => {
         };
 
         const beforeBoarding = mapControlPanelTripCardRow(row as never, NOW_MS);
-        expect(controlPanelCardOccupiedCount(beforeBoarding)).toBe(1);
-        expect(beforeBoarding.activeBookedCount).toBe(1);
-        expect(beforeBoarding.releasedBookingGroups[0]?.tickets.map(({ id }) => id)).toEqual([
+        expect(beforeBoarding.seats.shown).toBe(1);
+        expect(beforeBoarding.seats.awaited).toBe(1);
+        expect(beforeBoarding.releasedTickets.map(({ id }) => id)).toEqual([
             'bt-2',
             'bt-3',
         ]);
@@ -578,8 +573,8 @@ describe('control-panel-queries', () => {
                 voyageGuidePivotIds: [],
             }],
         } as never, NOW_MS);
-        expect(controlPanelCardOccupiedCount(readmitted)).toBe(2);
-        expect(readmitted.releasedBookingGroups[0]?.tickets.map(({ id }) => id)).toEqual(['bt-3']);
+        expect(readmitted.seats.shown).toBe(2);
+        expect(readmitted.releasedTickets.map(({ id }) => id)).toEqual(['bt-3']);
     });
 
     it('buildControlPanelTripCardsQuery loads every ticket of a booking and who has boarded', async () => {
@@ -602,8 +597,8 @@ describe('control-panel-queries', () => {
         });
 
         const mapped = mapControlPanelTripCardRow(row, NOW_MS);
-        expect(mapped.bookedCount).toBe(2);
-        expect(mapped.pendingBookingGroups.flatMap((group) => group.tickets)).toMatchObject([
+        expect(mapped.seats.held).toBe(2);
+        expect(mapped.pendingTickets).toMatchObject([
             { id: 'bt-2', attendance_confirmed: true },
         ]);
     });
@@ -650,7 +645,7 @@ describe('control-panel-queries', () => {
                 })),
             });
 
-            expect(seatsTakenByTripId([row], Date.parse(seatOccupancy.now)).get('trip-1')).toBe(seats);
+            expect(seatsByTripId([row], Date.parse(seatOccupancy.now)).get('trip-1')?.held).toBe(seats);
         },
     );
 });

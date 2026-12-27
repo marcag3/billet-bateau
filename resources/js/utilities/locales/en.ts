@@ -30,6 +30,7 @@ export default {
         sortDescending: "Descending order",
         keep: "Keep",
         stayConnected: "Stay connected",
+        selectProgramFirst: "Select a program first.",
         backToPrograms: "Back to programs",
         mainMenu: "Main menu",
         switchWorkspaceContext: "Switch workspace context",
@@ -260,6 +261,7 @@ export default {
     },
     sync: {
         preparingLocal: "Preparing local data…",
+        dataNotReady: "The data on this device is not ready. Try again in a moment.",
         preparingLocalHint:
             "Setting up offline storage and sync. This only takes a moment on first launch.",
         startFailed: {
@@ -277,6 +279,13 @@ export default {
         syncingProgramScope: "Loading program data…",
         syncingProgramScopeHint:
             "Syncing boats, trips, and other workspace details.",
+        programMissing: {
+            title: "This program has not been loaded on this device yet.",
+            networkHint:
+                "Loading it needs an internet connection. It will appear here as soon as the network is back.",
+            blockedHint:
+                "Its data are not arriving. The sync status, at the top of the page, tells why.",
+        },
         unableLoadSync: "Unable to load local sync.",
         persistenceLimited:
             "Browser storage (OPFS/SQLite) is unavailable. The workspace works online only until you use a supported browser.",
@@ -564,6 +573,14 @@ export default {
     publicCustomerBookings: {
         title: "My bookings",
         upcoming: "Upcoming",
+        toConfirm: "To confirm",
+        onHold: "On hold",
+        holdBody: "Your seats are held until {time}. Confirm before then, or they will be released.",
+        bookedAs: "Booked under the name {name}",
+        confirmHold: "Confirm the booking",
+        holdConfirmed: "Your booking is confirmed. You will get a confirmation email.",
+        holdGone: "This booking is no longer on hold.",
+        cancelHoldConfirm: "Cancel your booking for {departure}? Your seats will be released. This cannot be undone.",
         noUpcoming: "You have no upcoming bookings.",
         history: "Past and cancelled",
         cancelled: "Cancelled",
@@ -939,9 +956,9 @@ export default {
         notArrived: "Not yet",
         departSuccess: "Departure started.",
         arriveSuccess: "Arrival recorded.",
-        passengerAdded: "Passenger added.",
         passengerRemoved: "Passenger removed.",
         passengerAlreadyRemoved: "This person is no longer on the manifest.",
+        checkInAlreadyUndone: "This check-in was already undone.",
         addWalkIn: "Add walk-in",
         addWalkInSeats: "Add walk-in ({seats})",
         walkInSeats: "Walk-in ({seats})",
@@ -1000,6 +1017,8 @@ export default {
         releaseSeatsTitle: "Give away these seats?",
         releaseSeatsMessage:
             "These guests have not checked in. Uncheck anyone who is on their way: the other seats become free right away. A latecomer can be let back in while there is room.",
+        releaseSeatsTooEarly: "It is too early to give away the seats of this trip.",
+        releaseSeatsNobodyLeft: "These guests are no longer expected. No seat was given away.",
         seatsReleased: "Seats given away: {count}",
         awaitingConfirmation: "Email not confirmed yet",
         attendanceConfirmed: "Answered “I'm coming”",
@@ -1018,6 +1037,8 @@ export default {
         emailsToSend: "{count} email will go to the guest as soon as this device syncs. | {count} emails will go to the guests as soon as this device syncs.",
         bookingsWithoutEmail: "{count} booking has no email address: tell this guest yourself. | {count} bookings have no email address: tell these guests yourself.",
         cancelsWholeBooking: "The whole booking will be cancelled. You can restore it later if seats are left.",
+        cancelBookingAfterDeparture: "The boat has left: the booking can no longer be cancelled.",
+        cancelBookingTripCancelled: "The trip is cancelled, and its bookings with it.",
         noEmail: "No email will be sent.",
         noEmailToGuest: "No email will be sent: tell the guest yourself.",
         cancellationReason: "Reason (optional)",
@@ -1106,13 +1127,17 @@ export default {
         presentOfTotal: "{count} of {total} present",
         tripLockedByCheckIn: "Undo the check-in to change the trip.",
         ticketsLockedByCheckIn: "Undo the check-in to add or remove a ticket.",
+        cancelLockedByCheckIn: "Undo the check-in to cancel the booking.",
+        deleteLockedByTickets: "This booking has tickets: cancel it instead of deleting it.",
+        bookingAlreadyCancelled: "This booking is already cancelled.",
+        bookingNotCancelled: "This booking is not cancelled.",
         undoBlockedByArrival: "This trip has arrived: revert its arrival in “Voyages” first.",
         undoBlockedByCancellation: "This trip is cancelled: uncancel it first.",
         lockedByTripCancellation: "Uncancel the trip to change this booking.",
         ticketsLockedByCancellation: "Restore the booking to change its tickets.",
         saveLockedByCancellation: "To save, choose another trip or restore the booking.",
         ticketEmailOptional: "Email (optional)",
-        noEmailHint: "Without an email address, the guest gets no confirmation, no reminder and no link to manage their booking.",
+        noEmailHint: "Without an email address, the guest gets no reminder and no link to manage their booking.",
         editTicketName: "Edit the ticket of {name}",
         removeTicketName: "Remove the ticket of {name}",
         answersRequiredForTicket: "Answer the questions of the booking before adding a ticket.",

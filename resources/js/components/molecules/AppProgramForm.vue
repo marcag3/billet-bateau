@@ -144,7 +144,7 @@ import {
 } from "../../utilities/program-booking-questions";
 import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
-import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { writeLocally } from "../../powersync/local-writes";
 import { useFollowedRow, useSavedValues } from "../../composables/useSavedValues";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
 import AppTextRepeaterField from "../ui/AppTextRepeaterField.vue";
@@ -177,7 +177,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const { notifyError } = useNotifyErrorFromCatch();
-const powersync = getAppPowerSyncContext();
 
 const imageUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
 const formRef = ref<QForm | null>(null);
@@ -266,25 +265,21 @@ useFollowedRow(
 );
 
 async function finalizeBannerAfterPersistence(programId: string): Promise<void> {
-    const col = powersync.collections.programs.value;
-    if (!col) {
-        return;
-    }
-
     const uploadResult = await imageUploadField.value?.uploadIfNeeded();
     if (uploadResult == null) {
         return;
     }
 
-    await col.update(programId, (draft) => {
-        draft.banner_object_key = uploadResult.objectKey;
-        draft.banner_mime_type = uploadResult.mimeType;
-        draft.banner_size_bytes = uploadResult.sizeBytes;
-        draft.banner_etag = uploadResult.etag;
-        draft.banner_uploaded_at = new Date().toISOString();
-    }).isPersisted.promise;
+    await writeLocally("programs", (programs) =>
+        programs.update(programId, (draft) => {
+            draft.banner_object_key = uploadResult.objectKey;
+            draft.banner_mime_type = uploadResult.mimeType;
+            draft.banner_size_bytes = uploadResult.sizeBytes;
+            draft.banner_etag = uploadResult.etag;
+            draft.banner_uploaded_at = new Date().toISOString();
+        }),
+    );
     imageUploadField.value?.clearSelection();
-    void powersync.refreshOutboxSnapshot();
 
     if (uploadResult.publicUrl.length > 0) {
         emit("banner-uploaded", uploadResult.publicUrl);

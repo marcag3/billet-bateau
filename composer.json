@@ -1,11 +1,19 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "marcag3/billet-bateau",
     "type": "project",
-    "description": "A fullstack Laravel API and Vue local-first, fully offline PWA for program, boat, trip, and booking management.",
+    "description": "Run boat tours from the dock, even when the network drops. Online booking and offline check-in.",
     "keywords": [
+        "offline-first",
+        "local-first",
+        "pwa",
+        "booking-system",
+        "boat-tours",
         "laravel",
-        "framework"
+        "vue",
+        "quasar",
+        "powersync",
+        "postgis"
     ],
     "license": "AGPL-3.0-or-later",
     "require": {
@@ -56,11 +64,13 @@
     },
     "scripts": {
         "setup": [
-            "composer install",
+            "Composer\\Config::disableProcessTimeout",
+            "@composer install",
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
-            "@php artisan key:generate",
             "@php artisan migrate --force",
-            "npm install --ignore-scripts",
+            "grep -q '^APP_KEY=base64:' .env || php artisan key:generate",
+            "@php artisan storage:configure",
+            "npm ci",
             "npm run build"
         ],
         "dev": [
@@ -78,7 +88,7 @@
         ],
         "check": [
             "Composer\\Config::disableProcessTimeout",
-            "npx concurrently --group --timings --names=pint,phpstan,typecheck,lint,vitest \"vendor/bin/pint --test --format agent\" \"vendor/bin/phpstan analyse --memory-limit=2G --no-progress\" \"npm run typecheck\" \"npm run lint\" \"npx vitest run --reporter=minimal --silent=passed-only\""
+            "npx concurrently --group --timings --names=pint,phpstan,typecheck,lint,unused,vitest \"vendor/bin/pint --test --format agent\" \"vendor/bin/phpstan analyse --memory-limit=2G --no-progress\" \"npm run typecheck\" \"npm run lint\" \"npm run unused\" \"npx vitest run --reporter=minimal --silent=passed-only\""
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",

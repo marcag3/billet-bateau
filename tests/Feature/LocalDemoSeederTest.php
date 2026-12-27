@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Enums\BookingCancelledBy;
+use App\Enums\ProgramRole;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
+use App\Models\Guide;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
@@ -16,6 +18,7 @@ use App\Support\Trips\TripSeatOccupancy;
 use Database\Seeders\LocalDemoSeeder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -136,9 +139,9 @@ class LocalDemoSeederTest extends TestCase
     {
         $this->seed(LocalDemoSeeder::class);
         TicketType::query()->update(['price_cents' => 0, 'max_per_purchase' => null, 'depends_on_ticket_type_id' => null, 'max_per_reference_ticket' => null]);
-        Program::query()->sole()->update(['booking_questions' => []]);
+        Program::query()->update(['booking_questions' => '[]']);
         BookingTicket::query()->update(['custom_fields' => '[]']);
-        $answered = BookingTicket::query()->firstOrFail();
+        $answered = BookingTicket::query()->whereRelation('booking.program', 'slug', LocalDemoSeeder::PROGRAM_SLUG)->firstOrFail();
         $answered->update(['custom_fields' => ['Savez-vous nager ?' => 'Non']]);
         $tripsCount = Trip::query()->count();
 
@@ -149,11 +152,61 @@ class LocalDemoSeederTest extends TestCase
         $this->assertBookingsAreValid();
     }
 
-    public function test_shows_the_address_of_the_control_panel(): void
+    public function test_seeds_a_second_program_in_another_time_zone_with_only_its_own_data(): void
     {
-        $this->artisan('db:seed', ['--class' => LocalDemoSeeder::class])
-            ->expectsOutputToContain('/control-context/control')
-            ->assertSuccessful();
+        $this->freezeSecond();
+
+        $this->seed(LocalDemoSeeder::class);
+
+        $first = Program::query()->where('slug', LocalDemoSeeder::PROGRAM_SLUG)->sole();
+        $second = Program::query()->where('slug', LocalDemoSeeder::SECOND_PROGRAM_SLUG)->sole();
+        $user = User::query()->sole();
+        $this->assertSame([ProgramRole::Owner, ProgramRole::Owner], [$first->userRole($user->getKey()), $second->userRole($user->getKey())]);
+        $this->assertSame(['America/Toronto', 'Europe/Paris'], [$first->refresh()->timezone, $second->timezone]);
+
+        $trip = $second->trips()->with(['product.boatType', 'product.waterRoute', 'bookings.bookingTickets.ticketType'])->sole();
+        $booking = $trip->bookings->sole();
+        $this->assertEquals(now()->addMinutes(30), $trip->scheduled_departure_at);
+        $ownRecords = [
+            $trip->product, $trip->product->boatType, $trip->product->waterRoute, $booking->bookingTickets->first()->ticketType,
+            $second->boats()->sole(), Guide::query()->where('program_id', $second->getKey())->sole(), $second->ticketTypes()->sole(),
+        ];
+        foreach ($ownRecords as $record) {
+            $this->assertSame($second->getKey(), $record->program_id, $record::class);
+        }
+
+        $names = [$second->name, $booking->contact_name, ...$booking->bookingTickets->pluck('name'), ...array_map(fn ($record): string => $record->name ?? $record->title, $ownRecords)];
+        foreach ($names as $name) {
+            $this->assertStringContainsString('Paris', $name);
+        }
+    }
+
+    public function test_leaves_the_other_programs_as_they_are(): void
+    {
+        $this->travelTo(now()->subDay());
+        $trip = Trip::factory()->create();
+        Guide::factory()->create(['program_id' => $trip->program_id, 'name' => 'Guide Paris']);
+        $rowsOfTheProgram = fn (): array => array_map(
+            fn (string $table): array => $this->app['db']->table($table)->where('program_id', $trip->program_id)->orderBy('id')->get()->all(),
+            ['trips', 'products', 'guides', 'boats', 'boat_types', 'water_routes', 'ticket_types'],
+        );
+        $before = [$rowsOfTheProgram(), $trip->program->fresh()->getAttributes()];
+        $this->travelBack();
+
+        $this->seed(LocalDemoSeeder::class);
+
+        $this->assertEquals($before, [$rowsOfTheProgram(), $trip->program->fresh()->getAttributes()]);
+    }
+
+    public function test_shows_the_addresses_of_both_control_panels(): void
+    {
+        Artisan::call('db:seed', ['--class' => LocalDemoSeeder::class]);
+
+        $output = Artisan::output();
+        foreach (Program::query()->pluck('id', 'name') as $name => $id) {
+            $this->assertMatchesRegularExpression("~{$name}.*/app/programs/{$id}/control-context/control~", $output);
+        }
+        $this->assertDatabaseCount('programs', 2);
     }
 
     public function test_sends_no_email(): void
@@ -204,8 +257,9 @@ class LocalDemoSeederTest extends TestCase
                 now()->subHours(3), now()->subMinutes(20), now()->addMinutes(5), now()->addMinutes(5), now()->addMinutes(20),
                 now()->addMinutes(40), now()->addHour(), now()->addHours(3), now()->addHours(24),
             ],
-            Trip::query()->oldest('scheduled_departure_at')->pluck('scheduled_departure_at')->all(),
+            $this->tripsOf(LocalDemoSeeder::PROGRAM_SLUG)->oldest('scheduled_departure_at')->pluck('scheduled_departure_at')->all(),
         );
+        $this->assertEquals([now()->addMinutes(30)], $this->tripsOf(LocalDemoSeeder::SECOND_PROGRAM_SLUG)->pluck('scheduled_departure_at')->all());
         $completed = Voyage::query()->where('status', VoyageStatus::Completed)->sole();
         $this->assertEquals([now()->subHours(3), now()->subHours(2)], [$completed->started_at, $completed->arrived_at]);
         $this->assertEquals(now()->subMinutes(20), Voyage::query()->where('status', VoyageStatus::Underway)->sole()->started_at);
@@ -258,7 +312,7 @@ class LocalDemoSeederTest extends TestCase
         $this->assertSame(1, $undone->passengers()->count());
         $this->assertSame(VoyageStatus::Completed, $arrived->refresh()->status);
         $this->assertDatabaseCount('voyages', 8);
-        $this->assertDatabaseCount('trips', 11);
+        $this->assertSame(11, $this->tripsOf(LocalDemoSeeder::PROGRAM_SLUG)->count());
     }
 
     public function test_running_again_replaces_an_empty_trip_that_got_a_booking_even_a_cancelled_one(): void
@@ -274,7 +328,7 @@ class LocalDemoSeederTest extends TestCase
 
         $this->assertTrue($booked->refresh()->scheduled_departure_at->equalTo($bookedDeparture));
         $this->assertTrue($stillEmpty->refresh()->scheduled_departure_at->equalTo(now()->addHours(3)));
-        $this->assertDatabaseCount('trips', 10);
+        $this->assertSame(10, $this->tripsOf(LocalDemoSeeder::PROGRAM_SLUG)->count());
     }
 
     #[DataProvider('forbiddenEnvironments')]
@@ -328,9 +382,17 @@ class LocalDemoSeederTest extends TestCase
     /**
      * @return Builder<Trip>
      */
+    private function tripsOf(string $programSlug): Builder
+    {
+        return Trip::query()->whereRelation('program', 'slug', $programSlug);
+    }
+
+    /**
+     * @return Builder<Trip>
+     */
     private function fullTrips(): Builder
     {
-        return Trip::query()->has('bookings')->doesntHave('voyages');
+        return $this->tripsOf(LocalDemoSeeder::PROGRAM_SLUG)->has('bookings')->doesntHave('voyages');
     }
 
     /**

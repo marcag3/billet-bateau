@@ -1,0 +1,43 @@
+import type { Transaction } from "@tanstack/db";
+import { translate } from "../utilities/i18n";
+import { getAppPowerSyncContext } from "./app-powersync.runtime";
+import type {
+    PowerSyncCollectionKey,
+    PowerSyncCollections,
+} from "./collection-factories";
+
+/** The local database is closed, or not open yet. Worded for staff. */
+export class LocalDataNotReadyError extends Error {
+    public constructor() {
+        super(translate("sync.dataNotReady"));
+        this.name = "LocalDataNotReadyError";
+    }
+}
+
+/** The collection to read or write now. Throws `LocalDataNotReadyError` without one. */
+export function readyCollection<K extends PowerSyncCollectionKey>(
+    name: K,
+): PowerSyncCollections[K] {
+    const collection = getAppPowerSyncContext().collections[name].value;
+    if (!collection) {
+        throw new LocalDataNotReadyError();
+    }
+
+    return collection;
+}
+
+/**
+ * Saves one change on this device, and queues it for the server. Rejects when the device refuses it, or when the
+ * data is not ready. Says nothing to staff: that is up to the caller.
+ *
+ * The server applies each write separately, in the order of the queue: await a row before you write its children.
+ *
+ * @param change Makes the change, and returns its transaction.
+ */
+export async function writeLocally<K extends PowerSyncCollectionKey>(
+    name: K,
+    change: (collection: PowerSyncCollections[K]) => Transaction,
+): Promise<void> {
+    // eslint-disable-next-line no-restricted-syntax -- The one place that knows it.
+    await change(readyCollection(name)).isPersisted.promise;
+}

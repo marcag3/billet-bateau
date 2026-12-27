@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Actions\CancelPublicBookingAction;
-use App\Actions\CancelVoyageAction;
 use App\Actions\ChangeCustomerBookingTripAction;
 use App\Actions\ReduceCustomerBookingAction;
 use App\Enums\BookingCancelledBy;
@@ -18,6 +17,7 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Support\Trips\TripSeatOccupancy;
+use App\Support\Voyages\VoyageLifecycle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -205,7 +205,7 @@ class PowerSyncUploadBoardedBookingTest extends TestCase
 
     public function test_guest_boarded_on_a_departure_cancelled_by_staff_stays_on_its_manifest(): void
     {
-        CancelVoyageAction::run($this->voyage, $this->staff->getKey());
+        app(VoyageLifecycle::class)->cancel($this->voyage);
 
         $this->upload($this->boarding($this->booking->bookingTickets->first()))
             ->assertJsonPath('results.*.warnings', [null, [

@@ -30,6 +30,7 @@ export default {
         sortDescending: "Ordre décroissant",
         keep: "Garder",
         stayConnected: "Garder la session",
+        selectProgramFirst: "Sélectionnez d'abord un programme.",
         backToPrograms: "Retour aux programmes",
         mainMenu: "Menu principal",
         switchWorkspaceContext: "Changer de contexte",
@@ -269,6 +270,7 @@ export default {
     },
     sync: {
         preparingLocal: "Préparation des données locales…",
+        dataNotReady: "Les données de cet appareil ne sont pas prêtes. Réessayez dans un instant.",
         preparingLocalHint:
             "Configuration du stockage hors ligne et de la synchronisation. Un court instant seulement au premier lancement.",
         startFailed: {
@@ -287,6 +289,13 @@ export default {
         syncingProgramScope: "Chargement des données du programme…",
         syncingProgramScopeHint:
             "Synchronisation des bateaux, des sorties et des autres détails de l'espace de travail.",
+        programMissing: {
+            title: "Ce programme n'a pas encore été chargé sur cet appareil.",
+            networkHint:
+                "Il faut une connexion Internet pour le charger. Il s'affichera ici dès le retour du réseau.",
+            blockedHint:
+                "Ses données n'arrivent pas. L'état de la synchronisation, en haut de la page, dit pourquoi.",
+        },
         unableLoadSync: "Impossible de charger la synchronisation locale.",
         persistenceLimited:
             "Le stockage du navigateur (OPFS/SQLite) n'est pas disponible. L'espace de travail ne fonctionne qu'en ligne avec ce navigateur.",
@@ -576,6 +585,14 @@ export default {
     publicCustomerBookings: {
         title: "Mes réservations",
         upcoming: "À venir",
+        toConfirm: "À confirmer",
+        onHold: "En attente",
+        holdBody: "Vos places sont retenues jusqu'à {time}. Confirmez avant cette heure, sinon elles seront libérées.",
+        bookedAs: "Réservé au nom de {name}",
+        confirmHold: "Confirmer la réservation",
+        holdConfirmed: "Votre réservation est confirmée. Vous recevrez un courriel de confirmation.",
+        holdGone: "Cette réservation n'est plus en attente.",
+        cancelHoldConfirm: "Annuler votre réservation du {departure} ? Vos places seront libérées. Cette action est définitive.",
         noUpcoming: "Vous n'avez aucune réservation à venir.",
         history: "Passées et annulées",
         cancelled: "Annulée",
@@ -961,9 +978,9 @@ export default {
         notArrived: "Pas encore",
         departSuccess: "Départ lancé.",
         arriveSuccess: "Arrivée enregistrée.",
-        passengerAdded: "Passager ajouté.",
         passengerRemoved: "Passager retiré.",
         passengerAlreadyRemoved: "Cette personne n'est plus sur le manifeste.",
+        checkInAlreadyUndone: "Cet embarquement est déjà annulé.",
         addWalkIn: "Ajouter un client sans réservation",
         addWalkInSeats: "Ajouter un client sans réservation ({seats})",
         walkInSeats: "Client sans réservation ({seats})",
@@ -1022,6 +1039,8 @@ export default {
         releaseSeatsTitle: "Céder ces places ?",
         releaseSeatsMessage:
             "Ces clients n'ont pas embarqué. Décochez les personnes qui arrivent : les autres places se libèrent aussitôt. Un retardataire peut être réadmis s'il reste de la place.",
+        releaseSeatsTooEarly: "Il est trop tôt pour céder les places de cette sortie.",
+        releaseSeatsNobodyLeft: "Ces personnes ne sont plus attendues. Aucune place n'a été cédée.",
         seatsReleased: "Places cédées : {count}",
         awaitingConfirmation: "Courriel pas encore confirmé",
         attendanceConfirmed: "A répondu « Je viens »",
@@ -1040,6 +1059,8 @@ export default {
         emailsToSend: "{count} courriel partira au client dès que cet appareil sera synchronisé. | {count} courriels partiront aux clients dès que cet appareil sera synchronisé.",
         bookingsWithoutEmail: "{count} réservation n'a pas d'adresse courriel : avertissez ce client. | {count} réservations n'ont pas d'adresse courriel : avertissez ces clients.",
         cancelsWholeBooking: "Toute la réservation sera annulée. Vous pourrez la rétablir s'il reste des places.",
+        cancelBookingAfterDeparture: "Le bateau est parti : la réservation ne peut plus être annulée.",
+        cancelBookingTripCancelled: "La sortie est annulée : ses réservations le sont avec elle.",
         noEmail: "Aucun courriel ne sera envoyé.",
         noEmailToGuest: "Aucun courriel ne sera envoyé : avertissez le client.",
         cancellationReason: "Motif (facultatif)",
@@ -1128,13 +1149,17 @@ export default {
         presentOfTotal: "{count} présent sur {total} | {count} présent sur {total} | {count} présents sur {total}",
         tripLockedByCheckIn: "Annulez l'embarquement pour changer de sortie.",
         ticketsLockedByCheckIn: "Annulez l'embarquement pour ajouter ou retirer un billet.",
+        cancelLockedByCheckIn: "Annulez l'embarquement pour annuler la réservation.",
+        deleteLockedByTickets: "Cette réservation a des billets : annulez-la au lieu de la supprimer.",
+        bookingAlreadyCancelled: "Cette réservation est déjà annulée.",
+        bookingNotCancelled: "Cette réservation n'est pas annulée.",
         undoBlockedByArrival: "Cette sortie est terminée : annulez d'abord son arrivée dans « Voyages ».",
         undoBlockedByCancellation: "Cette sortie est annulée : rétablissez-la d'abord.",
         lockedByTripCancellation: "Rétablissez la sortie pour modifier cette réservation.",
         ticketsLockedByCancellation: "Rétablissez la réservation pour changer ses billets.",
         saveLockedByCancellation: "Pour enregistrer, choisissez une autre sortie ou rétablissez la réservation.",
         ticketEmailOptional: "Courriel (facultatif)",
-        noEmailHint: "Sans courriel, le client ne reçoit ni confirmation, ni rappel, ni lien pour gérer sa réservation.",
+        noEmailHint: "Sans courriel, le client ne reçoit ni rappel, ni lien pour gérer sa réservation.",
         editTicketName: "Modifier le billet de {name}",
         removeTicketName: "Retirer le billet de {name}",
         answersRequiredForTicket: "Répondez aux questions de la réservation avant d'ajouter un billet.",

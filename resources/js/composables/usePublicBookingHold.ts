@@ -1,7 +1,8 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
+import { computed, onMounted, ref, type Ref } from 'vue';
 import { correctEmail, resend, show } from '../actions/App/Http/Controllers/Api/PublicBookingHoldController';
 import type { CreatedBookingPayload } from '../models/public-booking/public-booking.types';
 import { postPublicJson } from '../services/publicApi';
+import { useHoldRefresh } from './useHoldRefresh';
 
 /**
  * Follows a booking from the device that made it: the guest confirms it elsewhere, staff may cancel it, and
@@ -15,7 +16,6 @@ export function usePublicBookingHold(
     const pendingRequest = ref<'resend' | 'correct' | null>(null);
     /** Counts the changes sent, to ignore a state that was read before one of them. */
     let changeCount = 0;
-    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
 
     async function request(url: string, body: Record<string, unknown> = {}): Promise<CreatedBookingPayload> {
         const { data } = (await postPublicJson(url, { token: token.value, ...body })) as { data: CreatedBookingPayload };
@@ -52,36 +52,11 @@ export function usePublicBookingHold(
     const correctAddress = (email: string): Promise<void> =>
         change('correct', () => request(correctEmail.url(), { contact_email: email }));
 
-    function onVisibilityChange(): void {
-        if (document.visibilityState === 'visible') {
-            void refresh();
-        }
-    }
-
-    watch(
+    useHoldRefresh(
         () => booking.value.confirmation_expires_at,
-        (expiresAt) => {
-            clearTimeout(deadlineTimer);
-            const delay = expiresAt == null ? 0 : Date.parse(expiresAt) - Date.now();
-            if (delay > 0) {
-                // One second later: the server must see it as passed too.
-                deadlineTimer = setTimeout(() => void refresh(), delay + 1000);
-            }
-        },
-        { immediate: true },
+        () => void refresh(),
     );
-
-    onMounted(() => {
-        void refresh();
-        document.addEventListener('visibilitychange', onVisibilityChange);
-        window.addEventListener('online', onVisibilityChange);
-    });
-
-    onBeforeUnmount(() => {
-        clearTimeout(deadlineTimer);
-        document.removeEventListener('visibilitychange', onVisibilityChange);
-        window.removeEventListener('online', onVisibilityChange);
-    });
+    onMounted(() => void refresh());
 
     return { canChange: computed(() => token.value !== ''), pendingRequest, refresh, resendEmail, correctAddress };
 }

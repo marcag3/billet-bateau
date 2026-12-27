@@ -5,7 +5,6 @@ import {
     hasBootstrappedCollection,
     persistenceUnavailable,
 } from "./powersync-runtime-state";
-import { isProgramScopePrioritySynced } from "./program-scope-sync-status";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
 import {
     formatSyncErrorMessage,
@@ -39,7 +38,6 @@ function createDefaultSnapshot(): SyncHealthSnapshot {
         downloadError: "",
         uploadError: "",
         userScopeHasSynced: false,
-        programScopeHasSynced: false,
         connectingSinceMs: null,
         troubleSinceMs: null,
         downloadFaultSinceMs: null,
@@ -208,7 +206,6 @@ export function applySyncHealthFromStatus(
             status.uploadError,
         ),
         userScopeHasSynced: isUserScopePrioritySynced(status),
-        programScopeHasSynced: isProgramScopePrioritySynced(status),
         connectingSinceMs,
     }, nowMs);
 }

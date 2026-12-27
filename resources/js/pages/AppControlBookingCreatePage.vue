@@ -155,7 +155,7 @@ const { tripRows, programTimezone } = useProgramTripSelectOptions({
     onlyScheduledOrBoardingTrips: true,
 });
 
-const { isTripFull, assertSeatForTicket, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef);
+const { hasSeats, assertSeats, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef);
 
 /** A full trip stays in the list: staff who look for it see why it is not possible. */
 const tripOptions = computed(() =>
@@ -171,7 +171,7 @@ const tripBlockedReason = computed((): string => {
     if (isTripGone.value) {
         return t('programsControlAdmin.tripUnavailable');
     }
-    return isTripFull(tripId.value) ? t('programsControl.capacityFull') : '';
+    return hasSeats(tripId.value, 1) ? '' : t('programsControl.capacityFull');
 });
 
 /** Not while the form is sent: the new booking may take the last seat. */
@@ -230,7 +230,7 @@ async function createBooking(
 ): Promise<void> {
     const booking = await runWithNotify(
         async () => {
-            await assertSeatForTicket(values.tripId);
+            await assertSeats(values.tripId, 1);
 
             return createWalkInBooking({
                 programId: programId.value,

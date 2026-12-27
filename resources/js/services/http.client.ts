@@ -212,6 +212,19 @@ export class JsonRequestError extends Error {
     }
 }
 
+/** The server refused without a sentence for people. */
+export class UnexplainedRequestError extends JsonRequestError {
+    constructor(url: string, status: number) {
+        super(`Request to ${url} failed with ${status}`, status);
+    }
+}
+
+function requestError(url: string, payload: unknown, status: number): JsonRequestError {
+    const message = (payload as { message?: unknown } | null)?.message;
+
+    return message == null ? new UnexplainedRequestError(url, status) : new JsonRequestError(String(message), status);
+}
+
 /** Nothing answered for the app: no network, no answer in time, or only a gateway or a Wi-Fi login page. */
 export class ServerUnreachableError extends Error {
     constructor(url: string, options?: ErrorOptions) {
@@ -252,10 +265,7 @@ export async function requestJson(url: string, options: JsonRequestOptions = {})
             dispatchAuthExpiredEvent();
         }
 
-        const message = String(
-            (payload as { message?: unknown })?.message ?? `Request to ${url} failed with ${response.status}`,
-        );
-        throw new JsonRequestError(message, response.status);
+        throw requestError(url, payload, response.status);
     }
 
     return payload;
@@ -295,10 +305,7 @@ export async function requestFormData(
             dispatchAuthExpiredEvent();
         }
 
-        const message = String(
-            (payload as { message?: unknown })?.message ?? `Request to ${url} failed with ${response.status}`,
-        );
-        throw new JsonRequestError(message, response.status);
+        throw requestError(url, payload, response.status);
     }
 
     return payload;

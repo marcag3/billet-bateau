@@ -29,7 +29,6 @@ export type SyncHealthSnapshot = {
     downloadError: string;
     uploadError: string;
     userScopeHasSynced: boolean;
-    programScopeHasSynced: boolean;
     connectingSinceMs: number | null;
     /** Since when the exchange with the server fails without a break, while the browser is online. */
     troubleSinceMs: number | null;
@@ -359,6 +358,33 @@ export function isNetworkMissing(snapshot: SyncHealthSnapshot): boolean {
         !snapshot.browserOnline ||
         (hasFailedRequest && isServerOutOfReach(snapshot))
     );
+}
+
+/**
+ * - `network`: a connection would be enough.
+ * - `blocked`: the server answers, but its data do not come. The sync status tells why.
+ */
+export type SyncObstacle = "network" | "blocked";
+
+/**
+ * What keeps the data from arriving, or null while they still can: a network that never answers and a
+ * server that fails get some time before they count.
+ *
+ * @param snapshot
+ * @param nowMs
+ */
+export function findSyncObstacle(
+    snapshot: SyncHealthSnapshot,
+    nowMs: number,
+): SyncObstacle | null {
+    if (isNetworkMissing(snapshot)) {
+        return "network";
+    }
+    if (!hasLasted(snapshot.troubleSinceMs, SYNC_ERROR_GRACE_MS, nowMs)) {
+        return null;
+    }
+
+    return isServerOutOfReach(snapshot) ? "network" : "blocked";
 }
 
 /**

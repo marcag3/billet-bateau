@@ -1,7 +1,6 @@
 {
     ":count × :title": ":count × :title",
     "A completed departure cannot be modified.": "Un départ terminé ne peut plus être modifié.",
-    "A completed departure cannot change status.": "Un départ terminé ne peut plus changer de statut.",
     "A departure start time is required when marking underway.": "Une heure de départ est requise pour marquer le départ « Sur l'eau ».",
     "A ticket type cannot depend on itself.": "Un type de billet ne peut pas dépendre de lui-même.",
     "Accept invitation": "Accepter l'invitation",
@@ -152,13 +151,12 @@
     "This link is no longer valid.": "Ce lien n'est plus valide.",
     "Each upload entry must be an object.": "Chaque entrée envoyée doit être un objet.",
     "If an account exists for that email, we sent a password reset link.": "Si un compte existe pour ce courriel, nous avons envoyé un lien pour réinitialiser le mot de passe.",
-    "Only a cancelled departure can be uncancelled.": "Seul un départ annulé peut être rétabli.",
-    "Only a completed departure can be reverted to underway.": "Seul un départ terminé peut être remis à l'état « Sur l'eau ».",
-    "Only an underway departure can be reverted to ready.": "Seul un départ sur l'eau peut être remis à l'état « Embarquement ».",
     "This action is unauthorized.": "Cette action n'est pas autorisée.",
     "This booking had been cancelled. This guest stays on the manifest, and the booking stays cancelled.": "Cette réservation avait été annulée. La personne reste au manifeste et la réservation reste annulée.",
     "This booking had been moved to another trip. This guest stays on the manifest without it: change or cancel the booking if they no longer need it.": "Cette réservation avait été déplacée à une autre sortie. La personne reste au manifeste, sans la réservation : modifiez ou annulez celle-ci si elle ne sert plus.",
     "Let :name know: the :time trip had been cancelled, and this booking with it.": "Prévenez :name : la sortie de :time avait été annulée, et cette réservation avec elle.",
+    "Let :name know: the cancellation of their booking on the :time trip was received after the departure, and no email was sent.": "Prévenez :name : l'annulation de sa réservation pour la sortie de :time a été reçue après le départ, et aucun courriel n'est parti.",
+    "The time change of the :time trip was received after the departure: :count guest was not told.|The time change of the :time trip was received after the departure: :count guests were not told.": "Le changement d'heure de la sortie de :time a été reçu après le départ : :count client n'a pas été prévenu.|Le changement d'heure de la sortie de :time a été reçu après le départ : :count clients n'ont pas été prévenus.",
     "This departure had been cancelled. This guest is on its manifest: check where they are.": "Ce départ avait été annulé. La personne est à son manifeste : vérifiez où elle se trouve.",
     "This departure had already arrived. This guest was added to its manifest: check that they were on board.": "Ce départ était déjà arrivé. La personne a été ajoutée à son manifeste : vérifiez qu'elle était à bord.",
     "Guests had boarded this departure from another device. They stay on its manifest: check where they are.": "Des personnes avaient été embarquées sur ce départ depuis un autre appareil. Elles restent à son manifeste : vérifiez où elles se trouvent.",
@@ -182,6 +180,8 @@
     "This departure left before this change: it stays under way.": "Ce départ a eu lieu avant ce changement : il reste en cours.",
     "This departure was also recorded or corrected on another device, at :time: it stays under way. If it is wrong, undo it again.": "Ce départ a aussi été noté ou corrigé sur un autre appareil, à :time : il reste en cours. S'il est faux, annulez-le de nouveau.",
     "This arrival was also recorded or corrected on another device, at :time: the trip stays completed. If it is wrong, undo it again.": "Cette arrivée a aussi été notée ou corrigée sur un autre appareil, à :time : la sortie reste terminée. Si elle est fausse, annulez-la de nouveau.",
+    "The departure time was also recorded or corrected on another device: it stays at :time. If it is wrong, correct it again.": "L'heure de départ a aussi été notée ou corrigée sur un autre appareil : elle reste à :time. Si elle est fausse, corrigez-la de nouveau.",
+    "The arrival time was also recorded or corrected on another device: it stays at :time. If it is wrong, correct it again.": "L'heure d'arrivée a aussi été notée ou corrigée sur un autre appareil : elle reste à :time. Si elle est fausse, corrigez-la de nouveau.",
     "Application is already installed.": "L'application est déjà installée.",
     "Your password has been changed.": "Votre mot de passe a été modifié.",
     "Your password has been reset.": "Votre mot de passe a été réinitialisé.",
@@ -197,5 +197,8 @@
     "This password reset link will expire in :count minutes.": "Ce lien expirera dans :count minutes.",
     "If you did not request a password reset, no further action is required.": "Si vous n'avez pas fait cette demande, vous n'avez rien à faire.",
     "This link no longer works. Use the one in the latest email, or change your address again in your profile.": "Ce lien ne fonctionne plus. Utilisez celui du dernier courriel, ou changez de nouveau votre adresse dans votre profil.",
-    "Another account already uses this address.": "Un autre compte utilise déjà cette adresse."
+    "Another account already uses this address.": "Un autre compte utilise déjà cette adresse.",
+    "Boat tours": "Sorties en bateau",
+    ":start to :end": "Du :start au :end",
+    "Choose a boat tour and book your seats online.": "Choisissez une sortie en bateau et réservez vos places en ligne."
 }

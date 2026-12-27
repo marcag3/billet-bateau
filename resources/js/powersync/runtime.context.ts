@@ -1,14 +1,13 @@
 import type { Ref, ShallowRef } from "vue";
 import type { PowerSyncDatabase } from "@powersync/web";
 import { bootstrapAppPowerSync, teardownAppPowerSync } from "./bootstrap";
-import { refreshOutboxSnapshot, useAppPowerSyncOutbox } from "./outbox";
+import { countOutboxWrites, useAppPowerSyncOutbox } from "./outbox";
 import {
     activeProgramIdRef,
     collectionRefs,
     currentUserIdRef,
     errorMessage,
     hasBootstrappedCollection,
-    initialProgramScopeSyncComplete,
     initialUserScopeSyncComplete,
     isLoading,
     outboxCommitError,
@@ -32,7 +31,7 @@ export type AppPowerSyncContext = {
     getActiveProgramIdRef: typeof getActiveProgramIdRef;
     bootstrapAppPowerSync: typeof bootstrapAppPowerSync;
     teardownAppPowerSync: typeof teardownAppPowerSync;
-    refreshOutboxSnapshot: typeof refreshOutboxSnapshot;
+    countOutboxWrites: typeof countOutboxWrites;
     useAppPowerSyncOutbox: typeof useAppPowerSyncOutbox;
     useSyncHealth: typeof useSyncHealth;
     syncHealthSnapshot: ShallowRef<SyncHealthSnapshot>;
@@ -41,7 +40,6 @@ export type AppPowerSyncContext = {
     programsDeserializationError: Ref<unknown>;
     hasBootstrappedCollection: Ref<boolean>;
     initialUserScopeSyncComplete: Ref<boolean>;
-    initialProgramScopeSyncComplete: Ref<boolean>;
     persistenceUnavailable: Ref<boolean>;
     persistenceLimitedMessage: typeof persistenceLimitedMessage;
     powerSyncDbRef: ShallowRef<PowerSyncDatabase | null>;
@@ -57,7 +55,7 @@ const appPowerSyncContext: AppPowerSyncContext = {
     getActiveProgramIdRef,
     bootstrapAppPowerSync,
     teardownAppPowerSync,
-    refreshOutboxSnapshot,
+    countOutboxWrites,
     useAppPowerSyncOutbox,
     useSyncHealth,
     syncHealthSnapshot,
@@ -66,7 +64,6 @@ const appPowerSyncContext: AppPowerSyncContext = {
     programsDeserializationError,
     hasBootstrappedCollection,
     initialUserScopeSyncComplete,
-    initialProgramScopeSyncComplete,
     persistenceUnavailable,
     persistenceLimitedMessage,
     powerSyncDbRef,

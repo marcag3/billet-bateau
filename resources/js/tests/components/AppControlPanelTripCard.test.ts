@@ -3,10 +3,8 @@ import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/t
 import { Quasar } from 'quasar';
 import AppControlPanelTripCard from '../../components/control-panel/AppControlPanelTripCard.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
-import {
-    groupTicketsByBookingId,
-    type ControlPanelBookingTicketRow,
-} from '../../utilities/control-panel-manifest';
+import type { ControlPanelBookingTicketRow } from '../../utilities/control-panel-manifest';
+import { cardSeats } from '../mocks/card-seats';
 
 vi.mock('vue-i18n', () => ({
     useI18n: () => ({
@@ -17,7 +15,7 @@ vi.mock('vue-i18n', () => ({
 
 vi.mock('../../composables/useCancellationDialogs', () => ({
     useCancellationDialogs: () => ({
-        confirmCancelBooking: ({ onOk }: { onOk: () => void }) => onOk(),
+        confirmCancelBooking: ({ onOk }: { onOk: (announced: object) => void }) => onOk({ isEmailAnnounced: true }),
         confirmRemovePassenger: ({ onOk }: { onOk: () => void }) => onOk(),
     }),
 }));
@@ -69,11 +67,7 @@ function mountCard(
         trip: { id: 'trip-1', scheduled_departure_at: DEPARTURE, capacity },
         voyage: null,
         passengers: [],
-        bookedCount: 1,
-        activeBookedCount: 1,
-        pendingBookingGroups: groupTicketsByBookingId([bookedTicket]),
-        activePendingBookingGroups: groupTicketsByBookingId([bookedTicket]),
-        releasedBookingGroups: groupTicketsByBookingId([releasedTicket]),
+        ...cardSeats({ capacity, pending: [bookedTicket], released: [releasedTicket] }),
         ticketTypeIdsByTicketId: {},
         initialBoatIds: [],
         initialGuideIds: [],
@@ -155,9 +149,7 @@ describe('AppControlPanelTripCard list', () => {
                 booking_id: ticket.booking_id,
                 booking_ticket_id: ticket.id,
             })),
-            bookedCount: pending.length,
-            pendingBookingGroups: groupTicketsByBookingId(pending),
-            releasedBookingGroups: [],
+            ...cardSeats({ capacity, status, passengers: tickets.slice(0, boarded), pending }),
             ticketTypeIdsByTicketId: Object.fromEntries(tickets.map((ticket) => [ticket.id, 'adult'])),
             initialBoatIds: [],
             initialGuideIds: [],
@@ -227,7 +219,26 @@ describe('AppControlPanelTripCard list', () => {
         const [remove] = await openMenu(wrapper, 'programsControl.moreActionsName Late');
         expect(remove.textContent).toContain('programsControl.removeWalkInName Late');
         remove.click();
-        expect(wrapper.emitted('remove-booking')).toEqual([['booking-late']]);
+        expect(wrapper.emitted('remove-booking')).toEqual([['booking-late', { isEmailAnnounced: true }]]);
+    });
+
+    it('offers to remove a booking whose seats were given away, like the bookings page', async () => {
+        const wrapper = mountCard(minutesBeforeDeparture(1));
+
+        const [remove] = await openMenu(wrapper, 'programsControl.moreActionsName Released');
+        expect(remove.textContent).toContain('programsControl.removeWalkInName Released');
+    });
+
+    it.each([
+        ['on the water, with an absent guest', 'underway', [lateTicket], true],
+        ['back, with an absent guest', 'completed', [lateTicket], true],
+        ['on the water, with everyone on board', 'underway', [], false],
+        ['still to leave', 'ready', [lateTicket], false],
+        ['cancelled', 'cancelled', [lateTicket], false],
+    ])('says once why an absent guest cannot be cancelled: %s', (_state, status, absent, isSaid) => {
+        const wrapper = mountGroup(groupCard(status, 2, absent));
+
+        expect(wrapper.text().split('programsControl.cancelBookingAfterDeparture')).toHaveLength(isSaid ? 2 : 1);
     });
 
     it('cancels a trip from its menu, until the departure', async () => {
@@ -262,6 +273,21 @@ describe('AppControlPanelTripCard list', () => {
 
         await wrapper.setProps({ nowMs: Date.parse('2026-06-16T04:00:00Z') });
         expect(wrapper.find(restore).exists()).toBe(false);
+    });
+
+    it.each([
+        { status: null, buttons: ['addWalkInSeats', 'moreActionsTrip'] },
+        { status: 'draft', buttons: ['addWalkInSeats', 'moreActionsTrip'] },
+        { status: 'ready', buttons: ['departName', 'addWalkInSeats', 'moreActionsTrip'] },
+        { status: 'underway', buttons: ['arrive', 'moreActionsTrip'] },
+        { status: 'completed', buttons: [] },
+        { status: 'cancelled', buttons: ['uncancelTrip'] },
+    ])('has the buttons of its status: $status', ({ status, buttons }) => {
+        const labels = mountGroup(groupCard(status, 0, []))
+            .findAll('button')
+            .map((item) => item.attributes('aria-label')?.match(/programsControl\.(?!actionForDeparture)(\w+)/)?.[1]);
+
+        expect(labels).toEqual(buttons);
     });
 
     it('says how many people were on board a cancelled trip, and who', () => {

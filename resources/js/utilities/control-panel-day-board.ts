@@ -10,6 +10,8 @@ import {
 } from './program-timezone-datetime';
 import { distinctNames } from './control-panel-manifest';
 import { resolveTripDisplayStatus } from './trip-display-status';
+import type { TripSeats } from './trip-seats';
+import { isBeforeDeparture, isTripFinished } from './trip-voyage';
 
 export type ControlPanelDayStats = {
     /** Reservations not yet checked in (pre-departure). */
@@ -115,20 +117,6 @@ export function otherDayOfTrip(
     return ymd === programTodayYmd(timezone, nowMs) ? null : ymd;
 }
 
-export function hasControlPanelTripDeparted(
-    voyage: { status?: string | null } | null,
-): boolean {
-    if (voyage == null) {
-        return false;
-    }
-    const status = String(voyage.status ?? '').trim();
-    return (
-        status === 'underway' ||
-        status === 'completed' ||
-        status === 'cancelled'
-    );
-}
-
 export function resolveControlPanelDepartedAssignmentLabels(
     boatIds: readonly string[],
     guideIds: readonly string[],
@@ -151,13 +139,6 @@ export function resolveControlPanelDepartedAssignmentLabels(
     };
 }
 
-export function isControlPanelTripFinished(
-    voyage: { status?: string | null } | null,
-): boolean {
-    const displayStatus = resolveTripDisplayStatus(voyage?.status);
-    return displayStatus === 'returned' || displayStatus === 'cancelled';
-}
-
 /**
  * Whether a trip should have left by now: its time has passed on the clock, to the minute, and nothing says
  * that it left or was cancelled. The planned departure counts when staff set one, since the panel shows it.
@@ -172,7 +153,7 @@ export function isTripLate(
 
     return (
         departureAt !== null &&
-        !hasControlPanelTripDeparted(voyage) &&
+        isBeforeDeparture(voyage) &&
         nowMs >= Date.parse(departureAt) + 60_000
     );
 }
@@ -228,51 +209,19 @@ export function voyageArrivedOnDateYmd(
 }
 
 type ControlPanelDayStatsCardInput = {
-    activeBookedCount: number;
+    seats: Pick<TripSeats, 'awaited' | 'capacity'>;
     passengers: readonly unknown[];
-    activePendingBookingGroups: readonly { ticketCount: number }[];
-    voyage: (ControlPanelStatsVoyage & { status?: string | null }) | null;
-    trip: { capacity: number | null };
+    voyage: { status?: string | null } | null;
 };
 
-/** Occupied seats on a trip card (matches trip card passenger count). */
-export function controlPanelCardOccupiedCount(card: {
-    voyage: { status?: string | null } | null;
-    bookedCount: number;
-    passengers: readonly unknown[];
-    pendingBookingGroups: readonly { ticketCount: number }[];
-}): number {
-    if (card.voyage == null) {
-        return card.bookedCount;
-    }
-
-    const displayStatus = resolveTripDisplayStatus(card.voyage.status);
-    if (displayStatus === 'on_water' || displayStatus === 'returned') {
-        return card.passengers.length;
-    }
-
-    return controlPanelCardReservedCount(card);
-}
-
-/** Seats that no other guest can take: after the departure, an absent guest still holds theirs. */
-export function controlPanelCardReservedCount(card: {
-    passengers: readonly unknown[];
-    pendingBookingGroups: readonly { ticketCount: number }[];
-}): number {
-    const pending = card.pendingBookingGroups.reduce(
-        (sum, group) => sum + group.ticketCount,
-        0,
-    );
-    return card.passengers.length + pending;
-}
-
 /** Boarded and expected passengers shown in the departure dialog. */
-export function controlPanelDepartureCounts(
-    card: Parameters<typeof controlPanelCardOccupiedCount>[0],
-): { boarded: number; expected: number } {
+export function controlPanelDepartureCounts(card: {
+    seats: Pick<TripSeats, 'shown'>;
+    passengers: readonly unknown[];
+}): { boarded: number; expected: number } {
     return {
         boarded: card.passengers.length,
-        expected: controlPanelCardOccupiedCount(card),
+        expected: card.seats.shown,
     };
 }
 
@@ -287,24 +236,26 @@ const LATE_DEPARTURE_LIMIT_MS = 30 * 60_000;
  * @param cards Trips on the screen, in the order of their departures.
  */
 export function controlPanelOpeningTripId(
-    cards: readonly (Parameters<typeof controlPanelCardOccupiedCount>[0] & {
+    cards: readonly {
         trip: { id: string; scheduled_departure_at: string | null };
-    })[],
+        voyage: { status?: string | null } | null;
+        seats: Pick<TripSeats, 'shown'>;
+    }[],
     nowMs: number,
 ): string | null {
     const nextToLeave = cards.find((card) => {
-        if (hasControlPanelTripDeparted(card.voyage)) {
+        if (!isBeforeDeparture(card.voyage)) {
             return false;
         }
         const lateMs = nowMs - Date.parse(String(card.trip.scheduled_departure_at));
         return (
             lateMs <= 0 ||
-            (lateMs <= LATE_DEPARTURE_LIMIT_MS && controlPanelCardOccupiedCount(card) > 0)
+            (lateMs <= LATE_DEPARTURE_LIMIT_MS && card.seats.shown > 0)
         );
     });
     const card =
         nextToLeave ??
-        cards.filter(({ voyage }) => !isControlPanelTripFinished(voyage)).at(-1) ??
+        cards.filter(({ voyage }) => !isTripFinished(voyage)).at(-1) ??
         cards.at(-1);
 
     return card === undefined ? null : String(card.trip.id);
@@ -313,28 +264,6 @@ export function controlPanelOpeningTripId(
 /** The first day with a trip after this one. `tripDateYmds` is in order. */
 export function nextTripDateYmd(tripDateYmds: readonly string[], ymd: string): string | null {
     return tripDateYmds.find((candidate) => candidate > ymd) ?? null;
-}
-
-/** Booked-stat bucket: reservations not yet checked in. */
-export function controlPanelCardBookedStatCount(
-    card: ControlPanelDayStatsCardInput,
-): number {
-    if (card.voyage == null) {
-        return card.activeBookedCount;
-    }
-
-    const displayStatus = resolveTripDisplayStatus(card.voyage.status);
-    if (displayStatus === 'on_water' || displayStatus === 'returned') {
-        return 0;
-    }
-    if (displayStatus === 'cancelled') {
-        return card.activeBookedCount;
-    }
-
-    return card.activePendingBookingGroups.reduce(
-        (sum, group) => sum + group.ticketCount,
-        0,
-    );
 }
 
 /** Checked-in passengers waiting to depart (boarding phase only). */
@@ -357,13 +286,6 @@ export function controlPanelCardCheckedInStatCount(
     return card.passengers.length;
 }
 
-function tripCapacitySeats(capacity: number | null): number {
-    if (capacity == null || !Number.isFinite(Number(capacity))) {
-        return 0;
-    }
-    return Math.max(0, Math.floor(Number(capacity)));
-}
-
 /** Derive toolbar stats from all trip cards on the selected day (independent of finished-trip visibility). */
 export function computeControlPanelDayStatsFromCards(
     cards: readonly ControlPanelDayStatsCardInput[],
@@ -375,9 +297,9 @@ export function computeControlPanelDayStatsFromCards(
     let returned = 0;
     let places = 0;
     for (const card of cards) {
-        booked += controlPanelCardBookedStatCount(card);
+        booked += card.seats.awaited;
         checkedIn += controlPanelCardCheckedInStatCount(card);
-        places += tripCapacitySeats(card.trip.capacity);
+        places += card.seats.capacity ?? 0;
         if (card.voyage == null) {
             continue;
         }

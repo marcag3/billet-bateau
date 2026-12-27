@@ -10,7 +10,7 @@
 - **`user_scope`** (`auto_subscribe: true`): the user's programs. Always subscribed.
 - **`program_scope`**: program-scoped data (template days, boats, trips, …). Needs a `program_id`.
 
-`activeProgramIdRef` in `resources/js/powersync/app-powersync.runtime.ts` drives the `program_scope` subscription. The router guard in `resources/js/router/index.ts` sets it on routes with `meta.requiresSelectedProgram`.
+`activeProgramIdRef` in `resources/js/powersync/powersync-runtime-state.ts` drives the `program_scope` subscription, in `streams.ts`. The router guard in `resources/js/router/index.ts` sets it on routes with `meta.requiresSelectedProgram`.
 
 **Symptom: no program-scoped data appears, even though PostgreSQL has it.** That means `program_scope` was never subscribed. Check that `activeProgramIdRef` is set and that the `accessible_program_ids` CTE includes the user's programs.
 
@@ -34,6 +34,7 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 
 | Concern                    | File                                                     |
 | -------------------------- | -------------------------------------------------------- |
+| Local writes (`writeLocally()`) | `resources/js/powersync/local-writes.ts`                |
 | Connector (client upload)  | `resources/js/services/powersync.connector.ts`           |
 | Refused writes, warnings, blocked queue | `resources/js/powersync/upload-{notices,queue-block}.ts` |
 | Upload controller          | `app/Http/Controllers/Api/PowerSyncUploadController.php` |
@@ -55,11 +56,11 @@ For now, every product is free, and trips run in the summer: price and payment w
 
 PHP, Composer and npm run inside the `laravel.test` container. These instructions write commands bare: prefix each one with `docker compose exec -T laravel.test`. Git runs on the host.
 
-Before every push, `composer check` must pass, along with the PHP tests your change affects. It runs Pint, PHPStan, typecheck, ESLint and Vitest without changing a file, and its final table shows which one failed.
+Before every push, `composer check` must pass, along with the PHP tests your change affects. It runs Pint, PHPStan, typecheck, ESLint, knip (unused files and exports) and Vitest without changing a file, and its final table shows which one failed.
 
-When another session has changes in the tree, they can fail these checks or hide a failure. `docs/agents/check-commit.sh`, run on the host, does the same checks and the PHP suite on a clean copy of the last commit.
+When another session has changes in the tree, they can fail these checks or hide a failure. `docs/agents/check-commit.sh`, run on the host, does the same checks and the PHP suite on a clean copy of the last commit, and remembers a success for a day.
 
-To try the app by hand, run `php artisan db:seed --class=LocalDemoSeeder`: it adds a full trip leaving in 5 minutes, a trip in each other state (boarding, on the water, completed, cancelled), an overbooked one, and two empty trips to book online (in 3 and 24 hours); `database/seeders/LocalDemoSeeder.php` holds the login. Sign in on `http://127.0.0.1/app/login`: `localhost` may hold someone else's session, with unsent data.
+To try the app by hand, run `php artisan db:seed --class=LocalDemoSeeder`: it adds a full trip leaving in 5 minutes, a trip in each other state (boarding, on the water, completed, cancelled), an overbooked one, and two empty trips to book online (in 3 and 24 hours). A second program, « Essai Paris », has one trip in another time zone, to see what mixes two programs. `database/seeders/LocalDemoSeeder.php` holds the login. Sign in on `http://127.0.0.1/app/login`: `localhost` may hold someone else's session, with unsent data.
 
 ## Breaking changes
 
@@ -89,7 +90,7 @@ Other agent sessions may be editing this same working tree. Commit your own file
 
 ## Foundational Context
 
-This application is a Laravel application running on PHP 8.5. Always use the APIs that match the installed major version of each package — do not assume a version.
+This application is a Laravel application running on PHP 8.6. Always use the APIs that match the installed major version of each package — do not assume a version.
 
 Before relying on a package's API, confirm its installed version:
 - PHP packages: run `composer show --direct` to list direct dependencies with versions, or `composer show <vendor/package>` for a single package.

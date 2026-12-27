@@ -12,22 +12,6 @@ use Illuminate\Support\Str;
 
 final class BookingMailFormatter
 {
-    /**
-     * What the emails about an active booking read, with their calendar file and their buttons.
-     *
-     * @var list<string>
-     */
-    public const array RELATIONS = [
-        'program:id,name,slug,is_active,end_date,email_signature,line_1,line_2,city,postal_code,country,timezone',
-        'trip:id,scheduled_departure_at,product_id',
-        'trip.product:id,name,description,water_route_id',
-        'trip.product.waterRoute:id,duration_minutes',
-        'trip.voyages:id,trip_id,status',
-        'checkIn:id,booking_id',
-        'passengers:id,booking_id',
-        'bookingTickets.ticketType:id,title',
-    ];
-
     public static function formatTicketSummary(Booking $booking): string
     {
         /** @var Collection<int, string> $lines */

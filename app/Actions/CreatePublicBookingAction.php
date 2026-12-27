@@ -10,7 +10,9 @@ use App\Models\Customer;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
+use App\Notifications\BookingConfirmationNotification;
 use App\Support\AppLocale;
+use App\Support\BookingMail;
 use App\Support\Bookings\GuestBookingLimit;
 use App\Support\Bookings\TicketTypeDependencies;
 use App\Support\Bookings\TripTicketConstraints;
@@ -22,8 +24,6 @@ use Illuminate\Validation\ValidationException;
 
 final class CreatePublicBookingAction
 {
-    public function __construct(private readonly CancelPublicBookingAction $cancelAction) {}
-
     /**
      * The booking is confirmed right away for a customer signed in with the same email address.
      * Otherwise it is on hold until the guest confirms the address.
@@ -184,7 +184,7 @@ final class CreatePublicBookingAction
                 'contact_email' => $data->contact_email,
                 'contact_phone' => $contactPhone,
                 'contact_locale' => AppLocale::normalize($data->locale),
-                'cancel_token_hash' => CancelPublicBookingAction::hashToken($plainCancelToken),
+                'cancel_token_hash' => Booking::hashCancelToken($plainCancelToken),
                 'cancel_token' => $plainCancelToken,
                 'guest_token_hash' => Booking::hashGuestToken($guestToken),
                 'customer_id' => $customer?->getKey(),
@@ -212,13 +212,11 @@ final class CreatePublicBookingAction
         });
 
         if ($booking->isConfirmed()) {
-            SendBookingConfirmationNotificationAction::run($booking);
+            BookingMail::send($booking, new BookingConfirmationNotification($booking));
         } else {
             SendBookingEmailLinkAction::dispatch($booking);
         }
 
-        $booking->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
-
-        return PublicBookingCreatedData::forBooking($booking, $this->cancelAction->toPreviewData($booking), $guestToken);
+        return PublicBookingCreatedData::forBooking($booking, $guestToken);
     }
 }

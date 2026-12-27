@@ -7,9 +7,12 @@ use App\Enums\PublicBookingStatus;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\CustomerLink;
+use App\Notifications\BookingConfirmationNotification;
+use App\Support\BookingMail;
 use App\Support\Bookings\BookingEmailLimit;
+use App\Support\Bookings\BookingLifecycle;
+use App\Support\Bookings\BookingLock;
 use App\Support\Bookings\GuestBookingLimit;
-use App\Support\Bookings\GuestBookingLock;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -21,14 +24,14 @@ use Illuminate\Validation\ValidationException;
  */
 final class PublicBookingHoldAction
 {
-    public function __construct(private readonly CancelPublicBookingAction $cancelAction) {}
+    public function __construct(private readonly BookingLifecycle $lifecycle) {}
 
     /**
      * @throws ModelNotFoundException
      */
     public function show(#[\SensitiveParameter] string $token): PublicBookingCreatedData
     {
-        return $this->toData($this->find($token));
+        return PublicBookingCreatedData::forBooking($this->find($token));
     }
 
     /**
@@ -54,7 +57,7 @@ final class PublicBookingHoldAction
 
         SendBookingEmailLinkAction::dispatch($booking);
 
-        return $this->toData($booking);
+        return PublicBookingCreatedData::forBooking($booking);
     }
 
     /**
@@ -91,23 +94,22 @@ final class PublicBookingHoldAction
             BookingEmailLimit::hit($locked);
 
             if ($signedInCustomer?->email === $email) {
-                $locked->customer_id = $signedInCustomer->getKey();
-                $locked->markConfirmed();
+                $this->lifecycle->confirmByGuest($locked, $signedInCustomer);
                 CustomerLink::useAllOf($locked);
+            } else {
+                $locked->save();
             }
-
-            $locked->save();
 
             return $locked;
         });
 
         if ($booking->isConfirmed()) {
-            SendBookingConfirmationNotificationAction::run($booking);
+            BookingMail::send($booking, new BookingConfirmationNotification($booking));
         } else {
             SendBookingEmailLinkAction::dispatch($booking);
         }
 
-        return $this->toData($booking);
+        return PublicBookingCreatedData::forBooking($booking);
     }
 
     private function find(#[\SensitiveParameter] string $token): Booking
@@ -121,7 +123,7 @@ final class PublicBookingHoldAction
     private function lock(Booking $booking): Booking
     {
         $this->assertOnHold($booking);
-        $locked = GuestBookingLock::acquire($booking, 'booking');
+        $locked = BookingLock::acquireForGuest($booking, 'booking');
         $this->assertOnHold($locked);
 
         return $locked;
@@ -134,12 +136,5 @@ final class PublicBookingHoldAction
         if ($refusal !== null) {
             throw ValidationException::withMessages(['booking' => [$refusal]]);
         }
-    }
-
-    private function toData(Booking $booking): PublicBookingCreatedData
-    {
-        $booking->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
-
-        return PublicBookingCreatedData::forBooking($booking, $this->cancelAction->toPreviewData($booking));
     }
 }

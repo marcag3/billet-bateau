@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PublicBookingStatus;
 use App\Support\AppLocale;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,6 +39,27 @@ class Customer extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Every booking made with their verified address, on hold and expired ones included. Someone else may have typed
+     * the address: until the customer confirms such a booking, they can only confirm or cancel it.
+     *
+     * @return Builder<Booking>
+     */
+    public function bookings(): Builder
+    {
+        return Booking::query()->forEmail($this->email);
+    }
+
+    /**
+     * Those that still wait to be confirmed. See {@see PublicBookingStatus::Pending}.
+     *
+     * @return Builder<Booking>
+     */
+    public function bookingsOnHold(): Builder
+    {
+        return Booking::query()->onHoldForEmail($this->email);
     }
 
     /**

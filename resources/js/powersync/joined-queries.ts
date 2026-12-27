@@ -84,47 +84,7 @@ export interface TripWithRelationsRow {
     productBannerObjectKey: string | null;
 }
 
-/**
- * Build a query fragment that joins trips -> products -> boat_types / water_routes.
- * Chain `.where()` on the returned builder **before** calling `.select(...)`.
- *
- * @example
- * ```ts
- * return joinTripsWithRelationsFrom(qb, col, pCol, btCol, wrCol)
- *   .where(({ trip }) => eq(trip.program_id, pid))
- *   .select(selectTripWithRelationsProjection)
- *   .orderBy(({ trip }) => queryRef(trip).scheduled_departure_at, "asc")
- * ```
- */
-export function selectTripWithRelationsProjection({
-    trip,
-    product,
-    boatType,
-    waterRoute,
-}: {
-    trip: Record<string, unknown>;
-    product: Record<string, unknown>;
-    boatType: Record<string, unknown>;
-    waterRoute: Record<string, unknown>;
-}) {
-    return {
-        id: queryRef(trip).id,
-        program_id: queryRef(trip).program_id,
-        product_id: queryRef(trip).product_id,
-        product_name: queryRef(product).name,
-        scheduled_departure_at: queryRef(trip).scheduled_departure_at,
-        ticket_setup: queryRef(trip).ticket_setup,
-        boat_type_id: queryRef(product).boat_type_id,
-        water_route_id: queryRef(product).water_route_id,
-        capacity: queryRef(product).capacity,
-        boatTypeName: queryRef(boatType).name,
-        waterRouteName: queryRef(waterRoute).name,
-        waterRouteDurationMinutes: queryRef(waterRoute).duration_minutes,
-        waterRoutePreparationMinutes: queryRef(waterRoute).preparation_minutes,
-        productBannerObjectKey: queryRef(product).banner_object_key,
-    };
-}
-
+/** Joins trips -> products -> boat_types / water_routes. */
 export function joinTripsWithRelationsFrom<
     T extends Collection<any, string | number>,
     P extends Collection<any, string | number>,

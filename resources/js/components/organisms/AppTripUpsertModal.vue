@@ -139,7 +139,7 @@
                     v-if="modalMode === 'edit' && currentTrip"
                     :label="t('tripsList.editSection')"
                 >
-                    <div v-if="areVoyagesReady" class="row items-center gap-2 mb-4">
+                    <div v-if="areTripsReady" class="row items-center gap-2 mb-4">
                         <AppTripStatusChip :voyage-status="currentVoyage?.status" class="m-0!" data-testid="trip-state" />
                         <q-btn
                             v-if="voyageRoute"
@@ -196,6 +196,7 @@ import {
     useTripModalUpsert,
     type TripModalBaseRouteName,
 } from "../../composables/useTripModalUpsert";
+import type { ProgramTrip } from "../../composables/useProgramTrips";
 import AppTripStatusChip from "../ui/AppTripStatusChip.vue";
 import AppCardSection from "../ui/AppCardSection.vue";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
@@ -203,6 +204,10 @@ import AppTripForm from "../molecules/AppTripForm.vue";
 
 const props = defineProps<{
     routeName: TripModalBaseRouteName;
+    /** All the trips of the program, those outside of its dates too. */
+    trips: ProgramTrip[];
+    /** Whether they are loaded, with their departures. */
+    areTripsReady: boolean;
 }>();
 
 const { t } = useI18n();
@@ -220,7 +225,6 @@ const {
     tripCreateSeed,
     tripFormSeed,
     currentTrip,
-    areVoyagesReady,
     currentVoyage,
     voyageRoute,
     neighbors,
@@ -237,6 +241,7 @@ const {
     modalDescription,
 } = useTripModalUpsert(
     props.routeName,
+    () => props.trips,
     () => dialogRef.value?.confirmDiscard() ?? true,
 );
 

@@ -2,31 +2,29 @@
 
 namespace App\Console\Commands;
 
-use App\Actions\CancelPublicBookingAction;
 use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Notifications\BookingDepartureReminderNotification;
-use App\Support\AppLocale;
-use App\Support\BookingMailFormatter;
+use App\Support\BookingMail;
+use App\Support\Bookings\GuestBookingRights;
 use App\Support\DepartureReminderSchedule;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Notification;
 use Throwable;
 
 class SendBookingDepartureRemindersCommand extends Command
 {
     protected $signature = 'bookings:send-departure-reminders';
 
-    protected $description = 'Send public bookings their reminder emails: 48 hours before departure and on the morning of departure.';
+    protected $description = 'Send the guests of confirmed bookings their reminder emails: 48 hours before departure and on the morning of departure.';
 
-    public function handle(CancelPublicBookingAction $cancelAction): int
+    public function handle(): int
     {
         $sentCount = 0;
 
         Booking::query()
-            ->whereNotNull('cancel_token_hash')
-            ->whereNotNull('contact_email')
+            ->withContactEmail()
             ->whereNull('confirmation_expires_at')
+            ->has('bookingTickets')
             ->whereNull(DepartureReminder::Morning->value)
             ->whereHas('trip', static function ($query): void {
                 $query->whereBetween('scheduled_departure_at', [
@@ -34,12 +32,13 @@ class SendBookingDepartureRemindersCommand extends Command
                     now()->addHours(DepartureReminderSchedule::EARLY_HOURS_BEFORE_DEPARTURE),
                 ]);
             })
-            ->with(BookingMailFormatter::RELATIONS)
-            ->chunkById(100, function ($bookings) use ($cancelAction, &$sentCount): void {
+            ->chunkById(100, function ($bookings) use (&$sentCount): void {
+                BookingMail::loadFor($bookings);
+
                 foreach ($bookings as $booking) {
                     $reminder = DepartureReminderSchedule::dueReminder($booking, now());
 
-                    if ($reminder === null || $cancelAction->cancellationBlockReason($booking) !== null) {
+                    if ($reminder === null || GuestBookingRights::blockReason($booking) !== null) {
                         continue;
                     }
 
@@ -71,13 +70,7 @@ class SendBookingDepartureRemindersCommand extends Command
         }
 
         try {
-            Notification::route('mail', $booking->contact_email)
-                ->notify(
-                    (new BookingDepartureReminderNotification($booking, $reminder))
-                        ->locale(AppLocale::normalize($booking->contact_locale)),
-                );
-
-            return true;
+            return BookingMail::send($booking, new BookingDepartureReminderNotification($booking, $reminder));
         } catch (Throwable $exception) {
             Booking::query()->whereKey($booking->getKey())->update([$reminder->value => null]);
 

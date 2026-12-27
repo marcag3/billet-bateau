@@ -133,6 +133,8 @@ export default defineConfig(({ mode }) => {
             globals: true,
             // show the logs of failing tests only
             silent: 'passed-only',
+            // the checks of a commit run side by side, and a page that mounts in 1 s alone can then take over 5 s
+            testTimeout: 15_000,
             // simulate DOM with happy-dom, and fail on the timers that outlive their test
             // (requires installing happy-dom as a peer dependency)
             environment: './resources/js/tests/late-timers.environment.ts',

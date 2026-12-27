@@ -85,7 +85,9 @@ final class ApplyVoyageGuidePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if ($existing !== null) {
-            $this->assertCanChange($this->existingVoyageOrFail((string) $existing->voyage_id), $userId);
+            $existingVoyage = $this->existingVoyageOrFail((string) $existing->voyage_id);
+            $this->assertProgramUnchanged($existingVoyage->program_id, $voyage->program_id);
+            $this->assertCanChange($existingVoyage, $userId);
         }
 
         if ($existing === null) {

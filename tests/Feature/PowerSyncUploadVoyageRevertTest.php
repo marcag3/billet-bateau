@@ -186,6 +186,156 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
         $this->assertTrue($voyage->refresh()->started_at->equalTo('2026-07-01T13:55:00Z'));
     }
 
+    public function test_a_departure_corrected_then_undone_offline_keeps_the_one_of_another_device(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update(['status' => VoyageStatus::Underway, 'started_at' => '2026-07-01T14:10:00Z']);
+        $changes = [
+            ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.789Z'],
+            ['started_at' => '2026-07-01T13:55:00.000Z', 'replaced_started_at' => '2026-07-01T14:00:00.789Z'],
+            ['status' => 'ready', 'started_at' => null, 'undone_started_at' => '2026-07-01T13:55:00.000Z'],
+        ];
+
+        // Only the undo is refused: staff read one reason, about the last thing they did.
+        foreach (range(1, 2) as $ignored) {
+            $this->upload($user, $voyage, ...$changes)
+                ->assertJsonPath('results.*.status', ['applied', 'applied', 'rejected'])
+                ->assertJsonPath('results.2.errors.voyage', [
+                    'This departure was also recorded or corrected on another device, at 10:10 AM: it stays under way. If it is wrong, undo it again.',
+                ]);
+
+            $this->assertSame(VoyageStatus::Underway, $voyage->refresh()->status);
+            $this->assertTrue($voyage->started_at->equalTo('2026-07-01T14:10:00Z'));
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $recorded
+     * @param  array<string, string>  $correction
+     */
+    #[DataProvider('correctionsMadeTooLate')]
+    public function test_a_time_corrected_offline_does_not_replace_the_one_of_another_device(array $recorded, array $correction, string $reason): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update(['status' => VoyageStatus::Underway, ...$recorded]);
+
+        $this->upload($user, $voyage, $correction)
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors.voyage', [$reason]);
+
+        $this->assertEquals($recorded, $voyage->refresh()->only(array_keys($recorded)));
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, array<string, string>, string}>
+     */
+    public static function correctionsMadeTooLate(): array
+    {
+        $startedAt = CarbonImmutable::parse('2026-07-01T14:10:00Z');
+
+        return [
+            'a departure' => [
+                ['started_at' => $startedAt],
+                ['started_at' => '2026-07-01T13:55:00.000Z', 'replaced_started_at' => '2026-07-01T14:00:00.000Z'],
+                'The departure time was also recorded or corrected on another device: it stays at 10:10 AM. If it is wrong, correct it again.',
+            ],
+            'an arrival' => [
+                ['started_at' => $startedAt, 'arrived_at' => CarbonImmutable::parse('2026-07-01T15:10:00Z')],
+                ['arrived_at' => '2026-07-01T14:55:00.000Z', 'replaced_arrived_at' => '2026-07-01T15:00:00.000Z'],
+                'The arrival time was also recorded or corrected on another device: it stays at 11:10 AM. If it is wrong, correct it again.',
+            ],
+        ];
+    }
+
+    /**
+     * @param  list<array<string, ?string>>  $changes
+     * @param  array<string, ?string>  $expected
+     */
+    #[DataProvider('correctionsSentAgain')]
+    public function test_a_batch_with_corrected_times_gives_the_same_result_when_it_is_sent_again(array $changes, array $expected): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+
+        foreach (['sent once', 'sent again'] as $time) {
+            $this->assertSame(
+                array_fill(0, count($changes), 'applied'),
+                $this->upload($user, $voyage, ...$changes)->json('results.*.status'),
+                $time,
+            );
+            $voyage->refresh();
+            $this->assertSame($expected, [
+                'status' => $voyage->status->value,
+                'started_at' => $voyage->started_at?->format('H:i'),
+                'arrived_at' => $voyage->arrived_at?->format('H:i'),
+            ], $time);
+        }
+    }
+
+    /**
+     * @return array<string, array{list<array<string, ?string>>, array<string, ?string>}>
+     */
+    public static function correctionsSentAgain(): array
+    {
+        $departure = ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.789Z'];
+        $correction = ['started_at' => '2026-07-01T13:55:00.000Z', 'replaced_started_at' => '2026-07-01T14:00:00.789Z'];
+        $secondCorrection = ['started_at' => '2026-07-01T13:50:00.000Z', 'replaced_started_at' => '2026-07-01T13:55:00.000Z'];
+        $arrival = ['status' => 'completed', 'arrived_at' => '2026-07-01T15:00:00.789Z'];
+
+        return [
+            'a correction' => [
+                [$departure, $correction],
+                ['status' => 'underway', 'started_at' => '13:55', 'arrived_at' => null],
+            ],
+            'two corrections' => [
+                [$departure, $correction, $secondCorrection],
+                ['status' => 'underway', 'started_at' => '13:50', 'arrived_at' => null],
+            ],
+            'a correction taken back' => [
+                [$departure, $correction, ['started_at' => '2026-07-01T14:00:00.000Z', 'replaced_started_at' => '2026-07-01T13:55:00.000Z']],
+                ['status' => 'underway', 'started_at' => '14:00', 'arrived_at' => null],
+            ],
+            'a correction, then the departure is undone' => [
+                [$departure, $correction, ['status' => 'ready', 'started_at' => null, 'undone_started_at' => '2026-07-01T13:55:00.000Z']],
+                ['status' => 'ready', 'started_at' => null, 'arrived_at' => null],
+            ],
+            'two corrections, then the arrival' => [
+                [$departure, $correction, $secondCorrection, $arrival],
+                ['status' => 'completed', 'started_at' => '13:50', 'arrived_at' => '15:00'],
+            ],
+            'an arrival undone and recorded again' => [
+                [
+                    $departure,
+                    $arrival,
+                    ['status' => 'underway', 'arrived_at' => null, 'undone_arrived_at' => '2026-07-01T15:00:00.789Z'],
+                    ['status' => 'completed', 'arrived_at' => '2026-07-01T15:20:00.000Z'],
+                ],
+                ['status' => 'completed', 'started_at' => '14:00', 'arrived_at' => '15:20'],
+            ],
+            'times typed before the departure and the arrival' => [
+                [
+                    ['started_at' => '2026-07-01T13:55:00.000Z', 'replaced_started_at' => null],
+                    $departure,
+                    ['arrived_at' => '2026-07-01T14:55:00.000Z', 'replaced_arrived_at' => null],
+                    $arrival,
+                ],
+                ['status' => 'completed', 'started_at' => '14:00', 'arrived_at' => '15:00'],
+            ],
+        ];
+    }
+
+    public function test_a_departure_refused_because_the_trip_is_cancelled_is_told_even_if_its_time_is_corrected_later(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update(['status' => VoyageStatus::Cancelled, 'cancelled_from_status' => 'ready']);
+
+        $this->upload(
+            $user,
+            $voyage,
+            ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.000Z'],
+            ['started_at' => '2026-07-01T13:55:00.000Z', 'replaced_started_at' => '2026-07-01T14:00:00.000Z'],
+        )->assertJsonPath('results.0.status', 'rejected');
+    }
+
     public function test_an_undo_queued_before_the_undone_time_was_sent_is_still_accepted(): void
     {
         [$user, $voyage] = $this->boardingVoyage();

@@ -1,6 +1,7 @@
 import { computed, type Ref } from 'vue';
 import { useLiveQuery } from '@tanstack/vue-db';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { LocalDataNotReadyError } from '../powersync/local-writes';
 import {
     areControlPanelQueryCollectionsReady,
     buildControlPanelTripCardsQuery,
@@ -39,7 +40,7 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
     async function loadRows(): Promise<ControlPanelTripCardQueryRow[]> {
         const liveRows = collection.value;
         if (!liveRows) {
-            throw new Error('Collections not ready.');
+            throw new LocalDataNotReadyError();
         }
         return (await liveRows.toArrayWhenReady()) as unknown as ControlPanelTripCardQueryRow[];
     }

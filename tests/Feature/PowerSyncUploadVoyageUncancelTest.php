@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Actions\CancelVoyageAction;
 use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
@@ -14,6 +13,7 @@ use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\BookingReactivationNotification;
 use App\Notifications\TripCancellationNotification;
+use App\Support\Voyages\VoyageLifecycle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Notification;
@@ -200,7 +200,7 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
         $trip->program->update(['timezone' => $timezone]);
         $trip->update(['scheduled_departure_at' => $departure]);
         $this->travelTo($now);
-        CancelVoyageAction::run($voyage, (string) $user->getKey());
+        app(VoyageLifecycle::class)->cancel($voyage);
 
         $response = $this->actingAs($user)->postJson('/api/powersync/upload', [
             'crud' => [['op' => 'PATCH', 'type' => 'voyages', 'id' => $voyage->getKey(), 'data' => ['status' => 'ready']]],
@@ -264,7 +264,7 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
     {
         Notification::fake();
         [$user, , $voyage, $booking] = $this->readyVoyageWithBooking();
-        CancelVoyageAction::run($voyage, $user->getKey());
+        app(VoyageLifecycle::class)->cancel($voyage);
         Notification::fake();
 
         $this->actingAs($user)->postJson('/api/powersync/upload', [

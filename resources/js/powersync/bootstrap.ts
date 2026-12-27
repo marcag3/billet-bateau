@@ -5,8 +5,8 @@ import { createAppPowerSyncConnector } from "../services/powersync.connector";
 import { wirePowerSyncCollections } from "./collections.registry";
 import {
     formatPowerSyncUploadError,
-    refreshOutboxSnapshot,
     resolveOutboxCommitError,
+    watchOutbox,
 } from "./outbox";
 import {
     attachProgramScopeStreamSubscription,
@@ -15,7 +15,10 @@ import {
 } from "./streams";
 import type { SyncStatus } from "@powersync/common";
 import * as runtimeState from "./powersync-runtime-state";
-import { isProgramScopePrioritySynced } from "./program-scope-sync-status";
+import {
+    applyProgramLoadFromStatus,
+    resetProgramLoad,
+} from "./program-load-state";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
 import {
     applySyncHealthFromStatus,
@@ -137,9 +140,7 @@ function applyReadinessFromStatus(status: SyncStatus): void {
     if (isUserScopePrioritySynced(status)) {
         runtimeState.initialUserScopeSyncComplete.value = true;
     }
-    if (isProgramScopePrioritySynced(status)) {
-        runtimeState.initialProgramScopeSyncComplete.value = true;
-    }
+    applyProgramLoadFromStatus(status);
 }
 
 function handlePowerSyncStatusChanged(status: SyncStatus): void {
@@ -153,7 +154,6 @@ function handlePowerSyncStatusChanged(status: SyncStatus): void {
         uploadError,
         formatted,
     );
-    void refreshOutboxSnapshot();
 }
 
 function applyCurrentPowerSyncStatus(db: PowerSyncDatabase): void {
@@ -163,7 +163,7 @@ function applyCurrentPowerSyncStatus(db: PowerSyncDatabase): void {
 async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     runtimeState.hasBootstrappedCollection.value = false;
     runtimeState.initialUserScopeSyncComplete.value = false;
-    runtimeState.initialProgramScopeSyncComplete.value = false;
+    resetProgramLoad();
     runtimeState.setPowerSyncConnectorConnected(false);
     runtimeState.currentUserIdRef.value = "";
 
@@ -200,7 +200,6 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     runtimeState.persistenceUnavailable.value = false;
     runtimeState.errorMessage.value = "";
     runtimeState.outboxCommitError.value = "";
-    runtimeState.outboxPendingCount.value = 0;
     resetSyncHealthSnapshot();
 }
 
@@ -261,6 +260,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     wirePowerSyncCollections(db);
 
     uploadWatchers = new AbortController();
+    watchOutbox(db, uploadWatchers.signal);
     watchUploadNotices(db, uploadWatchers.signal);
     watchUploadQueueBlock(db, uploadWatchers.signal);
 
@@ -272,13 +272,12 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
 
     runtimeState.setPowerSyncConnectorConnected(true);
 
-    attachProgramScopeStreamSubscription();
+    await attachProgramScopeStreamSubscription();
 
     runtimeState.hasBootstrappedCollection.value = true;
     runtimeState.errorMessage.value = "";
     publishSyncHealthSnapshot();
     applyCurrentPowerSyncStatus(db);
-    await refreshOutboxSnapshot();
 }
 
 async function startAppPowerSync(): Promise<void> {

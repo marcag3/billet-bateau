@@ -1,4 +1,6 @@
+import { isBookingCancelled } from './booking-actions';
 import { bookingConfirmationState } from './booking-confirmation';
+import { hasDeparted } from './trip-voyage';
 
 type EmailBooking = {
     id: string;
@@ -39,10 +41,7 @@ function isAwaitingDeparture(
 ): boolean {
     return (
         new Date(departureAt ?? '').getTime() > nowMs &&
-        !voyages.some(
-            ({ trip_id, status }) =>
-                trip_id === booking.trip_id && (status === 'underway' || status === 'completed'),
-        ) &&
+        !voyages.some((voyage) => voyage.trip_id === booking.trip_id && hasDeparted(voyage)) &&
         ![...checkIns, ...passengers].some(({ booking_id }) => booking_id === booking.id)
     );
 }
@@ -55,7 +54,7 @@ export function tripRescheduleScope(
     const toTell = rows.bookings.filter(
         (booking) =>
             booking.trip_id === tripId &&
-            booking.deleted_at == null &&
+            !isBookingCancelled(booking.deleted_at) &&
             bookingConfirmationState(booking.confirmation_expires_at, nowMs) === 'confirmed' &&
             isAwaitingDeparture(booking, departureAt, rows, nowMs),
     );

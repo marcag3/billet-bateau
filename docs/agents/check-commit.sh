@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # Checks a commit as it will be pushed, whatever other sessions are changing in the working tree.
 #
-#   docs/agents/check-commit.sh [commit]     HEAD by default; run it on the host
+#   docs/agents/check-commit.sh [--again] [commit]     HEAD by default; run it on the host
 #
 # Runs `composer check` on a clean copy, and the PHP suite at the same time when the commits since
 # origin/staging touch more than the frontend and the docs. The suite runs in parts, each with its own database
 # and storage, so they never meet each other nor the tests of another session. After the suite, compares the committed Wayfinder files with
 # generated ones, like the CI: they hold line numbers of the controllers. Dependencies are the ones installed in the working tree.
+#
+# A success is remembered for a day: the same files, with the same dependencies, settings, images and script, are not
+# checked twice, whichever session asks. `--again` checks them all the same.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 root=$PWD
+is_again=false
+if [ "${1:-}" = "--again" ]; then is_again=true; shift; fi
 commit=$(git rev-parse --verify "${1:-HEAD}^{commit}")
 copy=$(mktemp -d)
 storages=$(mktemp -d) # Outside the copy, where Pint would check them.
@@ -35,6 +40,33 @@ trap clean_up EXIT
 # One at a time: two at once slow each other down until the slowest tests time out.
 exec 9>"$(git rev-parse --git-common-dir)/check-commit.lock"
 flock -n 9 || { echo "Waiting for the check of another session"; flock 9; }
+
+needs_suite=yes
+if [ "$(git diff --name-only "origin/staging...$commit" | grep -cvE '^(resources/js/|docs/|\.ai/|\.claude/|[^/]+\.md$)')" = 0 ]; then needs_suite=no; fi
+
+# Everything that the result depends on. A file that is missing counts as such.
+images=$(docker compose config --images | sort | xargs docker image inspect --format '{{.Id}}')
+successes="$(git rev-parse --git-common-dir)/check-commit.successes"
+key=$({
+    git rev-parse "$commit^{tree}"
+    echo "$images"
+    for file in .env vendor/composer/installed.json node_modules/.package-lock.json public/build/manifest.json "${BASH_SOURCE[0]}"; do
+        sha256sum "$file" 2>/dev/null || echo "no $file"
+    done
+} | sha256sum | cut -d ' ' -f 1)
+
+# A run with the PHP suite covers one that does not need it.
+if ! $is_again && [ -f "$successes" ]; then
+    known=$(awk -v key="$key" -v suite="$needs_suite" -v oldest="$(($(date +%s) - 86400))" \
+        '$1 == key && $2 >= oldest && (suite == "no" || $3 == "yes") { line = $0 } END { print line }' "$successes")
+    if [ -n "$known" ]; then
+        read -r _ at suite_ran <<<"$known"
+        echo "Already checked: $(git log -1 --format='%h %s' "$commit")"
+        echo "Same files, dependencies and settings, on $(date -d "@$at" '+%F %H:%M'). PHP suite: $suite_ran."
+        echo "OK"
+        exit 0
+    fi
+fi
 
 git archive "$commit" | tar -x -C "$copy"
 mkdir "$copy/vendor" "$copy/node_modules"
@@ -80,7 +112,7 @@ in_copy composer check >"$copy/check.log" 2>&1 &
 check=$!
 
 suite=()
-if git diff --name-only "origin/staging...$commit" | grep -qvE '^(resources/js/|docs/|\.ai/|\.claude/|[^/]+\.md$)'; then
+if [ $needs_suite = yes ]; then
     has_databases=true
     for part in $(seq $parts); do
         on_postgres -c "CREATE DATABASE ${database}_$part"
@@ -116,5 +148,10 @@ else
     done
 fi
 
-[ $status = 0 ] && echo "OK" || echo "FAILED"
+if [ $status = 0 ]; then
+    echo "$key $(date +%s) $needs_suite" >>"$successes"
+    echo "OK"
+else
+    echo "FAILED"
+fi
 exit $status

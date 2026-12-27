@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Actions\ConfirmCustomerBookingAction;
 use App\Actions\CreatePublicBookingAction;
 use App\Actions\PublicBookingHoldAction;
 use App\Actions\UseCustomerLinkAction;
 use App\Data\Programs\PublicBookingStoreData;
 use App\Models\Booking;
 use App\Models\BookingTicket;
+use App\Models\Customer;
 use App\Models\CustomerLink;
 use App\Models\Program;
 use App\Models\TicketType;
@@ -15,7 +17,10 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Support\Trips\TripSeatOccupancy;
 use Closure;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use LogicException;
 use Tests\Support\RunsSimultaneousRequests;
 use Tests\TestCase;
 
@@ -71,6 +76,27 @@ class CustomerLinkConcurrencyTest extends TestCase
 
         $this->assertCount(3, array_filter($signedIn));
         $this->assertDatabaseCount('customers', 1);
+    }
+
+    public function test_a_guest_who_confirms_from_their_account_and_from_the_email_at_once_is_confirmed_once(): void
+    {
+        $trip = $this->tripWithCapacity(2);
+        $link = $this->linkToBooking($trip, 'alex@example.com', now()->addMinutes(10));
+        $customer = Customer::factory()->create(['email' => 'alex@example.com']);
+        // Every request read the booking before the others confirmed it.
+        $booking = Booking::query()->sole();
+        $confirm = self::sendsConfirmation(static function () use ($booking, $customer): void {
+            try {
+                app(ConfirmCustomerBookingAction::class)->handle($booking, $customer);
+            } catch (ValidationException $exception) {
+                throw new LogicException('Refused although the booking is confirmed.', previous: $exception);
+            }
+        });
+
+        $sent = $this->race([$confirm, $confirm, $confirm, self::sendsConfirmation(self::useLink($link))]);
+
+        $this->assertCount(1, array_filter($sent));
+        $this->assertTrue($booking->refresh()->isConfirmed());
     }
 
     public function test_simultaneous_bookings_respect_the_capacity(): void
@@ -131,6 +157,21 @@ class CustomerLinkConcurrencyTest extends TestCase
         }, range(1, 4));
 
         $this->assertCount(2, array_filter($this->race($corrections)));
+    }
+
+    /**
+     * Counts as refused when the task sends no confirmation email.
+     */
+    private static function sendsConfirmation(Closure $task): Closure
+    {
+        return static function () use ($task): void {
+            Notification::fake();
+            $task();
+
+            if (Notification::sentNotifications() === []) {
+                throw ValidationException::withMessages(['email' => 'None.']);
+            }
+        };
     }
 
     private static function useLink(string $token): Closure

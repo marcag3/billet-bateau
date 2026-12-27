@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Actions\CancelPublicBookingAction;
 use App\Enums\BookingCancelledBy;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
@@ -101,6 +100,8 @@ class PublicBookingCancelApiTest extends TestCase
             ->assertJsonPath('data.total_tickets', 2);
 
         $booking = Booking::query()->sole();
+        // The link to cancel is only in the emails of a confirmed booking.
+        $booking->update(['confirmation_expires_at' => null]);
         $bookingId = (string) $booking->getKey();
         $plainToken = $booking->plainCancelToken();
         $this->assertNotNull($plainToken);
@@ -197,8 +198,6 @@ class PublicBookingCancelApiTest extends TestCase
             'country' => 'CA',
             'custom_fields' => [],
         ]);
-
-        $booking->load(CancelPublicBookingAction::PREVIEW_RELATIONS);
 
         $mail = $this->toMail((new BookingCancellationNotification($booking))->locale('en'));
 

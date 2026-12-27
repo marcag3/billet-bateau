@@ -8,7 +8,7 @@ FROM journeyapps/powersync-service:${POWERSYNC_VERSION} AS powersync_vendor
 ############################################
 # Shared PHP runtime
 ############################################
-FROM serversideup/php:8.5-frankenphp AS base
+FROM serversideup/php:8.6-frankenphp AS base
 
 WORKDIR /var/www/html
 

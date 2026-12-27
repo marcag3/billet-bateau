@@ -32,10 +32,10 @@ import {
     createBoatCreateFormSchema,
     type BoatCreateFormValues,
 } from "../models/boats/boats.validation";
-import { parseOptionalNonNegativeInt } from "../validation/zod-fields";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { ulid } from "ulid";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 
 const powersync = getAppPowerSyncContext();
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
@@ -46,7 +46,6 @@ import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue"
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const boatsCollection = powersync.collections.boats;
 const activeProgramIdRef = powersync.activeProgramIdRef;
 const { runWithNotify } = useNotifyAsyncAction();
 
@@ -81,33 +80,26 @@ const onCreateSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
         async () => {
             const pid = activeProgramIdRef.value.trim();
             if (pid.length === 0) {
-                throw new Error("Select a program roster before adding boats.");
-            }
-            const col = boatsCollection.value;
-            if (!col) {
-                throw new Error("Boats collection is not ready.");
+                throw new Error(t("common.selectProgramFirst"));
             }
             const id = ulid();
             const name = String(values.name).trim();
             const notes = String(values.notes ?? "").trim();
-            const capacity = parseOptionalNonNegativeInt(values.capacity);
-            if (capacity === null) {
-                throw new Error("Boat capacity is required.");
-            }
             const boatTypeId =
                 values.boatTypeId != null &&
                     String(values.boatTypeId).length > 0
                     ? String(values.boatTypeId)
                     : null;
-            await col.insert({
-                id,
-                boat_type_id: boatTypeId,
-                program_id: pid,
-                name: name.length > 0 ? name : "Untitled",
-                capacity,
-                notes: notes.length > 0 ? notes : null,
-            }).isPersisted.promise;
-            void powersync.refreshOutboxSnapshot();
+            await writeLocally("boats", (boats) =>
+                boats.insert({
+                    id,
+                    boat_type_id: boatTypeId,
+                    program_id: pid,
+                    name: name.length > 0 ? name : "Untitled",
+                    capacity: values.capacity,
+                    notes: notes.length > 0 ? notes : null,
+                }),
+            );
             resetForm();
             await router.push({
                 name: "boats.list",

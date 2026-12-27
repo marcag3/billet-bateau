@@ -11,7 +11,9 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\TicketType;
+use App\PowerSync\DeletedRows;
 use App\PowerSync\ModifiedBookings;
+use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\UploadWarnings;
 use App\Support\ArrivalDeadline;
 use App\Support\Trips\TripSeatOccupancy;
@@ -72,7 +74,8 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
 
     /**
      * Only creates tickets. One that exists already is a creation sent again because its upload got no answer:
-     * it stays as it is, whatever happened to it or to its booking meanwhile.
+     * it stays as it is, whatever happened to it or to its booking meanwhile. One that was deleted since stays
+     * deleted.
      *
      * @param  BookingTicketPutData  $dto
      */
@@ -98,6 +101,11 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->assertProgramManaged((string) $booking->program_id, $userId);
+
+        if (DeletedRows::has(PowerSyncCrudType::BookingTickets, $id)) {
+            return;
+        }
+
         $this->assertBookingNotCancelled($booking);
 
         $ticketType = TicketType::query()->whereKey($resolved->ticket_type_id)->first();
@@ -176,7 +184,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
                 ]);
             }
 
-            $this->assertProgramManaged((string) $nextBooking->program_id, $userId);
+            $this->assertProgramUnchanged($booking->program_id, $nextBooking->program_id);
             $this->assertBookingNotCancelled($nextBooking);
             $bookingTicket->booking_id = $dto->booking_id;
             $booking = $nextBooking;

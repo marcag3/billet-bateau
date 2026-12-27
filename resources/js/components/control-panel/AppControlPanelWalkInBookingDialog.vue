@@ -119,7 +119,8 @@ import {
     validateWalkInBookingTickets,
 } from '../../utilities/public-booking-validation';
 import { offeredTicketTypes, type StaffTripTicketConstraints } from '../../utilities/trip-ticket-constraints';
-import { freeSeatCount, seatsFreeLabel } from '../../utilities/seat-labels';
+import { seatsFreeLabel } from '../../utilities/seat-labels';
+import type { TripSeats } from '../../utilities/trip-seats';
 import { formatTicketTotal } from '../../utilities/ticket-type-display';
 import AppCountrySelect from '../molecules/AppCountrySelect.vue';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
@@ -151,8 +152,8 @@ const props = defineProps<{
     otherDayNotice: string;
     /** Why the trip takes no more guests, empty while it does. */
     unavailableReason: string;
-    bookedCount: number;
-    tripCapacity: number | null;
+    /** Null once the trip is gone. */
+    seats: TripSeats | null;
     /** What the trip accepts online: staff are only warned. */
     ticketConstraints: StaffTripTicketConstraints | null;
     /** The guests that the program knows, for the text typed as a name. */
@@ -201,11 +202,11 @@ const isSent = ref(false);
 const isUnavailable = computed(() => props.unavailableReason !== '' && !isSent.value);
 
 const freeSeats = computed((): number | null =>
-    isSent.value || isUnavailable.value ? null : freeSeatCount(props.bookedCount, props.tripCapacity),
+    isSent.value || isUnavailable.value ? null : (props.seats?.free ?? null),
 );
 
 const seatsLabel = computed((): string =>
-    isUnavailable.value ? '' : seatsFreeLabel(props.bookedCount, props.tripCapacity, t),
+    isUnavailable.value || props.seats === null ? '' : seatsFreeLabel(props.seats.shown, props.seats.capacity, t),
 );
 
 const ticketValidation = computed(() =>

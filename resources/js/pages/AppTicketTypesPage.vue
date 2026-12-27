@@ -30,6 +30,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { writeLocally } from "../powersync/local-writes";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import type { TicketTypeOutput } from "../powersync/ticket-types.collection";
 import { formatTicketTypePrice } from "../utilities/ticket-type-display";
@@ -50,8 +51,6 @@ const { t, locale } = useI18n();
 const $q = useQuasar();
 const { confirm } = useConfirmDialog();
 const { notifyError } = useNotifyErrorFromCatch();
-
-const ticketTypesCollection = powersync.collections.ticket_types;
 
 const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
@@ -116,10 +115,7 @@ function confirmDelete(row: TicketTypeOutput): void {
         isDestructive: true,
         onOk: async () => {
             try {
-                const col = ticketTypesCollection.value;
-                if (!col) return;
-                await col.delete(String(row.id ?? "")).isPersisted.promise;
-                void powersync.refreshOutboxSnapshot();
+                await writeLocally("ticket_types", (ticketTypes) => ticketTypes.delete(String(row.id ?? "")));
                 $q.notify({
                     type: "positive",
                     message: t("ticketTypesList.deleted"),

@@ -43,7 +43,8 @@ final class DepartureReminderSchedule
             return null;
         }
 
-        // An email about this departure went out on the day of the reminder or later: nothing to recall.
+        // The guest heard of this departure on the day of the reminder or later: nothing to recall. By email, or
+        // from the staff who booked for them, like a walk-in on the day of the trip.
         $informedAt = $booking->departure_informed_at ?? $booking->created_at;
         if ($informedAt !== null
             && $informedAt->toImmutable()->setTimezone($timezone)->toDateString() >= $dueAt->toDateString()) {
