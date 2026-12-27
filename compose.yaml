@@ -14,6 +14,8 @@ services:
             - "127.0.0.1:${VITE_PORT:-5173}:${VITE_PORT:-5173}"
         environment:
             LARAVEL_SAIL: 1
+            # Its banner hides the output of `docker compose run`.
+            SHOW_WELCOME_MESSAGE: "false"
             DB_HOST: "pgsql"
             REDIS_HOST: "redis"
             WWWUSER: "${WWWUSER:-1000}"
@@ -58,6 +60,8 @@ services:
         command: ["php", "artisan", "queue:listen", "--tries=3"]
         environment:
             LARAVEL_SAIL: 1
+            # Its banner hides the output of `docker compose run`.
+            SHOW_WELCOME_MESSAGE: "false"
             DB_HOST: "pgsql"
             REDIS_HOST: "redis"
             WWWUSER: "${WWWUSER:-1000}"
