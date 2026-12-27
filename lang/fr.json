@@ -116,6 +116,7 @@
     "Too many requests. Please try again later.": "Trop de demandes. Réessayez plus tard.",
     "Trace geometry is required.": "Le tracé est requis.",
     "Trip is required.": "La sortie est requise.",
+    "Untitled": "Sans nom",
     "Unsupported operation :op for :table.": "Opération :op non prise en charge pour :table.",
     "Voyage boat assignment requires voyage and boat.": "L'assignation de bateau au départ requiert un départ et un bateau.",
     "Voyage guide assignment requires voyage and guide.": "L'assignation de guide au départ requiert un départ et un guide.",

@@ -7,7 +7,7 @@ import { voyagesSchema } from '../../powersync/voyages.collection';
 describe('optional fields', () => {
     const optionalFields: Record<string, { field: ZodType; filled: unknown; empty: unknown }> = {
         zOptionalTrimmedEmail: {
-            field: zodFields.zOptionalTrimmedEmail('Invalid'),
+            field: zodFields.zOptionalTrimmedEmail('Invalid', 'Too long'),
             filled: ' alex@example.com ',
             empty: '',
         },

@@ -84,7 +84,6 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
                 throw new Error(t("common.selectProgramFirst"));
             }
             const id = ulid();
-            const name = String(values.name).trim();
             const notes = String(values.notes ?? "").trim();
             const boatTypeId =
                 values.boatTypeId != null &&
@@ -96,7 +95,7 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
                     id,
                     boat_type_id: boatTypeId,
                     program_id: pid,
-                    name: name.length > 0 ? name : "Untitled",
+                    name: values.name,
                     capacity: values.capacity,
                     notes: notes.length > 0 ? notes : null,
                 }),

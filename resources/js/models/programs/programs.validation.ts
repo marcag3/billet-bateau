@@ -10,7 +10,7 @@ import { defaultProgramDateRange, normalizeThemeColor } from '../../utilities/pr
 import { foldUnicodeForProgramSlug } from '../../utilities/program-slug';
 import { DEFAULT_PROGRAM_TIMEZONE, isSupportedTimezone } from '../../composables/useTimezoneOptions';
 
-export type Translator = (key: string) => string;
+export type Translator = (key: string, named?: Record<string, unknown>) => string;
 
 const isoYmd = (t: Translator) =>
     z
@@ -22,6 +22,15 @@ const programTimezone = (t: Translator) =>
         .string()
         .min(1, t('programsCreate.validationRequired'))
         .refine((value) => isSupportedTimezone(value), t('programsCreate.validationTimezone'));
+
+/** Same limit as the server. */
+const EMAIL_SIGNATURE_MAX_LENGTH = 1000;
+
+const emailSignature = (t: Translator) =>
+    z.preprocess(
+        coerceStringInput,
+        z.string().trim().max(EMAIL_SIGNATURE_MAX_LENGTH, t('common.tooLong', { max: EMAIL_SIGNATURE_MAX_LENGTH })),
+    );
 
 /**
  * Program list slug field (list UI) — trim, require, lowercase.
@@ -70,7 +79,7 @@ function createProgramCreateZodSchema(t: Translator) {
             startDate: isoYmd(t),
             endDate: isoYmd(t),
             timezone: programTimezone(t),
-            emailSignature: z.preprocess(coerceStringInput, z.string().trim().max(1000)),
+            emailSignature: emailSignature(t),
             address: programAddressObjectSchema,
         }),
     );
@@ -129,7 +138,7 @@ export function createProgramEditZodSchema(t: Translator) {
             startDate: isoYmd(t),
             endDate: isoYmd(t),
             timezone: programTimezone(t),
-            emailSignature: z.preprocess(coerceStringInput, z.string().trim().max(1000)),
+            emailSignature: emailSignature(t),
             address: programAddressObjectSchema,
         }),
     );

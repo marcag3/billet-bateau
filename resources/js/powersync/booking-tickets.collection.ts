@@ -9,7 +9,7 @@ export const bookingTicketsSchema = z.object({
     booking_id: z.string().nullable().default(null),
     ticket_type_id: z.string().nullable().default(null),
     name: z.string().min(1, "Name is required").nullable().default(null),
-    email: zOptionalTrimmedEmail('Please enter a valid email address').nullable().default(null),
+    email: zOptionalTrimmedEmail('Please enter a valid email address', 'Email is too long').nullable().default(null),
     country: z.string().nullable().default(null),
     custom_fields: z.string().nullable().default(null),
     waiver_confirmation_id: z.string().nullable().default(null),

@@ -33,6 +33,7 @@ export default {
         selectProgramFirst: "Select a program first.",
         wholeNumberFromZero: "Enter a whole number, 0 or more.",
         wholeNumberFromOne: "Enter a whole number of at least 1.",
+        tooLong: "Too long: at most {max} characters.",
         backToPrograms: "Back to programs",
         mainMenu: "Main menu",
         switchWorkspaceContext: "Switch workspace context",

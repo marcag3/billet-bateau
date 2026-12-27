@@ -102,6 +102,19 @@ const unionSyntax = {
     message: 'In a form, the error of a union crashes vee-validate, and people see no message. Use `.nullable()`, or a helper of `validation/zod-fields.ts`.',
 };
 
+const zodRule = 'CallExpression:not([callee.object.name="Math"])';
+const ruleWithoutMessageSyntax = {
+    selector: [
+        `${zodRule}[callee.property.name=/^(min|max|length|gte?|lte?|multipleOf|regex)$/][arguments.length=1]`,
+        `${zodRule}[callee.property.name=/^(int|positive|negative|nonpositive|nonnegative|nonempty)$/][arguments.length=0]`,
+        // Only on `z`: the routes of Wayfinder have a `url()` too.
+        'CallExpression[callee.object.name="z"][callee.property.name=/^(email|url|uuid|ulid)$/][arguments.length=0]',
+        `${zodRule}[callee.property.name="refine"][arguments.length=1]`,
+        writtenIn(`${zodRule}[callee.property.name=/^(min|max|length|gte?|lte?|multipleOf|regex|int|email|refine)$/]`),
+    ].join(', '),
+    message: 'People read this message at the field, and without one the English text of zod. Give one from `t()`.',
+};
+
 // `cancelled` and `ready` are also words of bookings and of loading, so only the names that departures alone have count.
 const voyageStatusSyntax = {
     selector: 'BinaryExpression[operator=/^[!=]==?$/]:matches([left.value=/^(underway|completed)$/], [right.value=/^(underway|completed)$/])',
@@ -304,7 +317,7 @@ export default tseslint.config(
         files: ['resources/js/{models,utilities,validation}/**/*.ts'],
         ignores: ['resources/js/utilities/locales/**'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, writtenErrorSyntax, unionSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, writtenErrorSyntax, unionSyntax, ruleWithoutMessageSyntax],
         },
     },
     {

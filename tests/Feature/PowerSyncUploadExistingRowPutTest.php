@@ -114,6 +114,34 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
     }
 
     /**
+     * @param  array<string, mixed>  $data
+     */
+    #[DataProvider('creationsWithoutAName')]
+    public function test_a_creation_without_a_name_gets_one_in_the_language_of_the_app(string $type, array $data): void
+    {
+        $id = (string) Str::ulid();
+
+        $this->withHeader('Accept-Language', 'fr')
+            ->uploadPut($type, $id, [...$this->parent($type), ...$data])
+            ->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertDatabaseHas($type, ['id' => $id, 'name' => 'Sans nom']);
+    }
+
+    /**
+     * @return array<string, array{string, array<string, mixed>}>
+     */
+    public static function creationsWithoutAName(): array
+    {
+        return [
+            'boats' => ['boats', ['capacity' => 4]],
+            'boat_types' => ['boat_types', []],
+            'water_routes' => ['water_routes', ['duration_minutes' => 60, 'trace' => self::TRACE]],
+            'programs' => ['programs', []],
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $before
      * @param  array<string, mixed>  $sent
      * @param  array<string, mixed>  $left  what the write does not mention

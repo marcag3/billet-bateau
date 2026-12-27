@@ -61,6 +61,7 @@ export function zHexColorSix(invalidMessage: string): z.ZodString {
  * Whether a non-empty string is a valid email (Zod 4 top-level format).
  */
 export function isValidEmail(value: string): boolean {
+    // eslint-disable-next-line no-restricted-syntax -- The message is dropped.
     return z.email().safeParse(value).success;
 }
 
@@ -71,14 +72,17 @@ export function zTrimmedEmail(requiredMessage: string, emailMessage: string) {
     return z.string().trim().min(1, requiredMessage).pipe(z.email(emailMessage));
 }
 
+/** Same limit as the server. */
+export const EMAIL_MAX_LENGTH = 255;
+
 /**
  * Optional trimmed email: empty or missing input becomes null; non-empty must be valid.
  */
-export function zOptionalTrimmedEmail(invalidMessage: string) {
+export function zOptionalTrimmedEmail(invalidMessage: string, tooLongMessage: string) {
     return z
         .string()
         .trim()
-        .max(255)
+        .max(EMAIL_MAX_LENGTH, tooLongMessage)
         .superRefine((value, context) => {
             if (value !== '' && !isValidEmail(value)) {
                 context.addIssue({
@@ -206,6 +210,7 @@ export function powerSyncCollectionNullableIsoDate() {
  * Accepts sync/insert input (number) and in-memory rows (boolean) after deserialization.
  */
 export function powerSyncIntegerBoolean(defaultValue: boolean) {
+    // eslint-disable-next-line no-restricted-syntax -- For the rows, which no form validates.
     const sqliteBoolean = z
         .number()
         .int()

@@ -177,14 +177,11 @@ async function onRemoveBanner(): Promise<void> {
 
 const onSubmit = handleSubmit(async (values: BoatTypeFormValues) => {
     try {
-        const trimmed = String(values.name ?? '').trim();
-        const displayName = trimmed.length > 0 ? trimmed : 'Untitled';
-
         if (isEditMode.value) {
             const id = String(props.boatTypeId);
             await writeLocally('boat_types', (boatTypes) =>
                 boatTypes.update(id, (draft) => {
-                    draft.name = displayName;
+                    draft.name = values.name;
                 }),
             );
             emit('success', { id, mode: 'edit' });
@@ -201,7 +198,7 @@ const onSubmit = handleSubmit(async (values: BoatTypeFormValues) => {
             boatTypes.insert({
                 id,
                 program_id: props.programId,
-                name: displayName,
+                name: values.name,
                 banner_object_key: null,
                 banner_mime_type: null,
                 banner_size_bytes: null,

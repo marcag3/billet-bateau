@@ -212,7 +212,6 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
         if (programId.length === 0) {
             throw new Error(t('common.selectProgramFirst'));
         }
-        const displayName = String(submitted.name ?? '').trim();
         const traceResolved = resolveTraceForPersist(submitted.traceGeoJson);
         if (traceResolved === null) {
             $q.notify({
@@ -229,7 +228,7 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
                 editedRoute.value?.preparation_minutes == null && !isFieldDirty('preparationMinutes');
             await writeLocally('water_routes', (waterRoutes) =>
                 waterRoutes.update(id, (draft) => {
-                    draft.name = displayName.length > 0 ? displayName : 'Untitled';
+                    draft.name = submitted.name;
                     draft.duration_minutes = submitted.durationMinutes;
                     if (!isPreparationUnknown) {
                         draft.preparation_minutes = submitted.preparationMinutes;
@@ -246,7 +245,7 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
             waterRoutes.insert({
                 id,
                 program_id: programId,
-                name: displayName.length > 0 ? displayName : 'Untitled',
+                name: submitted.name,
                 trace: traceResolved,
                 duration_minutes: submitted.durationMinutes,
                 preparation_minutes: submitted.preparationMinutes,

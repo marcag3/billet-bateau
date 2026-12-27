@@ -11,7 +11,6 @@ export interface CreateTemplateDayParams {
 
 /**
  * Insert a new template day row into the local PowerSync collection.
- * The name defaults to "Untitled" if blank (matching the backend model).
  */
 export async function createTemplateDayRow(
     params: CreateTemplateDayParams,
@@ -25,7 +24,7 @@ export async function createTemplateDayRow(
         templateDays.insert({
             id,
             program_id: pid,
-            name: params.name.trim().length > 0 ? params.name.trim() : "Untitled",
+            name: params.name,
         }),
     );
     return id;

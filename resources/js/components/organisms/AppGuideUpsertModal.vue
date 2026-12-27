@@ -120,14 +120,10 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
 
     await runWithNotify(
         async () => {
-            const trimmedName = String(values.name).trim();
-            const name =
-                trimmedName.length > 0 ? trimmedName : "Untitled";
-
             if (wasEditing) {
                 await writeLocally("guides", (guides) =>
                     guides.update(idSnapshot, (draft) => {
-                        draft.name = name;
+                        draft.name = values.name;
                     }),
                 );
             } else {
@@ -139,7 +135,7 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
                     guides.insert({
                         id: ulid(),
                         program_id: programId,
-                        name,
+                        name: values.name,
                         staff_user_id: null,
                     }),
                 );

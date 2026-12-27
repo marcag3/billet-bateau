@@ -3,7 +3,7 @@
 namespace App\Data\PowerSync\Support;
 
 /**
- * Resolves display names for PowerSync entities that default to {@code Untitled}.
+ * Resolves display names for PowerSync entities that default to « Untitled », in the language of the app that sends them.
  */
 final class PowerSyncDisplayName
 {
@@ -17,6 +17,6 @@ final class PowerSyncDisplayName
             return trim((string) $existingName);
         }
 
-        return 'Untitled';
+        return __('Untitled');
     }
 }

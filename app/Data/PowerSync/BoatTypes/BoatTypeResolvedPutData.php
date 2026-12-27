@@ -51,7 +51,7 @@ final class BoatTypeResolvedPutData extends Data
     public static function fromPut(BoatTypePutData $dto): self
     {
         $name = $dto->name;
-        $resolvedName = ($name !== null && $name !== '') ? $name : 'Untitled';
+        $resolvedName = ($name !== null && $name !== '') ? $name : __('Untitled');
 
         $key = $dto->banner_object_key;
         $keyNormalized = is_string($key) && $key !== '' ? $key : null;

@@ -1,4 +1,3 @@
-import { isValid } from "ulid";
 import { toTypedSchema } from "@vee-validate/zod";
 import { z } from "zod";
 import {
@@ -9,9 +8,9 @@ import {
 
 export type Translator = (key: string) => string;
 
-const optionalUlidRefSchema = z.preprocess(
+const optionalIdSchema = z.preprocess(
     (v) => (v == null || v === "" ? null : String(v)),
-    z.string().refine((s) => isValid(s)).nullable(),
+    z.string().nullable(),
 );
 
 function createProductUpsertFormZodSchema(t: Translator) {
@@ -23,8 +22,8 @@ function createProductUpsertFormZodSchema(t: Translator) {
             t("productsList.capacityRequired"),
             t("common.wholeNumberFromOne"),
         ),
-        boatTypeId: optionalUlidRefSchema,
-        waterRouteId: optionalUlidRefSchema,
+        boatTypeId: optionalIdSchema,
+        waterRouteId: optionalIdSchema,
     });
 }
 

@@ -1,8 +1,8 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
-import { zGuestName, zOptionalTrimmedEmail, zOptionalTrimmedPhone, zRequiredTrimmedString } from '../../validation/zod-fields';
+import { EMAIL_MAX_LENGTH, zGuestName, zOptionalTrimmedEmail, zOptionalTrimmedPhone, zRequiredTrimmedString } from '../../validation/zod-fields';
 
-export type Translator = (key: string) => string;
+export type Translator = (key: string, named?: Record<string, unknown>) => string;
 
 export function createPublicBookingContactZodSchema(t: Translator) {
     return z.object({
@@ -15,7 +15,7 @@ export function createPublicBookingContactZodSchema(t: Translator) {
             .string()
             .trim()
             .min(1, t('publicBooking.contactEmailRequired'))
-            .max(255, t('publicBooking.contactEmailInvalid'))
+            .max(EMAIL_MAX_LENGTH, t('publicBooking.contactEmailInvalid'))
             .pipe(z.email(t('publicBooking.contactEmailInvalid'))),
         contact_phone: zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid')),
         country: z
@@ -49,7 +49,7 @@ export function createPublicBookingEmailFormSchema(t: Translator) {
 export function createWalkInBookingContactZodSchema(t: Translator) {
     return z.object({
         contact_name: zRequiredTrimmedString(t('publicBooking.contactNameRequired')),
-        contact_email: zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid')),
+        contact_email: zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid'), t('common.tooLong', { max: EMAIL_MAX_LENGTH })),
         contact_phone: zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid')),
         country: z
             .string()
