@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\CancelPublicBookingAction;
 use App\Actions\ChangeCustomerBookingTripAction;
+use App\Actions\ConfirmCustomerBookingAction;
 use App\Actions\ReduceCustomerBookingAction;
 use App\Data\Programs\CustomerBookingData;
 use App\Data\Programs\PublicBookingTripOptionData;
@@ -19,16 +20,16 @@ use Illuminate\Support\Facades\Auth;
 
 /**
  * The bookings of the signed-in customer. A booking of someone else answers 404, like one that does not
- * exist, and staff sessions count for nothing here.
+ * exist, and staff sessions count for nothing here. One on hold can only be confirmed or cancelled.
  */
 class CustomerBookingController extends Controller
 {
     public function index(): JsonResponse
     {
-        $bookings = $this->customer()->confirmedBookings()
-            ->withTrashed()
-            ->with('trip')
-            ->get()
+        $customer = $this->customer();
+        $bookings = $customer->confirmedBookings()->withTrashed()->get()
+            ->concat($customer->bookingsOnHold()->get())
+            ->load('trip')
             ->sortBy(static fn (Booking $booking) => $booking->trip?->scheduled_departure_at);
 
         return response()->json(['data' => CustomerBookingData::forBookings($bookings)]);
@@ -82,9 +83,21 @@ class CustomerBookingController extends Controller
         return response()->json([], 204);
     }
 
+    public function confirm(string $bookingId, ConfirmCustomerBookingAction $action): JsonResponse
+    {
+        $customer = $this->customer();
+        $booking = $customer->bookings()->withTrashed()->whereKey($bookingId)->first() ?? abort(404);
+
+        $action->handle($booking, $customer);
+
+        return response()->json([], 204);
+    }
+
     public function cancel(string $bookingId, CancelPublicBookingAction $action): JsonResponse
     {
-        $action->cancelBooking($this->booking($bookingId), 'booking');
+        $onHold = $this->customer()->bookingsOnHold()->whereKey($bookingId)->first();
+
+        $action->cancelBooking($onHold ?? $this->booking($bookingId), 'booking');
 
         return response()->json([], 204);
     }

@@ -14,8 +14,9 @@ use Spatie\LaravelData\Data;
 final class CustomerBookingData extends Data
 {
     /**
-     * @param  'upcoming'|'past'|'cancelled'  $status
+     * @param  'pending'|'upcoming'|'past'|'cancelled'  $status  Pending while the guest has not confirmed it.
      * @param  string|null  $block_reason  Why the guest can no longer change it, null while they can.
+     * @param  string|null  $confirmation_expires_at  Until when a pending booking keeps its seats, null for the others.
      * @param  list<PublicBookingTicketTypeOptionData>  $ticket_types  Types this booking has tickets of.
      * @param  array<string, int>  $ticket_quantities  By ticket type id.
      * @param  array<string, BookingTotalData>  $ticket_prices  What one ticket of each type cost, by ticket type id. See {@see BookingTotalData::ticketPrices()}.
@@ -25,6 +26,7 @@ final class CustomerBookingData extends Data
     public function __construct(
         public string $status,
         public ?string $block_reason,
+        public ?string $confirmation_expires_at,
         public GuestBookingSummaryData $summary,
         public array $ticket_types,
         public array $ticket_quantities,
@@ -55,10 +57,12 @@ final class CustomerBookingData extends Data
         return new self(
             status: match (true) {
                 $booking->trashed() => 'cancelled',
+                ! $booking->isConfirmed() => 'pending',
                 $hasDeparted => 'past',
                 default => 'upcoming',
             },
             block_reason: $booking->trashed() ? 'cancelled' : GuestBookingRights::blockReason($booking),
+            confirmation_expires_at: $booking->confirmation_expires_at?->toIso8601String(),
             summary: GuestBookingSummaryData::forBooking($booking),
             ticket_types: PublicBookingTicketTypeOptionData::forBooking($booking),
             ticket_quantities: $tickets->countBy('ticket_type_id')->all(),

@@ -8,6 +8,7 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\CheckIn;
 use App\Models\Customer;
+use App\Models\CustomerLink;
 use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
@@ -15,10 +16,13 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\BookingCancellationNotification;
+use App\Notifications\BookingConfirmationNotification;
 use App\Notifications\BookingDepartureReminderNotification;
 use App\Notifications\BookingModifiedNotification;
+use App\Support\Trips\TripSeatOccupancy;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -63,23 +67,136 @@ class CustomerBookingApiTest extends TestCase
             $this->booking($this->trip($this->program(), $departure));
         }
         $this->booking($this->trip($this->program()))->delete();
+        $this->booking($this->trip($this->program()), ['confirmation_expires_at' => now()->addMinutes(10)]);
+        $this->booking($this->trip($this->program()), ['confirmation_expires_at' => now()->addMinutes(10)]);
         $this->signIn();
         DB::enableQueryLog();
 
-        $this->getJson('/api/customer/bookings')->assertOk()->assertJsonCount(4, 'data');
+        $this->getJson('/api/customer/bookings')->assertOk()->assertJsonCount(6, 'data');
 
-        // The bookings, then the trips, products, boat types, voyages, check-ins, passengers, tickets, their types and the programs.
-        $this->assertLessThanOrEqual(10, count(DB::getRawQueryLog()));
+        // The bookings, those on hold, then the trips, products, boat types, voyages, check-ins, passengers, tickets, their types and the programs.
+        $this->assertLessThanOrEqual(11, count(DB::getRawQueryLog()));
     }
 
-    public function test_leaves_out_bookings_whose_address_is_not_confirmed(): void
+    public function test_lists_a_booking_on_hold_until_its_time_to_confirm_has_passed(): void
     {
+        $this->freezeSecond();
         $trip = $this->trip($this->program());
-        $this->booking($trip, ['confirmation_expires_at' => now()->addMinutes(10)]);
-        $this->booking($trip, ['confirmation_expires_at' => now()->subMinutes(10)]);
+        $onHold = $this->booking($trip, ['confirmation_expires_at' => now()->addMinutes(10)]);
+        $this->booking($trip, ['confirmation_expires_at' => now()->addMinutes(10)])->delete();
+        $this->booking($trip, ['confirmation_expires_at' => now()->addMinutes(10), 'contact_email' => 'someone-else@example.com']);
+        $this->booking($trip, ['confirmation_expires_at' => now()]);
+        $departed = $this->trip($trip->program);
+        Voyage::factory()->forTrip($departed)->create(['status' => VoyageStatus::Underway]);
+        $this->booking($departed, ['confirmation_expires_at' => now()->addMinutes(10)]);
         $this->signIn();
 
-        $this->getJson('/api/customer/bookings')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/customer/bookings')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.summary.id', $onHold->getKey())
+            ->assertJsonPath('data.0.status', 'pending')
+            ->assertJsonPath('data.0.confirmation_expires_at', now()->addMinutes(10)->toIso8601String());
+    }
+
+    public function test_confirms_a_booking_on_hold_once(): void
+    {
+        Notification::fake();
+        $booking = $this->booking($this->trip($this->program()), ['confirmation_expires_at' => now()->addMinutes(10)]);
+        $emailedLink = $this->emailedLink($booking);
+        $customer = $this->signIn();
+        $url = "/api/customer/bookings/{$booking->getKey()}/confirm";
+
+        $this->postJson($url)->assertNoContent();
+        $this->postJson($url)->assertNoContent();
+
+        $this->assertTrue($booking->refresh()->isConfirmed());
+        $this->assertSame($customer->getKey(), $booking->customer_id);
+        Notification::assertSentOnDemandTimes(BookingConfirmationNotification::class, 1);
+        $this->getJson('/api/customer/bookings')->assertJsonPath('data.0.status', 'upcoming');
+        $this->postJson('/api/customer/link/preview', ['token' => $emailedLink])->assertJsonPath('reason', 'already_confirmed');
+    }
+
+    /**
+     * @param  Closure(Booking): mixed  $change
+     */
+    #[DataProvider('holdsThatEnded')]
+    public function test_refuses_to_confirm_a_hold_that_ended_and_says_why(Closure $change, string $message): void
+    {
+        Notification::fake();
+        $booking = $this->booking($this->trip($this->program()), ['confirmation_expires_at' => now()->addMinutes(10)]);
+        $change($booking);
+        $this->signIn();
+
+        $this->postJson("/api/customer/bookings/{$booking->getKey()}/confirm")
+            ->assertUnprocessable()
+            ->assertJsonPath('message', $message);
+
+        $this->assertFalse(Booking::withTrashed()->findOrFail($booking->getKey())->isConfirmed());
+        Notification::assertNothingSent();
+    }
+
+    /**
+     * @return array<string, array{Closure(Booking): mixed, string}>
+     */
+    public static function holdsThatEnded(): array
+    {
+        return [
+            'expired, with seats left' => [
+                static fn (Booking $booking) => $booking->update(['confirmation_expires_at' => now()]),
+                'The time to confirm has passed and your seats were released. You can book again.',
+            ],
+            'cancelled' => [
+                static fn (Booking $booking) => $booking->delete(),
+                'This booking was cancelled. You can book again.',
+            ],
+            'departed early' => [
+                static fn (Booking $booking) => Voyage::factory()->forTrip($booking->trip)->create(['status' => VoyageStatus::Underway]),
+                'This trip has already departed. You can book another one.',
+            ],
+        ];
+    }
+
+    public function test_cancels_a_booking_on_hold_without_an_email_and_frees_its_seats(): void
+    {
+        Notification::fake();
+        config(['bookings.max_active_per_customer' => 1]);
+        $trip = $this->trip($this->program(), capacity: 2);
+        $booking = $this->booking($trip, ['confirmation_expires_at' => now()->addMinutes(10)]);
+        $emailedLink = $this->emailedLink($booking);
+        $this->signIn();
+
+        $this->deleteJson("/api/customer/bookings/{$booking->getKey()}")->assertNoContent();
+
+        $this->assertSame(BookingCancelledBy::Customer, Booking::onlyTrashed()->findOrFail($booking->getKey())->cancelled_by);
+        $this->assertSame(0, TripSeatOccupancy::forTrip($trip->getKey()));
+        $this->assertSame(0, Booking::query()->activeForEmail(self::EMAIL)->count());
+        Notification::assertNothingSent();
+        $this->getJson('/api/customer/bookings')->assertJsonCount(0, 'data');
+        $this->postJson('/api/customer/link/preview', ['token' => $emailedLink])->assertJsonPath('reason', 'invalid');
+    }
+
+    /**
+     * @param  Closure(string, string): array{string, string, array<string, mixed>}  $request
+     */
+    #[DataProvider('changesOfAConfirmedBooking')]
+    public function test_a_booking_on_hold_cannot_be_changed(Closure $request): void
+    {
+        $booking = $this->booking($this->trip($this->program()), ['confirmation_expires_at' => now()->addMinutes(10)]);
+        [$method, $path, $payload] = $request($this->ticketTypeId($booking), $this->trip($booking->program)->getKey());
+        $this->signIn();
+
+        $this->json($method, "/api/customer/bookings/{$booking->getKey()}{$path}", $payload)->assertNotFound();
+
+        $this->assertUnchanged($booking);
+    }
+
+    /**
+     * @return array<string, array{Closure(string, string): array{string, string, array<string, mixed>}}>
+     */
+    public static function changesOfAConfirmedBooking(): array
+    {
+        return Arr::only(self::bookingRequests(), ['trips', 'change of trip', 'fewer seats']);
     }
 
     public function test_a_booking_follows_its_address_when_staff_correct_it(): void
@@ -106,7 +223,7 @@ class CustomerBookingApiTest extends TestCase
 
         $data = $this->getJson('/api/customer/bookings')->assertOk()->json('data.0');
 
-        $this->assertSame(['status', 'block_reason', 'summary', 'ticket_types', 'ticket_quantities', 'ticket_prices', 'total', 'min_tickets'], array_keys($data));
+        $this->assertSame(['status', 'block_reason', 'confirmation_expires_at', 'summary', 'ticket_types', 'ticket_quantities', 'ticket_prices', 'total', 'min_tickets'], array_keys($data));
         $this->assertSame([
             'id', 'program_name', 'program_slug', 'contact_name', 'departure_at', 'timezone', 'ticket_summary',
             'product_name', 'product_description', 'product_banner_url', 'boat_type_banner_url',
@@ -162,6 +279,7 @@ class CustomerBookingApiTest extends TestCase
             'change of trip' => [static fn (string $typeId, string $tripId): array => ['PATCH', '/trip', ['trip_id' => $tripId]]],
             'fewer seats' => [static fn (string $typeId, string $tripId): array => ['PATCH', '/tickets', ['ticket_quantities' => [$typeId => 1]]]],
             'cancellation' => [static fn (string $typeId, string $tripId): array => ['DELETE', '', []]],
+            'confirmation' => [static fn (string $typeId, string $tripId): array => ['POST', '/confirm', []]],
         ];
     }
 
@@ -501,6 +619,12 @@ class CustomerBookingApiTest extends TestCase
         Auth::guard('customer')->login($customer);
 
         return $customer;
+    }
+
+    /** The secret of the link in the email that asks to confirm the booking. */
+    private function emailedLink(Booking $booking): string
+    {
+        return Str::after(CustomerLink::issueUrl($booking->contact_email, $booking->confirmation_expires_at, $booking), '#');
     }
 
     private function program(): Program

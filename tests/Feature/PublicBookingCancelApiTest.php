@@ -100,6 +100,8 @@ class PublicBookingCancelApiTest extends TestCase
             ->assertJsonPath('data.total_tickets', 2);
 
         $booking = Booking::query()->sole();
+        // The link to cancel is only in the emails of a confirmed booking.
+        $booking->update(['confirmation_expires_at' => null]);
         $bookingId = (string) $booking->getKey();
         $plainToken = $booking->plainCancelToken();
         $this->assertNotNull($plainToken);

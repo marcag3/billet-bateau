@@ -9,8 +9,9 @@ use App\Support\Trips\PublicTripOptions;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
- * The buttons of the emails about an active booking. Each one is there only while it leads somewhere: « Mes
- * réservations » leaves out a booking on hold, and guests can no longer change anything once they boarded.
+ * The buttons of the emails about an active booking. Each one is there only while it leads somewhere: a guest whose
+ * booking is on hold may have no account to open « Mes réservations », and guests can no longer change anything once
+ * they boarded.
  */
 final class BookingMailActions
 {

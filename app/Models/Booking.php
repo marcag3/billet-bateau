@@ -188,6 +188,21 @@ class Booking extends Model
     }
 
     /**
+     * The bookings that the owner of an address can still confirm: the same rule as `PublicBookingStatus::Pending`.
+     *
+     * @param  Builder<Booking>  $query
+     */
+    public function scopeOnHoldForEmail(Builder $query, string $email): void
+    {
+        $query
+            ->forEmail($email)
+            ->where('confirmation_expires_at', '>', now())
+            ->whereDoesntHave('trip.voyages', static function (Builder $query): void {
+                $query->whereIn('status', [VoyageStatus::Underway, VoyageStatus::Completed]);
+            });
+    }
+
+    /**
      * Upcoming bookings of a guest that hold seats, in any program.
      *
      * @param  Builder<Booking>  $query

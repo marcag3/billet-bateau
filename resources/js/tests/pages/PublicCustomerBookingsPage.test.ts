@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import PublicCustomerBookingsPage from '../../pages/PublicCustomerBookingsPage.vue';
@@ -15,7 +15,8 @@ vi.mock('vue-i18n', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({
         locale: { value: 'en' },
-        t: (key: string, params?: { total?: string }) => (params?.total === undefined ? key : `${key} ${params.total}`),
+        t: (key: string, params: { total?: string; time?: string } = {}) =>
+            [key, params.total ?? params.time].filter(Boolean).join(' '),
     }),
 }));
 vi.mock('vue-router', async (importOriginal) => ({
@@ -49,6 +50,7 @@ function booking(id: string, overrides: Record<string, unknown> = {}) {
     return {
         status: 'upcoming',
         block_reason: null,
+        confirmation_expires_at: null,
         summary: {
             id,
             program_name: 'Harbor Tours',
@@ -199,5 +201,100 @@ describe('PublicCustomerBookingsPage', () => {
         await flushPromises();
 
         expect(replaceMock).toHaveBeenCalledWith({ name: 'public.customer.login' });
+    });
+
+    describe('with a booking on hold', () => {
+        const onHold = (id: string, overrides: Record<string, unknown> = {}) =>
+            booking(id, { status: 'pending', confirmation_expires_at: '2026-06-01T12:30:00Z', ...overrides });
+        const holdCards = (wrapper: Awaited<ReturnType<typeof mountPage>>) =>
+            wrapper.findAll('[data-testid="booking-on-hold"]');
+        const notices = () => [...document.querySelectorAll('.q-notification')].map((notice) => notice.textContent).join();
+
+        beforeEach(() => {
+            vi.useFakeTimers({ now: new Date('2026-06-01T12:00:00Z'), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('offers only to confirm or cancel it, until its deadline in the time zone of the program', async () => {
+            const wrapper = await mountPage([onHold('held'), booking('open')]);
+
+            const [card, ...others] = holdCards(wrapper);
+            expect(others).toEqual([]);
+            expect(card.text()).toContain('Product of held');
+            expect(card.text()).toContain('publicCustomerBookings.holdBody 8:30');
+            expect(card.findAll('button').map((button) => button.attributes('data-testid'))).toEqual(['confirm', 'cancel']);
+            expect(wrapper.findAll('[data-testid="upcoming-booking"]')).toHaveLength(1);
+        });
+
+        it('does not say that there is no upcoming booking when one is on hold', async () => {
+            const wrapper = await mountPage([onHold('held')]);
+
+            expect(wrapper.text()).not.toContain('publicCustomerBookings.noUpcoming');
+        });
+
+        it('confirms it once, however many times the button is pressed', async () => {
+            const wrapper = await mountPage([onHold('held')]);
+            let answer = () => {};
+            sendPublicJsonMock.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+
+            const button = holdCards(wrapper)[0].get('[data-testid="confirm"]');
+            await button.trigger('click');
+            await button.trigger('click');
+            fetchPublicJsonMock.mockResolvedValue({ data: [booking('held')] });
+            answer();
+            await flushPromises();
+
+            expect(sendPublicJsonMock).toHaveBeenCalledExactlyOnceWith('POST', `${BOOKINGS_URL}/held/confirm`);
+            expect(holdCards(wrapper)).toHaveLength(0);
+            expect(wrapper.findAll('[data-testid="upcoming-booking"]')).toHaveLength(1);
+        });
+
+        it('gives the reason of the server when it can no longer be confirmed', async () => {
+            const wrapper = await mountPage([onHold('held')]);
+            sendPublicJsonMock.mockRejectedValue(new PublicApiRequestError('The time has passed.', 422, {}));
+            fetchPublicJsonMock.mockResolvedValue({ data: [] });
+
+            await holdCards(wrapper)[0].get('[data-testid="confirm"]').trigger('click');
+            await flushPromises();
+
+            expect(notices()).toContain('The time has passed.');
+            expect(holdCards(wrapper)).toHaveLength(0);
+        });
+
+        it('says that the seats were released when the deadline passes on the page', async () => {
+            const wrapper = await mountPage([onHold('held'), booking('open')]);
+            fetchPublicJsonMock.mockResolvedValue({ data: [booking('open')] });
+
+            await vi.advanceTimersByTimeAsync(30 * 60_000 + 1000);
+            await flushPromises();
+
+            expect(holdCards(wrapper)).toHaveLength(0);
+            expect(wrapper.get('[role="status"]').text()).toContain('publicBooking.expiredBody');
+        });
+
+        it('shows that it was confirmed elsewhere when the customer comes back to the page', async () => {
+            const wrapper = await mountPage([onHold('held')]);
+            fetchPublicJsonMock.mockResolvedValue({ data: [booking('held')] });
+
+            document.dispatchEvent(new Event('visibilitychange'));
+            await flushPromises();
+
+            expect(holdCards(wrapper)).toHaveLength(0);
+            expect(wrapper.findAll('[data-testid="upcoming-booking"]')).toHaveLength(1);
+            expect(wrapper.get('[role="status"]').text()).toBe('');
+        });
+
+        it('keeps showing the bookings when they cannot be read again', async () => {
+            const wrapper = await mountPage([onHold('held')]);
+            fetchPublicJsonMock.mockRejectedValue(new Error('offline'));
+
+            document.dispatchEvent(new Event('visibilitychange'));
+            await flushPromises();
+
+            expect(holdCards(wrapper)).toHaveLength(1);
+        });
     });
 });

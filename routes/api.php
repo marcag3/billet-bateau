@@ -86,6 +86,9 @@ Route::prefix('customer')->middleware('web')->group(function (): void {
         Route::patch('{bookingId}/tickets', [CustomerBookingController::class, 'reduce'])
             ->whereUlid('bookingId')
             ->name('api.customer.bookings.reduce');
+        Route::post('{bookingId}/confirm', [CustomerBookingController::class, 'confirm'])
+            ->whereUlid('bookingId')
+            ->name('api.customer.bookings.confirm');
         Route::delete('{bookingId}', [CustomerBookingController::class, 'cancel'])
             ->whereUlid('bookingId')
             ->name('api.customer.bookings.cancel');

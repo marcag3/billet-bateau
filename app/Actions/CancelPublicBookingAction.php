@@ -59,7 +59,7 @@ final class CancelPublicBookingAction
     }
 
     /**
-     * Cancels a booking for its guest, who gets an email about it.
+     * Cancels a booking for its guest, who gets an email about it, unless they never confirmed it.
      *
      * @throws ValidationException
      */
@@ -74,7 +74,9 @@ final class CancelPublicBookingAction
             }
         });
 
-        BookingMail::send($cancelled, new BookingCancellationNotification($cancelled));
+        if ($cancelled->isConfirmed()) {
+            BookingMail::send($cancelled, new BookingCancellationNotification($cancelled));
+        }
 
         return GuestBookingSummaryData::forBooking($cancelled);
     }

@@ -166,7 +166,7 @@ class BookingTransitionTableTest extends TestCase
         ],
         'guest cancels' => [
             'cancelled by customer; BookingCancellationNotification',
-            self::NOT_FOUND,
+            self::BY_GUEST,
             self::NOT_FOUND,
             self::NOT_FOUND,
             self::NOT_FOUND,
@@ -198,6 +198,15 @@ class BookingTransitionTableTest extends TestCase
             self::DEAD_LINK,
             self::DEAD_LINK,
             self::DEAD_LINK,
+            self::ACTIVE,
+        ],
+        'guest confirms from their account' => [
+            self::ACTIVE,
+            self::CONFIRMED,
+            'refused: The time to confirm has passed and your seats were released. You can book again.',
+            'refused: This booking was cancelled. You can book again.',
+            'refused: This booking was cancelled. You can book again.',
+            'refused: This trip was cancelled. You can book another one.',
             self::ACTIVE,
         ],
     ];
@@ -323,6 +332,7 @@ class BookingTransitionTableTest extends TestCase
             'guest moves' => $this->asGuest('PATCH', '/trip', ['trip_id' => $this->otherTrips['open']->getKey()]),
             'guest moves to a full trip' => $this->asGuest('PATCH', '/trip', ['trip_id' => $this->otherTrips['full']->getKey()]),
             'guest confirms' => $this->postJson('/api/customer/link/use', ['token' => self::LINK_TOKEN]),
+            'guest confirms from their account' => $this->asGuest('POST', '/confirm'),
         };
     }
 
