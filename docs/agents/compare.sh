@@ -10,7 +10,8 @@
 #
 # The probe is a file of your scratchpad that prints text about what it did:
 # - PHP: `echo`. It runs inside a test, in a transaction of a new database: `$this->postJson()`, `$this->travelTo()`,
-#   factories and fakes work. Emails stay in memory, jobs run at once, disks are fake, HTTP requests are refused.
+#   factories and fakes work. Emails stay in memory, jobs run at once, disks are fake, HTTP requests are refused. The
+#   rate limits are off: with a clock that stands still they never reset, and both versions would only answer 429.
 # - TypeScript: `console.log`. Vitest runs it as `resources/js/tests/compare-probe.ts`, so it imports
 #   `../utilities/trip-seats`. A top-level `await` works.
 #
@@ -97,6 +98,8 @@ write_php_runner() {
 namespace Tests;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -123,6 +126,7 @@ class CompareProbeTest extends TestCase
         // Errors as people get them, without a trace full of line numbers.
         config(['app.debug' => false]);
         $this->withoutVite();
+        $this->withoutMiddleware([ThrottleRequests::class, ThrottleRequestsWithRedis::class]);
         Http::preventStrayRequests();
         foreach (array_keys(config('filesystems.disks')) as $disk) {
             Storage::fake($disk);
