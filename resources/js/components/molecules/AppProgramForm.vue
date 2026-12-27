@@ -84,7 +84,7 @@
             <q-toggle v-model="isActive" v-bind="isActiveProps" :label="t('programsList.isActive')"
                 :disable="fieldsDisabled" />
 
-            <q-expansion-item :label="t('programsCreate.addressOptional')" icon="place"
+            <q-expansion-item v-model="isAddressOpen" :label="t('programsCreate.addressOptional')" icon="place"
                 class="bg-grey-1 rounded-borders" dense-toggle :disable="fieldsDisabled">
                 <div class="p-4 column gap-4">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -180,6 +180,7 @@ const { notifyError } = useNotifyErrorFromCatch();
 
 const imageUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
 const formRef = ref<QForm | null>(null);
+const isAddressOpen = ref(false);
 const bookingQuestionRows = ref<string[]>([""]);
 const bookingQuestionIssues = computed(() =>
     findBookingQuestionIssues(bookingQuestionRows.value, props.bookingQuestionSeed ?? []),
@@ -216,7 +217,7 @@ const form = useForm<
     validationSchema,
     initialValues: initialValues.value,
 });
-const { handleSubmit, defineField, meta, isSubmitting } = form;
+const { handleSubmit, defineField, errors, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 
@@ -296,6 +297,10 @@ async function onSubmit(event?: Event | SubmitEvent): Promise<void> {
         },
     )(event);
     if (isRefused) {
+        // A field of a closed panel cannot take the focus.
+        if (Object.keys(errors.value).some((path) => path.startsWith("address."))) {
+            isAddressOpen.value = true;
+        }
         await focusFirstInvalidField(formRef.value);
     }
 }

@@ -176,3 +176,76 @@ describe('the limit of the description of a program', () => {
         expect(wrapper.text()).toContain(TOO_LONG_DESCRIPTION);
     });
 });
+
+describe('the limits of the address and of the slug of a program', () => {
+    const TOO_LONG_CITY = 'Trop long : 120 caractères au maximum.';
+    const input = (wrapper: VueWrapper, label: string) => wrapper.get<HTMLInputElement>(`input[aria-label="${label}"]`);
+    const panel = (wrapper: VueWrapper) => wrapper.get('.q-expansion-item [role="button"][aria-expanded]');
+    const isPanelOpen = (wrapper: VueWrapper) => panel(wrapper).attributes('aria-expanded') === 'true';
+
+    beforeEach(() => {
+        // Quasar cancels the animation of the panel at its end. Unlike a browser, happy-dom reports it as an error.
+        const { animate } = Element.prototype;
+        vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, ...options) {
+            const animation = animate.apply(this, options);
+            animation.finished.catch(() => undefined);
+            return animation;
+        });
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it.each([
+        ['new', null],
+        ['saved', []],
+    ])('open the panel on a field of the address that is too long, and move the focus there: %s program', async (_case, saved) => {
+        const { wrapper, submitFn } = await mountForm(saved);
+        await nameInput(wrapper).setValue('Quai');
+        const city = input(wrapper, fr.programsCreate.city);
+        await city.setValue('é'.repeat(121));
+        expect(isPanelOpen(wrapper)).toBe(false);
+        await submit(wrapper);
+
+        expect(submitFn).not.toHaveBeenCalled();
+        expect(isPanelOpen(wrapper)).toBe(true);
+        expect(city.isVisible()).toBe(true);
+        expect(city.element.closest('.q-field')?.textContent).toContain(TOO_LONG_CITY);
+        expect(document.activeElement).toBe(city.element);
+
+        await panel(wrapper).trigger('click');
+        await settleDialogs();
+        expect(isPanelOpen(wrapper)).toBe(false);
+
+        await submit(wrapper);
+        expect(isPanelOpen(wrapper)).toBe(true);
+        expect(document.activeElement).toBe(city.element);
+
+        await city.setValue(` ${'é'.repeat(120)} `);
+        await submit(wrapper);
+        expect(submitFn).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+                values: expect.objectContaining({ address: expect.objectContaining({ city: 'é'.repeat(120) }) }),
+            }),
+        );
+    });
+
+    it('count the slug as it is saved, and leave the panel closed', async () => {
+        const { wrapper, submitFn } = await mountForm([]);
+        const slug = input(wrapper, fr.programsList.slug);
+        await slug.setValue('ß'.repeat(128));
+        await submit(wrapper);
+
+        expect(submitFn).not.toHaveBeenCalled();
+        expect(slug.element.closest('.q-field')?.textContent).toContain('Trop long : 255 caractères au maximum.');
+        expect(document.activeElement).toBe(slug.element);
+        expect(isPanelOpen(wrapper)).toBe(false);
+
+        await slug.setValue(`${'É'.repeat(255)} !`);
+        await submit(wrapper);
+        expect(submitFn).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ values: expect.objectContaining({ slug: 'e'.repeat(255) }) }),
+        );
+    });
+});

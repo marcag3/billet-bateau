@@ -30,14 +30,16 @@ class PowerSyncUploadTextLimitsTest extends TestCase
     {
         $user = User::factory()->create();
         $row = $this->row($type, Program::factory()->withOwner($user)->create());
+        // The server takes the accents out of a slug.
+        $character = $column === 'slug' ? 'e' : 'é';
 
-        $this->upload($user, 'PATCH', $type, $row->getKey(), [$column => str_repeat('é', $max + 1)])
+        $this->upload($user, 'PATCH', $type, $row->getKey(), [$column => str_repeat($character, $max + 1)])
             ->assertJsonPath('results.0.status', 'rejected')
             ->assertJsonStructure(['results' => [['errors' => [$column]]]]);
-        $this->upload($user, 'PATCH', $type, $row->getKey(), [$column => str_repeat('é', $max)])
+        $this->upload($user, 'PATCH', $type, $row->getKey(), [$column => str_repeat($character, $max)])
             ->assertJsonPath('results.0.status', 'applied');
 
-        $this->assertSame(str_repeat('é', $max), $row->refresh()->getAttribute($column));
+        $this->assertSame(str_repeat($character, $max), $row->refresh()->getAttribute($column));
     }
 
     public function test_a_new_program_is_refused_past_the_limit_of_its_description(): void

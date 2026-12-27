@@ -32,6 +32,27 @@ const formsByColumn: Record<string, FormField[]> = {
         { form: 'new program', schema: () => createProgramCreateFormSchema(translate), field: 'emailSignature' },
         { form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'emailSignature' },
     ],
+    'programs.slug': [{ form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'slug' }],
+    'programs.line_1': [
+        { form: 'new program', schema: () => createProgramCreateFormSchema(translate), field: 'address.line_1' },
+        { form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'address.line_1' },
+    ],
+    'programs.line_2': [
+        { form: 'new program', schema: () => createProgramCreateFormSchema(translate), field: 'address.line_2' },
+        { form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'address.line_2' },
+    ],
+    'programs.city': [
+        { form: 'new program', schema: () => createProgramCreateFormSchema(translate), field: 'address.city' },
+        { form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'address.city' },
+    ],
+    'programs.postal_code': [
+        { form: 'new program', schema: () => createProgramCreateFormSchema(translate), field: 'address.postal_code' },
+        { form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'address.postal_code' },
+    ],
+    'programs.country': [
+        { form: 'new program', schema: () => createProgramCreateFormSchema(translate), field: 'address.country' },
+        { form: 'program', schema: () => createProgramEditFormSchema(translate), field: 'address.country' },
+    ],
     'boats.name': [{ form: 'boat', schema: () => createBoatCreateFormSchema(translate), field: 'name' }],
     'boat_types.name': [{ form: 'boat type', schema: () => createBoatTypeFormSchema(translate), field: 'name' }],
     'products.name': [{ form: 'product', schema: () => createProductUpsertFormSchema(translate), field: 'name' }],
@@ -65,8 +86,10 @@ it('knows a form for each text that the server limits', () => {
 });
 
 describe.each([...texts, ...emails])('$field of a $form', ({ schema, field, max }) => {
-    const errorsOf = async (value: string) =>
-        (await schema().parse({ [field]: value })).errors.find(({ path }) => path === field)?.errors;
+    const errorsOf = async (value: string) => {
+        const values = field.split('.').reduceRight<unknown>((inner, key) => ({ [key]: inner }), value);
+        return (await schema().parse(values)).errors.find(({ path }) => path === field)?.errors;
+    };
 
     it.each([
         ['fr', `Trop long : ${max} caractères au maximum.`],

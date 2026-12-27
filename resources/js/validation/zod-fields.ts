@@ -78,11 +78,16 @@ export function zRequiredName(requiredMessage: string, tooLongMessage: string): 
     return zRequiredTrimmedString(requiredMessage).max(NAME_MAX_LENGTH, tooLongMessage);
 }
 
+/** Same limit as the server. */
+export const SLUG_MAX_LENGTH = 255;
+
 /**
  * Required trimmed string, lowercased for persistence (e.g. URL slugs).
  */
-export function zLowercaseSlug(requiredMessage: string) {
-    return zRequiredTrimmedString(requiredMessage).transform((s) => s.toLowerCase());
+export function zLowercaseSlug(requiredMessage: string, tooLongMessage: string) {
+    return zRequiredTrimmedString(requiredMessage)
+        .max(SLUG_MAX_LENGTH, tooLongMessage)
+        .transform((s) => s.toLowerCase());
 }
 
 /**

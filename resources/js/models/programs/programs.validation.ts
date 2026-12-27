@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
     coerceStringInput,
     NAME_MAX_LENGTH,
+    SLUG_MAX_LENGTH,
     zHexColorSix,
     zLowercaseSlug,
     zRequiredName,
@@ -55,16 +56,23 @@ const emailSignature = (t: Translator) =>
  * Program list slug field (list UI) — trim, require, lowercase.
  */
 function programSlugSchema(t: Translator) {
-    return zLowercaseSlug(t('programsList.slugRequired'));
+    return zLowercaseSlug(t('programsList.slugRequired'), t('common.tooLong', { max: SLUG_MAX_LENGTH }));
 }
 
-const programAddressObjectSchema = z.object({
-    line_1: z.preprocess(coerceStringInput, z.string().trim()),
-    line_2: z.preprocess(coerceStringInput, z.string().trim()),
-    city: z.preprocess(coerceStringInput, z.string().trim()),
-    postal_code: z.preprocess(coerceStringInput, z.string().trim()),
-    country: z.preprocess(coerceStringInput, z.string().trim()),
-});
+/** Same limits as the server. */
+const ADDRESS_MAX_LENGTHS = { line: 255, city: 120, postalCode: 32, country: 120 };
+
+const addressText = (t: Translator, max: number) =>
+    z.preprocess(coerceStringInput, z.string().trim().max(max, t('common.tooLong', { max })));
+
+const programAddress = (t: Translator) =>
+    z.object({
+        line_1: addressText(t, ADDRESS_MAX_LENGTHS.line),
+        line_2: addressText(t, ADDRESS_MAX_LENGTHS.line),
+        city: addressText(t, ADDRESS_MAX_LENGTHS.city),
+        postal_code: addressText(t, ADDRESS_MAX_LENGTHS.postalCode),
+        country: addressText(t, ADDRESS_MAX_LENGTHS.country),
+    });
 
 function withProgramDateOrder<T extends z.ZodRawShape>(t: Translator, base: z.ZodObject<T>) {
     return base.superRefine((data, ctx) => {
@@ -99,7 +107,7 @@ function createProgramCreateZodSchema(t: Translator) {
             endDate: isoYmd(t),
             timezone: programTimezone(t),
             emailSignature: emailSignature(t),
-            address: programAddressObjectSchema,
+            address: programAddress(t),
         }),
     );
 }
@@ -158,7 +166,7 @@ export function createProgramEditZodSchema(t: Translator, savedDescription?: () 
             endDate: isoYmd(t),
             timezone: programTimezone(t),
             emailSignature: emailSignature(t),
-            address: programAddressObjectSchema,
+            address: programAddress(t),
         }),
     );
 }
