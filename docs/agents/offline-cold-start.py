@@ -8,10 +8,8 @@ MODES = {"refuse": "no network", "hang": "never answers", "503": "gateway error"
 
 
 async def scenario(app):
-    page = await app.sign_in()
+    await app.sign_in()
     await app.go("/programs/{program}/edit-context/edit")
-    # The precache of the service worker.
-    await page.evaluate("navigator.serviceWorker.ready.then(() => null)")
     failed = False
 
     for mode in sys.argv[1:] or MODES:

@@ -14,7 +14,7 @@ The first two need the account of `LocalDemoSeeder` and serve the last build: ru
 
 Write it in a folder of its own in your scratchpad, then run `docs/agents/browser.sh <scenario.py>` on the host. `docs/agents/app_browser.py` starts with an example, and has the sign-in, the page changes, the state of the sync, the network and the emails. Several scenarios can run at once.
 
-- `app.network.set("refuse")` cuts everything, `set("up", "refuse")` only the sync service. The browser still believes it is online: add `await app.context.set_offline(True)` for a phone without network.
+- `app.network.set("refuse")` cuts everything, `set("up", "refuse")` only the sync service. The browser still believes it is online: `await app.go_offline()` is a phone without network, once the app is ready to start without one, and `go_online()` brings it back.
 - To block the queue: `await app.context.route("**/api/powersync/upload", lambda route: route.fulfill(status=500))`, then `app.context.unroute(…)` with the same address.
 - `await app.fail_writes("booking_tickets")` makes the local database refuse the writes to this table, and `fail_writes(None)` accepts them again.
 - `other = await app.second_device()` opens a second device, with its own `sign_in()`, `page` and `network`: one can change a trip while the other is offline or has a dialog open.
@@ -22,9 +22,11 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - To make a demo trip leave from its card, also click « Partir quand même »: the boat is still on the water with older demo trips. Reverting the departure leaves its `voyage_boat` row: delete it.
 - `await app.choose("Produit", "Rabaska")` picks an option, on a phone and in a long list too. A `q-select` without options does not open: after a page change, wait for its rows first.
 - `sign_in()` syncs the data of no program: open a page of each program online before you read it offline.
+- `await app.more_actions("Marie", "Annuler l'embarquement")` opens the menu « Plus d'actions pour Marie » and clicks the action.
+- `await app.wait_for_notice(text)` and `await app.notices()` also read the notices that have already left the screen.
 - `await app.click_header(name)` clicks a button of the app bar, which hides while the page is scrolled down, and `app.dialog()` finds the dialog on top, confirmations included.
 - Before you cut the network, wait for a row of the page: `sign_in()` does not load the data of the program, and the page then says that the program was never loaded.
-- Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`) rather than for a duration. An action gives up after 10 seconds, and the failure prints the address, the dialogs, the notices and the buttons of the page, with the disabled ones: read them before the picture. A trap that caught you belongs in `app_browser.py` as a function rather than here as a line.
+- Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`, or `app.wait_until_told()` for a refusal or a warning of the server) rather than for a duration. An action gives up after 10 seconds, and the failure prints the address, the dialogs, the notices and the buttons of the page, with the disabled ones: read them before the picture. A trap that caught you belongs in `app_browser.py` as a function rather than here as a line.
 
 ## Call the API
 

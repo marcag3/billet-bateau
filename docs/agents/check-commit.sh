@@ -10,6 +10,8 @@
 #
 # A success is remembered for a day: the same files, with the same dependencies, settings, images and script, are not
 # checked twice, whichever session asks. `--again` checks them all the same.
+#
+# The whole output of each run stays for a week in the folder that its first lines name.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -103,12 +105,19 @@ start_part() {
     mkdir "$storages/$part"
     tar -c -C "$copy/storage" --exclude=./phpstan . | tar -x -C "$storages/$part"
     in_copy -v "$storages/$part:/var/www/html/storage" -- \
-        php artisan test --compact --no-ansi --configuration="phpunit-$part.xml" >"$copy/php-$part.log" 2>&1 &
+        php artisan test --compact --no-ansi --configuration="phpunit-$part.xml" >"$logs/php-$part.log" 2>&1 &
     suite+=($!)
 }
 
+logs="$(git rev-parse --path-format=absolute --git-common-dir)/check-commit.logs"
+mkdir -p "$logs"
+find "$logs" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -r {} +
+logs="$logs/$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short "$commit")"
+mkdir "$logs"
+
 echo "Checking $(git log -1 --format='%h %s' "$commit")"
-in_copy composer check >"$copy/check.log" 2>&1 &
+echo "The whole output goes to $logs"
+in_copy composer check >"$logs/check.log" 2>&1 &
 check=$!
 
 suite=()
@@ -121,28 +130,28 @@ if [ $needs_suite = yes ]; then
 fi
 
 status=0
-if wait "$check"; then grep '│' "$copy/check.log"; else status=1; tail -n 80 "$copy/check.log"; fi
+if wait "$check"; then grep '│' "$logs/check.log"; else status=1; tail -n 80 "$logs/check.log"; fi
 if [ ${#suite[@]} = 0 ]; then
     echo "PHP suite: not needed, only the frontend or the docs changed."
 else
     for part in $(seq $parts); do
         if wait "${suite[part - 1]}"; then
-            grep -E '^ *(Tests|Duration):' "$copy/php-$part.log"
+            grep -E '^ *(Tests|Duration):' "$logs/php-$part.log"
         else
             status=1
-            tail -n 80 "$copy/php-$part.log"
+            tail -n 80 "$logs/php-$part.log"
         fi
     done
 
     # Wayfinder reads column types from the database, which the suite has just migrated.
     mkdir "$copy/wayfinder"
     cp -r "$copy/resources/js/actions" "$copy/resources/js/routes" "$copy/wayfinder"
-    in_copy env APP_ENV=local DB_DATABASE="${database}_1" php artisan wayfinder:generate >"$copy/wayfinder.log" 2>&1 ||
-        { status=1; tail -n 40 "$copy/wayfinder.log"; }
+    in_copy env APP_ENV=local DB_DATABASE="${database}_1" php artisan wayfinder:generate >"$logs/wayfinder.log" 2>&1 ||
+        { status=1; tail -n 40 "$logs/wayfinder.log"; }
     for directory in actions routes; do
-        if ! diff -r "$copy/wayfinder/$directory" "$copy/resources/js/$directory" >"$copy/wayfinder.diff"; then
+        if ! diff -r "$copy/wayfinder/$directory" "$copy/resources/js/$directory" >"$logs/wayfinder-$directory.diff"; then
             status=1
-            head -n 20 "$copy/wayfinder.diff"
+            head -n 20 "$logs/wayfinder-$directory.diff"
             echo "resources/js/$directory is out of date: run php artisan wayfinder:generate and commit the result."
         fi
     done
@@ -152,6 +161,9 @@ if [ $status = 0 ]; then
     echo "$key $(date +%s) $needs_suite" >>"$successes"
     echo "OK"
 else
+    # The tables at the end can push the names of the failed tests out of the lines above.
+    sed 's/\x1b\[[0-9;]*m//g' "$logs"/*.log | grep -E '^(\[vitest\])? *(FAIL|FAILED|⨯) ' | sort -u | head -n 20 || true
+    echo "The whole output is in $logs"
     echo "FAILED"
 fi
 exit $status

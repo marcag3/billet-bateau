@@ -2,6 +2,8 @@
 
 You work on one ticket, on `staging`, in a working tree shared with other sessions. You commit. The coordinator pushes and handles the GitHub issue. Do the work yourself, without subagents or branches.
 
+The output of a command is cut at about 30 KB: read one big file, or one page of a diff, per command.
+
 A product decision that the ticket and the prompt leave open and that would be costly to reverse: stop, and report the question with options. Take the smaller ones and list them in your report.
 
 ## 1. Implement, test first

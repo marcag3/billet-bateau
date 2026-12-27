@@ -41,6 +41,7 @@ MAILPIT = "http://127.0.0.1:8025/api/v1"
 PROFILE = "/tmp/profile"
 START_TIMEOUT_MS = 30_000
 ACTION_TIMEOUT_MS = 10_000  # a click on a control that is not there fails early; a slower one passes its own `timeout`
+TO_CHECK = re.compile("[1-9][0-9]* (changements? à vérifier|changes? to check)")  # in the name of the sync button
 SERVERS = {"app": 80, "sync": 6080}  # their ports on the host
 
 CADDY = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/config/caddy/server-extra-directives")).read()
@@ -61,6 +62,26 @@ WRITE_FAULT = """(() => {
     }
 })()"""
 
+# A notice leaves after 5 seconds: `App.notices()` reads the ones that are gone too. The names of the icons are text.
+KEEP_NOTICES = """(() => {
+    window.shownNotices = [];
+    const textOf = (notice) => {
+        const copy = notice.cloneNode(true);
+        copy.querySelectorAll('.q-icon, .q-notification__badge, .q-notification__progress').forEach((part) => part.remove());
+        return [...copy.querySelectorAll('.q-notification__message, .q-notification__caption, .q-btn')]
+            .map((part) => part.textContent.trim()).filter(Boolean).join(' | ');
+    };
+    new MutationObserver((changes) => {
+        for (const node of changes.flatMap(({ addedNodes }) => [...addedNodes])) {
+            if (!(node instanceof Element)) continue;
+            const notice = node.matches('.q-notification') ? node : node.querySelector('.q-notification');
+            const text = notice ? textOf(notice) : '';
+            // Vue adds an empty copy of a notice to measure its animation.
+            if (text) window.shownNotices.push(text);
+        }
+    }).observe(document, { childList: true, subtree: true });
+})()"""
+
 # What a person would see, for the report of a failure.
 VISIBLE_STATE = """() => {
     const isVisible = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -72,6 +93,8 @@ VISIBLE_STATE = """() => {
         dialogs: texts('.q-dialog .q-dialog__inner', 400),
         menus: texts('.q-menu', 200),
         notices: texts('.q-notification', 200),
+        'earlier notices': window.shownNotices ?? [],
+        alerts: texts('[role=alert]', 200),
         errors: texts('.q-field--error .q-field__messages', 100),
         buttons: [...new Set(texts('button, [role=button], a.q-btn', 60))].slice(0, 60),
         disabled: texts(':is(button, [role=button], a.q-btn):is(:disabled, [aria-disabled=true])', 60),
@@ -182,6 +205,7 @@ class App:
         self.context.set_default_timeout(ACTION_TIMEOUT_MS)
         self.context.set_default_navigation_timeout(START_TIMEOUT_MS)
         await self.context.add_init_script(WRITE_FAULT)
+        await self.context.add_init_script(KEEP_NOTICES)
         self.page = self.context.pages[0]
         self.page.on("pageerror", lambda error: print("page error:", error, flush=True))
 
@@ -201,6 +225,8 @@ class App:
 
     async def restart(self, mode="up"):
         """Closes the browser, empties its HTTP cache, which it may do at any time, and opens it on another network."""
+        if self.page.url.startswith(ORIGIN):
+            await self.wait_until_offline_ready()
         cookies = await self.context.cookies()  # this browser does not always write them to disk
         await self.close()
         for cache in ("Cache", "Code Cache"):
@@ -211,6 +237,22 @@ class App:
         await self.context.set_offline(mode == "refuse")
 
         return page
+
+    async def wait_until_offline_ready(self):
+        """Until the service worker holds the app: before that, a page load without network fails."""
+        # The error page of the browser has no service worker.
+        ready = self.page.evaluate("navigator.serviceWorker?.ready.then(() => null)")
+        await asyncio.wait_for(ready, START_TIMEOUT_MS / 1000)
+
+    async def go_offline(self):
+        """A phone without network: nothing answers, and the browser knows it. Show a page of the program first."""
+        await self.wait_until_offline_ready()
+        self.network.set("refuse")
+        await self.context.set_offline(True)
+
+    async def go_online(self):
+        self.network.set("up")
+        await self.context.set_offline(False)
 
     async def sign_in(self, email=EMAIL, password=PASSWORD, program=DEMO_NAME):
         """Signs in to the staff app, and waits for this program and the end of the sync. Another account needs its `program`."""
@@ -264,6 +306,36 @@ class App:
         """The dialog on top, confirmations included: their role is `alertdialog`."""
         return self.page.locator(".q-dialog").last
 
+    async def notices(self):
+        """The text of every notice shown since the page was loaded, oldest first, with those that are gone."""
+        return await self.page.evaluate("window.shownNotices")
+
+    async def wait_for_notice(self, text, timeout=ACTION_TIMEOUT_MS):
+        """Until a notice held this text since the page was loaded, and returns the last one that does."""
+        try:
+            await self.page.wait_for_function(
+                "(text) => window.shownNotices.some((notice) => notice.includes(text))", arg=text, timeout=timeout
+            )
+        except PlaywrightTimeoutError:
+            raise AssertionError(f"No notice « {text} ». Shown since the page was loaded: {await self.notices()}") from None
+
+        return [notice for notice in await self.notices() if text in notice][-1]
+
+    async def more_actions(self, name, action, within=None):
+        """Opens the menu « Plus d'actions pour {name} » and clicks an action, such as the undo of a boarding.
+
+        For a trip, `name` is « cette sortie », and `within` its card.
+        """
+        menu_button = (within or self.page).get_by_role("button", name=re.compile(rf"^(Plus d'actions|More actions) .*{re.escape(name)}"))
+        await menu_button.click()
+        items = self.page.locator(".q-menu .q-item:visible")
+        await items.first.wait_for()
+        wanted = items.filter(has_text=action)
+        if await wanted.count() == 0:
+            names = await items.locator(".q-item__section--main").all_inner_texts()
+            raise AssertionError(f"No action « {action} » for « {name} ». There are: {names}")
+        await wanted.click()
+
     async def choose(self, field, option):
         """Chooses an option of a select, given its label or its locator, and the text of the option.
 
@@ -297,22 +369,36 @@ class App:
             if value:
                 print(f"  {name}: {value if isinstance(value, str) else ' | '.join(value)}", flush=True)
 
+    def sync_button(self):
+        return self.page.locator("header button[aria-label*='ync']")
+
     def sync_badge(self):
-        return self.page.locator("header button[aria-label*='ync'] .q-badge")
+        return self.sync_button().locator(".q-badge")
 
     async def wait_until_waiting(self, timeout=START_TIMEOUT_MS):
         """Until the app says that changes wait on the device."""
         await expect(self.sync_badge()).to_have_text(re.compile("[↑!]"), timeout=timeout)
 
+    async def wait_until_told(self, timeout=START_TIMEOUT_MS):
+        """Until the server refused a write, or accepted it with a warning. The sync button then keeps its badge."""
+        await expect(self.sync_button()).to_have_attribute("aria-label", TO_CHECK, timeout=timeout)
+
     async def wait_until_sent(self, timeout=START_TIMEOUT_MS):
         """Until the sync button has had no badge for a second: connected, with nothing left to send or receive.
 
-        The badge appears a moment after the click that writes, so its absence right after proves nothing.
+        The badge appears a moment after the click that writes, so its absence right after proves nothing. Fails at once
+        when the server refused a write or warned about it: `wait_until_told()` expects that.
         """
         deadline = time.monotonic() + timeout / 1000
         while True:
-            left = max(1, (deadline - time.monotonic()) * 1000)
-            await expect(self.sync_badge()).to_have_count(0, timeout=left)
+            label = await self.sync_button().get_attribute("aria-label", timeout=timeout)
+            if TO_CHECK.search(label):
+                raise AssertionError(f"The server refused a write or warned about it. {label}. Shown: {await self.notices()}")
+            if time.monotonic() > deadline:
+                raise AssertionError(f"Not sent after {timeout / 1000:.0f} s. {label}")
+            if await self.sync_badge().count() > 0:
+                await self.page.wait_for_timeout(100)
+                continue
             try:
                 await self.sync_badge().first.wait_for(state="attached", timeout=1000)
             except PlaywrightTimeoutError:
