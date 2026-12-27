@@ -5,6 +5,7 @@ import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
+import { UserFacingError } from '../utilities/user-facing-error';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
 
@@ -48,7 +49,7 @@ export function useControlVoyageAdminOps() {
     /** @param block Of `voyageActionBlock()`. */
     function assertPossible(block: string | null): void {
         if (block !== null) {
-            throw new Error(t(block));
+            throw new UserFacingError(t(block));
         }
     }
 
@@ -98,12 +99,12 @@ export function useControlVoyageAdminOps() {
     ): Pick<VoyageUpsertInput, 'programId' | 'tripId' | 'waterRouteId'> {
         const waterRouteId = String(trip.water_route_id ?? '').trim();
         if (waterRouteId.length === 0) {
-            throw new Error(t('programsControl.missingWaterRoute'));
+            throw new UserFacingError(t('programsControl.missingWaterRoute'));
         }
 
         const programId = String(trip.program_id ?? '').trim();
         if (programId.length === 0) {
-            throw new Error(t('programsControl.missingProgram'));
+            throw new UserFacingError(t('programsControl.missingProgram'));
         }
 
         return { programId, tripId: String(trip.id), waterRouteId };
@@ -116,7 +117,7 @@ export function useControlVoyageAdminOps() {
     ): Promise<string> {
         const voyages = await savedVoyages();
         if (findTripVoyage(voyages, input.tripId) != null) {
-            throw new Error(t('programsControlAdmin.tripAlreadyHasVoyage'));
+            throw new UserFacingError(t('programsControlAdmin.tripAlreadyHasVoyage'));
         }
 
         const voyageId = newTripVoyageId(voyages, input.tripId);
@@ -210,7 +211,7 @@ export function useControlVoyageAdminOps() {
                 const voyageFields = voyageFieldsOf(input.trip);
 
                 if (input.boatIds.length === 0) {
-                    throw new Error(t('programsControl.boatsRequired'));
+                    throw new UserFacingError(t('programsControl.boatsRequired'));
                 }
 
                 // Another device, or a first try that failed halfway, may have changed or created it since.

@@ -1,13 +1,18 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as Sentry from '@sentry/vue';
+import { SchemaValidationError } from '@tanstack/db';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { login } from '../../models/auth.api';
 import { changePassword, updateProfile } from '../../models/profile.api';
 import { sendProgramAdminInvitation } from '../../models/programs/program-invitations.api';
 import { fetchProgramMembership } from '../../models/programs/program-membership.api';
+import { LocalDataNotReadyError } from '../../powersync/local-writes';
 import { JsonRequestError } from '../../services/http.client';
 import { describeError } from '../../utilities/describe-error';
 import { i18n } from '../../utilities/i18n';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
-import { TechnicalError } from '../../utilities/technical-error';
+import { UserFacingError } from '../../utilities/user-facing-error';
+
+vi.mock('@sentry/vue', () => ({ captureException: vi.fn() }));
 
 const GENERIC = 'It failed.';
 const OUT_OF_REACH = 'The server is out of reach. Try again once the network is back.';
@@ -35,8 +40,14 @@ async function describeFailureOf(request: () => Promise<unknown>): Promise<strin
     return describeError(await request().catch((error: unknown) => error), GENERIC);
 }
 
+beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+
 afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.mocked(Sentry.captureException).mockClear();
     i18n.global.locale.value = 'en';
 });
 
@@ -77,19 +88,62 @@ describe('describeError', () => {
         );
     });
 
-    it('never shows an error worded for us', async () => {
-        expect(describeError(new TechnicalError('No canvas.'), GENERIC)).toBe(GENERIC);
+    it.each<[string, unknown]>([
+        ['a library', new Error('TanStack DB error 16')],
+        [
+            'the schema of a table',
+            new SchemaValidationError('update', [{ message: 'Invalid input: expected string', path: ['name'] }]),
+        ],
+        ['the browser', new DOMException('The operation was aborted.', 'AbortError')],
+        ['a bug', new TypeError('x is undefined')],
+        ['something that is not an error', 'locked'],
+        ['a rejection without a reason', undefined],
+    ])('replaces the text of %s, and keeps it for the diagnosis', (_name, error) => {
+        expect(describeError(error, GENERIC)).toBe(GENERIC);
 
+        expect(vi.mocked(Sentry.captureException).mock.calls).toEqual([[error]]);
+        expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), error);
+    });
+
+    it('replaces an answer of the server without a sentence, and keeps it for the diagnosis', async () => {
         const sendImage = requests.at(-1)![1];
         serverAnswers(async () => Response.json({ data: {} }));
         expect(await describeFailureOf(sendImage)).toBe(GENERIC);
 
-        // A refusal of the web server in front of the app, without a sentence.
+        // A refusal of the web server in front of the app.
         serverAnswers(async () => new Response('<html>', { status: 413 }));
         expect(await describeFailureOf(sendImage)).toBe(GENERIC);
+
+        expect(Sentry.captureException).toHaveBeenCalledTimes(2);
     });
 
-    it('uses the sentence of the caller for an unknown failure', () => {
-        expect(describeError('?', GENERIC)).toBe(GENERIC);
+    it('reports an error once, even when a field and a notice both show it', () => {
+        const error = new Error('No canvas.');
+
+        describeError(error, GENERIC);
+        describeError(error, 'Another sentence.');
+
+        expect(Sentry.captureException).toHaveBeenCalledOnce();
+        expect(console.error).toHaveBeenCalledOnce();
+    });
+
+    it('shows what the app words for people, and does not report it', () => {
+        const full = new UserFacingError('The trip is full.', { cause: new Error('disk full') });
+
+        expect(describeError(full, GENERIC)).toBe('The trip is full.');
+        expect(describeError(new LocalDataNotReadyError(), GENERIC)).toBe(
+            'The data on this device is not ready. Try again in a moment.',
+        );
+        expect(Sentry.captureException).not.toHaveBeenCalled();
+    });
+
+    it('does not report a refusal, a missing network or a sentence without an error', async () => {
+        describeError(new JsonRequestError('Already invited.', 422), GENERIC);
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+        await describeFailureOf(requests[0]![1]);
+
+        expect(describeError(null, GENERIC)).toBe(GENERIC);
+        expect(Sentry.captureException).not.toHaveBeenCalled();
+        expect(console.error).not.toHaveBeenCalled();
     });
 });

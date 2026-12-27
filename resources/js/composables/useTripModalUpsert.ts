@@ -13,6 +13,7 @@ import {
     programWallClockToIso,
     toIsoOrNull,
 } from "../utilities/program-timezone-datetime";
+import { UserFacingError } from "../utilities/user-facing-error";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
 import { useCancellationDialogs } from "./useCancellationDialogs";
@@ -309,7 +310,7 @@ export function useTripModalUpsert(
             async () => {
                 const pid = powersync.activeProgramIdRef.value.trim();
                 if (pid.length === 0) {
-                    throw new Error(t("common.selectProgramFirst"));
+                    throw new UserFacingError(t("common.selectProgramFirst"));
                 }
                 const tripId = ulid();
                 const iso = programWallClockToIso(

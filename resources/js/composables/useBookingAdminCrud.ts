@@ -3,6 +3,7 @@ import { monotonicFactory, ulid } from 'ulid';
 import { readyCollection, writeLocally } from '../powersync/local-writes';
 import { writeTogether } from '../powersync/write-together';
 import { bookingActionBlock, bookingSituation } from '../utilities/booking-actions';
+import { UserFacingError } from '../utilities/user-facing-error';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 
 export type BookingUpsertInput = {
@@ -135,7 +136,7 @@ export function useBookingAdminCrud() {
         const block =
             situation === null ? 'programsControlAdmin.bookingNotFound' : bookingActionBlock(situation, action);
         if (block !== null) {
-            throw new Error(t(block));
+            throw new UserFacingError(t(block));
         }
     }
 

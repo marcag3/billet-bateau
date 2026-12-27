@@ -10,6 +10,7 @@ import { describeError } from '../utilities/describe-error';
 import { hasSeatsForTickets, hasSeatsToBoard } from '../utilities/trip-seats';
 import { canDoVoyageAction, findTripVoyage, voyageActionBlock } from '../utilities/trip-voyage';
 import { createTurnQueue } from '../utilities/turn-queue';
+import { UserFacingError } from '../utilities/user-facing-error';
 import { useBookingAdminCrud, type WalkInBookingUpsertInput } from './useBookingAdminCrud';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
 import { useControlVoyageAdminOps } from './useControlVoyageAdminOps';
@@ -48,7 +49,7 @@ export function useManifest() {
     /** @param block Of `voyageActionBlock()`. */
     function assertPossible(block: string | null): void {
         if (block !== null) {
-            throw new Error(t(block));
+            throw new UserFacingError(t(block));
         }
     }
 
@@ -74,12 +75,12 @@ export function useManifest() {
         const onBoardTicketIds = new Set(passengers.map((passenger) => passenger.booking_ticket_id));
         const tickets = chosenTickets.filter((ticket) => !onBoardTicketIds.has(ticket.id));
         if (tickets.length === 0) {
-            throw new Error(t('programsControl.checkInAlreadyOnBoard'));
+            throw new UserFacingError(t('programsControl.checkInAlreadyOnBoard'));
         }
 
         if (!hasSeatsToBoard(card, tickets)) {
             const isPartFitting = tickets.some((ticket) => hasSeatsToBoard(card, [ticket]));
-            throw new Error(t(isPartFitting ? 'programsControl.notEnoughSeats' : 'programsControl.capacityFull'));
+            throw new UserFacingError(t(isPartFitting ? 'programsControl.notEnoughSeats' : 'programsControl.capacityFull'));
         }
 
         const voyageId = voyage?.id ?? (await createVoyage(voyageFields));
@@ -170,7 +171,7 @@ export function useManifest() {
                 const card = await input.currentCard();
                 const tickets = chosen.filter((ticket) => ticketBoardingBlock(ticket.id, card) !== 'unlisted');
                 if (card === null || (tickets.length === 0 && canDoVoyageAction(card.voyage, 'board'))) {
-                    throw new Error(t('programsControl.checkInNoLongerListed'));
+                    throw new UserFacingError(t('programsControl.checkInNoLongerListed'));
                 }
                 await writeBoarding({ card, bookingId, tickets });
             },
@@ -197,7 +198,7 @@ export function useManifest() {
                     'passengerId' in who ? passenger.id === who.passengerId : passenger.booking_id === who.bookingId,
                 );
                 if (leaving.length === 0) {
-                    throw new Error(
+                    throw new UserFacingError(
                         t(
                             'passengerId' in who
                                 ? 'programsControl.passengerAlreadyRemoved'
@@ -252,7 +253,7 @@ export function useManifest() {
                     .map(({ id }) => id)
                     .filter((id) => ticketIds.includes(id));
                 if (expectedIds.length === 0) {
-                    throw new Error(t('programsControl.releaseSeatsNobodyLeft'));
+                    throw new UserFacingError(t('programsControl.releaseSeatsNobodyLeft'));
                 }
 
                 const releasedAt = new Date().toISOString();
@@ -283,7 +284,7 @@ export function useManifest() {
         async function savedCard(): Promise<ControlPanelTripCardModel> {
             const card = await currentCard();
             if (card === null) {
-                throw new Error(t('programsControl.walkInTripGone'));
+                throw new UserFacingError(t('programsControl.walkInTripGone'));
             }
             return card;
         }
@@ -296,7 +297,7 @@ export function useManifest() {
                 assertPossible(voyageActionBlock(findTripVoyage(voyages, tripId), 'addBooking'));
                 const soldCount = Object.values(sale.ticketQuantities).reduce((sum, quantity) => sum + quantity, 0);
                 if (!hasSeatsForTickets(card.seats, soldCount)) {
-                    throw new Error(t('programsControl.capacityFull'));
+                    throw new UserFacingError(t('programsControl.capacityFull'));
                 }
 
                 const { bookingId, ticketIds } = await createWalkInBooking({ ...sale, tripId });
@@ -312,9 +313,9 @@ export function useManifest() {
                 try {
                     await writeBoarding({ card: await savedCard(), bookingId, tickets });
                 } catch (error: unknown) {
-                    // Staff who read only the reason would sell a second time.
-                    const reason = describeError(error, t('programsControl.errorGeneric'));
-                    throw new Error(t('programsControl.walkInNotCheckedIn', { reason }), { cause: error });
+                    // Staff who read only the reason, or the general « try again », would sell a second time.
+                    const reason = describeError(error, '');
+                    throw new UserFacingError(t('programsControl.walkInNotCheckedIn', { reason }), { cause: error });
                 }
             },
             {

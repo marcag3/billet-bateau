@@ -1,5 +1,4 @@
 import type { CropperSelection } from 'cropperjs';
-import { TechnicalError } from './technical-error';
 
 export type ImageCropRect = {
     x: number;
@@ -140,7 +139,7 @@ function canvasToFile(
         canvas.toBlob(
             (blob) => {
                 if (blob == null) {
-                    reject(new TechnicalError('Unable to export cropped image.'));
+                    reject(new Error('Unable to export cropped image.'));
                     return;
                 }
 

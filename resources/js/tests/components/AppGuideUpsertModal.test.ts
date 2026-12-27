@@ -45,7 +45,7 @@ afterEach(() => wrapper.unmount());
 
 it.each([
     ['the data is not ready', () => null, 'Les données de cet appareil ne sont pas prêtes.'],
-    ['the device refuses the write', () => localCollection([guide], () => Promise.reject(new Error('disque plein'))), 'disque plein'],
+    ['the device refuses the write', () => localCollection([guide], () => Promise.reject(new Error('disk full'))), "Une erreur s'est produite. Veuillez réessayer."],
 ])('keeps the form open and says why when %s', async (_name, guides, reason) => {
     await renameTo('Luc', guides());
 

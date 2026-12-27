@@ -1,0 +1,10 @@
+/**
+ * Worded for people, in the language of the app: `describeError()` shows its text. It shows a general sentence in
+ * place of any other error, so a plain `Error` is for us, in English.
+ */
+export class UserFacingError extends Error {
+    constructor(message: string, options?: ErrorOptions) {
+        super(message, options);
+        this.name = 'UserFacingError';
+    }
+}

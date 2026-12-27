@@ -1,13 +1,14 @@
 import type { Transaction } from "@tanstack/db";
 import { translate } from "../utilities/i18n";
+import { UserFacingError } from "../utilities/user-facing-error";
 import { getAppPowerSyncContext } from "./app-powersync.runtime";
 import type {
     PowerSyncCollectionKey,
     PowerSyncCollections,
 } from "./collection-factories";
 
-/** The local database is closed, or not open yet. Worded for staff. */
-export class LocalDataNotReadyError extends Error {
+/** The local database is closed, or not open yet. */
+export class LocalDataNotReadyError extends UserFacingError {
     public constructor() {
         super(translate("sync.dataNotReady"));
         this.name = "LocalDataNotReadyError";

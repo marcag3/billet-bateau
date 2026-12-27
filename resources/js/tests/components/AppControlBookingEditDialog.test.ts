@@ -1,6 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { Quasar } from 'quasar';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Notify, Quasar } from 'quasar';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, ref, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
@@ -587,6 +587,8 @@ describe('AppControlBookingEditDialog', () => {
         const allNotices = () => [...document.querySelectorAll<HTMLElement>('.q-notification')];
         /** Quasar keeps those of the earlier tests on the page. */
         let oldNotices: HTMLElement[] = [];
+        // Else a notice with the text of an old one only adds a number to it.
+        beforeAll(() => Notify.setDefaults({ group: false }));
         const newNotices = () =>
             allNotices()
                 .filter((notice) => !oldNotices.includes(notice))
@@ -627,15 +629,15 @@ describe('AppControlBookingEditDialog', () => {
         it.each([
             ['the ticket', [ticket('t1', 'Marie'), ticket('t3', 'Luc')], 'booking_tickets', 'delete', 'Retirer le billet'],
             ['the booking', [ticket('t3', 'Luc')], 'bookings', 'update', 'Annuler la réservation'],
-        ] as const)('shows the error when the write of %s fails', async (row, rows, name, write, confirm) => {
+        ] as const)('shows the error when the write of %s fails', async (_row, rows, name, write, confirm) => {
             useData({ booking_tickets: [...rows] });
             await askToRemove('Luc');
             vi.spyOn(collections()[name].value, write).mockImplementation(() => {
-                throw new Error(`Disque plein pour ${row}.`);
+                throw new Error('Disk full');
             });
             await answer(confirm);
 
-            expect(newNotices()).toEqual([['error', `Disque plein pour ${row}.`]]);
+            expect(newNotices()).toEqual([['error', 'Une erreur est survenue. Veuillez réessayer.']]);
             expect(tickets().has('t3')).toBe(true);
         });
 

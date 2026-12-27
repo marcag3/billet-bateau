@@ -1,12 +1,37 @@
+import * as Sentry from '@sentry/vue';
 import { isServerUnreachable, JsonRequestError, UnexplainedRequestError } from '../services/http.client';
 import { translate } from './i18n';
-import { TechnicalError } from './technical-error';
+import { UserFacingError } from './user-facing-error';
+
+/** A field and a notice may both show the same error, and a page draws it again. */
+const reportedErrors = new WeakSet<object>();
+
+/** Whether the app or the server wrote this text for people. */
+function isWordedForPeople(error: unknown): error is Error {
+    return (
+        error instanceof UserFacingError ||
+        (error instanceof JsonRequestError && !(error instanceof UnexplainedRequestError) && error.status < 500)
+    );
+}
+
+/** Once per error, in the console and in Sentry. */
+function reportHiddenError(error: unknown): void {
+    if (typeof error === 'object' && error !== null) {
+        if (reportedErrors.has(error)) {
+            return;
+        }
+        reportedErrors.add(error);
+    }
+
+    console.error('People read a general sentence in place of this error:', error);
+    Sentry.captureException(error);
+}
 
 /**
- * The sentence to show for a failure. The text of the error itself is worded for people, except when the network
- * is missing, when the server crashed or said nothing, and for a `TechnicalError`.
+ * The sentence to show for a failure: the text of the error when the app or the server worded it for people, else
+ * the general one. The hidden text then goes to the console and to Sentry.
  *
- * @param error
+ * @param error null when nothing was thrown, and `generic` says it all
  * @param generic says what failed, when the error itself does not
  */
 export function describeError(error: unknown, generic: string): string {
@@ -14,13 +39,13 @@ export function describeError(error: unknown, generic: string): string {
         return translate('connection.serverUnreachable');
     }
 
-    if (error instanceof JsonRequestError && error.status >= 500) {
-        return generic;
+    if (isWordedForPeople(error)) {
+        return error.message;
     }
 
-    if (error instanceof TechnicalError || error instanceof UnexplainedRequestError) {
-        return generic;
+    if (error !== null) {
+        reportHiddenError(error);
     }
 
-    return error instanceof Error ? error.message : generic;
+    return generic;
 }

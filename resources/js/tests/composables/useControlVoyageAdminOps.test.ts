@@ -84,7 +84,7 @@ describe('startDeparture', () => {
 
             expect(await depart()).toBe(false);
 
-            expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'disk full' }]]);
+            expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'programsControl.errorGeneric' }]]);
         },
     );
 
@@ -154,7 +154,7 @@ describe('markArrival', () => {
 
         expect(await useControlVoyageAdminOps().markArrival('voyage-1')).toBe(false);
 
-        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'disk full' }]]);
+        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'programsControl.errorGeneric' }]]);
     });
 
     it.each(['completed', 'ready'])('leaves a voyage that is %s on another device meanwhile', async (status) => {
@@ -307,7 +307,7 @@ describe('cancelTrip, then the button of its notice', () => {
 
         const { notice } = await cancel();
 
-        expect(notice).toEqual({ type: 'negative', message: 'disk full' });
+        expect(notice).toEqual({ type: 'negative', message: 'programsControl.errorGeneric' });
     });
 });
 

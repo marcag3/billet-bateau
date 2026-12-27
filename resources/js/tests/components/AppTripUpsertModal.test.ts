@@ -298,7 +298,7 @@ it('keeps what is typed, and says so, when the device cannot save it', async () 
 
     expect(trip().scheduled_departure_at).toBe('2026-06-15T15:00:00Z');
     expect(field(fr.tripsList.scheduledDepartureTime)?.value).toBe('16:30');
-    expect(document.body.textContent).toContain('disk full');
+    expect(document.body.textContent).toContain(fr.tripsList.errorGeneric);
 
     await submit();
     expect(trip().scheduled_departure_at).toBe('2026-06-15T20:30:00.000Z');

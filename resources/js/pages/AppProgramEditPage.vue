@@ -66,6 +66,7 @@ import { writeLocally } from "../powersync/local-writes";
 import { describeError } from "../utilities/describe-error";
 import { programBannerPreviewUrlFromObjectKey } from "../utilities/program-banner-url";
 import { parseProgramBookingQuestions } from "../utilities/program-booking-questions";
+import { UserFacingError } from "../utilities/user-facing-error";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
@@ -153,7 +154,7 @@ async function onUpdateProgram({
 
     const id = programId.value;
     if (id.length === 0 || showNotFound.value) {
-        throw new Error(t("programsEdit.notFound"));
+        throw new UserFacingError(t("programsEdit.notFound"));
     }
 
     try {

@@ -53,6 +53,7 @@ import { formatDepartureParts, formatSpokenTime } from '../utilities/program-tim
 import { formatTicketTypePrice } from '../utilities/ticket-type-display';
 import { formatTripSelectLabel } from '../utilities/trip-select-label';
 import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
+import { UserFacingError } from '../utilities/user-facing-error';
 
 const FIELDS = ['tripId', 'contact_name', 'contact_email', 'contact_phone'] as const;
 
@@ -589,7 +590,7 @@ export function useControlBookingEditForm(
                         nowMs: Date.now(),
                     });
                     if (block !== null) {
-                        throw new Error(t(block));
+                        throw new UserFacingError(t(block));
                     }
                     await confirmBooking(bookingId.value);
                 },

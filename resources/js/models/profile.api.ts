@@ -1,4 +1,5 @@
 import { translate } from '../utilities/i18n';
+import { UserFacingError } from '../utilities/user-facing-error';
 import { confirm as emailChangeConfirm } from '../actions/App/Http/Controllers/Auth/EmailChangeController';
 import {
     update as profileUpdate,
@@ -85,7 +86,7 @@ export async function updateProfile({
     const user = (payload as { user?: AuthUser }).user;
 
     if (user == null) {
-        throw new Error(translate('profile.unableUpdateProfile'));
+        throw new UserFacingError(translate('profile.unableUpdateProfile'));
     }
 
     return user;
@@ -119,7 +120,7 @@ export async function confirmEmailChange(token: string): Promise<AuthUser> {
     const user = (payload as { user?: AuthUser }).user;
 
     if (user == null) {
-        throw new Error(translate('confirmEmail.failed'));
+        throw new UserFacingError(translate('confirmEmail.failed'));
     }
 
     return user;

@@ -497,8 +497,13 @@ describe('giving seats away', () => {
 });
 
 describe('selling without a booking', () => {
-    async function sell(input: { boards: boolean; voyage?: Row; trip?: Row; isTripGone?: boolean }) {
+    async function sell(input: { boards: boolean; voyage?: Row; trip?: Row; isTripGone?: boolean; isDiskFull?: boolean }) {
         const device = onDevice({ voyages: input.voyage ? [input.voyage] : [] });
+        if (input.isDiskFull) {
+            vi.spyOn(device.collections.passengers, 'insert').mockImplementation(() => {
+                throw new Error('Disk full');
+            });
+        }
         await useManifest().sellWalkIn({
             currentCard: async () => (input.isTripGone ? null : cardWith([], { trip: input.trip })),
             programId: 'program-1',
@@ -552,6 +557,12 @@ describe('selling without a booking', () => {
         expect(notices()).toEqual([
             ['negative', 'programsControl.walkInNotCheckedIn: programsControl.missingWaterRoute'],
         ]);
+    });
+
+    it('does not ask to try again when the boarding fails for a reason that staff cannot read', async () => {
+        await sell({ boards: true, isDiskFull: true });
+
+        expect(notices()).toEqual([['negative', 'programsControl.walkInNotCheckedIn: ']]);
     });
 
     it.each([true, false])('sells nothing when the last seats were taken meanwhile, boarding at once: %s', async (boards) => {
@@ -717,7 +728,7 @@ describe('several at the same time on this device', () => {
         await Promise.all([board('alex'), board('kim')]);
 
         expect(boarded()).toEqual(['kim']);
-        expect(notices()).toEqual([['negative', 'Disk full'], SUCCESS]);
+        expect(notices()).toEqual([['negative', 'programsControl.errorGeneric'], SUCCESS]);
     });
 
     it('boards the next guests in turn after 10 seconds when a write never ends', async () => {

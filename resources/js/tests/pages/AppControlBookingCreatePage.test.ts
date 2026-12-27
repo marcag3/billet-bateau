@@ -133,12 +133,12 @@ describe('AppControlBookingCreatePage', () => {
         async (name) => {
             const { wrapper, collections, submit } = await openFilledPage();
             const insert = vi.spyOn(collections[name].value, 'insert').mockImplementation(() => {
-                throw new Error('Disque plein.');
+                throw new Error('Disk full');
             });
 
             await submit();
 
-            await vi.waitFor(() => expect(notices()).toEqual([['negative', 'Disque plein.']]));
+            await vi.waitFor(() => expect(notices()).toEqual([['negative', 'Une erreur est survenue. Veuillez réessayer.']]));
             await flushPromises();
             expect(mocks.push).not.toHaveBeenCalled();
             expect(collections.bookings.value.toArray).toEqual([]);

@@ -42,6 +42,7 @@ import AppEntityCreatePageLayout from "../layouts/AppEntityCreatePageLayout.vue"
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue";
 import AppWholeNumberField from "../components/ui/AppWholeNumberField.vue";
+import { UserFacingError } from "../utilities/user-facing-error";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -81,7 +82,7 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
         async () => {
             const pid = activeProgramIdRef.value.trim();
             if (pid.length === 0) {
-                throw new Error(t("common.selectProgramFirst"));
+                throw new UserFacingError(t("common.selectProgramFirst"));
             }
             const id = ulid();
             const notes = String(values.notes ?? "").trim();

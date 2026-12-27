@@ -1,6 +1,6 @@
 import { fetchFromServer, requestJson } from '../services/http.client';
-import { TechnicalError } from './technical-error';
 import { translate } from './i18n';
+import { UserFacingError } from './user-facing-error';
 
 type PresignResponse = {
     url: string;
@@ -54,7 +54,7 @@ export async function uploadImageViaPresignedPut(
     const envelope = presignPayload as { data?: unknown };
     const data = envelope.data as PresignResponse | undefined;
     if (data == null || typeof data.url !== 'string' || typeof data.object_key !== 'string') {
-        throw new TechnicalError('Invalid presign response.');
+        throw new Error('Invalid presign response.');
     }
 
     const putHeaders = new Headers();
@@ -72,7 +72,7 @@ export async function uploadImageViaPresignedPut(
     });
 
     if (!putResponse.ok) {
-        throw new Error(translate('imageUploadField.uploadFailed'));
+        throw new UserFacingError(translate('imageUploadField.uploadFailed'));
     }
 
     const etag = putResponse.headers.get('etag');

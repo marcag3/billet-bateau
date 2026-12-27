@@ -5,6 +5,7 @@ import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import { seatsFreeLabel } from '../utilities/seat-labels';
 import { formatTripSelectLabel } from '../utilities/trip-select-label';
 import { hasSeatsForTickets } from '../utilities/trip-seats';
+import { UserFacingError } from '../utilities/user-facing-error';
 import { useCurrentTime } from './useCurrentTime';
 import { useTripCardRows } from './useTripCardRows';
 
@@ -31,7 +32,7 @@ export function useTripSeats(programId: Readonly<Ref<string>>) {
     /** Before tickets take their seats. */
     async function assertSeats(tripId: string, count: number): Promise<void> {
         if (!(await hasSeatsNow(tripId, count))) {
-            throw new Error(t('programsControl.capacityFull'));
+            throw new UserFacingError(t('programsControl.capacityFull'));
         }
     }
 

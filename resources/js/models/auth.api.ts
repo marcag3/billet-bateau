@@ -1,5 +1,5 @@
-import { TechnicalError } from '../utilities/technical-error';
 import { translate } from '../utilities/i18n';
+import { UserFacingError } from '../utilities/user-facing-error';
 import { csrfCookie } from '../routes/sanctum';
 import { status as setupStatus, store as setupStore } from '../routes/setup';
 import {
@@ -38,7 +38,7 @@ export async function fetchSetupStatus({ signal }: { signal?: AbortSignal } = {}
     });
 
     if (!response.ok) {
-        throw new Error(translate('auth.unableSetupStatus'));
+        throw new UserFacingError(translate('auth.unableSetupStatus'));
     }
 
     const payload = await parseJsonPayload(response);
@@ -81,7 +81,7 @@ export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } =
     }
 
     if (!response.ok) {
-        throw new Error(translate('auth.unableVerifySession'));
+        throw new UserFacingError(translate('auth.unableVerifySession'));
     }
 
     const { user } = (await parseJsonPayload(response)) as { user?: { id?: string | number } };
@@ -183,7 +183,7 @@ export async function logout({ signal }: { signal?: AbortSignal } = {}) {
     });
 
     if (!csrfResponse.ok) {
-        throw new Error(translate('auth.unableInitCsrf'));
+        throw new UserFacingError(translate('auth.unableInitCsrf'));
     }
 
     const response = await fetchPastGateway(sessionDestroy.url(), {
@@ -206,7 +206,7 @@ export async function logout({ signal }: { signal?: AbortSignal } = {}) {
         return;
     }
 
-    throw new TechnicalError(`Sign-out failed with ${response.status}`);
+    throw new Error(`Sign-out failed with ${response.status}`);
 }
 
 export async function requestPasswordReset({ email }) {

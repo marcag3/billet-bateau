@@ -2,6 +2,7 @@ import { ulid } from "ulid";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
 import { translate } from "../../utilities/i18n";
+import { UserFacingError } from "../../utilities/user-facing-error";
 
 const powersync = getAppPowerSyncContext();
 
@@ -17,7 +18,7 @@ export async function createTemplateDayRow(
 ): Promise<string> {
     const pid = powersync.activeProgramIdRef.value.trim();
     if (pid.length === 0) {
-        throw new Error(translate("common.selectProgramFirst"));
+        throw new UserFacingError(translate("common.selectProgramFirst"));
     }
     const id = ulid();
     await writeLocally("template_days", (templateDays) =>

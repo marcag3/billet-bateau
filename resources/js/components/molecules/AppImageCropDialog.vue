@@ -69,7 +69,6 @@ import { useI18n } from 'vue-i18n';
 import { useImageCropper } from '../../composables/useImageCropper';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
 import AppFormDialog from './AppFormDialog.vue';
-import { TechnicalError } from '../../utilities/technical-error';
 import { exportCroppedFileFromSelection } from '../../utilities/image-crop';
 
 const props = defineProps<{
@@ -126,7 +125,7 @@ async function mountCropper(file: File): Promise<void> {
     const container = cropContainerRef.value;
 
     if (container == null) {
-        throw new TechnicalError('Unable to initialize crop surface.');
+        throw new Error('Unable to initialize crop surface.');
     }
 
     const image = new Image();

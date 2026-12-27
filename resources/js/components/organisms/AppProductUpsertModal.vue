@@ -76,6 +76,7 @@ import type { ProductOutput } from "../../powersync/products.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
 import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
+import { UserFacingError } from "../../utilities/user-facing-error";
 
 const { t } = useI18n();
 const powersync = getAppPowerSyncContext();
@@ -175,7 +176,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
 
             const programId = activeProgramId.value;
             if (programId.length === 0) {
-                throw new Error(t("common.selectProgramFirst"));
+                throw new UserFacingError(t("common.selectProgramFirst"));
             }
 
             const id = ulid();

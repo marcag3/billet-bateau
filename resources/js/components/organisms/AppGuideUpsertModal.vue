@@ -69,6 +69,7 @@ import type { GuideOutput } from "../../powersync/guides.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
 import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
+import { UserFacingError } from "../../utilities/user-facing-error";
 
 const { t } = useI18n();
 const powersync = getAppPowerSyncContext();
@@ -129,7 +130,7 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();
                 if (programId.length === 0) {
-                    throw new Error(t("common.selectProgramFirst"));
+                    throw new UserFacingError(t("common.selectProgramFirst"));
                 }
                 await writeLocally("guides", (guides) =>
                     guides.insert({

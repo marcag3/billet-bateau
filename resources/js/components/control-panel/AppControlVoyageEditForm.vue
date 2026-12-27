@@ -539,7 +539,7 @@ async function onDepart(): Promise<void> {
         return;
     }
     if (boatIds.value.length === 0) {
-        notifyError(new Error(t('programsControl.boatsRequired')), t('programsControl.boatsRequired'));
+        notifyError(null, t('programsControl.boatsRequired'));
         return;
     }
     const assignments = { boatIds: [...boatIds.value], guideIds: [...guideIds.value] };

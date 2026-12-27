@@ -122,6 +122,7 @@ import { fileMatchesAccept } from '../../utilities/image-accept';
 import { IMAGE_MAX_SIZE_BYTES, normalizeImageFiles } from '../../utilities/image-files';
 import type { ImageDirectUploadResult } from '../../utilities/image-uploader';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
+import { UserFacingError } from '../../utilities/user-facing-error';
 import AppImageCropDialog from './AppImageCropDialog.vue';
 
 const props = withDefaults(
@@ -423,7 +424,7 @@ async function runUpload(presignUrl: string): Promise<ImageDirectUploadResult | 
             // The form around this field is saved: its own message must say what is left to do.
             const message = t('imageUploadField.notSent');
             setFieldError(message);
-            throw new Error(message, { cause: error });
+            throw new UserFacingError(message, { cause: error });
         }
         setFieldError(describeError(error, t('imageUploadField.uploadFailed')));
         throw error;

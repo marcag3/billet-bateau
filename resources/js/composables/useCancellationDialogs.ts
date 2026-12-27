@@ -88,8 +88,7 @@ export function useCancellationDialogs() {
         try {
             rows = await load();
         } catch (error) {
-            console.error('The rows of the question did not load:', error);
-            notifyError(null, t('programsControl.errorGeneric'));
+            notifyError(error, t('programsControl.errorGeneric'));
             return;
         }
         if (click !== lastClick || isDialogOpen) {

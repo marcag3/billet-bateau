@@ -82,6 +82,7 @@ import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCat
 import { isPersistableLineStringGeoJson } from '../../utilities/geojson-line-string';
 import { formatWaterRouteDurationLabel } from '../../utilities/public-booking-trip-display';
 import { defaultPreparationMinutes, timeOnWaterMinutes } from '../../utilities/water-route-times';
+import { UserFacingError } from '../../utilities/user-facing-error';
 import { parseWholeNumber } from '../../validation/zod-fields';
 import AppPolylineTraceField from './AppPolylineTraceField.vue';
 import AppWholeNumberField from '../ui/AppWholeNumberField.vue';
@@ -210,7 +211,7 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
     try {
         const programId = props.programId.trim();
         if (programId.length === 0) {
-            throw new Error(t('common.selectProgramFirst'));
+            throw new UserFacingError(t('common.selectProgramFirst'));
         }
         const traceResolved = resolveTraceForPersist(submitted.traceGeoJson);
         if (traceResolved === null) {

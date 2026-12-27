@@ -74,6 +74,7 @@ import type { TicketTypeOutput } from "../../powersync/ticket-types.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
 import { formatPriceInput, parsePriceInput } from "../../utilities/price-input";
+import { UserFacingError } from "../../utilities/user-facing-error";
 import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
 import { useProgramTicketTypes } from "../../composables/useProgramTicketTypes";
 
@@ -198,7 +199,7 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();
                 if (programId.length === 0) {
-                    throw new Error(t("common.selectProgramFirst"));
+                    throw new UserFacingError(t("common.selectProgramFirst"));
                 }
                 const id = ulid();
                 await writeLocally("ticket_types", (ticketTypes) =>

@@ -13,6 +13,7 @@ import {
     parseJsonPayload,
 } from "../../services/http.client";
 import { translate } from "../../utilities/i18n";
+import { UserFacingError } from "../../utilities/user-facing-error";
 
 export type ProgramMember = {
     user_id: string;
@@ -81,7 +82,7 @@ export async function fetchProgramMembership(
 
     const data = (payload as { data?: ProgramMembership }).data;
     if (data == null) {
-        throw new Error(translate("programsMembers.loadFailed"));
+        throw new UserFacingError(translate("programsMembers.loadFailed"));
     }
 
     return data;

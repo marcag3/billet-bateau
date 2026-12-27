@@ -1,11 +1,10 @@
-import { TechnicalError } from '../utilities/technical-error';
 
 export type UserCoordinates = { lat: number; lng: number };
 
 function getCurrentPositionAsync(highAccuracy: boolean): Promise<GeolocationPosition> {
     return new Promise((resolve, reject) => {
         if (typeof navigator === 'undefined' || !navigator.geolocation) {
-            reject(new TechnicalError('Geolocation API unavailable'));
+            reject(new Error('Geolocation API unavailable'));
             return;
         }
         navigator.geolocation.getCurrentPosition(resolve, reject, {

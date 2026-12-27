@@ -60,6 +60,14 @@ const restrictedSyntax = [
             'CallExpression[callee.property.name=/^(where|orderBy|select|groupBy|having|join|(left|right|inner|full)Join)$/] > ArrowFunctionExpression > ObjectPattern[typeAnnotation]',
         message: 'This type hides the real one, so TypeScript misses a wrong alias or column. Remove it: the query gives the type.',
     },
+    {
+        // A text built elsewhere, such as `t('…')`, or a class that gives a translated one to `Error`.
+        selector: [
+            'NewExpression[callee.name=/^(Error|TypeError|RangeError)$/][arguments.length>0]:not([arguments.0.type=/^(Literal|TemplateLiteral)$/])',
+            'ClassDeclaration[superClass.name="Error"] CallExpression[callee.type="Super"] CallExpression[callee.name=/^(t|translate)$/]',
+        ].join(', '),
+        message: 'People would read a general sentence in place of this one. Use `UserFacingError` for a text in their language, and write the others here, in English.',
+    },
 ];
 
 const loadedRowsSyntax = {
@@ -86,15 +94,15 @@ const writtenIn = (parent) => `${parent} > ${writtenText}, ${parent} > ${textBra
 
 const writtenErrorSyntax = {
     selector: [
-        // `describeError()` never shows the text of the two classes left out.
-        'NewExpression[callee.name=/(?<!^Technical|^ServerUnreachable)Error$/]',
-        'CallExpression[callee.name=/^(Error|(notify|set)\\w*Error)$/]',
+        // `describeError()` shows the text of these classes only.
+        'NewExpression[callee.name=/^(UserFacing|JsonRequest)Error$/]',
+        'CallExpression[callee.name=/^(notify|set)\\w*Error$/]',
         'Property[key.name=/^(message|caption)$/]',
         'AssignmentExpression[left.object.name=/[eE]rror(Message)?$/][left.property.name="value"]',
     ]
         .map(writtenIn)
         .join(', '),
-    message: 'People may read this error, in the language of the app: use `t()` or `translate()`. If only we read it, throw a `TechnicalError`.',
+    message: 'People may read this error, in the language of the app: use `t()` or `translate()`. If only we read it, throw an `Error`.',
 };
 
 const unionSyntax = {
