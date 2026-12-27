@@ -20,41 +20,18 @@ import type { BookingTripOption } from '../../models/public-booking/public-booki
 import AppTemplateDayEditPage from '../../pages/AppTemplateDayEditPage.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { cropper } from '../mocks/cropper';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
 import { tripDialog } from '../mocks/trip-dialog';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({
     context: { collections: {} } as Record<string, unknown>,
-    cropCanvas: null as EventTarget | null,
 }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
 
-/** The real one waits for an image, which never loads here. */
-vi.mock('cropperjs', () => {
-    class FakeCropper {
-        image = Object.assign(document.createElement('div'), {
-            $image: new Image(),
-            $ready: async () => {},
-            $getTransform: () => [1, 0, 0, 1],
-            $resetTransform: () => {},
-            $scale: () => {},
-            $move: () => {},
-            $zoom: () => {},
-        });
-        selection = Object.assign(document.createElement('div'), { $center: () => {}, $render: () => {} });
-        canvas = document.createElement('div');
-        constructor() {
-            mocks.cropCanvas = this.canvas;
-        }
-        getCropperImage = () => this.image;
-        getCropperSelection = () => this.selection;
-        getCropperCanvas = () => this.canvas;
-        destroy = () => {};
-    }
-    return { default: FakeCropper, EVENT_ACTION: 'action' };
-});
+vi.mock('cropperjs', async () => (await import('../mocks/cropper')).cropperModule);
 
 enableAutoUnmount(afterEach);
 
@@ -239,7 +216,7 @@ const cases: Case[] = [
             fileName: 'photo.jpg',
             mimeType: 'image/jpeg',
         }),
-        change: () => mocks.cropCanvas?.dispatchEvent(new Event('action')),
+        change: () => cropper.canvas?.dispatchEvent(new Event('action')),
         closeButton: fr.common.cancel,
     },
     {

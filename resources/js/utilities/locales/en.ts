@@ -128,6 +128,7 @@ export default {
         cropTitle: "Crop image",
         cropZoom: "Zoom",
         cropApply: "Use image",
+        cropFailed: "The image could not be cropped. Try again, or cancel and choose another one.",
     },
     setup: {
         title: "First-time setup",

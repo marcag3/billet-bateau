@@ -19,6 +19,7 @@
                 <div
                     ref="cropContainerRef"
                     class="w-full h-[min(70vh,720px)] min-h-[400px] overflow-hidden [&_cropper-canvas]:h-full rounded-borders bg-grey-9"
+                    @action="hasFailed = false"
                 />
 
                 <div class="mt-4">
@@ -38,14 +39,18 @@
                 </div>
             </q-card-section>
 
-            <q-card-actions align="right">
+            <q-card-section v-if="hasFailed" class="py-0">
+                <AppAlertBanner variant="error" role="alert" class="mb-0!">{{ t('imageUploadField.cropFailed') }}</AppAlertBanner>
+            </q-card-section>
+
+            <q-card-actions ref="actionsRef" align="right">
                 <q-btn v-close-popup flat no-caps :label="t('common.cancel')" />
                 <q-btn
                     color="primary"
                     no-caps
                     :label="t('imageUploadField.cropApply')"
                     :loading="isApplying"
-                    :disable="!isReady || isApplying"
+                    :disable="!isReady"
                     @click="onApply"
                 />
             </q-card-actions>
@@ -54,9 +59,12 @@
 </template>
 
 <script setup lang="ts">
+import * as Sentry from '@sentry/vue';
+import type { QCardActions } from 'quasar';
 import { nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useImageCropper } from '../../composables/useImageCropper';
+import AppAlertBanner from '../ui/AppAlertBanner.vue';
 import AppFormDialog from './AppFormDialog.vue';
 import { TechnicalError } from '../../utilities/technical-error';
 import { exportCroppedFileFromSelection } from '../../utilities/image-crop';
@@ -80,7 +88,9 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const cropContainerRef = useTemplateRef<HTMLElement>('cropContainerRef');
+const actionsRef = useTemplateRef<QCardActions>('actionsRef');
 const isApplying = ref(false);
+const hasFailed = ref(false);
 const localImageUrl = ref('');
 
 const {
@@ -122,6 +132,8 @@ async function mountCropper(file: File): Promise<void> {
 }
 
 function onZoomUpdated(value: number | null): void {
+    hasFailed.value = false;
+
     if (value != null) {
         setZoomMultiplier(value);
     }
@@ -135,6 +147,7 @@ function close(): void {
 function onDialogHide(): void {
     destroy();
     releaseLocalImageUrl();
+    hasFailed.value = false;
     emit('hidden');
 }
 
@@ -163,6 +176,7 @@ async function onApply(): Promise<void> {
     }
 
     isApplying.value = true;
+    hasFailed.value = false;
 
     try {
         const croppedFile = await exportCroppedFileFromSelection(selection, {
@@ -172,6 +186,13 @@ async function onApply(): Promise<void> {
 
         dialogOpen.value = false;
         emit('apply', croppedFile);
+    } catch (error) {
+        console.error('The cropped image could not be exported:', error);
+        Sentry.captureException(error);
+        hasFailed.value = true;
+        await nextTick();
+        // The sentence pushes the buttons out of the window.
+        actionsRef.value?.$el.scrollIntoView?.({ block: 'nearest' });
     } finally {
         isApplying.value = false;
     }

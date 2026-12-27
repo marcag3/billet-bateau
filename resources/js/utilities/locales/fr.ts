@@ -134,6 +134,7 @@ export default {
         cropTitle: "Recadrer l'image",
         cropZoom: "Zoom",
         cropApply: "Utiliser l'image",
+        cropFailed: "L'image n'a pas pu être recadrée. Réessayez, ou annulez et choisissez-en une autre.",
     },
     setup: {
         title: "Configuration initiale",
