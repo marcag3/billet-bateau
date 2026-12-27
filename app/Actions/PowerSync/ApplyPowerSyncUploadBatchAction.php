@@ -9,6 +9,7 @@ use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Data\PowerSync\PowerSyncUploadBatchResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryStatus;
+use App\Data\PowerSync\Voyages\VoyagePatchData;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\Voyage;
@@ -23,6 +24,7 @@ use App\Support\Voyages\VoyageAlias;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -32,6 +34,9 @@ use Spatie\LaravelData\Exceptions\CannotCastDate;
 final class ApplyPowerSyncUploadBatchAction
 {
     use AsAction;
+
+    /** What a change of a departure may hold besides its status and its times. */
+    private const array OTHER_VOYAGE_COLUMNS = ['program_id', 'trip_id', 'water_route_id', 'scheduled_departure_at', 'cancellation_reason'];
 
     public function __construct(
         private readonly PowerSyncUploadRouter $router,
@@ -241,7 +246,9 @@ final class ApplyPowerSyncUploadBatchAction
                 );
             }
 
-            if ($exception instanceof ValidationException && $this->isTimeChangedAgainLater($entry, $laterEntries)) {
+            $lostColumns = $exception instanceof ValidationException ? $this->columnsLostWithTime($entry, $laterEntries) : [];
+
+            if ($exception instanceof ValidationException && $lostColumns === [] && $this->isTimeChangedAgainLater($entry, $laterEntries)) {
                 Log::info('PowerSync upload patch skipped: the same batch changes the departure or arrival time again.', [
                     'user_id' => $userId,
                     'errors' => $exception->errors(),
@@ -261,7 +268,7 @@ final class ApplyPowerSyncUploadBatchAction
                 id: $entry->id,
                 type: $entry->type->value,
                 op: $entry->op,
-                errors: $this->errorsFromException($exception),
+                errors: $this->withLostChanges($this->errorsFromException($exception), $lostColumns),
             );
         }
 
@@ -335,6 +342,7 @@ final class ApplyPowerSyncUploadBatchAction
      * Whether the device changes the same departure or arrival time again further in the batch. Sent again, the
      * first change finds the result of the last one, and is refused although it had worked. When it is another
      * device that recorded the time, the last change is refused too, and staff read one reason instead of two.
+     * It says nothing of the other columns: see {@see self::columnsLostWithTime()}.
      *
      * A first departure or arrival only counts once the trip is completed: before that, it is refused for a reason
      * that the later changes do not repeat.
@@ -357,6 +365,78 @@ final class ApplyPowerSyncUploadBatchAction
                 && array_key_exists($column, $later['data'])
                 && (isset($later['data']['status']) || $this->saysWhichTimeItChanges($later['data'], $column)))
             && ($this->saysWhichTimeItChanges($data, $column) || $this->hasArrived($entry)));
+    }
+
+    /**
+     * The other columns of a refused change of time, such as the route, whose new value is nowhere: neither on the
+     * departure, where it is when the batch is sent again, nor replaced further in the batch.
+     *
+     * @param  array<array-key, mixed>  $laterEntries
+     * @return list<string>
+     */
+    private function columnsLostWithTime(PowerSyncCrudEntryData $entry, array $laterEntries): array
+    {
+        $data = $entry->data ?? [];
+
+        if (
+            $entry->type !== PowerSyncCrudType::Voyages
+            || $entry->op !== PowerSyncCrudEntryData::OP_PATCH
+            || ! Arr::hasAny($data, ['started_at', 'arrived_at'])
+        ) {
+            return [];
+        }
+
+        $others = Arr::only($data, self::OTHER_VOYAGE_COLUMNS);
+
+        foreach ($laterEntries as $later) {
+            if (
+                is_array($later)
+                && ($later['type'] ?? null) === $entry->type->value
+                && ($later['id'] ?? null) === $entry->id
+                && is_array($later['data'] ?? null)
+            ) {
+                $others = array_diff_key($others, $later['data']);
+            }
+        }
+
+        if ($others === []) {
+            return [];
+        }
+
+        try {
+            $change = VoyagePatchData::validateAndCreate($others)->toArray();
+        } catch (ValidationException|CannotCastDate) {
+            return array_keys($others);
+        }
+
+        $voyage = Voyage::query()->whereKey(VoyageAlias::resolve($entry)->id)->first();
+
+        return $voyage === null ? array_keys($others) : array_keys($voyage->fill($change)->getDirty());
+    }
+
+    /**
+     * A refusal about the state of the departure says nothing of the other changes that staff saved with it.
+     *
+     * @param  array<string, list<string>>  $errors
+     * @param  list<string>  $lostColumns
+     * @return array<string, list<string>>
+     */
+    private function withLostChanges(array $errors, array $lostColumns): array
+    {
+        $names = Arr::only([
+            'trip_id' => __('trip'),
+            'water_route_id' => __('route'),
+            'scheduled_departure_at' => __('planned departure'),
+            'cancellation_reason' => __('cancellation reason'),
+        ], $lostColumns);
+
+        if ($names !== [] && isset($errors['voyage'])) {
+            $errors['voyage'][] = __('The other changes made at the same time were not saved either: :changes. Make them again if needed.', [
+                'changes' => implode(', ', $names),
+            ]);
+        }
+
+        return $errors;
     }
 
     /**

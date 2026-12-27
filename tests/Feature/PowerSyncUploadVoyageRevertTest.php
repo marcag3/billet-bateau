@@ -9,6 +9,8 @@ use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
+use App\Models\WaterRoute;
+use App\Support\Voyages\VoyageAlias;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -323,6 +325,103 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
         ];
     }
 
+    public function test_a_route_changed_with_a_time_corrected_again_is_told_when_another_device_corrected_the_time(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update(['status' => VoyageStatus::Underway, 'started_at' => '2026-07-01T14:10:00Z']);
+        $routeId = $voyage->water_route_id;
+        $timeReason = 'The departure time was also recorded or corrected on another device: it stays at 10:10 AM. If it is wrong, correct it again.';
+
+        $this->upload($user, $voyage, ...$this->routeAndTimeThenTimeAgain($this->otherRoute($voyage)))
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected'])
+            ->assertJsonPath('results.0.errors.voyage', [$timeReason, 'The other changes made at the same time were not saved either: route. Make them again if needed.'])
+            ->assertJsonPath('results.1.errors.voyage', [$timeReason]);
+
+        $this->assertTrue($voyage->refresh()->started_at->equalTo('2026-07-01T14:10:00Z'));
+        $this->assertSame($routeId, $voyage->water_route_id);
+    }
+
+    public function test_a_time_corrected_twice_offline_gives_one_reason_when_nothing_else_changed(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update(['status' => VoyageStatus::Underway, 'started_at' => '2026-07-01T14:10:00Z']);
+
+        $this->upload(
+            $user,
+            $voyage,
+            ['started_at' => '2026-07-01T13:55:00.000Z', 'replaced_started_at' => '2026-07-01T14:00:00.000Z'],
+            ['started_at' => '2026-07-01T13:50:00.000Z', 'replaced_started_at' => '2026-07-01T13:55:00.000Z'],
+        )->assertJsonPath('results.*.status', ['applied', 'rejected']);
+
+        $this->assertTrue($voyage->refresh()->started_at->equalTo('2026-07-01T14:10:00Z'));
+    }
+
+    public function test_changes_saved_with_a_time_corrected_again_are_not_refused_when_the_batch_is_sent_again(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update(['status' => VoyageStatus::Underway, 'started_at' => '2026-07-01T14:00:00Z']);
+        [$first, $second] = $this->routeAndTimeThenTimeAgain($route = $this->otherRoute($voyage));
+        $first['scheduled_departure_at'] = '2026-07-01T13:45:00.789Z';
+        // The device created the departure under its own id.
+        $aliased = (new Voyage)->forceFill(['id' => (string) Str::ulid()]);
+        VoyageAlias::remember($aliased->id, $voyage);
+
+        foreach (range(1, 2) as $ignored) {
+            $this->upload($user, $aliased, $first, $second)
+                ->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+            $voyage->refresh();
+            $this->assertSame($route->getKey(), $voyage->water_route_id);
+            $this->assertTrue($voyage->scheduled_departure_at->equalTo('2026-07-01T13:45:00Z'));
+            $this->assertTrue($voyage->started_at->equalTo('2026-07-01T13:50:00Z'));
+        }
+    }
+
+    public function test_a_route_changed_twice_with_the_time_is_not_refused_when_the_batch_is_sent_again(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update(['status' => VoyageStatus::Underway, 'started_at' => '2026-07-01T14:00:00Z']);
+        [$first, $second] = $this->routeAndTimeThenTimeAgain($this->otherRoute($voyage));
+        $second['water_route_id'] = $this->otherRoute($voyage)->getKey();
+
+        foreach (range(1, 2) as $ignored) {
+            $this->upload($user, $voyage, $first, $second)
+                ->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+            $this->assertSame($second['water_route_id'], $voyage->refresh()->water_route_id);
+        }
+    }
+
+    public function test_a_planned_departure_cleared_with_a_time_corrected_again_is_told(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update([
+            'status' => VoyageStatus::Underway,
+            'started_at' => '2026-07-01T14:10:00Z',
+            'scheduled_departure_at' => '2026-07-01T13:45:00Z',
+        ]);
+        [$first, $second] = $this->routeAndTimeThenTimeAgain($voyage->waterRoute);
+
+        // A column that no longer exists changes nothing.
+        $this->upload($user, $voyage, [...$first, 'scheduled_departure_at' => null, 'unknown' => 'x'], $second)
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected'])
+            ->assertJsonPath('results.0.errors.voyage.1', 'The other changes made at the same time were not saved either: planned departure. Make them again if needed.');
+
+        $this->assertTrue($voyage->refresh()->scheduled_departure_at->equalTo('2026-07-01T13:45:00Z'));
+    }
+
+    public function test_a_route_refused_for_itself_is_told_even_if_the_time_saved_with_it_is_corrected_later(): void
+    {
+        [$user, $voyage] = $this->boardingVoyage();
+        $voyage->update(['status' => VoyageStatus::Underway, 'started_at' => '2026-07-01T14:00:00Z']);
+        $changes = $this->routeAndTimeThenTimeAgain($this->otherRoute($voyage));
+        $changes[0]['water_route_id'] = (string) Str::ulid();
+
+        $this->upload($user, $voyage, ...$changes)
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonStructure(['results' => [['errors' => ['water_route_id']]]]);
+    }
+
     public function test_a_departure_refused_because_the_trip_is_cancelled_is_told_even_if_its_time_is_corrected_later(): void
     {
         [$user, $voyage] = $this->boardingVoyage();
@@ -360,6 +459,28 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
             ['status' => 'underway', 'arrived_at' => null, 'undone_arrived_at' => '2026-07-01T14:01:00.789Z'],
             ['status' => 'ready', 'started_at' => null, 'undone_started_at' => '2026-07-01T14:00:00.789Z'],
         ];
+    }
+
+    /**
+     * What the page of a departure sends when staff save another route with a corrected time, then correct it again.
+     *
+     * @return list<array<string, ?string>>
+     */
+    private function routeAndTimeThenTimeAgain(WaterRoute $route): array
+    {
+        return [
+            [
+                'water_route_id' => $route->getKey(),
+                'started_at' => '2026-07-01T13:55:00.000Z',
+                'replaced_started_at' => '2026-07-01T14:00:00.000Z',
+            ],
+            ['started_at' => '2026-07-01T13:50:00.000Z', 'replaced_started_at' => '2026-07-01T13:55:00.000Z'],
+        ];
+    }
+
+    private function otherRoute(Voyage $voyage): WaterRoute
+    {
+        return WaterRoute::factory()->create(['program_id' => $voyage->program_id]);
     }
 
     /**
