@@ -310,7 +310,9 @@ describe('taking off the manifest', () => {
     }
 
     describe('one person', () => {
-        const remove = (passengerId: string) => useManifest().remove({ passengerId });
+        /** @param booking_ticket_id Of the row when staff opened the question. */
+        const remove = (id: string, booking_ticket_id: string | null = null) =>
+            useManifest().remove({ passenger: { id, booking_ticket_id } });
 
         it('takes one guest of the booking at a time', async () => {
             const device = onManifest([guest('p1'), guest('p2')]);
@@ -335,10 +337,31 @@ describe('taking off the manifest', () => {
                 guest('p3', { ...marie, name: 'Marie Roy' }),
             ]);
 
-            await remove('p3');
+            await remove('p3', 'marie');
 
             expect(device.left()).toEqual(['p2']);
             expect(notices()).toEqual([['positive', 'programsControl.checkInUndone']]);
+        });
+
+        it('takes off a guest still on board when another device took back the boarding that staff saw', async () => {
+            const device = onManifest([
+                guest('p2', { booking_ticket_id: 'marie' }),
+                guest('p3', { booking_ticket_id: 'luc' }),
+            ]);
+
+            await remove('p1', 'marie');
+
+            expect(device.left()).toEqual(['p3']);
+            expect(notices()).toEqual([['positive', 'programsControl.checkInUndone']]);
+        });
+
+        it('takes off a guest whose booking moved to another trip meanwhile: their boarding lost its ticket', async () => {
+            const device = onManifest([guest('p1', { booking_id: null, booking_ticket_id: null }), guest('p2')]);
+
+            await remove('p1', 'marie');
+
+            expect(device.left()).toEqual(['p2']);
+            expect(notices()).toEqual([['positive', 'programsControl.passengerRemoved']]);
         });
 
         it('takes only the person when they have no booking', async () => {

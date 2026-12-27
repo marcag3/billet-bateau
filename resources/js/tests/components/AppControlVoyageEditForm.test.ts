@@ -264,7 +264,7 @@ describe('AppControlVoyageEditForm when another device changes the voyage', () =
 });
 
 describe('taking someone off the manifest', () => {
-    const booked = { id: 'passenger-1', voyage_id: 'voyage-1', name: 'Julie Roy', booking_id: 'booking-1' };
+    const booked = { id: 'passenger-1', voyage_id: 'voyage-1', name: 'Julie Roy', booking_id: 'booking-1', booking_ticket_id: 'ticket-1' };
     const unbooked = { id: 'passenger-2', voyage_id: 'voyage-1', name: 'Eve Côté', booking_id: null };
     const BOOKED = 'programsControl.undoCheckInName Julie Roy';
     const UNBOOKED = 'programsControl.removePassengerName Eve Côté';
@@ -279,9 +279,9 @@ describe('taking someone off the manifest', () => {
     });
 
     it.each([
-        { label: BOOKED, id: 'passenger-1', question: 'programsControl.undoCheckInConfirm Julie Roy' },
-        { label: UNBOOKED, id: 'passenger-2', question: 'programsControl.removePassengerConfirm Eve Côté' },
-    ])('asks the right question first: $question', async ({ label, id, question }) => {
+        { label: BOOKED, passenger: booked, question: 'programsControl.undoCheckInConfirm Julie Roy' },
+        { label: UNBOOKED, passenger: unbooked, question: 'programsControl.removePassengerConfirm Eve Côté' },
+    ])('asks the right question first: $question', async ({ label, passenger, question }) => {
         const form = await mountForm({ status: 'ready' }, [booked, unbooked]);
 
         await form.get(`button[aria-label="${label}"]`).trigger('click');
@@ -290,7 +290,7 @@ describe('taking someone off the manifest', () => {
         expect(message).toBe(question);
         expect(isDestructive).toBe(true);
         onOk();
-        expect(mocks.remove).toHaveBeenLastCalledWith({ passengerId: id });
+        expect(mocks.remove).toHaveBeenLastCalledWith({ passenger: expect.objectContaining(passenger) });
     });
 
     it.each([

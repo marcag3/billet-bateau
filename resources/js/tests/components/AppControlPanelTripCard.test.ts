@@ -195,7 +195,7 @@ describe('AppControlPanelTripCard list', () => {
         expect(undo.textContent).toContain('programsControl.undoCheckInName asd2 (3/10)');
         undo.click();
 
-        expect(wrapper.emitted('remove-passenger')).toEqual([['p-t2']]);
+        expect(wrapper.emitted('remove-passenger')).toEqual([[{ id: 'p-t2', booking_ticket_id: 't2' }]]);
     });
 
     it('keeps a group open, with the right counts, when another device boards someone', async () => {

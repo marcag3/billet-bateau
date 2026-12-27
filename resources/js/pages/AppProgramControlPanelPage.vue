@@ -37,7 +37,7 @@
                     @arrive="confirmArrive(item)" @revert-depart="confirmRevertDepart(item)"
                     @cancel="confirmCancel(item)" @uncancel="confirmUncancel(item)" @open-walk-in="openWalkInModal(item)"
                     @remove-booking="cancelWalkInBooking"
-                    @remove-passenger="(passengerId) => manifest.remove({ passengerId })"
+                    @remove-passenger="(passenger) => manifest.remove({ passenger })"
                     @check-in-booking="(bookingId, tickets) => onCheckInBooking(item, bookingId, tickets)"
                     @release-seats="openReleaseSeatsDialog(item)"
                     @open-booking="openBookingModal" />

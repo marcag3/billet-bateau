@@ -116,6 +116,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useCancellationDialogs } from '../../composables/useCancellationDialogs';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
+import type { Boarding } from '../../utilities/boarded-people';
 import {
     buildManifestEntries,
     manifestStateCounts,
@@ -174,7 +175,7 @@ const emit = defineEmits<{
     uncancel: [];
     'open-walk-in': [];
     'remove-booking': [bookingId: string, announced: { isEmailAnnounced: boolean }];
-    'remove-passenger': [passengerId: string];
+    'remove-passenger': [passenger: Boarding];
     'check-in-booking': [bookingId: string, tickets: ControlPanelBookingTicketRow[]];
     'release-seats': [];
     'open-booking': [bookingId: string];
@@ -345,14 +346,14 @@ function onRemoveBooking(entry: ManifestEntry): void {
 }
 
 function onRemovePerson(entry: ManifestEntry, person: ManifestPerson): void {
-    const { passengerId } = person;
+    const { passengerId, ticketId } = person;
     if (passengerId == null) {
         return;
     }
     confirmRemovePassenger({
         name: person.name,
         hasBooking: entry.bookingId != null,
-        onOk: () => emit('remove-passenger', passengerId),
+        onOk: () => emit('remove-passenger', { id: passengerId, booking_ticket_id: ticketId }),
     });
 }
 </script>

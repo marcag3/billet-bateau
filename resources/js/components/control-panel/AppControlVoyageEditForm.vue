@@ -637,7 +637,7 @@ function onRemovePassenger(passenger: PassengerOutput): void {
     confirmRemovePassenger({
         name: passenger.name ?? '—',
         hasBooking: passenger.booking_id !== null,
-        onOk: () => manifest.remove({ passengerId: passenger.id }),
+        onOk: () => manifest.remove({ passenger }),
     });
 }
 </script>

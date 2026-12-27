@@ -5,7 +5,7 @@ import {
     ticketBoardingBlock,
     type ControlPanelBookingTicketRow,
 } from '../utilities/control-panel-manifest';
-import { isSamePerson } from '../utilities/boarded-people';
+import { isSamePerson, type Boarding } from '../utilities/boarded-people';
 import { describeError } from '../utilities/describe-error';
 import { hasSeatsForTickets, hasSeatsToBoard } from '../utilities/trip-seats';
 import { canDoVoyageAction, findTripVoyage, voyageActionBlock } from '../utilities/trip-voyage';
@@ -140,8 +140,11 @@ export function useManifest() {
      * Takes off one person, with or without a booking, or everyone who boarded with a booking. On the water,
      * a guest with a booking then counts as absent. A guest whom several devices boarded leaves with all these
      * boardings: one left behind would keep them on board.
+     *
+     * @param who.passenger The boarding that staff saw. Another device may have taken it back since, or its ticket
+     *     may be gone: the guest is the one of this boarding or of this ticket.
      */
-    async function remove(who: { passengerId: string } | { bookingId: string }): Promise<void> {
+    async function remove(who: { passenger: Boarding } | { bookingId: string }): Promise<void> {
         await notifyInTurn(
             async () => {
                 const [passengers, voyages] = await Promise.all([
@@ -149,16 +152,15 @@ export function useManifest() {
                     readyCollection('voyages').toArrayWhenReady(),
                 ]);
 
-                const person = 'passengerId' in who && passengers.find(({ id }) => id === who.passengerId);
                 const leaving = passengers.filter((passenger) =>
                     'bookingId' in who
                         ? passenger.booking_id === who.bookingId
-                        : person && isSamePerson(passenger, person),
+                        : passenger.id === who.passenger.id || isSamePerson(passenger, who.passenger),
                 );
                 if (leaving.length === 0) {
                     throw new UserFacingError(
                         t(
-                            'passengerId' in who
+                            'passenger' in who
                                 ? 'programsControl.passengerAlreadyRemoved'
                                 : 'programsControl.checkInAlreadyUndone',
                         ),
@@ -168,7 +170,7 @@ export function useManifest() {
                 for (const passenger of leaving) {
                     const voyage = voyages.find((row) => row.id === passenger.voyage_id) ?? null;
                     assertPossible(
-                        'passengerId' in who
+                        'passenger' in who
                             ? voyageActionBlock(voyage, 'removePassenger', passenger)
                             : voyageActionBlock(voyage, 'undoCheckIn'),
                     );
