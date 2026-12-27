@@ -66,6 +66,24 @@ describe('AppUploadNoticesDialog', () => {
         expect(item?.textContent).not.toMatch(/refused/i);
         wrapper.unmount();
     });
+
+    it.each([
+        ['kept', 'kept'],
+        ['kept, noted by an older version,', 'warning'],
+    ] as const)('does not call the deletion of a departure that was %s saved', async (_case, outcome) => {
+        uploadNotices.value = [
+            { ...notice, outcome, entity_type: 'voyages', op: 'DELETE', name: '', reasons: ['Guests had boarded.'] },
+        ];
+        isUploadNoticesDialogOpen.value = true;
+        const wrapper = mount(AppUploadNoticesDialog, { global: { plugins: [[Quasar, quasarOptions], i18n] } });
+        await flushPromises();
+
+        expect(document.querySelector('[role="listitem"]')?.textContent).toMatch(
+            /^Departure.*Not deleted.*Guests had boarded\..*Kept on /,
+        );
+        expect(document.querySelector('[role="dialog"]')?.textContent).not.toMatch(/are saved|saved (on|with)/i);
+        wrapper.unmount();
+    });
 });
 
 describe('visibleBlock', () => {

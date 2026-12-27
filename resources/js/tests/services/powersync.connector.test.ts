@@ -26,6 +26,8 @@ const rejected = (...messages: string[]) => ({
     errors: { field: messages },
 });
 
+const warned = (...warnings: string[]) => ({ ...applied, warnings });
+
 const upload = ({ db }: TestDatabase) =>
     createAppPowerSyncConnector(async () => undefined).uploadData(db as never);
 
@@ -273,11 +275,27 @@ describe("writes accepted with a warning", () => {
             },
         ]);
     });
+
+    test("leave a notice of their own when the server kept what the device deleted", async () => {
+        const queue = [{ op: "PUT", type: "voyages", id: "voyage", data: { status: "cancelled" } }] as Parameters<typeof createTestDatabase>[0] & object;
+        const database = createTestDatabase(queue);
+        requestJson.mockResolvedValueOnce({ results: [warned("Check where they are.")] });
+        await upload(database);
+
+        queue.push({ op: "DELETE", type: "voyages", id: "voyage" });
+        requestJson.mockResolvedValueOnce({ results: [warned("It is not deleted.")] });
+        await upload(database);
+
+        expect(notices(database)).toMatchObject([
+            { outcome: "kept", op: "DELETE", reasons: '["It is not deleted."]' },
+            { outcome: "warning", op: "PUT", reasons: '["Check where they are."]' },
+        ]);
+        expect(announcements()).toEqual(["1 change was saved with a warning", "1 item was not deleted"]);
+    });
 });
 
 describe("the message after an upload", () => {
     const guide = (id: string) => ({ op: "PATCH", type: "guides", id }) as const;
-    const warned = (...warnings: string[]) => ({ ...applied, warnings });
 
     test("counts the notices of the list rather than the writes", async () => {
         const database = createTestDatabase([guide("a"), guide("a"), guide("b"), guide("c"), guide("c"), guide("d")]);

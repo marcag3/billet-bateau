@@ -347,13 +347,14 @@ export default {
         notices: {
             title: "Changes to check",
             intro:
-                "Refused changes are not saved: make them again if needed. The others are saved, but need your attention. Dismiss each one once it is settled.",
+                "Refused changes are not saved: make them again if needed. The others need your attention too. Dismiss each one once it is settled.",
             empty: "Nothing to check.",
             count: "No changes to check | 1 change to check | {count} changes to check",
             rejected:
                 "No changes refused | 1 change was refused | {count} changes were refused",
             warned:
                 "No changes saved with a warning | 1 change was saved with a warning | {count} changes were saved with a warning",
+            kept: "No items kept | 1 item was not deleted | {count} items were not deleted",
             view: "View",
             close: "Close the list",
             dismissAll: "Dismiss all",
@@ -365,6 +366,8 @@ export default {
             recordedAt: "Refused on {time}",
             warnedAt: "Saved on {time}",
             savedWithWarning: "Saved with a warning",
+            keptAt: "Kept on {time}",
+            notDeleted: "Not deleted",
             noReason: "The server gave no reason.",
             operations: {
                 PUT: "Creation refused",

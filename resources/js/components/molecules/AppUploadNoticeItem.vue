@@ -12,7 +12,7 @@
                 {{ reason }}
             </q-item-label>
             <q-item-label caption>
-                {{ t(isRefused ? 'sync.notices.recordedAt' : 'sync.notices.warnedAt', { time: recordedAtLabel }) }}
+                {{ recordedAtLabel }}
             </q-item-label>
         </q-item-section>
         <q-item-section side top>
@@ -56,15 +56,26 @@ const departureLabel = computed(() =>
 
 const title = computed(() => props.notice.name || typeLabel.value);
 
-const isRefused = computed(() => props.notice.outcome === 'rejected');
+/** An older version of the app noted a deletion that was not done as a warning. */
+const outcome = computed(() =>
+    props.notice.outcome === 'warning' && props.notice.op === 'DELETE' ? 'kept' : props.notice.outcome,
+);
+
+const isRefused = computed(() => outcome.value === 'rejected');
+
+const outcomeLabel = computed(() => {
+    switch (outcome.value) {
+        case 'rejected':
+            return t(`sync.notices.operations.${props.notice.op}`);
+        case 'kept':
+            return t('sync.notices.notDeleted');
+        default:
+            return t('sync.notices.savedWithWarning');
+    }
+});
 
 const operationLabel = computed(() =>
-    [
-        props.notice.name && typeLabel.value,
-        t(isRefused.value ? `sync.notices.operations.${props.notice.op}` : 'sync.notices.savedWithWarning'),
-    ]
-        .filter(Boolean)
-        .join(' · '),
+    [props.notice.name && typeLabel.value, outcomeLabel.value].filter(Boolean).join(' · '),
 );
 
 const dismissSubject = computed(() =>
@@ -75,5 +86,16 @@ const reasons = computed(() =>
     props.notice.reasons.length > 0 ? props.notice.reasons : [t('sync.notices.noReason')],
 );
 
-const recordedAtLabel = computed(() => formatLastSyncedAt(new Date(props.notice.recorded_at), locale.value));
+const recordedAtLabel = computed(() => {
+    const time = formatLastSyncedAt(new Date(props.notice.recorded_at), locale.value);
+
+    switch (outcome.value) {
+        case 'rejected':
+            return t('sync.notices.recordedAt', { time });
+        case 'kept':
+            return t('sync.notices.keptAt', { time });
+        default:
+            return t('sync.notices.warnedAt', { time });
+    }
+});
 </script>

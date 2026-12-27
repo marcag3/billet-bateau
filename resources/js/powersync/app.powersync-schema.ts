@@ -187,8 +187,7 @@ const voyageGuideTable = new Table({
 
 /**
  * What staff must know about the writes they sent, until they dismiss it. Never leaves the device, and
- * goes with the other local data on logout. `outcome` is `rejected` for now: a write that is applied
- * with a warning can use the same rows.
+ * goes with the other local data on logout. `outcome` is an `UploadNoticeOutcome`.
  */
 const uploadNoticesTable = new Table({
     outcome: column.text,

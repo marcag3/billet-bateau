@@ -9,6 +9,7 @@ const DYNAMIC_KEY_PREFIXES = [
     'sync.notices.operations.', // AppUploadNoticeItem.vue
     'sync.notices.rejected', // upload-results.ts
     'sync.notices.warned', // upload-results.ts
+    'sync.notices.kept', // upload-results.ts
 ];
 
 /** Spellings that are never right in French: the common words of the app without their accents, and « walk-in ». */

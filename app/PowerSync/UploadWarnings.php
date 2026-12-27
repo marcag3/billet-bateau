@@ -27,6 +27,8 @@ final class UploadWarnings
     private array $announcedCancellationIds = [];
 
     /**
+     * On a deletion, only for a row that stays: the app then tells staff that it was not deleted.
+     *
      * @param  string  $message  Worded with `__()`: staff read it.
      */
     public function add(string $message): void

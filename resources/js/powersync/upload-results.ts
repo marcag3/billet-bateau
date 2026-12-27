@@ -41,19 +41,21 @@ export function parseUploadResults(
 }
 
 /**
- * Says at once that writes were refused or accepted with a warning. The list of notices keeps the
- * details, and the messages count what it shows: one change per row, however many writes it covers.
+ * Says at once that writes were refused, accepted with a warning, or did not delete their row. The list of
+ * notices keeps the details, and the messages count what it shows: one change per row, however many writes it
+ * covers.
  *
  * @param counts
  */
 export function announceUploadNotices(counts: UploadNoticeCounts): void {
     announce("negative", "rejected", counts.rejected);
     announce("warning", "warned", counts.warning);
+    announce("warning", "kept", counts.kept);
 }
 
 function announce(
     type: "negative" | "warning",
-    message: "rejected" | "warned",
+    message: "rejected" | "warned" | "kept",
     count: number,
 ): void {
     if (count === 0) {

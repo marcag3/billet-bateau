@@ -57,7 +57,7 @@ describe("announceUploadNotices", () => {
     });
 
     test("says how many changes were refused and opens their list", () => {
-        announceUploadNotices({ rejected: 2, warning: 0 });
+        announceUploadNotices({ rejected: 2, warning: 0, kept: 0 });
 
         expect(Notify.create).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({
@@ -73,7 +73,7 @@ describe("announceUploadNotices", () => {
     });
 
     test("says apart how many changes were saved with a warning", () => {
-        announceUploadNotices({ rejected: 0, warning: 1 });
+        announceUploadNotices({ rejected: 0, warning: 1, kept: 0 });
 
         expect(Notify.create).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({
@@ -84,7 +84,7 @@ describe("announceUploadNotices", () => {
     });
 
     test("says nothing without a notice", () => {
-        announceUploadNotices({ rejected: 0, warning: 0 });
+        announceUploadNotices({ rejected: 0, warning: 0, kept: 0 });
 
         expect(Notify.create).not.toHaveBeenCalled();
     });

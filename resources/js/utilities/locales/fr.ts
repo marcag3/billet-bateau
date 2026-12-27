@@ -357,13 +357,14 @@ export default {
         notices: {
             title: "Changements à vérifier",
             intro:
-                "Les changements refusés ne sont pas enregistrés : refaites-les au besoin. Les autres sont enregistrés, mais demandent votre attention. Fermez chaque avis une fois réglé.",
+                "Les changements refusés ne sont pas enregistrés : refaites-les au besoin. Les autres demandent aussi votre attention. Fermez chaque avis une fois réglé.",
             empty: "Rien à vérifier.",
             count: "Aucun changement à vérifier | 1 changement à vérifier | {count} changements à vérifier",
             rejected:
                 "Aucun changement refusé | 1 changement a été refusé | {count} changements ont été refusés",
             warned:
                 "Aucun changement enregistré avec un avertissement | 1 changement a été enregistré avec un avertissement | {count} changements ont été enregistrés avec un avertissement",
+            kept: "Aucun élément gardé | 1 élément n'a pas été supprimé | {count} éléments n'ont pas été supprimés",
             view: "Voir",
             close: "Fermer la liste",
             dismissAll: "Tout fermer",
@@ -375,6 +376,8 @@ export default {
             recordedAt: "Refusé le {time}",
             warnedAt: "Enregistré le {time}",
             savedWithWarning: "Enregistré avec un avertissement",
+            keptAt: "Gardé le {time}",
+            notDeleted: "Non supprimé",
             noReason: "Le serveur n'a donné aucune raison.",
             operations: {
                 PUT: "Création refusée",

@@ -26,7 +26,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const string KEPT = 'Guests had boarded this departure from another device. It is not deleted, and they stay on its manifest. If nobody is on board, delete it again.';
+    private const string KEPT = 'Guests had boarded this departure from another device. It is not deleted, and only they stay on its manifest. If nobody is on board, delete it again.';
 
     private User $staff;
 

@@ -10,8 +10,11 @@ import type { PowerSyncUploadEntryResult } from "./upload-results";
 /** The oldest notices go first, so a device that keeps failing does not fill its storage. */
 export const MAX_UPLOAD_NOTICES = 500;
 
-/** `warning`: the write was applied, but staff should know something about it. */
-export type UploadNoticeOutcome = "rejected" | "warning";
+/**
+ * `warning`: the write was applied, but staff should know something about it. `kept`: the server accepted a deletion,
+ * but the row stays for other people.
+ */
+export type UploadNoticeOutcome = "rejected" | "warning" | "kept";
 
 /** How many notices of each outcome an upload added or completed. */
 export type UploadNoticeCounts = Record<UploadNoticeOutcome, number>;
@@ -60,6 +63,7 @@ function parseReasons(value: string | null): string[] {
 
 /** Null when there is nothing to tell. */
 function toOutcome(
+    op: string,
     result: PowerSyncUploadEntryResult,
 ): Pick<UploadNotice, "outcome" | "reasons"> | null {
     if (result.status === "rejected") {
@@ -72,7 +76,7 @@ function toOutcome(
     const warnings = result.warnings ?? [];
 
     return warnings.length > 0
-        ? { outcome: "warning", reasons: warnings }
+        ? { outcome: op === "DELETE" ? "kept" : "warning", reasons: warnings }
         : null;
 }
 
@@ -93,8 +97,12 @@ export async function recordUploadNotices(
 
     for (const [index, result] of results.entries()) {
         const entry = entries[index];
-        const notice = toOutcome(result);
-        if (notice === null || entry === undefined) {
+        if (entry === undefined) {
+            continue;
+        }
+
+        const notice = toOutcome(entry.op, result);
+        if (notice === null) {
             continue;
         }
 
@@ -115,6 +123,7 @@ export async function recordUploadNotices(
     const counts: UploadNoticeCounts = {
         rejected: outcomes.filter((outcome) => outcome === "rejected").length,
         warning: outcomes.filter((outcome) => outcome === "warning").length,
+        kept: outcomes.filter((outcome) => outcome === "kept").length,
     };
 
     if (ids.length === 0) {
