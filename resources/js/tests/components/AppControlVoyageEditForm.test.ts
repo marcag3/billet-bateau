@@ -36,6 +36,7 @@ vi.mock('../../composables/useProgramTripSelectOptions', () => ({
         tripOptions: ref([]),
         tripRows: ref(mocks.tripRows),
         programTimezone: mocks.programTimezone,
+        isReady: ref(true),
     }),
 }));
 vi.mock('../../composables/useControlVoyageAdminOps', () => ({

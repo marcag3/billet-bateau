@@ -3,7 +3,7 @@
         {{ t('programsControlAdmin.voyageNotFound') }}
     </q-banner>
 
-    <template v-else-if="currentVoyage">
+    <template v-else-if="currentVoyage && isFormLoaded">
         <AppCardSection :label="t('programsControlAdmin.voyageDetails')">
             <div class="text-body1 q-mb-md">
                 {{ t('programsControlAdmin.status') }}:
@@ -262,7 +262,7 @@ const arrivedAt = ref('');
 
 const voyageId = computed(() => String(props.voyageId ?? '').trim());
 
-const { tripOptions, tripRows, programTimezone } = useProgramTripSelectOptions();
+const { tripOptions, tripRows, programTimezone, isReady: areTripsReady } = useProgramTripSelectOptions();
 const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
 const formRef = useTemplateRef<QForm>('formRef');
 const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>('conflictDialog');
@@ -337,7 +337,7 @@ const blockedActionsReason = computed((): string => {
     return block === null ? '' : t(block);
 });
 
-const { data: voyageBoatPivotsRaw } = useLiveQuery(
+const { data: voyageBoatPivotsRaw, isReady: areVoyageBoatsReady } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.voyage_boat.value;
         const id = voyageId.value.trim();
@@ -349,7 +349,7 @@ const { data: voyageBoatPivotsRaw } = useLiveQuery(
     [powersync.collections.voyage_boat, voyageId],
 );
 
-const { data: voyageGuidePivotsRaw } = useLiveQuery(
+const { data: voyageGuidePivotsRaw, isReady: areVoyageGuidesReady } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.voyage_guide.value;
         const id = voyageId.value.trim();
@@ -383,13 +383,31 @@ function assignedIds(rows: Record<string, string | null>[], column: string): str
         .sort();
 }
 
+const { data: waterRoutesRaw, isReady: areWaterRoutesReady } = useProgramWaterRoutes(powersync.activeProgramIdRef);
+const { data: boatsRaw, isReady: areBoatsReady } = useProgramBoats(powersync.activeProgramIdRef);
+const { data: guidesRaw, isReady: areGuidesReady } = useProgramGuides(powersync.activeProgramIdRef);
+
+/**
+ * Until then, the voyage may look like it has no boat, no guide or no trip. A save would then take off the boats and
+ * the guides that arrive meanwhile.
+ */
+const isFormLoaded = computed(
+    () =>
+        areTripsReady.value &&
+        areVoyageBoatsReady.value &&
+        areVoyageGuidesReady.value &&
+        areWaterRoutesReady.value &&
+        areBoatsReady.value &&
+        areGuidesReady.value,
+);
+
 const inAnyOrder = (ids: string[]): string[] => [...ids].sort();
 
 useSavedValues(
     form,
     () => {
         const voyage = currentVoyage.value;
-        if (voyage == null) {
+        if (voyage == null || !isFormLoaded.value) {
             return null;
         }
         return {
@@ -454,8 +472,6 @@ const selectedTrip = computed(
     () => tripRows.value.find((trip) => String(trip.id) === String(tripId.value ?? '').trim()) ?? null,
 );
 
-const { data: waterRoutesRaw } = useProgramWaterRoutes(powersync.activeProgramIdRef);
-
 const waterRouteOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(waterRoutesRaw.value).map((wr) => ({
         value: String(wr.id),
@@ -468,16 +484,12 @@ function assignmentLabel({ id, name }: { id: string; name: string | null }): str
     return `${name ?? '—'}${fieldsEditable.value ? onWaterMark(id, voyageId.value) : ''}`;
 }
 
-const { data: boatsRaw } = useProgramBoats(powersync.activeProgramIdRef);
-
 const boatOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value).map((b) => ({
         value: String(b.id),
         label: assignmentLabel(b),
     })),
 );
-
-const { data: guidesRaw } = useProgramGuides(powersync.activeProgramIdRef);
 
 const guideOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value).map((g) => ({

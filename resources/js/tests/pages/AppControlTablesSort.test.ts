@@ -156,6 +156,22 @@ describe.each([{ isPhone: false }, { isPhone: true }])('numbers of a table that 
         expect(total()).toBe('Total tickets: 1');
     });
 
+    it.each([
+        { state: 'checked_in', expected: ['First'] },
+        { state: 'not_checked_in', expected: ['No trip', 'Second', 'Third'] },
+    ])('of the bookings, filtered by check-in without the passengers: $state', async ({ state, expected }) => {
+        const { collection, finish } = loadingCollection<{ id: string }>(passengers);
+        const { wrapper, names } = await openPage(AppControlBookingsPage, { isPhone, collections: { passengers: shallowRef(collection) } });
+        wrapper.getComponent({ name: 'AppControlAdminTable' }).getComponent({ name: 'QSelect' }).vm.$emit('update:modelValue', [state]);
+        await flushPromises();
+        expect(names()).toEqual([]);
+        expect(wrapper.text()).not.toContain('No bookings');
+
+        finish();
+        await flushPromises();
+        expect(names()).toEqual(expected);
+    });
+
     it('counts a guest whom two devices boarded once', async () => {
         const boardedTwice = ['p1', 'p2'].map((id) => ({ id, booking_id: 'First', booking_ticket_id: 't1', voyage_id: 'First' }));
         const collections = {

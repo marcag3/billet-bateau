@@ -59,6 +59,7 @@ export const CHECK_IN_FILTER_VALUES = ['checked_in', 'not_checked_in'] as const;
 
 export type CheckInFilterValue = (typeof CHECK_IN_FILTER_VALUES)[number];
 
+/** A row whose `isCheckedIn` is not known yet is in no group. */
 export function filterRowsByCheckIn<T extends { isCheckedIn?: boolean }>(
     rows: T[],
     selectedCheckInStates: string[] | null | undefined,
@@ -74,7 +75,7 @@ export function filterRowsByCheckIn<T extends { isCheckedIn?: boolean }>(
     return rows.filter((row) => {
         const state: CheckInFilterValue = row.isCheckedIn === true ? 'checked_in' : 'not_checked_in';
 
-        return allowed.has(state);
+        return row.isCheckedIn !== undefined && allowed.has(state);
     });
 }
 

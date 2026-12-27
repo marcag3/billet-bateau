@@ -40,7 +40,7 @@
             ref="table"
             v-model:search="searchText"
             :rows="tableRows"
-            :is-ready="areBookingsReady"
+            :is-ready="areBookingsReady && (arePassengersReady || selectedCheckInStates.length === 0)"
             :columns="tableColumns"
             :no-data-label="noDataLabel"
             :hidden-matches="hiddenMatches"
@@ -75,7 +75,7 @@
             </template>
 
             <template #cell-checkIn="{ row }">
-                <template v-if="!arePassengersReady">—</template>
+                <template v-if="row.isCheckedIn === undefined">—</template>
                 <template v-else>
                     {{ checkInFilterLabel(row.isCheckedIn ? 'checked_in' : 'not_checked_in') }}
                     <template v-if="row.isCheckedIn && row.boardedCount < row.ticketCount">
@@ -172,7 +172,8 @@ type BookingTableRow = {
     deleted_at: string | null;
     isCancelled: boolean;
     ticketCount: number;
-    isCheckedIn: boolean;
+    /** Undefined until the passengers are loaded. */
+    isCheckedIn: boolean | undefined;
     boardedCount: number;
     confirmation_expires_at: string | null;
     confirmation: BookingConfirmationState;
@@ -367,7 +368,7 @@ const bookings = computed((): BookingTableRow[] =>
             departure: departureLabel(toIsoOrNull(row.tripDepartureAt)),
             isCancelled: isBookingCancelled(row.deleted_at),
             ticketCount: ticketCountByBookingId.value.get(String(row.id)) ?? 0,
-            isCheckedIn: boardedCountByBookingId.value.has(String(row.id)),
+            isCheckedIn: arePassengersReady.value ? boardedCountByBookingId.value.has(String(row.id)) : undefined,
             boardedCount: boardedCountByBookingId.value.get(String(row.id)) ?? 0,
             confirmation: bookingConfirmationState(row.confirmation_expires_at, nowMs.value),
             customAnswers: customAnswersByBookingId.value.get(String(row.id)) ?? {},

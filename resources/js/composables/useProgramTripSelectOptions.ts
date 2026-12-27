@@ -3,7 +3,8 @@ import { useI18n } from 'vue-i18n';
 import { canDoVoyageAction } from '../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { formatTripSelectLabel } from '../utilities/trip-select-label';
-import { useProgramTimezone } from './useProgramTimezone';
+import { resolveProgramTimezone } from '../utilities/program-timezone-datetime';
+import { useProgramQuery } from './useProgram';
 import { useProgramTrips, type ProgramTrip } from './useProgramTrips';
 
 export type ProgramTripSelectOption = {
@@ -23,9 +24,10 @@ export function useProgramTripSelectOptions(options?: {
     const { locale } = useI18n();
     const activeProgramIdRef = powersync.activeProgramIdRef;
 
-    const programTimezone = useProgramTimezone(activeProgramIdRef);
+    const { program, isReady: isProgramReady } = useProgramQuery(activeProgramIdRef);
+    const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
-    const { trips } = useProgramTrips(activeProgramIdRef);
+    const { trips, isReady: areTripsReady } = useProgramTrips(activeProgramIdRef);
 
     const tripRows = computed((): ProgramTrip[] => {
         if (options?.onlyScheduledOrBoardingTrips !== true) {
@@ -56,5 +58,7 @@ export function useProgramTripSelectOptions(options?: {
         tripOptions,
         tripRows,
         programTimezone,
+        /** Until then, a trip may look like it is gone, and its times may be in another timezone. */
+        isReady: computed(() => isProgramReady.value && areTripsReady.value),
     };
 }

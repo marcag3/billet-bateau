@@ -89,7 +89,7 @@ function canRestoreTrip(
 }
 
 type TripMoment = {
-    /** Null while its row is not loaded: its day then blocks nothing. */
+    /** Null when the device does not have it: its day then blocks nothing. Wait for the rows before you ask. */
     trip: { scheduled_departure_at: Date | string | null } | null;
     timezone: string;
     nowMs: number;
