@@ -15,6 +15,7 @@ use App\Notifications\BookingModifiedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class PowerSyncUploadBookingTest extends TestCase
@@ -146,6 +147,110 @@ class PowerSyncUploadBookingTest extends TestCase
 
         $this->assertDatabaseHas('bookings', ['id' => $newBookingId, 'contact_phone' => '123']);
         $this->assertDatabaseHas('bookings', ['id' => $booking->getKey(), 'contact_phone' => '456']);
+    }
+
+    #[DataProvider('contactPhonesPastedWithANoBreakSpace')]
+    public function test_accepts_a_contact_phone_pasted_with_a_no_break_space(string $phone): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->forProgram($program)->create();
+        $booking = Booking::factory()->forProgram($program)->forTrip($trip)->create();
+        $newBookingId = (string) Str::ulid();
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PUT',
+                    'type' => 'bookings',
+                    'id' => $newBookingId,
+                    'data' => [
+                        'program_id' => $program->getKey(),
+                        'trip_id' => $trip->getKey(),
+                        'contact_name' => 'Walk-in Guest',
+                        'contact_phone' => $phone,
+                    ],
+                ],
+                [
+                    'op' => 'PATCH',
+                    'type' => 'bookings',
+                    'id' => $booking->getKey(),
+                    'data' => ['contact_name' => 'New Name', 'contact_phone' => $phone],
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'applied')
+            ->assertJsonPath('results.1.status', 'applied');
+
+        $this->assertDatabaseHas('bookings', ['id' => $newBookingId, 'contact_phone' => $phone]);
+        $this->assertDatabaseHas('bookings', [
+            'id' => $booking->getKey(),
+            'contact_name' => 'New Name',
+            'contact_phone' => $phone,
+        ]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function contactPhonesPastedWithANoBreakSpace(): array
+    {
+        return [
+            'no-break space' => ["514\u{00A0}555-1234"],
+            'narrow no-break space' => ["514\u{202F}555-1234"],
+            '40 characters, more in bytes' => ["514\u{00A0}555-1234".str_repeat("\u{00A0}", 27).'5'],
+        ];
+    }
+
+    #[DataProvider('contactPhonesThatAreNotNumbers')]
+    public function test_rejects_a_contact_phone_that_is_not_a_number(string $phone): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        $trip = Trip::factory()->forProgram($program)->create();
+        $booking = Booking::factory()->forProgram($program)->forTrip($trip)->create(['contact_phone' => '514 555-1234']);
+        $newBookingId = (string) Str::ulid();
+
+        // Not `postJson()`, which cannot send invalid UTF-8.
+        $this->actingAs($user)->post('/api/powersync/upload', [
+            'crud' => [
+                [
+                    'op' => 'PUT',
+                    'type' => 'bookings',
+                    'id' => $newBookingId,
+                    'data' => [
+                        'program_id' => $program->getKey(),
+                        'trip_id' => $trip->getKey(),
+                        'contact_name' => 'Walk-in Guest',
+                        'contact_phone' => $phone,
+                    ],
+                ],
+                [
+                    'op' => 'PATCH',
+                    'type' => 'bookings',
+                    'id' => $booking->getKey(),
+                    'data' => ['contact_phone' => $phone],
+                ],
+            ],
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.1.status', 'rejected');
+
+        $this->assertDatabaseMissing('bookings', ['id' => $newBookingId]);
+        $this->assertDatabaseHas('bookings', ['id' => $booking->getKey(), 'contact_phone' => '514 555-1234']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function contactPhonesThatAreNotNumbers(): array
+    {
+        return [
+            'letters' => ["514\u{00A0}555-1234 poste"],
+            'digits of another script' => ['٥١٤ ٥٥٥ ١٢٣٤'],
+            'invalid UTF-8' => ["514\xA0555-1234"],
+            '41 characters' => [str_repeat('5', 41)],
+        ];
     }
 
     public function test_patch_updates_contact_phone(): void
