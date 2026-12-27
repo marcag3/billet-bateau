@@ -22,7 +22,7 @@ Route::middleware(['web', EnsureApplicationIsInstalled::class])->group(function 
         return view('app');
     })->where('token', '[A-Za-z0-9]{64}')->name('app.confirm-email');
 
-    Route::middleware('throttle:120,1')->group(function (): void {
+    Route::middleware('throttle:120,1,invitation')->group(function (): void {
         Route::get('/invite/{token}', [ProgramInvitationAcceptController::class, 'show'])
             ->where('token', '[A-Za-z0-9]{64}')
             ->name('invite.show');
@@ -58,14 +58,14 @@ Route::middleware('guest')->group(function (): void {
             ->middleware('throttle:login')
             ->name('login');
 
-        Route::middleware('throttle:10,1')->group(function (): void {
+        Route::middleware('throttle:10,1,google-sign-in')->group(function (): void {
             Route::get('/auth/google/redirect', [GoogleOAuthController::class, 'redirect'])
                 ->name('auth.google.redirect');
             Route::get('/auth/google/callback', [GoogleOAuthController::class, 'callback'])
                 ->name('auth.google.callback');
         });
 
-        Route::middleware('throttle:6,1')->group(function (): void {
+        Route::middleware('throttle:6,1,password-reset')->group(function (): void {
             Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->name('password.email');
             Route::post('/reset-password', [PasswordResetController::class, 'reset'])
                 ->name('password.update');

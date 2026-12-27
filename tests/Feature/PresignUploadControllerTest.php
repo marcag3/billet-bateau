@@ -72,6 +72,25 @@ class PresignUploadControllerTest extends TestCase
         ], collect($response->json('data.headers'))->sortKeys()->all());
     }
 
+    public function test_twenty_photos_a_minute_pass_after_many_other_calls_and_the_next_one_returns_429(): void
+    {
+        $this->freezeSecond();
+        $this->actingAs(User::factory()->create());
+        $photo = ['mime_type' => 'image/png', 'size_bytes' => 1024];
+
+        for ($call = 0; $call < 30; $call++) {
+            $this->getJson('/api/auth/me')->assertOk();
+        }
+        for ($call = 0; $call < 30; $call++) {
+            $this->postJson('/api/powersync/upload', ['crud' => []])->assertOk();
+        }
+
+        for ($upload = 0; $upload < 20; $upload++) {
+            $this->postJson('/api/presign-upload', $photo)->assertOk();
+        }
+        $this->postJson('/api/presign-upload', $photo)->assertTooManyRequests()->assertHeader('Retry-After', 60);
+    }
+
     /**
      * @param  array<string, mixed>  $announced
      */

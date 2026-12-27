@@ -20,7 +20,8 @@ use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\Auth\SessionController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('public')->middleware('throttle:120,1')->group(function (): void {
+// Each limit names its counter, its third argument: without one, all of them count together.
+Route::prefix('public')->middleware('throttle:120,1,public')->group(function (): void {
     Route::get('programs', [PublicProgramController::class, 'index'])->name('api.public.programs.index');
     Route::get('programs/{program:slug}', [PublicProgramController::class, 'show'])
         ->where('program', '[^/]+')
@@ -56,26 +57,26 @@ Route::prefix('public')->middleware('throttle:120,1')->group(function (): void {
 
 Route::prefix('customer')->middleware('web')->group(function (): void {
     Route::get('session', [CustomerSessionController::class, 'show'])
-        ->middleware('throttle:60,1')
+        ->middleware('throttle:60,1,customer-session')
         ->name('api.customer.session.show');
     Route::delete('session', [CustomerSessionController::class, 'destroy'])
-        ->middleware('throttle:60,1')
+        ->middleware('throttle:60,1,customer-session')
         ->name('api.customer.session.destroy');
     Route::post('link', [CustomerLinkController::class, 'send'])
         ->middleware('throttle:customer-link-request')
         ->name('api.customer.link.send');
     Route::post('link/preview', [CustomerLinkController::class, 'preview'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:30,1,customer-link')
         ->name('api.customer.link.preview');
     Route::post('link/use', [CustomerLinkController::class, 'use'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:30,1,customer-link')
         ->name('api.customer.link.use');
     Route::get('programs/{program:slug}/prefill', [CustomerPrefillController::class, 'show'])
-        ->middleware('throttle:60,1')
+        ->middleware('throttle:60,1,customer-prefill')
         ->where('program', '[^/]+')
         ->name('api.customer.programs.prefill');
 
-    Route::prefix('bookings')->middleware('throttle:60,1')->group(function (): void {
+    Route::prefix('bookings')->middleware('throttle:60,1,customer-bookings')->group(function (): void {
         Route::get('/', [CustomerBookingController::class, 'index'])->name('api.customer.bookings.index');
         Route::get('{bookingId}/trips', [CustomerBookingController::class, 'trips'])
             ->whereUlid('bookingId')
@@ -95,17 +96,26 @@ Route::prefix('customer')->middleware('web')->group(function (): void {
     });
 });
 
-Route::middleware(['web', 'throttle:60,1'])->group(function (): void {
+Route::middleware(['web', 'throttle:60,1,session'])->group(function (): void {
     Route::get('/auth/me', [SessionController::class, 'me'])->name('api.auth.me');
 });
 
-Route::middleware(['web', 'auth:sanctum', 'throttle:60,1'])->group(function (): void {
+Route::middleware(['web', 'auth:sanctum'])->group(function (): void {
+    Route::get('/powersync/credentials', PowerSyncCredentialsController::class)
+        ->middleware('throttle:60,1,powersync-credentials')
+        ->name('api.powersync.credentials');
+    Route::post('/powersync/upload', PowerSyncUploadController::class)
+        ->middleware('throttle:60,1,powersync-upload')
+        ->name('api.powersync.upload');
+    Route::post('/presign-upload', [PresignUploadController::class, 'presignUpload'])
+        ->middleware('throttle:20,1,photo-upload')
+        ->name('api.presign-upload');
+});
+
+Route::middleware(['web', 'auth:sanctum', 'throttle:60,1,staff'])->group(function (): void {
     Route::put('/auth/profile', [ProfileController::class, 'update'])->name('api.auth.profile.update');
     Route::post('/auth/email/confirm', [EmailChangeController::class, 'confirm'])->name('api.auth.email.confirm');
     Route::put('/auth/password', [ProfileController::class, 'updatePassword'])->name('api.auth.password.update');
-    Route::get('/powersync/credentials', PowerSyncCredentialsController::class)->name('api.powersync.credentials');
-    Route::post('/powersync/upload', PowerSyncUploadController::class)
-        ->name('api.powersync.upload');
     Route::post('/programs', [ProgramController::class, 'store'])->name('api.programs.store');
     Route::post('/programs/{programId}/invitations', [ProgramInvitationController::class, 'store'])
         ->whereUlid('programId')
@@ -124,8 +134,4 @@ Route::middleware(['web', 'auth:sanctum', 'throttle:60,1'])->group(function (): 
     Route::post('/programs/{programId}/transfer-ownership', [ProgramMembershipController::class, 'transferOwnership'])
         ->whereUlid('programId')
         ->name('api.programs.transfer-ownership');
-
-    Route::post('/presign-upload', [PresignUploadController::class, 'presignUpload'])
-        ->middleware('throttle:20,1')
-        ->name('api.presign-upload');
 });

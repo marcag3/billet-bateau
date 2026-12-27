@@ -323,6 +323,33 @@ class CustomerLinkApiTest extends TestCase
             ->assertTooManyRequests();
     }
 
+    public function test_the_emailed_link_opens_after_many_public_calls_from_the_same_address(): void
+    {
+        $this->book();
+        $token = $this->emailedToken(ConfirmBookingEmailNotification::class);
+
+        for ($call = 0; $call < 40; $call++) {
+            $this->getJson('/api/public/programs')->assertOk();
+            $this->getJson('/api/customer/session')->assertOk();
+        }
+
+        $this->postJson('/api/customer/link/preview', ['token' => $token])
+            ->assertOk()
+            ->assertJsonPath('valid', true);
+        $this->useLink($token)->assertOk();
+    }
+
+    public function test_opening_and_using_links_share_a_limit_of_thirty_a_minute(): void
+    {
+        for ($attempt = 0; $attempt < 15; $attempt++) {
+            $this->postJson('/api/customer/link/preview', ['token' => Str::random(64)])->assertOk();
+            $this->useLink(Str::random(64));
+        }
+
+        $this->postJson('/api/customer/link/preview', ['token' => Str::random(64)])->assertTooManyRequests();
+        $this->useLink(Str::random(64))->assertTooManyRequests();
+    }
+
     public function test_only_the_hash_of_a_token_is_stored(): void
     {
         $this->book();

@@ -9,10 +9,10 @@ import CustomerPrefillController from './CustomerPrefillController'
 import CustomerBookingController from './CustomerBookingController'
 import PowerSyncCredentialsController from './PowerSyncCredentialsController'
 import PowerSyncUploadController from './PowerSyncUploadController'
+import PresignUploadController from './PresignUploadController'
 import ProgramController from './ProgramController'
 import ProgramInvitationController from './ProgramInvitationController'
 import ProgramMembershipController from './ProgramMembershipController'
-import PresignUploadController from './PresignUploadController'
 
 const Api = {
     PublicProgramController: Object.assign(PublicProgramController, PublicProgramController),
@@ -26,10 +26,10 @@ const Api = {
     CustomerBookingController: Object.assign(CustomerBookingController, CustomerBookingController),
     PowerSyncCredentialsController: Object.assign(PowerSyncCredentialsController, PowerSyncCredentialsController),
     PowerSyncUploadController: Object.assign(PowerSyncUploadController, PowerSyncUploadController),
+    PresignUploadController: Object.assign(PresignUploadController, PresignUploadController),
     ProgramController: Object.assign(ProgramController, ProgramController),
     ProgramInvitationController: Object.assign(ProgramInvitationController, ProgramInvitationController),
     ProgramMembershipController: Object.assign(ProgramMembershipController, ProgramMembershipController),
-    PresignUploadController: Object.assign(PresignUploadController, PresignUploadController),
 }
 
 export default Api
