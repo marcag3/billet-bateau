@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/vue";
 import { createApp } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reportPowerSyncError } from "../powersync/sentry-report";
 import { initSentry } from "../sentry";
 
 const TOKEN = "aB3".repeat(21) + "Z";
@@ -89,6 +90,63 @@ describe("addresses that carry a token", () => {
 
         expect(report).toContain(release);
         expect(report).toContain("auth.store-SNjKHijX.js");
+    });
+});
+
+describe("an error of PowerSync", () => {
+    type SentEvent = {
+        exception: { values: { type: string; value: string; stacktrace?: { frames: { filename: string }[] } }[] };
+        fingerprint: string[];
+        extra: Record<string, unknown>;
+    };
+
+    async function reportedEvent(): Promise<SentEvent> {
+        await Sentry.flush();
+        const [, items] = JSON.parse(sent.at(-1)!) as [unknown, [unknown, SentEvent][]];
+
+        return items[0]![1];
+    }
+
+    it("is named after what failed and why, with the stack of the worker", async () => {
+        startSentry();
+        reportPowerSyncError("Sync error", {
+            name: "ConnectionClosedError",
+            message: "Called operation on closed remote",
+            stack: "ConnectionClosedError: Called operation on closed remote\n    at control (https://example.com/build/assets/worker-DY3Ko4ED.js:12:3)",
+        });
+
+        const { exception, fingerprint } = await reportedEvent();
+        const [failure] = exception.values;
+
+        expect(failure.type).toBe("PowerSyncError");
+        expect(failure.value).toBe("Sync error: ConnectionClosedError: Called operation on closed remote");
+        expect(failure.stacktrace?.frames.map(({ filename }) => filename)).toEqual([
+            "https://example.com/build/assets/worker-DY3Ko4ED.js",
+        ]);
+        expect(fingerprint).toEqual(["PowerSyncError", failure.value]);
+    });
+
+    it("has the same title for the same cause, without the address, the email or the id in its text", async () => {
+        startSentry();
+        reportPowerSyncError(
+            "Sync error",
+            new Error(
+                `Refused 01HQABCDEFGHJKMNPQRSTVWXYZ of ${EMAIL} at https://sync.example.com/sync/stream?token=${TOKEN} with 403\nmore`,
+            ),
+            { connected: false },
+        );
+
+        const { exception, extra } = await reportedEvent();
+
+        expect(exception.values[0].value).toBe("Sync error: Refused <id> of <email> at <address> with 403");
+        expect(extra).toEqual({ connected: false });
+    });
+
+    it("needs no cause", async () => {
+        startSentry();
+        reportPowerSyncError("Sync error", undefined);
+
+        expect((await reportedEvent()).exception.values[0].value).toBe("Sync error");
     });
 });
 

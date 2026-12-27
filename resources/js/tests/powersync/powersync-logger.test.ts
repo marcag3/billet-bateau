@@ -7,11 +7,11 @@ import { publishSyncHealthSnapshot, resetSyncHealthSnapshot } from "../../powers
 
 vi.mock("@sentry/vue", () => ({
     addBreadcrumb: vi.fn(),
-    captureMessage: vi.fn(),
+    captureException: vi.fn(),
 }));
 
 beforeEach(() => {
-    vi.mocked(Sentry.captureMessage).mockClear();
+    vi.mocked(Sentry.captureException).mockClear();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -34,7 +34,7 @@ describe("a sync error, which PowerSync logs apart from its message", () => {
     ])("is not reported when %s", (_name, error) => {
         logSyncError(error);
 
-        expect(Sentry.captureMessage).not.toHaveBeenCalled();
+        expect(Sentry.captureException).not.toHaveBeenCalled();
     });
 
     test.each([
@@ -43,7 +43,7 @@ describe("a sync error, which PowerSync logs apart from its message", () => {
     ])("is reported with %s", (_name, error) => {
         logSyncError(error);
 
-        expect(Sentry.captureMessage).toHaveBeenCalledOnce();
+        expect(Sentry.captureException).toHaveBeenCalledOnce();
     });
 
     /** As the shared worker of the tabs relays it: a plain object. */
@@ -60,10 +60,10 @@ describe("a sync error, which PowerSync logs apart from its message", () => {
         publishSyncHealthSnapshot({ downloadError: "ConnectionClosedError: Called operation on closed remote" });
         vi.advanceTimersByTime(SYNC_ERROR_GRACE_MS - 1);
         logSyncError(closedRemote);
-        expect(Sentry.captureMessage).not.toHaveBeenCalled();
+        expect(Sentry.captureException).not.toHaveBeenCalled();
 
         vi.advanceTimersByTime(1);
         logSyncError(closedRemote);
-        expect(Sentry.captureMessage).toHaveBeenCalledOnce();
+        expect(Sentry.captureException).toHaveBeenCalledOnce();
     });
 });

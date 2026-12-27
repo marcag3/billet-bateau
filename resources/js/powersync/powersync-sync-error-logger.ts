@@ -1,5 +1,5 @@
 import type { SyncStatus } from "@powersync/common";
-import * as Sentry from "@sentry/vue";
+import { reportPowerSyncError } from "./sentry-report";
 import {
     formatSyncErrorMessage,
     shouldReportDownloadSyncErrorToSentry,
@@ -78,12 +78,9 @@ export function logSyncStatusErrors(
         lastLoggedDownloadError = downloadError;
         lastLoggedDownloadAtMs = nowMs;
 
-        Sentry.captureMessage("PowerSync sync download failed", {
-            level: "error",
-            extra: {
-                ...buildSyncErrorContext(status),
-                downloadError,
-            },
+        reportPowerSyncError("Sync download failed", status.downloadError, {
+            ...buildSyncErrorContext(status),
+            downloadError,
         });
     }
 
@@ -99,12 +96,9 @@ export function logSyncStatusErrors(
         lastLoggedUploadError = uploadError;
         lastLoggedUploadAtMs = nowMs;
 
-        Sentry.captureMessage("PowerSync sync upload failed", {
-            level: "error",
-            extra: {
-                ...buildSyncErrorContext(status),
-                uploadError,
-            },
+        reportPowerSyncError("Sync upload failed", status.uploadError, {
+            ...buildSyncErrorContext(status),
+            uploadError,
         });
     }
 }

@@ -1,5 +1,6 @@
 import { LogLevels, type LogRecord, type PowerSyncLogger } from "@powersync/common";
 import * as Sentry from "@sentry/vue";
+import { reportPowerSyncError } from "./sentry-report";
 import {
     formatSyncErrorMessage,
     shouldSuppressPowerSyncErrorForSentry,
@@ -97,10 +98,7 @@ export function createPowerSyncLogger(
                 return;
             }
 
-            Sentry.captureMessage(`PowerSync error: ${mainMessage}`, {
-                level: "error",
-                extra: extraData,
-            });
+            reportPowerSyncError(mainMessage, record.error, extraData);
         },
     };
 }
