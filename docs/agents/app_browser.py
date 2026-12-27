@@ -472,21 +472,39 @@ def unknown_texts(source, app_source):
     ]
     everything = "\n".join(texts).casefold()
 
-    wanted, typed = {}, set()
-    for call in (node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)):
+    tree = ast.parse(source)
+    wanted, wanted_patterns, looked_up = {}, {}, set()
+    for call in (node for node in ast.walk(tree) if isinstance(node, ast.Call)):
         name = getattr(call.func, "attr", "")
-        values = call.args if name in ("get_by_text", "get_by_label", "get_by_placeholder", "fill", "insert_text") else []
+        values = call.args if name in ("get_by_text", "get_by_label", "get_by_placeholder") else []
         values = values + [keyword.value for keyword in call.keywords if keyword.arg in ("name", "has_text")]
         for value in values:
-            if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                if name in ("fill", "insert_text"):
-                    typed.add(value.value)
+            is_pattern = isinstance(value, ast.Call) and getattr(value.func, "attr", "") == "compile" and value.args
+            text = value.args[0] if is_pattern else value
+            if isinstance(text, ast.Constant) and isinstance(text.value, str):
+                looked_up.add(text)
+                if is_pattern:
+                    wanted_patterns.setdefault(text.value, (text.lineno, re.compile(text.value, re.I if value.args[1:] else 0)))
                 else:
-                    wanted.setdefault(value.value, value.lineno)
+                    wanted.setdefault(text.value, text.lineno)
 
-    for text, line in wanted.items():
-        if text in typed or text.casefold() in everything or any(pattern.search(text) for pattern in patterns):
-            continue
+    # What the scenario types, pastes or sends to the API itself.
+    own = "\n".join(
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node not in looked_up
+    )
+    unknown = [
+        (line, text)
+        for text, line in wanted.items()
+        if text not in own and text.casefold() not in everything and not any(pattern.search(text) for pattern in patterns)
+    ] + [
+        (line, text)
+        for text, (line, pattern) in wanted_patterns.items()
+        if not pattern.search(own) and not any(pattern.search(known) for known in texts)
+    ]
+
+    for line, text in sorted(unknown):
         words = {word for word in re.findall(r"\w{4,}", text.casefold())}
         near = sorted(
             (other for other in texts if len(other) < 80 and words & set(re.findall(r"\w{4,}", other.casefold()))),
