@@ -2,11 +2,17 @@ name: dependency audit
 
 on:
   workflow_dispatch:
+  # A new advisory concerns every commit: the daily run reports it, rather than the next push, whatever it changes.
   pull_request:
+    paths: &dependencies
+      - "composer.lock"
+      - "package-lock.json"
+      - ".github/workflows/audit.yml"
   push:
     branches:
       - "staging"
       - "main"
+    paths: *dependencies
   schedule:
     - cron: "17 11 * * *"
 
@@ -21,8 +27,15 @@ jobs:
   composer:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy: &branches
+      fail-fast: false
+      matrix:
+        # GitHub only schedules the workflow of the default branch: it audits both.
+        ref: ${{ fromJSON(github.event_name == 'schedule' && '["main", "staging"]' || format('["{0}"]', github.ref)) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
 
       - id: versions
         run: |
@@ -40,8 +53,11 @@ jobs:
   npm:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy: *branches
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
 
       - uses: actions/setup-node@v7
         with:
