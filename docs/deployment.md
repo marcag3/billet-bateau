@@ -30,7 +30,7 @@ The `production` container runs the migrations each time it starts (`AUTORUN_ENA
 
 `.github/workflows/build.yml`: push to `main` or `staging*` → production image (Laravel + embedded PowerSync) + Sentry release (Laravel + Vue) on `main`. Repository secrets: `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_LARAVEL_PROJECT`, `SENTRY_VUE_PROJECT`, `VITE_SENTRY_DSN`. Set `SENTRY_LARAVEL_DSN` in `deploy/.env`.
 
-`.github/workflows/test.yml`: push to `staging`, or a pull request → ESLint, typecheck, Vitest, Pint, PHPStan and PHPUnit, then a check that the generated Wayfinder and Boost files are up to date.
+`.github/workflows/test.yml`: push to `staging`, or a pull request → ESLint, knip, typecheck, Vitest, Pint, PHPStan and PHPUnit, then a check that the generated Wayfinder and Boost files are up to date.
 
 `.github/workflows/audit.yml`: push to `staging` or `main`, a pull request, and every day → known vulnerabilities in the production dependencies of Composer and npm.
 

@@ -14,11 +14,6 @@ export type PowerSyncUploadEntryResult = {
     warnings?: string[];
 };
 
-export type PowerSyncUploadBatchResult = {
-    ok: boolean;
-    results: PowerSyncUploadEntryResult[];
-};
-
 /**
  * @param payload
  */

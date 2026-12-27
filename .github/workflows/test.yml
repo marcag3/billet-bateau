@@ -29,6 +29,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Unused code
+        if: ${{ !cancelled() }}
+        run: npm run unused
+
       - name: Typecheck
         if: ${{ !cancelled() }}
         run: npm run typecheck
