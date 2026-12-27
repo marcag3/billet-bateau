@@ -3,7 +3,7 @@
         <q-card class="w-full p-6" :class="cardClass">
             <q-card-section
                 v-if="hasHeader"
-                class="pb-2"
+                class="pb-2!"
             >
                 <div class="text-h5">
                     <slot name="title">{{ title }}</slot>

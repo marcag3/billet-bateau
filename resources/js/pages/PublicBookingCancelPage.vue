@@ -5,7 +5,7 @@
         </div>
 
         <q-card v-else-if="cancelled" flat bordered class="bg-white">
-            <q-card-section class="column items-center text-center gap-3 py-8">
+            <q-card-section class="column items-center text-center gap-3 py-8!">
                 <q-icon name="check_circle" color="positive" size="52px" />
                 <div class="text-h5 text-weight-bold text-dark">{{ t('publicBookingCancel.successTitle') }}</div>
                 <p class="text-body1 text-dark mb-0!">
@@ -17,7 +17,7 @@
         </q-card>
 
         <q-card v-else-if="preview !== null" flat bordered class="bg-white">
-            <q-card-section class="row items-center gap-3 pb-2">
+            <q-card-section class="row items-center gap-3 pb-2!">
                 <q-icon name="event_busy" color="negative" size="32px" />
                 <h1 class="text-h5 text-weight-bold text-dark mb-0">{{ t('publicBookingCancel.title') }}</h1>
             </q-card-section>
@@ -26,7 +26,7 @@
 
             <PublicBookingSummary :booking="preview" />
 
-            <q-card-section class="column gap-3 pt-2">
+            <q-card-section class="column gap-3 pt-2!">
                 <AppAlertBanner v-if="errorMessage" variant="error" class="mb-0">
                     {{ errorMessage }}
                 </AppAlertBanner>

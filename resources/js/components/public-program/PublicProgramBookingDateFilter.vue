@@ -10,7 +10,7 @@
             <q-card class="column no-wrap" :class="isDesktopSidePanel
                 ? 'w-[min(440px,100vw)] max-w-screen h-screen max-h-screen'
                 : 'w-[min(420px,100vw)]'">
-                <q-card-section class="row items-center pb-0">
+                <q-card-section class="row items-center pb-0!">
                     <h2 id="date-filter-title" class="text-h6 m-0 col">{{ t('publicBooking.dateFilterModalTitle') }}</h2>
                     <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.dismiss')" />
                 </q-card-section>
@@ -19,7 +19,7 @@
                     {{ t('publicBooking.noDatesWithTrips') }}
                 </q-card-section>
 
-                <q-card-section v-else class="col scroll pt-2">
+                <q-card-section v-else class="col scroll pt-2!">
                     <q-date v-model="qDateModel" mask="YYYY-MM-DD" :default-year-month="defaultYearMonth"
                         :events="hasAvailabilityEvent" :event-color="availabilityEventColor" :options="isDaySelectable"
                         :navigation-min-year-month="navigationMinYearMonth"
@@ -41,7 +41,7 @@
                     </div>
                 </q-card-section>
 
-                <q-card-actions v-if="hasSelectableDates" align="stretch" class="px-4 pb-4">
+                <q-card-actions v-if="hasSelectableDates" align="stretch" class="px-4! pb-4!">
                     <q-btn class="col" outline no-caps color="grey-7" :label="t('publicBooking.clearDateFilter')"
                         :disable="selectedDateYmd.trim().length === 0" @click="clearDate" />
                 </q-card-actions>

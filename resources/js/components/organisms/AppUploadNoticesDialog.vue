@@ -1,13 +1,13 @@
 <template>
     <q-dialog v-model="isListOpen" :maximized="$q.screen.lt.sm" aria-labelledby="upload-notices-title">
         <q-card class="full-width" style="max-width: 600px">
-            <q-card-section class="row items-center no-wrap pb-0">
+            <q-card-section class="row items-center no-wrap pb-0!">
                 <h2 id="upload-notices-title" class="text-h6 m-0">{{ t('sync.notices.title') }}</h2>
                 <q-space />
                 <q-btn v-close-popup flat round dense icon="close" :aria-label="t('sync.notices.close')" />
             </q-card-section>
 
-            <q-card-section v-if="notices.length > 0" class="pb-0">{{ t('sync.notices.intro') }}</q-card-section>
+            <q-card-section v-if="notices.length > 0" class="pb-0!">{{ t('sync.notices.intro') }}</q-card-section>
 
             <q-list separator role="list" aria-live="polite" aria-labelledby="upload-notices-title">
                 <AppUploadNoticeItem v-for="notice in notices" :key="notice.id" :notice="notice"

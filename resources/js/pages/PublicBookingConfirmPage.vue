@@ -5,7 +5,7 @@
         </div>
 
         <q-card v-else-if="preview !== null" flat bordered class="bg-white">
-            <q-card-section class="row items-center gap-3 pb-2">
+            <q-card-section class="row items-center gap-3 pb-2!">
                 <q-icon
                     :name="confirmed ? 'check_circle' : 'event_available'"
                     :color="confirmed ? 'positive' : 'primary'"
@@ -20,7 +20,7 @@
 
             <PublicBookingSummary :booking="preview" />
 
-            <q-card-section class="column gap-3 pt-2">
+            <q-card-section class="column gap-3 pt-2!">
                 <AppAlertBanner v-if="errorMessage" variant="error" class="mb-0">
                     {{ errorMessage }}
                 </AppAlertBanner>

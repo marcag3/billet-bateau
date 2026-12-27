@@ -1,6 +1,6 @@
 <template>
     <div>
-        <q-card-section v-if="hasProductDetails" class="pb-0">
+        <q-card-section v-if="hasProductDetails" class="pb-0!">
             <q-img
                 v-if="productBannerUrl != null"
                 :src="productBannerUrl"

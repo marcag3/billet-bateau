@@ -1,5 +1,5 @@
 <template>
-    <q-item class="p-4 hover:bg-black/5">
+    <q-item class="hover:bg-black/5">
         <q-item-section v-if="$slots.avatar" avatar>
             <slot name="avatar" />
         </q-item-section>

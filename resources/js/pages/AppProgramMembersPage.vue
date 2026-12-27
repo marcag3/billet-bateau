@@ -72,7 +72,6 @@
                     <q-item
                         v-for="invitation in membership.pending_invitations"
                         :key="invitation.id"
-                        class="p-4"
                     >
                         <q-item-section>
                             <div
@@ -130,7 +129,6 @@
                     <q-item
                         v-for="member in membership.members"
                         :key="member.user_id"
-                        class="p-4"
                     >
                         <q-item-section>
                             <div

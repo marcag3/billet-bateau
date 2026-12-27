@@ -17,7 +17,7 @@
             aria-labelledby="product-filter-title"
         >
             <q-card class="full-height" style="width: 100vw; max-width: 450px">
-                <q-card-section class="row items-center pb-0">
+                <q-card-section class="row items-center pb-0!">
                     <h2 id="product-filter-title" class="text-h6 m-0 col">{{ t('publicBooking.productFilterModalTitle') }}</h2>
                     <q-btn v-close-popup flat round dense icon="close" :aria-label="t('common.dismiss')" />
                 </q-card-section>

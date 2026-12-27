@@ -10,7 +10,7 @@
             class="p-0"
             style="width: min(560px, 92vw); max-width: 100%"
         >
-            <q-card-section class="row items-center pb-0">
+            <q-card-section class="row items-center pb-0!">
                 <h2 id="ticket-type-form-title" class="text-h6 m-0">
                     {{
                         modalMode === "edit"

@@ -20,7 +20,7 @@
             @drop.prevent="onDrop"
         >
             <q-card-section
-                class="p-0 cursor-pointer"
+                class="p-0! cursor-pointer"
                 :class="(disabled || isUploading) && 'cursor-not-allowed'"
                 role="button"
                 tabindex="0"
@@ -52,7 +52,7 @@
                 </div>
             </q-card-section>
 
-            <q-card-section v-if="showActions" class="pt-2 pb-2" @click.stop>
+            <q-card-section v-if="showActions" class="pt-2! pb-2!" @click.stop>
                 <div class="row gap-2">
                     <q-btn
                         flat

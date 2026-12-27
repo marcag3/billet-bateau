@@ -1,6 +1,6 @@
 <template>
     <q-card ref="cardRef" flat bordered class="bg-white">
-        <q-card-section class="column items-center text-center gap-3 py-8">
+        <q-card-section class="column items-center text-center gap-3 py-8!">
             <q-icon :name="icon" :color="iconColor" size="48px" />
             <h1 class="text-h6 mb-0">{{ message }}</h1>
             <slot />

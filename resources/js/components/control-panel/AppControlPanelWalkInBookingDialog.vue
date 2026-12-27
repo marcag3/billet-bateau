@@ -3,7 +3,7 @@
         :has-changes="hasChanges" :is-saving="false">
         <!-- The padding keeps the focused field above the total. -->
         <q-card class="full-width scroll-pb-14" style="max-width: 520px">
-            <q-card-section class="pb-0">
+            <q-card-section class="pb-0!">
                 <h2 id="walk-in-title" class="text-h6 m-0">{{ t('programsControl.addWalkIn') }}</h2>
                 <div id="walk-in-trip" class="text-body1">
                     <template v-if="departure !== ''">

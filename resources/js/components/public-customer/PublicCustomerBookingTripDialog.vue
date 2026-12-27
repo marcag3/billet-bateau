@@ -3,18 +3,18 @@
     <AppFormDialog v-model="isOpen" :maximized="$q.screen.lt.sm" aria-labelledby="change-trip-title"
         :has-changes="selectedTrip !== null" :is-saving="isSaving">
         <q-card class="full-width" style="max-width: 600px">
-            <q-card-section class="row items-center no-wrap pb-0">
+            <q-card-section class="row items-center no-wrap pb-0!">
                 <h2 id="change-trip-title" ref="titleRef" tabindex="-1" class="text-h6 m-0 outline-none!">{{ t('publicCustomerBookings.changeTrip') }}</h2>
                 <q-space />
                 <q-btn v-close-popup flat round dense icon="close" :aria-label="t('publicCustomerBookings.close')"
                     :disable="isSaving" />
             </q-card-section>
 
-            <q-card-section v-if="errorMessage" class="pb-0">
+            <q-card-section v-if="errorMessage" class="pb-0!">
                 <AppAlertBanner variant="error" class="mb-0">{{ errorMessage }}</AppAlertBanner>
             </q-card-section>
 
-            <q-card-section v-if="trips === null" class="row justify-center p-8">
+            <q-card-section v-if="trips === null" class="row justify-center p-8!">
                 <q-spinner v-if="!errorMessage" color="primary" size="48px" />
             </q-card-section>
 

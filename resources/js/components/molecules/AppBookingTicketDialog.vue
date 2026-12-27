@@ -2,7 +2,7 @@
     <!-- Every way to close it goes through `onOpenUpdate`, which may keep it open. -->
     <q-dialog :model-value="open" no-route-dismiss aria-labelledby="booking-ticket-title" @update:model-value="onOpenUpdate">
         <q-card class="full-width" style="max-width: 480px">
-            <q-card-section class="pb-0">
+            <q-card-section class="pb-0!">
                 <h2 id="booking-ticket-title" class="text-h6 m-0">{{ title }}</h2>
             </q-card-section>
             <q-form ref="formRef" @submit="onSubmit">

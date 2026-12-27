@@ -2,11 +2,11 @@
     <q-card flat bordered class="bg-white" data-testid="upcoming-booking">
         <PublicBookingSummary :booking="booking.summary" :total="booking.total" />
 
-        <q-card-section v-if="blockMessage !== null" class="pt-0">
+        <q-card-section v-if="blockMessage !== null" class="pt-2!">
             <AppAlertBanner variant="info" class="mb-0">{{ blockMessage }}</AppAlertBanner>
         </q-card-section>
         <template v-else>
-            <q-card-section class="py-0">
+            <q-card-section class="pt-2! pb-0!">
                 <AppArrivalNotice :departure-at="booking.summary.departureAt" :timezone="booking.summary.timezone" />
             </q-card-section>
             <q-card-section class="column gap-2">

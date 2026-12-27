@@ -161,6 +161,7 @@ const withClass = (name) => `(?=.*(?<![\\w:-])${name}(?![\\w-]))`;
 const withClassOrVariant = (name) => `(?=.*(?<![\\w!-])${name}(?![\\w-]))`;
 const withoutClass = (name) => `(?!.*(?<![\\w:-])${name}(?![\\w-]))`;
 const verticalMargin = '(?<![\\w!-])-?m[ytb]?-(?!\\S*!)';
+const padding = '(?<![\\w!-])p[abtxylrse]?-(?!\\S*!)';
 
 const withAttribute = (pattern) =>
     `:has(> VAttribute[directive=false][key.name=${pattern}], > VAttribute[directive=true][key.name.name="bind"][key.argument.name=${pattern}])`;
@@ -205,6 +206,10 @@ const restrictedTemplateSyntax = [
     {
         selector: `VElement[name="p"] > VStartTag :matches(${inTemplateAttribute(`/${verticalMargin}/`, 'class')})`,
         message: 'This margin does nothing: the `p { margin: 0 0 16px }` of Quasar wins. Add `!` (`mb-2!`), or remove the class.',
+    },
+    {
+        selector: `VElement[name=/^q-(card-section|card-actions|item|banner|toolbar)$/] > VStartTag :matches(${inTemplateAttribute(`/${padding}/`, 'class')})`,
+        message: 'This padding does nothing: the one of the Quasar component wins. Add `!` (`pb-0!`), or remove the class.',
     },
     {
         selector: inTemplateAttribute('/\\[&(\\[[^\\]\\s]*\\]|[^\\]\\s])*__/', 'class'),

@@ -10,7 +10,7 @@
         :is-saving="isDeleting || (formRef?.isSaving ?? false)"
     >
         <q-card class="column" style="max-width: 42rem; width: 100%; max-height: 100vh">
-            <q-card-section class="row items-start pb-0">
+            <q-card-section class="row items-start pb-0!">
                 <div class="col">
                     <h2 id="trip-form-title" class="text-h6 m-0">{{ modalTitle }}</h2>
                     <div

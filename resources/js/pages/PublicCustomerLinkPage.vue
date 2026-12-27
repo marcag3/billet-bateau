@@ -5,7 +5,7 @@
         </div>
 
         <q-card v-else-if="link !== null" flat bordered class="bg-white">
-            <q-card-section class="row items-center gap-3 pb-2">
+            <q-card-section class="row items-center gap-3 pb-2!">
                 <q-icon :name="isDone ? 'check_circle' : 'mark_email_read'"
                     :color="isDone ? 'positive' : 'primary'" size="32px" />
                 <h1 class="text-h5 text-weight-bold text-dark mb-0">{{ title }}</h1>

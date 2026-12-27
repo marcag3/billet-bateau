@@ -50,7 +50,7 @@
     <AppFormDialog :model-value="slotDialogOpen" aria-labelledby="template-day-slot-title" :has-changes="hasSlotChanges"
         :is-saving="isSavingSlot || isDeletingSlot" @update:model-value="closeSlotDialog" @show="onSlotDialogShow">
         <q-card class="full-width" style="max-width: 600px">
-            <q-card-section class="pb-0">
+            <q-card-section class="pb-0!">
                 <h2 id="template-day-slot-title" class="text-h6 m-0">
                     {{
                         editingSlotId
