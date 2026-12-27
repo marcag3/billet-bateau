@@ -36,6 +36,7 @@ function snapshot(
         connectingSinceMs: null,
         troubleSinceMs: null,
         downloadFaultSinceMs: null,
+        serverAnswers: null,
         ...overrides,
     };
 }
@@ -175,7 +176,7 @@ describe("deriveSyncHealth", () => {
             snapshot({
                 connected: false,
                 hasSynced: false,
-                downloadError: "Failed to fetch",
+                downloadError: "Server Error",
                 troubleSinceMs: nowMs - SYNC_ERROR_GRACE_MS,
             }),
             nowMs,
@@ -416,6 +417,7 @@ describe("shouldReportDownloadSyncErrorToSentry", () => {
                 snapshot({
                     connected: false,
                     hasSynced: false,
+                    downloadError: "Invalid token",
                     troubleSinceMs: nowMs - SYNC_ERROR_GRACE_MS,
                 }),
                 nowMs,
@@ -591,7 +593,8 @@ describe("findSyncObstacle", () => {
 
     test.each([
         ["the browser is offline", { browserOnline: false }, "network"],
-        ["a request was cut", { downloadError: "TypeError: Failed to fetch" }, "network"],
+        ["a request was just cut", { downloadError: "TypeError: Failed to fetch", troubleSinceMs: nowMs - 1 }, null],
+        ["the app server does not answer either", { serverAnswers: false, troubleSinceMs: nowMs - 1 }, "network"],
         ["the app connects", { connecting: true, troubleSinceMs: nowMs - 1 }, null],
         ["the network never answers", { connecting: true, troubleSinceMs: longAgo }, "network"],
         ["the data arrive", { connected: true, downloading: true }, null],

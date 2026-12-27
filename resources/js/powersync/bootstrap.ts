@@ -28,6 +28,7 @@ import {
     resetSyncHealthSnapshot,
     trackBrowserOnlineForSyncHealth,
 } from "./sync-health-state";
+import { watchServerAnswer } from "./server-answer";
 import { logSyncStatusErrors } from "./powersync-sync-error-logger";
 import { announceLostWrites } from "./lost-writes";
 import { readLocalDataOwner, writeLocalDataOwner } from "./local-data-owner";
@@ -41,7 +42,7 @@ const CONNECT_TIMEOUT_MS = 10_000;
 /** The tables of `user_scope` in `deploy/config/powersync/sync-config.yaml`. */
 const USER_SCOPE_COLLECTIONS = ["programs", "program_user"] as const;
 
-let uploadWatchers: AbortController | null = null;
+let watchers: AbortController | null = null;
 
 /** Starts and teardowns run one at a time, in the order they were asked for. */
 let lifecycle: Promise<void> = Promise.resolve();
@@ -191,8 +192,8 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     runtimeState.powerSyncStatusUnsubscribe?.();
     runtimeState.setPowerSyncStatusUnsubscribe(null);
 
-    uploadWatchers?.abort();
-    uploadWatchers = null;
+    watchers?.abort();
+    watchers = null;
 
     const dbToClose = runtimeState.powerSyncDbRef.value;
     runtimeState.powerSyncDbRef.value = null;
@@ -283,10 +284,11 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
 
     wirePowerSyncCollections(db);
 
-    uploadWatchers = new AbortController();
-    watchOutbox(db, uploadWatchers.signal);
-    watchUploadNotices(db, uploadWatchers.signal);
-    watchUploadQueueBlock(db, uploadWatchers.signal);
+    watchers = new AbortController();
+    watchOutbox(db, watchers.signal);
+    watchUploadNotices(db, watchers.signal);
+    watchUploadQueueBlock(db, watchers.signal);
+    watchServerAnswer(watchers.signal);
 
     await connectToServer(db, authenticatedUserId);
 

@@ -4,7 +4,6 @@ import {
     areWaitingChangesStuck,
     deriveSyncHealth,
     findSyncAlert,
-    isServerOutOfReach,
 } from "../powersync/sync-health";
 import { syncHealthSnapshot } from "../powersync/sync-health-state";
 import { programLoadState } from "../powersync/program-load-state";
@@ -135,11 +134,7 @@ export function useSyncHealth() {
         alertLabel,
         hasWaitingChanges,
         stuckSinceLabel,
-        waitsForNetwork: computed(
-            () =>
-                derived.value.phase !== "connecting" &&
-                isServerOutOfReach(syncHealthSnapshot.value),
-        ),
+        waitsForNetwork: computed(() => derived.value.phase === "offline"),
         downloadError: computed(
             () => syncHealthSnapshot.value.downloadError,
         ),

@@ -1,0 +1,244 @@
+import type { SyncStatus } from '@powersync/common';
+import { mount, type VueWrapper } from '@vue/test-utils';
+import { Quasar } from 'quasar';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h } from 'vue';
+import AppSyncToolbarMenu from '../../components/AppSyncToolbarMenu.vue';
+import AppSyncPendingNotice from '../../components/molecules/AppSyncPendingNotice.vue';
+import { useServerOutOfReach } from '../../composables/useServerOutOfReach';
+import { hasBootstrappedCollection, outboxPendingCount } from '../../powersync/powersync-runtime-state';
+import { watchServerAnswer } from '../../powersync/server-answer';
+import {
+    applySyncHealthFromStatus,
+    resetSyncHealthSnapshot,
+    trackBrowserOnlineForSyncHealth,
+} from '../../powersync/sync-health-state';
+import { quasarOptions } from '../../quasar.options';
+import { useAuthStore } from '../../store/auth.store';
+import { i18n } from '../../utilities/i18n';
+import { settleDialogs } from '../mocks/dialogs';
+
+/** What the browser says of a server that is down behind its proxy, and of a network that is missing. */
+const CUT = new TypeError('Failed to fetch');
+const NOT_ARRIVING = 'A technical problem keeps the server data from arriving.';
+
+let wrapper: VueWrapper;
+let isOnline: boolean;
+let server: 'answers' | 'fails' | 'refuses' | 'hangs';
+let status: Partial<SyncStatus>;
+let watching: AbortController;
+
+async function report(next: Partial<SyncStatus>): Promise<void> {
+    status = { ...status, ...next };
+    applySyncHealthFromStatus({
+        connected: false,
+        connecting: false,
+        uploading: false,
+        downloading: false,
+        statusForPriority: () => ({ hasSynced: status.hasSynced }),
+        ...status,
+    } as SyncStatus);
+    await settleDialogs();
+}
+
+/** PowerSync tries again every 5 seconds, and keeps the last error until a sync succeeds. */
+async function failFor(seconds: number): Promise<void> {
+    for (let elapsed = 0; elapsed < seconds; elapsed += 5) {
+        await report({ connecting: true });
+        await report({ connecting: false, downloadError: CUT });
+        await vi.advanceTimersByTimeAsync(5_000);
+    }
+    await settleDialogs();
+}
+
+async function setOnline(next: boolean): Promise<void> {
+    isOnline = next;
+    window.dispatchEvent(new Event(next ? 'online' : 'offline'));
+    await settleDialogs();
+}
+
+const header = () => wrapper.get('button').attributes('aria-label');
+const notice = () => wrapper.get('.notice').text();
+const redMark = () => wrapper.find('.q-badge.bg-negative').exists();
+
+async function openMenu(): Promise<string> {
+    await wrapper.get('button').trigger('click');
+    await settleDialogs();
+
+    return document.querySelector('.sync-panel')?.textContent?.split('Technical details')[0] ?? '';
+}
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    isOnline = true;
+    server = 'answers';
+    status = {};
+    vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => isOnline);
+    vi.stubGlobal('fetch', vi.fn(() => {
+        if (server === 'refuses' || !isOnline) {
+            return Promise.reject(CUT);
+        }
+        if (server === 'hangs') {
+            return new Promise(() => undefined);
+        }
+
+        return Promise.resolve(new Response(null, { status: server === 'fails' ? 503 : 200 }));
+    }));
+    useAuthStore().$patch({ user: { id: 'user' } as never, isAuthenticated: true });
+    trackBrowserOnlineForSyncHealth();
+    hasBootstrappedCollection.value = true;
+    watching = new AbortController();
+    watchServerAnswer(watching.signal);
+    const Page = defineComponent({
+        setup() {
+            const isServerOutOfReach = useServerOutOfReach();
+
+            return () => [
+                h(AppSyncToolbarMenu),
+                h('div', { class: 'notice' }, [
+                    h(AppSyncPendingNotice, {
+                        isMissing: true,
+                        loadingTitle: 'Loading',
+                        loadingHint: '',
+                        missingTitle: 'Missing',
+                        networkHint: 'NETWORK',
+                        blockedHint: 'BLOCKED',
+                    }),
+                ]),
+                isServerOutOfReach.value ? h('p', { class: 'needs-server' }) : null,
+            ];
+        },
+    });
+    wrapper = mount(Page, {
+        attachTo: document.body,
+        global: { plugins: [[Quasar, quasarOptions], i18n], stubs: { AppUploadNoticesDialog: true } },
+    });
+});
+
+afterEach(() => {
+    watching.abort();
+    wrapper.unmount();
+    hasBootstrappedCollection.value = false;
+    outboxPendingCount.value = 0;
+    resetSyncHealthSnapshot();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
+describe.each([
+    { device: 'a device that never synced', hasSynced: false, blocked: 'Sync blocked' },
+    { device: 'a device with data', hasSynced: true, blocked: 'Saved data only' },
+])('on $device', ({ hasSynced, blocked }) => {
+    beforeEach(() => report({ hasSynced }));
+
+    it.each(['answers', 'fails'] as const)('blames the server when only the sync service is cut (the app server %s)', async (state) => {
+        server = state;
+        await failFor(10);
+        expect(notice()).toContain('Loading');
+        expect(redMark()).toBe(false);
+
+        await failFor(10);
+        expect(notice()).toContain('BLOCKED');
+        expect(header()).toContain(blocked);
+        expect(redMark()).toBe(true);
+        expect(await openMenu()).toContain(NOT_ARRIVING);
+        expect(wrapper.find('.needs-server').exists()).toBe(false);
+    });
+
+    it('says calmly that the network is missing when the app server does not answer either', async () => {
+        server = 'refuses';
+        await failFor(5);
+        expect(notice()).toContain('NETWORK');
+        expect(header()).toBe('Sync status. Offline');
+        expect(wrapper.find('.needs-server').exists()).toBe(true);
+
+        await failFor(60);
+        expect(notice()).toContain('NETWORK');
+        expect(header()).toBe('Sync status. Offline');
+        expect(redMark()).toBe(false);
+        expect(await openMenu()).not.toContain(NOT_ARRIVING);
+    });
+
+    it('says it too when nothing ever answers', async () => {
+        server = 'hangs';
+        await report({ connecting: true });
+        await vi.advanceTimersByTimeAsync(16_000);
+        await settleDialogs();
+
+        expect(notice()).toContain('NETWORK');
+        expect(header()).toBe('Sync status. Offline');
+    });
+
+    it('corrects the reason at the next attempt, in both directions', async () => {
+        server = 'refuses';
+        await failFor(60);
+
+        // Not at once: the sync service may only be starting again.
+        server = 'answers';
+        await failFor(10);
+        expect(notice()).toContain('Loading');
+        expect(redMark()).toBe(false);
+        await failFor(15);
+        expect(notice()).toContain('BLOCKED');
+
+        server = 'refuses';
+        await failFor(10);
+        expect(notice()).toContain('NETWORK');
+        expect(header()).toBe('Sync status. Offline');
+        expect(redMark()).toBe(false);
+    });
+
+    it('does not ask the server while the browser knows that it is offline', async () => {
+        await setOnline(false);
+        vi.mocked(fetch).mockClear();
+        await failFor(30);
+
+        expect(fetch).not.toHaveBeenCalled();
+        expect(notice()).toContain('NETWORK');
+        expect(header()).toBe('Sync status. Offline');
+    });
+});
+
+it('keeps one reason between two attempts', async () => {
+    await report({ hasSynced: false });
+    await failFor(20);
+
+    const seen = new Set<string>();
+    for (let step = 0; step < 100; step += 1) {
+        if (step % 25 === 0) {
+            await report({ connecting: true });
+        }
+        if (step % 25 === 5) {
+            await report({ connecting: false });
+        }
+        await vi.advanceTimersByTimeAsync(200);
+        seen.add(`${header()} ${notice()}`);
+    }
+
+    expect([...seen]).toHaveLength(1);
+});
+
+it('asks nothing once the data arrive, even with the error of an earlier upload', async () => {
+    await report({ hasSynced: true });
+    await report({ downloadError: CUT, uploadError: CUT });
+    await report({ connected: true, downloadError: undefined });
+    await vi.advanceTimersByTimeAsync(5_000);
+    vi.mocked(fetch).mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settleDialogs();
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(header()).toBe('Sync status. Live sync');
+    expect(wrapper.find('.needs-server').exists()).toBe(false);
+});
+
+it('does not tell that changes wait for the network when only the sync service is cut', async () => {
+    outboxPendingCount.value = 1;
+    await report({ hasSynced: true });
+    await failFor(6 * 60);
+
+    const menu = await openMenu();
+    expect(menu).toContain('Changes are waiting to be sent');
+    expect(menu).not.toMatch(/when the network is back|not leaving this device/);
+});

@@ -250,7 +250,7 @@ describe('AppImageUploadField', () => {
         expect(mounted.text()).not.toContain('imageUploadField.needsConnection');
 
         // A Wi-Fi without Internet: the browser believes that it is online.
-        publishSyncHealthSnapshot({ hasBootstrapped: true, connected: false, downloadError: 'Failed to fetch' });
+        publishSyncHealthSnapshot({ hasBootstrapped: true, connected: false, downloadError: 'Failed to fetch', serverAnswers: false });
         await flushPromises();
         expect(mounted.text()).toContain('imageUploadField.needsConnection');
 

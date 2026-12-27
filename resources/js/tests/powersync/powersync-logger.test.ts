@@ -67,6 +67,22 @@ describe("a sync error, which PowerSync logs apart from its message", () => {
         expect(Sentry.captureException).toHaveBeenCalledOnce();
     });
 
+    test.each([
+        ["is reported once it lasts, when only the sync service is down", true, 1],
+        ["is never reported when the network is missing", false, 0],
+    ])("a cut %s", (_name, serverAnswers, reports) => {
+        vi.useFakeTimers();
+        const cut = new TypeError("Failed to fetch");
+        publishSyncHealthSnapshot({ downloadError: "TypeError: Failed to fetch", serverAnswers });
+        vi.advanceTimersByTime(SYNC_ERROR_GRACE_MS - 1);
+        logSyncError(cut);
+        expect(Sentry.captureException).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(1);
+        logSyncError(cut);
+        expect(Sentry.captureException).toHaveBeenCalledTimes(reports);
+    });
+
     /** As the shared worker of the tabs relays it: a plain object. */
     const closedRemote = {
         __powersyncError: true,

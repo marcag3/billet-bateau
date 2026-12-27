@@ -34,6 +34,8 @@ export type SyncHealthSnapshot = {
     troubleSinceMs: number | null;
     /** Since when the download fails for another reason than the network. */
     downloadFaultSinceMs: number | null;
+    /** Whether the app server answers while the exchange is cut, or null while nobody knows. See `watchServerAnswer()`. */
+    serverAnswers: boolean | null;
 };
 
 export type DerivedSyncHealth = {
@@ -115,7 +117,9 @@ export function deriveSyncHealth(
         };
     }
 
-    if (!input.browserOnline) {
+    const obstacle = findSyncObstacle(input, nowMs);
+
+    if (obstacle === "network") {
         return {
             phase: "offline",
             toolbarIcon: "cloud_off",
@@ -194,7 +198,7 @@ export function deriveSyncHealth(
     }
 
     if (
-        !hasLasted(input.troubleSinceMs, SYNC_ERROR_GRACE_MS, nowMs) &&
+        obstacle === null &&
         !isBenignPowerSyncAuthErrorMessage(input.downloadError)
     ) {
         return {
@@ -348,7 +352,8 @@ export function findSyncAlert(
         return "session";
     }
 
-    return hasLasted(snapshot.downloadFaultSinceMs, SYNC_ERROR_GRACE_MS, nowMs)
+    return snapshot.downloadFaultSinceMs != null &&
+        findSyncObstacle(snapshot, nowMs) === "blocked"
         ? "download"
         : null;
 }
@@ -361,46 +366,43 @@ function hasOnlyNetworkErrors(snapshot: SyncHealthSnapshot): boolean {
 }
 
 /**
- * Whether only the network is missing. The browser may believe it is online: a Wi-Fi without Internet.
+ * Whether the exchange is cut, or not made yet, for a reason that its errors cannot tell: the network may be
+ * missing, or only the sync service.
  *
  * @param snapshot
  */
-export function isServerOutOfReach(snapshot: SyncHealthSnapshot): boolean {
-    if (!snapshot.browserOnline) {
-        return true;
-    }
+export function isServerAnswerInDoubt(snapshot: SyncHealthSnapshot): boolean {
+    const isUploadCut = snapshot.uploadError.trim().length > 0;
+    const isDownloadCut =
+        !snapshot.connected &&
+        (snapshot.connecting || snapshot.downloadError.trim().length > 0);
 
     return (
+        snapshot.browserOnline &&
         hasOnlyNetworkErrors(snapshot) &&
-        (!snapshot.connected || snapshot.uploadError.trim().length > 0)
+        (isUploadCut || isDownloadCut)
     );
 }
 
 /**
- * Like `isServerOutOfReach()`, but only once a request failed: not while the app connects at its start.
+ * Whether the network is known to be missing. The browser may believe it is online: a Wi-Fi without Internet.
  *
  * @param snapshot
  */
 export function isNetworkMissing(snapshot: SyncHealthSnapshot): boolean {
-    const hasFailedRequest =
-        snapshot.downloadError.trim().length > 0 ||
-        snapshot.uploadError.trim().length > 0;
-
-    return (
-        !snapshot.browserOnline ||
-        (hasFailedRequest && isServerOutOfReach(snapshot))
-    );
+    return !snapshot.browserOnline || snapshot.serverAnswers === false;
 }
 
 /**
  * - `network`: a connection would be enough.
- * - `blocked`: the server answers, but its data do not come. The sync status tells why.
+ * - `blocked`: the network is there, but the data do not come. The sync status tells why.
  */
 export type SyncObstacle = "network" | "blocked";
 
 /**
  * What keeps the data from arriving, or null while they still can: a network that never answers and a
- * server that fails get some time before they count.
+ * server that fails get some time before they count. The header, the notices and the sync menu all take
+ * their reason from here.
  *
  * @param snapshot
  * @param nowMs
@@ -412,16 +414,19 @@ export function findSyncObstacle(
     if (isNetworkMissing(snapshot)) {
         return "network";
     }
-    if (!hasLasted(snapshot.troubleSinceMs, SYNC_ERROR_GRACE_MS, nowMs)) {
+
+    // Its own delay: a server that comes back with the network may still be starting.
+    const sinceMs = snapshot.downloadFaultSinceMs ?? snapshot.troubleSinceMs;
+    if (!hasLasted(sinceMs, SYNC_ERROR_GRACE_MS, nowMs)) {
         return null;
     }
 
-    if (isServerOutOfReach(snapshot)) {
-        return "network";
+    if (snapshot.downloadFaultSinceMs != null || !hasOnlyNetworkErrors(snapshot)) {
+        return "blocked";
     }
 
     // Connected again: PowerSync reports the last cut until the first data arrive.
-    return hasOnlyNetworkErrors(snapshot) ? null : "blocked";
+    return snapshot.connected ? null : "network";
 }
 
 /**
@@ -437,7 +442,7 @@ export function areWaitingChangesStuck(
 ): boolean {
     return (
         snapshot.browserOnline &&
-        isServerOutOfReach(snapshot) &&
+        findSyncObstacle(snapshot, nowMs) === "network" &&
         hasLasted(snapshot.troubleSinceMs, STUCK_CHANGES_MS, nowMs)
     );
 }
@@ -568,8 +573,17 @@ export function shouldSuppressPowerSyncErrorForSentry(
         return true;
     }
 
+    // A cut that lasts while the app server answers is a sync service that is down.
+    const isCut =
+        isBenignNetworkErrorMessage(message) &&
+        !hasLasted(
+            options.downloadFaultSinceMs,
+            SYNC_ERROR_GRACE_MS,
+            options.nowMs,
+        );
+
     return (
-        isBenignNetworkErrorMessage(message) ||
+        isCut ||
         isBenignPowerSyncReconnectErrorMessage(message) ||
         isRecentClosedTabError(
             message,

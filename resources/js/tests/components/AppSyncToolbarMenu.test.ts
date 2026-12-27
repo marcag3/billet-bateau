@@ -11,6 +11,7 @@ import {
 import { resolveOutboxCommitError } from '../../powersync/outbox';
 import {
     applySyncHealthFromStatus,
+    publishSyncHealthSnapshot,
     resetSyncHealthSnapshot,
     trackBrowserOnlineForSyncHealth,
 } from '../../powersync/sync-health-state';
@@ -114,6 +115,8 @@ describe('a short cut', () => {
     it('shows no red mark when an upload is cut with the stream', async () => {
         outboxPendingCount.value = 6;
         await report({ uploadError: NETWORK_ERROR });
+        publishSyncHealthSnapshot({ serverAnswers: false });
+        await settleDialogs();
 
         expect(redMark()).toBe(false);
         expect(await openMenu()).toContain(WILL_LEAVE);
@@ -197,7 +200,7 @@ describe('a server out of reach while the browser believes it is online', () => 
         await vi.advanceTimersByTimeAsync(10 * 60_000);
 
         expect(redMark()).toBe(false);
-        expect(accessibleName()).toBe('Sync status. Saved data only');
+        expect(accessibleName()).toBe('Sync status. Offline');
     });
 
     it('counts again from the return of the network', async () => {

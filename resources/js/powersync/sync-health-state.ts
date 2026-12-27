@@ -9,6 +9,7 @@ import { isUserScopePrioritySynced } from "./user-scope-sync-status";
 import {
     formatSyncErrorMessage,
     isBenignNetworkErrorMessage,
+    isServerAnswerInDoubt,
     STUCK_CHANGES_MS,
     SYNC_CONNECTING_GRACE_MS,
     SYNC_ERROR_GRACE_MS,
@@ -41,6 +42,7 @@ function createDefaultSnapshot(): SyncHealthSnapshot {
         connectingSinceMs: null,
         troubleSinceMs: null,
         downloadFaultSinceMs: null,
+        serverAnswers: null,
     };
 }
 
@@ -113,15 +115,27 @@ function resolveTroubleSince(
     return hasTrouble ? (snapshot.troubleSinceMs ?? nowMs) : null;
 }
 
+/** An answer counts until the exchange works again, or the stream opens: it is then older than the stream. */
+function resolveServerAnswers(snapshot: SyncHealthSnapshot): boolean | null {
+    const hasJustConnected =
+        snapshot.connected && !syncHealthSnapshot.value.connected;
+
+    return isServerAnswerInDoubt(snapshot) && !hasJustConnected
+        ? snapshot.serverAnswers
+        : null;
+}
+
 /** Apart from the trouble: after a long cut, the first answer is often that the token expired. */
 function resolveDownloadFaultSince(
     snapshot: SyncHealthSnapshot,
     nowMs: number,
 ): number | null {
-    const hasFault =
-        snapshot.browserOnline &&
-        snapshot.downloadError.length > 0 &&
-        !isBenignNetworkErrorMessage(snapshot.downloadError);
+    const isCut =
+        snapshot.downloadError.length === 0 ||
+        isBenignNetworkErrorMessage(snapshot.downloadError);
+    const isSyncServiceDown =
+        !snapshot.connected && snapshot.serverAnswers === true;
+    const hasFault = snapshot.browserOnline && (!isCut || isSyncServiceDown);
 
     return hasFault ? (snapshot.downloadFaultSinceMs ?? nowMs) : null;
 }
@@ -147,7 +161,11 @@ export function publishSyncHealthSnapshot(
     partial: Partial<SyncHealthSnapshot> = {},
     nowMs: number = Date.now(),
 ): void {
-    const snapshot = mergeBootstrapSnapshot(partial);
+    const merged = mergeBootstrapSnapshot(partial);
+    const snapshot = {
+        ...merged,
+        serverAnswers: resolveServerAnswers(merged),
+    };
     syncHealthSnapshot.value = {
         ...snapshot,
         troubleSinceMs: resolveTroubleSince(snapshot, nowMs),
