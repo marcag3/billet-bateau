@@ -32,6 +32,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import uuid
 
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import async_playwright, expect
@@ -277,7 +278,8 @@ class App:
         if again or not await self.take_back_session(kept):
             await self.fill_sign_in(email, password)
             if not again and os.path.isdir(SESSIONS):
-                with open(f"{kept}.{os.getpid()}", "w") as file:
+                # Not the process id: two scenarios run in two containers, where it is the same.
+                with open(f"{kept}.{uuid.uuid4().hex}", "w") as file:
                     json.dump(await self.context.cookies(ORIGIN), file)
                 os.replace(file.name, kept)
         await link.wait_for(timeout=START_TIMEOUT_MS)
