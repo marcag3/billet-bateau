@@ -128,7 +128,7 @@ export function useTripsCalendar() {
 
     const { trips: programTrips, isReady: areTripsReady } = useProgramTrips(powersync.activeProgramIdRef);
 
-    const { data: templateDaysRaw } = useLiveQuery(
+    const { data: templateDaysRaw, isReady: areTemplateDaysReady } = useLiveQuery(
         (queryBuilder) => {
             const col = templateDaysCollection.value;
             const pid = powersync.activeProgramIdRef.value.trim();
@@ -141,7 +141,11 @@ export function useTripsCalendar() {
         [templateDaysCollection, powersync.activeProgramIdRef],
     );
 
+    /** `null` until they are loaded. */
     const templateDayMenuOptions = computed(() => {
+        if (!areTemplateDaysReady.value) {
+            return null;
+        }
         const list = liveQueryRows<TemplateDayOutput>(templateDaysRaw.value).map((td) => ({
             id: String(td.id),
             name: String(td.name ?? t("templateDaysList.untitled")),

@@ -140,6 +140,17 @@ it('says that the program has no trip once they are loaded, not before', async (
     expect(wrapper.text()).toContain(en.tripsList.empty);
 });
 
+it('says that the program has no template day once they are loaded, not before', async () => {
+    const { collection, finish } = loadingCollection<Row>([]);
+    await openPage({}, { template_days: shallowRef(collection) });
+    await openDayMenu('Monday, June 15');
+    expect(body.get('.q-menu').text()).not.toContain(en.tripsCalendar.applyTemplateDayNoTemplates);
+
+    finish();
+    await flushPromises();
+    expect(body.get('.q-menu').text()).toContain(en.tripsCalendar.applyTemplateDayNoTemplates);
+});
+
 describe('hours of the trips calendar', () => {
     it('opens an hour before the earliest trip of the week, and a sync does not move it', async () => {
         const { trips, openingHour } = await openPage({

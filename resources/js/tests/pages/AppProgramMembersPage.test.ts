@@ -2,7 +2,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
 import AppProgramMembersPage from '../../pages/AppProgramMembersPage.vue';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
@@ -18,6 +18,7 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 
 const NEEDS_CONNECTION = 'This page needs a connection';
 const NO_MEMBER = 'No members found.';
+const OWNER_ONLY = 'Only the program owner can manage program members.';
 
 type Answer = () => Promise<Response>;
 
@@ -71,6 +72,25 @@ afterEach(() => {
 });
 
 describe('AppProgramMembersPage', () => {
+    it.each([
+        { role: 'owner', isRefused: false },
+        { role: 'admin', isRefused: true },
+    ])('waits for the role before it refuses anyone: $role', async ({ role, isRefused }) => {
+        const { collection, finish } = loadingCollection([
+            { id: 'pu-1', program_id: 'program-1', user_id: 'owner', role },
+        ]);
+        (mocks.context.collections as Record<string, unknown>).program_user = shallowRef(collection);
+        const page = await openPage(membersAnswer('Marie'));
+        expect(page.text()).not.toContain(OWNER_ONLY);
+        expect(page.find('.q-spinner').exists()).toBe(true);
+
+        finish();
+        await flushPromises();
+        expect(page.text().includes(OWNER_ONLY)).toBe(isRefused);
+        expect(page.text().includes('Marie')).toBe(!isRefused);
+        expect(page.find('.q-spinner').exists()).toBe(false);
+    });
+
     it('says that it needs a connection instead of an empty list, and loads when the network returns', async () => {
         const page = await openPage(noNetwork);
 

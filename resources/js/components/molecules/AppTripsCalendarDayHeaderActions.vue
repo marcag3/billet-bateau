@@ -13,7 +13,7 @@
                     </q-item-section>
                     <q-item-section>{{ templateDay.name }}</q-item-section>
                 </q-item>
-                <q-item v-if="templateDays.length === 0">
+                <q-item v-if="templateDays?.length === 0">
                     <q-item-section class="text-grey-9 text-caption">
                         {{ t("tripsCalendar.applyTemplateDayNoTemplates") }}
                     </q-item-section>
@@ -43,7 +43,8 @@ import type { ClearableTrips } from "../../composables/useTripsCalendar";
 const props = defineProps<{
     /** Names the menu, such as « jeudi 24 décembre ». */
     dayLabel: string;
-    templateDays: TemplateDayOption[];
+    /** `null` while they load. */
+    templateDays: TemplateDayOption[] | null;
     /** `null` while the bookings load. */
     clearableTrips: ClearableTrips | null;
 }>();

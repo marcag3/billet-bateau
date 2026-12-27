@@ -4,7 +4,7 @@
             {{ t('programsControlAdmin.bookingNotFound') }}
         </q-banner>
 
-        <div v-else-if="currentBooking" class="column no-wrap gap-4">
+        <div v-else-if="currentBooking && isSituationLoaded" class="column no-wrap gap-4">
             <AppControlBookingSummary
                 :heading-tag="headingTag"
                 :name="contactNameSaved"
@@ -177,7 +177,7 @@
                     <p v-if="ticketsLockReason" id="booking-tickets-lock" class="text-body2 mb-2!">
                         {{ ticketsLockReason }}
                     </p>
-                    <p v-if="areTicketsReady && ticketLines.length === 0" class="text-body2 mb-2!">
+                    <p v-if="ticketLines.length === 0" class="text-body2 mb-2!">
                         {{ t('programsControlAdmin.noTickets') }}
                     </p>
                     <q-list v-else separator class="mb-2">
@@ -318,7 +318,7 @@ const {
     confirmCancelBooking,
     confirmDeleteBooking,
     ticketLines,
-    areTicketsReady,
+    isSituationLoaded,
     ticketConstraints,
     ticketQuantities,
     ticketQuantitiesWith,

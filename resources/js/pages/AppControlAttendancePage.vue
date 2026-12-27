@@ -13,7 +13,7 @@
 
         <div class="row q-gutter-sm q-mb-md">
             <q-chip v-for="item in summary" :key="item.label" outline>
-                {{ item.label }}: {{ item.value }}
+                {{ item.label }}: {{ isReady ? item.value : '—' }}
             </q-chip>
         </div>
 

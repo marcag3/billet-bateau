@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import AppControlAttendancePage from '../../pages/AppControlAttendancePage.vue';
 import { controlContextNamedRoute } from '../../utilities/control-context-route';
 import en from '../../utilities/locales/en';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
@@ -19,7 +19,7 @@ enableAutoUnmount(afterEach);
 /** One departure at noon in Toronto on each of these days. */
 const DEPARTURE_DAYS = ['2026-01-01', '2026-06-08', '2026-06-09', '2026-06-12', '2026-06-15', '2026-06-16', '2026-12-31'];
 
-async function openPage(query = '') {
+async function openPage(query = '', collections: Record<string, unknown> = {}) {
     const collection = (rows: { id: string }[] = []) => shallowRef(localCollection(rows));
     const program_id = 'toronto';
     const program = {
@@ -46,6 +46,7 @@ async function openPage(query = '') {
             bookings: collection(),
             booking_tickets: collection(),
             passengers: collection(),
+            ...collections,
         },
     };
 
@@ -202,6 +203,38 @@ describe('period of the attendance page, on a device in Tokyo', () => {
         'from=&to=',
     ])('ignores the invalid address ?%s', async (query) => {
         expect((await openPage(`?${query}`)).days()).toEqual(['2026-06-15']);
+    });
+
+    describe('while a part of the data loads', () => {
+        const program_id = 'toronto';
+        const ROWS: Record<string, ({ id: string } & Record<string, unknown>)[]> = {
+            programs: [{ id: program_id, timezone: 'America/Toronto', start_date: '2026-01-01', end_date: '2026-12-31' }],
+            voyages: [{ id: 'v1', program_id, trip_id: '2026-06-15', status: 'underway' }],
+            bookings: [{ id: 'b1', program_id, trip_id: '2026-06-15', deleted_at: null }],
+            booking_tickets: [
+                { id: 't1', booking_id: 'b1' },
+                { id: 't2', booking_id: 'b1' },
+            ],
+            passengers: [{ id: 'p1', voyage_id: 'v1', booking_id: 'b1', booking_ticket_id: 't1' }],
+        };
+
+        it.each(Object.keys(ROWS))('shows neither a number nor a departure before the %s', async (name) => {
+            const { collection, finish } = loadingCollection(ROWS[name]);
+            const page = await openPage('', {
+                ...Object.fromEntries(Object.entries(ROWS).map(([table, rows]) => [table, shallowRef(localCollection(rows))])),
+                [name]: shallowRef(collection),
+            });
+            const chips = () => page.wrapper.findAll('.q-chip').map((chip) => chip.text());
+
+            expect(chips()).toHaveLength(6);
+            expect(chips().every((chip) => chip.endsWith(': —'))).toBe(true);
+            expect(page.days()).toEqual([]);
+
+            finish();
+            await flushPromises();
+            expect(chips().slice(0, 4)).toEqual(['Present: 1', 'Absent: 1', 'Absence rate: 50%', 'Cancelled by guest: 0']);
+            expect(page.days()).toEqual(['2026-06-15']);
+        });
     });
 
     it('says when nothing leaves in the period', async () => {

@@ -29,7 +29,7 @@
                     :label="t('programsControlAdmin.showCancelledBookings')"
                 />
                 <q-chip outline>
-                    {{ t('programsControlAdmin.totalTickets') }}: {{ totalFilteredTickets }}
+                    {{ t('programsControlAdmin.totalTickets') }}: {{ totalFilteredTickets ?? '—' }}
                 </q-chip>
             </template>
         </AppControlDayDateToolbar>
@@ -75,9 +75,12 @@
             </template>
 
             <template #cell-checkIn="{ row }">
-                {{ checkInFilterLabel(row.isCheckedIn ? 'checked_in' : 'not_checked_in') }}
-                <template v-if="row.isCheckedIn && row.boardedCount < row.ticketCount">
-                    ({{ row.boardedCount }}/{{ row.ticketCount }})
+                <template v-if="!areCheckInsReady || !arePassengersReady">—</template>
+                <template v-else>
+                    {{ checkInFilterLabel(row.isCheckedIn ? 'checked_in' : 'not_checked_in') }}
+                    <template v-if="row.isCheckedIn && row.boardedCount < row.ticketCount">
+                        ({{ row.boardedCount }}/{{ row.ticketCount }})
+                    </template>
                 </template>
             </template>
 
@@ -289,7 +292,7 @@ const { data: ticketsRaw, isReady: areTicketsReady } = useLiveQuery(
     [powersync.collections.booking_tickets, powersync.collections.bookings, activeProgramIdRef],
 );
 
-const { data: checkInsRaw } = useLiveQuery(
+const { data: checkInsRaw, isReady: areCheckInsReady } = useLiveQuery(
     (qb) => {
         const checkInsCol = powersync.collections.check_ins.value;
         const bookingsCol = powersync.collections.bookings.value;
@@ -430,12 +433,14 @@ const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSea
     notFoundLabel: () => t('programsControlAdmin.bookingsNotFound'),
 });
 
-/** Bookings that were not confirmed in time only count whoever boarded anyway. */
-const totalFilteredTickets = computed(() =>
-    tableRows.value.reduce(
-        (sum, row) => sum + (row.confirmation === 'expired' ? row.boardedCount : row.ticketCount),
-        0,
-    ),
+/** Bookings that were not confirmed in time only count whoever boarded anyway. Null until the rows are loaded. */
+const totalFilteredTickets = computed((): number | null =>
+    areBookingsReady.value && areTicketsReady.value && arePassengersReady.value
+        ? tableRows.value.reduce(
+              (sum, row) => sum + (row.confirmation === 'expired' ? row.boardedCount : row.ticketCount),
+              0,
+          )
+        : null,
 );
 
 const tableColumns = computed((): TableColumn[] => {
@@ -486,6 +491,7 @@ const tableColumns = computed((): TableColumn[] => {
             field: 'ticketCount',
             align: 'right',
             sortable: true,
+            format: (count: number) => (areTicketsReady.value ? String(count) : '—'),
         },
         {
             name: 'confirmation',

@@ -1,10 +1,10 @@
-import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { Screen } from 'quasar';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, ref, shallowRef, type Component } from 'vue';
 import AppControlBookingsPage from '../../pages/AppControlBookingsPage.vue';
 import AppControlVoyagesPage from '../../pages/AppControlVoyagesPage.vue';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
@@ -30,7 +30,7 @@ const DEPARTURES = [
     { name: 'First', age: '8', at: new Date('2026-01-05T07:21:00Z') },
 ];
 
-async function openPage(page: Component, { isPhone = false } = {}) {
+async function openPage(page: Component, { isPhone = false, collections = {} as Record<string, unknown> } = {}) {
     Screen.lt.sm = isPhone;
     const collection = (rows: { id: string }[] = []) => shallowRef(localCollection(rows));
     const program_id = 'program-1';
@@ -63,6 +63,7 @@ async function openPage(page: Component, { isPhone = false } = {}) {
             water_routes: collection(),
             passengers: collection(),
             check_ins: collection(),
+            ...collections,
         },
     };
 
@@ -79,6 +80,14 @@ async function openPage(page: Component, { isPhone = false } = {}) {
         rows,
         names: () => rows().map((text) => /First|Second|Third|No trip/.exec(text)?.[0]),
     };
+}
+
+/** What the row of `name` shows under this column. */
+function cellOf(wrapper: VueWrapper, name: string, column: string, isPhone: boolean): string | undefined {
+    const row = wrapper.findAll(isPhone ? 'article' : 'tbody tr').find((candidate) => candidate.text().includes(name));
+    const labels = wrapper.findAll(isPhone ? 'article:first-of-type dt' : 'thead th').map((label) => label.text());
+
+    return row?.findAll(isPhone ? 'dd' : 'td')[labels.findIndex((label) => label.includes(column))]?.text();
 }
 
 describe.each([
@@ -114,5 +123,50 @@ describe('answers of the bookings', () => {
         await wrapper.findAll('th').find((header) => header.text().includes('Age?'))?.trigger('click');
 
         expect(names()).toEqual(['No trip', 'First', 'Third', 'Second']);
+    });
+});
+
+describe.each([{ isPhone: false }, { isPhone: true }])('numbers of a table that still loads (phone: $isPhone)', ({ isPhone }) => {
+    const passengers = [{ id: 'p1', booking_id: 'First', voyage_id: 'First' }];
+    const loaded = {
+        booking_tickets: [{ id: 't1', booking_id: 'First' }],
+        check_ins: [{ id: 'First', booking_id: 'First' }],
+        passengers,
+    };
+
+    it.each([
+        { table: 'booking_tickets', before: ['—', 'Checked in'] },
+        { table: 'check_ins', before: ['1', '—'] },
+        { table: 'passengers', before: ['1', '—'] },
+    ] as const)('of the bookings, without the $table', async ({ table, before }) => {
+        const { collection, finish } = loadingCollection<{ id: string }>(loaded[table] as unknown as { id: string }[]);
+        const { wrapper } = await openPage(AppControlBookingsPage, {
+            isPhone,
+            collections: {
+                ...Object.fromEntries(Object.entries(loaded).map(([name, rows]) => [name, shallowRef(localCollection<{ id: string }>(rows))])),
+                [table]: shallowRef(collection),
+            },
+        });
+        const total = () => wrapper.get('.q-chip').text();
+        const cells = () => ['Tickets', 'Check-in'].map((label) => cellOf(wrapper, 'First', label, isPhone));
+
+        expect(cells()).toEqual(before);
+        expect(total()).toBe(table === 'check_ins' ? 'Total tickets: 1' : 'Total tickets: —');
+
+        finish();
+        await flushPromises();
+        expect(cells()).toEqual(['1', 'Checked in']);
+        expect(total()).toBe('Total tickets: 1');
+    });
+
+    it('of the voyages, without the passengers', async () => {
+        const { collection, finish } = loadingCollection<{ id: string }>(passengers);
+        const { wrapper } = await openPage(AppControlVoyagesPage, { isPhone, collections: { passengers: shallowRef(collection) } });
+        const count = () => cellOf(wrapper, 'First', 'Passengers', isPhone);
+        expect(count()).toBe('—');
+
+        finish();
+        await flushPromises();
+        expect(count()).toBe('1');
     });
 });

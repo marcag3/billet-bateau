@@ -50,7 +50,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
 
     const program = useProgram(activeProgramIdRef);
 
-    const { data: tripsRaw, isReady } = useLiveQuery(
+    const { data: tripsRaw, isReady: areTripsReady } = useLiveQuery(
         (qb) => {
             const trips = collections.trips.value;
             const products = collections.products.value;
@@ -73,7 +73,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.trips, collections.products, activeProgramIdRef],
     );
 
-    const { data: voyagesRaw } = useLiveQuery(
+    const { data: voyagesRaw, isReady: areVoyagesReady } = useLiveQuery(
         (qb) => {
             const col = collections.voyages.value;
             const pid = activeProgramIdRef.value.trim();
@@ -84,7 +84,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.voyages, activeProgramIdRef],
     );
 
-    const { data: bookingsRaw } = useLiveQuery(
+    const { data: bookingsRaw, isReady: areBookingsReady } = useLiveQuery(
         (qb) => {
             const col = collections.bookings.value;
             const pid = activeProgramIdRef.value.trim();
@@ -95,7 +95,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.bookings, activeProgramIdRef],
     );
 
-    const { data: ticketsRaw } = useLiveQuery(
+    const { data: ticketsRaw, isReady: areTicketsReady } = useLiveQuery(
         (qb) => {
             const col = collections.booking_tickets.value;
             return col ? qb.from({ bt: col }) : undefined;
@@ -103,7 +103,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.booking_tickets],
     );
 
-    const { data: passengersRaw } = useLiveQuery(
+    const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
         (qb) => {
             const col = collections.passengers.value;
             return col ? qb.from({ pa: col }) : undefined;
@@ -111,9 +111,24 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.passengers],
     );
 
+    /** One missing part makes the counts wrong, and the timezone of the program decides which departures count. */
+    const isReady = computed(
+        () =>
+            program.value !== null &&
+            areTripsReady.value &&
+            areVoyagesReady.value &&
+            areBookingsReady.value &&
+            areTicketsReady.value &&
+            arePassengersReady.value,
+    );
+
     const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
+    /** None until `isReady`. */
     const rows = computed((): TripAttendanceRow[] => {
+        if (!isReady.value) {
+            return [];
+        }
         const { startYmd, endYmd } = range.value;
         const voyagesByTrip = groupBy(
             liveQueryRows<VoyageOutput>(voyagesRaw.value),

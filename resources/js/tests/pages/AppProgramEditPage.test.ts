@@ -2,7 +2,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref, shallowRef } from 'vue';
 import AppProgramEditPage from '../../pages/AppProgramEditPage.vue';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 
 type Membership = { id: string; program_id: string; user_id: string; role: string };
@@ -51,6 +51,7 @@ async function openPage() {
     await flushPromises();
 
     return {
+        isNotFound: () => wrapper.text().includes('This program could not be loaded'),
         save: () => wrapper.findAll('button').some((button) => button.text().includes('Save')),
         remove: () => wrapper.findAll('button').some((button) => button.text().includes('Delete')),
     };
@@ -81,6 +82,22 @@ beforeEach(() => {
 });
 
 describe('AppProgramEditPage', () => {
+    it.each([
+        { state: 'is there', rows: [{ id: 'program-1' }], isFound: true },
+        { state: 'is gone', rows: [{ id: 'program-2' }], isFound: false },
+    ])('says nothing about the program while it loads, then that it $state', async ({ rows, isFound }) => {
+        const { collection, finish } = loadingCollection(rows);
+        (mocks.context.collections as Record<string, unknown>).programs = shallowRef(collection);
+        const page = await openPage();
+        expect(page.isNotFound()).toBe(false);
+        expect(page.save()).toBe(false);
+
+        finish();
+        await flushPromises();
+        expect(page.isNotFound()).toBe(!isFound);
+        expect(page.save()).toBe(isFound);
+    });
+
     it('lets the owner delete the program', async () => {
         setMemberships([membership('program-1', 'owner')]);
 

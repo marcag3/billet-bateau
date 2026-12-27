@@ -3,7 +3,7 @@
         <AppPageHeader :title="t('programsMembers.title')" />
 
         <AppAlertBanner
-            v-if="hasBootstrapped && !isOwner"
+            v-if="hasBootstrapped && isRoleReady && !isOwner"
             variant="info"
         >
             {{ t("programsMembers.notOwner") }}
@@ -19,7 +19,7 @@
         />
 
         <q-spinner
-            v-else-if="isOwner && membership === null"
+            v-else-if="!isRoleReady || (isOwner && membership === null)"
             color="primary"
             size="42px"
         />
@@ -265,7 +265,7 @@ const powersync = getAppPowerSyncContext();
 const programId = computed(() => String(route.params.programId ?? "").trim());
 const hasBootstrapped = powersync.hasBootstrappedCollection;
 
-const { isOwner } = useCurrentProgramMembershipRole(programId);
+const { isOwner, isReady: isRoleReady } = useCurrentProgramMembershipRole(programId);
 
 const {
     data: membership,

@@ -876,7 +876,7 @@ export function useControlBookingEditForm(
         confirmCancelBooking,
         confirmDeleteBooking,
         ticketLines,
-        areTicketsReady,
+        isSituationLoaded,
         ticketConstraints,
         ticketQuantities,
         ticketQuantitiesWith,

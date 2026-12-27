@@ -24,7 +24,7 @@ export function useCurrentProgramMembershipRole(
         String(toValue(programId) ?? '').trim(),
     );
 
-    const { data: programMemberships } = useLiveQuery(
+    const { data: programMemberships, isReady } = useLiveQuery(
         (queryBuilder) => {
             const col = programUsersCollection.value;
             const pid = programIdTrimmed.value;
@@ -49,5 +49,11 @@ export function useCurrentProgramMembershipRole(
 
     const isOwner = computed(() => isProgramOwner(role.value));
 
-    return { role, isOwner, programMemberships };
+    return {
+        role,
+        isOwner,
+        /** Until then, an owner looks like someone without a role. */
+        isReady,
+        programMemberships,
+    };
 }

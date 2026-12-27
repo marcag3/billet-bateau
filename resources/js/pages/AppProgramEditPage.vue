@@ -9,7 +9,7 @@
             </div>
         </AppAlertBanner>
 
-        <AppCardSection v-else :label="t('programsCreate.formSection')">
+        <AppCardSection v-else-if="currentProgram" :label="t('programsCreate.formSection')">
             <AppAlertBanner v-if="errorMessage.length > 0" variant="error">
                 {{ errorMessage }}
             </AppAlertBanner>
@@ -20,7 +20,6 @@
                 :seed="formSeed"
                 :booking-question-seed="bookingQuestionSeed"
                 :existing-banner-url="currentProgramBannerUrl"
-                :disabled="showNotFound"
                 :submit-fn="onUpdateProgram"
                 @submitted="onProgramUpdated"
                 @banner-uploaded="onBannerUploaded"
@@ -31,7 +30,7 @@
                             color="primary"
                             type="submit"
                             :loading="formSubmitting"
-                            :disable="fieldsDisabled || showNotFound || isDeleting"
+                            :disable="fieldsDisabled || isDeleting"
                             :label="t('programsEdit.submit')"
                         />
                         <q-btn
@@ -40,7 +39,7 @@
                             color="negative"
                             icon="delete"
                             :label="t('programsEdit.delete')"
-                            :disable="formSubmitting || fieldsDisabled || showNotFound || isDeleting"
+                            :disable="formSubmitting || fieldsDisabled || isDeleting"
                             @click="confirmDelete"
                         />
                     </div>
@@ -74,7 +73,7 @@ import AppProgramForm from "../components/molecules/AppProgramForm.vue";
 import { useCanDeleteProgram } from "../composables/useCanDeleteProgram";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
-import { useProgram } from "../composables/useProgram";
+import { useProgramQuery } from "../composables/useProgram";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -85,7 +84,7 @@ const { notifyError } = useNotifyErrorFromCatch();
 const powersync = getAppPowerSyncContext();
 const programId = computed(() => String(route.params.programId ?? "").trim());
 
-const currentProgram = useProgram(programId);
+const { program: currentProgram, isReady: isProgramReady } = useProgramQuery(programId);
 const canDelete = useCanDeleteProgram(programId);
 
 const errorMessage = ref("");
@@ -102,7 +101,7 @@ const showNotFound = computed(() => {
     if (id.length === 0) {
         return true;
     }
-    return currentProgram.value == null;
+    return isProgramReady.value && currentProgram.value == null;
 });
 
 const currentProgramBannerUrlRemote = ref("");

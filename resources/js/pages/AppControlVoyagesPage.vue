@@ -214,7 +214,7 @@ const { data: voyagesRaw, isReady: areVoyagesReady } = useLiveQuery(
     ],
 );
 
-const { data: passengerCountsRaw } = useLiveQuery(
+const { data: passengerCountsRaw, isReady: arePassengersReady } = useLiveQuery(
     (qb) => {
         const passengersCol = powersync.collections.passengers.value;
         const voyagesCol = powersync.collections.voyages.value;
@@ -306,6 +306,7 @@ const tableColumns = computed((): TableColumn[] => [
         field: 'passengerCount',
         align: 'right',
         sortable: true,
+        format: (count: number) => (arePassengersReady.value ? String(count) : '—'),
     },
     {
         name: 'actions',

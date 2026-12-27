@@ -340,13 +340,28 @@ describe('AppControlBookingEditDialog', () => {
         const { collection, finish } = loadingCollection([]);
         collections().booking_tickets.value = collection as never;
         await openSheet();
-        expect(text(sheet())).toContain('Marie');
         expect(text(sheet())).not.toContain('Aucun billet sur cette réservation');
 
         finish();
         await settle();
         expect(text(sheet())).toContain('Aucun billet sur cette réservation');
     });
+
+    it.each(['booking_tickets', 'passengers', 'voyages'])(
+        'claims nothing about the booking before the %s are loaded',
+        async (name) => {
+            useData({ passengers: [passenger('t1', 'Marie')] });
+            const { collection, finish } = loadingCollection(collections()[name].value.toArray as unknown as { id: string }[]);
+            collections()[name].value = collection as never;
+            await openSheet();
+            expect(text(sheet())).not.toMatch(/Billets|présent|À venir|complète/);
+
+            finish();
+            await settle();
+            expect(text(sheet())).toContain('Billets (3)');
+            expect(text(sheet())).toContain('1 présent sur 3');
+        },
+    );
 
     it('boards a guest of today at once, from the main button', async () => {
         useData({ booking_tickets: [ticket('t3', 'Luc')] });
