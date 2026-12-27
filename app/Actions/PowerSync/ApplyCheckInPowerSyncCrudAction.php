@@ -6,6 +6,8 @@ use App\Data\PowerSync\CheckIns\CheckInPatchData;
 use App\Data\PowerSync\CheckIns\CheckInPutData;
 use App\Models\CheckIn;
 use App\Models\Voyage;
+use App\PowerSync\DeletedRows;
+use App\PowerSync\PowerSyncCrudType;
 use App\Support\Bookings\BoardedBooking;
 use App\Support\Voyages\ArrivedManifest;
 use App\Support\Voyages\VoyageProgramResolver;
@@ -86,10 +88,16 @@ final class ApplyCheckInPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->assertUniqueBookingCheckIn($bookingId, $id);
-
         // Read under the lock: another device may be boarding the rest of the group.
         $checkIn = CheckIn::query()->firstOrNew(['id' => $id]);
+
+        // Sent again, or for a guest boarded again: their passenger then brings it back.
+        if (! $checkIn->exists && DeletedRows::has(PowerSyncCrudType::CheckIns, $id)) {
+            return;
+        }
+
+        $this->assertUniqueBookingCheckIn($bookingId, $id);
+
         $checkIn->fill([
             'booking_id' => $bookingId,
             'voyage_id' => $voyageId,

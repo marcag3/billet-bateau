@@ -12,6 +12,7 @@ use App\Data\PowerSync\PowerSyncUploadEntryStatus;
 use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\Voyage;
+use App\PowerSync\DeletedRows;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\PowerSyncUploadRouter;
@@ -87,7 +88,12 @@ final class ApplyPowerSyncUploadBatchAction
                 continue;
             }
 
-            $results[] = $this->applyEntry($entryPayload, $userId, array_slice($crud, $position + 1));
+            $results[] = $this->applyEntry(
+                $entryPayload,
+                $userId,
+                $results,
+                array_slice($crud, $position + 1),
+            );
 
             if ($results[$position]->status === PowerSyncUploadEntryStatus::Applied) {
                 foreach ($this->uploadWarnings->pullCancelledWithTrip() as $bookingId) {
@@ -170,9 +176,10 @@ final class ApplyPowerSyncUploadBatchAction
 
     /**
      * @param  array<string, mixed>  $entryPayload
+     * @param  list<PowerSyncUploadEntryResultData>  $earlierResults
      * @param  array<array-key, mixed>  $laterEntries
      */
-    private function applyEntry(array $entryPayload, string $userId, array $laterEntries): PowerSyncUploadEntryResultData
+    private function applyEntry(array $entryPayload, string $userId, array $earlierResults, array $laterEntries): PowerSyncUploadEntryResultData
     {
         $rawId = $this->rawString($entryPayload, 'id') ?? '';
         $rawType = $this->rawString($entryPayload, 'type');
@@ -210,6 +217,19 @@ final class ApplyPowerSyncUploadBatchAction
 
             if ($exception instanceof ModelNotFoundException && $this->isDeletedLater($entry, $laterEntries)) {
                 Log::info('PowerSync upload patch skipped: the same batch deletes the row.', [
+                    'user_id' => $userId,
+                    'entry' => $entryPayload,
+                ]);
+
+                return PowerSyncUploadEntryResultData::applied(
+                    id: $entry->id,
+                    type: $entry->type->value,
+                    op: $entry->op,
+                );
+            }
+
+            if ($exception instanceof ModelNotFoundException && $this->isCreationIgnored($entry, $earlierResults)) {
+                Log::info('PowerSync upload patch skipped: the row was created by the same batch, then deleted.', [
                     'user_id' => $userId,
                     'entry' => $entryPayload,
                 ]);
@@ -294,6 +314,21 @@ final class ApplyPowerSyncUploadBatchAction
             && ($later['op'] ?? null) === PowerSyncCrudEntryData::OP_DELETE
             && ($later['type'] ?? null) === $entry->type->value
             && ($later['id'] ?? null) === $entry->id);
+    }
+
+    /**
+     * Whether the row of a PATCH is missing because its creation, earlier in the batch, was sent again after another
+     * device deleted the row. Staff who read that the change was lost would look for a row that is gone on purpose.
+     *
+     * @param  list<PowerSyncUploadEntryResultData>  $earlierResults
+     */
+    private function isCreationIgnored(PowerSyncCrudEntryData $entry, array $earlierResults): bool
+    {
+        return array_any($earlierResults, static fn (PowerSyncUploadEntryResultData $earlier): bool => $earlier->status === PowerSyncUploadEntryStatus::Applied
+            && $earlier->op === PowerSyncCrudEntryData::OP_PUT
+            && $earlier->type === $entry->type->value
+            && $earlier->id === $entry->id)
+            && DeletedRows::has($entry->type, $entry->id);
     }
 
     /**

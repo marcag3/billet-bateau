@@ -1,6 +1,6 @@
 # Seats are derived from tickets and the manifest
 
-Devices check people in and give seats away offline, then upload in any order. We store no seat count and no "seat taken" state: both the server and the client derive the seats taken on a trip from its tickets, its passengers and the time. Six rules follow.
+Devices check people in and give seats away offline, then upload in any order. We store no seat count and no "seat taken" state: both the server and the client derive the seats taken on a trip from its tickets, its passengers and the time. Seven rules follow.
 
 **Someone who boarded never disappears from the manifest, even over capacity.** The server accepts a passenger without checking capacity, and checks capacity only when a ticket takes a seat (`TripSeatOccupancy::guard()`). Two offline devices can fill the same last seat. By the time the second one syncs, that person is on the boat, and rejecting the row would only erase them from the list of who is on the water. An over-full trip is shown as it is, for staff to sort out. The app does check before staff board someone: on an overbooked trip, a guest whose seat is counted boards until the boat is full of people on board, and a guest whose seat was given away does not.
 
@@ -13,6 +13,8 @@ Devices check people in and give seats away offline, then upload in any order. W
 **A departure that has arrived still accepts whoever a device boarded offline.** The upload does not say when the person boarded, so the server accepts every addition and the device asks staff to check. It never removes or changes anyone who was on the manifest at the arrival. Only a late addition can be undone, because the device may have undone the check-in itself before it synced (`app/Support/Voyages/ArrivedManifest.php`). A late start does not bring back a departure that has arrived or was cancelled: only staff reverting the arrival or restoring the departure do.
 
 **A trip has one departure, whoever creates it.** The first check-in creates it, so two offline devices each create theirs. A device gives it the id of its trip, and both then upload the same row. A departure that arrives under another id, from a device not updated yet, joins the one of the trip: its id becomes an alias (`app/Support/Voyages/VoyageAlias.php`). A device that cancels the trip without knowing of its departure is warned when someone had boarded. Duplicates from before this rule are left as they are, listed by `voyages:duplicates`: the trip card shows the departure that is the furthest along, with the passengers of all of them.
+
+**A deleted passenger, check-in or ticket stays deleted.** A device whose upload got no answer sends its creations again, maybe after another device deleted the rows. A trigger keeps the ids of the deleted rows in `deleted_rows`, without expiry, and the server ignores their creation (`app/PowerSync/DeletedRows.php`). A check-in is the exception: it has the id of its booking, so boarding again after a cancelled boarding sends the same creation as a replay. The server ignores it too, and a passenger who was not deleted brings the check-in back.
 
 ## Considered options
 
