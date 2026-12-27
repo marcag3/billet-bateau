@@ -1,7 +1,7 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
 import { parsePriceInput } from '../../utilities/price-input';
-import { parseOptionalNonNegativeInt, zRequiredTrimmedString } from '../../validation/zod-fields';
+import { zOptionalWholeNumber, zRequiredTrimmedString } from '../../validation/zod-fields';
 
 export type Translator = (key: string) => string;
 
@@ -20,28 +20,16 @@ function createTicketTypeFormZodSchema(t: Translator, options: TicketTypeFormSch
                 .string()
                 .refine((text) => parsePriceInput(text) !== undefined, t('ticketTypesList.validationPrice')),
             isPayWhatYouCan: z.boolean(),
-            minPerPurchase: z.preprocess((v) => {
-                const n = parseOptionalNonNegativeInt(v);
-                return n === null ? 0 : n;
-            }, z.number().int().min(0)),
-            maxPerPurchase: z.preprocess(
-                (v) => parseOptionalNonNegativeInt(v),
-                z.union([z.number().int().min(0), z.null()]),
-            ),
+            minPerPurchase: zOptionalWholeNumber(0, t('common.wholeNumberFromZero')).transform((min) => min ?? 0),
+            maxPerPurchase: zOptionalWholeNumber(0, t('common.wholeNumberFromZero')),
             dependsOnTicketTypeId: z.preprocess((v) => {
                 if (v === null || v === undefined) {
                     return null;
                 }
                 const trimmed = String(v).trim();
                 return trimmed.length > 0 ? trimmed : null;
-            }, z.union([z.string().min(1), z.null()])),
-            maxPerReferenceTicket: z.preprocess((v) => {
-                if (v === '' || v === null || v === undefined) {
-                    return null;
-                }
-                const n = parseOptionalNonNegativeInt(v);
-                return n === null ? null : n;
-            }, z.union([z.number().int().min(1), z.null()])),
+            }, z.string().nullable()),
+            maxPerReferenceTicket: zOptionalWholeNumber(1, t('common.wholeNumberFromOne')),
         })
         .superRefine((data, ctx) => {
             if (data.maxPerPurchase !== null && data.maxPerPurchase < data.minPerPurchase) {

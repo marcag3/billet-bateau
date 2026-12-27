@@ -97,6 +97,11 @@ const writtenErrorSyntax = {
     message: 'People may read this error, in the language of the app: use `t()` or `translate()`. If only we read it, throw a `TechnicalError`.',
 };
 
+const unionSyntax = {
+    selector: 'CallExpression[callee.object.name="z"][callee.property.name=/^(union|discriminatedUnion|xor)$/], CallExpression[callee.property.name="or"]',
+    message: 'In a form, the error of a union crashes vee-validate, and people see no message. Use `.nullable()`, or a helper of `validation/zod-fields.ts`.',
+};
+
 // `cancelled` and `ready` are also words of bookings and of loading, so only the names that departures alone have count.
 const voyageStatusSyntax = {
     selector: 'BinaryExpression[operator=/^[!=]==?$/]:matches([left.value=/^(underway|completed)$/], [right.value=/^(underway|completed)$/])',
@@ -296,10 +301,10 @@ export default tseslint.config(
         },
     },
     {
-        files: ['resources/js/{models,utilities}/**/*.ts'],
+        files: ['resources/js/{models,utilities,validation}/**/*.ts'],
         ignores: ['resources/js/utilities/locales/**'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, writtenErrorSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, cancelledBookingSyntax, localWriteSyntax, writtenErrorSyntax, unionSyntax],
         },
     },
     {

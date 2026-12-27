@@ -1,5 +1,5 @@
 <template>
-    <q-form class="column gap-4" @submit="onSubmit">
+    <q-form ref="formRef" class="column gap-4" @submit="onSubmit">
         <div class="column gap-4">
             <q-input
                 v-model="name"
@@ -10,24 +10,21 @@
                 :label="t('waterRoutesList.name')"
                 :disable="isSubmitting"
             />
-            <q-input
-                v-model.number="durationMinutes"
+            <AppWholeNumberField
+                v-model="durationMinutes"
                 v-bind="durationMinutesProps"
                 outlined
                 dense
-                type="number"
                 :label="t('waterRoutesList.duration')"
                 :hint="t('waterRoutesList.durationHint')"
                 :disable="isSubmitting"
                 @blur="checkPreparation"
             />
-            <q-input
-                v-model.number="preparationMinutes"
+            <AppWholeNumberField
+                v-model="preparationMinutes"
                 v-bind="preparationMinutesProps"
                 outlined
                 dense
-                type="number"
-                min="0"
                 :label="t('waterRoutesList.preparation')"
                 :hint="t('waterRoutesList.preparationHint')"
                 :disable="isSubmitting"
@@ -55,17 +52,17 @@
                 type="submit"
                 :label="isEditMode ? t('waterRoutesList.save') : t('waterRoutesList.create')"
                 :loading="isSubmitting"
-                :disable="!meta.valid || isSubmitting"
+                :disable="isSubmitting"
             />
         </div>
     </q-form>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
-import { useQuasar } from 'quasar';
+import { useQuasar, type QForm } from 'quasar';
 import { ulid } from 'ulid';
 import { useLiveQuery } from '@tanstack/vue-db';
 import { eq } from '@tanstack/db';
@@ -74,6 +71,7 @@ import {
     createWaterRouteFormSchema,
     type WaterRouteFormValues,
 } from '../../models/water-routes/water-routes.validation';
+import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import { writeLocally } from '../../powersync/local-writes';
@@ -84,8 +82,9 @@ import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCat
 import { isPersistableLineStringGeoJson } from '../../utilities/geojson-line-string';
 import { formatWaterRouteDurationLabel } from '../../utilities/public-booking-trip-display';
 import { defaultPreparationMinutes, timeOnWaterMinutes } from '../../utilities/water-route-times';
-import { parseOptionalNonNegativeInt, parsePositiveInt } from '../../validation/zod-fields';
+import { parseWholeNumber } from '../../validation/zod-fields';
 import AppPolylineTraceField from './AppPolylineTraceField.vue';
+import AppWholeNumberField from '../ui/AppWholeNumberField.vue';
 
 const props = defineProps<{
     programId: string;
@@ -107,6 +106,7 @@ const waterRoutesCollection = powersync.collections.water_routes;
 const DEFAULT_WATER_ROUTE_TRACE_GEOJSON =
     '{"type":"LineString","coordinates":[[-73.5673,45.5017],[-73.5540,45.5080]]}';
 
+const formRef = useTemplateRef<QForm>('formRef');
 const waterRouteFormSchema = createWaterRouteFormSchema(t);
 const form = useForm<WaterRouteFormValues>({
     validationSchema: waterRouteFormSchema,
@@ -134,8 +134,8 @@ const [traceGeoJson, traceGeoJsonProps] = quasarField('traceGeoJson');
 /** Empty while one of the two fields is not valid. */
 const timeOnWaterLabel = computed((): string => {
     const minutes = timeOnWaterMinutes(
-        parsePositiveInt(values.durationMinutes),
-        parseOptionalNonNegativeInt(values.preparationMinutes),
+        parseWholeNumber(values.durationMinutes),
+        parseWholeNumber(values.preparationMinutes),
     );
     return minutes === null
         ? ''
@@ -206,7 +206,7 @@ useSavedValues(form, () => {
     };
 });
 
-const onSubmit = handleSubmit(async (submitted: WaterRouteFormValues) => {
+const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
     try {
         const programId = props.programId.trim();
         if (programId.length === 0) {
@@ -258,4 +258,9 @@ const onSubmit = handleSubmit(async (submitted: WaterRouteFormValues) => {
         notifyError(e, t('waterRoutesList.errorGeneric'));
     }
 });
+
+async function onSubmit(event?: Event): Promise<void> {
+    await submit(event);
+    await focusFirstInvalidField(formRef.value);
+}
 </script>

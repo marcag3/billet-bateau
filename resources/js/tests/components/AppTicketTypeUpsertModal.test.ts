@@ -30,8 +30,12 @@ const storedTicketType = (price_cents: number | null) => ({
     max_per_reference_ticket: null,
 });
 
-async function openModal({ editing, locale = 'fr' }: { editing?: number | null; locale?: 'fr' | 'en' } = {}) {
-    const row = editing === undefined ? null : storedTicketType(editing);
+async function openModal({
+    editing,
+    limits = {},
+    locale = 'fr',
+}: { editing?: number | null; limits?: object; locale?: 'fr' | 'en' } = {}) {
+    const row = editing === undefined ? null : { ...storedTicketType(editing), ...limits };
     const ticketTypes = localCollection(row ? [row] : []);
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
@@ -54,7 +58,10 @@ async function openModal({ editing, locale = 'fr' }: { editing?: number | null; 
     }
     await settleDialogs();
 
-    return () => (ticketTypes.toArray as unknown as Row[]).map(({ title, price_cents }) => ({ title, price_cents }));
+    return Object.assign(
+        () => (ticketTypes.toArray as unknown as Row[]).map(({ title, price_cents }) => ({ title, price_cents })),
+        { rows: () => ticketTypes.toArray as unknown as object[] },
+    );
 }
 
 const field = (label: RegExp) =>
@@ -62,6 +69,7 @@ const field = (label: RegExp) =>
         label.test(input.getAttribute('aria-label') ?? ''),
     )!;
 const price = () => field(/^(Prix|Price)$/);
+const errorOf = (input: HTMLInputElement) => input.closest('.q-field')?.querySelector('[role="alert"]')?.textContent;
 
 async function type(input: HTMLInputElement, value: string): Promise<void> {
     input.focus();
@@ -144,12 +152,45 @@ it.each(['abc', '-5', '12,505', '1,250.00'])('refuses « %s » with an error at 
     await leave(price());
 
     expect(price().value).toBe(typed);
-    expect(price().closest('.q-field')?.querySelector('[role="alert"]')?.textContent).toBe(
-        'Entrez un prix en dollars, avec deux décimales au plus (ex. 12,50).',
-    );
-    expect(button(fr.ticketTypesList.save).disabled).toBe(true);
+    expect(errorOf(price())).toBe('Entrez un prix en dollars, avec deux décimales au plus (ex. 12,50).');
 
-    document.querySelector('.q-dialog form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    await settleDialogs();
+    await click(fr.ticketTypesList.save);
     expect(saved()).toEqual([{ title: 'Adulte', price_cents: 2500 }]);
+});
+
+describe('limits per purchase', () => {
+    const minimum = () => field(/^Minimum par achat/);
+    const maximum = () => field(/^Maximum par achat/);
+
+    it.each(['2,5', '2.5', '-1'])('refuses a maximum of « %s », and keeps it to be corrected', async (typed) => {
+        const { rows } = await openModal({ editing: 2500 });
+        await type(maximum(), typed);
+        await click(fr.ticketTypesList.save);
+
+        expect(maximum().value).toBe(typed);
+        expect(errorOf(maximum())).toBe('Entrez un nombre entier, 0 ou plus.');
+        expect(rows()).toMatchObject([storedTicketType(2500)]);
+
+        await type(maximum(), '3');
+        await click(fr.ticketTypesList.save);
+        expect(rows()).toMatchObject([{ max_per_purchase: 3 }]);
+    });
+
+    it('has no maximum once it is erased', async () => {
+        const { rows } = await openModal({ editing: 2500, limits: { max_per_purchase: 4 } });
+        await type(maximum(), '');
+        await click(fr.ticketTypesList.save);
+
+        expect(rows()).toMatchObject([{ max_per_purchase: null }]);
+    });
+
+    it('goes to the maximum when the new minimum is above it', async () => {
+        const { rows } = await openModal({ editing: 2500, limits: { max_per_purchase: 4 } });
+        await type(minimum(), '5');
+        await click(fr.ticketTypesList.save);
+
+        expect(errorOf(maximum())).toBe(fr.ticketTypesList.validationMaxGteMin);
+        expect(document.activeElement).toBe(maximum());
+        expect(rows()).toMatchObject([{ min_per_purchase: 0, max_per_purchase: 4 }]);
+    });
 });

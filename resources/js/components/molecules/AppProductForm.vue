@@ -1,12 +1,12 @@
 <template>
-    <q-form @submit="onValidSubmit">
+    <q-form ref="formRef" @submit="onSubmit">
         <div class="column gap-4">
             <q-input v-model="name" v-bind="nameProps" outlined :label="t('productsList.name')"
                 :disable="fieldsDisabled" />
             <q-input v-model="description" v-bind="descriptionProps" type="textarea" outlined autogrow
                 :label="t('productsList.productDescription')" :hint="t('productsList.productDescriptionHint')"
                 :disable="fieldsDisabled" />
-            <q-input v-model.number="capacity" v-bind="capacityProps" outlined type="number"
+            <AppWholeNumberField v-model="capacity" v-bind="capacityProps" outlined
                 :label="t('productsList.capacity')" :hint="t('productsList.capacityHint')" :disable="fieldsDisabled" />
             <AppBoatTypeSelectField v-model="boatTypeId" v-bind="boatTypeIdProps" :program-id="programId"
                 :label="t('productsList.boatType')" :disable="fieldsDisabled" />
@@ -21,14 +21,15 @@
                     " :clear-existing-loading="isClearingBanner" :clear-existing-aria-label="t('productsList.imageRemove')"
                 @clear-existing="onRemovePersistedBanner" />
 
-            <slot name="actions" :meta="meta" :is-submitting="isSubmitting" :fields-disabled="fieldsDisabled" />
+            <slot name="actions" :is-submitting="isSubmitting" :fields-disabled="fieldsDisabled" />
         </div>
     </q-form>
 </template>
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, ref } from "vue";
+import type { QForm } from "quasar";
+import { computed, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { presignUpload } from "../../actions/App/Http/Controllers/Api/PresignUploadController";
 import {
@@ -38,10 +39,12 @@ import {
 } from "../../models/products/products.validation";
 import { useSavedValues } from "../../composables/useSavedValues";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
+import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import { writeLocally } from "../../powersync/local-writes";
 import { mediaObjectPublicUrl } from "../../utilities/media-url";
 import AppBoatTypeSelectField from "../ui/AppBoatTypeSelectField.vue";
+import AppWholeNumberField from "../ui/AppWholeNumberField.vue";
 import AppWaterRouteSelectField from "../organisms/AppWaterRouteSelectField.vue";
 import AppImageUploadField from "./AppImageUploadField.vue";
 
@@ -62,6 +65,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const { notifyError } = useNotifyErrorFromCatch();
 
+const formRef = useTemplateRef<QForm>("formRef");
 const bannerUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
 const isClearingBanner = ref(false);
 
@@ -145,7 +149,7 @@ defineExpose({
     isSaving: isSubmitting,
 });
 
-const onValidSubmit = handleSubmit(async (values) => {
+const submit = handleSubmit(async (values) => {
     const productId = await props.submitFn(values);
     if (productId === null) {
         return;
@@ -157,4 +161,9 @@ const onValidSubmit = handleSubmit(async (values) => {
     }
     emit("submitted", productId);
 });
+
+async function onSubmit(event?: Event): Promise<void> {
+    await submit(event);
+    await focusFirstInvalidField(formRef.value);
+}
 </script>

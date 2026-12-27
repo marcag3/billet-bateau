@@ -3,29 +3,26 @@ import { toTypedSchema } from "@vee-validate/zod";
 import { z } from "zod";
 import {
     coerceStringInput,
-    parsePositiveInt,
     zRequiredTrimmedString,
+    zRequiredWholeNumber,
 } from "../../validation/zod-fields";
 
 export type Translator = (key: string) => string;
 
 const optionalUlidRefSchema = z.preprocess(
     (v) => (v == null || v === "" ? null : String(v)),
-    z.union([z.string().refine((s) => isValid(s)), z.null()]),
+    z.string().refine((s) => isValid(s)).nullable(),
 );
 
 function createProductUpsertFormZodSchema(t: Translator) {
     return z.object({
         name: zRequiredTrimmedString(t("productsList.nameRequired")),
         description: z.preprocess(coerceStringInput, z.string().trim()),
-        capacity: z
-            .preprocess(
-                (v) => parsePositiveInt(v),
-                z.union([z.number().int().min(1), z.null()]),
-            )
-            .refine((v): v is number => v !== null, {
-                message: t("productsList.capacityRequired"),
-            }),
+        capacity: zRequiredWholeNumber(
+            1,
+            t("productsList.capacityRequired"),
+            t("common.wholeNumberFromOne"),
+        ),
         boatTypeId: optionalUlidRefSchema,
         waterRouteId: optionalUlidRefSchema,
     });

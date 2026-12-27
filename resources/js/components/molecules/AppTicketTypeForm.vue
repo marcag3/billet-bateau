@@ -1,5 +1,5 @@
 <template>
-    <q-form @submit="onValidSubmit">
+    <q-form ref="formRef" @submit="onSubmit">
         <div class="column gap-4">
             <q-input
                 v-model="title"
@@ -27,26 +27,23 @@
             />
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <q-input
-                        v-model.number="minPerPurchase"
+                    <AppWholeNumberField
+                        v-model="minPerPurchase"
                         v-bind="minPerPurchaseProps"
                         outlined
                         dense
-                        type="number"
                         :label="t('ticketTypesList.minPerPurchase')"
                         :disable="fieldsDisabled"
                     />
                 </div>
                 <div>
-                    <q-input
-                        :model-value="maxPerPurchaseDisplay"
+                    <AppWholeNumberField
+                        v-model="maxPerPurchase"
                         v-bind="maxPerPurchaseProps"
                         outlined
                         dense
-                        type="number"
                         :label="t('ticketTypesList.maxPerPurchase')"
                         :disable="fieldsDisabled"
-                        @update:model-value="onMaxPerPurchaseInput"
                     />
                 </div>
             </div>
@@ -69,22 +66,19 @@
                     />
                 </div>
                 <div>
-                    <q-input
-                        :model-value="maxPerReferenceTicketDisplay"
+                    <AppWholeNumberField
+                        v-model="maxPerReferenceTicket"
                         v-bind="maxPerReferenceTicketProps"
                         outlined
                         dense
-                        type="number"
                         :label="t('ticketTypesList.maxPerReferenceTicket')"
                         :hint="t('ticketTypesList.maxPerReferenceTicketHint')"
                         :disable="fieldsDisabled"
-                        @update:model-value="onMaxPerReferenceTicketInput"
                     />
                 </div>
             </div>
             <slot
                 name="actions"
-                :meta="meta"
                 :is-submitting="isSubmitting"
                 :fields-disabled="fieldsDisabled"
             />
@@ -94,7 +88,8 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed } from "vue";
+import type { QForm } from "quasar";
+import { computed, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import {
     createEmptyTicketTypeFormValues,
@@ -102,7 +97,10 @@ import {
     type TicketTypeFormValues,
 } from "../../models/ticket-types/ticket-types.validation";
 import { useSavedValues } from "../../composables/useSavedValues";
+import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
+import AppWholeNumberField from "../ui/AppWholeNumberField.vue";
+
 const props = defineProps<{
     /**
      * When set, merges into form values (edit prefill).
@@ -122,6 +120,7 @@ const { t, locale } = useI18n();
 
 const dollarSignFirst = computed(() => !locale.value.startsWith("fr"));
 
+const formRef = useTemplateRef<QForm>("formRef");
 const ticketTypeFormSchema = computed(() =>
     createTicketTypeFormSchema(t, {
         editingTicketTypeId: props.editingTicketTypeId ?? null,
@@ -131,7 +130,7 @@ const form = useForm<TicketTypeFormValues>({
     validationSchema: ticketTypeFormSchema,
     initialValues: createEmptyTicketTypeFormValues(),
 });
-const { handleSubmit, defineField, meta, isSubmitting, setFieldValue } = form;
+const { handleSubmit, defineField, meta, isSubmitting } = form;
 
 const referenceTicketTypeOptions = computed(() => props.referenceTicketTypeOptions ?? []);
 
@@ -148,58 +147,6 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-const maxPerPurchaseDisplay = computed(() => {
-    const v = maxPerPurchase.value;
-    if (v === null || v === undefined) {
-        return "";
-    }
-    return v;
-});
-
-const maxPerReferenceTicketDisplay = computed(() => {
-    const v = maxPerReferenceTicket.value;
-    if (v === null || v === undefined) {
-        return "";
-    }
-    return v;
-});
-
-/**
- * @param {unknown} value
- * @returns {void}
- */
-function onMaxPerPurchaseInput(value: unknown): void {
-    if (value === "" || value === null || value === undefined) {
-        setFieldValue("maxPerPurchase", null);
-        return;
-    }
-    const n =
-        typeof value === "number" ? value : Number.parseInt(String(value), 10);
-    if (!Number.isFinite(n)) {
-        setFieldValue("maxPerPurchase", null);
-        return;
-    }
-    setFieldValue("maxPerPurchase", n);
-}
-
-/**
- * @param {unknown} value
- * @returns {void}
- */
-function onMaxPerReferenceTicketInput(value: unknown): void {
-    if (value === "" || value === null || value === undefined) {
-        setFieldValue("maxPerReferenceTicket", null);
-        return;
-    }
-    const n =
-        typeof value === "number" ? value : Number.parseInt(String(value), 10);
-    if (!Number.isFinite(n)) {
-        setFieldValue("maxPerReferenceTicket", null);
-        return;
-    }
-    setFieldValue("maxPerReferenceTicket", n);
-}
-
 useSavedValues(form, () => ({
     id: props.editingTicketTypeId ?? "",
     values: { ...createEmptyTicketTypeFormValues(), ...props.seed },
@@ -207,5 +154,10 @@ useSavedValues(form, () => ({
 
 defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
 
-const onValidSubmit = handleSubmit((values) => props.submitFn(values));
+const submit = handleSubmit((values) => props.submitFn(values));
+
+async function onSubmit(event?: Event): Promise<void> {
+    await submit(event);
+    await focusFirstInvalidField(formRef.value);
+}
 </script>

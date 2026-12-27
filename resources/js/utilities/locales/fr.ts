@@ -31,6 +31,8 @@ export default {
         keep: "Garder",
         stayConnected: "Garder la session",
         selectProgramFirst: "Sélectionnez d'abord un programme.",
+        wholeNumberFromZero: "Entrez un nombre entier, 0 ou plus.",
+        wholeNumberFromOne: "Entrez un nombre entier d'au moins 1.",
         backToPrograms: "Retour aux programmes",
         mainMenu: "Menu principal",
         switchWorkspaceContext: "Changer de contexte",
@@ -825,7 +827,7 @@ export default {
         durationRequired: "La durée est obligatoire.",
         preparation: "Préparation et consignes (minutes)",
         preparationHint: "Comprise dans la durée totale, et jamais affichée au public.",
-        preparationInvalid: "Entrez un nombre de minutes de 0 ou plus, inférieur à la durée totale.",
+        preparationInvalid: "Entrez un nombre entier de minutes, 0 ou plus, inférieur à la durée totale.",
         timeOnWater: "Temps sur l'eau : {duration}",
         traceOptional: "Tracé (optionnel)",
         traceHint:
@@ -1361,7 +1363,6 @@ export default {
         minPerBooking: "Minimum par réservation",
         maxPerBooking: "Maximum par réservation",
         maxPerBookingHint: "Laisser vide pour illimité.",
-        perBookingInvalid: "Entrez un nombre entier d'au moins 1.",
         maxGteMin:
             "Le maximum doit être supérieur ou égal au minimum.",
         constraintNotes:

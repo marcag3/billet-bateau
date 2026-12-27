@@ -39,7 +39,7 @@
                     :submit-fn="onSubmitProduct"
                     @submitted="onProductFormSubmitted"
                 >
-                    <template #actions="{ meta, isSubmitting: formSubmitting }">
+                    <template #actions="{ isSubmitting: formSubmitting }">
                         <div class="row justify-end gap-2 mt-4">
                             <q-btn
                                 v-close-popup
@@ -56,7 +56,6 @@
                                         ? t('productsList.save')
                                         : t('productsList.create')
                                 "
-                                :disable="!meta.valid"
                             />
                         </div>
                     </template>

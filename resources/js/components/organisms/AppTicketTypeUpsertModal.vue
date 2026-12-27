@@ -37,7 +37,7 @@
                     :editing-ticket-type-id="editingId"
                     :submit-fn="onSubmitTicketType"
                 >
-                    <template #actions="{ meta, isSubmitting: formSubmitting }">
+                    <template #actions="{ isSubmitting: formSubmitting }">
                         <div class="row justify-end gap-2 mt-4">
                             <q-btn
                                 v-close-popup
@@ -54,7 +54,6 @@
                                         ? t('ticketTypesList.save')
                                         : t('ticketTypesList.create')
                                 "
-                                :disable="!meta.valid"
                             />
                         </div>
                     </template>

@@ -33,30 +33,26 @@
                 @update:model-value="patchModel({ allowedTicketTypeIds: $event })"
             />
 
-            <q-input
+            <AppWholeNumberField
                 :model-value="modelValue.minPerBooking"
                 outlined
-                type="number"
-                min="1"
                 :label="t('templateDaysList.minPerBooking')"
                 :rules="rules.minPerBooking"
                 :disable="disable"
                 class="mt-2"
-                @update:model-value="patchModel({ minPerBooking: toCount($event) })"
+                @update:model-value="patchModel({ minPerBooking: $event })"
             />
 
-            <q-input
+            <AppWholeNumberField
                 :model-value="modelValue.maxPerBooking"
                 outlined
-                type="number"
-                min="1"
                 :label="t('templateDaysList.maxPerBooking')"
                 :hint="t('templateDaysList.maxPerBookingHint')"
                 :rules="rules.maxPerBooking"
                 reactive-rules
                 :disable="disable"
                 class="mt-2"
-                @update:model-value="patchModel({ maxPerBooking: toCount($event) })"
+                @update:model-value="patchModel({ maxPerBooking: $event })"
             />
 
             <q-input
@@ -83,6 +79,7 @@ import {
 } from "../../models/template-day-slots/template-day-slot-form";
 import { liveQueryRows } from "../../powersync/live-query-casts";
 import type { TicketTypeOutput } from "../../powersync/ticket-types.collection";
+import AppWholeNumberField from "../ui/AppWholeNumberField.vue";
 
 const props = defineProps<{
     modelValue: TicketSetupFormState;
@@ -119,27 +116,20 @@ const allowedTypeOptions = computed(() => {
 
 const rules = computed(() => {
     const form = props.modelValue;
-    const rule = <K extends "allowedTicketTypeIds" | "minPerBooking" | "maxPerBooking">(
-        field: K,
-        toValue: (value: unknown) => TicketSetupFormState[K],
-    ) => [
+    const rule = (field: "allowedTicketTypeIds" | "minPerBooking" | "maxPerBooking") => [
         (value: unknown): true | string => {
-            const error = ticketSetupErrors({ ...form, [field]: toValue(value) })[field];
+            const error = ticketSetupErrors({ ...form, [field]: value })[field];
 
             return error === undefined || t(error);
         },
     ];
 
     return {
-        allowedTicketTypeIds: rule("allowedTicketTypeIds", (value) => value as string[]),
-        minPerBooking: rule("minPerBooking", toCount),
-        maxPerBooking: rule("maxPerBooking", toCount),
+        allowedTicketTypeIds: rule("allowedTicketTypeIds"),
+        minPerBooking: rule("minPerBooking"),
+        maxPerBooking: rule("maxPerBooking"),
     };
 });
-
-function toCount(value: unknown): number | null {
-    return value === "" || value == null ? null : Number(value);
-}
 
 function patchModel(partial: Partial<TicketSetupFormState>): void {
     const { ticketPolicy, allowedTicketTypeIds, minPerBooking, maxPerBooking, constraintNotes } =

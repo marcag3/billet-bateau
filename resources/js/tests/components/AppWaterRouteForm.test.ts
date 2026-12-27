@@ -212,15 +212,17 @@ describe('AppWaterRouteForm', () => {
             expect(wrapper!.text()).toContain('On the water publicBooking.waterRouteDurationMinutes 30');
         });
 
-        it.each(['60', '-1', ''])('refuses « %s » out of 60 minutes', async (preparation) => {
+        it.each(['60', '-1', '7,5', ''])('refuses « %s » out of 60 minutes', async (preparation) => {
             await openRoute({ duration_minutes: 60, preparation_minutes: 15 });
-            expect(submitButton().attributes('disabled')).toBeUndefined();
 
             await typeAndLeave('Preparation', preparation);
 
             await vi.waitFor(() => expect(wrapper!.text()).toContain('waterRoutesList.preparationInvalid'));
             expect(wrapper!.text()).not.toContain('On the water');
-            expect(submitButton().attributes('disabled')).toBeDefined();
+
+            await submitButton().trigger('click');
+            await vi.waitFor(() => expect(document.activeElement).toBe(input('Preparation').element));
+            expect(mockCollectionRef.value?.update).not.toHaveBeenCalled();
         });
 
         it('points at the preparation time when the total becomes too short', async () => {

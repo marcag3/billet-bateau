@@ -1,6 +1,6 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
-import { parseOptionalNonNegativeInt, zRequiredTrimmedString } from '../../validation/zod-fields';
+import { zRequiredTrimmedString, zRequiredWholeNumber } from '../../validation/zod-fields';
 
 export type Translator = (key: string) => string;
 
@@ -13,18 +13,13 @@ export function boatEntityNameSchema(t: Translator) {
 
 const boatTypeIdValueSchema = z.preprocess(
     (v) => (v == null || v === '' ? null : String(v)),
-    z.union([z.string().min(1), z.null()]),
+    z.string().nullable(),
 );
 
 function createBoatCreateZodSchema(t: Translator) {
     return z.object({
         name: boatEntityNameSchema(t),
-        capacity: z
-            .preprocess(
-                (v) => parseOptionalNonNegativeInt(v),
-                z.union([z.number().int().min(0), z.null()]),
-            )
-            .refine((v): v is number => v !== null, { message: t('boatsList.capacityRequired') }),
+        capacity: zRequiredWholeNumber(0, t('boatsList.capacityRequired'), t('common.wholeNumberFromZero')),
         notes: z.string(),
         boatTypeId: boatTypeIdValueSchema,
     });

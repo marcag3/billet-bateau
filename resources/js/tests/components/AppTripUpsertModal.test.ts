@@ -156,6 +156,17 @@ it('shows the constraints of a trip and saves their changes', async () => {
     });
 });
 
+it('refuses a limit that is not a whole number, and keeps it to be corrected', async () => {
+    const savedSetup = await openTrip(STORED);
+    await type(fr.templateDaysList.maxPerBooking, '7,5');
+    await submit();
+
+    const maximum = field(fr.templateDaysList.maxPerBooking)!;
+    expect(maximum.value).toBe('7,5');
+    expect(maximum.closest('.q-field')?.textContent).toContain("Entrez un nombre entier d'au moins 1.");
+    expect(savedSetup()).toBe(STORED);
+});
+
 it('adds constraints to a trip, once a ticket type is chosen', async () => {
     const savedSetup = await openTrip(null);
     await choose('.q-dialog .q-radio', fr.templateDaysList.ticketPolicyCustom);

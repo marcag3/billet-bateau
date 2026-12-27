@@ -2,21 +2,18 @@
     <AppEntityCreatePageLayout :title="t('boatsList.createPageTitle')" :back-to="backTo"
         :back-label="t('boatsList.backToList')">
         <AppCardSection :label="t('boatsList.addNew')">
-            <q-form @submit.prevent="onCreateSubmit">
+            <q-form ref="formRef" @submit.prevent="onSubmit">
                 <div class="column gap-4">
                     <q-input v-model="createName" v-bind="createNameProps" outlined :label="t('boatsList.name')"
                         :disable="isSubmitting" />
-                    <q-input v-model.number="createCapacity" v-bind="createCapacityProps" outlined type="number"
+                    <AppWholeNumberField v-model="createCapacity" v-bind="createCapacityProps" outlined
                         :label="t('boatsList.capacity')" :hint="t('boatsList.capacityHint')" :disable="isSubmitting" />
                     <q-input v-model="createNotes" v-bind="createNotesProps" type="textarea" autogrow outlined
                         :label="t('boatsList.notes')" :disable="isSubmitting" />
                     <AppBoatTypeSelectField v-model="createBoatTypeId" v-bind="createBoatTypeIdProps"
                         :program-id="programId" :label="t('boatsList.boatType')" :disable="isSubmitting" />
                     <q-btn color="primary" type="submit" :label="t('boatsList.create')" :loading="isSubmitting"
-                        :disable="!meta.valid ||
-                            isSubmitting ||
-                            programId.length === 0
-                            " class="self-start" />
+                        :disable="isSubmitting || programId.length === 0" class="self-start" />
                 </div>
             </q-form>
         </AppCardSection>
@@ -25,13 +22,15 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed } from "vue";
+import type { QForm } from "quasar";
+import { computed, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import {
     createBoatCreateFormSchema,
     type BoatCreateFormValues,
 } from "../models/boats/boats.validation";
+import { focusFirstInvalidField } from "../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { ulid } from "ulid";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
@@ -42,6 +41,7 @@ import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import AppEntityCreatePageLayout from "../layouts/AppEntityCreatePageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue";
+import AppWholeNumberField from "../components/ui/AppWholeNumberField.vue";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -56,8 +56,9 @@ const backTo = computed(() => ({
     params: { programId: programId.value },
 }));
 
+const formRef = useTemplateRef<QForm>("formRef");
 const boatCreateSchema = createBoatCreateFormSchema(t);
-const { handleSubmit, defineField, meta, isSubmitting, resetForm } =
+const { handleSubmit, defineField, isSubmitting, resetForm } =
     useForm<BoatCreateFormValues>({
         validationSchema: boatCreateSchema,
         initialValues: {
@@ -75,7 +76,7 @@ const [createCapacity, createCapacityProps] = quasarField("capacity");
 const [createNotes, createNotesProps] = quasarField("notes");
 const [createBoatTypeId, createBoatTypeIdProps] = quasarField("boatTypeId");
 
-const onCreateSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
+const submit = handleSubmit(async (values: BoatCreateFormValues) => {
     await runWithNotify(
         async () => {
             const pid = activeProgramIdRef.value.trim();
@@ -112,4 +113,9 @@ const onCreateSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
         },
     );
 });
+
+async function onSubmit(event?: Event): Promise<void> {
+    await submit(event);
+    await focusFirstInvalidField(formRef.value);
+}
 </script>

@@ -2,9 +2,15 @@
 export interface TicketSetupFormState {
     ticketPolicy: "defaults" | "custom";
     allowedTicketTypeIds: string[];
+    /** A text while it is not a whole number, as `AppWholeNumberField` gives it. */
+    minPerBooking: number | string | null;
+    maxPerBooking: number | string | null;
+    constraintNotes: string;
+}
+
+interface SavedTicketSetup extends TicketSetupFormState {
     minPerBooking: number | null;
     maxPerBooking: number | null;
-    constraintNotes: string;
 }
 
 export interface SlotFormState extends TicketSetupFormState {
@@ -13,7 +19,7 @@ export interface SlotFormState extends TicketSetupFormState {
     internalNotes: string;
 }
 
-export function createEmptyTicketSetup(): TicketSetupFormState {
+export function createEmptyTicketSetup(): SavedTicketSetup {
     return {
         ticketPolicy: "defaults",
         allowedTicketTypeIds: [],
@@ -34,7 +40,7 @@ export function createEmptySlotForm(): SlotFormState {
 
 export function parseTicketSetup(
     raw: string | null | undefined,
-): TicketSetupFormState {
+): SavedTicketSetup {
     if (raw == null) {
         return createEmptyTicketSetup();
     }
@@ -70,16 +76,16 @@ export function ticketSetupErrors(
     }
     const min = form.minPerBooking ?? 1;
     const max = form.maxPerBooking;
-    const isCount = (value: number): boolean => Number.isInteger(value) && value >= 1;
+    const isCount = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1;
 
     return {
         ...(form.allowedTicketTypeIds.length === 0
             ? { allowedTicketTypeIds: "templateDaysList.allowedTicketTypesRequired" }
             : {}),
-        ...(!isCount(min) ? { minPerBooking: "templateDaysList.perBookingInvalid" } : {}),
+        ...(!isCount(min) ? { minPerBooking: "common.wholeNumberFromOne" } : {}),
         ...(max !== null && !isCount(max)
-            ? { maxPerBooking: "templateDaysList.perBookingInvalid" }
-            : max !== null && max < min
+            ? { maxPerBooking: "common.wholeNumberFromOne" }
+            : isCount(max) && isCount(min) && max < min
               ? { maxPerBooking: "templateDaysList.maxGteMin" }
               : {}),
     };

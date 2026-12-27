@@ -8,32 +8,32 @@ export function coerceStringInput(raw: unknown): string {
 }
 
 /**
- * Parse optional non-negative integers from form controls (empty → null, invalid → null).
- * Accepts numbers or digit strings; rejects negatives and non-finite values.
+ * A whole number typed in a form: null when empty, NaN for anything else, a fraction or a negative number included.
  */
-export function parseOptionalNonNegativeInt(raw: unknown): number | null {
-    if (raw === null || raw === undefined || raw === '') {
+export function parseWholeNumber(raw: unknown): number | null {
+    const text = String(raw ?? '').trim();
+    if (text === '') {
         return null;
     }
-    const n = typeof raw === 'number' ? raw : Number.parseInt(String(raw), 10);
-    if (!Number.isFinite(n) || n < 0) {
-        return null;
-    }
-    return n;
+    return /^\d+$/.test(text) ? Number(text) : NaN;
 }
 
 /**
- * Parse required positive integers (empty / non-finite / below 1 → null).
+ * Optional whole number: an empty field becomes null.
  */
-export function parsePositiveInt(raw: unknown): number | null {
-    if (raw === null || raw === undefined || raw === '') {
-        return null;
-    }
-    const n = typeof raw === 'number' ? raw : Number.parseInt(String(raw), 10);
-    if (!Number.isFinite(n) || n < 1) {
-        return null;
-    }
-    return n;
+export function zOptionalWholeNumber(min: number, invalidMessage: string) {
+    return z.preprocess(
+        parseWholeNumber,
+        z.number({ error: invalidMessage }).int(invalidMessage).min(min, invalidMessage).nullable(),
+    );
+}
+
+export function zRequiredWholeNumber(min: number, requiredMessage: string, invalidMessage: string) {
+    return zOptionalWholeNumber(min, invalidMessage).refine((value): value is number => value !== null, {
+        message: requiredMessage,
+        // The rules on several fields then wait for this one.
+        abort: true,
+    });
 }
 
 /**
@@ -153,6 +153,7 @@ export function zRequiredPassword(requiredMessage: string): z.ZodString {
  * Accepts sync input (string) and in-memory rows (Date) after deserialization.
  */
 export function powerSyncNullableIsoDate() {
+    // eslint-disable-next-line no-restricted-syntax -- For the rows, which no form validates.
     return z
         .union([z.string(), z.date(), z.null()])
         .transform((v): Date | null => {

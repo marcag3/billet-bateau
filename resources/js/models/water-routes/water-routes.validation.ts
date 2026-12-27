@@ -1,6 +1,6 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
-import { parseOptionalNonNegativeInt, parsePositiveInt } from '../../validation/zod-fields';
+import { zRequiredWholeNumber } from '../../validation/zod-fields';
 import { defaultPreparationMinutes } from '../../utilities/water-route-times';
 import { isPersistableLineStringGeoJson } from '../../utilities/geojson-line-string';
 import { boatEntityNameSchema, type Translator } from '../boats/boats.validation';
@@ -10,13 +10,12 @@ function createWaterRouteFormZodSchema(t: Translator) {
 
     return z.object({
         name: boatEntityNameSchema(t),
-        durationMinutes: z
-            .preprocess((v) => parsePositiveInt(v), z.union([z.number().int().min(1), z.null()]))
-            .refine((v): v is number => v !== null, { message: t('waterRoutesList.durationRequired') }),
-        preparationMinutes: z.preprocess(
-            (v) => parseOptionalNonNegativeInt(v),
-            z.number({ error: preparationInvalid }).int(preparationInvalid),
+        durationMinutes: zRequiredWholeNumber(
+            1,
+            t('waterRoutesList.durationRequired'),
+            t('common.wholeNumberFromOne'),
         ),
+        preparationMinutes: zRequiredWholeNumber(0, preparationInvalid, preparationInvalid),
         traceGeoJson: z.string().refine(
             (v) => {
                 const trimmed = v.trim();

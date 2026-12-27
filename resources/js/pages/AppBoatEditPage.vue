@@ -35,11 +35,11 @@
         </q-banner>
 
         <AppCardSection v-else-if="currentBoat" :label="formSectionLabel">
-            <q-form @submit.prevent="onSaveSubmit">
+            <q-form ref="formRef" @submit.prevent="onSubmit">
                 <div class="column gap-4">
                     <q-input v-model="editName" v-bind="editNameProps" outlined :label="t('boatsList.name')"
                         :disable="isSubmitting || isDeleting" />
-                    <q-input v-model.number="editCapacity" v-bind="editCapacityProps" outlined type="number"
+                    <AppWholeNumberField v-model="editCapacity" v-bind="editCapacityProps" outlined
                         :label="t('boatsList.capacity')" :hint="t('boatsList.capacityHint')"
                         :disable="isSubmitting || isDeleting" />
                     <q-input v-model="editNotes" v-bind="editNotesProps" type="textarea" autogrow outlined
@@ -49,7 +49,7 @@
                         :disable="isSubmitting || isDeleting" />
                     <div class="row gap-2">
                         <q-btn color="primary" type="submit" :label="t('boatsList.saveChanges')" :loading="isSubmitting"
-                            :disable="!meta.valid || isDeleting" />
+                            :disable="isDeleting" />
                         <q-btn flat color="negative" icon="delete" :label="t('boatsList.delete')"
                             :disable="isSubmitting || isDeleting" @click="confirmDelete" />
                     </div>
@@ -61,14 +61,15 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
-import { useQuasar } from "quasar";
+import { useQuasar, type QForm } from "quasar";
 import { useRoute, useRouter } from "vue-router";
 import {
     createBoatCreateFormSchema,
     type BoatCreateFormValues,
 } from "../models/boats/boats.validation";
+import { focusFirstInvalidField } from "../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { useLiveQuery } from "@tanstack/vue-db";
 import { eq } from "@tanstack/db";
@@ -83,6 +84,7 @@ import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch"
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue";
+import AppWholeNumberField from "../components/ui/AppWholeNumberField.vue";
 
 const { t } = useI18n();
 const $q = useQuasar();
@@ -161,6 +163,7 @@ const boatSwitcherOptions = computed(() =>
     })),
 );
 
+const formRef = useTemplateRef<QForm>("formRef");
 const editSchema = createBoatCreateFormSchema(t);
 const form = useForm<BoatCreateFormValues>({
     validationSchema: editSchema,
@@ -171,7 +174,7 @@ const form = useForm<BoatCreateFormValues>({
         boatTypeId: null,
     } as unknown as BoatCreateFormValues,
 });
-const { handleSubmit, defineField, meta, isSubmitting } = form;
+const { handleSubmit, defineField, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 
@@ -226,7 +229,7 @@ function goNext() {
     }
 }
 
-const onSaveSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
+const submit = handleSubmit(async (values: BoatCreateFormValues) => {
     const id = boatId.value;
     if (id.length === 0) {
         return;
@@ -254,6 +257,11 @@ const onSaveSubmit = handleSubmit(async (values: BoatCreateFormValues) => {
         },
     );
 });
+
+async function onSubmit(event?: Event): Promise<void> {
+    await submit(event);
+    await focusFirstInvalidField(formRef.value);
+}
 
 function confirmDelete() {
     const b = currentBoat.value;
