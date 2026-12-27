@@ -29,7 +29,7 @@ function reportHiddenError(error: unknown): void {
 
 /**
  * The sentence to show for a failure: the text of the error when the app or the server worded it for people, else
- * the general one. The hidden text then goes to the console and to Sentry.
+ * the general one. The hidden text then goes to the console and to Sentry, like the cause of a `UserFacingError`.
  *
  * @param error null when nothing was thrown, and `generic` says it all
  * @param generic says what failed, when the error itself does not
@@ -40,6 +40,11 @@ export function describeError(error: unknown, generic: string): string {
     }
 
     if (isWordedForPeople(error)) {
+        const { cause } = error;
+        if (cause !== undefined && !isServerUnreachable(cause) && !isWordedForPeople(cause)) {
+            reportHiddenError(cause);
+        }
+
         return error.message;
     }
 

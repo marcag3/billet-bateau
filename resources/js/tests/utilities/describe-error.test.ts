@@ -6,7 +6,7 @@ import { changePassword, updateProfile } from '../../models/profile.api';
 import { sendProgramAdminInvitation } from '../../models/programs/program-invitations.api';
 import { fetchProgramMembership } from '../../models/programs/program-membership.api';
 import { LocalDataNotReadyError } from '../../powersync/local-writes';
-import { JsonRequestError } from '../../services/http.client';
+import { JsonRequestError, ServerUnreachableError } from '../../services/http.client';
 import { describeError } from '../../utilities/describe-error';
 import { i18n } from '../../utilities/i18n';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
@@ -128,13 +128,56 @@ describe('describeError', () => {
     });
 
     it('shows what the app words for people, and does not report it', () => {
-        const full = new UserFacingError('The trip is full.', { cause: new Error('disk full') });
+        const full = new UserFacingError('The trip is full.');
 
         expect(describeError(full, GENERIC)).toBe('The trip is full.');
         expect(describeError(new LocalDataNotReadyError(), GENERIC)).toBe(
             'The data on this device is not ready. Try again in a moment.',
         );
         expect(Sentry.captureException).not.toHaveBeenCalled();
+    });
+
+    it('reports once why the storage refused an image, under the same sentence', async () => {
+        const storage = 'https://storage.test/uploads/a.png?X-Amz-Signature=abc';
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (url: string) => {
+                if (url === storage) {
+                    return new Response('<Error><Code>AccessDenied</Code></Error>', { status: 403 });
+                }
+                return Response.json({ data: { url: storage, headers: {}, object_key: 'uploads/a.png' } });
+            }),
+        );
+        const refusal = await requests.at(-1)![1]().catch((error: unknown) => error);
+
+        // The field, then the notice of the form.
+        expect(describeError(refusal, GENERIC)).toBe('The image could not be sent. Try again.');
+        expect(describeError(refusal, 'Another sentence.')).toBe('The image could not be sent. Try again.');
+
+        const reason = new Error('The storage refused the image: HTTP 403 AccessDenied');
+        expect(vi.mocked(Sentry.captureException).mock.calls).toEqual([[reason]]);
+        expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), reason);
+    });
+
+    it.each([
+        ['a missing network', new ServerUnreachableError('/api/presign')],
+        ['a gateway without its server', new JsonRequestError('Bad gateway', 502)],
+        ['a refusal worded by the server', new JsonRequestError('Already invited.', 422)],
+        ['a sentence of the app', new UserFacingError('The trip is full.')],
+    ])('does not report a sentence whose cause is %s', (_name, cause) => {
+        expect(describeError(new UserFacingError('Not sent.', { cause }), GENERIC)).toBe('Not sent.');
+
+        expect(Sentry.captureException).not.toHaveBeenCalled();
+        expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it('does not report again a cause that was described before its sentence', () => {
+        const cause = new Error('disk full');
+        describeError(cause, '');
+
+        describeError(new UserFacingError('Sold, but not on board.', { cause }), GENERIC);
+
+        expect(Sentry.captureException).toHaveBeenCalledOnce();
     });
 
     it('does not report a refusal, a missing network or a sentence without an error', async () => {

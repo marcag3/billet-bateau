@@ -36,6 +36,17 @@ function normalizeMimeType(file: File): string {
 }
 
 /**
+ * Why the storage refused, for us: the HTTP code, and the short code of its XML answer. The rest of the answer, like
+ * the address of the request, can name the object and hold its signature.
+ */
+async function storageRefusal(response: Response): Promise<Error> {
+    const body = await response.text().catch(() => '');
+    const code = /<Code>(\w{1,40})<\/Code>/.exec(body)?.[1];
+
+    return new Error(`The storage refused the image: HTTP ${response.status}${code ? ` ${code}` : ''}`);
+}
+
+/**
  * Presign → PUT to object storage (no finalize).
  */
 export async function uploadImageViaPresignedPut(
@@ -72,7 +83,9 @@ export async function uploadImageViaPresignedPut(
     });
 
     if (!putResponse.ok) {
-        throw new UserFacingError(translate('imageUploadField.uploadFailed'));
+        throw new UserFacingError(translate('imageUploadField.uploadFailed'), {
+            cause: await storageRefusal(putResponse),
+        });
     }
 
     const etag = putResponse.headers.get('etag');
