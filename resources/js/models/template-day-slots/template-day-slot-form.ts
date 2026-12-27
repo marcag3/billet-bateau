@@ -15,6 +15,9 @@ interface SavedTicketSetup extends TicketSetupFormState {
     maxPerBooking: number | null;
 }
 
+/** Same limit as the server. */
+export const INTERNAL_NOTES_MAX_LENGTH = 2000;
+
 export interface SlotFormState extends TicketSetupFormState {
     departureTime: string;
     productId: string | null;

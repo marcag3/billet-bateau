@@ -63,6 +63,7 @@
             <q-card-section>
                 <AppTemplateDaySlotForm ref="templateDaySlotFormRef" v-model="slotForm" :program-id="programId"
                     :saved-ticket-setup="savedTicketSetup"
+                    :saved-internal-notes="editedSlot?.internal_notes ?? ''"
                     :editing-slot-id="editingSlotId" :former-details="formerSlotDetails"
                     :is-saving-slot="isSavingSlot" :is-deleting-slot="isDeletingSlot" @submit="submitSlotDialog"
                     @delete-request="confirmDeleteSlotFromDialog" />

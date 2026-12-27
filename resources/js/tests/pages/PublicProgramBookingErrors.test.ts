@@ -166,6 +166,27 @@ describe('errors of a public booking', () => {
         expect(mocks.postPublicJson).not.toHaveBeenCalled();
     });
 
+    it('keeps an answer that is too long on screen, and says the limit until it is shorter', async () => {
+        const wrapper = await openStep(3, { contact: CONTACT });
+        const answer = wrapper.get<HTMLInputElement>(`[aria-label="${QUESTION}"]`);
+
+        await answer.setValue('é'.repeat(256));
+        expect(errorsOf(wrapper)).toEqual(['Trop long : 255 caractères au maximum.']);
+        await book(wrapper);
+        expect(answer.element.value).toBe('é'.repeat(256));
+        expect(focusedLabel()).toBe(QUESTION);
+        expect(mocks.postPublicJson).not.toHaveBeenCalled();
+
+        // The server counts an emoji as one character, after it has taken the outer spaces off.
+        await answer.setValue(` ${'⛵'.repeat(255)} `);
+        expect(errorsOf(wrapper)).toEqual([]);
+        await book(wrapper);
+        expect(mocks.postPublicJson).toHaveBeenCalledExactlyOnceWith(
+            expect.any(String),
+            expect.objectContaining({ custom_answers: ['⛵'.repeat(255)] }),
+        );
+    });
+
     it('shows that a phone number kept from before is too short, and nothing about the empty fields', async () => {
         const wrapper = await openStep(3, { contact: { ...NO_CONTACT, contact_phone: '123' } });
 

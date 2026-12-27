@@ -105,15 +105,15 @@ export function isValidEmail(value: string): boolean {
     return z.email().safeParse(value).success;
 }
 
-/**
- * Trimmed email for auth-style forms.
- */
-export function zTrimmedEmail(requiredMessage: string, emailMessage: string) {
-    return z.string().trim().min(1, requiredMessage).pipe(z.email(emailMessage));
-}
-
 /** Same limit as the server. */
 export const EMAIL_MAX_LENGTH = 255;
+
+/**
+ * Required trimmed email.
+ */
+export function zTrimmedEmail(requiredMessage: string, emailMessage: string, tooLongMessage: string) {
+    return z.string().trim().min(1, requiredMessage).max(EMAIL_MAX_LENGTH, tooLongMessage).pipe(z.email(emailMessage));
+}
 
 /**
  * Optional trimmed email: empty or missing input becomes null; non-empty must be valid.

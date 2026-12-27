@@ -33,7 +33,7 @@
                 <p class="text-body2 text-grey-9">
                     {{ t("programsMembers.inviteSectionSubtitle") }}
                 </p>
-                <q-form class="column gap-4" @submit.prevent="onInviteSubmit">
+                <q-form greedy class="column gap-4" @submit.prevent="onInviteSubmit">
                     <AppAlertBanner v-if="inviteError.length > 0" variant="error">
                         {{ inviteError }}
                     </AppAlertBanner>
@@ -45,6 +45,8 @@
                         type="email"
                         outlined
                         :label="t('programsInvite.emailLabel')"
+                        :rules="[maxLengthRule(EMAIL_MAX_LENGTH, t)]"
+                        hide-bottom-space
                         :disable="inviteSubmitting"
                         autocomplete="off"
                     />
@@ -252,6 +254,8 @@ import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { useServerLoad } from "../composables/useServerLoad";
 import { describeError } from "../utilities/describe-error";
+import { maxLengthRule } from "../validation/text-length";
+import { EMAIL_MAX_LENGTH } from "../validation/zod-fields";
 
 const { t, locale } = useI18n();
 const route = useRoute();

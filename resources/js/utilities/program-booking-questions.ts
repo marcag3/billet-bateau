@@ -1,3 +1,5 @@
+import { characterCount } from '../validation/text-length';
+
 /**
  * Parses program booking_questions from PowerSync JSON text or array storage.
  */
@@ -43,6 +45,9 @@ export function parseBookingQuestionsInput(raw: string[]): string[] {
 export const MAX_BOOKING_QUESTIONS = 20;
 export const MAX_BOOKING_QUESTION_LENGTH = 255;
 
+/** Same limit as `App\Data\Programs\PublicBookingStoreData`, for the guests only: the server has none for staff. */
+export const GUEST_ANSWER_MAX_LENGTH = 255;
+
 export function areSameBookingQuestions(one: string[], other: string[]): boolean {
     return JSON.stringify(one) === JSON.stringify(other);
 }
@@ -64,8 +69,7 @@ export function findBookingQuestionIssues(rows: string[], savedQuestions: string
         const question = row.trim();
         if (questions.indexOf(question) >= MAX_BOOKING_QUESTIONS) {
             issues[index] = 'tooMany';
-            // Counted like PHP: an emoji is one character, and two in `length`.
-        } else if (Array.from(question).length > MAX_BOOKING_QUESTION_LENGTH) {
+        } else if (characterCount(question) > MAX_BOOKING_QUESTION_LENGTH) {
             issues[index] = 'tooLong';
         }
     });
@@ -116,13 +120,16 @@ export type BookingCustomAnswersValidation = {
 
 /**
  * Validates admin/public booking custom question answers against configured program questions.
+ *
+ * @param input.maxLength Without one, an answer may have any length.
  */
 export function validateBookingCustomAnswers(input: {
     questions: string[];
     answers: string[];
-    t: (key: string, params?: Record<string, string>) => string;
+    maxLength?: number;
+    t: (key: string, params?: Record<string, string | number>) => string;
 }): BookingCustomAnswersValidation {
-    const { questions, answers, t } = input;
+    const { questions, answers, maxLength = Infinity, t } = input;
     const errors: Record<number, string> = {};
     const customFieldMap: Record<string, string> = {};
 
@@ -130,6 +137,8 @@ export function validateBookingCustomAnswers(input: {
         const answer = String(answers[index] ?? '').trim();
         if (answer.length === 0) {
             errors[index] = t('publicBooking.customAnswerRequired', { question });
+        } else if (characterCount(answer) > maxLength) {
+            errors[index] = t('common.tooLong', { max: maxLength });
         } else {
             customFieldMap[question] = answer;
         }

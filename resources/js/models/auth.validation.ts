@@ -1,6 +1,7 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
 import {
+    EMAIL_MAX_LENGTH,
     NAME_MAX_LENGTH,
     zRequiredName,
     zRequiredPassword,
@@ -11,7 +12,7 @@ export type Translator = (key: string, named?: Record<string, unknown>) => strin
 
 function createLoginZodSchema(t: Translator) {
     return z.object({
-        email: zTrimmedEmail(t('auth.validationRequired'), t('auth.validationEmail')),
+        email: zTrimmedEmail(t('auth.validationRequired'), t('auth.validationEmail'), t('common.tooLong', { max: EMAIL_MAX_LENGTH })),
         password: zRequiredPassword(t('auth.validationRequired')),
     });
 }
@@ -26,7 +27,7 @@ function createSetupZodSchema(t: Translator) {
     return z
         .object({
             organizationName: zRequiredName(t('setup.validationRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH })),
-            email: zTrimmedEmail(t('setup.validationRequired'), t('auth.validationEmail')),
+            email: zTrimmedEmail(t('setup.validationRequired'), t('auth.validationEmail'), t('common.tooLong', { max: EMAIL_MAX_LENGTH })),
             password: zRequiredPassword(t('setup.validationRequired')),
             passwordConfirmation: zRequiredPassword(t('setup.validationRequired')),
         })
@@ -44,7 +45,7 @@ export function createSetupFormSchema(t: Translator) {
 
 function createForgotPasswordZodSchema(t: Translator) {
     return z.object({
-        email: zTrimmedEmail(t('auth.validationRequired'), t('auth.validationEmail')),
+        email: zTrimmedEmail(t('auth.validationRequired'), t('auth.validationEmail'), t('common.tooLong', { max: EMAIL_MAX_LENGTH })),
     });
 }
 

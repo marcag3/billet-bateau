@@ -58,18 +58,16 @@
                 @update:model-value="patchModel($event)"
             />
 
-            <q-input
+            <AppLimitedInput
                 :model-value="modelValue.internalNotes"
                 outlined
                 type="textarea"
                 rows="3"
                 :label="t('templateDaysList.internalNotes')"
                 :hint="t('templateDaysList.internalNotesHint')"
-                :maxlength="2000"
-                counter
-                @update:model-value="
-                    patchModel({ internalNotes: String($event ?? '') })
-                "
+                :max-length="INTERNAL_NOTES_MAX_LENGTH"
+                :saved-text="savedInternalNotes"
+                @update:model-value="patchModel({ internalNotes: $event })"
             />
 
             <div class="row gap-2 items-center justify-end full-width">
@@ -120,18 +118,24 @@
 import type { QForm } from "quasar";
 import { computed, nextTick, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
-import type { SlotFormState, TicketSetupFormState } from "../../models/template-day-slots/template-day-slot-form";
+import {
+    INTERNAL_NOTES_MAX_LENGTH,
+    type SlotFormState,
+    type TicketSetupFormState,
+} from "../../models/template-day-slots/template-day-slot-form";
 import { useProgramProductDetails } from "../../composables/useProgramProductDetails";
 import { slotProduct } from "../../utilities/template-day-slot";
 import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import AppProductSelectField from "../organisms/AppProductSelectField.vue";
 import AppAlertBanner from "../ui/AppAlertBanner.vue";
+import AppLimitedInput from "../ui/AppLimitedInput.vue";
 import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 
 const props = defineProps<{
     modelValue: SlotFormState;
     /** Null for a new slot. */
     savedTicketSetup: TicketSetupFormState | null;
+    savedInternalNotes: string;
     programId: string;
     editingSlotId: string | null;
     /** Its capacity, boat type and route when it was saved, to choose a product again. */

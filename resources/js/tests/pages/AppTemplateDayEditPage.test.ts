@@ -38,7 +38,7 @@ const SLOT = {
     boat_type_id: 'canoe',
     water_route_id: 'loop',
     ticket_setup: TICKET_SETUP,
-    internal_notes: null,
+    internal_notes: null as string | null,
 };
 
 async function mountPage({ slot = {}, products = [RABASKA, SUNSET] }: { slot?: Partial<typeof SLOT>; products?: (typeof RABASKA | typeof SUNSET)[] }) {
@@ -265,6 +265,38 @@ describe('the form of a slot', () => {
         await type(fr.templateDaysList.maxPerBooking, '20000');
         await click(fr.templateDaysList.saveSlot);
         expect(slots.get('slot-1')).toMatchObject({ product_id: 'sunset', ticket_setup });
+    });
+
+    it.each([fr.templateDaysList.addSlot, fr.templateDaysList.addSlotAndAnother])('keeps notes that are too long on screen, and says the limit until they are shorter: %s', async (label) => {
+        const { slots, open, choose, dialogText } = await mountPage({});
+        await open('[data-testid="add"]');
+        await choose('rabaska');
+        await type(fr.templateDaysList.internalNotes, 'é'.repeat(2001));
+        expect(slotErrors()).toEqual({ [fr.templateDaysList.internalNotes]: 'Trop long : 2000 caractères au maximum.' });
+        expect(dialogText()).toContain('2001 / 2000');
+
+        await click(label);
+        expect(field(fr.templateDaysList.internalNotes).value).toBe('é'.repeat(2001));
+        expect(document.activeElement).toBe(field(fr.templateDaysList.internalNotes));
+        expect(slots.size).toBe(1);
+
+        await type(fr.templateDaysList.internalNotes, '⛵'.repeat(2000));
+        await click(label);
+        expect(slots.toArray.find(({ id }) => id !== 'slot-1')).toMatchObject({ internal_notes: '⛵'.repeat(2000) });
+    });
+
+    it('saves the other fields of a slot whose notes are already too long, but not longer notes', async () => {
+        const internal_notes = 'é'.repeat(2100);
+        const { slots, open, choose } = await mountPage({ slot: { internal_notes } });
+        await open('.q-btn');
+        await choose('sunset');
+        await type(fr.templateDaysList.internalNotes, `${internal_notes}é`);
+        await click(fr.templateDaysList.saveSlot);
+        expect(slots.get('slot-1')).toMatchObject({ product_id: 'rabaska', internal_notes });
+
+        await type(fr.templateDaysList.internalNotes, internal_notes);
+        await click(fr.templateDaysList.saveSlot);
+        expect(slots.get('slot-1')).toMatchObject({ product_id: 'sunset', internal_notes });
     });
 
     it('asks for a product when the slot has lost its own, and closes without a question', async () => {

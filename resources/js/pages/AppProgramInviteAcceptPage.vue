@@ -64,7 +64,10 @@
                     dense
                     :label="t('programsInvite.yourName')"
                     :disable="isSubmitting"
-                    :rules="[(val) => (val && String(val).trim().length > 0) || t('programsInvite.fieldRequired')]"
+                    :rules="[
+                        (val) => (val && String(val).trim().length > 0) || t('programsInvite.fieldRequired'),
+                        maxLengthRule(NAME_MAX_LENGTH, t),
+                    ]"
                     lazy-rules
                 />
                 <q-input
@@ -137,6 +140,8 @@ import { useServerLoad } from "../composables/useServerLoad";
 import { useSignOut } from "../composables/useSignOut";
 import { describeError } from "../utilities/describe-error";
 import { useAuthStore } from "../store/auth.store";
+import { maxLengthRule } from "../validation/text-length";
+import { NAME_MAX_LENGTH } from "../validation/zod-fields";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import {
     buildJsonHeaders,

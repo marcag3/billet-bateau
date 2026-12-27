@@ -240,7 +240,6 @@ describe('useCancellationDialogs', () => {
         await cancelTrip();
 
         const field = dialog()?.querySelector<HTMLInputElement>('input');
-        expect(field?.maxLength).toBe(150);
         expect(dialog()?.textContent).toContain('Les clients le liront dans leur courriel.');
         expect(document.activeElement).toBe(buttons()[0]);
         field!.value = typed;
@@ -250,6 +249,34 @@ describe('useCancellationDialogs', () => {
         await vi.advanceTimersByTimeAsync(400);
 
         expect(onOk).toHaveBeenCalledExactlyOnceWith(reason);
+    });
+
+    it('keeps a reason that is too long on screen, and says the limit until it is shorter', async () => {
+        await cancelTrip();
+        const field = dialog()!.querySelector<HTMLInputElement>('input')!;
+        const type = async (text: string) => {
+            field.value = text;
+            field.dispatchEvent(new Event('input'));
+            await vi.advanceTimersByTimeAsync(400);
+        };
+        expect(dialog()?.textContent).toContain('0 / 150');
+
+        await type('é'.repeat(160));
+        expect(dialog()?.textContent).toContain('Trop long : 150 caractères au maximum.');
+        expect(dialog()?.textContent).toContain('160 / 150');
+        buttons()[1].click();
+        await vi.advanceTimersByTimeAsync(400);
+        expect(field.value).toBe('é'.repeat(160));
+        expect(document.activeElement).toBe(field);
+        expect(onOk).not.toHaveBeenCalled();
+
+        // The server counts an emoji as one character, after it has taken the outer spaces off.
+        await type(` ${'⛵🌊'.repeat(75)} `);
+        expect(dialog()?.textContent).not.toContain('Trop long');
+        buttons()[1].click();
+        await vi.advanceTimersByTimeAsync(400);
+        expect(onOk).toHaveBeenCalledExactlyOnceWith('⛵🌊'.repeat(75));
+        expect(dialog()).toBeNull();
     });
 
     it('counts the bookings that come back with the trip', async () => {

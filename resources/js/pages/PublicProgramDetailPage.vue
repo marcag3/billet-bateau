@@ -113,7 +113,7 @@ import { useCustomerSession } from '../composables/useCustomerSession';
 import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
-import { validateBookingCustomAnswers } from '../utilities/program-booking-questions';
+import { GUEST_ANSWER_MAX_LENGTH, validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
 import { keepPublicBooking, readKeptPublicBooking } from '../utilities/public-booking-storage';
 import {
@@ -241,11 +241,22 @@ const programTimezone = computed(
 const ticketTypeOptions = computed((): BookingTicketTypeOption[] => bookingOptionsData.value?.ticket_types ?? []);
 const customQuestions = computed((): string[] => bookingOptionsData.value?.booking_questions ?? []);
 const answerValidation = computed(() =>
-    validateBookingCustomAnswers({ questions: customQuestions.value, answers: customAnswers.value, t }),
+    validateBookingCustomAnswers({
+        questions: customQuestions.value,
+        answers: customAnswers.value,
+        maxLength: GUEST_ANSWER_MAX_LENGTH,
+        t,
+    }),
 );
-const customAnswerErrors = computed(() =>
-    showsAnswerErrors.value ? { ...refusedAnswers.value, ...answerValidation.value.errors } : {},
-);
+/** What was typed shows its error at once, an empty field only when the guest books. */
+const customAnswerErrors = computed(() => ({
+    ...refusedAnswers.value,
+    ...Object.fromEntries(
+        Object.entries(answerValidation.value.errors).filter(
+            ([index]) => showsAnswerErrors.value || customAnswers.value[Number(index)]?.trim(),
+        ),
+    ),
+}));
 const programBannerSrc = computed((): string =>
     programBannerUrlFromUrl(program.value?.banner_url),
 );

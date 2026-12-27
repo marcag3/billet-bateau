@@ -1,6 +1,7 @@
 import type { TypedSchema } from 'vee-validate';
 import { describe, expect, it } from 'vitest';
 import textLimits from '../../../../tests/Fixtures/text-limits.json';
+import { createForgotPasswordFormSchema, createLoginFormSchema, createSetupFormSchema } from '../../models/auth.validation';
 import { createBoatTypeFormSchema } from '../../models/boat-types/boat-types.validation';
 import { createBoatCreateFormSchema } from '../../models/boats/boats.validation';
 import {
@@ -10,8 +11,13 @@ import {
 } from '../../models/bookings/bookings.validation';
 import { createGuideFormSchema } from '../../models/guides/guides.validation';
 import { createProductUpsertFormSchema } from '../../models/products/products.validation';
+import { createProfileFormSchema } from '../../models/profile.validation';
 import { createProgramCreateFormSchema, createProgramEditFormSchema } from '../../models/programs/programs.validation';
-import { createWalkInBookingContactFormSchema } from '../../models/public-booking/public-booking.validation';
+import {
+    createPublicBookingContactFormSchema,
+    createPublicBookingEmailFormSchema,
+    createWalkInBookingContactFormSchema,
+} from '../../models/public-booking/public-booking.validation';
 import { createTemplateDayFormSchema } from '../../models/template-days/template-days.validation';
 import { createTicketTypeFormSchema } from '../../models/ticket-types/ticket-types.validation';
 import { createWaterRouteFormSchema } from '../../models/water-routes/water-routes.validation';
@@ -76,6 +82,12 @@ const emails = [
     { form: 'booking', schema: () => createBookingEditFormSchema(translate), field: 'contact_email', max: 255 },
     { form: 'ticket', schema: () => createBookingTicketRowSchema(translate), field: 'email', max: 255 },
     { form: 'walk-in booking', schema: () => createWalkInBookingContactFormSchema(translate), field: 'contact_email', max: 255 },
+    { form: 'online booking', schema: () => createPublicBookingContactFormSchema(translate), field: 'contact_email', max: 255 },
+    { form: 'booking on hold', schema: () => createPublicBookingEmailFormSchema(translate), field: 'contact_email', max: 255 },
+    { form: 'profile', schema: () => createProfileFormSchema(translate, () => false), field: 'email', max: 255 },
+    { form: 'first installation', schema: () => createSetupFormSchema(translate), field: 'email', max: 255 },
+    { form: 'sign-in', schema: () => createLoginFormSchema(translate), field: 'email', max: 255 },
+    { form: 'request for a link', schema: () => createForgotPasswordFormSchema(translate), field: 'email', max: 255 },
 ];
 
 /** A valid address of this length. */

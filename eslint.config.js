@@ -180,6 +180,10 @@ const restrictedTemplateSyntax = [
         message: 'A browser can turn « 2,5 » into 25 in such a field. Use `AppWholeNumberField`.',
     },
     {
+        selector: `VStartTag${withAttribute('"maxlength"')}`,
+        message: 'The browser cuts a text pasted here without saying so. Use `AppLimitedInput`, or a rule with `common.tooLong`.',
+    },
+    {
         selector: 'VAttribute[directive=true][key.argument.name=/^disabled?$/] MemberExpression[property.name="valid"]',
         message: 'A grey button does not say what to correct. Leave it enabled, and call `focusFirstInvalidField()` after a refused submit.',
     },

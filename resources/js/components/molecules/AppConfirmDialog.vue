@@ -13,8 +13,8 @@
             </q-card-section>
 
             <q-card-section v-if="textField" class="q-pt-none">
-                <q-input v-model="text" outlined counter autocomplete="off" :label="textField.label"
-                    :hint="textField.hint" :maxlength="textField.maxLength" />
+                <AppLimitedInput ref="textFieldRef" v-model="text" outlined autocomplete="off" :label="textField.label"
+                    :hint="textField.hint" :max-length="textField.maxLength" />
             </q-card-section>
 
             <q-card-actions align="right" class="gap-y-2">
@@ -29,9 +29,10 @@
 
 <script setup lang="ts">
 import { useDialogPluginComponent } from 'quasar';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import type { ConfirmDialogTextField } from '../../composables/useConfirmDialog';
 import { keepFocusNear } from '../../utilities/focus-after-removal';
+import AppLimitedInput from '../ui/AppLimitedInput.vue';
 
 const props = defineProps<{
     title: string;
@@ -57,6 +58,7 @@ function onHide(): void {
 const lines = computed(() => [props.message].flat());
 
 const text = ref('');
+const textFieldRef = useTemplateRef<InstanceType<typeof AppLimitedInput>>('textFieldRef');
 
 const isGuarded = computed(() => props.isDestructive || props.startsOnCancel);
 
@@ -64,7 +66,10 @@ const isGuarded = computed(() => props.isDestructive || props.startsOnCancel);
 const isShown = ref(false);
 
 function onOkClick(): void {
-    if (isShown.value || !isGuarded.value) {
+    if (!isShown.value && isGuarded.value) {
+        return;
+    }
+    if (textFieldRef.value?.validate() ?? true) {
         onDialogOK(text.value.trim());
     }
 }

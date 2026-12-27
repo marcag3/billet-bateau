@@ -57,6 +57,14 @@ describe('program-booking-questions', () => {
         expect(result.customFieldMap).toEqual({ 'Dietary restrictions?': 'None' });
     });
 
+    it('validateBookingCustomAnswers gives a limit only when there is one: the server has none for staff', () => {
+        const validate = (maxLength?: number) =>
+            validateBookingCustomAnswers({ questions: ['Allergies?'], answers: ['é'.repeat(256)], maxLength, t: (key) => key });
+
+        expect(validate().customFieldMap).toEqual({ 'Allergies?': 'é'.repeat(256) });
+        expect(validate(255)).toEqual({ errors: { 0: 'common.tooLong' }, customFieldMap: null });
+    });
+
     it('customAnswersFromFieldMap preserves question order', () => {
         expect(
             customAnswersFromFieldMap(['A', 'B'], { B: 'two', A: 'one' }),

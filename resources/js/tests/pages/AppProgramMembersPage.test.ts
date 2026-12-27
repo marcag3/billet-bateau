@@ -150,4 +150,22 @@ describe('AppProgramMembersPage', () => {
         expect(email.element.isConnected).toBe(true);
         expect(email.element.value).toBe('luc@example.com');
     });
+
+    it('says the limit of an email that is too long, and sends no invitation', async () => {
+        const page = await openPage(membersAnswer('Marie'));
+        vi.mocked(fetch).mockClear();
+        const email = page.get<HTMLInputElement>('input');
+        const tooLong = 'a@example.com'.padStart(256, 'a');
+        await email.setValue(tooLong);
+
+        await page.get('form').trigger('submit');
+
+        await vi.waitFor(() =>
+            expect(email.element.closest('.q-field')?.querySelector('[role="alert"]')?.textContent).toBe(
+                'Too long: at most 255 characters.',
+            ),
+        );
+        expect(email.element.value).toBe(tooLong);
+        expect(fetch).not.toHaveBeenCalled();
+    });
 });
