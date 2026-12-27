@@ -58,6 +58,19 @@ it.each(['2,5', '2.5', '-1'])('says at the field that a capacity of « %s » is 
     await vi.waitFor(() => expect(boats()).toMatchObject([{ name: 'Alouette', capacity: 12 }]));
 });
 
+it.each(['10000', '99999999999', '12345678901234567890'])('says at the field that a capacity of « %s » is too large', async (typed) => {
+    const boats = openPage();
+    const capacity = field(fr.boatsList.capacity);
+    type(field(fr.boatsList.name), 'Alouette');
+    type(capacity, typed);
+    button(fr.boatsList.create).click();
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(capacity));
+    expect(capacity.value).toBe(typed);
+    expect(description(capacity)).toBe('Trop grand : 9999 au maximum.');
+    expect(boats()).toEqual([]);
+});
+
 it('goes to the first missing field', async () => {
     openPage();
     button(fr.boatsList.create).click();

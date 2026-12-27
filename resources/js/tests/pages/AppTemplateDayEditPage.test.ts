@@ -185,6 +185,27 @@ describe('the form of a slot', () => {
         expect(slots.get('slot-1')).toMatchObject(SLOT);
     });
 
+    it('refuses a limit per booking that is too large, unless the slot already has it', async () => {
+        const ticket_setup = JSON.stringify({ ...JSON.parse(TICKET_SETUP), max_per_booking: 20_000 });
+        const { slots, open, choose } = await mountPage({ slot: { ticket_setup } });
+        const type = async (value: string) => {
+            const input = document.querySelector<HTMLInputElement>(`input[aria-label="${fr.templateDaysList.maxPerBooking}"]`)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await settleDialogs();
+        };
+        await open('.q-btn');
+        await choose('sunset');
+        await type('20001');
+        await click(fr.templateDaysList.saveSlot);
+        expect(document.querySelector('.q-dialog')?.textContent).toContain('Trop grand : 9999 au maximum.');
+        expect(slots.get('slot-1')).toMatchObject({ product_id: 'rabaska', ticket_setup });
+
+        await type('20000');
+        await click(fr.templateDaysList.saveSlot);
+        expect(slots.get('slot-1')).toMatchObject({ product_id: 'sunset', ticket_setup });
+    });
+
     it('asks for a product when the slot has lost its own, and closes without a question', async () => {
         const { open, dialogText } = await mountPage({ slot: { product_id: 'deleted-product' } });
         await open('.q-btn');

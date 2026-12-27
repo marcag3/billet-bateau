@@ -83,7 +83,7 @@ import { isPersistableLineStringGeoJson } from '../../utilities/geojson-line-str
 import { formatWaterRouteDurationLabel } from '../../utilities/public-booking-trip-display';
 import { defaultPreparationMinutes, timeOnWaterMinutes } from '../../utilities/water-route-times';
 import { UserFacingError } from '../../utilities/user-facing-error';
-import { parseWholeNumber } from '../../validation/zod-fields';
+import { parseWholeNumber, WHOLE_NUMBER_MAX } from '../../validation/zod-fields';
 import AppPolylineTraceField from './AppPolylineTraceField.vue';
 import AppWholeNumberField from '../ui/AppWholeNumberField.vue';
 
@@ -108,7 +108,10 @@ const DEFAULT_WATER_ROUTE_TRACE_GEOJSON =
     '{"type":"LineString","coordinates":[[-73.5673,45.5017],[-73.5540,45.5080]]}';
 
 const formRef = useTemplateRef<QForm>('formRef');
-const waterRouteFormSchema = createWaterRouteFormSchema(t);
+const waterRouteFormSchema = createWaterRouteFormSchema(t, () => ({
+    durationMinutes: editedRoute.value?.duration_minutes,
+    preparationMinutes: editedRoute.value?.preparation_minutes,
+}));
 const form = useForm<WaterRouteFormValues>({
     validationSchema: waterRouteFormSchema,
     initialValues: createEmptyWaterRouteFormValues(),
@@ -132,13 +135,13 @@ const [durationMinutes, durationMinutesProps] = quasarField('durationMinutes');
 const [preparationMinutes, preparationMinutesProps] = quasarField('preparationMinutes');
 const [traceGeoJson, traceGeoJsonProps] = quasarField('traceGeoJson');
 
-/** Empty while one of the two fields is not valid. */
+/** Empty while one of the two fields is not valid, or for a time too long to mean something. */
 const timeOnWaterLabel = computed((): string => {
     const minutes = timeOnWaterMinutes(
         parseWholeNumber(values.durationMinutes),
         parseWholeNumber(values.preparationMinutes),
     );
-    return minutes === null
+    return minutes === null || minutes > WHOLE_NUMBER_MAX
         ? ''
         : t('waterRoutesList.timeOnWater', { duration: formatWaterRouteDurationLabel(minutes, t) });
 });

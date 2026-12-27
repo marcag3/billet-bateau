@@ -2,6 +2,7 @@
 
 namespace App\Data\PowerSync\Values;
 
+use App\Support\NumberLimits;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -58,17 +59,27 @@ final class TicketSetupParser
         }
 
         $min = $ticketSetup['min_per_booking'] ?? 0;
-        if (! is_int($min) || $min < 0) {
+        if (self::isTooLarge($min)) {
+            $errors[] = __('The minimum tickets per booking cannot be more than :max.', ['max' => NumberLimits::INTEGER_COLUMN]);
+        } elseif (! is_int($min) || $min < 0) {
             $errors[] = __('ticket_setup.min_per_booking must be a non-negative integer.');
         }
 
         // Null means unlimited.
         $max = $ticketSetup['max_per_booking'] ?? 0;
-        if (! is_int($max) || $max < 0) {
+        if (self::isTooLarge($max)) {
+            $errors[] = __('The maximum tickets per booking cannot be more than :max.', ['max' => NumberLimits::INTEGER_COLUMN]);
+        } elseif (! is_int($max) || $max < 0) {
             $errors[] = __('ticket_setup.max_per_booking must be a non-negative integer.');
         }
 
         return $errors;
+    }
+
+    /** JSON gives a float for what an integer of PHP cannot hold. */
+    private static function isTooLarge(mixed $number): bool
+    {
+        return (is_int($number) || is_float($number)) && $number > NumberLimits::INTEGER_COLUMN;
     }
 
     /**

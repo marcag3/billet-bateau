@@ -5,6 +5,7 @@ namespace App\Data\PowerSync\WaterRoutes;
 use App\Data\PowerSync\Casts\GeoJsonLineStringCast;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
 use App\Rules\GeoJsonLineStringRule;
+use App\Support\NumberLimits;
 use Clickbar\Magellan\Data\Geometries\LineString;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Spatie\LaravelData\Attributes\WithCast;
@@ -32,10 +33,10 @@ final class WaterRoutePutData extends Data
     {
         return [
             'program_id' => ['nullable', 'ulid'],
-            'duration_minutes' => ['required', 'integer', 'min:1'],
+            'duration_minutes' => ['required', 'integer', 'min:1', 'max:'.NumberLimits::WHOLE_NUMBER],
             'trace' => ['nullable', 'string', new GeoJsonLineStringRule],
             'name' => ['nullable', 'string', 'max:255'],
-            'preparation_minutes' => ['nullable', 'integer', 'min:0'],
+            'preparation_minutes' => ['nullable', 'integer', 'min:0', 'max:'.NumberLimits::WHOLE_NUMBER],
         ];
     }
 }

@@ -163,7 +163,7 @@ const boatSwitcherOptions = computed(() =>
 );
 
 const formRef = useTemplateRef<QForm>("formRef");
-const editSchema = createBoatCreateFormSchema(t);
+const editSchema = createBoatCreateFormSchema(t, () => currentBoat.value);
 const form = useForm<BoatCreateFormValues>({
     validationSchema: editSchema,
     initialValues: {

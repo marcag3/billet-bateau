@@ -47,6 +47,7 @@
 
             <AppTicketSetupFields
                 :model-value="modelValue"
+                :saved="savedTicketSetup"
                 :program-id="programId"
                 @update:model-value="patchModel($event)"
             />
@@ -112,7 +113,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { SlotFormState } from "../../models/template-day-slots/template-day-slot-form";
+import type { SlotFormState, TicketSetupFormState } from "../../models/template-day-slots/template-day-slot-form";
 import { useProgramProductDetails } from "../../composables/useProgramProductDetails";
 import { slotProduct } from "../../utilities/template-day-slot";
 import AppProductSelectField from "../organisms/AppProductSelectField.vue";
@@ -121,6 +122,8 @@ import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 
 const props = defineProps<{
     modelValue: SlotFormState;
+    /** Null for a new slot. */
+    savedTicketSetup: TicketSetupFormState | null;
     programId: string;
     editingSlotId: string | null;
     /** Its capacity, boat type and route when it was saved, to choose a product again. */

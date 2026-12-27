@@ -34,6 +34,7 @@ export default {
         wholeNumberFromZero: "Entrez un nombre entier, 0 ou plus.",
         wholeNumberFromOne: "Entrez un nombre entier d'au moins 1.",
         tooLong: "Trop long : {max} caractères au maximum.",
+        tooLarge: "Trop grand : {max} au maximum.",
         backToPrograms: "Retour aux programmes",
         mainMenu: "Menu principal",
         switchWorkspaceContext: "Changer de contexte",
@@ -884,6 +885,7 @@ export default {
         validationTitleRequired: "Le titre est obligatoire.",
         validationPrice:
             "Entrez un prix en dollars, avec deux décimales au plus (ex. 12,50).",
+        validationPriceTooHigh: "Prix trop élevé : 99\u00a0999,99\u00a0$ au maximum.",
         validationMaxGteMin:
             "Le maximum doit être supérieur ou égal au minimum.",
         validationDependencyPairRequired:

@@ -26,6 +26,7 @@
             />
             <AppTicketSetupFields
                 v-model="ticketSetup"
+                :saved="seed?.ticketSetup"
                 :program-id="programId"
                 :disable="fieldsDisabled"
             />
@@ -76,7 +77,7 @@ const emptyValues = (): TripUpsertFormValues =>
         ticketSetup: createEmptyTicketSetup(),
     }) as unknown as TripUpsertFormValues;
 
-const tripSchema = createTripUpsertFormSchema(t);
+const tripSchema = createTripUpsertFormSchema(t, () => props.seed?.ticketSetup);
 const form = useForm<TripUpsertFormValues>({
     validationSchema: tripSchema,
     initialValues: emptyValues(),

@@ -11,14 +11,14 @@ import { parseWholeNumber } from '../../validation/zod-fields';
 /** All of them go to the `q-input`. */
 defineProps</* @vue-ignore */ Omit<QInputProps, 'modelValue' | 'onUpdate:modelValue' | 'type'>>();
 
-/** What is typed stays a text while it is not a whole number, for the form to refuse it. */
+/** What is typed stays a text while it is not a whole number, or has too many digits for one: the form refuses it. */
 const model = defineModel<number | string | null>({ required: true });
 
 const typed = computed({
     get: () => model.value,
     set: (text) => {
         const number = parseWholeNumber(text);
-        model.value = Number.isNaN(number) ? text : number;
+        model.value = Number.isNaN(number) || number === Number.MAX_SAFE_INTEGER ? text : number;
     },
 });
 </script>

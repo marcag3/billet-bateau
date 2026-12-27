@@ -166,6 +166,22 @@ it('refuses a limit that is not a whole number, and keeps it to be corrected', a
     expect(savedSetup()).toBe(STORED);
 });
 
+it('refuses a limit that is too large, unless the trip already has it', async () => {
+    const stored = JSON.stringify({ ...JSON.parse(STORED), max_per_booking: 20_000 });
+    const savedSetup = await openTrip(stored);
+    const maximum = () => field(fr.templateDaysList.maxPerBooking)!;
+    await type(fr.templateDaysList.maxPerBooking, '20001');
+    await submit();
+
+    expect(maximum().closest('.q-field')?.textContent).toContain('Trop grand : 9999 au maximum.');
+    expect(savedSetup()).toBe(stored);
+
+    await type(fr.templateDaysList.maxPerBooking, '20000');
+    await type(fr.templateDaysList.minPerBooking, '3');
+    await submit();
+    expect(JSON.parse(savedSetup()!)).toMatchObject({ min_per_booking: 3, max_per_booking: 20_000 });
+});
+
 it('adds constraints to a trip, once a ticket type is chosen', async () => {
     const savedSetup = await openTrip(null);
     await choose('.q-dialog .q-radio', fr.templateDaysList.ticketPolicyCustom);

@@ -5,6 +5,7 @@ namespace App\Data\PowerSync\Products;
 use App\Data\PowerSync\Casts\TrimmedNullableStringCast;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
 use App\Support\Media\ImageUpload;
+use App\Support\NumberLimits;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Spatie\LaravelData\Attributes\WithCast;
@@ -40,7 +41,7 @@ final class ProductPutData extends Data
             'program_id' => ['nullable', 'ulid', 'exists:programs,id'],
             'name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:65535'],
-            'capacity' => ['required', 'integer', 'min:1'],
+            'capacity' => ['required', 'integer', 'min:1', 'max:'.NumberLimits::WHOLE_NUMBER],
             'boat_type_id' => ['nullable', 'ulid', 'exists:boat_types,id'],
             'water_route_id' => ['nullable', 'ulid', 'exists:water_routes,id'],
             'banner_object_key' => [

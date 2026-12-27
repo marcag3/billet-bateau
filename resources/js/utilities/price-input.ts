@@ -1,6 +1,3 @@
-/** The largest price that the INTEGER column of PostgreSQL holds. */
-const MAX_PRICE_CENTS = 2_147_483_647;
-
 /** Dollars, with spaces between the thousands or none, then up to two decimals after a comma or a point. */
 const PRICE_PATTERN = /^(\d{1,3}(?: \d{3})+|\d*)(?:[.,](\d{1,2}))?$/;
 
@@ -16,8 +13,7 @@ export function parsePriceInput(text: string): number | null | undefined {
     if (dollars === '' && decimals === '') {
         return undefined;
     }
-    const cents = Number(dollars.replaceAll(' ', '') + decimals.padEnd(2, '0'));
-    return cents <= MAX_PRICE_CENTS ? cents : undefined;
+    return Number(dollars.replaceAll(' ', '') + decimals.padEnd(2, '0'));
 }
 
 /** The text of a price field: « 12,50 » in French, "12.50" in English, empty without a price. */

@@ -4,6 +4,7 @@ namespace App\Data\PowerSync\Boats;
 
 use App\Data\PowerSync\Casts\TrimmedNullableStringCast;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
+use App\Support\NumberLimits;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
@@ -33,7 +34,7 @@ final class BoatPatchData extends Data
         return [
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'notes' => ['sometimes', 'nullable', 'string'],
-            'capacity' => ['sometimes', 'required', 'integer', 'min:0'],
+            'capacity' => ['sometimes', 'required', 'integer', 'min:0', 'max:'.NumberLimits::WHOLE_NUMBER],
             'boat_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:boat_types,id'],
             'program_id' => ['sometimes', 'nullable', 'ulid', 'exists:programs,id'],
         ];

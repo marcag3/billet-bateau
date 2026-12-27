@@ -7,7 +7,6 @@ use App\Models\Booking;
 use App\Models\Program;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
-use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 
 final class BookingMailFormatter
@@ -66,7 +65,7 @@ final class BookingMailFormatter
 
         $parts = array_values(array_filter([
             $total->price_cents > 0
-                ? (string) Number::currency($total->price_cents / 100, 'CAD', app()->getLocale() === 'fr' ? 'fr_CA' : 'en_CA')
+                ? Price::format($total->price_cents)
                 : null,
             $total->has_pay_what_you_can ? __('Prix libre') : null,
             $total->has_unlisted_price ? __('Prix non indiqué') : null,

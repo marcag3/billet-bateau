@@ -124,6 +124,7 @@ const formRef = useTemplateRef<QForm>("formRef");
 const ticketTypeFormSchema = computed(() =>
     createTicketTypeFormSchema(t, {
         editingTicketTypeId: props.editingTicketTypeId ?? null,
+        saved: () => props.seed,
     }),
 );
 const form = useForm<TicketTypeFormValues>({

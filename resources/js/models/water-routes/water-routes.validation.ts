@@ -1,12 +1,15 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
-import { zRequiredWholeNumber } from '../../validation/zod-fields';
+import { WHOLE_NUMBER_MAX, zRequiredWholeNumber, type SavedNumbers } from '../../validation/zod-fields';
 import { defaultPreparationMinutes } from '../../utilities/water-route-times';
 import { isPersistableLineStringGeoJson } from '../../utilities/geojson-line-string';
 import { boatEntityNameSchema, type Translator } from '../boats/boats.validation';
 
-function createWaterRouteFormZodSchema(t: Translator) {
+type SavedTimes = SavedNumbers<'durationMinutes' | 'preparationMinutes'>;
+
+function createWaterRouteFormZodSchema(t: Translator, saved?: SavedTimes) {
     const preparationInvalid = t('waterRoutesList.preparationInvalid');
+    const tooLarge = t('common.tooLarge', { max: WHOLE_NUMBER_MAX });
 
     return z.object({
         name: boatEntityNameSchema(t),
@@ -14,8 +17,16 @@ function createWaterRouteFormZodSchema(t: Translator) {
             1,
             t('waterRoutesList.durationRequired'),
             t('common.wholeNumberFromOne'),
+            tooLarge,
+            () => saved?.()?.durationMinutes,
         ),
-        preparationMinutes: zRequiredWholeNumber(0, preparationInvalid, preparationInvalid),
+        preparationMinutes: zRequiredWholeNumber(
+            0,
+            preparationInvalid,
+            preparationInvalid,
+            tooLarge,
+            () => saved?.()?.preparationMinutes,
+        ),
         traceGeoJson: z.string().refine(
             (v) => {
                 const trimmed = v.trim();
@@ -43,6 +54,6 @@ export function createEmptyWaterRouteFormValues(): WaterRouteFormValues {
     };
 }
 
-export function createWaterRouteFormSchema(t: Translator) {
-    return toTypedSchema(createWaterRouteFormZodSchema(t));
+export function createWaterRouteFormSchema(t: Translator, saved?: SavedTimes) {
+    return toTypedSchema(createWaterRouteFormZodSchema(t, saved));
 }

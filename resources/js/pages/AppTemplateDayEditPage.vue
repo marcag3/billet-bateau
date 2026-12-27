@@ -62,6 +62,7 @@
 
             <q-card-section>
                 <AppTemplateDaySlotForm ref="templateDaySlotFormRef" v-model="slotForm" :program-id="programId"
+                    :saved-ticket-setup="savedTicketSetup"
                     :editing-slot-id="editingSlotId" :former-details="formerSlotDetails"
                     :is-saving-slot="isSavingSlot" :is-deleting-slot="isDeletingSlot" @submit="submitSlotDialog"
                     @delete-request="confirmDeleteSlotFromDialog" />
@@ -349,11 +350,11 @@ const slotDialogOpen = ref(false);
 const editingSlotId = ref<string | null>(null);
 const slotForm = ref<SlotFormState>(createEmptySlotForm());
 const { hasChanges: hasSlotChanges, markUnchanged: markSlotUnchanged } = useFormBaseline(() => slotForm.value);
-const formerSlotDetails = computed(() => {
-    const slot = sortedSlots.value.find(({ id }) => id === editingSlotId.value);
-
-    return slot === undefined ? "" : shapeDetails(slot);
-});
+const editedSlot = computed(() => sortedSlots.value.find(({ id }) => id === editingSlotId.value));
+const formerSlotDetails = computed(() => (editedSlot.value === undefined ? "" : shapeDetails(editedSlot.value)));
+const savedTicketSetup = computed(() =>
+    editedSlot.value === undefined ? null : parseTicketSetup(editedSlot.value.ticket_setup),
+);
 const isSavingSlot = ref(false);
 const isDeletingSlot = ref(false);
 const templateDaySlotFormRef = ref<{
@@ -486,9 +487,9 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
         return;
     }
 
-    const [ticketSetupError] = Object.values(ticketSetupErrors(form));
+    const [ticketSetupError] = Object.values(ticketSetupErrors(form, t, savedTicketSetup.value));
     if (ticketSetupError !== undefined) {
-        $q.notify({ type: "negative", message: t(ticketSetupError) });
+        $q.notify({ type: "negative", message: ticketSetupError });
         return;
     }
 

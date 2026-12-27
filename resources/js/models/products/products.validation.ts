@@ -3,8 +3,10 @@ import { z } from "zod";
 import {
     coerceStringInput,
     NAME_MAX_LENGTH,
+    WHOLE_NUMBER_MAX,
     zRequiredName,
     zRequiredWholeNumber,
+    type SavedNumbers,
 } from "../../validation/zod-fields";
 
 export type Translator = (key: string, named?: Record<string, unknown>) => string;
@@ -17,7 +19,7 @@ const optionalIdSchema = z.preprocess(
     z.string().nullable(),
 );
 
-function createProductUpsertFormZodSchema(t: Translator) {
+function createProductUpsertFormZodSchema(t: Translator, saved?: SavedNumbers<"capacity">) {
     return z.object({
         name: zRequiredName(t("productsList.nameRequired"), t("common.tooLong", { max: NAME_MAX_LENGTH })),
         description: z.preprocess(
@@ -28,6 +30,8 @@ function createProductUpsertFormZodSchema(t: Translator) {
             1,
             t("productsList.capacityRequired"),
             t("common.wholeNumberFromOne"),
+            t("common.tooLarge", { max: WHOLE_NUMBER_MAX }),
+            () => saved?.()?.capacity,
         ),
         boatTypeId: optionalIdSchema,
         waterRouteId: optionalIdSchema,
@@ -48,6 +52,6 @@ export function createEmptyProductUpsertFormValues(): ProductUpsertFormValues {
     };
 }
 
-export function createProductUpsertFormSchema(t: Translator) {
-    return toTypedSchema(createProductUpsertFormZodSchema(t));
+export function createProductUpsertFormSchema(t: Translator, saved?: SavedNumbers<"capacity">) {
+    return toTypedSchema(createProductUpsertFormZodSchema(t, saved));
 }

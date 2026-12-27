@@ -1,7 +1,8 @@
 import { enableAutoUnmount, flushPromises, type VueWrapper } from '@vue/test-utils';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref, shallowRef, type Component } from 'vue';
 import AppPolylineTraceField from '../../components/molecules/AppPolylineTraceField.vue';
+import AppProductForm from '../../components/molecules/AppProductForm.vue';
 import AppWaterRouteForm from '../../components/molecules/AppWaterRouteForm.vue';
 import AppBoatEditPage from '../../pages/AppBoatEditPage.vue';
 import AppProgramEditPage from '../../pages/AppProgramEditPage.vue';
@@ -38,6 +39,7 @@ async function mountForm(form: Component, props: Record<string, unknown> = {}) {
             { id: 'two', name: 'Deux', ...waterRoute },
         ]),
         boat_types: localCollection([]),
+        products: localCollection([]),
         program_user: localCollection([]),
     };
     mocks.route = reactive({ params: { programId: program_id, boatId: 'one' } });
@@ -92,6 +94,47 @@ it('keeps the name typed for a route when a sync changes it, but not for the nex
     await wrapper.setProps({ waterRouteId: 'two' });
     await flushPromises();
     expect(value(fr.waterRoutesList.name)).toBe('Deux');
+});
+
+describe('a record whose numbers are older than the limit', () => {
+    const rename = async (wrapper: VueWrapper, label: string) => {
+        await input(wrapper, label).setValue('Après');
+        await wrapper.get('form').trigger('submit');
+    };
+
+    it('lets a boat save its name', async () => {
+        const { wrapper, collections } = await mountForm(AppBoatEditPage);
+        collections.boats.update('one', (draft) => Object.assign(draft, { capacity: 20_000 }));
+        await flushPromises();
+        await rename(wrapper, fr.boatsList.name);
+
+        await vi.waitFor(() => expect(collections.boats.get('one')).toMatchObject({ name: 'Après', capacity: 20_000 }));
+    });
+
+    it('lets a route save its name', async () => {
+        const { wrapper, collections } = await mountForm(AppWaterRouteForm, { programId: program_id, waterRouteId: 'one' });
+        const times = { duration_minutes: 30_000, preparation_minutes: 20_000 };
+        collections.water_routes.update('one', (draft) => Object.assign(draft, times));
+        await flushPromises();
+        await rename(wrapper, fr.waterRoutesList.name);
+
+        await vi.waitFor(() => expect(collections.water_routes.get('one')).toMatchObject({ name: 'Après', ...times }));
+    });
+
+    it('lets a product save its name', async () => {
+        const submitFn = vi.fn().mockResolvedValue('product-1');
+        const { wrapper } = await mountForm(AppProductForm, {
+            programId: program_id,
+            persistedProductId: 'product-1',
+            seed: { name: 'Un', capacity: 20_000 },
+            submitFn,
+        });
+        await rename(wrapper, fr.productsList.name);
+
+        await vi.waitFor(() =>
+            expect(submitFn).toHaveBeenCalledWith(expect.objectContaining({ name: 'Après', capacity: 20_000 })),
+        );
+    });
 });
 
 it('keeps what is typed for a program, and shows what changed elsewhere', async () => {

@@ -158,6 +158,18 @@ it.each(['abc', '-5', '12,505', '1,250.00'])('refuses « %s » with an error at 
     expect(saved()).toEqual([{ title: 'Adulte', price_cents: 2500 }]);
 });
 
+it('refuses a price above the maximum, unless the ticket type already has it', async () => {
+    const saved = await openModal({ editing: 12_345_678 });
+    await type(price(), '123456,79');
+    await click(fr.ticketTypesList.save);
+    expect(errorOf(price())).toBe('Prix trop élevé : 99\u00a0999,99\u00a0$ au maximum.');
+
+    await type(price(), '123456,78');
+    await type(field(/^Titre$/), 'Aîné');
+    await click(fr.ticketTypesList.save);
+    expect(saved()).toEqual([{ title: 'Aîné', price_cents: 12_345_678 }]);
+});
+
 describe('limits per purchase', () => {
     const minimum = () => field(/^Minimum par achat/);
     const maximum = () => field(/^Maximum par achat/);
@@ -174,6 +186,15 @@ describe('limits per purchase', () => {
         await type(maximum(), '3');
         await click(fr.ticketTypesList.save);
         expect(rows()).toMatchObject([{ max_per_purchase: 3 }]);
+    });
+
+    it('keeps numbers older than the limit while another field changes', async () => {
+        const limits = { min_per_purchase: 20_000, max_per_purchase: 30_000 };
+        const { rows } = await openModal({ editing: 2500, limits });
+        await type(field(/^Titre$/), 'Aîné');
+        await click(fr.ticketTypesList.save);
+
+        expect(rows()).toMatchObject([{ title: 'Aîné', ...limits }]);
     });
 
     it('has no maximum once it is erased', async () => {

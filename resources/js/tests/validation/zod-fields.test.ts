@@ -16,7 +16,7 @@ describe('optional fields', () => {
             filled: ' (514) 555-1234 ',
             empty: '',
         },
-        zOptionalWholeNumber: { field: zodFields.zOptionalWholeNumber(0, 'Invalid'), filled: '12', empty: '' },
+        zOptionalWholeNumber: { field: zodFields.zOptionalWholeNumber(0, 'Invalid', 'Too large'), filled: '12', empty: '' },
         powerSyncNullableIsoDate: {
             field: zodFields.powerSyncNullableIsoDate(),
             filled: '2026-05-31T14:30:00.000Z',

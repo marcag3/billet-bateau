@@ -83,6 +83,8 @@ import AppWholeNumberField from "../ui/AppWholeNumberField.vue";
 
 const props = defineProps<{
     modelValue: TicketSetupFormState;
+    /** What the slot or the trip already has. */
+    saved?: TicketSetupFormState | null;
     programId: string;
     disable?: boolean;
 }>();
@@ -118,9 +120,7 @@ const rules = computed(() => {
     const form = props.modelValue;
     const rule = (field: "allowedTicketTypeIds" | "minPerBooking" | "maxPerBooking") => [
         (value: unknown): true | string => {
-            const error = ticketSetupErrors({ ...form, [field]: value })[field];
-
-            return error === undefined || t(error);
+            return ticketSetupErrors({ ...form, [field]: value }, t, props.saved)[field] ?? true;
         },
     ];
 

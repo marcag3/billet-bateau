@@ -6,9 +6,9 @@ import { isValidCalendarDateYmd } from '../../utilities/program-timezone-datetim
 import { ticketSetupErrors, type TicketSetupFormState } from '../template-day-slots/template-day-slot-form';
 import { isValidTimeHm } from '../../utilities/trip-departure-query';
 
-export type Translator = (key: string) => string;
+export type Translator = (key: string, named?: Record<string, unknown>) => string;
 
-function buildTripUpsertZodSchema(t: Translator) {
+function buildTripUpsertZodSchema(t: Translator, savedTicketSetup?: () => TicketSetupFormState | undefined) {
     return z
         .object({
             scheduledDepartureDate: z
@@ -29,8 +29,10 @@ function buildTripUpsertZodSchema(t: Translator) {
             ticketSetup: z
                 .custom<TicketSetupFormState>((value) => value != null)
                 .superRefine((ticketSetup, ctx) => {
-                    for (const [field, error] of Object.entries(ticketSetupErrors(ticketSetup))) {
-                        ctx.addIssue({ code: z.ZodIssueCode.custom, message: t(error), path: [field] });
+                    for (const [field, error] of Object.entries(
+                        ticketSetupErrors(ticketSetup, t, savedTicketSetup?.()),
+                    )) {
+                        ctx.addIssue({ code: z.ZodIssueCode.custom, message: error, path: [field] });
                     }
                 }),
         })
@@ -56,6 +58,6 @@ export function buildTripUpsertZodSchemaForTests(t: Translator) {
     return buildTripUpsertZodSchema(t);
 }
 
-export function createTripUpsertFormSchema(t: Translator) {
-    return toTypedSchema(buildTripUpsertZodSchema(t));
+export function createTripUpsertFormSchema(t: Translator, savedTicketSetup?: () => TicketSetupFormState | undefined) {
+    return toTypedSchema(buildTripUpsertZodSchema(t, savedTicketSetup));
 }

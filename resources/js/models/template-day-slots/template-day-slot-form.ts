@@ -1,3 +1,5 @@
+import { parseWholeNumber, WHOLE_NUMBER_MAX } from "../../validation/zod-fields";
+
 /** The `ticket_setup` column that template day slots and trips share, as their forms edit it. */
 export interface TicketSetupFormState {
     ticketPolicy: "defaults" | "custom";
@@ -67,27 +69,43 @@ export function parseTicketSetup(
     return createEmptyTicketSetup();
 }
 
-/** The translation keys of what is wrong, by field. The server refuses most of it, and drops the write. */
+/**
+ * What is wrong, by field. The server refuses most of it, and drops the write.
+ *
+ * @param saved What the slot or the trip already has. Its limits are accepted as they are: they may be older than
+ * `WHOLE_NUMBER_MAX`.
+ */
 export function ticketSetupErrors(
     form: TicketSetupFormState,
+    t: (key: string, named?: Record<string, unknown>) => string,
+    saved?: TicketSetupFormState | null,
 ): Partial<Record<"allowedTicketTypeIds" | "minPerBooking" | "maxPerBooking", string>> {
     if (form.ticketPolicy !== "custom") {
         return {};
     }
-    const min = form.minPerBooking ?? 1;
-    const max = form.maxPerBooking;
-    const isCount = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1;
+    const min = parseWholeNumber(form.minPerBooking) ?? 1;
+    const max = parseWholeNumber(form.maxPerBooking);
+    const problem = (count: number, savedCount: number | string | null | undefined): string | undefined => {
+        if (!(count >= 1)) {
+            return t("common.wholeNumberFromOne");
+        }
+        return count > WHOLE_NUMBER_MAX && count !== savedCount
+            ? t("common.tooLarge", { max: WHOLE_NUMBER_MAX })
+            : undefined;
+    };
+    const minProblem = problem(min, saved?.minPerBooking);
+    const maxProblem =
+        max === null
+            ? undefined
+            : (problem(max, saved?.maxPerBooking) ??
+              (minProblem === undefined && max < min ? t("templateDaysList.maxGteMin") : undefined));
 
     return {
         ...(form.allowedTicketTypeIds.length === 0
-            ? { allowedTicketTypeIds: "templateDaysList.allowedTicketTypesRequired" }
+            ? { allowedTicketTypeIds: t("templateDaysList.allowedTicketTypesRequired") }
             : {}),
-        ...(!isCount(min) ? { minPerBooking: "common.wholeNumberFromOne" } : {}),
-        ...(max !== null && !isCount(max)
-            ? { maxPerBooking: "common.wholeNumberFromOne" }
-            : isCount(max) && isCount(min) && max < min
-              ? { maxPerBooking: "templateDaysList.maxGteMin" }
-              : {}),
+        ...(minProblem === undefined ? {} : { minPerBooking: minProblem }),
+        ...(maxProblem === undefined ? {} : { maxPerBooking: maxProblem }),
     };
 }
 

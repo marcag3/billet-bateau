@@ -2,6 +2,7 @@
 
 namespace App\Data\PowerSync\TemplateDaySlots;
 
+use App\Support\NumberLimits;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Data;
@@ -27,9 +28,9 @@ final class TemplateDaySlotPatchData extends Data
     public static function rules(): array
     {
         return [
-            'sort_order' => ['sometimes', 'integer', 'min:0'],
+            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:'.NumberLimits::INTEGER_COLUMN],
             'departure_time' => ['sometimes', 'nullable', 'string', 'regex:/^([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d$/'],
-            'capacity' => ['sometimes', 'integer', 'min:1'],
+            'capacity' => ['sometimes', 'integer', 'min:1', 'max:'.NumberLimits::INTEGER_COLUMN],
             'boat_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:boat_types,id'],
             'water_route_id' => ['sometimes', 'nullable', 'ulid', 'exists:water_routes,id'],
             'internal_notes' => ['sometimes', 'nullable', 'string', 'max:2000'],

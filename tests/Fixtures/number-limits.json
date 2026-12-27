@@ -1,0 +1,13 @@
+{
+    "description": "The largest number that each field takes. PHPUnit sends one more to the server, and Vitest types it in the forms: both must refuse it, at the same limit. Prices are in cents.",
+    "cases": [
+        { "type": "boats", "column": "capacity", "max": 9999 },
+        { "type": "products", "column": "capacity", "max": 9999 },
+        { "type": "water_routes", "column": "duration_minutes", "max": 9999 },
+        { "type": "water_routes", "column": "preparation_minutes", "max": 9999 },
+        { "type": "ticket_types", "column": "price_cents", "max": 9999999 },
+        { "type": "ticket_types", "column": "min_per_purchase", "max": 9999 },
+        { "type": "ticket_types", "column": "max_per_purchase", "max": 9999 },
+        { "type": "ticket_types", "column": "max_per_reference_ticket", "max": 9999 }
+    ]
+}

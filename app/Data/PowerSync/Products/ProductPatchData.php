@@ -5,6 +5,7 @@ namespace App\Data\PowerSync\Products;
 use App\Data\PowerSync\Casts\TrimmedNullableStringCast;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
 use App\Support\Media\ImageUpload;
+use App\Support\NumberLimits;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
@@ -42,7 +43,7 @@ final class ProductPatchData extends Data
             'program_id' => ['sometimes', 'nullable', 'ulid', 'exists:programs,id'],
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'description' => ['sometimes', 'nullable', 'string', 'max:65535'],
-            'capacity' => ['sometimes', 'required', 'integer', 'min:1'],
+            'capacity' => ['sometimes', 'required', 'integer', 'min:1', 'max:'.NumberLimits::WHOLE_NUMBER],
             'boat_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:boat_types,id'],
             'water_route_id' => ['sometimes', 'nullable', 'ulid', 'exists:water_routes,id'],
             'banner_object_key' => [

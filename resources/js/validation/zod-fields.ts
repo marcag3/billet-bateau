@@ -9,31 +9,59 @@ export function coerceStringInput(raw: unknown): string {
 
 /**
  * A whole number typed in a form: null when empty, NaN for anything else, a fraction or a negative number included.
+ * Past `Number.MAX_SAFE_INTEGER`, where digits get lost, it gives that one.
  */
 export function parseWholeNumber(raw: unknown): number | null {
     const text = String(raw ?? '').trim();
     if (text === '') {
         return null;
     }
-    return /^\d+$/.test(text) ? Number(text) : NaN;
+    return /^\d+$/.test(text) ? Math.min(Number(text), Number.MAX_SAFE_INTEGER) : NaN;
 }
+
+/** For the seats, minutes and tickets that staff type. Same limit as `App\Support\NumberLimits::WHOLE_NUMBER`. */
+export const WHOLE_NUMBER_MAX = 9999;
 
 /**
- * Optional whole number: an empty field becomes null.
+ * Gives the numbers that the record already has, by field of its form. They are accepted as they are: they may be
+ * older than the limit.
  */
-export function zOptionalWholeNumber(min: number, invalidMessage: string) {
-    return z.preprocess(
-        parseWholeNumber,
-        z.number({ error: invalidMessage }).int(invalidMessage).min(min, invalidMessage).nullable(),
-    );
+export type SavedNumbers<Field extends string> = () => Partial<Record<Field, number | null>> | null | undefined;
+
+/**
+ * Optional whole number, up to `WHOLE_NUMBER_MAX`: an empty field becomes null.
+ *
+ * @param savedNumber Gives the one that the record already has, as in `SavedNumbers`.
+ */
+export function zOptionalWholeNumber(
+    min: number,
+    invalidMessage: string,
+    tooLargeMessage: string,
+    savedNumber: () => number | null | undefined = () => null,
+) {
+    return z
+        .preprocess(
+            parseWholeNumber,
+            z.number({ error: invalidMessage }).int(invalidMessage).min(min, invalidMessage).nullable(),
+        )
+        .refine((value) => value === null || value <= WHOLE_NUMBER_MAX || value === savedNumber(), {
+            message: tooLargeMessage,
+            // The rules on several fields then wait for this one.
+            abort: true,
+        });
 }
 
-export function zRequiredWholeNumber(min: number, requiredMessage: string, invalidMessage: string) {
-    return zOptionalWholeNumber(min, invalidMessage).refine((value): value is number => value !== null, {
-        message: requiredMessage,
-        // The rules on several fields then wait for this one.
-        abort: true,
-    });
+export function zRequiredWholeNumber(
+    min: number,
+    requiredMessage: string,
+    invalidMessage: string,
+    tooLargeMessage: string,
+    savedNumber?: () => number | null | undefined,
+) {
+    return zOptionalWholeNumber(min, invalidMessage, tooLargeMessage, savedNumber).refine(
+        (value): value is number => value !== null,
+        { message: requiredMessage, abort: true },
+    );
 }
 
 /**

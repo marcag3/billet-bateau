@@ -1,6 +1,12 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
-import { NAME_MAX_LENGTH, zRequiredName, zRequiredWholeNumber } from '../../validation/zod-fields';
+import {
+    NAME_MAX_LENGTH,
+    WHOLE_NUMBER_MAX,
+    zRequiredName,
+    zRequiredWholeNumber,
+    type SavedNumbers,
+} from '../../validation/zod-fields';
 
 export type Translator = (key: string, named?: Record<string, unknown>) => string;
 
@@ -16,10 +22,16 @@ const boatTypeIdValueSchema = z.preprocess(
     z.string().nullable(),
 );
 
-function createBoatCreateZodSchema(t: Translator) {
+function createBoatCreateZodSchema(t: Translator, saved?: SavedNumbers<'capacity'>) {
     return z.object({
         name: boatEntityNameSchema(t),
-        capacity: zRequiredWholeNumber(0, t('boatsList.capacityRequired'), t('common.wholeNumberFromZero')),
+        capacity: zRequiredWholeNumber(
+            0,
+            t('boatsList.capacityRequired'),
+            t('common.wholeNumberFromZero'),
+            t('common.tooLarge', { max: WHOLE_NUMBER_MAX }),
+            () => saved?.()?.capacity,
+        ),
         notes: z.string(),
         boatTypeId: boatTypeIdValueSchema,
     });
@@ -30,6 +42,6 @@ export type BoatCreateFormValues = z.infer<ReturnType<typeof createBoatCreateZod
 /**
  * Create-boat form — same payload shape as createBoatRow.
  */
-export function createBoatCreateFormSchema(t: Translator) {
-    return toTypedSchema(createBoatCreateZodSchema(t));
+export function createBoatCreateFormSchema(t: Translator, saved?: SavedNumbers<'capacity'>) {
+    return toTypedSchema(createBoatCreateZodSchema(t, saved));
 }
