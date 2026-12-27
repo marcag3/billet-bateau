@@ -1,8 +1,8 @@
 export type SearchableRow = Record<string, unknown>;
 
-/** Staff type « helene » for « Hélène ». */
+/** Staff type « helene » for « Hélène », and a normal space for the no-break one of a pasted number. */
 export function foldForSearch(text: string): string {
-    return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    return text.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').toLowerCase();
 }
 
 /** A local number, without its area code. Fewer digits may be a time or a part of a date. */

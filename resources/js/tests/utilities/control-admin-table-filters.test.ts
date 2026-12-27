@@ -37,6 +37,23 @@ describe('control-admin-table-filters', () => {
         expect(filterRowsBySearch(rows, 'HÉLÈNE', [(row) => row.name])).toEqual([rows[0], rows[1]]);
     });
 
+    it.each([
+        ['a no-break space', '\u00a0'],
+        ['a narrow no-break space', '\u202f'],
+        ['two spaces', '  '],
+    ])('filterRowsBySearch reads %s as a space, in the search and in the rows', (_kind, space) => {
+        const typed = { name: 'Jean Tremblay', phone: '438 555-0100', departure: '14 h 30' };
+        const pasted = { name: `Jean${space}Tremblay`, phone: `438${space}555-0100`, departure: `14${space}h${space}30` };
+        const rows = [typed, pasted, { name: 'Bob', phone: '514 555-0199', departure: '9 h' }];
+        const find = (text: string) =>
+            filterRowsBySearch(rows, text, [(row) => row.name, (row) => row.phone, (row) => row.departure], (row) => row.phone);
+
+        for (const text of ['438 555', 'jean tremblay', '14 h']) {
+            expect(find(text)).toEqual([typed, pasted]);
+            expect(find(text.replaceAll(' ', space))).toEqual([typed, pasted]);
+        }
+    });
+
     describe('filterRowsBySearch by phone number', () => {
         const guest = { name: 'Julie', phone: '+15145550100', departure: '25 déc. 2026, 14:30' };
         const find = (text: string, rows = [guest]) =>

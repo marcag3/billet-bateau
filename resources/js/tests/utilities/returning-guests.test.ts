@@ -149,6 +149,10 @@ describe('findGuests', () => {
         expect(find('MÀR')).toEqual(['Marie Côté', 'Luc Martin', 'Omar Diallo']);
     });
 
+    it('finds a name pasted with a no-break space', () => {
+        expect(find('marie\u00a0côté')).toEqual(['Marie Côté']);
+    });
+
     it.each(['514', '514 555', '(514) 555-01', '555-0100', '+1 514 555 0100'])('finds the phone « %s »', (text) => {
         expect(find(text)).toEqual(['Marie Côté']);
     });
