@@ -275,10 +275,14 @@ class App:
 
     async def go(self, path):
         """Changes page without loading the app again. `path` has no /app, and may hold {program}."""
-        await self.page.evaluate(
+        change = self.page.evaluate(
             "(path) => document.querySelector('#app-root').__vue_app__.config.globalProperties.$router.push(path)",
             path.replace("{program}", self.program or ""),
         )
+        try:
+            await asyncio.wait_for(change, 10)
+        except TimeoutError:
+            raise TimeoutError(f"go({path!r}) did not end: a form with unsaved changes may ask to confirm.") from None
 
     async def api(self, method, path, body=None):
         """Calls the server from the page, with its session, and returns the status and the content: parsed JSON, or text.

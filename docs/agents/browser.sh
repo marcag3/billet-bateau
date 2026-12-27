@@ -21,5 +21,5 @@ DOCKERFILE
 work=(-v "$(dirname "$scenario"):/work")
 case "$scenario" in "$root"/*) work=() ; target="/repo/${scenario#"$root"/}" ;; *) target="/work/$(basename "$scenario")" ;; esac
 
-exec docker run --rm --init --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+exec docker run --rm --init --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONUNBUFFERED=1 \
     -e PYTHONPATH=/repo/docs/agents -v "$root:/repo:ro" "${work[@]}" "$image" python3 "$target" "$@"
