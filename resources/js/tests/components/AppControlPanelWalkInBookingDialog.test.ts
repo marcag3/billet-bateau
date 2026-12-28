@@ -149,16 +149,28 @@ describe('AppControlPanelWalkInBookingDialog', () => {
     });
 
     it.each([
-        { typed: ' ', asks: false },
-        { typed: 'Julie', asks: true },
-    ])('asks before it closes only when it would lose something: « $typed » as the name', async ({ typed, asks }) => {
+        { label: 'Nom du contact', typed: ' ', asks: false },
+        { label: 'Nom du contact', typed: 'Julie', asks: true },
+        { label: 'Allergies ?', typed: ' ', asks: false },
+        { label: 'Allergies ?', typed: 'Noix', asks: true },
+    ])('asks before it closes only when it would lose something: « $typed » in « $label »', async ({ label, typed, asks }) => {
         await openDialog();
-        await type('Nom du contact', typed);
+        await type(label, typed);
 
         pressEscape();
         await flushPromises();
 
         expect(question() !== null).toBe(asks);
+    });
+
+    it('opens again without the answers of the last guest', async () => {
+        const wrapper = await openDialog();
+        await type('Allergies ?', 'Noix');
+        await wrapper.setProps({ open: false });
+        await wrapper.setProps({ open: true });
+        await flushPromises();
+
+        expect(field('Allergies ?').value).toBe('');
     });
 
     it('sends one booking for a double tap', async () => {

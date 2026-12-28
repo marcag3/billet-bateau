@@ -178,7 +178,7 @@ const openModel = computed({
 
 const ticketQuantities = ref<Record<string, TicketQuantityEntry>>({});
 const countedQuantities = computed(() => countedTicketQuantities(ticketQuantities.value));
-const { customAnswers, answerValidation, hasChangedAnswers, resetCustomAnswers } = useBookingCustomAnswers(
+const { answersByQuestion, customAnswers, answerValidation } = useBookingCustomAnswers(
     () => props.bookingQuestions,
 );
 const ticketTypeTitlesById = computed(() =>
@@ -264,7 +264,10 @@ const { hasChanges: hasTypedChanges, markUnchanged } = useFormBaseline(() => [
     ticketQuantities.value,
     [contactName, contactEmail, contactPhone, country].map(({ value }) => cleanText(String(value ?? ''))),
 ]);
-const hasChanges = computed(() => hasTypedChanges.value || hasChangedAnswers.value);
+/** Not in the baseline: a sync that brings a question changes nothing that staff typed. */
+const hasChanges = computed(
+    () => hasTypedChanges.value || customAnswers.value.some((answer) => cleanText(answer) !== ''),
+);
 
 type ContactDetails = { email: string; phone: string; country: string };
 
@@ -309,7 +312,7 @@ function resetDialogState(): void {
             freeSeats.value,
         ),
     };
-    resetCustomAnswers();
+    answersByQuestion.value = {};
     resetForm({
         values: {
             contact_name: '',

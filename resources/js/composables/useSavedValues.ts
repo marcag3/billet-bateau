@@ -68,7 +68,12 @@ export function useFollowedRow<T extends object>(
             if (previous !== null && !isLocked()) {
                 for (const field of fields) {
                     const current = form.read(field);
-                    if (!isSame(field, current, previous.values[field]) && !isSame(field, current, row.values[field])) {
+                    // A field that the row did not have, such as a new question, holds nothing that was typed.
+                    if (
+                        field in previous.values &&
+                        !isSame(field, current, previous.values[field]) &&
+                        !isSame(field, current, row.values[field])
+                    ) {
                         kept[field] = current;
                     }
                 }

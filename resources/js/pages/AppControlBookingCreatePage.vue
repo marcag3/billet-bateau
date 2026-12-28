@@ -177,7 +177,7 @@ const ticketConstraints = computed(() => parseTripTicketConstraints(selectedTrip
 const program = useProgram(powersync.activeProgramIdRef);
 const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
-const { customAnswers, answerValidation, resetCustomAnswers } = useBookingCustomAnswers(bookingQuestions);
+const { answersByQuestion, customAnswers, answerValidation } = useBookingCustomAnswers(bookingQuestions);
 
 const { data: ticketTypesRaw } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
@@ -250,7 +250,7 @@ async function createBooking(
         console.error('The sheet of the new booking did not open:', error);
         // The booking exists: sending the same form again would create a second one.
         resetForm();
-        resetCustomAnswers();
+        answersByQuestion.value = {};
         wasSubmitted.value = false;
     }
 }

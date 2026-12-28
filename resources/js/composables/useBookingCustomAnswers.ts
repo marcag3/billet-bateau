@@ -1,23 +1,22 @@
-import { computed, ref, toValue, watch, type MaybeRefOrGetter } from 'vue';
+import { computed, ref, toValue, type MaybeRefOrGetter } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { cleanText } from '../utilities/clean-text';
-import {
-    customAnswersFromFieldMap,
-    validateBookingCustomAnswers,
-} from '../utilities/program-booking-questions';
+import { customAnswersFromFieldMap, validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 
-/**
- * Answers to the booking questions of a program, for a form where staff add or change a booking.
- *
- * @param savedAnswers Answers that the booking already has, by question.
- */
-export function useBookingCustomAnswers(
-    bookingQuestions: MaybeRefOrGetter<string[]>,
-    savedAnswers: MaybeRefOrGetter<Record<string, string>> = {},
-) {
+/** Answers to the booking questions of a program, for a form where staff add or change a booking. */
+export function useBookingCustomAnswers(bookingQuestions: MaybeRefOrGetter<string[]>) {
     const { t } = useI18n();
 
-    const customAnswers = ref<string[]>([]);
+    /** By question: a sync may change the questions at any time, and what was typed stays with its own. */
+    const answersByQuestion = ref<Record<string, string>>({});
+
+    /** In the order of the questions. */
+    const customAnswers = computed({
+        get: () => customAnswersFromFieldMap(toValue(bookingQuestions), answersByQuestion.value),
+        set: (answers) => {
+            const typed = toValue(bookingQuestions).map((question, index) => [question, answers[index] ?? '']);
+            answersByQuestion.value = { ...answersByQuestion.value, ...Object.fromEntries(typed) };
+        },
+    });
 
     const answerValidation = computed(() =>
         validateBookingCustomAnswers({
@@ -27,29 +26,5 @@ export function useBookingCustomAnswers(
         }),
     );
 
-    const hasChangedAnswers = computed(() =>
-        customAnswersFromFieldMap(toValue(bookingQuestions), toValue(savedAnswers)).some(
-            (savedAnswer, index) => savedAnswer !== cleanText(customAnswers.value[index] ?? ''),
-        ),
-    );
-
-    function resetCustomAnswers(): void {
-        customAnswers.value = customAnswersFromFieldMap(toValue(bookingQuestions), toValue(savedAnswers));
-    }
-
-    /** A sync may give new questions or answers at any time: what was typed stays with its question. */
-    watch(
-        [() => toValue(bookingQuestions), () => toValue(savedAnswers)],
-        ([questions, saved], [previousQuestions = [], previousSaved = {}]) => {
-            const answers = customAnswers.value;
-            customAnswers.value = customAnswersFromFieldMap(questions, saved).map((savedAnswer, index) => {
-                const question = questions[index];
-                const answer = answers[previousQuestions.indexOf(question)] ?? '';
-                return cleanText(answer) === (previousSaved[question] ?? '') ? savedAnswer : answer;
-            });
-        },
-        { immediate: true },
-    );
-
-    return { customAnswers, answerValidation, hasChangedAnswers, resetCustomAnswers };
+    return { answersByQuestion, customAnswers, answerValidation };
 }

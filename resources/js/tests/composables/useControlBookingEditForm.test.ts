@@ -777,6 +777,175 @@ describe('useControlBookingEditForm', () => {
         expect(bookings.value.get('booking-1')).toMatchObject({ contact_name: 'Alicia' });
     });
 
+    describe('the answers and the other fields follow the booking alike', () => {
+        const table = (name: string) =>
+            (mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>)[name].value;
+        const change = async (name: string, id: string, values: Record<string, unknown>) => {
+            table(name).update(id, (draft) => void Object.assign(draft, values));
+            await flushPromises();
+        };
+        const setQuestions = (questions: string[]) =>
+            change('programs', 'program-1', { booking_questions: JSON.stringify(questions) });
+        const setAnswers = (ticketId: string, answers: Record<string, string>) =>
+            change('booking_tickets', ticketId, { custom_fields: JSON.stringify(answers) });
+        /** The device refuses the next action, once `act` is over. */
+        const refuseNextAction = (act: () => unknown = () => undefined) =>
+            saveAction.mockImplementationOnce(async () => {
+                await act();
+                throw new Error('Disk full');
+            });
+        const shown = (form: Awaited<ReturnType<typeof mountForm>>) => [
+            form.contactName.value,
+            form.contactEmail.value,
+            form.contactPhone.value,
+            ...form.customAnswers.value,
+        ];
+        const SAVED = ['Alice', 'alice@example.com', '+15145550100', 'Yes', 'Nuts'];
+        const TYPED = ['Alicia', 'alicia@example.com', '514 555-1234', 'No', 'Milk'];
+
+        async function typeInForm() {
+            const form = await mountForm();
+            expect(shown(form)).toEqual(SAVED);
+            [form.contactName.value, form.contactEmail.value, form.contactPhone.value] = TYPED;
+            form.customAnswers.value = TYPED.slice(3);
+            await flushPromises();
+
+            return form;
+        }
+
+        beforeEach(async () => {
+            const { updateBooking, updateBookingTicket } = mocks.actualCrud();
+            mocks.updateBooking.mockImplementation(updateBooking);
+            mocks.updateBookingTicket.mockImplementation(updateBookingTicket);
+            await setQuestions(['Swim?', 'Allergies?']);
+            await setAnswers('ticket-1', { 'Swim?': 'Yes', 'Allergies?': 'Nuts' });
+            await setAnswers('ticket-2', { 'Swim?': 'Yes', 'Allergies?': 'Nuts' });
+        });
+        afterEach(() => {
+            mocks.updateBooking.mockReset();
+            mocks.updateBookingTicket.mockReset();
+        });
+
+        it('stay as they were typed when the device refuses them, and the next try saves them', async () => {
+            const form = await typeInForm();
+            refuseNextAction();
+            await form.onSaveSubmit();
+            await flushPromises();
+
+            expect(mocks.notify.mock.lastCall?.[0].type).toBe('negative');
+            expect(table('bookings').get('booking-1')).toMatchObject({ contact_name: 'Alice' });
+            expect(shown(form)).toEqual(TYPED);
+            expect(form.hasUnsavedChanges.value).toBe(true);
+            expect(form.customAnswerErrors.value).toEqual({});
+
+            await form.onSaveSubmit();
+            await flushPromises();
+            expect(table('bookings').get('booking-1')).toMatchObject({ contact_name: 'Alicia' });
+            expect(table('booking_tickets').get('ticket-2')).toMatchObject({
+                custom_fields: JSON.stringify({ 'Swim?': 'No', 'Allergies?': 'Milk' }),
+            });
+            expect(shown(form)).toEqual(TYPED);
+            expect(form.hasUnsavedChanges.value).toBe(false);
+        });
+
+        it('go back to what is saved when the server refuses them later, without an error', async () => {
+            await setAnswers('ticket-1', {});
+            const form = await mountForm();
+            form.contactName.value = 'Alicia';
+            form.customAnswers.value = ['No', ''];
+            await form.onSaveSubmit();
+            expect(form.customAnswerErrors.value).toHaveProperty('1');
+            form.customAnswers.value = ['No', 'Milk'];
+            await form.onSaveSubmit();
+            await flushPromises();
+            expect(form.hasUnsavedChanges.value).toBe(false);
+
+            await change('bookings', 'booking-1', { contact_name: 'Alice' });
+            await setAnswers('ticket-1', {});
+
+            expect(form.contactName.value).toBe('Alice');
+            expect(form.customAnswers.value).toEqual(['', '']);
+            expect(form.customAnswerErrors.value).toEqual({});
+            expect(form.hasUnsavedChanges.value).toBe(false);
+        });
+
+        it('take what another device changes, except what is typed here', async () => {
+            const form = await mountForm();
+            form.contactName.value = 'Alicia';
+            form.customAnswers.value = ['No', 'Nuts'];
+            const changeElsewhere = async () => {
+                await change('bookings', 'booking-1', { contact_name: 'Bob', contact_email: 'bob@example.com' });
+                await setAnswers('ticket-1', { 'Swim?': 'A little', 'Allergies?': 'Milk' });
+            };
+            await changeElsewhere();
+
+            expect(shown(form)).toEqual(['Alicia', 'bob@example.com', '+15145550100', 'No', 'Milk']);
+            expect(form.hasUnsavedChanges.value).toBe(true);
+        });
+
+        it('keep what is typed when the questions change during a save that the device refuses', async () => {
+            const form = await typeInForm();
+            refuseNextAction(() => setQuestions(['Age?', 'Allergies?', 'Swim?']));
+            await form.onSaveSubmit();
+            await flushPromises();
+
+            expect(shown(form)).toEqual([...TYPED.slice(0, 3), '', 'Milk', 'No']);
+            expect(form.hasUnsavedChanges.value).toBe(true);
+        });
+
+        it('show what is saved when a question comes back with another answer', async () => {
+            const form = await mountForm();
+            await setQuestions(['Allergies?']);
+            await setAnswers('ticket-1', { 'Swim?': 'A little', 'Allergies?': 'Nuts' });
+            await setQuestions(['Swim?', 'Allergies?']);
+
+            expect(form.customAnswers.value).toEqual(['A little', 'Nuts']);
+            expect(form.hasUnsavedChanges.value).toBe(false);
+        });
+
+        it('keep what is typed while the program is missing for a moment', async () => {
+            const form = await typeInForm();
+            const program = { ...table('programs').get('program-1')! };
+            table('programs').delete('program-1');
+            await flushPromises();
+            table('programs').insert(program);
+            await flushPromises();
+
+            expect(shown(form)).toEqual(TYPED);
+        });
+
+        it('follow the next ticket when the first one goes, except what is typed', async () => {
+            await setAnswers('ticket-2', { 'Swim?': 'A little', 'Allergies?': 'Milk' });
+            const form = await mountForm();
+            form.customAnswers.value = ['No', 'Nuts'];
+            table('booking_tickets').delete('ticket-1');
+            await flushPromises();
+
+            expect(form.customAnswers.value).toEqual(['No', 'Milk']);
+            expect(form.hasUnsavedChanges.value).toBe(true);
+        });
+
+        it('keep the answers typed for a first ticket that the device refuses', async () => {
+            table('booking_tickets').delete(['ticket-1', 'ticket-2']);
+            table('bookings').delete('booking-2');
+            const form = await mountForm();
+            form.customAnswers.value = ['No', 'Milk'];
+            const addTicket = () =>
+                form.onSubmitTicket({ ticketTypeId: 'type-1', name: 'Lou', email: '', country: 'CA' });
+            refuseNextAction();
+            await addTicket();
+            await flushPromises();
+
+            expect(mocks.notify.mock.lastCall?.[0].type).toBe('negative');
+            expect(form.customAnswers.value).toEqual(['No', 'Milk']);
+
+            await addTicket();
+            await flushPromises();
+            expect(form.ticketLines.value).toHaveLength(1);
+            expect(form.hasUnsavedChanges.value).toBe(false);
+        });
+    });
+
     it('sends the answers only when they changed', async () => {
         const { programs } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
         programs.value.update('program-1', (draft) => {

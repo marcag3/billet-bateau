@@ -33,7 +33,7 @@ import { useConfirmDialog } from './useConfirmDialog';
 import { useControlBookingCheckIn } from './useControlBookingCheckIn';
 import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
-import { useSavedValues } from './useSavedValues';
+import { useFollowedRow, useSavedValues } from './useSavedValues';
 import {
     bookingActionBlock,
     bookingActionReasons,
@@ -45,7 +45,7 @@ import { boardedPeople } from '../utilities/boarded-people';
 import { isSeatReleased } from '../utilities/booking-attendance';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
 import type { BookingDisplayStatus } from '../utilities/booking-display-status';
-import { cleanPhone, cleanText } from '../utilities/clean-text';
+import { cleanPhone } from '../utilities/clean-text';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { distinctNames, manifestPersonMark, type ManifestMark } from '../utilities/control-panel-manifest';
 import {
@@ -57,8 +57,6 @@ import { formatTicketTypePrice } from '../utilities/ticket-type-display';
 import { formatTripSelectLabel } from '../utilities/trip-select-label';
 import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
 import { UserFacingError } from '../utilities/user-facing-error';
-
-const FIELDS = ['tripId', 'contact_name', 'contact_email', 'contact_phone'] as const;
 
 /** A ticket of the booking, named and marked like on the trip card. */
 export type BookingTicketLine = {
@@ -139,7 +137,7 @@ export function useControlBookingEditForm(
             contact_phone: '',
         },
     });
-    const { handleSubmit, defineField, isSubmitting, setFieldValue, values: formValues } = form;
+    const { handleSubmit, defineField, isSubmitting, setFieldValue } = form;
 
     const quasarField = createQuasarFieldBinder(defineField);
     const [tripId, tripIdProps] = quasarField('tripId');
@@ -202,10 +200,7 @@ export function useControlBookingEditForm(
         ),
     );
 
-    const savedAnswers = computed(() => parseBookingTicketCustomFields(tickets.value[0]?.custom_fields));
-
-    const { customAnswers, answerValidation, hasChangedAnswers, resetCustomAnswers } =
-        useBookingCustomAnswers(bookingQuestions, savedAnswers);
+    const { answersByQuestion, customAnswers, answerValidation } = useBookingCustomAnswers(bookingQuestions);
     const showsAnswerErrors = ref(false);
     const customAnswerErrors = computed(() =>
         showsAnswerErrors.value ? answerValidation.value.errors : {},
@@ -412,20 +407,37 @@ export function useControlBookingEditForm(
               };
     });
 
-    function isFieldAt(field: (typeof FIELDS)[number], saved: BookingEditFormValues): boolean {
-        const asSaved = (value: unknown): string =>
-            field === 'contact_phone' ? cleanPhone(String(value ?? '')) : cleanText(String(value ?? ''));
+    const { hasChanges: hasChangedFields } = useSavedValues(
+        form,
+        () => savedValues.value && { id: bookingId.value, values: savedValues.value },
+        { asSaved: { contact_phone: (phone) => cleanPhone(String(phone ?? '')) } },
+    );
 
-        return asSaved(formValues[field]) === asSaved(saved[field]);
-    }
-
-    useSavedValues(form, () => savedValues.value && { id: bookingId.value, values: savedValues.value }, {
-        asSaved: { contact_phone: (phone) => cleanPhone(String(phone ?? '')) },
-        onReset: () => {
-            resetCustomAnswers();
-            showsAnswerErrors.value = false;
-        },
+    /** Every ticket holds the answers of the booking. Null until they are loaded, with the questions. */
+    const savedAnswers = computed((): Record<string, string> | null => {
+        if (savedValues.value === null || ticketsRaw.value === null || program.value === null) {
+            return null;
+        }
+        const answers = parseBookingTicketCustomFields(tickets.value[0]?.custom_fields);
+        return Object.fromEntries(bookingQuestions.value.map((question) => [question, answers[question] ?? '']));
     });
+
+    const { hasChanges: hasChangedAnswers } = useFollowedRow(
+        () => savedAnswers.value && { id: bookingId.value, values: savedAnswers.value },
+        {
+            read: (question) => answersByQuestion.value[question] ?? '',
+            write: (answers, kept) => {
+                answersByQuestion.value = { ...answers, ...(kept as Record<string, string>) };
+            },
+            // A first ticket takes the answers of the form, and leaves with them if the device refuses it.
+            isSaving: computed(() => isSubmitting.value || isSavingTicket.value),
+        },
+        {
+            onReset: () => {
+                showsAnswerErrors.value = false;
+            },
+        },
+    );
 
     /** Someone boarded meanwhile: saving another trip would take them away from their booking. */
     watch([tripLockReason, savedValues], ([lockReason, saved]) => {
@@ -434,14 +446,9 @@ export function useControlBookingEditForm(
         }
     });
 
-    const hasUnsavedChanges = computed(() => {
-        const saved = savedValues.value;
-        return (
-            saved != null &&
-            !isDeleted.value &&
-            (hasChangedAnswers.value || FIELDS.some((field) => !isFieldAt(field, saved)))
-        );
-    });
+    const hasUnsavedChanges = computed(
+        () => savedValues.value !== null && !isDeleted.value && (hasChangedFields.value || hasChangedAnswers.value),
+    );
 
     const removal = computed(() => (tickets.value.length === 0 ? 'delete' : 'cancel'));
 
@@ -532,8 +539,8 @@ export function useControlBookingEditForm(
         // Answers that staff did not touch are not sent: they may have been missing from the start.
         const changedAnswers = hasChangedAnswers.value;
         const { customFieldMap } = answerValidation.value;
-        if (changedAnswers && customFieldMap === null) {
-            showsAnswerErrors.value = true;
+        showsAnswerErrors.value = changedAnswers && customFieldMap === null;
+        if (showsAnswerErrors.value) {
             return;
         }
 
