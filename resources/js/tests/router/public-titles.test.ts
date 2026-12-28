@@ -5,6 +5,7 @@ import PublicEntry from '../../PublicEntry.vue';
 import { quasarOptions } from '../../quasar.options';
 import router from '../../router/public';
 import { i18n } from '../../utilities/i18n';
+import fr from '../../utilities/locales/fr';
 
 const TOKEN = 'a'.repeat(64);
 
@@ -51,10 +52,8 @@ async function open(address: string): Promise<void> {
 it.each([
     ['/', 'Croisières du Fleuve', 'Croisières du Fleuve'],
     ['/programs/rabaska', 'Rabaska – Croisières du Fleuve', 'Rabaska – Croisières du Fleuve'],
-    ['/programs/absent', 'Croisières du Fleuve', 'Croisières du Fleuve'],
     [`/bookings/cancel/${TOKEN}`, 'Annuler la réservation – Croisières du Fleuve', 'Cancel booking – Croisières du Fleuve'],
     [`/bookings/confirm/${TOKEN}`, 'Confirmer votre présence – Croisières du Fleuve', 'Confirm you are coming – Croisières du Fleuve'],
-    ['/customer/link', 'Connexion – Croisières du Fleuve', 'Sign in – Croisières du Fleuve'],
     ['/customer/login', 'Connexion – Croisières du Fleuve', 'Sign in – Croisières du Fleuve'],
     ['/page/absente', 'Page introuvable – Croisières du Fleuve', 'Page not found – Croisières du Fleuve'],
 ])('gives %s its title, in the language of the guest', async (address, french, english) => {
@@ -65,6 +64,16 @@ it.each([
     await flushPromises();
 
     expect(document.title).toBe(english);
+});
+
+it.each([
+    ['/programs/absent', fr.publicProgram.notFound],
+    ['/customer/link', fr.publicCustomerLink.invalidLink],
+])('gives %s, which has nothing to show, the reason that the page gives', async (address, reason) => {
+    await open(address);
+
+    expect(wrapper.get('h1').text()).toBe(reason);
+    expect(document.title).toBe(`${reason} – Croisières du Fleuve`);
 });
 
 it('changes the title at each page', async () => {
@@ -78,6 +87,9 @@ it('changes the title at each page', async () => {
 
     await goTo('/programs/rabaska');
     await goTo('/programs/absent');
+    expect(document.title).toBe(`${fr.publicProgram.notFound} – Croisières du Fleuve`);
+
+    await goTo('/');
     expect(document.title).toBe('Croisières du Fleuve');
 });
 

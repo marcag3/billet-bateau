@@ -101,7 +101,7 @@ const title = computed(() => {
     }
     return t(isDone.value ? 'publicCustomerLink.confirmedTitle' : 'publicCustomerLink.confirmTitle');
 });
-usePublicPageTitle(() => title.value);
+usePublicPageTitle(() => (link.value === null ? undefined : title.value));
 
 const offersNewLink = computed(() => reason.value === 'expired' || reason.value === 'used');
 

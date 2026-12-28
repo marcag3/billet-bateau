@@ -18,9 +18,13 @@
 import { onBeforeUnmount, useTemplateRef, watch } from 'vue';
 import type { QBtn, QCard } from 'quasar';
 import { useI18n } from 'vue-i18n';
+import { usePublicPageTitle } from '../../composables/usePublicPageTitle';
 import { moveFocusToPageTitle } from '../../utilities/focus-after-removal';
 
-/** Replaces the content of a public page that has nothing to show, and always offers a next step. */
+/**
+ * Replaces the content of a public page that has nothing to show, and always offers a next step. Its message is the
+ * title of the page, in the tab too.
+ */
 const props = withDefaults(
     defineProps<{
         message: string;
@@ -50,6 +54,7 @@ defineSlots<{
 const emit = defineEmits<{ retry: [] }>();
 
 const { t } = useI18n();
+usePublicPageTitle(() => props.message);
 const cardRef = useTemplateRef<QCard>('cardRef');
 const retryRef = useTemplateRef<QBtn>('retryRef');
 

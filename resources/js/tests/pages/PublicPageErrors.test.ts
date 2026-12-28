@@ -10,6 +10,7 @@ import PublicCustomerBookingsPage from '../../pages/PublicCustomerBookingsPage.v
 import PublicCustomerLinkPage from '../../pages/PublicCustomerLinkPage.vue';
 import PublicCustomerLoginPage from '../../pages/PublicCustomerLoginPage.vue';
 import PublicHomePage from '../../pages/PublicHomePage.vue';
+import PublicNotFoundPage from '../../pages/PublicNotFoundPage.vue';
 import PublicProgramDetailPage from '../../pages/PublicProgramDetailPage.vue';
 import { quasarOptions } from '../../quasar.options';
 import { i18n, setLocale } from '../../utilities/i18n';
@@ -216,5 +217,65 @@ describe.each(['fr', 'en'] as const)('an error on a public page (%s)', (locale) 
         expect(await use()).toContain(texts.connection.serverUnreachable);
         expect(await use()).toContain(texts.publicCustomerLink.tooMany);
         expect(Sentry.captureException).toHaveBeenCalledOnce();
+    });
+});
+
+describe('the title of the tab', () => {
+    const texts = fr.publicCustomerLink;
+    const linkFor = (booking: { id: string } | null): Answer => () =>
+        Response.json({ valid: true, data: { email: 'marie@example.com', booking } });
+    const refused = (reason: string): Answer => () => Response.json({ valid: false, reason });
+
+    beforeEach(() => {
+        setLocale('fr');
+        document.head.innerHTML = '<meta name="application-name" content="Billet Bateau">';
+        document.title = 'Billet Bateau';
+    });
+
+    const tabTitle = () => document.title.replace(/ – Billet Bateau$/, '');
+
+    it.each<[string, Component, Answer, string, Record<string, unknown>?]>([
+        ['a link to confirm', PublicCustomerLinkPage, linkFor({ id: 'booking-1' }), texts.confirmTitle],
+        ['a link to sign in', PublicCustomerLinkPage, linkFor(null), texts.signInTitle],
+        ['a booking already confirmed', PublicCustomerLinkPage, refused('already_confirmed'), texts.alreadyConfirmed],
+        ['a booking whose delay passed', PublicCustomerLinkPage, refused('booking_expired'), texts.bookingExpired],
+        ['a trip that left', PublicCustomerLinkPage, refused('departed'), texts.departed],
+        ['an expired link', PublicCustomerLinkPage, refused('expired'), texts.linkExpired],
+        ['a used link', PublicCustomerLinkPage, refused('used'), texts.linkUsed],
+        ['a cancelled booking', PublicCustomerLinkPage, refused('invalid'), texts.invalidLink],
+        ['a link during an outage', PublicCustomerLinkPage, outage, texts.loadFailed],
+        ['a cancellation too late', PublicBookingCancelPage, refused('past_departure'), fr.publicBookingCancel.pastDeparture],
+        ['a confirmation too late', PublicBookingConfirmPage, refused('past_deadline'), fr.publicBookingConfirm.pastDeadline],
+        ['a program during an outage', PublicProgramDetailPage, outage, fr.publicProgram.loadFailed, { identifier: 'port' }],
+        ['an address without a page', PublicNotFoundPage, outage, fr.notFoundPage.title],
+    ])('says the same as the page: %s', async (_name, page, answer, title, props) => {
+        serverAnswers({ read: answer });
+
+        const wrapper = await open(page, props);
+
+        expect(wrapper.get('h1').text()).toBe(title);
+        expect(tabTitle()).toBe(title);
+    });
+
+    it('follows the page from a failure to the link, then to what it did', async () => {
+        let answer = outage;
+        serverAnswers({ read: () => answer() });
+        const wrapper = await open(PublicCustomerLinkPage);
+        const titles = () => [wrapper.get('h1').text(), tabTitle()];
+
+        answer = linkFor({ id: 'booking-1' });
+        await press(wrapper, fr.publicCustomerBookings.retry);
+        expect(titles()).toEqual([texts.confirmTitle, texts.confirmTitle]);
+
+        await press(wrapper, texts.confirmButton);
+        expect(titles()).toEqual([texts.confirmedTitle, texts.confirmedTitle]);
+    });
+
+    it('says nothing of a link before the answer', async () => {
+        serverAnswers({ read: () => new Promise<Response>(() => {}) });
+
+        await open(PublicCustomerLinkPage);
+
+        expect(document.title).toBe('Billet Bateau');
     });
 });
