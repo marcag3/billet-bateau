@@ -9,6 +9,8 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Guide;
 use App\Models\Program;
+use App\Models\TemplateDay;
+use App\Models\TemplateDaySlot;
 use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
@@ -40,6 +42,18 @@ class LocalDemoSeederTest extends TestCase
         $this->assertTrue($trip->program->userCanManage($user->getKey()));
         $this->assertTrue($trip->scheduled_departure_at->equalTo(now()->addMinutes(5)));
         $this->assertSame($trip->product->capacity, TripSeatOccupancy::forTrip($trip->getKey()));
+    }
+
+    public function test_seeds_a_template_day_once_whose_slots_can_become_trips(): void
+    {
+        $this->seed(LocalDemoSeeder::class);
+        $this->seed(LocalDemoSeeder::class);
+
+        $templateDay = TemplateDay::query()->sole();
+        $this->assertSame(LocalDemoSeeder::PROGRAM_SLUG, $templateDay->program->slug);
+        $slots = TemplateDaySlot::query()->with('product')->where('template_day_id', $templateDay->getKey())->orderBy('sort_order')->get();
+        $this->assertSame(['09:00:00', '13:30:00'], $slots->pluck('departure_time')->all());
+        $this->assertSame([$templateDay->program_id], $slots->pluck('product.program_id')->unique()->all());
     }
 
     /**

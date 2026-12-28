@@ -12,6 +12,8 @@ use App\Models\Guide;
 use App\Models\Passenger;
 use App\Models\Product;
 use App\Models\Program;
+use App\Models\TemplateDay;
+use App\Models\TemplateDaySlot;
 use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
@@ -31,7 +33,7 @@ use RuntimeException;
 /**
  * Data to try the app by hand: a staff account, its own program, a full trip leaving in 5 minutes with
  * nobody checked in, a trip in each other state, an overbooked one, one of 12 seats with a large group,
- * and empty trips to book online. The ticket types show a price, a maximum, a link and a free type, and the
+ * empty trips to book online, and a template day to apply. The ticket types show a price, a maximum, a link and a free type, and the
  * program asks a question and has an address. A second, smaller program in another time zone shows what mixes
  * the data of two programs: all its names say « Paris ». Only touches its own records and deletes nothing.
  *
@@ -94,6 +96,11 @@ class LocalDemoSeeder extends Seeder
     ];
 
     private const int CHILDREN_PER_ADULT = 2;
+
+    private const string TEMPLATE_DAY = 'Journée d’essai';
+
+    /** @var list<string> */
+    private const array TEMPLATE_DAY_DEPARTURES = ['09:00:00', '13:30:00'];
 
     private const string BOOKING_QUESTION = 'Savez-vous nager ?';
 
@@ -246,8 +253,21 @@ class LocalDemoSeeder extends Seeder
 
         $this->tripWithBookings($groupProduct, self::GROUP_TRIP);
         $this->emptyTrips($product);
+        $this->templateDay($product);
 
         return $program;
+    }
+
+    private function templateDay(Product $product): void
+    {
+        $templateDay = TemplateDay::query()->updateOrCreate(['program_id' => $product->program_id, 'name' => self::TEMPLATE_DAY]);
+
+        foreach (self::TEMPLATE_DAY_DEPARTURES as $order => $time) {
+            TemplateDaySlot::query()->updateOrCreate(
+                ['template_day_id' => $templateDay->getKey(), 'departure_time' => $time],
+                ['product_id' => $product->getKey(), 'capacity' => $product->capacity, 'sort_order' => $order],
+            );
+        }
     }
 
     private function secondProgram(User $user): Program
