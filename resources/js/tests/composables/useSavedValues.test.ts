@@ -21,7 +21,10 @@ function fillForm() {
         setup(_props, { expose }) {
             const form = useForm<Values>({
                 initialValues: { name: '', notes: '', tags: [] },
-                validationSchema: { name: (value: unknown) => (value ? true : 'required') },
+                validationSchema: {
+                    name: (value: unknown) => (value ? true : 'required'),
+                    notes: (value: unknown) => (String(value ?? '').length <= 4 ? true : 'too long'),
+                },
             });
             form.defineField('name');
             form.defineField('notes');
@@ -128,4 +131,39 @@ it('leaves the errors of a refused form', async () => {
     await flushPromises();
 
     expect(form.errors.value.name).toBe('required');
+});
+
+it('leaves the errors of the fields that a sync does not change', async () => {
+    const { form, sync } = fillForm();
+    await flushPromises();
+    form.setFieldValue('name', '');
+    form.setFieldTouched('name', true);
+    form.setFieldValue('notes', 'Neuve');
+    await form.handleSubmit(() => {})();
+    expect(form.errors.value).toEqual({ name: 'required', notes: 'too long' });
+
+    // Another device changes the tags, then the name.
+    await sync(row({ tags: ['c'] }));
+    expect(form.values).toMatchObject({ name: '', tags: ['c'] });
+    expect(form.errors.value).toEqual({ name: 'required', notes: 'too long' });
+    expect(form.isFieldTouched('name')).toBe(true);
+    await sync(row({ name: 'Canot', tags: ['c'] }));
+    expect(form.errors.value).toEqual({ name: 'required', notes: 'too long' });
+
+    // It is corrected, then another boat opens.
+    form.setFieldValue('name', 'Canot');
+    await vi.waitFor(() => expect(form.errors.value).toEqual({ notes: 'too long' }));
+    await sync(row({ name: '' }, 'two'));
+    expect(form.errors.value).toEqual({});
+});
+
+it('drops the error of a value that a sync replaces', async () => {
+    const { form, sync } = fillForm();
+    await sync(row({ name: '' }));
+    await form.handleSubmit(() => {})();
+    expect(form.errors.value).toEqual({ name: 'required' });
+
+    await sync(row({ name: 'Canot' }));
+    expect(form.values.name).toBe('Canot');
+    expect(form.errors.value).toEqual({});
 });

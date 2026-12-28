@@ -250,6 +250,28 @@ describe('the limits of the address and of the slug of a program', () => {
         );
     });
 
+    it('keep their errors when another device changes another field, unless it corrects them', async () => {
+        const { wrapper } = await mountForm([]);
+        const errors = () => wrapper.findAll('.q-field--error [role="alert"]').map((error) => error.text());
+        const syncSeed = async (changed: object) => {
+            await wrapper.setProps({ seed: { ...wrapper.props('seed')!, ...changed } });
+            await settleDialogs();
+        };
+        await input(wrapper, fr.programsCreate.city).setValue('é'.repeat(121));
+        await wrapper.findAll('input[type="date"]')[1]!.setValue('2026-05-01');
+        await submit(wrapper);
+        const refused = errors();
+        expect(refused).toEqual([expect.any(String), TOO_LONG_CITY]);
+
+        await syncSeed({ name: 'Après' });
+        expect(nameInput(wrapper).element.value).toBe('Après');
+        expect(errors()).toEqual(refused);
+
+        // The end of the program, typed here, is no longer before its start.
+        await syncSeed({ startDate: '2026-04-01' });
+        expect(errors()).toEqual([TOO_LONG_CITY]);
+    });
+
     it('count the slug as it is saved, and leave the panel closed', async () => {
         const { wrapper, submitFn } = await mountForm([]);
         const slug = input(wrapper, fr.programsList.slug);

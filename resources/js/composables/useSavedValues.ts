@@ -1,5 +1,5 @@
 import type { FormContext, GenericObject, Path, PathValue } from 'vee-validate';
-import { computed, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
+import { computed, nextTick, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 import { cleanText } from '../utilities/clean-text';
 
 /** A saved row, as its form edits it. */
@@ -42,8 +42,11 @@ export function useFollowedRow<T extends object>(
     saved: () => SavedRow<T> | null,
     form: {
         read: (field: keyof T) => T[keyof T];
-        /** `kept` holds what is typed and not saved. */
-        write: (values: T, kept: Partial<T>) => void;
+        /**
+         * @param kept What is typed and not saved.
+         * @param unchanged The fields that still show the same value, whose errors stay true. None for another row.
+         */
+        write: (values: T, kept: Partial<T>, unchanged: (keyof T)[]) => void;
         isSaving: Readonly<Ref<boolean>>;
     },
     { asSaved = {}, isLocked = () => false, onReset }: SavedValuesOptions<T> = {},
@@ -79,7 +82,7 @@ export function useFollowedRow<T extends object>(
                 }
             }
             base.value = row;
-            // Writing again would clear the errors of a form that was just refused.
+            // Nothing to write, as after a save that was refused before it started.
             const isUpToDate =
                 previous !== null &&
                 fields.every(
@@ -90,7 +93,10 @@ export function useFollowedRow<T extends object>(
             if (isUpToDate) {
                 return;
             }
-            form.write(row.values, kept);
+            const unchanged = fields.filter(
+                (field) => previous !== null && (field in kept || asShown(form.read(field)) === asShown(row.values[field])),
+            );
+            form.write(row.values, kept, unchanged);
             if (previous === null) {
                 onReset?.();
             }
@@ -116,7 +122,7 @@ export function useFollowedRow<T extends object>(
  * takes the same ones in another order for a change.
  */
 export function useSavedValues<T extends GenericObject>(
-    form: Pick<FormContext<T>, 'values' | 'resetForm' | 'setFieldValue' | 'isFieldTouched' | 'isSubmitting'>,
+    form: Pick<FormContext<T>, 'values' | 'errors' | 'resetForm' | 'setFieldValue' | 'isFieldTouched' | 'validateField' | 'isSubmitting'>,
     saved: () => SavedRow<T> | null,
     options: SavedValuesOptions<T> = {},
 ): { hasChanges: ComputedRef<boolean> } {
@@ -124,17 +130,26 @@ export function useSavedValues<T extends GenericObject>(
         saved,
         {
             read: (field) => form.values[field],
-            write: (values, kept) => {
+            write: (values, kept, unchanged) => {
                 // A copy: the reset writes into the values that the form holds.
                 const typed = JSON.parse(JSON.stringify(kept)) as Partial<T>;
-                const isTouched = (field: string): [string, boolean] => [field, form.isFieldTouched(field as Path<T>)];
+                // The error of « address.city » goes with « address ».
+                const errors = Object.entries(form.errors.value).filter(([path]) => unchanged.includes(path.split(/[.[]/)[0]));
+                const isTouched = (path: string): [string, boolean] => [path, form.isFieldTouched(path as Path<T>)];
+                const touched = [...unchanged.map(String), ...errors.map(([path]) => path)].map(isTouched);
                 form.resetForm(
-                    { values: values as never, touched: Object.fromEntries(Object.keys(typed).map(isTouched)) as never },
+                    {
+                        values: values as never,
+                        errors: Object.fromEntries(errors) as never,
+                        touched: Object.fromEntries(touched) as never,
+                    },
                     { force: true },
                 );
                 for (const [field, value] of Object.entries(typed)) {
                     form.setFieldValue(field as Path<T>, value as PathValue<T, Path<T>>);
                 }
+                // An error may depend on another field, which changed. After the check that the reset starts at the next tick.
+                void nextTick(() => errors.forEach(([path]) => void form.validateField(path as Path<T>)));
             },
             isSaving: form.isSubmitting,
         },
