@@ -6,8 +6,7 @@ import { wirePowerSyncCollections } from "./collections.registry";
 import { requestUpload, watchOutbox } from "./outbox";
 import {
     attachProgramScopeStreamSubscription,
-    attachUserScopeStream,
-    detachAllPowerSyncStreams,
+    detachProgramScopeStream,
 } from "./streams";
 import type { SyncStatus } from "@powersync/common";
 import * as runtimeState from "./powersync-runtime-state";
@@ -182,7 +181,7 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     runtimeState.setPowerSyncConnectorConnected(false);
     runtimeState.currentUserIdRef.value = "";
 
-    detachAllPowerSyncStreams();
+    detachProgramScopeStream();
 
     runtimeState.powerSyncStatusUnsubscribe?.();
     runtimeState.setPowerSyncStatusUnsubscribe(null);
@@ -288,8 +287,6 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     watchSyncFailures(watchers.signal);
 
     await connectToServer(db, authenticatedUserId, watchers.signal);
-
-    await attachUserScopeStream(db);
 
     applyCurrentPowerSyncStatus(db);
 

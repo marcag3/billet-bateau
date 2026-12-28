@@ -70,7 +70,7 @@ function createFakeDatabase(logger: PowerSyncLogger) {
             db.watchers.set(sql, handler);
             db.signals.push(options.signal);
         },
-        syncStream: () => ({ subscribe: async () => ({ unsubscribe: vi.fn() }) }),
+        syncStream: vi.fn((_name: string, _parameters?: unknown) => ({ subscribe: async () => ({ unsubscribe: vi.fn() }) })),
         getUploadQueueStats: vi.fn(async () => ({ count: 0 })),
         getClientId: vi.fn(async () => "device"),
         getCrudTransactions: vi.fn(async function* (): AsyncGenerator<unknown> {}),
@@ -488,6 +488,15 @@ describe("the list of programs", () => {
         await bootstrapAppPowerSync();
 
         expect(initialUserScopeSyncComplete.value).toBe(true);
+    });
+
+    it("is not subscribed to again: PowerSync does it alone, and would count each program twice", async () => {
+        activeProgramIdRef.value = "paris";
+
+        await bootstrapAppPowerSync();
+
+        expect(databases[0].syncStream.mock.calls).toEqual([["program_scope", { program_id: "paris" }]]);
+        activeProgramIdRef.value = "";
     });
 
     it("is not received for an account that signed out while its rows were read", async () => {

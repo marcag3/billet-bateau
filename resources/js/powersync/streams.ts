@@ -1,4 +1,3 @@
-import type { PowerSyncDatabase } from "@powersync/web";
 import { watch } from "vue";
 import { SESSION_LIMIT_MS } from "../store/session-confirmation";
 import { PROGRAM_SCOPE_STREAM, readProgramLoad } from "./program-load-state";
@@ -18,40 +17,16 @@ let programScopeUnsubscribe: null | (() => void) = null;
 
 let programScopeAttachSeq = 0;
 
-let userScopeUnsubscribe: null | (() => void) = null;
-
-function runStreamUnsubscribe(
-    unsubscribe: (() => void) | null,
-    label: string,
-): void {
-    if (!unsubscribe) {
-        return;
-    }
+/** Leaves the open program. `user_scope` has no subscription here: `auto_subscribe` makes it. */
+export function detachProgramScopeStream(): void {
+    const unsubscribe = programScopeUnsubscribe;
+    programScopeUnsubscribe = null;
 
     try {
-        unsubscribe();
+        unsubscribe?.();
     } catch (error) {
-        console.warn(`PowerSync ${label} unsubscribe failed:`, error);
+        console.warn("PowerSync program_scope unsubscribe failed:", error);
     }
-}
-
-function detachUserScopeStream(): void {
-    const unsubscribe = userScopeUnsubscribe;
-    userScopeUnsubscribe = null;
-    runStreamUnsubscribe(unsubscribe, "user_scope");
-}
-
-/**
- * Subscribe to `user_scope` after `db.connect()` so stream timing matches the connector.
- */
-export async function attachUserScopeStream(
-    db: PowerSyncDatabase,
-): Promise<void> {
-    detachUserScopeStream();
-    const sub = await db.syncStream("user_scope").subscribe();
-    userScopeUnsubscribe = () => {
-        sub.unsubscribe();
-    };
 }
 
 /**
@@ -64,9 +39,7 @@ export async function attachProgramScopeStreamSubscription(): Promise<void> {
         return;
     }
 
-    const unsubscribe = programScopeUnsubscribe;
-    programScopeUnsubscribe = null;
-    runStreamUnsubscribe(unsubscribe, "program_scope");
+    detachProgramScopeStream();
 
     const db = powerSyncDbRef.value;
     const newPid = activeProgramIdRef.value.trim();
@@ -94,13 +67,6 @@ export async function attachProgramScopeStreamSubscription(): Promise<void> {
         });
 
     await readProgramLoad(db, newPid);
-}
-
-export function detachAllPowerSyncStreams(): void {
-    const programUnsubscribe = programScopeUnsubscribe;
-    programScopeUnsubscribe = null;
-    runStreamUnsubscribe(programUnsubscribe, "program_scope");
-    detachUserScopeStream();
 }
 
 export function registerProgramScopeStreamWatch(): void {
