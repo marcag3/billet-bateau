@@ -31,10 +31,10 @@
                     {{ t('imageUploadField.cropZoom') }}
                 </div>
                 <q-slider
-                    v-model="zoom"
+                    :model-value="zoom"
                     :min="minZoomMultiplier"
                     :max="maxZoomMultiplier"
-                    :step="0.01"
+                    :step="zoomStep"
                     color="primary"
                     label
                     :disable="!isReady"
@@ -101,6 +101,7 @@ const {
     zoom,
     minZoomMultiplier,
     maxZoomMultiplier,
+    zoomStep,
     mount,
     destroy,
     setZoomMultiplier,

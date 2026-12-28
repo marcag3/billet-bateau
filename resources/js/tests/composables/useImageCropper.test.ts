@@ -10,6 +10,7 @@ const natural = { width: 3000, height: 2000 };
 const surface = { width: 528, height: 464 };
 /** The dialog grows while it opens, and what the browser measures on the screen with it. */
 const openingScale = 0.98;
+let screenScale = openingScale;
 
 beforeEach(() => {
     vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
@@ -22,18 +23,20 @@ beforeEach(() => {
         const { x, y, width, height } = image?.$getTransform ? imageBounds(image) : { x: 0, y: 0, ...surface };
 
         return new DOMRect(
-            300 + x * openingScale,
-            100 + y * openingScale,
-            width * openingScale,
-            height * openingScale,
+            300 + x * screenScale,
+            100 + y * screenScale,
+            width * screenScale,
+            height * screenScale,
         );
     });
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.innerHTML = '';
     Object.assign(surface, { width: 528, height: 464 });
+    screenScale = openingScale;
 });
 
 /** Where the image is drawn, in the exported file too: scaled around its center, then moved. */
@@ -88,7 +91,15 @@ async function openCropper(aspectRatio: number) {
                 selection.y + selection.height - y - height,
             );
         },
+        bounds: () => imageBounds(image),
         turnWheel: (deltaY: number) => image.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true })),
+        /** As the cropper reports two fingers that move apart by this share of their distance, around (x, y). */
+        pinch: (scale: number, x: number, y: number) =>
+            container.querySelector('cropper-canvas')?.dispatchEvent(
+                new CustomEvent('action', {
+                    detail: { action: 'transform', scale, relatedEvent: { target: image, clientX: x, clientY: y } },
+                }),
+            ),
     };
 }
 
@@ -147,5 +158,56 @@ describe.each([{ aspectRatio: 16 / 9 }, { aspectRatio: 1 }])('with a ratio of $a
 
         expect(width()).toBeCloseTo(openingWidth, 6);
         expect(emptyStrip()).toBeCloseTo(0, 6);
+    });
+
+    it('shows the zoom of each turn of the mouse wheel, and stops at the one of the slider', async () => {
+        const { cropper, width, bounds, turnWheel } = await openCropper(aspectRatio);
+        const openingWidth = width();
+        vi.useFakeTimers();
+        const turn = (deltaY: number) => {
+            turnWheel(deltaY);
+            // The cropper ignores the wheel for a moment after each turn.
+            vi.advanceTimersByTime(50);
+        };
+
+        turn(-100);
+        expect(width()).toBeCloseTo(openingWidth * 1.1, 6);
+        expect(cropper.zoom.value).toBe(1.1);
+
+        for (let count = 0; count < 20; count += 1) {
+            turn(-100);
+        }
+        expect(width()).toBeCloseTo(openingWidth * 3, 6);
+        expect(cropper.zoom.value).toBe(3);
+
+        // At the limit, the image does not slide towards the pointer.
+        const atLimit = bounds();
+        turn(-100);
+        expect(bounds().x).toBeCloseTo(atLimit.x, 6);
+        expect(bounds().y).toBeCloseTo(atLimit.y, 6);
+
+        for (let count = 0; count < 20; count += 1) {
+            turn(100);
+        }
+        expect(width()).toBeCloseTo(openingWidth, 6);
+        expect(cropper.zoom.value).toBe(1);
+    });
+
+    it('keeps the point between two fingers in place when they ask for more than the limit', async () => {
+        const { cropper, width, bounds, pinch } = await openCropper(aspectRatio);
+        const openingWidth = width();
+        screenScale = 1;
+        const pointer = { x: 264, y: 220 };
+        const pointUnder = () => {
+            const { x, y, width: imageWidth, height } = bounds();
+            return [(pointer.x - x) / imageWidth, (pointer.y - y) / height];
+        };
+        const before = pointUnder();
+
+        pinch(8, 300 + pointer.x, 100 + pointer.y);
+
+        expect(width()).toBeCloseTo(openingWidth * 3, 6);
+        expect(cropper.zoom.value).toBe(3);
+        pointUnder().forEach((fraction, index) => expect(fraction).toBeCloseTo(before[index], 6));
     });
 });

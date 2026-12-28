@@ -55,8 +55,11 @@ export function clampCoverPan(
     };
 }
 
+/** The image then just covers the selection. */
+export const MIN_ZOOM = 1;
+
 /** How many times larger the image is than what just covers the selection. */
-function readZoom(image: ImageCropRect, selection: ImageCropRect): number {
+export function readZoom(image: ImageCropRect, selection: ImageCropRect): number {
     return 1 / computeCoverBaseScale(image.width, image.height, selection.width, selection.height);
 }
 
@@ -71,7 +74,7 @@ export function zoomImage(
     newSelection = selection,
 ): ImageCropRect {
     const scale =
-        Math.max(1, zoom) *
+        Math.max(MIN_ZOOM, zoom) *
         computeCoverBaseScale(image.width, image.height, newSelection.width, newSelection.height);
     const selectionCenterX = selection.x + selection.width / 2;
     const selectionCenterY = selection.y + selection.height / 2;
@@ -85,9 +88,30 @@ export function zoomImage(
     return { ...zoomedImage, ...clampCoverPan(zoomedImage, newSelection) };
 }
 
-/** The image after a move or a zoom by hand, brought back over the whole selection. */
-export function coverSelection(image: ImageCropRect, selection: ImageCropRect): ImageCropRect {
-    return zoomImage(image, selection, readZoom(image, selection));
+/**
+ * The image after a move or a zoom by hand, brought back over the whole selection. A zoom past a limit stops there,
+ * around the point where the hand is.
+ */
+export function limitGesture(
+    before: ImageCropRect,
+    after: ImageCropRect,
+    selection: ImageCropRect,
+    maxZoom: number,
+): ImageCropRect {
+    const zoomBefore = readZoom(before, selection);
+    const zoomAfter = readZoom(after, selection);
+    const zoom = Math.min(maxZoom, Math.max(MIN_ZOOM, zoomAfter));
+    // Each side of the image follows the zoom in a straight line, so the gesture stops part of the way.
+    const share = zoom === zoomAfter ? 1 : (zoom - zoomBefore) / (zoomAfter - zoomBefore);
+    const partOfTheWay = (from: number, to: number) => from + (to - from) * share;
+    const image = {
+        x: partOfTheWay(before.x, after.x),
+        y: partOfTheWay(before.y, after.y),
+        width: partOfTheWay(before.width, after.width),
+        height: partOfTheWay(before.height, after.height),
+    };
+
+    return zoomImage(image, selection, zoom);
 }
 
 /**

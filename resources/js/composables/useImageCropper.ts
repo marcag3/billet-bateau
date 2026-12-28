@@ -6,14 +6,16 @@ import Cropper, {
 } from 'cropperjs';
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import {
-    coverSelection,
     fitCropToSurface,
+    limitGesture,
+    MIN_ZOOM,
+    readZoom,
     zoomImage,
     type ImageCropRect,
 } from '../utilities/image-crop';
 
-const MIN_ZOOM_MULTIPLIER = 1;
 const MAX_ZOOM_MULTIPLIER = 3;
+const ZOOM_DECIMALS = 2;
 
 function buildFixedAspectCropTemplate(aspectRatio: number): string {
     return `<cropper-canvas background>
@@ -45,20 +47,6 @@ function getImageBounds(image: CropperImage): ImageCropRect {
     };
 }
 
-function placeImage(image: CropperImage, { x, y, width, height }: ImageCropRect): void {
-    const { naturalWidth, naturalHeight } = image.$image;
-    const scale = width / naturalWidth;
-
-    image.$setTransform(
-        scale,
-        0,
-        0,
-        scale,
-        x - (naturalWidth - width) / 2,
-        y - (naturalHeight - height) / 2,
-    );
-}
-
 function getSelectionBounds(selection: CropperSelection): ImageCropRect {
     return {
         x: selection.x,
@@ -68,35 +56,56 @@ function getSelectionBounds(selection: CropperSelection): ImageCropRect {
     };
 }
 
-/** Selects the same part of the image, as large as the canvas allows. */
-function fitToCanvas(
-    cropperImage: CropperImage,
-    cropperSelection: CropperSelection,
-    canvas: CropperCanvas,
-    image: ImageCropRect,
-    selection: ImageCropRect,
-): void {
-    const { aspectRatio } = cropperSelection;
-    const fitted = fitCropToSurface(image, selection, aspectRatio, {
-        width: canvas.offsetWidth,
-        height: canvas.offsetHeight,
-    });
-    const { x, y, width, height } = fitted.selection;
-
-    // Without a ratio, or the cropper rounds the size again, to one that the image may not cover.
-    cropperSelection.$change(x, y, width, height, NaN);
-    placeImage(cropperImage, fitted.image);
-}
-
 export function useImageCropper() {
     const cropper = shallowRef<Cropper | null>(null);
     const isReady = ref(false);
     /** The image was moved or zoomed since it was mounted. */
     const isAdjusted = ref(false);
-    const zoom = ref(MIN_ZOOM_MULTIPLIER);
+    /** Of the image on the screen, rounded to a step of the slider. */
+    const zoom = ref(MIN_ZOOM);
 
+    /** Where the image was last placed: a gesture has already moved the one on the screen. */
+    let placedImage: ImageCropRect | null = null;
     let boundCanvas: CropperCanvas | null = null;
     let onCanvasAction: ((event: Event) => void) | null = null;
+
+    /** Everything that moves or zooms the image ends here, so that the slider shows its real zoom. */
+    function placeImage(cropperImage: CropperImage, cropperSelection: CropperSelection, image: ImageCropRect): void {
+        const { naturalWidth, naturalHeight } = cropperImage.$image;
+        const { x, y, width, height } = image;
+        const scale = width / naturalWidth;
+
+        cropperImage.$setTransform(
+            scale,
+            0,
+            0,
+            scale,
+            x - (naturalWidth - width) / 2,
+            y - (naturalHeight - height) / 2,
+        );
+        placedImage = image;
+        zoom.value = Number(readZoom(image, getSelectionBounds(cropperSelection)).toFixed(ZOOM_DECIMALS));
+    }
+
+    /** Selects the same part of the image, as large as the canvas allows. */
+    function fitToCanvas(
+        cropperImage: CropperImage,
+        cropperSelection: CropperSelection,
+        canvas: CropperCanvas,
+        image: ImageCropRect,
+        selection: ImageCropRect,
+    ): void {
+        const { aspectRatio } = cropperSelection;
+        const fitted = fitCropToSurface(image, selection, aspectRatio, {
+            width: canvas.offsetWidth,
+            height: canvas.offsetHeight,
+        });
+        const { x, y, width, height } = fitted.selection;
+
+        // Without a ratio, or the cropper rounds the size again, to one that the image may not cover.
+        cropperSelection.$change(x, y, width, height, NaN);
+        placeImage(cropperImage, cropperSelection, fitted.image);
+    }
 
     function unbindPanClamping(): void {
         if (boundCanvas != null && onCanvasAction != null) {
@@ -115,10 +124,12 @@ export function useImageCropper() {
         unbindPanClamping();
 
         onCanvasAction = () => {
+            const moved = getImageBounds(cropperImage);
             isAdjusted.value = true;
             placeImage(
                 cropperImage,
-                coverSelection(getImageBounds(cropperImage), getSelectionBounds(cropperSelection)),
+                cropperSelection,
+                limitGesture(placedImage ?? moved, moved, getSelectionBounds(cropperSelection), MAX_ZOOM_MULTIPLIER),
             );
         };
 
@@ -130,7 +141,8 @@ export function useImageCropper() {
         unbindPanClamping();
         cropper.value?.destroy();
         cropper.value = null;
-        zoom.value = MIN_ZOOM_MULTIPLIER;
+        placedImage = null;
+        zoom.value = MIN_ZOOM;
         isReady.value = false;
         isAdjusted.value = false;
     }
@@ -161,7 +173,6 @@ export function useImageCropper() {
         const wholeImage = { x: 0, y: 0, width: naturalWidth, height: naturalHeight };
         fitToCanvas(cropperImage, cropperSelection, canvas, wholeImage, wholeImage);
         bindPanClamping(canvas, cropperImage, cropperSelection);
-        zoom.value = MIN_ZOOM_MULTIPLIER;
         isReady.value = true;
     }
 
@@ -176,6 +187,7 @@ export function useImageCropper() {
         isAdjusted.value = true;
         placeImage(
             cropperImage,
+            cropperSelection,
             zoomImage(
                 getImageBounds(cropperImage),
                 getSelectionBounds(cropperSelection),
@@ -218,8 +230,9 @@ export function useImageCropper() {
         isReady,
         isAdjusted,
         zoom,
-        minZoomMultiplier: MIN_ZOOM_MULTIPLIER,
+        minZoomMultiplier: MIN_ZOOM,
         maxZoomMultiplier: MAX_ZOOM_MULTIPLIER,
+        zoomStep: 10 ** -ZOOM_DECIMALS,
         mount,
         destroy,
         setZoomMultiplier,
