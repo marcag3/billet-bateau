@@ -6,11 +6,11 @@ use App\Data\Programs\PublicProgramData;
 use App\Data\Programs\PublicProgramSummaryData;
 use App\Http\Controllers\Controller;
 use App\Models\Program;
-use Spatie\LaravelData\DataCollection;
+use Illuminate\Http\JsonResponse;
 
 class PublicProgramController extends Controller
 {
-    public function index(): DataCollection
+    public function index(): JsonResponse
     {
         $programs = Program::query()
             ->active()
@@ -19,11 +19,11 @@ class PublicProgramController extends Controller
             ->filter(static fn (Program $program): bool => $program->isPublished())
             ->values();
 
-        return PublicProgramSummaryData::collect($programs, DataCollection::class);
+        return response()->json(['data' => PublicProgramSummaryData::collect($programs)]);
     }
 
-    public function show(Program $program): PublicProgramData
+    public function show(Program $program): JsonResponse
     {
-        return PublicProgramData::fromModel($program);
+        return response()->json(['data' => PublicProgramData::fromModel($program)]);
     }
 }

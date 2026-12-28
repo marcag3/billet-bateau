@@ -23,7 +23,7 @@ class CustomerLinkController extends Controller
 
         SendCustomerLoginLinkAction::dispatch($validated['email'], $validated['locale'] ?? null);
 
-        return response()->json([], 202);
+        return response()->json([], 204);
     }
 
     public function preview(Request $request, UseCustomerLinkAction $action): JsonResponse

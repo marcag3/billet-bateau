@@ -202,7 +202,7 @@ class CustomerLinkApiTest extends TestCase
     {
         $customer = Customer::factory()->create(['email' => 'alex@example.com']);
 
-        $this->postJson('/api/customer/link', ['email' => 'Alex@example.com'])->assertAccepted();
+        $this->postJson('/api/customer/link', ['email' => 'Alex@example.com'])->assertNoContent();
         $token = $this->emailedToken(CustomerLoginLinkNotification::class);
         $sessionId = session()->getId();
 
@@ -243,7 +243,7 @@ class CustomerLinkApiTest extends TestCase
         $booking = $this->bookingByStaff();
         $otherTrip = $this->tripWithCapacity(2);
 
-        $this->postJson('/api/customer/link', ['email' => 'alex@example.com'])->assertAccepted();
+        $this->postJson('/api/customer/link', ['email' => 'alex@example.com'])->assertNoContent();
         $token = $this->emailedToken(CustomerLoginLinkNotification::class);
         $this->postJson('/api/customer/link/preview', ['token' => $token])
             ->assertJsonPath('valid', true)
@@ -271,8 +271,7 @@ class CustomerLinkApiTest extends TestCase
         $change($this->bookingByStaff());
 
         $this->postJson('/api/customer/link', ['email' => 'alex@example.com'])
-            ->assertAccepted()
-            ->assertExactJson([]);
+            ->assertNoContent();
 
         Notification::assertNothingSent();
         $this->assertDatabaseEmpty('customer_links');
@@ -315,7 +314,7 @@ class CustomerLinkApiTest extends TestCase
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$attempt}"])
                 ->postJson('/api/customer/link', ['email' => 'alex@example.com'])
-                ->assertAccepted();
+                ->assertNoContent();
         }
 
         $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.9'])

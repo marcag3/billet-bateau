@@ -12,7 +12,7 @@ class PowerSyncUploadController extends Controller
     /**
      * Apply a PowerSync CRUD upload batch from the web client (FIFO, synchronous).
      */
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, ApplyPowerSyncUploadBatchAction $action): JsonResponse
     {
         $user = $request->user();
 
@@ -25,8 +25,6 @@ class PowerSyncUploadController extends Controller
         /** @var array<string, mixed> $payload */
         $payload = $request->all();
 
-        $result = ApplyPowerSyncUploadBatchAction::run($payload, $userId);
-
-        return response()->json($result->toArray());
+        return response()->json($action->handle($payload, $userId));
     }
 }

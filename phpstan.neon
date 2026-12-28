@@ -7,6 +7,7 @@ rules:
     - Tests\PhpStan\NoServerDayRule
     - Tests\PhpStan\NoUntranslatedErrorMessageRule
     - Tests\PhpStan\OnlyBookingLifecycleCancelsRule
+    - Tests\PhpStan\OnlyReadableAnswersRule
 
 parameters:
     paths:

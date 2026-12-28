@@ -8,11 +8,11 @@ use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use ReflectionMethod;
 use ReflectionNamedType;
-use Spatie\LaravelData\Contracts\ResponsableData;
 use Tests\TestCase;
 
 /**
  * The app takes a success that is not JSON for the login page of a Wi-Fi, and says that the server is out of reach.
+ * `OnlyReadableAnswersRule` of PHPStan then checks what each `JsonResponse` holds.
  */
 class JsonAnswerTest extends TestCase
 {
@@ -56,7 +56,6 @@ class JsonAnswerTest extends TestCase
         $method = $route->getActionMethod() === $route->getControllerClass() ? '__invoke' : $route->getActionMethod();
         $type = (new ReflectionMethod((string) $route->getControllerClass(), $method))->getReturnType();
 
-        return $type instanceof ReflectionNamedType
-            && (is_a($type->getName(), JsonResponse::class, true) || is_a($type->getName(), ResponsableData::class, true));
+        return $type instanceof ReflectionNamedType && is_a($type->getName(), JsonResponse::class, true);
     }
 }

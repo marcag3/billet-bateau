@@ -220,6 +220,23 @@ describe.each(['fr', 'en'] as const)('an error on a public page (%s)', (locale) 
     });
 });
 
+describe('a sign-in link that the server sent', () => {
+    it.each(['fr', 'en'] as const)('is announced with its address, without an error (%s)', async (locale) => {
+        setLocale(locale);
+        // `CustomerLinkApiTest` has the same answer.
+        serverAnswers({ read: outage, change: () => new Response(null, { status: 204 }) });
+        const wrapper = await open(PublicCustomerLoginPage);
+
+        await wrapper.get('input[type="email"]').setValue('marie@example.com');
+        await wrapper.get('form').trigger('submit');
+
+        const sent = pages[locale].publicCustomerLogin.sent.replace('{email}', 'marie@example.com');
+        await vi.waitFor(() => expect(wrapper.text()).toContain(sent));
+        expect(wrapper.text()).not.toContain(pages[locale].connection.serverUnreachable);
+        expect(wrapper.find('form').exists()).toBe(false);
+    });
+});
+
 describe('the title of the tab', () => {
     const texts = fr.publicCustomerLink;
     const linkFor = (booking: { id: string } | null): Answer => () =>

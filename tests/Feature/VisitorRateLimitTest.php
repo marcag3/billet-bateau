@@ -105,7 +105,7 @@ class VisitorRateLimitTest extends TestCase
             $token = Str::after(CustomerLink::issueUrl($email, now()->addMinutes(30)), '#');
 
             $this->getJson('/api/customer/session')->assertOk();
-            $this->postJson('/api/customer/link', ['email' => $email])->assertAccepted();
+            $this->postJson('/api/customer/link', ['email' => $email])->assertNoContent();
             // The link opens the site in another tab.
             $this->getJson('/api/customer/session')->assertOk();
             $this->postJson('/api/customer/link/preview', ['token' => $token])->assertJsonPath('valid', true);
