@@ -89,7 +89,7 @@ class PowerSyncUploadVoyageStatusTableTest extends TestCase
         ],
         'the recorded start time, replacing another one' => [
             ['started_at' => self::STARTED_AT, 'replaced_started_at' => self::ANOTHER_TIME],
-            [VoyageStatus::Draft, VoyageStatus::Ready, self::DONE, self::DONE, VoyageStatus::Cancelled],
+            [VoyageStatus::Draft, VoyageStatus::Ready, self::DONE, self::ARRIVED, VoyageStatus::Cancelled],
         ],
         'no start time' => [
             ['started_at' => null],
@@ -117,7 +117,7 @@ class PowerSyncUploadVoyageStatusTableTest extends TestCase
         ],
         'underway' => [
             ['status' => 'underway', 'started_at' => self::STARTED_AT],
-            [VoyageStatus::Underway, VoyageStatus::Underway, self::DONE, self::DONE, self::CANNOT_START],
+            [VoyageStatus::Underway, VoyageStatus::Underway, self::DONE, self::ARRIVED, self::CANNOT_START],
         ],
         'underway at another time' => [
             ['status' => 'underway', 'started_at' => self::ANOTHER_TIME],
@@ -141,7 +141,7 @@ class PowerSyncUploadVoyageStatusTableTest extends TestCase
         ],
         'completed' => [
             ['status' => 'completed', 'arrived_at' => self::ARRIVED_AT],
-            [self::NOT_ON_WATER, self::NOT_ON_WATER, VoyageStatus::Completed, self::DONE, self::NOT_ON_WATER],
+            [self::NOT_ON_WATER, self::NOT_ON_WATER, VoyageStatus::Completed, self::ARRIVED, self::NOT_ON_WATER],
         ],
         'completed at another time' => [
             ['status' => 'completed', 'arrived_at' => self::ANOTHER_TIME],
@@ -149,7 +149,7 @@ class PowerSyncUploadVoyageStatusTableTest extends TestCase
         ],
         'completed without a time' => [
             ['status' => 'completed'],
-            [self::NO_ARRIVAL, self::NO_ARRIVAL, self::NO_ARRIVAL, self::DONE, self::NO_ARRIVAL],
+            [self::NO_ARRIVAL, self::NO_ARRIVAL, self::NO_ARRIVAL, self::ARRIVED, self::NO_ARRIVAL],
         ],
         'cancelled' => [
             ['status' => 'cancelled'],
@@ -225,7 +225,8 @@ class PowerSyncUploadVoyageStatusTableTest extends TestCase
         foreach (['sent once', 'sent again'] as $time) {
             $this->travel(1)->minutes();
             $response = $this->actingAs($user)->postJson('/api/powersync/upload', [
-                'crud' => [['op' => $op, 'type' => 'voyages', 'id' => $trip->getKey(), 'data' => [
+                'client_id' => 'device',
+                'crud' => [['op_id' => 1, 'op' => $op, 'type' => 'voyages', 'id' => $trip->getKey(), 'data' => [
                     ...$op === 'PUT' ? ['trip_id' => $trip->getKey(), 'water_route_id' => $trip->product->water_route_id] : [],
                     ...$data,
                 ]]],

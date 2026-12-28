@@ -12,27 +12,25 @@ use App\Support\Bookings\BookingLock;
 use App\Support\Voyages\VoyageAlias;
 use App\Support\Voyages\VoyageCreation;
 use App\Support\Voyages\VoyageLifecycle;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Optional;
 
 /**
- * What a batch still says about a departure that was deleted since, or deleted and created again: a device whose
- * upload got no answer sends it all again, and it must not undo what staff did meanwhile.
+ * Departures that one device deletes while another counts on them.
  *
- * Someone who boarded never disappears. As soon as the batch holds a guest who was never deleted, or a trip that
- * really left, the departure comes back for them. A departure that a device deletes stays for the guests that its staff
- * did not see.
+ * Someone who boarded never disappears. When a guest, or a trip that really left, reaches the server after another
+ * device deleted the departure, it comes back for them. A departure that a device deletes stays for the guests that its
+ * staff did not see.
  *
- * One for each batch.
+ * One for each batch, which says what the device knows of the departure. The entries that the server had received before
+ * are in it too, and never asked about.
  *
  * @phpstan-import-type Creation from VoyageCreation
  */
-final class DepartureReplay
+final class DeletedDepartures
 {
-    /** @var array<string, true> */
-    private array $ignoredIds = [];
-
     /**
      * @param  list<mixed>  $crud
      */
@@ -40,6 +38,7 @@ final class DepartureReplay
         private readonly array $crud,
         private readonly string $userId,
         private readonly UploadWarnings $uploadWarnings,
+        private readonly PowerSyncUploadRouter $router,
     ) {}
 
     /**
@@ -73,12 +72,11 @@ final class DepartureReplay
             return $this->isKept($position, $entry, $departureId);
         }
 
-        if (Voyage::query()->whereKey($departureId)->exists()) {
+        if ($this->isCreationOf($voyageId, $this->crud[$position]) || Voyage::query()->whereKey($departureId)->exists()) {
             return false;
         }
 
-        $isCreation = $this->isCreationOf($voyageId, $this->crud[$position]);
-        $creation = $isCreation ? $this->knownCreation($this->crud[$position]) : VoyageCreation::ofVoyage($voyageId);
+        $creation = VoyageCreation::ofVoyage($voyageId);
         $trip = $creation === null ? null : Trip::query()->whereKey($creation->trip_id)->first();
 
         if ($trip === null || $trip->program?->userCanManage($this->userId) !== true) {
@@ -90,9 +88,9 @@ final class DepartureReplay
         $departure = $trip->currentVoyage();
 
         if ($departure === null) {
-            // A start alone brings nothing back: the departure would have no boat.
-            if ($entry->op === PowerSyncCrudEntryData::OP_PATCH || ! $this->isNeeded($position, $voyageId, $trip)) {
-                return $this->isIgnoredWithDeparture($position, $entry, $voyageId, $isCreation);
+            if (! $this->isNeeded($position, $entry, $voyageId)) {
+                // The device takes it back itself.
+                return $this->isDeletedLater($position, $entry->type, $entry->id);
             }
 
             $departure = $this->bringBack($creation, $position, $voyageId, $trip);
@@ -118,14 +116,6 @@ final class DepartureReplay
 
         if ($voyage?->program?->userCanManage($this->userId) !== true) {
             return false;
-        }
-
-        // The device created it again after this deletion, and the server knows: the deletion was applied before.
-        if (array_any(
-            array_slice($this->crud, $position + 1),
-            fn (mixed $later): bool => $this->isCreationOf($entry->id, $later) && $this->knownCreation($later) !== null,
-        )) {
-            return true;
         }
 
         $isOfAnother = $departureId !== $entry->id || $this->hasJoinedAnother($position, $entry->id);
@@ -173,17 +163,20 @@ final class DepartureReplay
     }
 
     /**
-     * Whether the rest of the batch, up to the deletion of the departure by the device itself, holds something that
-     * nobody deleted: a guest, or a start that the server never saw.
+     * Whether the rest of the batch, up to the deletion of the departure by the device itself, holds a guest or a start.
+     * A change of the departure alone brings nothing back: only a batch that also creates it says which boat had left.
      */
-    private function isNeeded(int $position, string $voyageId, Trip $trip): bool
+    private function isNeeded(int $position, PowerSyncCrudEntryData $entry, string $voyageId): bool
     {
+        if ($entry->type === PowerSyncCrudType::Voyages && $this->lastCreation($position, $voyageId) === null) {
+            return false;
+        }
+
         $rest = $this->restUntilDeletion($position, $voyageId);
 
-        return $this->hasLeft($rest, $voyageId, $trip) || array_any(
+        return $this->hasLeft($rest, $voyageId) || array_any(
             $this->idsSent($rest, PowerSyncCrudType::Passengers, $voyageId),
-            fn (string $id): bool => ! $this->isDeletedLater($position, PowerSyncCrudType::Passengers, $id)
-                && ! DeletedRows::has(PowerSyncCrudType::Passengers, $id),
+            fn (string $id): bool => ! $this->isDeletedLater($position, PowerSyncCrudType::Passengers, $id),
         );
     }
 
@@ -202,43 +195,21 @@ final class DepartureReplay
     }
 
     /**
-     * Whether the entries hold a start that the server never saw.
+     * Whether the boat has left once the entries are applied.
      *
      * @param  list<mixed>  $crud
      */
-    private function hasLeft(array $crud, string $voyageId, Trip $trip): bool
+    private function hasLeft(array $crud, string $voyageId): bool
     {
         $status = null;
-        $startedAt = null;
 
         foreach ($crud as $entry) {
             if ($this->isAbout($voyageId, $entry, PowerSyncCrudEntryData::OP_PATCH)) {
                 $status = $entry['data']['status'] ?? $status;
-                $startedAt = ($entry['data']['status'] ?? null) === VoyageStatus::Underway->value
-                    ? $entry['data']['started_at'] ?? null
-                    : $startedAt;
             }
         }
 
-        return in_array($status, [VoyageStatus::Underway->value, VoyageStatus::Completed->value], true)
-            && is_string($startedAt)
-            && ! VoyageCreation::hasStartedAt((string) $trip->getKey(), $startedAt);
-    }
-
-    /**
-     * Whether staff have nothing to learn from this entry about a departure that stays deleted.
-     */
-    private function isIgnoredWithDeparture(int $position, PowerSyncCrudEntryData $entry, string $voyageId, bool $isCreation): bool
-    {
-        if ($isCreation) {
-            $this->ignoredIds[$voyageId] = true;
-        }
-
-        return isset($this->ignoredIds[$voyageId])
-            || ($entry->type !== PowerSyncCrudType::Voyages && (
-                DeletedRows::has($entry->type, $entry->id)
-                || $this->isDeletedLater($position, $entry->type, $entry->id)
-            ));
+        return in_array($status, [VoyageStatus::Underway->value, VoyageStatus::Completed->value], true);
     }
 
     /**
@@ -252,17 +223,11 @@ final class DepartureReplay
             return null;
         }
 
-        $rest = $this->restUntilDeletion($position, $voyageId);
-
-        // The boat really left, and cannot leave without the boats and guides deleted with the departure.
-        if ($this->hasLeft($rest, $voyageId, $trip)) {
-            DeletedRows::forgetLastDeletedCrew([
-                ...$this->idsSent($rest, PowerSyncCrudType::VoyageBoat, $voyageId),
-                ...$this->idsSent($rest, PowerSyncCrudType::VoyageGuide, $voyageId),
-            ]);
+        if ($this->hasLeft($this->restUntilDeletion($position, $voyageId), $voyageId)) {
+            $this->putCrewBack($position, $voyageId);
         }
 
-        $created = $this->lastCreation($position + 1, $voyageId);
+        $created = $this->lastCreation($position, $voyageId);
         $sentCreation = $created === null ? null : $this->knownCreation($created);
 
         if ($sentCreation !== null) {
@@ -275,6 +240,30 @@ final class DepartureReplay
         ]);
 
         return $voyage;
+    }
+
+    /**
+     * The boat really left, and cannot leave without the boats and guides deleted with the departure. Those that the
+     * batch still adds after this entry are not concerned. One that is no longer in the program is left out: it must not
+     * hold back the guest or the start that needs the departure.
+     */
+    private function putCrewBack(int $position, string $voyageId): void
+    {
+        $sent = array_slice($this->crud, 0, $position);
+        $deletedIds = DeletedRows::forgetLastDeletedCrew([
+            ...$this->idsSent($sent, PowerSyncCrudType::VoyageBoat, $voyageId),
+            ...$this->idsSent($sent, PowerSyncCrudType::VoyageGuide, $voyageId),
+        ]);
+
+        foreach ($sent as $entry) {
+            if (is_array($entry) && ($entry['op'] ?? null) === PowerSyncCrudEntryData::OP_PUT && in_array($entry['id'] ?? null, $deletedIds, true)) {
+                try {
+                    DB::transaction(fn () => $this->router->apply(PowerSyncCrudEntryData::validateAndCreate($entry), $this->userId));
+                } catch (ValidationException) {
+                    continue;
+                }
+            }
+        }
     }
 
     /**

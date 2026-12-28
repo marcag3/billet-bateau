@@ -20,6 +20,7 @@ use App\Models\Voyage;
 use App\Support\Trips\TripSeatOccupancy;
 use App\Support\Voyages\VoyageLifecycle;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -123,10 +124,23 @@ class CustomerBookingConcurrencyTest extends TestCase
     public function test_a_sale_sent_again_while_its_first_upload_is_running_is_kept_once(): void
     {
         $trip = $this->trip(capacity: 1);
-        $sale = $this->sell($trip);
+        $sale = $this->sell($trip, clientId: 'device');
 
         $this->assertSame([true, true, true], $this->race([$sale, $sale, $sale]));
         $this->assertSame(1, TripSeatOccupancy::forTrip($trip->getKey()));
+    }
+
+    public function test_the_same_upload_received_three_times_at_once_warns_staff_in_each_answer_and_is_followed_up_once(): void
+    {
+        $trip = $this->trip(capacity: 10);
+        Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Cancelled]);
+        $sale = $this->sell($trip, clientId: 'device', isWarned: true);
+
+        $this->assertSame([true, true, true], $this->race([$sale, $sale, $sale]));
+
+        $this->assertSame(1, Booking::withTrashed()->whereBelongsTo($trip)->count());
+        $answers = DB::table('upload_journal')->orderBy('op_id')->pluck('answer')->map(static fn (string $answer): int => count(json_decode($answer, true)['warnings'] ?? []));
+        $this->assertSame([1, 0], $answers->all());
     }
 
     public function test_sales_arriving_while_staff_cancel_the_trip_are_all_cancelled_with_it(): void
@@ -275,12 +289,18 @@ class CustomerBookingConcurrencyTest extends TestCase
      *
      * @param  list<array<string, mixed>>  $crud
      */
-    private static function uploadAll(array $crud, User $staff): Closure
+    private static function uploadAll(array $crud, User $staff, ?string $clientId = null, bool $isWarned = false): Closure
     {
         $staffId = $staff->getKey();
 
-        return static function () use ($crud, $staffId): void {
-            foreach (ApplyPowerSyncUploadBatchAction::run(['crud' => $crud], $staffId)->results as $result) {
+        return static function () use ($crud, $staffId, $clientId, $isWarned): void {
+            $results = ApplyPowerSyncUploadBatchAction::run(['client_id' => $clientId, 'crud' => $crud], $staffId)->results;
+
+            if ($isWarned && $results[0]->warnings === null) {
+                throw ValidationException::withMessages(['warnings' => 'None.']);
+            }
+
+            foreach ($results as $result) {
                 if ($result->status !== PowerSyncUploadEntryStatus::Applied) {
                     throw ValidationException::withMessages($result->errors ?? []);
                 }
@@ -291,12 +311,13 @@ class CustomerBookingConcurrencyTest extends TestCase
     /**
      * The upload of a device that sold one seat.
      */
-    private function sell(Trip $trip): Closure
+    private function sell(Trip $trip, ?string $clientId = null, bool $isWarned = false): Closure
     {
         $bookingId = (string) Str::ulid();
 
         return self::uploadAll([
             [
+                'op_id' => 1,
                 'op' => 'PUT',
                 'type' => 'bookings',
                 'id' => $bookingId,
@@ -307,6 +328,7 @@ class CustomerBookingConcurrencyTest extends TestCase
                 ],
             ],
             [
+                'op_id' => 2,
                 'op' => 'PUT',
                 'type' => 'booking_tickets',
                 'id' => (string) Str::ulid(),
@@ -318,7 +340,7 @@ class CustomerBookingConcurrencyTest extends TestCase
                     'custom_fields' => [],
                 ],
             ],
-        ], $this->staff);
+        ], $this->staff, $clientId, $isWarned);
     }
 
     private static function cancelVoyage(Voyage $voyage): Closure

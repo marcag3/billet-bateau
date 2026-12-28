@@ -9,9 +9,7 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
 use App\Models\TicketType;
-use App\PowerSync\DeletedRows;
 use App\PowerSync\ModifiedBookings;
-use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\UploadWarnings;
 use App\Support\ArrivalDeadline;
 use App\Support\BookingQuestions;
@@ -25,8 +23,8 @@ use Spatie\LaravelData\Optional;
 /**
  * Applies PowerSync CRUD for {@see BookingTicket} rows (booking_tickets upload type).
  *
- * Idempotent semantics: {@see PowerSyncCrudEntryData::OP_DELETE} is a no-op when the target row does not exist.
- * So is it when the {@see Booking} of the ticket is cancelled: the cancelled seat is still counted. A booking
+ * {@see PowerSyncCrudEntryData::OP_DELETE} is a no-op when the target row does not exist, as another device may have
+ * deleted it. So is it when the {@see Booking} of the ticket is cancelled: the cancelled seat is still counted. A booking
  * cancelled with its trip still takes every change, to be complete when the trip is restored.
  *
  * @extends PowerSyncCrudAction<BookingTicketPutData, BookingTicketPatchData>
@@ -72,9 +70,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
-     * Only creates tickets. One that exists already is a creation sent again because its upload got no answer:
-     * it stays as it is, whatever happened to it or to its booking meanwhile. One that was deleted since stays
-     * deleted.
+     * Only creates tickets. One that exists already stays as it is.
      *
      * @param  BookingTicketPutData  $dto
      */
@@ -85,7 +81,6 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         if ($existing !== null) {
             $booking = Booking::withTrashed()->whereKey($existing->booking_id)->firstOrFail();
             $this->assertProgramManaged((string) $booking->program_id, $userId);
-            $this->warnIfCancelledWithTrip($booking);
 
             return;
         }
@@ -100,11 +95,6 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->assertProgramManaged((string) $booking->program_id, $userId);
-
-        // Before the ticket type is looked for: it may have been deleted too.
-        if (DeletedRows::has(PowerSyncCrudType::BookingTickets, $id)) {
-            return;
-        }
 
         $this->assertBookingNotCancelled($booking);
 

@@ -70,12 +70,19 @@ function rethrowForPowerSync(error: unknown): never {
     throw toAppServerSyncError(error);
 }
 
-/** Sends the queue, a batch at a time. Rejects when the rest of it stays on the device. */
+/**
+ * Sends the queue, a batch at a time. Rejects when the rest of it stays on the device.
+ *
+ * The server knows a change by the device and its number (`op_id`), which PowerSync never gives twice: sent again after
+ * an answer that was lost, it is not applied again.
+ */
 async function uploadQueue(database: CommonPowerSyncDatabase): Promise<void> {
+    const clientId = await database.getClientId();
     let batch = await database.getCrudBatch(100);
 
     while (batch !== null) {
         const body = JSON.stringify({
+            client_id: clientId,
             crud: batch.crud.map(toUploadPayload),
         });
         const payload = await requestJson(upload.url(), {

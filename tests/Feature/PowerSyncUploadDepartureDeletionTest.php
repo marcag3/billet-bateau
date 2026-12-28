@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 /**
@@ -24,6 +25,7 @@ use Tests\TestCase;
  */
 class PowerSyncUploadDepartureDeletionTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     private const string KEPT = 'Guests had boarded this voyage from another device. It is not deleted, and only they stay on its manifest. If nobody is on board, delete it again.';
@@ -92,7 +94,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
         $boarding = $this->boarding($this->tickets[1]);
         $this->uploadWithoutNotice([$this->creation(), ...$boarding]);
 
-        $this->assertKeptWithWarning($deletion);
+        $this->uploadWithoutNotice([$deletion]);
 
         $this->assertOnBoard($boarding[0]['id']);
     }
@@ -325,7 +327,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
      */
     private function entry(string $op, string $type, string $id, array $data = []): array
     {
-        return ['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data];
+        return $this->numbered(['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data]);
     }
 
     /**
@@ -334,7 +336,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
     private function upload(array $crud): TestResponse
     {
         return $this->actingAs($this->staff)
-            ->postJson('/api/powersync/upload', ['crud' => $crud])
+            ->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $crud])
             ->assertOk()
             ->assertJsonCount(count($crud), 'results');
     }

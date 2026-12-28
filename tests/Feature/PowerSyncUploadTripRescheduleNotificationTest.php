@@ -21,10 +21,12 @@ use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Mime\Email;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 class PowerSyncUploadTripRescheduleNotificationTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     private User $staff;
@@ -218,7 +220,7 @@ class PowerSyncUploadTripRescheduleNotificationTest extends TestCase
      */
     private function tripPatch(array $data): array
     {
-        return ['op' => 'PATCH', 'type' => 'trips', 'id' => $this->trip->getKey(), 'data' => $data];
+        return $this->numbered(['op' => 'PATCH', 'type' => 'trips', 'id' => $this->trip->getKey(), 'data' => $data]);
     }
 
     /**
@@ -227,7 +229,7 @@ class PowerSyncUploadTripRescheduleNotificationTest extends TestCase
     private function upload(array ...$entries): void
     {
         $results = $this->actingAs($this->staff)
-            ->postJson('/api/powersync/upload', ['crud' => $entries])
+            ->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $entries])
             ->assertOk()
             ->json('results.*.status');
 

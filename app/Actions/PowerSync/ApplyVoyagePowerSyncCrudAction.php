@@ -82,24 +82,13 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         $status = VoyageStatus::from($resolved->status);
         $departure = $this->existingDeparture($id, $resolved->trip_id);
         $creationId = $resolved->trip_id === null || $dto->creation_id instanceof Optional ? null : $dto->creation_id;
-        $isSentAgain = $creationId !== null && VoyageCreation::find($creationId, (string) $resolved->trip_id) !== null;
 
         if ($departure !== null) {
             VoyageProgramResolver::assertProgramManaged($departure, $userId);
 
-            // Applied before, and staff may have changed the departure since. A cancellation gives its warning again.
-            if ($isSentAgain && $departure->status !== VoyageStatus::Cancelled) {
-                return;
-            }
-
             $this->joinExistingDeparture($departure, $status, $this->cancellationReason($dto));
             $this->rememberCreation($creationId, $id, $resolved, null);
 
-            return;
-        }
-
-        // `DepartureReplay` found the departure, which another device has just deleted.
-        if ($isSentAgain) {
             return;
         }
 
@@ -133,7 +122,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
-     * The departure a device creates may exist already: it is sent again, or another device created it.
+     * The departure a device creates may exist already, when another device created it.
      * The trip stays locked, so that two devices syncing at once do not both create it.
      *
      * @throws ValidationException

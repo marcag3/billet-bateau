@@ -117,6 +117,7 @@ describe("refused writes", () => {
 
         expect(notices(database)).toMatchObject([{ op: "DELETE", name: "Sam", booking_name: "Julie Roy" }]);
         expect(JSON.parse(requestJson.mock.calls[0]![1].body)).toEqual({
+            client_id: "device",
             crud: [{ op: "DELETE", type: "passengers", id: "passenger" }],
         });
     });
@@ -225,6 +226,24 @@ describe("an undone or corrected departure or arrival", () => {
         expect(await sentData(departure, old)).toEqual(departure);
         requestJson.mockClear();
         expect(await sentData({ trip_id: "trip" }, old)).toEqual({ trip_id: "trip" });
+    });
+});
+
+describe("a batch sent again after an answer that was lost", () => {
+    test("names the device and gives each write its number, both the same as before", async () => {
+        const database = createTestDatabase([
+            { op_id: 7, tx_id: 3, op: "PATCH", type: "guides", id: "a" },
+            { op_id: 8, tx_id: 3, op: "PATCH", type: "guides", id: "b" },
+        ]);
+        requestJson.mockRejectedValueOnce(new ServerUnreachableError("/api/powersync/upload"));
+        requestJson.mockResolvedValueOnce({ results: [applied, applied] });
+
+        await expect(upload(database)).rejects.toThrow();
+        await upload(database);
+
+        const [lost, sentAgain] = requestJson.mock.calls.map(([, { body }]) => JSON.parse(body));
+        expect(lost).toMatchObject({ client_id: "device", crud: [{ op_id: 7, tx_id: 3 }, { op_id: 8, tx_id: 3 }] });
+        expect(sentAgain).toEqual(lost);
     });
 });
 

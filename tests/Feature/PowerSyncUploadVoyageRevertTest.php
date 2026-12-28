@@ -16,11 +16,16 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 class PowerSyncUploadVoyageRevertTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
+
+    /** @var array<string, array<string, mixed>> The changes already sent, which keep their number. */
+    private array $sent = [];
 
     public function test_patch_underway_voyage_to_ready_reverts_departure(): void
     {
@@ -198,10 +203,12 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
             ['status' => 'ready', 'started_at' => null, 'undone_started_at' => '2026-07-01T13:55:00.000Z'],
         ];
 
-        // Only the undo is refused: staff read one reason, about the last thing they did.
         foreach (range(1, 2) as $ignored) {
             $this->upload($user, $voyage, ...$changes)
-                ->assertJsonPath('results.*.status', ['applied', 'applied', 'rejected'])
+                ->assertJsonPath('results.*.status', ['applied', 'rejected', 'rejected'])
+                ->assertJsonPath('results.1.errors.voyage', [
+                    'The departure time was also recorded or corrected on another device: it stays at 10:10 AM. If it is wrong, correct it again.',
+                ])
                 ->assertJsonPath('results.2.errors.voyage', [
                     'This departure was also recorded or corrected on another device, at 10:10 AM: it stays under way. If it is wrong, undo it again.',
                 ]);
@@ -341,17 +348,22 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
         $this->assertSame($routeId, $voyage->water_route_id);
     }
 
-    public function test_a_time_corrected_twice_offline_gives_one_reason_when_nothing_else_changed(): void
+    /**
+     * The app keeps one notice for a departure, which says the reason once.
+     */
+    public function test_a_time_corrected_twice_offline_gives_the_same_reason_twice_when_another_device_recorded_it(): void
     {
         [$user, $voyage] = $this->boardingVoyage();
         $voyage->update(['status' => VoyageStatus::Underway, 'started_at' => '2026-07-01T14:10:00Z']);
+
+        $reason = ['voyage' => ['The departure time was also recorded or corrected on another device: it stays at 10:10 AM. If it is wrong, correct it again.']];
 
         $this->upload(
             $user,
             $voyage,
             ['started_at' => '2026-07-01T13:55:00.000Z', 'replaced_started_at' => '2026-07-01T14:00:00.000Z'],
             ['started_at' => '2026-07-01T13:50:00.000Z', 'replaced_started_at' => '2026-07-01T13:55:00.000Z'],
-        )->assertJsonPath('results.*.status', ['applied', 'rejected']);
+        )->assertJsonPath('results.*.errors', [$reason, $reason]);
 
         $this->assertTrue($voyage->refresh()->started_at->equalTo('2026-07-01T14:10:00Z'));
     }
@@ -506,9 +518,10 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
     private function upload(User $user, Voyage $voyage, array ...$changes): TestResponse
     {
         return $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => array_map(static fn (array $data): array => [
+            'client_id' => self::CLIENT_ID,
+            'crud' => array_map(fn (array $data): array => $this->sent[serialize($data)] ??= $this->numbered([
                 'op' => 'PATCH', 'type' => 'voyages', 'id' => $voyage->getKey(), 'data' => $data,
-            ], $changes),
+            ]), $changes),
         ])->assertOk();
     }
 

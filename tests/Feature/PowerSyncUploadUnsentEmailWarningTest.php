@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 /**
@@ -24,6 +25,7 @@ use Tests\TestCase;
  */
 class PowerSyncUploadUnsentEmailWarningTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     private const string RESCHEDULED = "Le changement d'heure de la sortie de 14 h 30 a été reçu après le départ : 1 client n'a pas été prévenu.";
@@ -274,7 +276,7 @@ class PowerSyncUploadUnsentEmailWarningTest extends TestCase
      */
     private function patchEntry(string $type, Trip|Booking $row, array $data): array
     {
-        return ['op' => 'PATCH', 'type' => $type, 'id' => $row->getKey(), 'data' => $data];
+        return $this->numbered(['op' => 'PATCH', 'type' => $type, 'id' => $row->getKey(), 'data' => $data]);
     }
 
     /**
@@ -284,7 +286,7 @@ class PowerSyncUploadUnsentEmailWarningTest extends TestCase
     private function upload(array $entries, string $locale = 'fr'): array
     {
         $results = $this->actingAs($this->staff)
-            ->postJson('/api/powersync/upload', ['crud' => $entries], ['Accept-Language' => $locale])
+            ->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $entries], ['Accept-Language' => $locale])
             ->assertOk()
             ->json('results');
 

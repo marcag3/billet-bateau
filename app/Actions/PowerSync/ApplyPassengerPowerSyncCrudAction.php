@@ -8,14 +8,11 @@ use App\Enums\VoyageStatus;
 use App\Models\BookingTicket;
 use App\Models\Passenger;
 use App\Models\Voyage;
-use App\PowerSync\DeletedRows;
-use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\UploadWarnings;
 use App\Support\Bookings\BoardedBooking;
 use App\Support\Trips\TripSeatOccupancy;
 use App\Support\Voyages\ArrivedManifest;
 use App\Support\Voyages\VoyageProgramResolver;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -73,8 +70,6 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
         $existing = Passenger::query()->whereKey($id)->first();
         if ($existing !== null) {
             $this->assertProgramUnchanged($this->existingVoyageOrFail($existing->voyage_id)->program_id, $voyage->program_id);
-        } elseif (DeletedRows::has(PowerSyncCrudType::Passengers, $id)) {
-            return;
         }
 
         $keptBookingId = $this->resolveBookingId($dto->booking_id, $voyage);
@@ -85,13 +80,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             $keptBookingId,
         );
 
-        $passenger = Passenger::query()->firstOrNew(['id' => $id]);
-
-        // Another device took them off since the first read.
-        if ($existing !== null && ! $passenger->exists) {
-            return;
-        }
-
+        $passenger = $existing ?? new Passenger(['id' => $id]);
         $passenger->fill([
             'voyage_id' => $dto->voyage_id,
             'name' => $dto->name,
@@ -179,8 +168,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 
     /**
      * Whether another device had put the same person on the manifest: this boarding then adds nobody, and staff have
-     * nothing to check. A boarding sent again only looks at those before it, to repeat its first answer. Read under
-     * the lock that `BoardedBooking` takes.
+     * nothing to check. Read under the lock that `BoardedBooking` takes.
      */
     private function hadBoarded(Passenger $passenger, Voyage $voyage): bool
     {
@@ -188,8 +176,6 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             ->where('booking_ticket_id', $passenger->booking_ticket_id)
             ->whereKeyNot($passenger->getKey())
             ->whereRelation('voyage', 'trip_id', $voyage->trip_id)
-            ->unless($passenger->wasRecentlyCreated, static fn (Builder $boardings): Builder => $boardings
-                ->where('created_at', '<', $passenger->created_at))
             ->exists();
     }
 

@@ -135,8 +135,8 @@ export function useControlVoyageAdminOps() {
                     status: input.status ?? 'ready',
                     cancellation_reason: input.cancellationReason ?? null,
                 },
-                // The id of the departure is the one of its trip. This one tells the server whether a departure
-                // deleted since is sent again or created again.
+                // The id of the departure is the one of its trip. This one tells the server which of the departures
+                // created for the trip this device means, once another device deleted or created one.
                 { metadata: { creation_id: ulid() } },
             ),
         );

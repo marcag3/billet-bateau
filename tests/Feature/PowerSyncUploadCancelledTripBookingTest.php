@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,7 @@ use Tests\TestCase;
  */
 class PowerSyncUploadCancelledTripBookingTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     private const string WARNING = 'Let Marie Tremblay know: the 2:00 PM trip had been cancelled, and this booking with it.';
@@ -95,11 +97,11 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
     {
         $this->cancelTrip();
         $sale = $this->sale();
-        $this->upload($sale);
+        $answer = $this->upload($sale)->json();
 
         app(VoyageLifecycle::class)->change($this->voyage->refresh(), new VoyagePatchData(status: 'ready'));
         Notification::fake();
-        $this->upload($sale)->assertJsonPath('results.*.warnings', [null, null, null, null]);
+        $this->assertSame($answer, $this->upload($sale)->json());
 
         $booking = Booking::query()->findOrFail($sale[0]['id']);
         $this->assertNull($booking->cancelled_by);
@@ -384,7 +386,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
      */
     private function entry(string $op, string $type, string $id, array $data): array
     {
-        return ['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data];
+        return $this->numbered(['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data]);
     }
 
     /**
@@ -393,7 +395,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
     private function upload(array $crud, string $locale = 'en'): TestResponse
     {
         return $this->actingAs($this->staff)
-            ->postJson('/api/powersync/upload', ['crud' => $crud], ['Accept-Language' => $locale])
+            ->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $crud], ['Accept-Language' => $locale])
             ->assertOk()
             ->assertJsonCount(count($crud), 'results');
     }

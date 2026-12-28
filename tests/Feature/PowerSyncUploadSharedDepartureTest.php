@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,7 @@ use Tests\TestCase;
  */
 class PowerSyncUploadSharedDepartureTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     private User $staff;
@@ -308,7 +310,7 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
      */
     private function entry(string $op, string $type, string $id, array $data): array
     {
-        return ['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data];
+        return $this->numbered(['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data]);
     }
 
     /**
@@ -317,7 +319,7 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
     private function upload(array $crud, ?User $user = null): TestResponse
     {
         return $this->actingAs($user ?? $this->staff)
-            ->postJson('/api/powersync/upload', ['crud' => $crud])
+            ->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $crud])
             ->assertOk()
             ->assertJsonCount(count($crud), 'results');
     }

@@ -70,6 +70,7 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         },
         syncStream: () => ({ subscribe: async () => ({ unsubscribe: vi.fn() }) }),
         getUploadQueueStats: vi.fn(async () => ({ count: 0 })),
+        getClientId: vi.fn(async () => "device"),
         getCrudBatch: vi.fn(async () => null),
     };
 

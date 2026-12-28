@@ -90,8 +90,7 @@ abstract class PowerSyncCrudAction
      * Whether the row of a PUT exists and takes it like a PATCH, which changes only the columns it holds.
      * `applyPut()` then only creates rows. Otherwise, `applyPut()` handles both.
      *
-     * A device sends its creations again when their upload got no answer. The PATCH accepts all that the creation
-     * accepts, since its rules come from it: see {@see ColumnRules::forChange()}.
+     * The PATCH accepts all that the creation accepts, since its rules come from it: see {@see ColumnRules::forChange()}.
      */
     protected function patchesExistingRow(string $id): bool
     {

@@ -23,10 +23,12 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Octane\Listeners\FlushTemporaryContainerInstances;
 use RuntimeException;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 class PowerSyncUploadBookingModifiedNotificationTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     private User $user;
@@ -244,12 +246,12 @@ class PowerSyncUploadBookingModifiedNotificationTest extends TestCase
      */
     private function bookingPatch(array $data, ?Booking $booking = null): array
     {
-        return [
+        return $this->numbered([
             'op' => 'PATCH',
             'type' => 'bookings',
             'id' => ($booking ?? $this->booking)->getKey(),
             'data' => $data,
-        ];
+        ]);
     }
 
     /**
@@ -259,7 +261,7 @@ class PowerSyncUploadBookingModifiedNotificationTest extends TestCase
      */
     private function upload(array ...$entries): TestResponse
     {
-        $response = $this->actingAs($this->user)->postJson('/api/powersync/upload', ['crud' => $entries]);
+        $response = $this->actingAs($this->user)->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $entries]);
 
         (new FlushTemporaryContainerInstances)->handle(
             new RequestTerminated($this->app, $this->app, $response->baseRequest, $response->baseResponse),

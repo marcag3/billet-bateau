@@ -19,14 +19,16 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 /**
- * A device whose upload got no answer creates its departure again, after another device deleted it. The creation says
- * which one it is, because a departure made again on purpose has the same id: the one of its trip.
+ * A device sends its departure, or the rest of what it did on it, after another device deleted it. What the server had
+ * received stays deleted, and what is new brings the departure back when someone boarded or the boat left.
  */
 class PowerSyncUploadDepartureReplayTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     private const string STARTED_AT = '2026-07-01T14:00:00.123Z';
@@ -280,10 +282,11 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
     public function test_a_departure_undone_then_deleted_stays_deleted_when_its_start_is_sent_again(): void
     {
         $crud = [$this->creation(), ...$this->crew(), ...$this->boarding(), $this->start()];
-        $this->uploadWithoutNotice($crud, [$this->undoStart()]);
+        $undo = $this->undoStart();
+        $this->uploadWithoutNotice($crud, [$undo]);
         $this->deleteDeparture();
 
-        $this->uploadWithoutNotice($crud, [...$crud, $this->undoStart()]);
+        $this->uploadWithoutNotice($crud, [...$crud, $undo]);
 
         $this->assertNoDeparture();
     }
@@ -331,11 +334,11 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $boarding = [$this->creation(), ...$this->boarding()];
         $cancellation = $this->creation(status: 'cancelled');
         $this->uploadWithoutNotice($boarding);
-        $this->upload([$cancellation]);
+        $answer = $this->upload([$cancellation])->json();
         $this->uploadWithoutNotice([$this->entry('PATCH', 'voyages', $this->trip->getKey(), ['status' => 'ready'])]);
         Notification::fake();
 
-        $this->uploadWithoutNotice([$cancellation]);
+        $this->assertSame($answer, $this->upload([$cancellation])->json());
 
         $this->assertOnlyOnBoard($boarding[1]['id']);
         $this->assertSame(VoyageStatus::Ready, Voyage::query()->sole()->status);
@@ -405,7 +408,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $this->assertOnlyOnBoard($boarding[0]['id']);
     }
 
-    public function test_a_creation_queued_before_the_app_named_it_still_creates_the_departure_again(): void
+    public function test_a_departure_whose_creation_has_no_id_of_its_own_stays_deleted_too(): void
     {
         $creation = $this->creation();
         unset($creation['data']['creation_id']);
@@ -415,8 +418,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
 
         $this->uploadWithoutNotice($crud);
 
-        $this->assertSame($this->trip->getKey(), Voyage::query()->sole()->getKey());
-        $this->assertDatabaseEmpty('passengers');
+        $this->assertNoDeparture();
     }
 
     public function test_someone_who_left_the_program_gets_the_same_answer_for_a_deleted_departure_as_for_an_unknown_one(): void
@@ -427,10 +429,11 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $this->deleteDeparture();
         $this->trip->program->users()->detach($this->staff);
 
-        $answer = $this->upload($deleted);
+        // The creation was received before.
+        $errors = array_slice($this->upload($deleted)->assertJsonPath('results.*.status', ['applied', ...array_fill(0, 4, 'rejected')])->json('results.*.errors'), 1);
+        DB::table('voyage_creations')->delete();
 
-        $answer->assertJsonPath('results.*.status', array_fill(0, 5, 'rejected'));
-        $this->assertSame($this->upload($crud())->json('results.*.errors'), $answer->json('results.*.errors'));
+        $this->assertSame(array_slice($this->upload($crud())->json('results.*.errors'), 1), $errors);
         $this->assertNoDeparture();
     }
 
@@ -605,7 +608,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
      */
     private function entry(string $op, string $type, string $id, array $data = []): array
     {
-        return ['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data];
+        return $this->numbered(['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data]);
     }
 
     /**
@@ -614,7 +617,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
     private function upload(array $crud): TestResponse
     {
         return $this->actingAs($this->staff)
-            ->postJson('/api/powersync/upload', ['crud' => $crud])
+            ->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $crud])
             ->assertOk()
             ->assertJsonCount(count($crud), 'results');
     }

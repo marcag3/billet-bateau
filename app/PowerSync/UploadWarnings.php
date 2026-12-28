@@ -9,8 +9,7 @@ use Carbon\CarbonImmutable;
 /**
  * What staff should know about the upload entry being applied, although it is accepted.
  *
- * Bound with scoped(), so that nothing is left for the next request of the same process. Work warnings
- * out from the current state, not from what the entry changes: a replayed entry then gives them again.
+ * Bound with scoped(), so that nothing is left for the next request of the same process.
  */
 final class UploadWarnings
 {
@@ -94,6 +93,14 @@ final class UploadWarnings
         $this->announcedCancellationIds = [];
 
         return $ids;
+    }
+
+    /**
+     * What an entry that was refused noted: it changed nothing.
+     */
+    public function discard(): void
+    {
+        $this->messages = $this->cancelledWithTripIds = $this->announcedReschedules = $this->announcedCancellationIds = [];
     }
 
     public function isEmpty(): bool

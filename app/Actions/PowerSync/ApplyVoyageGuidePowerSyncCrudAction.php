@@ -6,8 +6,6 @@ use App\Data\PowerSync\VoyageGuide\VoyageGuidePutData;
 use App\Enums\VoyageStatus;
 use App\Models\Guide;
 use App\Models\Voyage;
-use App\PowerSync\DeletedRows;
-use App\PowerSync\PowerSyncCrudType;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -70,20 +68,6 @@ final class ApplyVoyageGuidePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $existing = DB::table('voyage_guide')->where('id', $id)->first();
-
-        // Sent again: a device started the departure, which has arrived since.
-        if ($existing !== null && $existing->voyage_id === $voyageId && $existing->guide_id === $guideId) {
-            VoyageProgramResolver::assertProgramManaged($voyage, $userId);
-
-            return;
-        }
-
-        VoyageProgramResolver::assertProgramManaged($voyage, $userId);
-
-        // Sent again, after another device took it off or deleted the departure.
-        if ($existing === null && DeletedRows::has(PowerSyncCrudType::VoyageGuide, $id)) {
-            return;
-        }
 
         $this->assertCanChange($voyage, $userId);
 

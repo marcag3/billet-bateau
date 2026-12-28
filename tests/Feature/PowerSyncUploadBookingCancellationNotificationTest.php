@@ -22,10 +22,12 @@ use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Mime\Email;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 class PowerSyncUploadBookingCancellationNotificationTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     private User $staff;
@@ -202,7 +204,7 @@ class PowerSyncUploadBookingCancellationNotificationTest extends TestCase
      */
     private function bookingPatch(array $data): array
     {
-        return ['op' => 'PATCH', 'type' => 'bookings', 'id' => $this->booking->getKey(), 'data' => $data];
+        return $this->numbered(['op' => 'PATCH', 'type' => 'bookings', 'id' => $this->booking->getKey(), 'data' => $data]);
     }
 
     /**
@@ -211,7 +213,7 @@ class PowerSyncUploadBookingCancellationNotificationTest extends TestCase
     private function upload(array ...$entries): void
     {
         $results = $this->actingAs($this->staff)
-            ->postJson('/api/powersync/upload', ['crud' => $entries])
+            ->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $entries])
             ->assertOk()
             ->json('results.*.status');
 

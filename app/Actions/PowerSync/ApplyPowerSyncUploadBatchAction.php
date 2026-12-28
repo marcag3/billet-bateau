@@ -2,25 +2,19 @@
 
 namespace App\Actions\PowerSync;
 
-use App\Actions\SendBookingCancelledByStaffNotificationAction;
-use App\Actions\SendBookingModifiedNotificationAction;
-use App\Actions\SendTripCancellationNotificationAction;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Data\PowerSync\PowerSyncUploadBatchResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryResultData;
-use App\Data\PowerSync\PowerSyncUploadEntryStatus;
 use App\Data\PowerSync\Voyages\VoyagePatchData;
-use App\Enums\VoyageStatus;
-use App\Models\Booking;
 use App\Models\Voyage;
-use App\PowerSync\DeletedRows;
-use App\PowerSync\DepartureReplay;
+use App\PowerSync\DeletedDepartures;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\PowerSyncUploadRouter;
-use App\PowerSync\UnsentEmailWarnings;
+use App\PowerSync\UploadFollowUp;
+use App\PowerSync\UploadJournal;
+use App\PowerSync\UploadOutcome;
 use App\PowerSync\UploadWarnings;
-use App\Support\ProgramTimezone;
 use App\Support\Voyages\VoyageAlias;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -32,7 +26,11 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Lorisleiva\Actions\Concerns\AsAction;
 use Spatie\LaravelData\Exceptions\CannotCastDate;
+use Throwable;
 
+/**
+ * @phpstan-import-type Key from UploadJournal
+ */
 final class ApplyPowerSyncUploadBatchAction
 {
     use AsAction;
@@ -44,180 +42,117 @@ final class ApplyPowerSyncUploadBatchAction
         private readonly PowerSyncUploadRouter $router,
         private readonly ModifiedBookings $modifiedBookings,
         private readonly UploadWarnings $uploadWarnings,
+        private readonly FollowUpPowerSyncUploadBatchAction $followUp,
     ) {}
 
     /**
      * Only a write that can never succeed is rejected, because the client then drops it. Any other
      * failure (database down, deadlock, ...) escapes as a 5xx, so the client keeps its queue and
-     * retries the whole batch; entries that were already applied are safe to replay.
+     * sends the whole batch again. {@see UploadJournal} then gives the answers of the entries that were
+     * received before, without applying them again.
      *
      * @param  array<string, mixed>  $payload
      */
     public function handle(array $payload, string $userId): PowerSyncUploadBatchResultData
     {
-        $crud = $payload['crud'] ?? null;
-
-        if (! is_array($crud)) {
-            return PowerSyncUploadBatchResultData::fromResults([]);
-        }
-
-        $unsentEmails = new UnsentEmailWarnings;
+        $crud = is_array($payload['crud'] ?? null) ? array_values($payload['crud']) : [];
+        $journal = UploadJournal::of($userId, $payload['client_id'] ?? null);
+        $deletedDepartures = new DeletedDepartures($crud, $userId, $this->uploadWarnings, $this->router);
+        $outcomes = [];
+        $this->modifiedBookings->startBatch();
 
         try {
-            $results = $this->applyEntries($crud, $userId, $unsentEmails);
-        } finally {
-            $this->notifyModifiedBookings();
-        }
-
-        return PowerSyncUploadBatchResultData::fromResults($unsentEmails->addTo($results, $crud));
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $crud
-     * @return list<PowerSyncUploadEntryResultData>
-     */
-    private function applyEntries(array $crud, string $userId, UnsentEmailWarnings $unsentEmails): array
-    {
-        $results = [];
-        $positionsByCancelledBooking = [];
-        $crud = array_values($crud);
-        $departureReplay = new DepartureReplay($crud, $userId, $this->uploadWarnings);
-
-        foreach ($crud as $position => $entryPayload) {
-            if (! is_array($entryPayload)) {
-                $results[] = $this->reject(
-                    entryPayload: $entryPayload,
-                    userId: $userId,
-                    id: '',
-                    type: null,
-                    op: null,
-                    errors: ['crud' => [__('Each upload entry must be an object.')]],
+            foreach ($crud as $position => $entryPayload) {
+                $outcomes[] = $this->applyEntry(
+                    $entryPayload,
+                    $userId,
+                    $journal,
+                    array_slice($crud, $position + 1),
+                    static fn (PowerSyncCrudEntryData $entry): bool => $deletedDepartures->isIgnored($position, $entry),
                 );
-
-                continue;
             }
+        } catch (Throwable $exception) {
+            // The batch may stay blocked for long: the guests of what is applied are told now.
+            rescue(fn () => $this->followUp->handle($outcomes, $crud));
 
-            $results[] = $this->applyEntry(
-                $entryPayload,
-                $userId,
-                $results,
-                array_slice($crud, $position + 1),
-                static fn (PowerSyncCrudEntryData $entry): bool => $departureReplay->isIgnored($position, $entry),
-            );
-
-            if ($results[$position]->status === PowerSyncUploadEntryStatus::Applied) {
-                foreach ($this->uploadWarnings->pullCancelledWithTrip() as $bookingId) {
-                    $positionsByCancelledBooking[$bookingId] ??= $position;
-                }
-
-                $unsentEmails->collect($position, $this->uploadWarnings);
-            }
+            throw $exception;
         }
 
-        foreach ($positionsByCancelledBooking as $bookingId => $position) {
-            $warning = $this->cancelledWithTripWarning($bookingId);
-
-            if ($warning !== null) {
-                $results[$position] = $results[$position]->withWarning($warning);
-            }
-        }
-
-        return $results;
+        return PowerSyncUploadBatchResultData::fromResults($this->followUp->handle($outcomes, $crud));
     }
 
     /**
-     * Null when nothing is left to say: the booking is no longer cancelled with its trip, or all of its
-     * guests boarded and the warning of each passenger says it.
-     */
-    private function cancelledWithTripWarning(string $bookingId): ?string
-    {
-        $booking = Booking::onlyTrashed()
-            ->whereKey($bookingId)
-            ->with(['program', 'trip'])
-            ->withCount('bookingTickets')
-            ->withPeopleCount()
-            ->first();
-
-        if (
-            $booking?->trip === null
-            || ! $booking->isCancelledWithTrip()
-            || ($booking->people_count > 0 && $booking->people_count >= $booking->booking_tickets_count)
-        ) {
-            return null;
-        }
-
-        Log::info('PowerSync upload booking cancelled with its trip.', [
-            'booking_id' => $bookingId,
-            'voyage_id' => $booking->cancelled_by_voyage_id,
-        ]);
-
-        return __('Let :name know: the :time trip had been cancelled, and this booking with it.', [
-            'name' => $booking->contact_name,
-            'time' => ProgramTimezone::formatTime($booking->trip->scheduled_departure_at, app()->getLocale(), $booking->program),
-        ]);
-    }
-
-    /**
-     * Also runs when an entry fails: once replayed, the entries already applied change nothing and
-     * would announce nothing. For the same reason, an email that cannot be queued is only reported.
-     */
-    private function notifyModifiedBookings(): void
-    {
-        foreach ($this->modifiedBookings->pull() as $bookingId => ['before' => $before, 'isOnlyRescheduled' => $isOnlyRescheduled]) {
-            rescue(static fn () => $isOnlyRescheduled
-                ? SendBookingModifiedNotificationAction::make()->handleRescheduled($bookingId, $before)
-                : SendBookingModifiedNotificationAction::run($bookingId, $before));
-        }
-
-        foreach ($this->modifiedBookings->pullCancelledByStaff() as $bookingId) {
-            rescue(static fn () => SendBookingCancelledByStaffNotificationAction::run($bookingId));
-        }
-
-        foreach ($this->modifiedBookings->pullCancelledWithTrip() as $bookingId) {
-            rescue(static function () use ($bookingId): void {
-                $booking = Booking::onlyTrashed()->whereKey($bookingId)->first();
-
-                // The device may have moved the booking or cancelled it on its own since.
-                if ($booking?->isCancelledWithTrip()) {
-                    SendTripCancellationNotificationAction::run($booking);
-                }
-            });
-        }
-    }
-
-    /**
-     * @param  array<string, mixed>  $entryPayload
-     * @param  list<PowerSyncUploadEntryResultData>  $earlierResults
-     * @param  array<array-key, mixed>  $laterEntries
+     * An entry that is not even one, or whose table is unknown, is refused without a trace: it changes nothing.
+     *
+     * @param  list<mixed>  $laterEntries
      * @param  Closure(PowerSyncCrudEntryData): bool  $isIgnored
      */
-    private function applyEntry(array $entryPayload, string $userId, array $earlierResults, array $laterEntries, Closure $isIgnored): PowerSyncUploadEntryResultData
+    private function applyEntry(mixed $entryPayload, string $userId, ?UploadJournal $journal, array $laterEntries, Closure $isIgnored): UploadOutcome
     {
-        $rawId = $this->rawString($entryPayload, 'id') ?? '';
-        $rawType = $this->rawString($entryPayload, 'type');
-        $rawOp = $this->rawString($entryPayload, 'op');
+        if (! is_array($entryPayload)) {
+            return new UploadOutcome($this->reject(
+                entryPayload: $entryPayload,
+                userId: $userId,
+                id: '',
+                type: null,
+                op: null,
+                errors: ['crud' => [__('Each upload entry must be an object.')]],
+            ));
+        }
 
         try {
             $entry = PowerSyncCrudEntryData::validateAndCreate($entryPayload);
         } catch (ValidationException $exception) {
-            return $this->reject(
+            return new UploadOutcome($this->reject(
                 entryPayload: $entryPayload,
                 userId: $userId,
-                id: $rawId,
-                type: $rawType,
-                op: $rawOp,
+                id: $this->rawString($entryPayload, 'id') ?? '',
+                type: $this->rawString($entryPayload, 'type'),
+                op: $this->rawString($entryPayload, 'op'),
                 errors: $exception->errors(),
-            );
+            ));
         }
 
-        try {
-            $warnings = DB::transaction(function () use ($entry, $userId, $entryPayload, $isIgnored): array {
-                // Left by an entry that was refused.
-                $this->uploadWarnings->pull();
-                $this->uploadWarnings->pullCancelledWithTrip();
-                $this->uploadWarnings->pullAnnouncedReschedules();
-                $this->uploadWarnings->pullAnnouncedCancellations();
+        $key = $journal?->key($entryPayload);
 
+        return DB::transaction(function () use ($entry, $entryPayload, $userId, $key, $laterEntries, $isIgnored): UploadOutcome {
+            if ($key !== null && ! UploadJournal::claim($key, $entry, $entryPayload['tx_id'] ?? null)) {
+                $known = UploadJournal::find($key);
+                $this->modifiedBookings->continueFrom($known->followUp->before ?? []);
+
+                return $known;
+            }
+
+            // Left by an entry that was refused.
+            $this->modifiedBookings->discard();
+            $this->uploadWarnings->discard();
+
+            $outcome = $this->applyNewEntry($entry, $entryPayload, $userId, $key, $laterEntries, $isIgnored);
+            UploadJournal::record($outcome);
+
+            return $outcome;
+        });
+    }
+
+    /**
+     * In a transaction of its own, inside the one that keeps the answer: a refusal undoes what the entry did, and stays
+     * in the journal.
+     *
+     * @param  array<string, mixed>  $entryPayload
+     * @param  Key|null  $key
+     * @param  list<mixed>  $laterEntries
+     * @param  Closure(PowerSyncCrudEntryData): bool  $isIgnored
+     */
+    private function applyNewEntry(
+        PowerSyncCrudEntryData $entry,
+        array $entryPayload,
+        string $userId,
+        ?array $key,
+        array $laterEntries,
+        Closure $isIgnored,
+    ): UploadOutcome {
+        try {
+            DB::transaction(function () use ($entry, $userId, $entryPayload, $isIgnored): void {
                 if ($isIgnored($entry)) {
                     Log::info('PowerSync upload entry skipped: its departure was deleted, or stays for other people.', [
                         'user_id' => $userId,
@@ -226,65 +161,35 @@ final class ApplyPowerSyncUploadBatchAction
                 } else {
                     $this->router->apply($entry, $userId);
                 }
-
-                return $this->uploadWarnings->pull();
             });
         } catch (ValidationException|AuthorizationException|ModelNotFoundException|QueryException|CannotCastDate $exception) {
             if ($exception instanceof QueryException && ! $this->isRefusedByDatabase($exception)) {
                 throw $exception;
             }
 
-            if ($exception instanceof ModelNotFoundException && $this->isDeletedLater($entry, $laterEntries)) {
-                Log::info('PowerSync upload patch skipped: the same batch deletes the row.', [
+            if ($exception instanceof ModelNotFoundException && $this->isRowDeletedLater($entry, $laterEntries)) {
+                Log::info('PowerSync upload patch skipped: another device deleted the row, and the same batch does too.', [
                     'user_id' => $userId,
                     'entry' => $entryPayload,
                 ]);
 
-                return PowerSyncUploadEntryResultData::applied(
-                    id: $entry->id,
-                    type: $entry->type->value,
-                    op: $entry->op,
-                );
+                return new UploadOutcome($this->applied($entry), key: $key);
             }
 
-            if ($exception instanceof ModelNotFoundException && $this->isCreationIgnored($entry, $earlierResults)) {
-                Log::info('PowerSync upload patch skipped: the row was created by the same batch, then deleted.', [
-                    'user_id' => $userId,
-                    'entry' => $entryPayload,
-                ]);
-
-                return PowerSyncUploadEntryResultData::applied(
-                    id: $entry->id,
-                    type: $entry->type->value,
-                    op: $entry->op,
-                );
-            }
-
-            $lostColumns = $exception instanceof ValidationException ? $this->columnsLostWithTime($entry, $laterEntries) : [];
-
-            if ($exception instanceof ValidationException && $lostColumns === [] && $this->isTimeChangedAgainLater($entry, $laterEntries)) {
-                Log::info('PowerSync upload patch skipped: the same batch changes the departure or arrival time again.', [
-                    'user_id' => $userId,
-                    'errors' => $exception->errors(),
-                    'entry' => $entryPayload,
-                ]);
-
-                return PowerSyncUploadEntryResultData::applied(
-                    id: $entry->id,
-                    type: $entry->type->value,
-                    op: $entry->op,
-                );
-            }
-
-            return $this->reject(
+            return new UploadOutcome($this->reject(
                 entryPayload: $entryPayload,
                 userId: $userId,
                 id: $entry->id,
                 type: $entry->type->value,
                 op: $entry->op,
-                errors: $this->withLostChanges($this->errorsFromException($exception), $lostColumns),
-            );
+                errors: $this->withLostChanges(
+                    $this->errorsFromException($exception),
+                    $exception instanceof ValidationException ? $this->columnsLostWithTime($entry, $laterEntries) : [],
+                ),
+            ), key: $key);
         }
+
+        $warnings = $this->uploadWarnings->pull();
 
         // The device takes the row back itself, such as a check-in it undid: nothing is left to check.
         if ($this->isRowDeletedLater($entry, $laterEntries)) {
@@ -299,31 +204,24 @@ final class ApplyPowerSyncUploadBatchAction
             ]);
         }
 
+        return new UploadOutcome(
+            $this->applied($entry, $warnings),
+            UploadFollowUp::pull($this->modifiedBookings, $this->uploadWarnings),
+            $key,
+        );
+    }
+
+    /**
+     * @param  list<string>  $warnings
+     */
+    private function applied(PowerSyncCrudEntryData $entry, array $warnings = []): PowerSyncUploadEntryResultData
+    {
         return PowerSyncUploadEntryResultData::applied(
             id: $entry->id,
             type: $entry->type->value,
             op: $entry->op,
             warnings: $warnings,
         );
-    }
-
-    /**
-     * Whether the row of a PATCH is missing because the client itself deletes it further in the batch.
-     * That is the case when a batch is replayed after its last entries failed: nothing is lost.
-     *
-     * The parent of a missing row is unknown, so deleting any row of a parent table counts. The log
-     * keeps the entry for the rare case where it was another row.
-     *
-     * @param  array<array-key, mixed>  $laterEntries
-     */
-    private function isDeletedLater(PowerSyncCrudEntryData $entry, array $laterEntries): bool
-    {
-        $parentTypes = array_column($entry->type->cascadeParents(), 'value');
-
-        return $this->isRowDeletedLater($entry, $laterEntries)
-            || array_any($laterEntries, static fn (mixed $later): bool => is_array($later)
-                && ($later['op'] ?? null) === PowerSyncCrudEntryData::OP_DELETE
-                && in_array($later['type'] ?? null, $parentTypes, true));
     }
 
     /**
@@ -338,52 +236,8 @@ final class ApplyPowerSyncUploadBatchAction
     }
 
     /**
-     * Whether the row of a PATCH is missing because its creation, earlier in the batch, was sent again after another
-     * device deleted the row. Staff who read that the change was lost would look for a row that is gone on purpose.
-     *
-     * @param  list<PowerSyncUploadEntryResultData>  $earlierResults
-     */
-    private function isCreationIgnored(PowerSyncCrudEntryData $entry, array $earlierResults): bool
-    {
-        return array_any($earlierResults, static fn (PowerSyncUploadEntryResultData $earlier): bool => $earlier->status === PowerSyncUploadEntryStatus::Applied
-            && $earlier->op === PowerSyncCrudEntryData::OP_PUT
-            && $earlier->type === $entry->type->value
-            && $earlier->id === $entry->id)
-            && DeletedRows::has($entry->type, $entry->id);
-    }
-
-    /**
-     * Whether the device changes the same departure or arrival time again further in the batch. Sent again, the
-     * first change finds the result of the last one, and is refused although it had worked. When it is another
-     * device that recorded the time, the last change is refused too, and staff read one reason instead of two.
-     * It says nothing of the other columns: see {@see self::columnsLostWithTime()}.
-     *
-     * A first departure or arrival only counts once the trip is completed: before that, it is refused for a reason
-     * that the later changes do not repeat.
-     *
-     * @param  array<array-key, mixed>  $laterEntries
-     */
-    private function isTimeChangedAgainLater(PowerSyncCrudEntryData $entry, array $laterEntries): bool
-    {
-        if ($entry->type !== PowerSyncCrudType::Voyages) {
-            return false;
-        }
-
-        $data = $entry->data ?? [];
-
-        return array_any(['started_at', 'arrived_at'], fn (string $column): bool => array_key_exists($column, $data)
-            && array_any($laterEntries, fn (mixed $later): bool => is_array($later)
-                && ($later['type'] ?? null) === $entry->type->value
-                && ($later['id'] ?? null) === $entry->id
-                && is_array($later['data'] ?? null)
-                && array_key_exists($column, $later['data'])
-                && (isset($later['data']['status']) || $this->saysWhichTimeItChanges($later['data'], $column)))
-            && ($this->saysWhichTimeItChanges($data, $column) || $this->hasArrived($entry)));
-    }
-
-    /**
      * The other columns of a refused change of time, such as the route, whose new value is nowhere: neither on the
-     * departure, where it is when the batch is sent again, nor replaced further in the batch.
+     * departure, where another device may have put it too, nor replaced further in the batch.
      *
      * @param  array<array-key, mixed>  $laterEntries
      * @return list<string>
@@ -451,22 +305,6 @@ final class ApplyPowerSyncUploadBatchAction
         }
 
         return $errors;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $data
-     */
-    private function saysWhichTimeItChanges(array $data, string $column): bool
-    {
-        return isset($data["undone_{$column}"]) || array_key_exists("replaced_{$column}", $data);
-    }
-
-    private function hasArrived(PowerSyncCrudEntryData $entry): bool
-    {
-        return Voyage::query()
-            ->whereKey(VoyageAlias::resolve($entry)->id)
-            ->where('status', VoyageStatus::Completed)
-            ->exists();
     }
 
     /**

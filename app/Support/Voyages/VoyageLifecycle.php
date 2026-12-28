@@ -14,7 +14,6 @@ use App\Support\ProgramTimezone;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -34,7 +33,7 @@ final class VoyageLifecycle
 
     /**
      * @param  (Closure(): void)|null  $edit  Fills and checks the other columns of the change. It is not called when
-     *                                        the change is refused, nor for a departure that has arrived.
+     *                                        the change is refused.
      *
      * @throws ValidationException when the change is refused
      */
@@ -42,11 +41,6 @@ final class VoyageLifecycle
     {
         $status = $voyage->status;
         $outcome = $this->outcome($voyage, $change);
-
-        // A departure that has arrived no longer changes: this was all sent before.
-        if ($status === VoyageStatus::Completed && $outcome === VoyageChangeOutcome::AlreadyDone) {
-            return $outcome;
-        }
 
         $this->fillTimes($voyage, $change);
 
@@ -75,10 +69,6 @@ final class VoyageLifecycle
             $this->restoreTrip($voyage);
         } else {
             $voyage->update(['status' => $requested]);
-        }
-
-        if ($requested === VoyageStatus::Underway) {
-            VoyageCreation::rememberStart($voyage);
         }
 
         return VoyageChangeOutcome::Applied;
@@ -167,7 +157,6 @@ final class VoyageLifecycle
             },
             VoyageStatus::Completed => match (true) {
                 $this->undoesArrival($change) => $this->hasStartTime($voyage, $change) ? $applied : $this->refuseWithoutStartTime(),
-                $this->isSentAgainAfterArrival($voyage, $change) => $alreadyDone,
                 default => $this->refuse(__('A completed voyage cannot be modified.')),
             },
             VoyageStatus::Cancelled => match ($requested) {
@@ -252,8 +241,8 @@ final class VoyageLifecycle
     }
 
     /**
-     * Whether staff corrected a time without knowing the recorded one. Once it holds the corrected time, the change
-     * was sent before. A departure that has arrived takes no correction at all, and says so itself.
+     * Whether staff corrected a time without knowing the recorded one. Two devices may make the same correction. A
+     * departure that has arrived takes no correction at all, and says so itself.
      *
      * @phpstan-assert-if-true CarbonInterface $recordedAt
      */
@@ -306,28 +295,12 @@ final class VoyageLifecycle
     }
 
     /**
-     * Whether a departure that already left is started once more, by a second device or an upload sent again:
-     * the time received first stays. Staff who correct the time do not send the status.
+     * Whether a departure that already left is started once more, by a second device: the time received first stays.
+     * Staff who correct the time do not send the status.
      */
     private function startsAgain(Voyage $voyage, VoyagePatchData $change): bool
     {
         return $voyage->status === VoyageStatus::Underway && $change->status === VoyageStatus::Underway->value;
-    }
-
-    private function isSentAgainAfterArrival(Voyage $voyage, VoyagePatchData $change): bool
-    {
-        $isPastStatus = match ($change->status) {
-            VoyageStatus::Completed->value => true,
-            VoyageStatus::Underway->value => ! $change->started_at instanceof Optional,
-            default => $change->status instanceof Optional,
-        };
-
-        return $isPastStatus && $voyage->replicate()
-            ->syncOriginal()
-            ->fill(Arr::except($change->toArray(), [
-                'status', 'undone_started_at', 'undone_arrived_at', 'replaced_started_at', 'replaced_arrived_at',
-            ]))
-            ->isClean();
     }
 
     /** Whether the departure has a start time once the change is made. */

@@ -64,7 +64,7 @@ describe('startDeparture', () => {
         expect(mocks.notify.mock.lastCall?.[0]).toMatchObject({ type: 'positive' });
     });
 
-    it('names each creation, so that the server tells a departure created again from one sent again', async () => {
+    it('names each creation, so that the server knows which departure of the trip the device means', async () => {
         const creationIds: unknown[] = [];
         for (let creation = 1; creation <= 2; creation++) {
             const insert = vi.spyOn(useCollections().voyages, 'insert');

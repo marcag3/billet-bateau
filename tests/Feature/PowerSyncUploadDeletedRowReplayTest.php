@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 /**
@@ -24,6 +25,7 @@ use Tests\TestCase;
  */
 class PowerSyncUploadDeletedRowReplayTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     private User $staff;
@@ -235,36 +237,17 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
         $this->assertDatabaseEmpty('booking_tickets');
     }
 
-    public function test_a_change_sent_again_with_its_creation_tells_staff_nothing_but_a_change_alone_does(): void
+    public function test_a_change_sent_again_tells_staff_nothing_but_a_new_one_to_the_deleted_row_does(): void
     {
         $creation = $this->ticketCreation((string) Str::ulid());
         $change = $this->entry('PATCH', 'booking_tickets', $creation['id'], ['name' => 'Marie Roy']);
+        $newChange = $this->entry('PATCH', 'booking_tickets', $creation['id'], ['name' => 'Marie Roy']);
         $this->uploadWithoutNotice([$creation, $change]);
         $this->uploadWithoutNotice($this->deletionsOf([$creation]));
 
-        $this->uploadWithoutNotice([$creation, $change]);
-        $this->upload([$change])->assertJsonPath('results.0.status', 'rejected');
+        $this->upload([$creation, $change, $newChange])->assertJsonPath('results.*.status', ['applied', 'applied', 'rejected']);
 
         $this->assertDatabaseMissing('booking_tickets', ['id' => $creation['id']]);
-    }
-
-    public function test_someone_who_left_the_program_gets_the_same_answer_for_a_deleted_row_as_for_an_unknown_one(): void
-    {
-        $crudOf = fn (string $ticketId): array => [
-            $this->ticketCreation($ticketId),
-            $this->entry('PATCH', 'booking_tickets', $ticketId, ['name' => 'Marie Roy']),
-            ...$this->boarding($this->ticket->getKey()),
-        ];
-        $crud = $crudOf((string) Str::ulid());
-        $this->uploadWithoutNotice($crud);
-        $this->uploadWithoutNotice($this->deletionsOf($crud));
-        $this->trip->program->users()->detach($this->staff);
-
-        $deleted = $this->upload($crud);
-        $unknown = $this->upload($crudOf((string) Str::ulid()));
-
-        $deleted->assertJsonPath('results.*.status', array_fill(0, 3, 'rejected'));
-        $this->assertSame($unknown->json('results.*.errors'), $deleted->json('results.*.errors'));
     }
 
     private function assertBoardedOnceAs(string $passengerId): void
@@ -332,7 +315,7 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
      */
     private function entry(string $op, string $type, string $id, array $data = []): array
     {
-        return ['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data];
+        return $this->numbered(['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data]);
     }
 
     /**
@@ -341,7 +324,7 @@ class PowerSyncUploadDeletedRowReplayTest extends TestCase
     private function upload(array $crud): TestResponse
     {
         return $this->actingAs($this->staff)
-            ->postJson('/api/powersync/upload', ['crud' => $crud])
+            ->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $crud])
             ->assertOk()
             ->assertJsonCount(count($crud), 'results');
     }

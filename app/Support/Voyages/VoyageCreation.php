@@ -9,9 +9,9 @@ use App\Models\WaterRoute;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The creations of departures that the server has accepted. A departure has the id of its trip, so one created again
- * on purpose looks like one sent again: only the id that the device gives to each creation tells them apart. Kept
- * forever: a device may reconnect very late.
+ * The creations of departures that the server has accepted: what brings a deleted departure back when a guest had boarded
+ * on it, and whether the departure that a device created was in fact the one of another device. A departure has the id of
+ * its trip, so the device gives each creation an id of its own. Kept forever: a device may reconnect very late.
  *
  * It belongs to a trip, so that an id used elsewhere hides nothing. A device not updated yet sends none.
  *
@@ -52,26 +52,6 @@ final class VoyageCreation
     {
         /** @var Creation|null */
         return DB::table('voyage_creations')->where('voyage_id', $voyageId)->orderByDesc('created_at')->first();
-    }
-
-    /**
-     * The departure leaves. Kept once it is undone and deleted: its start sent again is then no news.
-     */
-    public static function rememberStart(Voyage $voyage): void
-    {
-        DB::table('voyage_creations')->where('trip_id', $voyage->trip_id)->update(['started_at' => $voyage->started_at]);
-    }
-
-    /**
-     * The database keeps whole seconds, and a device milliseconds.
-     */
-    public static function hasStartedAt(string $tripId, string $startedAt): bool
-    {
-        return DB::table('voyage_creations')
-            ->where('trip_id', $tripId)
-            ->whereNotNull('started_at')
-            ->pluck('started_at')
-            ->contains(static fn (string $known): bool => strtotime($known) === strtotime($startedAt));
     }
 
     /**

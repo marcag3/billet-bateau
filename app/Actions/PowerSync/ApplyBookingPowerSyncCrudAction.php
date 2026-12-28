@@ -72,8 +72,8 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
-     * Only creates bookings. One that exists already is a creation sent again because its upload got no answer:
-     * it stays as it is, since its guest or another device may have cancelled, moved or corrected it meanwhile.
+     * Only creates bookings. One that exists already stays as it is: its guest or another device may have cancelled,
+     * moved or corrected it.
      *
      * @param  BookingPutData  $dto
      */
@@ -85,7 +85,6 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         if ($existing !== null) {
             $this->assertProgramUnchanged((string) $existing->program_id, $programId);
             $this->assertProgramManaged((string) $existing->program_id, $userId);
-            $this->warnIfCancelledWithTrip($existing);
 
             return;
         }
@@ -94,15 +93,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
 
         $trip = $this->resolveTripForBooking($dto->trip_id, $programId);
 
-        // The first upload may still have been running.
-        $existing = BookingLock::acquire($id, $trip->getKey());
-
-        if ($existing !== null) {
-            $this->warnIfCancelledWithTrip($existing);
-
-            return;
-        }
-
+        BookingLock::trips($trip->getKey());
         $this->modifiedBookings->rememberBefore($id);
 
         $booking = Booking::query()->create([
@@ -200,10 +191,8 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             $this->uploadWarnings->add(__('Someone had already boarded with this booking. They stay on the manifest.'));
         }
 
-        // With the same time, it is this cancellation sent again; with another one, the guest already knew.
-        if ($patch->is_email_announced === true
-            && $booking->trashed()
-            && ($change->previouslyCancelledAt === null || $booking->deleted_at->equalTo($change->previouslyCancelledAt))) {
+        // Cancelled before, the guest already knew.
+        if ($patch->is_email_announced === true && $booking->trashed() && $change->previouslyCancelledAt === null) {
             $this->uploadWarnings->addAnnouncedCancellation($booking);
         }
     }

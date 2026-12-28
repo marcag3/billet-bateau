@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 /**
@@ -23,6 +24,7 @@ use Tests\TestCase;
  */
 class PowerSyncUploadSharedBoardingTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     private const string ARRIVED = 'This voyage had already arrived. This guest was added to its manifest: check that they were on board.';
@@ -182,7 +184,7 @@ class PowerSyncUploadSharedBoardingTest extends TestCase
      */
     private function entry(string $op, string $type, string $id, array $data = []): array
     {
-        return ['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data];
+        return $this->numbered(['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data]);
     }
 
     /**
@@ -191,7 +193,7 @@ class PowerSyncUploadSharedBoardingTest extends TestCase
     private function upload(array $crud): TestResponse
     {
         return $this->actingAs($this->staff)
-            ->postJson('/api/powersync/upload', ['crud' => $crud])
+            ->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $crud])
             ->assertOk()
             ->assertJsonCount(count($crud), 'results');
     }

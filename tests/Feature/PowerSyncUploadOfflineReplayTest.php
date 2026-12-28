@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,7 @@ use Tests\TestCase;
  */
 class PowerSyncUploadOfflineReplayTest extends TestCase
 {
+    use NumbersUploads;
     use RefreshDatabase;
 
     public function test_replayed_day_after_a_lost_response_applies_without_duplicates(): void
@@ -154,16 +156,16 @@ class PowerSyncUploadOfflineReplayTest extends TestCase
         Notification::assertNothingSent();
     }
 
-    public function test_creation_sent_again_is_refused_once_the_user_left_the_program(): void
+    public function test_creation_sent_again_gets_its_first_answer_even_once_the_user_left_the_program(): void
     {
         [$user, $trip] = $this->managedTrip();
         $sale = $this->sale($trip);
         $this->upload($user, $sale);
         $trip->program->users()->detach($user);
 
-        $this->upload($user, $sale)
-            ->assertJsonPath('results.*.status', ['rejected', 'rejected'])
-            ->assertJsonPath('results.*.errors.authorization.0', array_fill(0, 2, 'This action is unauthorized.'));
+        $this->upload($user, $sale)->assertJsonPath('results.*.status', ['applied', 'applied']);
+        $this->upload($user, $this->sale($trip))
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected']);
     }
 
     #[DataProvider('deletionsThatRemoveThePassenger')]
@@ -303,7 +305,7 @@ class PowerSyncUploadOfflineReplayTest extends TestCase
     private function upload(User $user, array $crud): TestResponse
     {
         return $this->actingAs($user)
-            ->postJson('/api/powersync/upload', ['crud' => $crud])
+            ->postJson('/api/powersync/upload', ['client_id' => self::CLIENT_ID, 'crud' => $crud])
             ->assertOk()
             ->assertJsonCount(count($crud), 'results');
     }
@@ -314,7 +316,7 @@ class PowerSyncUploadOfflineReplayTest extends TestCase
      */
     private function entry(string $op, string $type, string $id, array $data): array
     {
-        return ['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data];
+        return $this->numbered(['op' => $op, 'type' => $type, 'id' => $id, 'data' => $data]);
     }
 
     /**

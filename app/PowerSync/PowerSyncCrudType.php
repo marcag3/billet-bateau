@@ -40,19 +40,4 @@ enum PowerSyncCrudType: string
     case VoyageGuide = 'voyage_guide';
 
     case Guides = 'guides';
-
-    /**
-     * Tables whose deleted rows take their rows of this table with them.
-     *
-     * @return list<self>
-     */
-    public function cascadeParents(): array
-    {
-        return match ($this) {
-            self::Programs => [],
-            self::Passengers, self::VoyageBoat, self::VoyageGuide => [self::Voyages, self::Programs],
-            self::TemplateDaySlots, self::TemplateDayDates => [self::TemplateDays, self::Programs],
-            default => [self::Programs],
-        };
-    }
 }

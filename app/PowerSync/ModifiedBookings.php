@@ -5,15 +5,21 @@ namespace App\PowerSync;
 use App\Models\Booking;
 use App\Models\Trip;
 use App\Support\Bookings\BookingSnapshot;
-use Illuminate\Support\Facades\DB;
 
 /**
- * Bookings changed by the current upload batch, whose guests get one email once the batch ends.
+ * Bookings changed by the upload entry being applied, whose guests get one email once the batch ends: see
+ * {@see UploadFollowUp}.
  *
  * Bound with scoped(), so that nothing is left for the next request of the same process.
  */
 final class ModifiedBookings
 {
+    /** @var array<string, BookingSnapshot|null> What the bookings were before the batch, once an entry is applied. */
+    private array $beforeBatch = [];
+
+    /** @var array<string, BookingSnapshot|null> */
+    private array $before = [];
+
     /** @var array<string, true> */
     private array $ids = [];
 
@@ -26,8 +32,24 @@ final class ModifiedBookings
     /** @var array<string, true> */
     private array $cancelledWithTripIds = [];
 
-    /** @var array<string, BookingSnapshot|null> */
-    private array $before = [];
+    /**
+     * Forgets the batch before.
+     */
+    public function startBatch(): void
+    {
+        $this->discard();
+        $this->beforeBatch = [];
+    }
+
+    /**
+     * Takes up what an entry that was received before had remembered.
+     *
+     * @param  array<string, BookingSnapshot|null>  $before
+     */
+    public function continueFrom(array $before): void
+    {
+        $this->beforeBatch += $before;
+    }
 
     /**
      * Call it before an entry writes to a booking or its tickets. Only the first call of the batch counts, so
@@ -35,112 +57,83 @@ final class ModifiedBookings
      */
     public function rememberBefore(string $bookingId): void
     {
-        if (! array_key_exists($bookingId, $this->before)) {
+        if (! array_key_exists($bookingId, $this->beforeBatch) && ! array_key_exists($bookingId, $this->before)) {
             $this->before[$bookingId] = BookingSnapshot::of($bookingId);
         }
     }
 
     /**
-     * Call it before the new time of the trip is written, in the transaction of the upload entry. The bookings
-     * of the trip then get one email, together with their own changes, unless the batch puts the time back.
+     * Call it before the new time of the trip is written. The bookings of the trip then get one email, together with
+     * their own changes, unless the batch puts the time back.
      */
     public function addRescheduled(Trip $trip): void
     {
         $snapshots = BookingSnapshot::ofTrip($trip);
         // Whatever the batch did to a booking before counts first.
-        $this->before += $snapshots;
-
-        DB::afterCommit(function () use ($snapshots): void {
-            $this->rescheduledIds += array_fill_keys(array_keys($snapshots), true);
-        });
+        $this->before += array_diff_key($snapshots, $this->beforeBatch);
+        $this->rescheduledIds += array_fill_keys(array_keys($snapshots), true);
     }
 
-    /**
-     * Keeps the booking only if the transaction of its upload entry is committed.
-     */
     public function add(Booking $booking): void
     {
-        if ($booking->trashed() || ! $booking->isConfirmed()) {
-            return;
+        if (! $booking->trashed() && $booking->isConfirmed()) {
+            $this->ids[(string) $booking->getKey()] = true;
         }
-
-        $id = (string) $booking->getKey();
-
-        DB::afterCommit(function () use ($id): void {
-            $this->ids[$id] = true;
-        });
     }
 
     /**
-     * For a booking that the entry itself cancelled alone. Only one that was active before the batch counts: a
-     * replay may restore it and cancel it again, and nobody heard of one that the batch created.
+     * For a booking that the entry itself cancelled alone. Only one that was active before the batch counts: nobody heard
+     * of one that the batch created, and the guest of one that it restored knows it as cancelled.
      */
     public function addCancelledByStaff(Booking $booking): void
     {
         $id = (string) $booking->getKey();
+        $before = $this->beforeBatch[$id] ?? $this->before[$id] ?? null;
 
-        if (($this->before[$id] ?? null)?->isCancelled !== false) {
-            return;
-        }
-
-        DB::afterCommit(function () use ($id): void {
+        if ($before?->isCancelled === false) {
             $this->cancelledByStaffIds[$id] = true;
-        });
+        }
     }
 
     /**
-     * @return list<string>
-     */
-    public function pullCancelledByStaff(): array
-    {
-        $ids = array_keys($this->cancelledByStaffIds);
-        $this->cancelledByStaffIds = [];
-
-        return $ids;
-    }
-
-    /**
-     * For a booking that the entry itself cancelled with its trip, so that a replay announces nothing.
+     * For a booking that the entry itself cancelled with its trip.
      */
     public function addCancelledWithTrip(Booking $booking): void
     {
-        $id = (string) $booking->getKey();
-
-        DB::afterCommit(function () use ($id): void {
-            $this->cancelledWithTripIds[$id] = true;
-        });
+        $this->cancelledWithTripIds[(string) $booking->getKey()] = true;
     }
 
     /**
-     * @return list<string>
+     * What an entry that was refused noted: it changed nothing.
      */
-    public function pullCancelledWithTrip(): array
+    public function discard(): void
     {
-        $ids = array_keys($this->cancelledWithTripIds);
-        $this->cancelledWithTripIds = [];
-
-        return $ids;
+        $this->before = $this->ids = $this->rescheduledIds = $this->cancelledByStaffIds = $this->cancelledWithTripIds = [];
     }
 
     /**
-     * What each booking was before the batch, null when unknown, and whether only the time of its trip changed.
+     * What the entry that was applied leaves to tell.
      *
-     * @return array<string, array{before: BookingSnapshot|null, isOnlyRescheduled: bool}>
+     * @return array{
+     *     before: array<string, BookingSnapshot|null>,
+     *     modifiedIds: list<string>,
+     *     rescheduledIds: list<string>,
+     *     cancelledByStaffIds: list<string>,
+     *     cancelledWithTripIds: list<string>,
+     * }
      */
     public function pull(): array
     {
-        $modified = [];
-        foreach (array_keys($this->ids + $this->rescheduledIds) as $id) {
-            $modified[$id] = [
-                'before' => $this->before[$id] ?? null,
-                'isOnlyRescheduled' => ! isset($this->ids[$id]),
-            ];
-        }
+        $noted = [
+            'before' => $this->before,
+            'modifiedIds' => array_keys($this->ids),
+            'rescheduledIds' => array_keys($this->rescheduledIds),
+            'cancelledByStaffIds' => array_keys($this->cancelledByStaffIds),
+            'cancelledWithTripIds' => array_keys($this->cancelledWithTripIds),
+        ];
+        $this->beforeBatch += $this->before;
+        $this->discard();
 
-        $this->ids = [];
-        $this->rescheduledIds = [];
-        $this->before = [];
-
-        return $modified;
+        return $noted;
     }
 }

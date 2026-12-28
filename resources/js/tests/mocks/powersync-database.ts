@@ -5,6 +5,8 @@ import { vi } from 'vitest';
 import { appPowerSyncSchema } from '../../powersync/app.powersync-schema';
 
 type QueuedWrite = {
+    op_id?: number;
+    tx_id?: number;
     op: 'PUT' | 'PATCH' | 'DELETE';
     type: string;
     id: string;
@@ -34,6 +36,7 @@ export function createTestDatabase(queue: QueuedWrite[] = []) {
             sqlite.prepare(sql).run(...(params as SQLInputValue[]));
         },
         getOptional: async (sql: string, params: unknown[] = []) => all(sql, params)[0] ?? null,
+        getClientId: async () => 'device',
         writeTransaction: async (callback: (tx: unknown) => Promise<unknown>) => callback(db),
         getCrudBatch: async () =>
             queue.length === 0

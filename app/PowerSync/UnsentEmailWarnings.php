@@ -17,8 +17,7 @@ use Illuminate\Support\Facades\Log;
  * The emails that the app announced to staff for the changes of one upload batch, and that did not leave because
  * the changes arrived after the departure.
  *
- * Worked out from the saved state, so that a batch sent again after a lost answer gives the same warnings. Each
- * goes on the first entry of the batch about its trip or booking.
+ * Each goes on the first entry of the batch about its trip or booking.
  */
 final class UnsentEmailWarnings
 {
@@ -31,25 +30,25 @@ final class UnsentEmailWarnings
     /**
      * Takes what the entry at this position announced.
      */
-    public function collect(int $position, UploadWarnings $warnings): void
+    public function collect(int $position, UploadFollowUp $followUp): void
     {
-        foreach ($warnings->pullAnnouncedReschedules() as $tripId => $previousDeparture) {
+        foreach ($followUp->announcedReschedules as $tripId => $previousDeparture) {
             $this->reschedules[$tripId] ??= ['position' => $position, 'previousDeparture' => $previousDeparture];
         }
 
-        foreach ($warnings->pullAnnouncedCancellations() as $bookingId) {
+        foreach ($followUp->announcedCancellationIds as $bookingId) {
             $this->cancellations[$bookingId] ??= $position;
         }
     }
 
     /**
-     * Call it once the emails of the batch have left.
-     *
      * @param  list<PowerSyncUploadEntryResultData>  $results
      * @param  array<array-key, mixed>  $crud
+     * @param  list<string>  $modifiedIds  Bookings with changes of their own: their guest gets an email even late, with
+     *                                     the new time.
      * @return list<PowerSyncUploadEntryResultData>
      */
-    public function addTo(array $results, array $crud): array
+    public function addTo(array $results, array $crud, array $modifiedIds): array
     {
         // Nobody heard of a booking that the batch itself creates.
         $createdIds = array_column(array_filter($crud, static fn (mixed $entry): bool => is_array($entry)
@@ -59,7 +58,7 @@ final class UnsentEmailWarnings
         foreach ($this->reschedules as $tripId => ['position' => $position, 'previousDeparture' => $previousDeparture]) {
             $results[$position] = $this->warn(
                 $results[$position],
-                $this->rescheduleWarning($tripId, $previousDeparture, $createdIds),
+                $this->rescheduleWarning($tripId, $previousDeparture, [...$createdIds, ...$modifiedIds]),
             );
         }
 
@@ -86,9 +85,9 @@ final class UnsentEmailWarnings
     }
 
     /**
-     * @param  list<mixed>  $createdIds
+     * @param  list<mixed>  $toldIds
      */
-    private function rescheduleWarning(string $tripId, CarbonImmutable $previousDeparture, array $createdIds): ?string
+    private function rescheduleWarning(string $tripId, CarbonImmutable $previousDeparture, array $toldIds): ?string
     {
         $trip = Trip::query()->with('program')->find($tripId);
 
@@ -98,9 +97,9 @@ final class UnsentEmailWarnings
         }
 
         $count = $trip->bookings()
-            ->whereKeyNot($createdIds)
+            ->whereKeyNot($toldIds)
             ->tap($this->missedEmail(...))
-            // Told since: with their own changes in the same batch, or by the first upload of a batch sent again.
+            // Told since, such as by the email that confirmed their booking.
             ->where(static fn (Builder $query) => $query
                 ->whereNull('departure_informed_at')
                 ->orWhere('departure_informed_at', '<', $trip->updated_at))
@@ -124,9 +123,7 @@ final class UnsentEmailWarnings
             ->with('trip.program')
             ->first();
 
-        // Before the departure, the email left: this is the same batch, sent again.
-        if ($booking?->trip === null
-            || ($booking->updated_at < $booking->trip->scheduled_departure_at && ! $booking->hasDeparted())) {
+        if ($booking?->trip === null) {
             return null;
         }
 

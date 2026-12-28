@@ -62,6 +62,8 @@ docs/agents/browser.sh docs/agents/offline-cold-start.py   # on the host
 
 It takes under a minute, and exits with 1 when a start fails. In a scenario of your own, `app.restart(mode)` does the same.
 
+The server knows what a device sends again by the name of the device and the number of each change. After an update of the PowerSync SDK, `docs/agents/browser.sh docs/agents/upload-numbers.py` checks that a sign-out resets neither.
+
 In `browser.sh`, keep this version of Playwright or a later one. The Chromium of Playwright 1.49 can crash its network service when the app closes and opens the local database again: the cookies disappear, and a save never finishes. `DEBUG=pw:browser` then logs « Network service crashed ».
 
 ## Test the limit without the server

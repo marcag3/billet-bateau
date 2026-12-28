@@ -57,6 +57,17 @@ final readonly class BookingSnapshot
             ->all();
     }
 
+    /**
+     * @param  array{departure: ?string, productName: ?string, quantities: array<string, int>, ticketSummary: string, isCancelled: bool}  $values  From its JSON.
+     */
+    public static function fromArray(array $values): self
+    {
+        return new self(...[
+            ...$values,
+            'departure' => $values['departure'] === null ? null : CarbonImmutable::parse($values['departure']),
+        ]);
+    }
+
     public function hasOtherDepartureThan(Booking $booking): bool
     {
         return $this->departure !== null && $this->departure->notEqualTo(self::fromBooking($booking)->departure);

@@ -51,7 +51,7 @@ final class BookingLifecycle
         }
 
         $cancelledVoyage = $booking->trip()->first()?->cancelledVoyage();
-        // The device did not know that the trip was cancelled, or sends again what it restored.
+        // The device did not know that the trip was cancelled.
         $staysCancelledWithTrip = $cancelledVoyage !== null && ! $isMoved && $booking->isCancelledWithTrip();
         $isRestored = $previouslyCancelledAt !== null
             && ! $staysCancelledWithTrip
