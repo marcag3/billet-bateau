@@ -18,7 +18,7 @@ const submit = vi.fn<() => unknown>();
 const sendOtherwise = vi.fn<() => unknown>();
 const refuse = vi.fn<() => unknown>();
 
-function openForm(values: { name?: string; email?: string } = {}): void {
+function openForm(values: { name?: string; email?: string } = {}, attachTo: HTMLElement = document.body): void {
     mount(
         defineComponent({
             components: { AppForm, AppSubmitButton, QInput },
@@ -36,7 +36,7 @@ function openForm(values: { name?: string; email?: string } = {}): void {
                     <AppSubmitButton label="Send" :disable="isDisabled" />
                 </AppForm>`,
         }),
-        { attachTo: document.body, global: { plugins: [[Quasar, quasarOptions]] } },
+        { attachTo, global: { plugins: [[Quasar, quasarOptions]] } },
     );
 }
 
@@ -206,8 +206,8 @@ describe('a field out of view', () => {
         });
     });
 
-    async function refuseName(): Promise<void> {
-        openForm({ name: '' });
+    async function refuseName(attachTo?: HTMLElement): Promise<void> {
+        openForm({ name: '' }, attachTo);
         button('Send').click();
         await vi.waitFor(() => expect(document.activeElement).toBe(field('Name')));
         await flushPromises();
@@ -240,6 +240,44 @@ describe('a field out of view', () => {
         field('Name').dispatchEvent(new KeyboardEvent('keydown', { key: 'M', bubbles: true }));
         resize();
         expect(scroll).toHaveBeenCalledOnce();
+    });
+
+    describe('under the app bar, of 50 px', () => {
+        /** Quasar hides the bar on the way down, and shows it again on the way up. */
+        let isBarShown: boolean;
+        let page: HTMLElement;
+
+        beforeEach(() => {
+            page = document.createElement('div');
+            page.innerHTML = '<header class="q-header"></header><div></div>';
+            document.body.append(page);
+            const bar = page.querySelector<HTMLElement>('.q-header')!;
+            Object.defineProperty(bar, 'offsetHeight', { value: 50 });
+            vi.mocked(document.elementFromPoint).mockImplementation((_x, y) =>
+                isBarShown && y < 50 ? bar : field('Name'),
+            );
+            top = 7;
+        });
+
+        afterEach(() => page.remove());
+
+        // Only `start` obeys the margin: for `nearest`, a field in the window has nowhere to go.
+        it.each([true, false])('comes below it, whether the bar is shown yet or not: %s', async (isShown) => {
+            isBarShown = isShown;
+            await refuseName(page.querySelector('div')!);
+
+            expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+            expect((scroll.mock.contexts[0] as HTMLElement).style.scrollMarginTop).toBe('50px');
+        });
+
+        it('stays where it is in a dialog, which is over the bar', async () => {
+            isBarShown = false;
+            const dialog = page.querySelector('div')!;
+            dialog.className = 'q-dialog';
+            await refuseName(dialog);
+
+            expect(scroll).not.toHaveBeenCalled();
+        });
     });
 
     it('goes to the top when the keyboard of a phone covers it', async () => {

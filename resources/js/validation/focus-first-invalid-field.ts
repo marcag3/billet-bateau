@@ -31,15 +31,19 @@ function keepInView(control: HTMLElement, root: HTMLElement): void {
         const message = document.getElementById(id);
         return message === null || field.contains(message) ? [] : [message];
     });
-    // The app bar covers the top of a page. It hides on the way down, and comes back on the way up.
+    // The app bar covers the top of a page, and a dialog covers the bar. Its space always counts: it hides on the way
+    // down, but comes back on the way up, once the field is there.
     const appBar = field.closest('.q-dialog') ? null : document.querySelector<HTMLElement>('.q-header');
+    const coveredTop = appBar?.offsetHeight ?? 0;
 
     function show(): void {
         // The field last: it matters more when both do not fit.
         for (const part of [...messages, field]) {
-            if (!isInView(part)) {
-                part.style.scrollMarginTop = `${appBar?.offsetHeight ?? 0}px`;
-                part.scrollIntoView({ block: isKeyboardOpen() ? 'start' : 'nearest' });
+            const isUnderBar = part.getBoundingClientRect().top < coveredTop - 1;
+            if (isUnderBar || !isInView(part)) {
+                part.style.scrollMarginTop = `${coveredTop}px`;
+                // `nearest` ignores the margin of what is already in the window, so it leaves a field under the bar.
+                part.scrollIntoView({ block: isUnderBar || isKeyboardOpen() ? 'start' : 'nearest' });
             }
         }
     }
@@ -58,7 +62,7 @@ function keepInView(control: HTMLElement, root: HTMLElement): void {
     }
 }
 
-/** Whether nothing cuts or covers its top and its bottom: the window, a dialog that scrolls, the app bar, the keyboard. */
+/** Whether nothing cuts or covers its top and its bottom: the window, a dialog that scrolls, the keyboard. */
 function isInView(element: HTMLElement): boolean {
     const { left, width, top, bottom, height } = element.getBoundingClientRect();
     if (height === 0) {
