@@ -217,7 +217,11 @@ const ticketValidation = computed(() =>
     }),
 );
 
+/** Nobody can say that the tickets fit, so their total means nothing. Unlike a trip without a known capacity, where everyone fits. */
+const areSeatsUnknown = computed(() => !isSent.value && (isUnavailable.value || props.seats === null));
+
 const total = computed((): string =>
+    areSeatsUnknown.value ||
     hasTooManyTickets({
         ticketTypeOptions: props.ticketTypeOptions,
         ticketQuantities: ticketQuantities.value,

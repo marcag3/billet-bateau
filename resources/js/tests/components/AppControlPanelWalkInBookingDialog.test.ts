@@ -262,6 +262,27 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         expect(total()).toBe('Total à encaisser : 200,00 $');
     });
 
+    it('gives no total once the trip takes no more guests: nobody knows its free seats', async () => {
+        const wrapper = await openDialog();
+        await wrapper.setProps({ unavailableReason: 'Cette sortie est partie.', seats: null });
+        expect(total()).toBe('Total à encaisser : —');
+
+        await type('Quantité, Adulte', '99999999999999999999');
+        expect(total()).toBe('Total à encaisser : —');
+
+        await wrapper.setProps({ unavailableReason: '', seats: seatsTaken(2) });
+        await type('Quantité, Adulte', '2');
+        expect(total()).toBe('Total à encaisser : 50,00 $');
+    });
+
+    it('keeps the total of a trip whose capacity is unknown: everyone fits', async () => {
+        await openDialog({ seats: cardSeats({ capacity: null, passengers: [] }).seats });
+
+        await type('Quantité, Adulte', '40');
+
+        expect(total()).toBe('Total à encaisser : 1 000,00 $');
+    });
+
     it.each([
         ['today', '', 'Enregistrer et embarquer', 'Enregistrer'],
         ['another day', "Cette sortie n'est pas aujourd'hui.", 'Enregistrer', 'Enregistrer et embarquer'],
