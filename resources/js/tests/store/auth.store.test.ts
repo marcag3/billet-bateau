@@ -316,6 +316,94 @@ describe("another tab", () => {
         expect(fetch).not.toHaveBeenCalled();
         expect(signedOut.requiresReauthentication).toBe(false);
     });
+
+    /** Two tabs of the same person: the first signs out, and the second has not heard of it yet. */
+    async function signOutElsewhere() {
+        const thisTab = await openTabOf("user-a");
+        const otherTab = await coldStart(signedInAs("user-a"));
+        session = signOutServer({});
+        await otherTab.logout();
+        vi.mocked(teardownAppPowerSync).mockClear();
+        vi.mocked(fetch).mockClear();
+
+        return { thisTab, otherTab };
+    }
+
+    function expectClosedBySignOut(tab: ReturnType<typeof useAuthStore>): void {
+        expect(tab.isSignedOutElsewhere).toBe(true);
+        expect(tab.requiresReauthentication).toBe(false);
+        expect(tab.localUserId()).toBeNull();
+        // The tab that signed out erases the data: this one could erase those of the next person.
+        expect(teardownAppPowerSync).toHaveBeenCalledExactlyOnceWith();
+    }
+
+    it("signed out: this one closes too, without the server, and does not say that the session expired", async () => {
+        const { thisTab, otherTab } = await signOutElsewhere();
+
+        await thisTab.followOtherTabs();
+
+        expectClosedBySignOut(thisTab);
+        expect(fetch).not.toHaveBeenCalled();
+        expect(otherTab.isSignedOutElsewhere).toBe(false);
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        expect(thisTab.canAccessProtectedRoute()).toBe(false);
+    });
+
+    it("signed out, and this one learns it from a refusal of the server", async () => {
+        const { thisTab } = await signOutElsewhere();
+
+        thisTab.markAuthExpired();
+
+        expectClosedBySignOut(thisTab);
+    });
+
+    it("signed out, and this one learns it after a refusal of the server", async () => {
+        const thisTab = await openTabOf("user-a");
+        const otherTab = await coldStart(signedInAs("user-a"));
+        thisTab.markAuthExpired();
+        session = signOutServer({});
+        await otherTab.logout();
+        vi.mocked(teardownAppPowerSync).mockClear();
+
+        await thisTab.followOtherTabs();
+
+        expectClosedBySignOut(thisTab);
+    });
+
+    it("signed out, and this one learns it late, after another start of the app", async () => {
+        const { thisTab } = await signOutElsewhere();
+        await coldStart(status(401));
+
+        await thisTab.followSignOut();
+
+        expectClosedBySignOut(thisTab);
+    });
+
+    it("signed out, then in again: this one opens again", async () => {
+        const { thisTab, otherTab } = await signOutElsewhere();
+        await thisTab.followOtherTabs();
+
+        session = signedInAs("user-b");
+        await otherTab.login({ email: "user-b@example.com", password: "secret" });
+        await thisTab.followOtherTabs();
+
+        expect(thisTab.localUserId()).toBe("user-b");
+        expect(thisTab.isSignedOutElsewhere).toBe(false);
+        expect(bootstrapAppPowerSync).toHaveBeenCalledOnce();
+    });
+
+    it("could not sign out: this one stays open", async () => {
+        const thisTab = await openTabOf("user-a");
+        const otherTab = await coldStart(signedInAs("user-a"));
+        session = noNetwork;
+        await expect(otherTab.logout()).rejects.toSatisfy(isServerUnreachable);
+
+        await thisTab.followOtherTabs();
+        await thisTab.followSignOut();
+
+        expect(thisTab.isAuthenticated).toBe(true);
+        expect(teardownAppPowerSync).not.toHaveBeenCalled();
+    });
 });
 
 describe("a sign-out", () => {
@@ -333,6 +421,10 @@ describe("a sign-out", () => {
         expect(auth.localUserId()).toBeNull();
         expect(auth.requiresReauthentication).toBe(false);
         expect(teardownAppPowerSync).toHaveBeenCalledWith({ clearLocalData: true });
+
+        // An answer that comes late is about the session that ended.
+        auth.markAuthExpired();
+        expect(auth.requiresReauthentication).toBe(false);
     });
 
     it.each([

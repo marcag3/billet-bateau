@@ -5,7 +5,7 @@ import AppLoginPage from '../../pages/AppLoginPage.vue';
 import { countUnsentWrites } from '../../powersync/bootstrap';
 import { mountPage } from '../mocks/mount-page';
 
-const auth = reactive({ isAuthenticated: false, isPastSessionLimit: false, login: vi.fn() });
+const auth = reactive({ isAuthenticated: false, isPastSessionLimit: false, isSignedOutElsewhere: false, login: vi.fn() });
 const replace = vi.fn(async () => undefined);
 const resolve = (path: string) => ({ href: `/app${path}` });
 
@@ -27,7 +27,7 @@ async function openPage() {
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    Object.assign(auth, { isAuthenticated: false, isPastSessionLimit: false });
+    Object.assign(auth, { isAuthenticated: false, isPastSessionLimit: false, isSignedOutElsewhere: false });
     replace.mockClear();
 });
 
@@ -51,6 +51,15 @@ it('says why the app closed, and that unsent changes wait for the same person', 
 
     expect(wrapper.get('[role="alert"]').text()).toContain('7 days');
     expect(wrapper.text()).toContain('the same person must sign in');
+    wrapper.unmount();
+});
+
+it('leaves alone the local data that another tab erases while it signs out', async () => {
+    auth.isSignedOutElsewhere = true;
+    vi.mocked(countUnsentWrites).mockClear();
+    const wrapper = await openPage();
+
+    expect(countUnsentWrites).not.toHaveBeenCalled();
     wrapper.unmount();
 });
 

@@ -133,6 +133,11 @@ onMounted(() => {
 });
 
 async function showUnsentWrites(): Promise<void> {
+    // The other tab is erasing them, with the agreement of the person.
+    if (authStore.isSignedOutElsewhere) {
+        return;
+    }
+
     try {
         unsentWriteCount.value = await countUnsentWrites();
     } catch (error) {

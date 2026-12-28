@@ -51,8 +51,6 @@ export default {
         password: "Password",
         rememberMe: "Remember me",
         unableAuthenticate: "Unable to authenticate. Please try again.",
-        sessionExpiredAfterReconnect:
-            "Your session expired after reconnect. Please authenticate again.",
         sessionExpired: "Your session expired. Please sign in again.",
         signOutUnreachable:
             "Could not disconnect: the server is out of reach. You are still signed in on this device. Try again once the network is back.",

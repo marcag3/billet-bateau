@@ -163,6 +163,11 @@ const keptTextSyntax = {
     message: 'This text stays in the old language when people change it. Keep how to say it with `useSentence()`, or use `computed()`.',
 };
 
+const storeTextSyntax = {
+    selector: translatedText,
+    message: 'A store keeps what happened, and the page says it: a text would stay in the old language when people change it.',
+};
+
 const schemaMadeOnceSyntax = {
     selector: 'CallExpression[callee.name=/^create\\w*Schema$/]:not(CallExpression[callee.name="computed"] CallExpression)',
     message: 'The errors of the form then stay in the old language when people change it. Make the schema in a `computed()`.',
@@ -544,6 +549,12 @@ export default tseslint.config(
         ignores: ['resources/js/utilities/locales/**'],
         rules: {
             'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, writtenErrorSyntax, unionSyntax, trimmedStringSyntax, ruleWithoutMessageSyntax],
+        },
+    },
+    {
+        files: ['resources/js/store/**/*.ts'],
+        rules: {
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, storeTextSyntax],
         },
     },
     {

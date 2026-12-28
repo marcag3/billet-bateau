@@ -52,8 +52,6 @@ export default {
         password: "Mot de passe",
         rememberMe: "Se souvenir de moi",
         unableAuthenticate: "Impossible de s'authentifier. Veuillez réessayer.",
-        sessionExpiredAfterReconnect:
-            "Votre session a expiré après la reconnexion. Veuillez vous authentifier de nouveau.",
         sessionExpired: "Votre session a expiré. Veuillez vous reconnecter.",
         signOutUnreachable:
             "Déconnexion impossible : le serveur est hors d'atteinte. Votre session reste ouverte sur cet appareil. Réessayez quand le réseau sera revenu.",

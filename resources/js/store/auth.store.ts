@@ -7,7 +7,6 @@ import {
     logout as logoutRequest,
 } from "../models/auth.api";
 import type { AuthUser } from "../models/profile.api";
-import { translate } from "../utilities/i18n";
 import {
     bootstrapAppPowerSync,
     teardownAppPowerSync,
@@ -25,10 +24,13 @@ import {
 } from "./session-confirmation";
 
 /**
- * Holds the id of the last user who signed in on this device, until a sign-out or an expired session. The other
- * tabs learn both from it: see `watchOtherTabsSession()`.
+ * Holds the id of the last user who signed in on this device, `SIGNED_OUT` once they signed out, or nothing when their
+ * session expired. The other tabs learn it from there: see `watchOtherTabsSession()`.
  */
 export const AUTH_MARKER_STORAGE_KEY = "app.hasAuthenticatedOnce";
+
+/** Never the id of a user. */
+const SIGNED_OUT = "signed-out";
 
 /** Past this, the app starts with the local data and checks the session in the background. */
 export const SESSION_TIMEOUT_MS = 5_000;
@@ -43,12 +45,17 @@ let initialization: Promise<void> | null = null;
 let revalidation: Promise<boolean> | null = null;
 let sessionLimitCheck: Promise<void> | null = null;
 
-function readAuthMarker(): string | null {
-    return readDeviceValue(AUTH_MARKER_STORAGE_KEY);
+/** The last user who signed in here, unless they signed out or their session expired. */
+function readSessionUserId(): string | null {
+    return hasSignedOut() ? null : readDeviceValue(AUTH_MARKER_STORAGE_KEY);
 }
 
-function persistAuthMarker(userId: string | null): void {
-    writeDeviceValue(AUTH_MARKER_STORAGE_KEY, userId);
+function hasSignedOut(): boolean {
+    return readDeviceValue(AUTH_MARKER_STORAGE_KEY) === SIGNED_OUT;
+}
+
+function persistAuthMarker(marker: string | null): void {
+    writeDeviceValue(AUTH_MARKER_STORAGE_KEY, marker);
 }
 
 /**
@@ -58,14 +65,14 @@ function persistAuthMarker(userId: string | null): void {
 function readRememberedOwner(): string | null {
     const owner = readLocalDataOwner();
 
-    return owner !== null && owner === readAuthMarker() ? owner : null;
+    return owner !== null && owner === readSessionUserId() ? owner : null;
 }
 
 export const useAuthStore = defineStore("auth", {
     state: () => ({
         isInitialized: false,
         isAuthenticated: false,
-        hasAuthenticatedBefore: readAuthMarker() !== null,
+        hasAuthenticatedBefore: readSessionUserId() !== null,
         installRequired: null as boolean | null,
         user: null as AuthUser | null,
         /** Whose local data is open while the server has not confirmed the session. */
@@ -75,7 +82,8 @@ export const useAuthStore = defineStore("auth", {
         isPastSessionLimit: false,
         /** When the local data closes without the server (ms), once it is close enough to tell. */
         sessionDeadline: null as number | null,
-        authErrorMessage: "",
+        /** This tab closed because the person signed out in another one. It opens again if someone signs in there. */
+        isSignedOutElsewhere: false,
     }),
     actions: {
         markAuthenticated(user) {
@@ -86,7 +94,7 @@ export const useAuthStore = defineStore("auth", {
             this.requiresReauthentication = false;
             this.isPastSessionLimit = false;
             this.sessionDeadline = null;
-            this.authErrorMessage = "";
+            this.isSignedOutElsewhere = false;
 
             const userId = user?.id == null ? null : String(user.id);
             persistAuthMarker(userId);
@@ -94,15 +102,31 @@ export const useAuthStore = defineStore("auth", {
                 recordSessionConfirmation(userId);
             }
         },
-        markAuthExpired(message = translate("auth.sessionExpired")) {
+        markAuthExpired() {
+            if (hasSignedOut()) {
+                void this.followSignOut();
+
+                return;
+            }
+
             this.isAuthenticated = false;
             this.user = null;
             this.offlineOwnerId = null;
             // Past the limit, the sign-in page already asks.
             this.requiresReauthentication = !this.isPastSessionLimit;
-            this.authErrorMessage = message;
 
             persistAuthMarker(null);
+        },
+        /** Nobody is signed in any more, and this tab has nothing left to open. */
+        forgetSession() {
+            this.isAuthenticated = false;
+            this.user = null;
+            this.offlineOwnerId = null;
+            this.hasAuthenticatedBefore = false;
+            this.requiresReauthentication = false;
+            this.isPastSessionLimit = false;
+            this.sessionDeadline = null;
+            this.isSignedOutElsewhere = false;
         },
         /** Several callers start the app at once: they share one check of the session. */
         async initialize() {
@@ -161,13 +185,16 @@ export const useAuthStore = defineStore("auth", {
                     return true;
                 }
 
-                persistAuthMarker(null);
+                // After a sign-out, the server refuses the session too: a tab that sleeps must still learn why.
+                if (!hasSignedOut()) {
+                    persistAuthMarker(null);
+                }
             } catch (error) {
                 if (
                     allowOfflineFallback &&
                     isServerUnreachable(error)
                 ) {
-                    this.followSessionTime(readAuthMarker());
+                    this.followSessionTime(readSessionUserId());
                     this.offlineOwnerId = this.isPastSessionLimit
                         ? null
                         : readRememberedOwner();
@@ -211,14 +238,7 @@ export const useAuthStore = defineStore("auth", {
                 passwordConfirmation,
             });
 
-            this.isAuthenticated = false;
-            this.user = null;
-            this.offlineOwnerId = null;
-            this.hasAuthenticatedBefore = false;
-            this.requiresReauthentication = false;
-            this.isPastSessionLimit = false;
-            this.sessionDeadline = null;
-            this.authErrorMessage = "";
+            this.forgetSession();
             this.installRequired = false;
 
             persistAuthMarker(null);
@@ -238,16 +258,9 @@ export const useAuthStore = defineStore("auth", {
             }
 
             // Before the teardown: changing page meanwhile must not open the local data again.
-            this.isAuthenticated = false;
-            this.user = null;
-            this.offlineOwnerId = null;
-            this.hasAuthenticatedBefore = false;
-            this.requiresReauthentication = false;
-            this.isPastSessionLimit = false;
-            this.sessionDeadline = null;
-            this.authErrorMessage = "";
+            this.forgetSession();
 
-            persistAuthMarker(null);
+            persistAuthMarker(SIGNED_OUT);
             forgetSessionConfirmation();
 
             await teardownAppPowerSync({ clearLocalData: true });
@@ -306,12 +319,20 @@ export const useAuthStore = defineStore("auth", {
          * of them.
          */
         async followOtherTabs() {
+            if (hasSignedOut()) {
+                await this.followSignOut();
+
+                return;
+            }
+
             const userId = this.localUserId();
-            const sessionUserId = readAuthMarker();
+            const sessionUserId = readSessionUserId();
 
             if (
                 sessionUserId === userId ||
-                (userId === null && !this.requiresReauthentication)
+                (userId === null &&
+                    !this.requiresReauthentication &&
+                    !this.isSignedOutElsewhere)
             ) {
                 return;
             }
@@ -327,10 +348,24 @@ export const useAuthStore = defineStore("auth", {
                 await this.verifySession();
             } catch {
                 // The server answered the other tab.
-                if (readAuthMarker() === null) {
+                if (readSessionUserId() === null) {
                     this.markAuthExpired();
                 }
             }
+        },
+        /**
+         * Closes this tab if the person signed out in another one. That tab erases the local data: from here, it
+         * could be those of the next person.
+         */
+        async followSignOut() {
+            if (!hasSignedOut() || !this.hasAuthenticatedBefore) {
+                return;
+            }
+
+            this.forgetSession();
+            this.isSignedOutElsewhere = true;
+
+            await teardownAppPowerSync();
         },
         /** Whose local data the app may open: the signed-in user, or the remembered one while the server is out of reach. */
         localUserId(): string | null {
@@ -386,7 +421,6 @@ export const useAuthStore = defineStore("auth", {
                 this.user = null;
                 this.offlineOwnerId = null;
                 this.requiresReauthentication = false;
-                this.authErrorMessage = "";
 
                 await teardownAppPowerSync();
             }
@@ -420,10 +454,6 @@ export const useAuthStore = defineStore("auth", {
             }
 
             return !navigator.onLine && this.hasAuthenticatedBefore;
-        },
-        clearReauthenticationPrompt() {
-            this.requiresReauthentication = false;
-            this.authErrorMessage = "";
         },
     },
 });

@@ -68,10 +68,7 @@
 
         <q-page-container class="app-page-container">
             <AppAlertBanner v-if="syncHealth.asksToSignIn" variant="warning" class="m-4">
-                {{
-                    authStore.authErrorMessage ||
-                    t("auth.sessionExpiredAfterReconnect")
-                }}
+                {{ syncHealth.alertLabel }}
                 <template #action>
                     <q-btn flat color="primary" :label="t('common.reauthenticate')" @click="goToLogin" />
                 </template>
@@ -191,7 +188,7 @@ async function backToPrograms() {
 /** Without waiting for the sign-in page: its script may be slow to load, and a form may ask before it is left. */
 const isPageClosed = computed(
     () =>
-        authStore.isPastSessionLimit &&
+        (authStore.isPastSessionLimit || authStore.isSignedOutElsewhere) &&
         router.currentRoute.value.meta.requiresAuth === true,
 );
 

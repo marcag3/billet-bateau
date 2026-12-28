@@ -30,8 +30,9 @@ const auth = reactive({
     isAuthenticated: true,
     requiresReauthentication: false,
     isPastSessionLimit: false,
+    isSignedOutElsewhere: false,
     sessionDeadline: null as number | null,
-    canAccessProtectedRoute: () => !auth.isPastSessionLimit,
+    canAccessProtectedRoute: () => !auth.isPastSessionLimit && !auth.isSignedOutElsewhere,
 });
 const push = vi.fn();
 vi.mock('../../store/auth.store', () => ({ useAuthStore: () => auth }));
@@ -128,7 +129,12 @@ describe('AppLayout contexts', () => {
 describe('AppLayout without the server', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        Object.assign(auth, { isPastSessionLimit: false, sessionDeadline: null });
+        Object.assign(auth, {
+            isPastSessionLimit: false,
+            isSignedOutElsewhere: false,
+            requiresReauthentication: false,
+            sessionDeadline: null,
+        });
         push.mockClear();
     });
 
@@ -151,11 +157,30 @@ describe('AppLayout without the server', () => {
         wrapper.unmount();
     });
 
-    it('takes the page off the screen at the limit, then asks to sign in', async () => {
+    it('offers to sign in again, in the language of the app, when the session expired', async () => {
+        const wrapper = await mountLayout(false);
+
+        auth.requiresReauthentication = true;
+        await flushPromises();
+        expect(wrapper.get('[role="alert"]').text()).toContain('Your session expired. Please sign in again.');
+        expect(wrapper.find('router-view-stub').exists()).toBe(true);
+        expect(push).not.toHaveBeenCalled();
+
+        i18n.global.locale.value = 'fr';
+        await flushPromises();
+        expect(wrapper.get('[role="alert"]').text()).toContain('Votre session a expiré. Veuillez vous reconnecter.');
+        i18n.global.locale.value = 'en';
+        wrapper.unmount();
+    });
+
+    it.each([
+        ['at the limit', 'isPastSessionLimit'],
+        ['after a sign-out in another tab', 'isSignedOutElsewhere'],
+    ] as const)('takes the page off the screen %s, then asks to sign in', async (_name, reason) => {
         const wrapper = await mountLayout(false);
         expect(wrapper.find('router-view-stub').exists()).toBe(true);
 
-        auth.isPastSessionLimit = true;
+        auth[reason] = true;
         await flushPromises();
 
         expect(wrapper.find('router-view-stub').exists()).toBe(false);
