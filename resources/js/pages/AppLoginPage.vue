@@ -206,7 +206,7 @@ async function openRequestedPage(): Promise<void> {
     );
 }
 
-/** The server confirmed a session that was still valid, or another tab signed in. */
+/** The server confirmed a session that was still valid, or another tab signed in, perhaps while this page was loading. */
 watch(
     () => authStore.isAuthenticated,
     (isAuthenticated) => {
@@ -214,5 +214,6 @@ watch(
             void openRequestedPage();
         }
     },
+    { immediate: true },
 );
 </script>

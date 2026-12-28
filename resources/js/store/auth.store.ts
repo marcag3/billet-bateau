@@ -13,24 +13,24 @@ import {
 } from "../powersync/bootstrap";
 import { readLocalDataOwner } from "../powersync/local-data-owner";
 import { isServerUnreachable } from "../services/http.client";
-import { readDeviceValue, writeDeviceValue } from "../utilities/device-storage";
+import { readDeviceValue } from "../utilities/device-storage";
+import {
+    hasSignedOut,
+    persistAuthMarker,
+    readAuthMarker,
+    readSessionUserId,
+    recordExpiredSession,
+    recordSignOut,
+} from "./auth-marker";
 import {
     forgetSessionConfirmation,
     recordSessionConfirmation,
+    SESSION_CONFIRMATION_STORAGE_KEY,
     SESSION_LIMIT_MS,
     SESSION_RECHECK_MS,
     SESSION_WARNING_MS,
     timeSinceSessionConfirmation,
 } from "./session-confirmation";
-
-/**
- * Holds the id of the last user who signed in on this device, `SIGNED_OUT` once they signed out, or nothing when their
- * session expired. The other tabs learn it from there: see `watchOtherTabsSession()`.
- */
-export const AUTH_MARKER_STORAGE_KEY = "app.hasAuthenticatedOnce";
-
-/** Never the id of a user. */
-const SIGNED_OUT = "signed-out";
 
 /** Past this, the app starts with the local data and checks the session in the background. */
 export const SESSION_TIMEOUT_MS = 5_000;
@@ -45,17 +45,31 @@ let initialization: Promise<void> | null = null;
 let revalidation: Promise<boolean> | null = null;
 let sessionLimitCheck: Promise<void> | null = null;
 
-/** The last user who signed in here, unless they signed out or their session expired. */
-function readSessionUserId(): string | null {
-    return hasSignedOut() ? null : readDeviceValue(AUTH_MARKER_STORAGE_KEY);
-}
+/**
+ * Asks the server who is signed in. Asks again when someone signed in or out in another tab meanwhile: the answer was
+ * about the session before. Rejects without an answer within the time given.
+ */
+async function askWhoIsSignedIn(
+    timeoutMs: number,
+): ReturnType<typeof fetchCurrentSession> {
+    const signal = AbortSignal.timeout(timeoutMs);
+    const readConfirmation = () =>
+        readDeviceValue(SESSION_CONFIRMATION_STORAGE_KEY);
 
-function hasSignedOut(): boolean {
-    return readDeviceValue(AUTH_MARKER_STORAGE_KEY) === SIGNED_OUT;
-}
+    for (;;) {
+        const marker = readAuthMarker();
+        const confirmation = readConfirmation();
+        const session = await fetchCurrentSession({ signal });
 
-function persistAuthMarker(marker: string | null): void {
-    writeDeviceValue(AUTH_MARKER_STORAGE_KEY, marker);
+        // The same person may have signed out and in again: a refusal is then older than their last confirmation.
+        const isOutdated =
+            readAuthMarker() !== marker ||
+            (!session.isAuthenticated && readConfirmation() !== confirmation);
+
+        if (!isOutdated) {
+            return session;
+        }
+    }
 }
 
 /**
@@ -104,7 +118,7 @@ export const useAuthStore = defineStore("auth", {
         },
         markAuthExpired() {
             if (hasSignedOut()) {
-                void this.followSignOut();
+                this.followSignOut();
 
                 return;
             }
@@ -115,7 +129,19 @@ export const useAuthStore = defineStore("auth", {
             // Past the limit, the sign-in page already asks.
             this.requiresReauthentication = !this.isPastSessionLimit;
 
-            persistAuthMarker(null);
+            recordExpiredSession();
+        },
+        /** The server refused a request that left before this tab heard, perhaps, of a sign-in or a sign-out elsewhere. */
+        async followRefusal() {
+            const userId = this.localUserId();
+
+            if (userId !== null && userId !== readSessionUserId()) {
+                await this.followOtherTabs();
+
+                return;
+            }
+
+            this.markAuthExpired();
         },
         /** Nobody is signed in any more, and this tab has nothing left to open. */
         forgetSession() {
@@ -171,13 +197,11 @@ export const useAuthStore = defineStore("auth", {
             markInitialized = false,
         } = {}) {
             try {
-                const session = await fetchCurrentSession({
-                    signal: AbortSignal.timeout(
-                        allowOfflineFallback && readRememberedOwner() !== null
-                            ? SESSION_TIMEOUT_MS
-                            : PATIENT_SESSION_TIMEOUT_MS,
-                    ),
-                });
+                const session = await askWhoIsSignedIn(
+                    allowOfflineFallback && readRememberedOwner() !== null
+                        ? SESSION_TIMEOUT_MS
+                        : PATIENT_SESSION_TIMEOUT_MS,
+                );
 
                 if (session.isAuthenticated) {
                     this.markAuthenticated(session.user);
@@ -185,10 +209,8 @@ export const useAuthStore = defineStore("auth", {
                     return true;
                 }
 
-                // After a sign-out, the server refuses the session too: a tab that sleeps must still learn why.
-                if (!hasSignedOut()) {
-                    persistAuthMarker(null);
-                }
+                recordExpiredSession();
+                this.followSignOut();
             } catch (error) {
                 if (
                     allowOfflineFallback &&
@@ -260,7 +282,7 @@ export const useAuthStore = defineStore("auth", {
             // Before the teardown: changing page meanwhile must not open the local data again.
             this.forgetSession();
 
-            persistAuthMarker(SIGNED_OUT);
+            recordSignOut();
             forgetSessionConfirmation();
 
             await teardownAppPowerSync({ clearLocalData: true });
@@ -291,12 +313,10 @@ export const useAuthStore = defineStore("auth", {
         },
         async followServerSession() {
             const previousUserId = this.localUserId();
-            const session = await fetchCurrentSession({
-                signal: AbortSignal.timeout(PATIENT_SESSION_TIMEOUT_MS),
-            });
+            const session = await askWhoIsSignedIn(PATIENT_SESSION_TIMEOUT_MS);
 
             if (this.localUserId() !== previousUserId) {
-                // Someone signed in or out meanwhile: this answer is about the session before.
+                // Someone signed in or out in this tab meanwhile.
                 return this.isAuthenticated;
             }
 
@@ -316,11 +336,11 @@ export const useAuthStore = defineStore("auth", {
         },
         /**
          * Another tab signed in or out, or learned that the session expired: the browser has one session for all
-         * of them.
+         * of them. Asks the server nothing while this tab agrees with the mark.
          */
         async followOtherTabs() {
             if (hasSignedOut()) {
-                await this.followSignOut();
+                this.followSignOut();
 
                 return;
             }
@@ -357,7 +377,7 @@ export const useAuthStore = defineStore("auth", {
          * Closes this tab if the person signed out in another one. That tab erases the local data: from here, it
          * could be those of the next person.
          */
-        async followSignOut() {
+        followSignOut() {
             if (!hasSignedOut() || !this.hasAuthenticatedBefore) {
                 return;
             }
@@ -365,7 +385,8 @@ export const useAuthStore = defineStore("auth", {
             this.forgetSession();
             this.isSignedOutElsewhere = true;
 
-            await teardownAppPowerSync();
+            // Not awaited: it waits for the exchange with the server, which may be what noticed the sign-out.
+            void teardownAppPowerSync();
         },
         /** Whose local data the app may open: the signed-in user, or the remembered one while the server is out of reach. */
         localUserId(): string | null {

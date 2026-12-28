@@ -1,0 +1,46 @@
+import {
+    readDeviceValue,
+    writeDeviceValue,
+} from "../utilities/device-storage";
+
+/**
+ * Holds the id of the last user who signed in on this device, `SIGNED_OUT` once they signed out, or nothing: their
+ * session expired, nobody signed in yet, or the storage is not available. The other tabs learn it from there: see
+ * `watchOtherTabsSession()`.
+ */
+export const AUTH_MARKER_STORAGE_KEY = "app.hasAuthenticatedOnce";
+
+/** Never the id of a user. */
+const SIGNED_OUT = "signed-out";
+
+/** Stands in for a storage that refuses to keep the mark: this tab would take its own session for an expired one. */
+let unsavedMarker: string | null = null;
+
+export function readAuthMarker(): string | null {
+    return readDeviceValue(AUTH_MARKER_STORAGE_KEY) ?? unsavedMarker;
+}
+
+export function persistAuthMarker(marker: string | null): void {
+    const isSaved = writeDeviceValue(AUTH_MARKER_STORAGE_KEY, marker);
+    unsavedMarker = isSaved ? null : marker;
+}
+
+/** The last user who signed in here, unless they signed out or their session expired. */
+export function readSessionUserId(): string | null {
+    return hasSignedOut() ? null : readAuthMarker();
+}
+
+export function hasSignedOut(): boolean {
+    return readAuthMarker() === SIGNED_OUT;
+}
+
+/** After a sign-out, the server refuses the session too: that is no expiry, and a tab that sleeps must learn why. */
+export function recordExpiredSession(): void {
+    if (!hasSignedOut()) {
+        persistAuthMarker(null);
+    }
+}
+
+export function recordSignOut(): void {
+    persistAuthMarker(SIGNED_OUT);
+}

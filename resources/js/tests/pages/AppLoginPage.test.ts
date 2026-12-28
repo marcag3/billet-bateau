@@ -74,6 +74,14 @@ it('returns to the page by itself when the server confirms the session', async (
     wrapper.unmount();
 });
 
+it('returns to the page when another tab signed in while this one was loading', async () => {
+    auth.isAuthenticated = true;
+    const wrapper = await openPage();
+
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/programs/p1/control-context/control');
+    wrapper.unmount();
+});
+
 it('asks Google to return to the page inside the app', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined);
     const wrapper = await openPage();

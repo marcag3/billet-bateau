@@ -41,6 +41,11 @@ initSentry(app);
 const pinia = createPinia();
 
 app.use(pinia);
+
+// Before the router, which starts the session: another tab may sign out meanwhile.
+const authStore = useAuthStore(pinia);
+watchOtherTabsSession(authStore);
+
 app.use(router);
 app.use(Quasar, quasarOptions);
 app.component("QCalendarDay", QCalendarDay);
@@ -49,10 +54,8 @@ app.use(i18n);
 
 await syncQuasarLanguageWithI18n();
 
-const authStore = useAuthStore(pinia);
-
 window.addEventListener(APP_AUTH_EXPIRED_EVENT, () => {
-    authStore.markAuthExpired();
+    void authStore.followRefusal();
 });
 
 window.addEventListener("online", () => {
@@ -65,7 +68,6 @@ watchAuthenticatedServiceWorkerRegistration(authStore);
 
 app.mount("#app-root");
 
-watchOtherTabsSession(authStore);
 watchSessionLimit(authStore);
 
 if (authStore.canAccessProtectedRoute()) {

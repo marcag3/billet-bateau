@@ -1,13 +1,12 @@
-import { AUTH_MARKER_STORAGE_KEY } from "./auth.store";
+import { AUTH_MARKER_STORAGE_KEY } from "./auth-marker";
 
 type AuthStoreForOtherTabs = {
     followOtherTabs: () => Promise<void>;
-    followSignOut: () => Promise<void>;
 };
 
 /**
  * Keeps the session the same in every tab. The browser only tells the other tabs of a change in the storage, and may
- * not tell one that sleeps: its return to the foreground looks for a sign-out.
+ * not tell one that sleeps: its return to the foreground looks again.
  *
  * @returns stops it
  */
@@ -31,7 +30,7 @@ export function watchOtherTabsSession(
         "visibilitychange",
         () => {
             if (document.visibilityState === "visible") {
-                void authStore.followSignOut();
+                void authStore.followOtherTabs();
             }
         },
         { signal: listeners.signal },

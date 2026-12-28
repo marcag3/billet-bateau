@@ -3,7 +3,8 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootstrapAppPowerSync, teardownAppPowerSync } from "../../powersync/bootstrap";
 import { isServerUnreachable } from "../../services/http.client";
-import { AUTH_MARKER_STORAGE_KEY, SESSION_TIMEOUT_MS, SIGN_OUT_TIMEOUT_MS, useAuthStore } from "../../store/auth.store";
+import { AUTH_MARKER_STORAGE_KEY } from "../../store/auth-marker";
+import { SESSION_TIMEOUT_MS, SIGN_OUT_TIMEOUT_MS, useAuthStore } from "../../store/auth.store";
 
 vi.mock("../../powersync/bootstrap", () => ({
     bootstrapAppPowerSync: vi.fn(async () => undefined),
@@ -374,7 +375,7 @@ describe("another tab", () => {
         const { thisTab } = await signOutElsewhere();
         await coldStart(status(401));
 
-        await thisTab.followSignOut();
+        await thisTab.followOtherTabs();
 
         expectClosedBySignOut(thisTab);
     });
@@ -399,10 +400,112 @@ describe("another tab", () => {
         await expect(otherTab.logout()).rejects.toSatisfy(isServerUnreachable);
 
         await thisTab.followOtherTabs();
-        await thisTab.followSignOut();
 
         expect(thisTab.isAuthenticated).toBe(true);
         expect(teardownAppPowerSync).not.toHaveBeenCalled();
+    });
+
+    it("cannot be heard without the storage of the browser: this one asks nothing and stays open", async () => {
+        vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+            throw new DOMException("Blocked", "SecurityError");
+        });
+        const auth = await coldStart(signedInAs("user-a"));
+        vi.mocked(fetch).mockClear();
+        session = noNetwork;
+
+        await auth.followOtherTabs();
+
+        expect(fetch).not.toHaveBeenCalled();
+        expect(auth.isAuthenticated).toBe(true);
+        // Leaves no trace for the next test.
+        auth.markAuthExpired();
+    });
+
+    it("signed in as someone else, and a request of the person before is refused: the new session stays", async () => {
+        const thisTab = await openTabOf("user-a");
+        await coldStart(signedInAs("user-b"));
+
+        await thisTab.followRefusal();
+
+        expect(window.localStorage.getItem(AUTH_MARKER_STORAGE_KEY)).toBe("user-b");
+        expect(thisTab.localUserId()).toBe("user-b");
+        expect(thisTab.requiresReauthentication).toBe(false);
+    });
+});
+
+describe("an answer about the session before", () => {
+    /** The first answer to « who is signed in? » waits for `answer()`. The next ones come from `session`. */
+    function holdNextAnswer(): (response: Answer) => Promise<void> {
+        let send: (response: Response) => void = () => undefined;
+        session = () => new Promise((resolve) => (send = resolve));
+
+        return async (response) => send(await response());
+    }
+
+    async function signOutIn(tab: ReturnType<typeof useAuthStore>): Promise<void> {
+        session = signOutServer({});
+        await tab.logout();
+    }
+
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("does not open the app again when another tab signed out while this one started", async () => {
+        await useDeviceAs("user-a");
+        const otherTab = await coldStart(signedInAs("user-a"));
+        const answer = holdNextAnswer();
+        const start = coldStart(session);
+        await flushPromises();
+
+        await signOutIn(otherTab);
+        await answer(signedInAs("user-a"));
+        const auth = await start;
+
+        expect(auth.isAuthenticated).toBe(false);
+        expect(auth.canAccessProtectedRoute()).toBe(false);
+        expect(auth.isSignedOutElsewhere).toBe(true);
+        expect((await coldStart(status(401))).requiresReauthentication).toBe(false);
+        expect(window.localStorage.getItem(AUTH_MARKER_STORAGE_KEY)).toBe("signed-out");
+    });
+
+    it("does not open an expired tab again when another one signed out", async () => {
+        await useDeviceAs("user-a");
+        const otherTab = await coldStart(signedInAs("user-a"));
+        const thisTab = await coldStart(signedInAs("user-a"));
+        thisTab.markAuthExpired();
+        const answer = holdNextAnswer();
+        const check = thisTab.verifySession();
+
+        await signOutIn(otherTab);
+        await answer(signedInAs("user-a"));
+
+        await expect(check).resolves.toBe(false);
+        expect(thisTab.isAuthenticated).toBe(false);
+        expect(thisTab.requiresReauthentication).toBe(false);
+        expect(bootstrapAppPowerSync).not.toHaveBeenCalled();
+    });
+
+    it("does not say that the session expired when the same person signed out and in again", async () => {
+        await useDeviceAs("user-a");
+        const otherTab = await coldStart(signedInAs("user-a"));
+        const thisTab = await coldStart(signedInAs("user-a"));
+        const answer = holdNextAnswer();
+        const check = thisTab.verifySession();
+
+        await signOutIn(otherTab);
+        vi.setSystemTime(Date.now() + 5_000);
+        session = signedInAs("user-a");
+        await otherTab.login({ email: "user-a@example.com", password: "secret" });
+        await answer(status(401));
+
+        await expect(check).resolves.toBe(true);
+        expect(thisTab.requiresReauthentication).toBe(false);
+        expect(window.localStorage.getItem(AUTH_MARKER_STORAGE_KEY)).toBe("user-a");
     });
 });
 
@@ -724,10 +827,7 @@ describe("the limit without the server", () => {
     });
 
     it("works without the storage of the browser", async () => {
-        vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-            throw new DOMException("Blocked", "SecurityError");
-        });
-        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
             throw new DOMException("Blocked", "SecurityError");
         });
         const auth = await coldStart(signedInAs("user-a"));
