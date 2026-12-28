@@ -2,7 +2,8 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { reactive, ref, shallowRef } from 'vue';
 import AppProgramsPage from '../../pages/AppProgramsPage.vue';
-import { resetSyncHealthSnapshot, syncHealthSnapshot } from '../../powersync/sync-health-state';
+import { readSyncError } from '../../powersync/sync-error';
+import { recordSyncFacts, resetSyncFacts } from '../../powersync/sync-health-state';
 import { useAuthStore } from '../../store/auth.store';
 import { resetAppMediaConfig, setAppMediaConfig } from '../../utilities/media-config';
 import { PROGRAM_BANNER_FALLBACK_URL } from '../../utilities/program-banner-url';
@@ -29,7 +30,7 @@ enableAutoUnmount(afterEach);
 beforeEach(() => {
     route.query = {};
     isListReceived.value = false;
-    resetSyncHealthSnapshot();
+    resetSyncFacts();
     resetAppMediaConfig();
 });
 
@@ -46,8 +47,8 @@ function openPage(programs: { id: string; name: string; description?: string; ba
     return Object.assign(mountPage(AppProgramsPage), { programs: collection });
 }
 
-async function change(health: Partial<typeof syncHealthSnapshot.value>) {
-    syncHealthSnapshot.value = { ...syncHealthSnapshot.value, ...health };
+async function change(facts: Parameters<typeof recordSyncFacts>[0]) {
+    recordSyncFacts(facts);
     await flushPromises();
 }
 
@@ -57,7 +58,7 @@ it('says that a list never received needs a connection, then shows it once it is
     expect(status.text()).toContain('Synchronisation de vos programmes…');
     expect(page.find('.q-skeleton').exists()).toBe(true);
 
-    await change({ browserOnline: false });
+    await change({ isBrowserOnline: false });
     expect(status.text()).toContain('Il faut une connexion Internet');
     expect(status.text()).not.toContain('Synchronisation de vos programmes…');
     expect(page.find('.q-skeleton').exists()).toBe(false);
@@ -80,7 +81,7 @@ it('shows a program created before the list was received, under the notice', asy
     expect(page.find('.q-skeleton').exists()).toBe(false);
     expect(page.text()).toContain('Créé ici');
 
-    await change({ browserOnline: false });
+    await change({ isBrowserOnline: false });
     expect(page.get('[role="status"]').text()).toContain('La liste complète de vos programmes');
     expect(page.text()).toContain('Créé ici');
     expect(page.text()).not.toContain('Fini');
@@ -93,7 +94,7 @@ it('shows a program created before the list was received, under the notice', asy
 it('points to the sync status when the server answers but the list does not come', async () => {
     const page = openPage();
 
-    await change({ hasBootstrapped: true, downloadError: 'HTTP 503', troubleSinceMs: Date.now() - 60_000 });
+    await change({ downloadError: readSyncError('HTTP 503'), downloadFaultSinceMs: Date.now() - 60_000 });
 
     expect(page.get('[role="status"]').text()).toContain("L'état de la synchronisation");
 });
@@ -102,7 +103,7 @@ it('asks to sign in again once the session has expired: the sync status is then 
     const page = openPage();
 
     useAuthStore().markAuthExpired();
-    await change({ hasBootstrapped: true, downloadError: 'Unauthenticated.', troubleSinceMs: Date.now() - 60_000 });
+    await change({ downloadError: readSyncError('Refused.'), downloadFaultSinceMs: Date.now() - 60_000 });
 
     expect(page.get('[role="status"]').text()).toContain('Reconnectez-vous');
     expect(page.text()).not.toContain("L'état de la synchronisation");
@@ -112,7 +113,7 @@ it('says that there is no program, even offline, once the list was received empt
     isListReceived.value = true;
     const page = openPage();
 
-    await change({ browserOnline: false });
+    await change({ isBrowserOnline: false });
 
     expect(page.text()).toContain("Aucun programme pour l'instant");
     expect(page.text()).not.toContain('Il faut une connexion Internet');

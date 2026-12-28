@@ -7,7 +7,6 @@ import { createdProgramIds } from "../../powersync/created-programs";
 import type { ProgramLoadState } from "../../powersync/program-load-state";
 import type { SyncObstacle } from "../../powersync/sync-health";
 import { quasarOptions } from "../../quasar.options";
-import { useAuthStore } from "../../store/auth.store";
 import { i18n } from "../../utilities/i18n";
 import { loadingCollection, localCollection } from "../mocks/local-collection";
 
@@ -173,8 +172,7 @@ describe("AppProgramDataGate", () => {
         });
 
         it("asks to sign in again when the session has expired", () => {
-            obstacle.value = "blocked";
-            useAuthStore().markAuthExpired();
+            obstacle.value = "session";
 
             const text = mountGate().text();
             expect(text).toContain("Sign in again to send it");

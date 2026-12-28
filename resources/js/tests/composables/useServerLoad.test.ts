@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, type EffectScope } from 'vue';
 import { ANSWER_TIMEOUT_MS, useServerLoad } from '../../composables/useServerLoad';
-import { publishSyncHealthSnapshot, resetSyncHealthSnapshot } from '../../powersync/sync-health-state';
+import { recordSyncFacts, resetSyncFacts } from '../../powersync/sync-health-state';
 import { JsonRequestError, ServerUnreachableError } from '../../services/http.client';
 
 const noNetwork = () => new ServerUnreachableError('/api/members');
@@ -17,9 +17,9 @@ function open() {
 
 /** The browser saw nothing: only the sync notices that a Wi-Fi has Internet again. */
 async function reconnectSync(): Promise<void> {
-    publishSyncHealthSnapshot({ connected: false });
+    recordSyncFacts({ isConnected: false });
     await flushPromises();
-    publishSyncHealthSnapshot({ connected: true });
+    recordSyncFacts({ isConnected: true });
     await flushPromises();
 }
 
@@ -31,7 +31,7 @@ async function goOnline(): Promise<void> {
 beforeEach(() => {
     vi.useFakeTimers();
     request.mockReset();
-    resetSyncHealthSnapshot();
+    resetSyncFacts();
 });
 
 afterEach(() => {

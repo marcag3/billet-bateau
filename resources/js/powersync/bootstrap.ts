@@ -3,11 +3,7 @@ import type { PowerSyncDatabase } from "@powersync/web";
 import { useAuthStore } from "../store/auth.store";
 import { createAppPowerSyncConnector } from "../services/powersync.connector";
 import { wirePowerSyncCollections } from "./collections.registry";
-import {
-    formatPowerSyncUploadError,
-    resolveOutboxCommitError,
-    watchOutbox,
-} from "./outbox";
+import { requestUpload, watchOutbox } from "./outbox";
 import {
     attachProgramScopeStreamSubscription,
     attachUserScopeStream,
@@ -22,15 +18,14 @@ import {
 import { watchCreatedPrograms } from "./created-programs";
 import { waitForReceivedRows } from "./received-rows";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
+import { AppServerSyncError } from "./sync-error";
 import {
-    applySyncHealthFromStatus,
-    markSyncHealthUnavailable,
-    publishSyncHealthSnapshot,
-    resetSyncHealthSnapshot,
-    trackBrowserOnlineForSyncHealth,
+    recordSyncStatus,
+    resetSyncFacts,
+    trackBrowserOnline,
 } from "./sync-health-state";
 import { watchServerAnswer } from "./server-answer";
-import { logSyncStatusErrors } from "./powersync-sync-error-logger";
+import { watchSyncFailures } from "./sync-failure-reports";
 import { announceLostWrites } from "./lost-writes";
 import { readLocalDataOwner, writeLocalDataOwner } from "./local-data-owner";
 import { isMissingScriptError, openAppDatabase } from "./open-database";
@@ -106,7 +101,10 @@ async function requireSessionOf(userId: string): Promise<void> {
     }
 
     if (!authStore.isAuthenticated || authStore.localUserId() !== userId) {
-        throw new Error("Unauthenticated as the owner of the local data.");
+        throw new AppServerSyncError(
+            "session",
+            "The session is not the one of the owner of the local data.",
+        );
     }
 }
 
@@ -165,16 +163,8 @@ function applyReadinessFromStatus(status: SyncStatus): void {
 }
 
 function handlePowerSyncStatusChanged(status: SyncStatus): void {
-    applySyncHealthFromStatus(status);
+    recordSyncStatus(status);
     applyReadinessFromStatus(status);
-    logSyncStatusErrors(status);
-
-    const uploadError = status.uploadError;
-    const formatted = formatPowerSyncUploadError(uploadError);
-    runtimeState.outboxCommitError.value = resolveOutboxCommitError(
-        uploadError,
-        formatted,
-    );
 }
 
 function applyCurrentPowerSyncStatus(db: PowerSyncDatabase): void {
@@ -221,8 +211,7 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     runtimeState.persistenceUnavailable.value = false;
     runtimeState.isStartScriptMissing.value = false;
     runtimeState.errorMessage.value = "";
-    runtimeState.outboxCommitError.value = "";
-    resetSyncHealthSnapshot();
+    resetSyncFacts();
 }
 
 /**
@@ -290,7 +279,8 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     watchCreatedPrograms(db, watchers.signal);
     watchUploadNotices(db, watchers.signal);
     watchUploadQueueBlock(db, watchers.signal);
-    watchServerAnswer(watchers.signal);
+    watchServerAnswer(() => requestUpload(db), watchers.signal);
+    watchSyncFailures(watchers.signal);
 
     await connectToServer(db, authenticatedUserId);
 
@@ -304,7 +294,6 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
 
     runtimeState.hasBootstrappedCollection.value = true;
     runtimeState.errorMessage.value = "";
-    publishSyncHealthSnapshot();
     applyCurrentPowerSyncStatus(db);
 }
 
@@ -312,7 +301,6 @@ async function startAppPowerSync(): Promise<void> {
     runtimeState.persistenceUnavailable.value = false;
     runtimeState.isStartScriptMissing.value = false;
     runtimeState.errorMessage.value = "";
-    publishSyncHealthSnapshot();
 
     try {
         const authenticatedUserId = await resolveAuthenticatedUserId();
@@ -340,7 +328,6 @@ async function startAppPowerSync(): Promise<void> {
             error instanceof Error
                 ? error.message
                 : runtimeState.loadFailedMessage;
-        markSyncHealthUnavailable(runtimeState.errorMessage.value);
     } finally {
         runtimeState.isLoading.value = false;
     }
@@ -351,7 +338,7 @@ async function startAppPowerSync(): Promise<void> {
  * `persistenceUnavailable`, and calling this again retries.
  */
 export function bootstrapAppPowerSync(): Promise<void> {
-    trackBrowserOnlineForSyncHealth();
+    trackBrowserOnline();
 
     const userId = useAuthStore().localUserId();
 

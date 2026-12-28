@@ -1,7 +1,7 @@
 import type { Ref, ShallowRef } from "vue";
 import type { PowerSyncDatabase } from "@powersync/web";
 import { bootstrapAppPowerSync, teardownAppPowerSync } from "./bootstrap";
-import { countOutboxWrites, useAppPowerSyncOutbox } from "./outbox";
+import { countOutboxWrites } from "./outbox";
 import {
     activeProgramIdRef,
     collectionRefs,
@@ -11,7 +11,6 @@ import {
     initialUserScopeSyncComplete,
     isLoading,
     isStartScriptMissing,
-    outboxCommitError,
     outboxPendingCount,
     persistenceLimitedMessage,
     persistenceUnavailable,
@@ -20,9 +19,6 @@ import {
     getActiveProgramIdRef,
     type PowerSyncCollectionRefs,
 } from "./powersync-runtime-state";
-import { syncHealthSnapshot } from "./sync-health-state";
-import type { SyncHealthSnapshot } from "./sync-health";
-import { useSyncHealth } from "../composables/useSyncHealth";
 
 export type AppPowerSyncContext = {
     collections: PowerSyncCollectionRefs;
@@ -31,9 +27,6 @@ export type AppPowerSyncContext = {
     bootstrapAppPowerSync: typeof bootstrapAppPowerSync;
     teardownAppPowerSync: typeof teardownAppPowerSync;
     countOutboxWrites: typeof countOutboxWrites;
-    useAppPowerSyncOutbox: typeof useAppPowerSyncOutbox;
-    useSyncHealth: typeof useSyncHealth;
-    syncHealthSnapshot: ShallowRef<SyncHealthSnapshot>;
     isLoading: Ref<boolean>;
     errorMessage: Ref<string>;
     programsDeserializationError: Ref<unknown>;
@@ -45,7 +38,6 @@ export type AppPowerSyncContext = {
     powerSyncDbRef: ShallowRef<PowerSyncDatabase | null>;
     currentUserIdRef: Ref<string>;
     outboxPendingCount: typeof outboxPendingCount;
-    outboxCommitError: typeof outboxCommitError;
 };
 
 const appPowerSyncContext: AppPowerSyncContext = {
@@ -55,9 +47,6 @@ const appPowerSyncContext: AppPowerSyncContext = {
     bootstrapAppPowerSync,
     teardownAppPowerSync,
     countOutboxWrites,
-    useAppPowerSyncOutbox,
-    useSyncHealth,
-    syncHealthSnapshot,
     isLoading,
     errorMessage,
     programsDeserializationError,
@@ -69,7 +58,6 @@ const appPowerSyncContext: AppPowerSyncContext = {
     powerSyncDbRef,
     currentUserIdRef,
     outboxPendingCount,
-    outboxCommitError,
 };
 
 export function getAppPowerSyncContext(): AppPowerSyncContext {

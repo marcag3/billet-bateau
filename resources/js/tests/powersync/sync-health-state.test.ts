@@ -1,72 +1,93 @@
 import type { SyncStatus } from "@powersync/common";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { SYNC_CONNECTING_GRACE_MS } from "../../powersync/sync-health";
-import {
-    applySyncHealthFromStatus,
-    resetSyncHealthSnapshot,
-    syncHealthSnapshot,
-} from "../../powersync/sync-health-state";
+import { hasBootstrappedCollection, outboxPendingCount } from "../../powersync/powersync-runtime-state";
+import { STUCK_CHANGES_MS, SYNC_ERROR_GRACE_MS } from "../../powersync/sync-health";
+import { recordSyncFacts, recordSyncStatus, resetSyncFacts, syncFacts, syncState } from "../../powersync/sync-health-state";
+import { useAuthStore } from "../../store/auth.store";
 
-function mockStatus(
-    overrides: Partial<SyncStatus> = {},
-): SyncStatus {
-    return {
+const report = (overrides: Partial<SyncStatus> = {}): void =>
+    recordSyncStatus({
         connected: false,
         connecting: true,
         hasSynced: true,
-        lastSyncedAt: new Date("2024-06-01T12:00:00Z"),
         uploading: false,
         downloading: false,
         statusForPriority: () => ({ hasSynced: false }),
         ...overrides,
-    } as SyncStatus;
-}
+    } as SyncStatus);
 
-describe("connecting grace expiry timer", () => {
-    beforeEach(() => {
-        vi.useFakeTimers();
-        resetSyncHealthSnapshot();
+beforeEach(() => {
+    vi.useFakeTimers();
+    resetSyncFacts();
+    hasBootstrappedCollection.value = true;
+});
+
+afterEach(() => {
+    hasBootstrappedCollection.value = false;
+    outboxPendingCount.value = 0;
+    resetSyncFacts();
+    vi.useRealTimers();
+});
+
+describe("time alone", () => {
+    test("turns a connection that never opens into a missing network, without a new event", () => {
+        report();
+        vi.advanceTimersByTime(SYNC_ERROR_GRACE_MS - 1);
+        expect(syncState.value).toMatchObject({ kind: "online", reception: "connecting" });
+
+        vi.advanceTimersByTime(1);
+        expect(syncState.value).toMatchObject({ kind: "offline" });
     });
 
-    afterEach(() => {
-        resetSyncHealthSnapshot();
-        vi.useRealTimers();
+    test("makes waiting changes stuck", () => {
+        outboxPendingCount.value = 1;
+        report();
+        vi.advanceTimersByTime(STUCK_CHANGES_MS - 1);
+        expect(syncState.value).toMatchObject({ kind: "offline", stuckSinceMs: null });
+
+        vi.advanceTimersByTime(1);
+        expect(syncState.value).toMatchObject({ stuckSinceMs: expect.any(Number) });
     });
 
-    test("clears connectingSinceMs after grace period without a new status event", () => {
-        applySyncHealthFromStatus(mockStatus());
+    test("changes nothing once the sync is connected, or closed", () => {
+        report();
+        report({ connected: true, connecting: false });
+        vi.advanceTimersByTime(STUCK_CHANGES_MS);
+        expect(syncState.value).toMatchObject({ kind: "online", reception: "up_to_date" });
 
-        expect(syncHealthSnapshot.value.connectingSinceMs).not.toBeNull();
-
-        vi.advanceTimersByTime(SYNC_CONNECTING_GRACE_MS);
-
-        expect(syncHealthSnapshot.value.connectingSinceMs).toBeNull();
+        report();
+        resetSyncFacts();
+        expect(vi.getTimerCount()).toBe(0);
     });
+});
 
-    test("clears the pending timer when the snapshot is reset", () => {
-        applySyncHealthFromStatus(mockStatus());
+test("the wait starts again once the queue has been empty", () => {
+    outboxPendingCount.value = 1;
+    const first = syncFacts.value.waitingSinceMs;
+    vi.advanceTimersByTime(1_000);
+    outboxPendingCount.value = 2;
+    expect(syncFacts.value.waitingSinceMs).toBe(first);
 
-        resetSyncHealthSnapshot();
+    outboxPendingCount.value = 0;
+    outboxPendingCount.value = 1;
+    expect(syncFacts.value.waitingSinceMs).toBe(first! + 1_000);
+});
 
-        vi.advanceTimersByTime(SYNC_CONNECTING_GRACE_MS);
+test("an answer of the app server is forgotten once the stream opens", () => {
+    report({ connecting: false, downloadError: new TypeError("Failed to fetch") });
+    recordSyncFacts({ serverAnswers: false });
+    expect(syncState.value).toMatchObject({ kind: "offline" });
 
-        expect(syncHealthSnapshot.value.connectingSinceMs).toBeNull();
-        expect(syncHealthSnapshot.value.connected).toBe(false);
-    });
+    report({ connected: true, connecting: false, downloadError: new TypeError("Failed to fetch") });
+    expect(syncFacts.value.serverAnswers).toBeNull();
+    expect(syncState.value).toMatchObject({ kind: "online", reception: "connecting" });
+});
 
-    test("clears the timer when sync connects before grace expires", () => {
-        applySyncHealthFromStatus(mockStatus());
+test("the session comes from the auth store alone, not from an error that PowerSync keeps", () => {
+    report({ connected: true, connecting: false });
+    useAuthStore().$patch({ requiresReauthentication: true });
+    expect(syncState.value).toMatchObject({ kind: "session_expired" });
 
-        applySyncHealthFromStatus(
-            mockStatus({
-                connected: true,
-                connecting: false,
-            }),
-        );
-
-        vi.advanceTimersByTime(SYNC_CONNECTING_GRACE_MS);
-
-        expect(syncHealthSnapshot.value.connectingSinceMs).toBeNull();
-        expect(syncHealthSnapshot.value.connected).toBe(true);
-    });
+    useAuthStore().$patch({ requiresReauthentication: false });
+    expect(syncState.value).toMatchObject({ kind: "online" });
 });

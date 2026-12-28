@@ -1,11 +1,8 @@
 import { LogLevels, type LogRecord, type PowerSyncLogger } from "@powersync/common";
 import * as Sentry from "@sentry/vue";
 import { reportPowerSyncError } from "./sentry-report";
-import {
-    formatSyncErrorMessage,
-    shouldSuppressPowerSyncErrorForSentry,
-} from "./sync-health";
-import { syncHealthSnapshot } from "./sync-health-state";
+import { readSyncError } from "./sync-error";
+import { syncState } from "./sync-health-state";
 
 function resolveLogLevelName(level: number): Sentry.SeverityLevel {
     if (level >= LogLevels.error) {
@@ -32,6 +29,9 @@ function resolveErrorData(error: unknown): Record<string, unknown> {
 
 /** How PowerSync words the failure of a worker, which it reports nowhere else. */
 const WORKER_ERROR_MESSAGE = "Error in database or sync worker";
+
+/** How PowerSync logs each attempt to download that fails. `watchSyncFailures()` reports the ones that last. */
+const FAILED_ATTEMPT_MESSAGE = "Sync error";
 
 /**
  * PowerSync logger passed to `new PowerSyncDatabase({ logger })`: records breadcrumbs,
@@ -77,24 +77,15 @@ export function createPowerSyncLogger(
                 options.onWorkerError?.();
             }
 
-            const snapshot = syncHealthSnapshot.value;
+            // PowerSync gives the cause apart from the message, or in it.
+            const causes = [record.message, record.error].map(
+                (error) => readSyncError(error)?.cause ?? "other",
+            );
+            const isExpected =
+                syncState.value.isNetworkMissing ||
+                causes.some((cause) => cause !== "other");
 
-            // PowerSync logs « Sync error » and gives the cause apart.
-            const messages = [
-                mainMessage,
-                formatSyncErrorMessage(record.error),
-            ].filter((message) => message.length > 0);
-
-            if (
-                messages.some((message) =>
-                    shouldSuppressPowerSyncErrorForSentry(message, {
-                        browserOnline: snapshot.browserOnline,
-                        connectingSinceMs: snapshot.connectingSinceMs,
-                        downloadFaultSinceMs: snapshot.downloadFaultSinceMs,
-                        nowMs: Date.now(),
-                    }),
-                )
-            ) {
+            if (mainMessage === FAILED_ATTEMPT_MESSAGE || isExpected) {
                 return;
             }
 

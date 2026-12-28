@@ -4,7 +4,8 @@ import type { VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import lang from 'quasar/lang/en-US';
 import AppImageUploadField from '../../components/molecules/AppImageUploadField.vue';
-import { publishSyncHealthSnapshot } from '../../powersync/sync-health-state';
+import { readSyncError } from '../../powersync/sync-error';
+import { recordSyncFacts } from '../../powersync/sync-health-state';
 import { ServerUnreachableError } from '../../services/http.client';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
 
@@ -250,11 +251,11 @@ describe('AppImageUploadField', () => {
         expect(mounted.text()).not.toContain('imageUploadField.needsConnection');
 
         // A Wi-Fi without Internet: the browser believes that it is online.
-        publishSyncHealthSnapshot({ hasBootstrapped: true, connected: false, downloadError: 'Failed to fetch', serverAnswers: false });
+        recordSyncFacts({ isConnected: false, downloadError: readSyncError('Failed to fetch'), serverAnswers: false });
         await flushPromises();
         expect(mounted.text()).toContain('imageUploadField.needsConnection');
 
-        publishSyncHealthSnapshot({ hasBootstrapped: true, connected: true, downloadError: '' });
+        recordSyncFacts({ isConnected: true, downloadError: null });
         await flushPromises();
         expect(mounted.text()).not.toContain('imageUploadField.needsConnection');
     });

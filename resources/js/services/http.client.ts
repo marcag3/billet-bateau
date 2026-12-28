@@ -235,15 +235,19 @@ export class ServerUnreachableError extends Error {
 
 const GATEWAY_STATUSES = [502, 503, 504];
 
+export function isGatewayStatus(status: number): boolean {
+    return GATEWAY_STATUSES.includes(status);
+}
+
 export function isGatewayError(response: Response): boolean {
-    return GATEWAY_STATUSES.includes(response.status);
+    return isGatewayStatus(response.status);
 }
 
 /** Whether the request may succeed as it is once the network is back, or the server behind its gateway. */
 export function isServerUnreachable(error: unknown): boolean {
     return (
         error instanceof ServerUnreachableError ||
-        (error instanceof JsonRequestError && GATEWAY_STATUSES.includes(error.status))
+        (error instanceof JsonRequestError && isGatewayStatus(error.status))
     );
 }
 

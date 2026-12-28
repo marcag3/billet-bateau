@@ -5,7 +5,7 @@
         dense
         round
         class="min-h-11! min-w-11!"
-        :icon="syncHealth.toolbarIcon"
+        :icon="syncHealth.icon"
         :aria-label="toolbarLabel"
     >
         <q-badge
@@ -18,7 +18,7 @@
             label="!"
         />
         <q-badge
-            v-else-if="syncHealth.hasWaitingChanges"
+            v-else-if="syncHealth.changes !== null"
             floating
             rounded
             class="pointer-events-none top-0.5! right-0.5!"
@@ -27,7 +27,7 @@
             label="↑"
         />
         <q-badge
-            v-else-if="syncHealth.hasSyncActivity"
+            v-else-if="syncHealth.isSending || syncHealth.isReceiving"
             floating
             rounded
             class="pointer-events-none top-0.5! right-0.5!"
@@ -35,28 +35,13 @@
             text-color="black"
             label="↕"
         />
-        <q-badge
-            v-else-if="syncHealth.toolbarSeverity === 'warning'"
-            floating
-            rounded
-            class="pointer-events-none top-0.5! right-0.5!"
-            color="amber"
-            text-color="black"
-            label="!"
-        />
-
         <q-menu
             anchor="bottom right"
             self="top right"
             transition-show="jump-down"
             transition-hide="jump-up"
         >
-            <AppSyncDiagnosticsPanel
-                :outbox-pending-count="outboxPendingCount"
-                :has-outbox-commit-error="hasOutboxCommitError"
-                :connection-icon-color="connectionIconColor"
-                @dismiss-outbox-commit-error="dismissOutboxCommitError"
-            />
+            <AppSyncDiagnosticsPanel />
         </q-menu>
     </q-btn>
     <AppUploadNoticesDialog />
@@ -67,7 +52,6 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useAuthStore } from "../store/auth.store";
 import { useSyncHealth } from "../composables/useSyncHealth";
-import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { useUploadNotices } from "../composables/useUploadNotices";
 import AppSyncDiagnosticsPanel from "./AppSyncDiagnosticsPanel.vue";
 import AppUploadNoticesDialog from "./organisms/AppUploadNoticesDialog.vue";
@@ -75,38 +59,16 @@ import AppUploadNoticesDialog from "./organisms/AppUploadNoticesDialog.vue";
 const authStore = useAuthStore();
 const { t } = useI18n();
 const syncHealth = useSyncHealth();
-const { notices, visibleBlock } = useUploadNotices();
-
-const {
-    outboxPendingCount,
-    hasOutboxCommitError,
-    dismissOutboxCommitError,
-} = getAppPowerSyncContext().useAppPowerSyncOutbox();
+const { notices } = useUploadNotices();
 
 const showErrorBadge = computed(
-    () =>
-        notices.value.length > 0 ||
-        visibleBlock.value !== null ||
-        hasOutboxCommitError.value ||
-        syncHealth.toolbarSeverity === "error" ||
-        syncHealth.alertLabel.length > 0 ||
-        syncHealth.stuckSinceLabel.length > 0,
+    () => notices.value.length > 0 || syncHealth.tone === "error",
 );
-
-const waitingChangesLabels = computed((): string[] => {
-    if (visibleBlock.value !== null) {
-        return [t("sync.queueBlocked.title")];
-    }
-    if (syncHealth.stuckSinceLabel.length > 0) {
-        return [t("sync.changesStuck.title")];
-    }
-    return syncHealth.hasWaitingChanges ? [t("sync.changesWaiting")] : [];
-});
 
 const toolbarLabel = computed(() =>
     [
         t("sync.toolbarTitle"),
-        syncHealth.toolbarStatusLabel,
+        syncHealth.statusLabel,
         ...(notices.value.length > 0
             ? [
                   t(
@@ -116,24 +78,8 @@ const toolbarLabel = computed(() =>
                   ),
               ]
             : []),
-        ...waitingChangesLabels.value,
-        ...(syncHealth.alertLabel.length > 0 ||
-        (hasOutboxCommitError.value && visibleBlock.value === null)
-            ? [t("sync.toolbarError")]
-            : []),
+        ...(syncHealth.changes !== null ? [syncHealth.changes.label] : []),
+        ...(syncHealth.alertLabel.length > 0 ? [t("sync.toolbarError")] : []),
     ].join(". "),
 );
-
-const connectionIconColor = computed(() => {
-    if (syncHealth.toolbarSeverity === "error") {
-        return "negative";
-    }
-    if (syncHealth.toolbarSeverity === "warning") {
-        return "orange-10";
-    }
-    if (syncHealth.phase === "live") {
-        return "positive";
-    }
-    return "grey-7";
-});
 </script>

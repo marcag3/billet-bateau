@@ -3,20 +3,17 @@ import { mount, type VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AppSyncToolbarMenu from '../../components/AppSyncToolbarMenu.vue';
+import { hasBootstrappedCollection, outboxPendingCount } from '../../powersync/powersync-runtime-state';
+import { toAppServerSyncError } from '../../powersync/sync-error';
 import {
-    hasBootstrappedCollection,
-    outboxCommitError,
-    outboxPendingCount,
-} from '../../powersync/powersync-runtime-state';
-import { resolveOutboxCommitError } from '../../powersync/outbox';
-import {
-    applySyncHealthFromStatus,
-    publishSyncHealthSnapshot,
-    resetSyncHealthSnapshot,
-    trackBrowserOnlineForSyncHealth,
+    recordSyncFacts,
+    recordSyncStatus,
+    resetSyncFacts,
+    trackBrowserOnline,
 } from '../../powersync/sync-health-state';
 import { uploadQueueBlock } from '../../powersync/upload-queue-block';
 import { quasarOptions } from '../../quasar.options';
+import { JsonRequestError } from '../../services/http.client';
 import { useAuthStore } from '../../store/auth.store';
 import { i18n } from '../../utilities/i18n';
 import { settleDialogs } from '../mocks/dialogs';
@@ -32,7 +29,7 @@ let isOnline: boolean;
 
 /** What PowerSync reports, as the app receives it. */
 async function report(overrides: Partial<SyncStatus>): Promise<void> {
-    const status = {
+    recordSyncStatus({
         connected: false,
         connecting: false,
         hasSynced: true,
@@ -40,9 +37,7 @@ async function report(overrides: Partial<SyncStatus>): Promise<void> {
         downloading: false,
         statusForPriority: () => ({ hasSynced: true }),
         ...overrides,
-    } as SyncStatus;
-    applySyncHealthFromStatus(status);
-    outboxCommitError.value = resolveOutboxCommitError(status.uploadError, status.uploadError?.message ?? '');
+    } as SyncStatus);
     await settleDialogs();
 }
 
@@ -67,7 +62,7 @@ beforeEach(() => {
     isOnline = true;
     vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => isOnline);
     useAuthStore().$patch({ user: { id: 'user' } as never, isAuthenticated: true });
-    trackBrowserOnlineForSyncHealth();
+    trackBrowserOnline();
     hasBootstrappedCollection.value = true;
     wrapper = mount(AppSyncToolbarMenu, {
         attachTo: document.body,
@@ -79,9 +74,8 @@ afterEach(() => {
     wrapper.unmount();
     hasBootstrappedCollection.value = false;
     outboxPendingCount.value = 0;
-    outboxCommitError.value = '';
     uploadQueueBlock.value = null;
-    resetSyncHealthSnapshot();
+    resetSyncFacts();
     vi.useRealTimers();
     vi.restoreAllMocks();
 });
@@ -115,7 +109,7 @@ describe('a short cut', () => {
     it('shows no red mark when an upload is cut with the stream', async () => {
         outboxPendingCount.value = 6;
         await report({ uploadError: NETWORK_ERROR });
-        publishSyncHealthSnapshot({ serverAnswers: false });
+        recordSyncFacts({ serverAnswers: false });
         await settleDialogs();
 
         expect(redMark()).toBe(false);
@@ -219,7 +213,7 @@ describe('a real failure', () => {
     it('is red as soon as the server fails on the changes', async () => {
         outboxPendingCount.value = 6;
         uploadQueueBlock.value = { since: '2026-07-01T14:00:00Z', serverAnswered: true };
-        await report({ connected: true, uploadError: new Error('Server Error') });
+        await report({ connected: true, uploadError: toAppServerSyncError(new Error('Server Error')) });
 
         expect(redMark()).toBe(true);
         const [visible] = (await openMenu()).split('Technical details');
@@ -227,19 +221,20 @@ describe('a real failure', () => {
         expect(visible).not.toContain('6 ');
     });
 
-    it.each(['downloadError', 'uploadError'] as const)(
-        'is red as soon as the session expired, and asks to sign in again (%s)',
-        async (kind) => {
-            await report({ connected: true, [kind]: new Error('Unauthenticated.') });
+    it('is red as soon as the session expired, and asks to sign in again', async () => {
+        await report({ connected: true, uploadError: toAppServerSyncError(new JsonRequestError('Unauthenticated.', 401)) });
+        expect(redMark()).toBe(false);
 
-            expect(redMark()).toBe(true);
-            expect(accessibleName()).toContain('Error, open the menu');
-            const [visible, details] = (await openMenu()).split('Technical details');
-            expect(visible).toContain(SESSION_EXPIRED);
-            expect(visible).not.toMatch(/Unauthenticated|technical problem/);
-            expect(details).toContain('Unauthenticated.');
-        },
-    );
+        useAuthStore().$patch({ requiresReauthentication: true });
+        await settleDialogs();
+
+        expect(redMark()).toBe(true);
+        expect(accessibleName()).toBe('Sync status. Session expired. Error, open the menu');
+        const [visible, details] = (await openMenu()).split('Technical details');
+        expect(visible).toContain(SESSION_EXPIRED);
+        expect(visible).not.toMatch(/Unauthenticated|technical problem/);
+        expect(details).toContain('Unauthenticated.');
+    });
 
     it('is red once a download error lasts, without any new event', async () => {
         await report({ connected: true, downloadError: new Error('Something odd') });
@@ -254,12 +249,26 @@ describe('a real failure', () => {
 
     it('is red when an upload fails for another reason', async () => {
         outboxPendingCount.value = 1;
-        await report({ connected: true, uploadError: new Error('Upload response does not match the entries sent.') });
+        await report({
+            connected: true,
+            uploadError: toAppServerSyncError(new Error('Upload response does not match the entries sent.')),
+        });
 
         expect(redMark()).toBe(true);
         const [visible, details] = (await openMenu()).split('Technical details');
-        expect(visible).toContain('Could not sync a pending change to the server yet.');
+        expect(visible).toContain('Your changes could not be sent');
+        expect(visible).toContain('the app tries again on its own');
+        expect(visible).not.toContain('Live sync');
         expect(visible).not.toContain('Upload response');
         expect(details).toContain('Upload response does not match');
+    });
+
+    it('is not a sent change whose upload the sync service did not hear of', async () => {
+        const uploadError = new Error('Received 503 - Service Unavailable when getting from /write-checkpoint2.json');
+        await report({ connected: true, uploadError });
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(redMark()).toBe(false);
+        expect(await openMenu()).not.toContain('could not be sent');
     });
 });

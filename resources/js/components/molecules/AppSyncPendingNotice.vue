@@ -14,7 +14,6 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSyncObstacle } from "../../composables/useSyncObstacle";
-import { useAuthStore } from "../../store/auth.store";
 import AppAlertBanner from "../ui/AppAlertBanner.vue";
 import AppSyncLoadingBanner from "../ui/AppSyncLoadingBanner.vue";
 
@@ -37,21 +36,23 @@ const props = defineProps<{
 defineSlots<{ default?(): unknown }>();
 
 const { t } = useI18n();
-const authStore = useAuthStore();
 const obstacle = useSyncObstacle();
 
 const missingHint = computed((): string | null => {
     if (!props.isMissing) {
         return null;
     }
-    // The header has no sync status then.
-    if (authStore.requiresReauthentication) {
-        return props.signInHint ?? t("sync.signInToLoad");
-    }
-    if (obstacle.value === null) {
-        return null;
-    }
 
-    return obstacle.value === "network" ? props.networkHint : props.blockedHint;
+    switch (obstacle.value) {
+        // The header has no sync status then.
+        case "session":
+            return props.signInHint ?? t("sync.signInToLoad");
+        case "network":
+            return props.networkHint;
+        case "blocked":
+            return props.blockedHint;
+        default:
+            return null;
+    }
 });
 </script>

@@ -1,12 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppUploadNoticesDialog from '../../components/organisms/AppUploadNoticesDialog.vue';
-import { useUploadNotices } from '../../composables/useUploadNotices';
-import { outboxPendingCount, powerSyncDbRef } from '../../powersync/powersync-runtime-state';
-import { publishSyncHealthSnapshot, resetSyncHealthSnapshot } from '../../powersync/sync-health-state';
+import { powerSyncDbRef } from '../../powersync/powersync-runtime-state';
 import { isUploadNoticesDialogOpen, uploadNotices, type UploadNotice } from '../../powersync/upload-notices';
-import { uploadQueueBlock } from '../../powersync/upload-queue-block';
 import { quasarOptions } from '../../quasar.options';
 import { i18n } from '../../utilities/i18n';
 
@@ -83,35 +80,5 @@ describe('AppUploadNoticesDialog', () => {
         );
         expect(document.querySelector('[role="dialog"]')?.textContent).not.toMatch(/are saved|saved (on|with)/i);
         wrapper.unmount();
-    });
-});
-
-describe('visibleBlock', () => {
-    const block = { since: '2026-07-01T14:00:00Z', serverAnswered: true };
-
-    beforeEach(() => {
-        outboxPendingCount.value = 3;
-        publishSyncHealthSnapshot({ browserOnline: true });
-        uploadQueueBlock.value = block;
-    });
-
-    afterEach(() => {
-        outboxPendingCount.value = 0;
-        uploadQueueBlock.value = null;
-        resetSyncHealthSnapshot();
-    });
-
-    it('shows while the server fails on a queue', () => {
-        expect(useUploadNotices().visibleBlock.value).toEqual(block);
-    });
-
-    it.each([
-        ['the browser is offline', () => publishSyncHealthSnapshot({ browserOnline: false })],
-        ['the server was not reached', () => (uploadQueueBlock.value = { ...block, serverAnswered: false })],
-        ['nothing waits', () => (outboxPendingCount.value = 0)],
-    ])('is hidden when %s', (_reason, change) => {
-        change();
-
-        expect(useUploadNotices().visibleBlock.value).toBeNull();
     });
 });

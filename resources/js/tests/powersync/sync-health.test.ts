@@ -1,624 +1,237 @@
 import { describe, expect, test } from "vitest";
+import type { SyncError, SyncErrorCause } from "../../powersync/sync-error";
 import {
-    deriveSyncHealth,
-    findSyncAlert,
-    findSyncObstacle,
-    isBenignNetworkErrorMessage,
-    isBenignUploadFailureForSyncHealth,
-    isInsideConnectingGrace,
-    shouldReportDownloadSyncErrorToSentry,
-    shouldReportUploadSyncErrorToSentry,
-    shouldSuppressPowerSyncErrorForSentry,
-    SYNC_CONNECTING_GRACE_MS,
+    describeSync,
+    judgeSync,
+    STUCK_CHANGES_MS,
     SYNC_ERROR_GRACE_MS,
-    type SyncHealthSnapshot,
+    type SyncFacts,
+    type SyncReception,
+    type SyncSending,
+    type SyncState,
 } from "../../powersync/sync-health";
+import { i18n } from "../../utilities/i18n";
 
-const nowMs = 1_700_000_000_000;
+const NOW = 1_700_000_000_000;
+const JUST_NOW = NOW - SYNC_ERROR_GRACE_MS + 1;
+const LONG_AGO = NOW - SYNC_ERROR_GRACE_MS;
+const BLOCKED_SINCE = "2026-07-01T14:00:00Z";
 
-function snapshot(
-    overrides: Partial<SyncHealthSnapshot> = {},
-): SyncHealthSnapshot {
-    return {
-        hasBootstrapped: true,
-        persistenceUnavailable: false,
-        bootstrapError: "",
-        browserOnline: true,
-        connected: false,
-        connecting: false,
-        uploading: false,
-        downloading: false,
-        hasSynced: true,
-        lastSyncedAt: new Date("2024-06-01T12:00:00Z"),
-        downloadError: "",
-        uploadError: "",
-        userScopeHasSynced: false,
-        connectingSinceMs: null,
-        troubleSinceMs: null,
-        downloadFaultSinceMs: null,
-        serverAnswers: null,
-        ...overrides,
-    };
-}
-
-describe("deriveSyncHealth", () => {
-    test("reports live sync when connected without download errors", () => {
-        const result = deriveSyncHealth(
-            snapshot({ connected: true, hasSynced: true }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("live");
-        expect(result.toolbarIcon).toBe("cloud_done");
-    });
-
-    test("reports uploading when connected and upload is in progress", () => {
-        const result = deriveSyncHealth(
-            snapshot({ connected: true, hasSynced: true, uploading: true }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("live");
-        expect(result.toolbarIcon).toBe("cloud_sync");
-        expect(result.toolbarStatusKey).toBe("sync.toolbarStatusUploading");
-    });
-
-    test("reports downloading when connected and download is in progress", () => {
-        const result = deriveSyncHealth(
-            snapshot({ connected: true, hasSynced: true, downloading: true }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("live");
-        expect(result.toolbarIcon).toBe("cloud_sync");
-        expect(result.toolbarStatusKey).toBe("sync.toolbarStatusDownloading");
-    });
-
-    test("prefers uploading over downloading when both are active", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                connected: true,
-                hasSynced: true,
-                uploading: true,
-                downloading: true,
-            }),
-            nowMs,
-        );
-
-        expect(result.toolbarStatusKey).toBe("sync.toolbarStatusUploading");
-    });
-
-    test("reports stale local data after connecting grace expires", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                connected: false,
-                hasSynced: true,
-                connectingSinceMs: nowMs - SYNC_CONNECTING_GRACE_MS - 1,
-            }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("stale_local");
-        expect(result.toolbarSeverity).toBe("warning");
-    });
-
-    test("shows stale local immediately when download error is present", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                connected: false,
-                hasSynced: true,
-                downloadError: "WebSocket connection failed",
-                connectingSinceMs: nowMs - 1_000,
-            }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("stale_local");
-    });
-
-    test("stays in connecting phase inside grace window", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                connected: false,
-                connecting: true,
-                hasSynced: true,
-                connectingSinceMs: nowMs - 2_000,
-            }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("connecting");
-        expect(result.toolbarIcon).toBe("cloud_sync");
-    });
-
-    test("reports offline when browser is offline", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                browserOnline: false,
-                connected: false,
-                hasSynced: true,
-            }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("offline");
-    });
-
-    test("reports idle when PowerSync has not bootstrapped yet", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                hasBootstrapped: false,
-                connected: false,
-                hasSynced: false,
-            }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("idle");
-    });
-
-    test("reports live when connected with a transient download error", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                connected: true,
-                hasSynced: true,
-                downloadError: "TypeError: Failed to fetch",
-            }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("live");
-        expect(result.toolbarIcon).toBe("cloud_sync");
-    });
-
-    test("reports sync blocked when online without prior sync", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                connected: false,
-                hasSynced: false,
-                downloadError: "Server Error",
-                troubleSinceMs: nowMs - SYNC_ERROR_GRACE_MS,
-            }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("sync_blocked");
-    });
-
-    test("does not call a first sync blocked for a short cut", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                hasSynced: false,
-                downloadError: "Failed to fetch",
-                troubleSinceMs: nowMs - SYNC_ERROR_GRACE_MS + 1,
-            }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("connecting");
-    });
-
-    test("reports stale local when connecting flag persists after grace expires", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                connected: false,
-                connecting: true,
-                hasSynced: true,
-                connectingSinceMs: nowMs - SYNC_CONNECTING_GRACE_MS - 1,
-            }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("stale_local");
-        expect(result.toolbarStatusKey).toBe("sync.toolbarStatusStale");
-    });
-
-    test("reports unavailable when persistence is unavailable", () => {
-        const result = deriveSyncHealth(
-            snapshot({
-                persistenceUnavailable: true,
-                hasBootstrapped: false,
-            }),
-            nowMs,
-        );
-
-        expect(result.phase).toBe("unavailable");
-    });
+const fault = (cause: SyncErrorCause, isFromAppServer = false): SyncError => ({
+    cause,
+    isFromAppServer,
+    message: cause,
+    original: cause,
 });
 
-describe("isInsideConnectingGrace", () => {
-    test("returns false when connecting has not started", () => {
-        expect(isInsideConnectingGrace(null, nowMs)).toBe(false);
-    });
-
-    test("returns true inside grace period", () => {
-        expect(isInsideConnectingGrace(nowMs - 1_000, nowMs)).toBe(true);
-    });
-
-    test("returns false after grace period", () => {
-        expect(
-            isInsideConnectingGrace(
-                nowMs - SYNC_CONNECTING_GRACE_MS,
-                nowMs,
-            ),
-        ).toBe(false);
-    });
-});
-
-describe("isBenignNetworkErrorMessage", () => {
-    test.each([
-        "network error",
-        "TypeError: network error",
-        "TypeError: Failed to fetch",
-        "Failed to fetch /api/me",
-        "Load failed",
-        "AbortError: The user aborted a request.",
-        "signal is aborted without reason",
-        "AbortOperation: Pending fetch request to https://sync.test/sync/stream has been aborted.",
-        "Delaying due to previously encountered CRUD item.",
-        "Sync stream connection timed out after 30000ms",
-        "Error: Write checkpoint request timed out after 30000ms",
-        "TimeoutError: signal timed out",
-    ])("recognizes a cut: %s", (message) => {
-        expect(isBenignNetworkErrorMessage(message)).toBe(true);
-    });
-
-    test.each([
-        "Storage failed after a network error on the volume",
-        "JsonRequestError: network error",
-        "Image upload failed",
-        "Database lock timed out after 30000ms",
-        "AbortError: The transaction was aborted, so the request cannot be fulfilled.",
-        "SQLITE_ABORT: query aborted",
-        "current transaction is aborted, commands ignored until end of transaction block",
-        "abort due to constraint violation",
-    ])("does not take another problem for a cut: %s", (message) => {
-        expect(isBenignNetworkErrorMessage(message)).toBe(false);
-    });
-});
-
-describe("isBenignUploadFailureForSyncHealth", () => {
-    test("treats network failures as benign when browser is offline", () => {
-        expect(
-            isBenignUploadFailureForSyncHealth("Failed to fetch", {
-                browserOnline: false,
-                connectingSinceMs: null,
-                troubleSinceMs: null,
-                nowMs,
-            }),
-        ).toBe(true);
-    });
-
-    test("treats network failures as benign inside connecting grace", () => {
-        expect(
-            isBenignUploadFailureForSyncHealth("Failed to fetch", {
-                browserOnline: true,
-                connectingSinceMs: nowMs - 1_000,
-                troubleSinceMs: null,
-                nowMs,
-            }),
-        ).toBe(true);
-    });
-
-    test.each(["Failed to fetch", "TypeError: network error"])(
-        "treats « %s » as benign when the browser believes it is online",
-        (message) => {
-            expect(
-                isBenignUploadFailureForSyncHealth(message, {
-                    browserOnline: true,
-                    connectingSinceMs: null,
-                    troubleSinceMs: null,
-                    nowMs,
-                }),
-            ).toBe(true);
+const judge = (facts: Partial<SyncFacts>): SyncState =>
+    judgeSync(
+        {
+            hasStarted: true,
+            hasStartFailed: false,
+            isSessionExpired: false,
+            isBrowserOnline: true,
+            isConnected: true,
+            isConnecting: false,
+            isUploading: false,
+            isDownloading: false,
+            hasSynced: true,
+            hasUserScopeSynced: true,
+            lastSyncedAt: undefined,
+            downloadError: null,
+            uploadError: null,
+            waitingSinceMs: null,
+            queueBlockedSince: null,
+            troubleSinceMs: null,
+            downloadFaultSinceMs: null,
+            serverAnswers: null,
+            ...facts,
         },
+        NOW,
     );
-});
 
-describe("shouldReportUploadSyncErrorToSentry", () => {
-    test("does not report empty upload errors", () => {
-        expect(
-            shouldReportUploadSyncErrorToSentry("", snapshot(), nowMs),
-        ).toBe(false);
+describe("the state", () => {
+    test.each<[string, Partial<SyncFacts>, SyncReception]>([
+        ["nothing is wrong", {}, "up_to_date"],
+        ["data arrive", { isDownloading: true }, "receiving"],
+        ["the start is not over", { hasStarted: false }, "connecting"],
+        ["the app connects", { isConnected: false, isConnecting: true, troubleSinceMs: JUST_NOW }, "connecting"],
+        ["a request was just cut", { isConnected: false, downloadError: fault("network"), troubleSinceMs: JUST_NOW }, "connecting"],
+        [
+            "the tab that held the database just closed",
+            { isConnected: false, downloadError: fault("tab_closed"), troubleSinceMs: JUST_NOW, downloadFaultSinceMs: JUST_NOW },
+            "connecting",
+        ],
+        [
+            "the stream is open again after a long cut, whose error PowerSync still reports",
+            { downloadError: fault("network"), troubleSinceMs: NOW - 60_000 },
+            "connecting",
+        ],
+        [
+            "the stream opens but fails",
+            { downloadError: fault("other"), troubleSinceMs: LONG_AGO, downloadFaultSinceMs: LONG_AGO },
+            "failing",
+        ],
+        [
+            "only the sync service is down",
+            { isConnected: false, serverAnswers: true, downloadError: fault("network"), troubleSinceMs: LONG_AGO, downloadFaultSinceMs: LONG_AGO },
+            "failing",
+        ],
+    ])("of the reception when %s", (_case, facts, reception) => {
+        expect(judge(facts)).toMatchObject({ kind: "online", isNetworkMissing: false, reception });
     });
 
-    test("does not report benign failures inside connecting grace", () => {
-        expect(
-            shouldReportUploadSyncErrorToSentry(
-                "Failed to fetch",
-                snapshot({
-                    connected: false,
-                    connectingSinceMs: nowMs - 1_000,
-                }),
-                nowMs,
-            ),
-        ).toBe(false);
+    const refused = fault("other", true);
+
+    test.each<[string, Partial<SyncFacts>, SyncSending["kind"]]>([
+        ["nothing waits", {}, "nothing"],
+        ["changes just waited", { waitingSinceMs: NOW }, "waiting"],
+        ["changes leave", { waitingSinceMs: NOW, isUploading: true }, "sending"],
+        ["the server refused the queue", { waitingSinceMs: NOW, uploadError: refused, isUploading: true }, "failing"],
+        ["the server does not save the queue", { waitingSinceMs: NOW, uploadError: refused, queueBlockedSince: BLOCKED_SINCE }, "blocked"],
+        ["the queue left after a refusal", { uploadError: refused, queueBlockedSince: BLOCKED_SINCE }, "nothing"],
+        ["the upload was cut", { waitingSinceMs: LONG_AGO, uploadError: fault("network", true) }, "waiting"],
+        ["the person has just signed in again", { waitingSinceMs: LONG_AGO, uploadError: fault("session", true) }, "waiting"],
+        ["the sync service failed after an upload that succeeded", { uploadError: fault("other"), troubleSinceMs: LONG_AGO }, "nothing"],
+        ["a new change follows that failure", { waitingSinceMs: NOW, uploadError: fault("other"), troubleSinceMs: LONG_AGO }, "waiting"],
+        ["PowerSync cannot send for long", { waitingSinceMs: LONG_AGO, uploadError: fault("other") }, "failing"],
+        ["the tab that sent the changes just closed", { waitingSinceMs: JUST_NOW, uploadError: fault("tab_closed", true) }, "waiting"],
+    ])("of the sending when %s", (_case, facts, kind) => {
+        expect(judge(facts)).toMatchObject({ kind: "online", sending: { kind } });
     });
 
-    test("reports non-benign upload failures when online past grace", () => {
-        expect(
-            shouldReportUploadSyncErrorToSentry(
-                "Validation failed for bookings",
-                snapshot({
-                    connected: true,
-                    connectingSinceMs: nowMs - SYNC_CONNECTING_GRACE_MS - 1,
-                }),
-                nowMs,
-            ),
-        ).toBe(true);
-    });
+    test.each<[string, Partial<SyncFacts>]>([
+        ["the browser is offline", { isBrowserOnline: false }],
+        ["the app server does not answer either", { isConnected: false, serverAnswers: false, troubleSinceMs: JUST_NOW }],
+        ["the network never answers", { isConnected: false, isConnecting: true, troubleSinceMs: LONG_AGO }],
+    ])("is offline when %s, whatever failed before", (_case, facts) => {
+        const failures = { waitingSinceMs: NOW, queueBlockedSince: BLOCKED_SINCE };
 
-    test("does not report a cut when online and disconnected past grace", () => {
-        expect(
-            shouldReportUploadSyncErrorToSentry(
-                "Failed to fetch",
-                snapshot({
-                    connected: false,
-                    connectingSinceMs: nowMs - SYNC_CONNECTING_GRACE_MS - 1,
-                }),
-                nowMs,
-            ),
-        ).toBe(false);
-    });
-});
-
-describe("the connection to the local database, closed with the tab that held it", () => {
-    const CLOSED = "ConnectionClosedError: Called operation on closed remote";
-    const blockedFor = (durationMs: number) =>
-        snapshot({
-            hasSynced: false,
-            troubleSinceMs: nowMs - durationMs,
-            downloadFaultSinceMs: nowMs - durationMs,
+        expect(judge({ ...failures, ...facts })).toEqual({
+            kind: "offline",
+            isNetworkMissing: true,
+            hasWaitingChanges: true,
+            stuckSinceMs: null,
         });
-
-    test.each([
-        CLOSED,
-        "Called operation on closed remote",
-        "Remote peer closed with request in flight",
-        "Error: Tab closed while handling uploadCrud",
-    ])("is a failure only once it lasts: %s", (message) => {
-        const recent = blockedFor(SYNC_ERROR_GRACE_MS - 1);
-        const lasting = blockedFor(SYNC_ERROR_GRACE_MS);
-
-        expect(shouldReportUploadSyncErrorToSentry(message, recent, nowMs)).toBe(false);
-        expect(shouldReportUploadSyncErrorToSentry(message, lasting, nowMs)).toBe(true);
-        expect(shouldReportDownloadSyncErrorToSentry(message, lasting, nowMs)).toBe(true);
-        expect(shouldSuppressPowerSyncErrorForSentry(message, { ...recent, nowMs })).toBe(true);
-        expect(shouldSuppressPowerSyncErrorForSentry(message, { ...lasting, nowMs })).toBe(false);
     });
 
-    test("is not a missing network: staff read why the data stay away", () => {
-        expect(isBenignNetworkErrorMessage(CLOSED)).toBe(false);
-        expect(findSyncAlert({ ...blockedFor(SYNC_ERROR_GRACE_MS - 1), downloadError: CLOSED }, nowMs)).toBeNull();
-        expect(findSyncAlert({ ...blockedFor(SYNC_ERROR_GRACE_MS), downloadError: CLOSED }, nowMs)).toBe("download");
+    test("tells that changes are stuck, except to a browser that knows it is offline", () => {
+        const troubleSinceMs = NOW - STUCK_CHANGES_MS;
+        const facts = { isConnected: false, serverAnswers: false, waitingSinceMs: troubleSinceMs, troubleSinceMs };
+
+        expect(judge(facts)).toMatchObject({ stuckSinceMs: troubleSinceMs });
+        expect(judge({ ...facts, waitingSinceMs: null })).toMatchObject({ stuckSinceMs: null });
+        expect(judge({ ...facts, isBrowserOnline: false })).toMatchObject({ stuckSinceMs: null });
+    });
+
+    test("puts an expired session first: neither the network nor time is enough", () => {
+        const everything = { isSessionExpired: true, hasStartFailed: true, waitingSinceMs: NOW, queueBlockedSince: BLOCKED_SINCE };
+
+        expect(judge({ ...everything, isBrowserOnline: false })).toEqual({
+            kind: "session_expired",
+            isNetworkMissing: true,
+            hasWaitingChanges: true,
+        });
     });
 });
 
-describe("findSyncAlert", () => {
-    test.each(["Unauthenticated.", "Server Error"])("says nothing without network after: %s", (error) => {
-        const failing = snapshot({ downloadError: error, uploadError: error, downloadFaultSinceMs: 0 });
-
-        expect(findSyncAlert(failing, nowMs)).not.toBeNull();
-        expect(findSyncAlert({ ...failing, browserOnline: false }, nowMs)).toBeNull();
-    });
+const NONE: SyncSending = { kind: "nothing" };
+const online = (reception: SyncReception, sending: SyncSending = NONE, hasSynced = true): SyncState => ({
+    kind: "online",
+    isNetworkMissing: false,
+    hasSynced,
+    reception,
+    sending,
+});
+const offline = (hasWaitingChanges: boolean, stuckSinceMs: number | null = null): SyncState => ({
+    kind: "offline",
+    isNetworkMissing: true,
+    hasWaitingChanges,
+    stuckSinceMs,
 });
 
-describe("shouldReportDownloadSyncErrorToSentry", () => {
-    test("does not report empty download errors", () => {
-        expect(
-            shouldReportDownloadSyncErrorToSentry("", snapshot(), nowMs),
-        ).toBe(false);
-    });
+const WAITS = "Changes are waiting to be sent";
+const NOT_ARRIVING = "A technical problem keeps the server data from arriving.";
+const NOT_SAVED = "The server cannot save your changes";
+const NOT_SENT = "Your changes could not be sent";
 
-    test("reports download errors while sync is blocked", () => {
-        expect(
-            shouldReportDownloadSyncErrorToSentry(
-                "Invalid token",
-                snapshot({
-                    connected: false,
-                    hasSynced: false,
-                    downloadError: "Invalid token",
-                    troubleSinceMs: nowMs - SYNC_ERROR_GRACE_MS,
-                }),
-                nowMs,
-            ),
-        ).toBe(true);
-    });
+/** The table of the states: the title of the header and the menu, their sentences, and the banner. */
+const TABLE: [SyncState, { title: string; tone: string; alert?: string; changes?: string; banner?: boolean }][] = [
+    [{ kind: "session_expired", isNetworkMissing: false, hasWaitingChanges: false }, { title: "Session expired", tone: "error", alert: "Your session expired", banner: true }],
+    [{ kind: "session_expired", isNetworkMissing: true, hasWaitingChanges: true }, { title: "Session expired", tone: "error", alert: "Your session expired", changes: WAITS, banner: true }],
+    [{ kind: "unavailable", isNetworkMissing: false }, { title: "Sync unavailable", tone: "error" }],
+    [offline(false), { title: "Offline", tone: "neutral" }],
+    [offline(true), { title: "Offline", tone: "neutral", changes: "Your changes will be sent when the network is back" }],
+    [offline(true, NOW), { title: "Offline", tone: "error", changes: "Your changes are not leaving this device" }],
+    [online("connecting"), { title: "Connecting…", tone: "neutral" }],
+    [online("connecting", { kind: "waiting" }), { title: "Connecting…", tone: "neutral", changes: WAITS }],
+    [online("connecting", { kind: "sending" }), { title: "Uploading changes…", tone: "neutral" }],
+    [online("receiving"), { title: "Downloading updates…", tone: "neutral" }],
+    [online("receiving", { kind: "sending" }), { title: "Uploading changes…", tone: "neutral" }],
+    [online("up_to_date"), { title: "Live sync", tone: "good" }],
+    [online("up_to_date", { kind: "waiting" }), { title: "Live sync", tone: "good", changes: WAITS }],
+    [online("up_to_date", { kind: "sending" }), { title: "Uploading changes…", tone: "neutral" }],
+    [online("up_to_date", { kind: "failing" }), { title: "Sending blocked", tone: "error", changes: NOT_SENT }],
+    [online("up_to_date", { kind: "blocked", since: BLOCKED_SINCE }), { title: "Sending blocked", tone: "error", changes: NOT_SAVED }],
+    [online("failing"), { title: "Saved data only", tone: "error", alert: NOT_ARRIVING }],
+    [online("failing", { kind: "sending" }), { title: "Saved data only", tone: "error", alert: NOT_ARRIVING }],
+    [online("failing", NONE, false), { title: "Sync blocked", tone: "error", alert: NOT_ARRIVING }],
+    [online("failing", { kind: "blocked", since: BLOCKED_SINCE }), { title: "Sync blocked", tone: "error", alert: NOT_ARRIVING, changes: NOT_SAVED }],
+];
 
-    test("does not report download errors during stale local phase", () => {
-        expect(
-            shouldReportDownloadSyncErrorToSentry(
-                "WebSocket connection failed",
-                snapshot({
-                    connected: false,
-                    hasSynced: true,
-                    downloadError: "WebSocket connection failed",
-                    connectingSinceMs: nowMs - 1_000,
-                }),
-                nowMs,
-            ),
-        ).toBe(false);
-    });
+describe("what each state shows", () => {
+    const { t, te } = i18n.global;
 
-    test("does not report download errors while live", () => {
-        expect(
-            shouldReportDownloadSyncErrorToSentry(
-                "Transient error",
-                snapshot({ connected: true, hasSynced: true }),
-                nowMs,
-            ),
-        ).toBe(false);
-    });
+    test.each(TABLE)("%o", (state, { title, tone, alert, changes, banner = false }) => {
+        const view = describeSync(state);
 
-    test("does not report benign network download errors while sync is blocked", () => {
-        expect(
-            shouldReportDownloadSyncErrorToSentry(
-                "TypeError: Failed to fetch",
-                snapshot({
-                    connected: false,
-                    hasSynced: false,
-                    downloadError: "TypeError: Failed to fetch",
-                }),
-                nowMs,
-            ),
-        ).toBe(false);
-    });
-
-    test("does not report connected transient download failures", () => {
-        expect(
-            shouldReportDownloadSyncErrorToSentry(
-                "TypeError: Failed to fetch",
-                snapshot({
-                    connected: true,
-                    hasSynced: true,
-                    downloadError: "TypeError: Failed to fetch",
-                }),
-                nowMs,
-            ),
-        ).toBe(false);
-    });
-});
-
-describe("shouldSuppressPowerSyncErrorForSentry", () => {
-    const onlinePastGrace = {
-        browserOnline: true,
-        connectingSinceMs: nowMs - SYNC_CONNECTING_GRACE_MS - 1,
-        downloadFaultSinceMs: null,
-        nowMs,
-    };
-
-    test("suppresses empty messages", () => {
-        expect(shouldSuppressPowerSyncErrorForSentry("", onlinePastGrace)).toBe(
-            true,
+        expect(t(view.statusKey)).toBe(title);
+        expect(view.tone).toBe(tone);
+        expect(view.alertKey === null ? undefined : t(view.alertKey)).toEqual(
+            alert === undefined ? undefined : expect.stringContaining(alert),
         );
+        expect(view.changes === null ? undefined : t(view.changes.titleKey)).toBe(changes);
+        expect(view.asksToSignIn).toBe(banner);
     });
 
-    test("suppresses Firefox network errors", () => {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry(
-                "TypeError: NetworkError when attempting to fetch resource.",
-                onlinePastGrace,
-            ),
-        ).toBe(true);
+    const receptions: SyncReception[] = ["connecting", "receiving", "up_to_date", "failing"];
+    const sendings: SyncSending[] = [
+        NONE,
+        { kind: "sending" },
+        { kind: "waiting" },
+        { kind: "failing" },
+        { kind: "blocked", since: BLOCKED_SINCE },
+    ];
+    const everyState = [
+        ...TABLE.map(([state]) => state),
+        ...receptions.flatMap((reception) =>
+            sendings.flatMap((sending) => [online(reception, sending), online(reception, sending, false)]),
+        ),
+    ];
+
+    test("never says at once that the sync works and that it fails", () => {
+        for (const state of everyState) {
+            const view = describeSync(state);
+            const saysFailure = view.alertKey !== null || (view.changes !== null && view.changes.tone !== "waiting");
+
+            if (saysFailure) {
+                expect(view, JSON.stringify(state)).toMatchObject({ tone: "error" });
+                expect(view.obstacle).not.toBeNull();
+            }
+            if (view.tone === "good") {
+                expect(view.obstacle).toBeNull();
+            }
+        }
     });
 
-    test("suppresses failed to fetch while online", () => {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry(
-                "Failed to fetch",
-                onlinePastGrace,
-            ),
-        ).toBe(true);
-    });
+    test("has its texts in both languages", () => {
+        for (const state of everyState) {
+            const { statusKey, alertKey, changes } = describeSync(state);
+            const keys = [statusKey, alertKey, changes?.labelKey, changes?.titleKey, changes?.bodyKey].filter((key) => key != null);
 
-    test("suppresses websocket connection failures while online", () => {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry(
-                "Error: Failed to create websocket connection to wss://sync.example.com/sync/stream",
-                onlinePastGrace,
-            ),
-        ).toBe(true);
-    });
-
-    test("suppresses failed to connect websocket while online", () => {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry(
-                "Failed to connect WebSocket",
-                onlinePastGrace,
-            ),
-        ).toBe(true);
-    });
-
-    test("suppresses any message while browser is offline", () => {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry("Invalid token", {
-                browserOnline: false,
-                connectingSinceMs: null,
-                downloadFaultSinceMs: null,
-                nowMs,
-            }),
-        ).toBe(true);
-    });
-
-    test("suppresses any message inside connecting grace", () => {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry("Invalid token", {
-                browserOnline: true,
-                connectingSinceMs: nowMs - 1_000,
-                downloadFaultSinceMs: null,
-                nowMs,
-            }),
-        ).toBe(true);
-    });
-
-    test("does not suppress non-network errors while online past grace", () => {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry(
-                "Invalid token",
-                onlinePastGrace,
-            ),
-        ).toBe(false);
-    });
-
-    test("suppresses JWT expiry during stream teardown while online past grace", () => {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry(
-                "Error: Closed. Original cause [Error: [PSYNC_S2103] JWT has expired]",
-                onlinePastGrace,
-            ),
-        ).toBe(true);
-    });
-
-    test("suppresses unauthenticated when Laravel session has expired", () => {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry(
-                "Error: Unauthenticated.",
-                onlinePastGrace,
-            ),
-        ).toBe(true);
-    });
-
-    test("suppresses transient credentials 502 while online past grace", () => {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry(
-                "Error: Request to /api/powersync/credentials failed with 502",
-                onlinePastGrace,
-            ),
-        ).toBe(true);
-    });
-});
-
-describe("findSyncObstacle", () => {
-    const longAgo = nowMs - SYNC_ERROR_GRACE_MS;
-
-    test.each([
-        ["the browser is offline", { browserOnline: false }, "network"],
-        ["a request was just cut", { downloadError: "TypeError: Failed to fetch", troubleSinceMs: nowMs - 1 }, null],
-        ["the app server does not answer either", { serverAnswers: false, troubleSinceMs: nowMs - 1 }, "network"],
-        ["the app connects", { connecting: true, troubleSinceMs: nowMs - 1 }, null],
-        ["the network never answers", { connecting: true, troubleSinceMs: longAgo }, "network"],
-        ["the data arrive", { connected: true, downloading: true }, null],
-        [
-            "the server just failed",
-            { downloadError: "Credentials failed with 503", troubleSinceMs: nowMs - 1 },
-            null,
-        ],
-        [
-            "the server keeps failing",
-            { downloadError: "Credentials failed with 503", troubleSinceMs: longAgo },
-            "blocked",
-        ],
-        [
-            "a refused upload holds the download",
-            { connected: true, uploadError: "Upload failed with 500", troubleSinceMs: longAgo },
-            "blocked",
-        ],
-        [
-            "the network is back after a long cut, whose error PowerSync still reports",
-            { connected: true, downloadError: "TypeError: Failed to fetch", troubleSinceMs: longAgo },
-            null,
-        ],
-    ] as const)("when %s", (_case, overrides, expected) => {
-        expect(findSyncObstacle(snapshot(overrides), nowMs)).toBe(expected);
+            for (const key of keys) {
+                expect([key, te(key, "en"), te(key, "fr")]).toEqual([key, true, true]);
+            }
+        }
     });
 });

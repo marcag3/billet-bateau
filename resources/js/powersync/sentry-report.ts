@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/vue";
-import { formatSyncErrorMessage } from "./sync-health";
+import { formatSyncErrorMessage } from "./sync-error";
 
 const MAX_CAUSE_LENGTH = 200;
 

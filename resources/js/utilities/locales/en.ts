@@ -319,8 +319,10 @@ export default {
         unableLoadSync: "Unable to load local sync.",
         persistenceLimited:
             "Browser storage (OPFS/SQLite) is unavailable. The workspace works online only until you use a supported browser.",
-        outboxCommitFailed:
-            "Could not sync a pending change to the server yet. Your edit is still queued locally; you can try again.",
+        outboxCommitFailed: {
+            title: "Your changes could not be sent",
+            body: "They are kept on this device, and the app tries again on its own. Leave it open and do not sign out.",
+        },
         toolbarTitle: "Sync status",
         toolbarLastSynced: "Last synced {time}",
         toolbarLastSyncedNever: "Not synced yet",
@@ -329,6 +331,8 @@ export default {
         toolbarStatusConnecting: "Connecting…",
         toolbarStatusStale: "Saved data only",
         toolbarStatusBlocked: "Sync blocked",
+        toolbarStatusNotSending: "Sending blocked",
+        toolbarStatusSessionExpired: "Session expired",
         toolbarStatusUnavailable: "Sync unavailable",
         toolbarStatusUploading: "Uploading changes…",
         toolbarStatusDownloading: "Downloading updates…",

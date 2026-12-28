@@ -67,7 +67,7 @@
         </q-drawer>
 
         <q-page-container class="app-page-container">
-            <AppAlertBanner v-if="authStore.requiresReauthentication" variant="warning" class="m-4">
+            <AppAlertBanner v-if="syncHealth.asksToSignIn" variant="warning" class="m-4">
                 {{
                     authStore.authErrorMessage ||
                     t("auth.sessionExpiredAfterReconnect")
@@ -99,7 +99,7 @@ import { useRouter } from "vue-router";
 import { useQuasar, type QBtnDropdown } from "quasar";
 import { useAuthStore } from "../store/auth.store";
 import { useAppLayoutStore } from "../store/app-layout.store";
-import { formatLastSyncedAt } from "../composables/useSyncHealth";
+import { formatLastSyncedAt, useSyncHealth } from "../composables/useSyncHealth";
 import { useProgramWorkspaceLayout } from "../composables/useProgramWorkspaceLayout";
 import type { ProgramWorkspaceContext } from "../utilities/program-workspace-context";
 import {
@@ -118,6 +118,7 @@ const router = useRouter();
 const $q = useQuasar();
 const authStore = useAuthStore();
 const layoutStore = useAppLayoutStore();
+const syncHealth = useSyncHealth();
 const { t, locale } = useI18n();
 const leftDrawerOpen = ref(false);
 const programMainNavTarget = useTemplateRef<HTMLElement>(

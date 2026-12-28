@@ -55,6 +55,7 @@ KNOWN_PATHS = f"""(path) => {ROUTER}.resolve(path).params.pathMatch === undefine
     ? null
     : {ROUTER}.getRoutes().map((route) => route.path).filter((known) => !known.includes('pathMatch'))"""
 TO_CHECK = re.compile("[1-9][0-9]* (changements? à vérifier|changes? to check)")  # in the name of the sync button, and in its menu
+SYNCED = re.compile("Synchronisation active|Live sync")  # in the name of the sync button
 PUBLIC_LINKS = json.loads(os.environ.get("PUBLIC_LINKS") or "{}")  # from browser.sh, for a scenario that opens some
 SERVERS = {"app": 80, "sync": 6080}  # their ports on the host
 
@@ -521,7 +522,7 @@ class App:
                 raise AssertionError(f"The server refused a write or warned about it. {label}. Shown: {await self.notices()}")
             if time.monotonic() > deadline:
                 raise AssertionError(f"Not sent after {timeout / 1000:.0f} s. {label}")
-            if await self.sync_badge().count() > 0:
+            if await self.sync_badge().count() > 0 or not SYNCED.search(label):
                 await self.page.wait_for_timeout(100)
                 continue
             try:

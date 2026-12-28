@@ -35,7 +35,6 @@ export const persistenceUnavailable = ref(false);
 /** True when the last start failed for want of a script of the database: only a page load asks for it again. */
 export const isStartScriptMissing = ref(false);
 export const outboxPendingCount = ref(0);
-export const outboxCommitError = ref("");
 
 export const powerSyncDbRef = shallowRef<PowerSyncDatabase | null>(null);
 

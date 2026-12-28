@@ -5,7 +5,8 @@ import {
     type PowerSyncBackendConnector,
 } from "@powersync/common";
 import { credentials, upload } from "../routes/api/powersync";
-import { JsonRequestError, requestJson } from "./http.client";
+import { requestJson } from "./http.client";
+import { toAppServerSyncError } from "../powersync/sync-error";
 import { recordUploadNotices } from "../powersync/upload-notices";
 import {
     clearUploadBlock,
@@ -64,14 +65,48 @@ function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
     };
 }
 
-/**
- * The server words its 401 in the language of the app. PowerSync only passes on the text of an error, by which
- * `sync-health.ts` recognizes an expired session.
- */
+/** PowerSync passes the error on: the sync state then knows that our server refused, and why. */
 function rethrowForPowerSync(error: unknown): never {
-    throw error instanceof JsonRequestError && error.status === 401
-        ? new JsonRequestError("Unauthenticated.", error.status)
-        : error;
+    throw toAppServerSyncError(error);
+}
+
+/** Sends the queue, a batch at a time. Rejects when the rest of it stays on the device. */
+async function uploadQueue(database: CommonPowerSyncDatabase): Promise<void> {
+    let batch = await database.getCrudBatch(100);
+
+    while (batch !== null) {
+        const body = JSON.stringify({
+            crud: batch.crud.map(toUploadPayload),
+        });
+        const payload = await requestJson(upload.url(), {
+            method: "POST",
+            withCsrf: true,
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body,
+        }).catch(async (error: unknown) => {
+            await recordUploadFailure(database, error);
+            throw error;
+        });
+
+        // A captive portal can answer 200 with its login page. Keep the queue
+        // unless the server accounted for every entry we sent.
+        const results = parseUploadResults(payload);
+        if (results.length !== batch.crud.length) {
+            throw new Error(
+                "Upload response does not match the entries sent.",
+            );
+        }
+
+        // Before the queue moves on: PowerSync then restores the server state, and a row
+        // created offline disappears with its name.
+        const counts = await recordUploadNotices(database, batch.crud, results);
+        await batch.complete();
+        await clearUploadBlock(database);
+        announceUploadNotices(counts);
+        batch = await database.getCrudBatch(100);
+    }
 }
 
 /**
@@ -82,12 +117,14 @@ export function createAppPowerSyncConnector(
 ): PowerSyncBackendConnector {
     return {
         async fetchCredentials() {
-            await requireSession();
-
-            const res = await requestJson(credentials.url(), {
-                method: "GET",
-                withCsrf: true,
-            }).catch(rethrowForPowerSync);
+            const res = await requireSession()
+                .then(() =>
+                    requestJson(credentials.url(), {
+                        method: "GET",
+                        withCsrf: true,
+                    }),
+                )
+                .catch(rethrowForPowerSync);
 
             const endpoint =
                 typeof res?.endpoint === "string" ? res.endpoint : "";
@@ -101,43 +138,9 @@ export function createAppPowerSyncConnector(
         },
 
         async uploadData(database: CommonPowerSyncDatabase) {
-            await requireSession();
-
-            let batch = await database.getCrudBatch(100);
-
-            while (batch !== null) {
-                const body = JSON.stringify({
-                    crud: batch.crud.map(toUploadPayload),
-                });
-                const payload = await requestJson(upload.url(), {
-                    method: "POST",
-                    withCsrf: true,
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body,
-                }).catch(async (error: unknown) => {
-                    await recordUploadFailure(database, error);
-                    return rethrowForPowerSync(error);
-                });
-
-                // A captive portal can answer 200 with its login page. Keep the queue
-                // unless the server accounted for every entry we sent.
-                const results = parseUploadResults(payload);
-                if (results.length !== batch.crud.length) {
-                    throw new Error(
-                        "Upload response does not match the entries sent.",
-                    );
-                }
-
-                // Before the queue moves on: PowerSync then restores the server state, and a row
-                // created offline disappears with its name.
-                const counts = await recordUploadNotices(database, batch.crud, results);
-                await batch.complete();
-                await clearUploadBlock(database);
-                announceUploadNotices(counts);
-                batch = await database.getCrudBatch(100);
-            }
+            await requireSession()
+                .then(() => uploadQueue(database))
+                .catch(rethrowForPowerSync);
         },
     };
 }

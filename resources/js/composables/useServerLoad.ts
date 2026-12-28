@@ -1,5 +1,5 @@
 import { onScopeDispose, readonly, ref, shallowRef, watch } from 'vue';
-import { syncHealthSnapshot } from '../powersync/sync-health-state';
+import { syncFacts } from '../powersync/sync-health-state';
 import { isServerUnreachable, ServerUnreachableError } from '../services/http.client';
 
 /** Past this, the page says that it needs a connection. A later answer still counts. */
@@ -75,7 +75,7 @@ export function useServerLoad<T>(request: () => Promise<T>) {
     // A Wi-Fi without Internet, or with a login page, does not change what the browser says: the sync does, and
     // so does a person who comes back to the page.
     watch(
-        () => syncHealthSnapshot.value.connected,
+        () => syncFacts.value.isConnected,
         (isConnected) => {
             if (isConnected) {
                 onNetworkReturn();

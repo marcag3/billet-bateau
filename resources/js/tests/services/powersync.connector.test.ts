@@ -2,8 +2,8 @@ import { Notify } from "quasar";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { MAX_UPLOAD_NOTICES } from "../../powersync/upload-notices";
 import { createAppPowerSyncConnector } from "../../services/powersync.connector";
-import { shouldSuppressPowerSyncErrorForSentry } from "../../powersync/sync-health";
-import { JsonRequestError } from "../../services/http.client";
+import { readSyncError } from "../../powersync/sync-error";
+import { JsonRequestError, ServerUnreachableError } from "../../services/http.client";
 import { createTestDatabase } from "../mocks/powersync-database";
 
 const requestJson = vi.hoisted(() => vi.fn());
@@ -397,7 +397,7 @@ describe("failed uploads", () => {
         const database = createTestDatabase([write]);
         requestJson.mockRejectedValue(error);
 
-        await expect(upload(database)).rejects.toThrow(error);
+        await expect(upload(database)).rejects.toThrow(error.message);
 
         expect(block(database)).toEqual([]);
     });
@@ -424,28 +424,18 @@ describe("failed uploads", () => {
     });
 });
 
-test("an expired session is not reported to Sentry when the server answers in French", async () => {
-    requestJson.mockRejectedValue(
-        new JsonRequestError("Votre session a expiré. Reconnectez-vous.", 401),
-    );
+test.each([
+    ["the server answers, in French", new JsonRequestError("Votre session a expiré. Reconnectez-vous.", 401), "session"],
+    ["the server fails", new JsonRequestError("Server Error", 500), "other"],
+    ["nothing answers", new ServerUnreachableError("/api"), "network"],
+])("PowerSync is told why our server did not do its part, when %s", async (_case, error, cause) => {
+    requestJson.mockRejectedValue(error);
     const connector = createAppPowerSyncConnector(async () => undefined);
-    const database = createTestDatabase([
-        { op: "PUT", type: "boats", id: "boat", data: { name: "Alizé" } },
-    ]);
+    const { db } = createTestDatabase([{ op: "PUT", type: "boats", id: "boat", data: { name: "Alizé" } }]);
 
-    const errors = await Promise.all([
-        connector.fetchCredentials().catch((error: Error) => error),
-        connector.uploadData(database.db as never).catch((error: Error) => error),
-    ]);
+    for (const attempt of [connector.fetchCredentials(), connector.uploadData(db)]) {
+        const reason: unknown = await attempt.catch((rejection: unknown) => rejection);
 
-    for (const error of errors) {
-        expect(
-            shouldSuppressPowerSyncErrorForSentry(String(error), {
-                browserOnline: true,
-                connectingSinceMs: null,
-                downloadFaultSinceMs: null,
-                nowMs: 0,
-            }),
-        ).toBe(true);
+        expect(readSyncError(reason)).toMatchObject({ cause, isFromAppServer: true, message: error.message });
     }
 });

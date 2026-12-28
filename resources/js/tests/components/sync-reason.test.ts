@@ -8,11 +8,7 @@ import AppSyncPendingNotice from '../../components/molecules/AppSyncPendingNotic
 import { useServerOutOfReach } from '../../composables/useServerOutOfReach';
 import { hasBootstrappedCollection, outboxPendingCount } from '../../powersync/powersync-runtime-state';
 import { watchServerAnswer } from '../../powersync/server-answer';
-import {
-    applySyncHealthFromStatus,
-    resetSyncHealthSnapshot,
-    trackBrowserOnlineForSyncHealth,
-} from '../../powersync/sync-health-state';
+import { recordSyncStatus, resetSyncFacts, trackBrowserOnline } from '../../powersync/sync-health-state';
 import { quasarOptions } from '../../quasar.options';
 import { useAuthStore } from '../../store/auth.store';
 import { i18n } from '../../utilities/i18n';
@@ -27,10 +23,11 @@ let isOnline: boolean;
 let server: 'answers' | 'fails' | 'refuses' | 'hangs';
 let status: Partial<SyncStatus>;
 let watching: AbortController;
+const requestUpload = vi.fn();
 
 async function report(next: Partial<SyncStatus>): Promise<void> {
     status = { ...status, ...next };
-    applySyncHealthFromStatus({
+    recordSyncStatus({
         connected: false,
         connecting: false,
         uploading: false,
@@ -72,6 +69,7 @@ beforeEach(() => {
     vi.useFakeTimers();
     isOnline = true;
     server = 'answers';
+    requestUpload.mockClear();
     status = {};
     vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => isOnline);
     vi.stubGlobal('fetch', vi.fn(() => {
@@ -85,10 +83,10 @@ beforeEach(() => {
         return Promise.resolve(new Response(null, { status: server === 'fails' ? 503 : 200 }));
     }));
     useAuthStore().$patch({ user: { id: 'user' } as never, isAuthenticated: true });
-    trackBrowserOnlineForSyncHealth();
+    trackBrowserOnline();
     hasBootstrappedCollection.value = true;
     watching = new AbortController();
-    watchServerAnswer(watching.signal);
+    watchServerAnswer(requestUpload, watching.signal);
     const Page = defineComponent({
         setup() {
             const isServerOutOfReach = useServerOutOfReach();
@@ -120,7 +118,7 @@ afterEach(() => {
     wrapper.unmount();
     hasBootstrappedCollection.value = false;
     outboxPendingCount.value = 0;
-    resetSyncHealthSnapshot();
+    resetSyncFacts();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -241,4 +239,69 @@ it('does not tell that changes wait for the network when only the sync service i
     const menu = await openMenu();
     expect(menu).toContain('Changes are waiting to be sent');
     expect(menu).not.toMatch(/when the network is back|not leaving this device/);
+});
+
+describe('changes that wait while the sync service is down', () => {
+    beforeEach(() => report({ hasSynced: true }));
+
+    it('leave as soon as the app server answers', async () => {
+        outboxPendingCount.value = 1;
+        server = 'refuses';
+        await failFor(30);
+        expect(requestUpload).not.toHaveBeenCalled();
+
+        server = 'answers';
+        await failFor(5);
+        expect(requestUpload).toHaveBeenCalled();
+    });
+
+    it('are tried again while the server fails on them, but not during an attempt', async () => {
+        outboxPendingCount.value = 1;
+        await failFor(10);
+        const attempts = requestUpload.mock.calls.length;
+        expect(attempts).toBeGreaterThan(0);
+
+        await failFor(10);
+        expect(requestUpload.mock.calls.length).toBeGreaterThan(attempts);
+
+        requestUpload.mockClear();
+        await report({ uploading: true });
+        await failFor(20);
+        expect(requestUpload).not.toHaveBeenCalled();
+    });
+
+    it('also leave when the sync service answers with an error that the browser can read', async () => {
+        outboxPendingCount.value = 1;
+        await report({ connecting: false, downloadError: new Error('HTTP Service Unavailable') });
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        expect(requestUpload).toHaveBeenCalled();
+    });
+
+    it.each([
+        ['nothing waits', () => (outboxPendingCount.value = 0)],
+        ['the sync is connected: PowerSync tries again alone', () => report({ connected: true, uploadError: CUT })],
+    ])('are not asked for when %s', async (_case, change) => {
+        outboxPendingCount.value = 1;
+        await change();
+        await vi.advanceTimersByTimeAsync(30_000);
+
+        expect(requestUpload).not.toHaveBeenCalled();
+    });
+});
+
+it('shows a short « Connecting… », never a failure, when the tab that held the database closes', async () => {
+    await report({ hasSynced: true, connected: true });
+    const closed = { name: 'ConnectionClosedError', message: 'Called operation on closed remote' } as Error;
+
+    await report({ connected: false, downloadError: closed });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settleDialogs();
+    expect(header()).toBe('Sync status. Connecting…');
+    expect(wrapper.find('.q-badge').exists()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settleDialogs();
+    expect(header()).toContain('Saved data only');
+    expect(redMark()).toBe(true);
 });

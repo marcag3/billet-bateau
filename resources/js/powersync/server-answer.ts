@@ -1,10 +1,7 @@
 import { watch } from "vue";
 import { fetchFromServer } from "../services/http.client";
-import { isServerAnswerInDoubt } from "./sync-health";
-import {
-    publishSyncHealthSnapshot,
-    syncHealthSnapshot,
-} from "./sync-health-state";
+import { needsServerAnswer } from "./sync-health";
+import { recordSyncFacts, syncFacts } from "./sync-health-state";
 
 /** The health route of Laravel: no session, no database. */
 const HEALTH_URL = "/up";
@@ -34,11 +31,24 @@ async function doesServerAnswer(): Promise<boolean> {
  * proxy and a missing network are the same error: only the app server tells them apart. PowerSync does not ask it
  * on each attempt, because it keeps its credentials until they expire.
  *
+ * PowerSync only sends again what failed once its own service is back: until then, each answer of the app server
+ * sends the changes that wait.
+ *
+ * @param requestUpload
  * @param signal stops asking
  */
-export function watchServerAnswer(signal: AbortSignal): void {
+export function watchServerAnswer(
+    requestUpload: () => void,
+    signal: AbortSignal,
+): void {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let latestRound = 0;
+
+    function hasUploadToRequest(): boolean {
+        const { waitingSinceMs, isConnected, isUploading } = syncFacts.value;
+
+        return waitingSinceMs !== null && !isConnected && !isUploading;
+    }
 
     async function ask(round: number): Promise<void> {
         const serverAnswers = await doesServerAnswer();
@@ -46,22 +56,25 @@ export function watchServerAnswer(signal: AbortSignal): void {
             return;
         }
 
-        if (syncHealthSnapshot.value.serverAnswers !== serverAnswers) {
-            publishSyncHealthSnapshot({ serverAnswers });
+        if (syncFacts.value.serverAnswers !== serverAnswers) {
+            recordSyncFacts({ serverAnswers });
+        }
+        if (serverAnswers && hasUploadToRequest()) {
+            requestUpload();
         }
 
         // Then only the error of an earlier upload remains, which PowerSync keeps until the next one.
-        const isSettled = serverAnswers && syncHealthSnapshot.value.connected;
+        const isSettled = serverAnswers && syncFacts.value.isConnected;
         if (round === latestRound && !isSettled) {
             timer = setTimeout(() => void ask(round), ASK_INTERVAL_MS);
         }
     }
 
-    function startRound([isInDoubt, wasCut]: readonly boolean[]): void {
+    function startRound([isNeeded, wasCut]: readonly boolean[]): void {
         latestRound += 1;
         clearTimeout(timer);
 
-        if (isInDoubt) {
+        if (isNeeded) {
             const round = latestRound;
             timer = setTimeout(() => void ask(round), wasCut ? 0 : ASK_INTERVAL_MS);
         }
@@ -69,11 +82,11 @@ export function watchServerAnswer(signal: AbortSignal): void {
 
     const stop = watch(
         [
-            () => isServerAnswerInDoubt(syncHealthSnapshot.value),
+            () => needsServerAnswer(syncFacts.value),
             () =>
-                syncHealthSnapshot.value.downloadError.length > 0 ||
-                syncHealthSnapshot.value.uploadError.length > 0,
-            () => syncHealthSnapshot.value.connected,
+                syncFacts.value.downloadError !== null ||
+                syncFacts.value.uploadError !== null,
+            () => syncFacts.value.isConnected,
         ],
         startRound,
         { immediate: true },

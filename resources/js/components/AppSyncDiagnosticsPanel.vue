@@ -10,20 +10,20 @@
         <q-item class="q-pa-md">
             <q-item-section avatar>
                 <q-spinner
-                    v-if="syncHealth.showActivitySpinner"
+                    v-if="syncHealth.isBusy"
                     color="primary"
                     size="md"
                 />
                 <q-icon
                     v-else
-                    :name="syncHealth.toolbarIcon"
-                    :color="connectionIconColor"
+                    :name="syncHealth.icon"
+                    :color="ICON_COLORS[syncHealth.tone]"
                     size="md"
                 />
             </q-item-section>
             <q-item-section>
                 <q-item-label class="text-subtitle2 text-weight-medium">
-                    {{ syncHealth.activityLabel }}
+                    {{ syncHealth.statusLabel }}
                 </q-item-label>
                 <q-item-label caption>
                     {{ syncHealth.lastSyncedLabel }}
@@ -99,75 +99,31 @@
             </q-item>
         </template>
 
-        <template v-if="visibleBlock !== null">
-            <q-separator />
-            <q-item class="bg-amber-1" role="status">
-                <q-item-section avatar>
-                    <q-icon name="sync_problem" color="orange-10" />
-                </q-item-section>
-                <q-item-section>
-                    <q-item-label class="text-weight-medium">{{
-                        t("sync.queueBlocked.title")
-                    }}</q-item-label>
-                    <q-item-label caption>{{ blockLabel }}</q-item-label>
-                </q-item-section>
-            </q-item>
-        </template>
-
-        <template v-else-if="hasOutboxCommitError">
-            <q-separator />
-            <q-item class="bg-red-1 text-negative">
-                <q-item-section avatar>
-                    <q-icon name="error_outline" color="negative" />
-                </q-item-section>
-                <q-item-section>
-                    <q-item-label class="text-weight-medium">{{
-                        t("sync.outboxCommitFailed")
-                    }}</q-item-label>
-                </q-item-section>
-                <q-item-section side>
-                    <q-btn
-                        flat
-                        dense
-                        color="negative"
-                        :label="t('common.dismiss')"
-                        @click="emit('dismissOutboxCommitError')"
-                    />
-                </q-item-section>
-            </q-item>
-        </template>
-
-        <template v-if="syncHealth.hasWaitingChanges && visibleBlock === null">
+        <template v-if="syncHealth.changes !== null">
             <q-separator />
             <q-item
-                v-if="syncHealth.stuckSinceLabel.length > 0"
-                class="bg-amber-1"
-                role="status"
+                :class="
+                    syncHealth.changes.tone === 'error'
+                        ? 'bg-red-1 text-negative'
+                        : 'bg-amber-1'
+                "
+                :role="syncHealth.changes.tone === 'waiting' ? undefined : 'status'"
             >
                 <q-item-section avatar>
-                    <q-icon name="sync_problem" color="orange-10" />
+                    <q-icon v-bind="CHANGES_ICONS[syncHealth.changes.tone]" />
                 </q-item-section>
                 <q-item-section>
                     <q-item-label class="text-weight-medium">{{
-                        t("sync.changesStuck.title")
+                        syncHealth.changes.title
                     }}</q-item-label>
-                    <q-item-label caption>{{
-                        t("sync.changesStuck.body", {
-                            time: syncHealth.stuckSinceLabel,
-                        })
-                    }}</q-item-label>
-                </q-item-section>
-            </q-item>
-            <q-item v-else class="bg-amber-1">
-                <q-item-section avatar>
-                    <q-icon name="cloud_upload" color="orange-10" />
-                </q-item-section>
-                <q-item-section class="text-weight-medium">
-                    {{
-                        syncHealth.waitsForNetwork
-                            ? t("sync.changesWaitingForNetwork")
-                            : t("sync.changesWaiting")
-                    }}
+                    <q-item-label
+                        v-if="syncHealth.changes.body.length > 0"
+                        caption
+                        :class="{
+                            'text-negative': syncHealth.changes.tone === 'error',
+                        }"
+                        >{{ syncHealth.changes.body }}</q-item-label
+                    >
                 </q-item-section>
             </q-item>
         </template>
@@ -205,31 +161,24 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { formatLastSyncedAt, useSyncHealth } from "../composables/useSyncHealth";
+import { useSyncHealth } from "../composables/useSyncHealth";
 import { useUploadNotices } from "../composables/useUploadNotices";
 
-const props = defineProps<{
-    outboxPendingCount: number;
-    hasOutboxCommitError: boolean;
-    connectionIconColor: string;
-}>();
+const ICON_COLORS = {
+    good: "positive",
+    neutral: "grey-7",
+    error: "negative",
+} as const;
 
-const emit = defineEmits<{
-    dismissOutboxCommitError: [];
-}>();
+const CHANGES_ICONS = {
+    waiting: { name: "cloud_upload", color: "orange-10" },
+    alert: { name: "sync_problem", color: "orange-10" },
+    error: { name: "error_outline", color: "negative" },
+} as const;
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const syncHealth = useSyncHealth();
-const { notices, visibleBlock, openList } = useUploadNotices();
-
-const blockLabel = computed(() =>
-    t("sync.queueBlocked.body", {
-        time: formatLastSyncedAt(
-            new Date(visibleBlock.value?.since ?? ""),
-            locale.value,
-        ),
-    }),
-);
+const { notices, openList } = useUploadNotices();
 
 type ActiveOperation = {
     key: string;
@@ -240,21 +189,21 @@ type ActiveOperation = {
 const activeOperations = computed((): ActiveOperation[] => {
     const operations: ActiveOperation[] = [];
 
-    if (syncHealth.connecting) {
+    if (syncHealth.isConnecting) {
         operations.push({
             key: "connecting",
             icon: "sync",
             label: t("sync.diagnosticsConnecting"),
         });
     }
-    if (syncHealth.isDownloading) {
+    if (syncHealth.isReceiving) {
         operations.push({
             key: "downloading",
             icon: "cloud_download",
             label: t("sync.diagnosticsDownloading"),
         });
     }
-    if (syncHealth.isUploading) {
+    if (syncHealth.isSending) {
         operations.push({
             key: "uploading",
             icon: "cloud_upload",
@@ -289,11 +238,11 @@ const scopeChips = computed((): ScopeChip[] => [
 
 const showTechnicalDetails = computed(
     () =>
-        !syncHealth.hasSynced ||
-        !syncHealth.connected ||
+        !syncHealth.details.hasSynced ||
+        !syncHealth.details.isConnected ||
         !syncHealth.userScopeSynced ||
         !syncHealth.programScopeSynced ||
-        syncHealth.hasWaitingChanges ||
+        syncHealth.details.waitingCount > 0 ||
         technicalErrors.value.length > 0,
 );
 
@@ -301,27 +250,30 @@ const technicalErrors = computed(() =>
     [
         {
             label: t("sync.diagnosticsUploadError"),
-            value: syncHealth.uploadError,
+            value: syncHealth.details.uploadError,
         },
         {
             label: t("sync.diagnosticsDownloadError"),
-            value: syncHealth.downloadError,
+            value: syncHealth.details.downloadError,
         },
     ].filter((error) => error.value.length > 0),
 );
 
+const formatBoolean = (value: boolean): string =>
+    value ? t("sync.diagnosticsYes") : t("sync.diagnosticsNo");
+
 const technicalRows = computed(() => [
     {
         label: t("sync.diagnosticsConnected"),
-        value: syncHealth.formatBooleanLabel(syncHealth.connected),
+        value: formatBoolean(syncHealth.details.isConnected),
     },
     {
         label: t("sync.diagnosticsHasSynced"),
-        value: syncHealth.formatBooleanLabel(syncHealth.hasSynced),
+        value: formatBoolean(syncHealth.details.hasSynced),
     },
     {
         label: t("sync.diagnosticsQueuedWrites"),
-        value: String(props.outboxPendingCount),
+        value: String(syncHealth.details.waitingCount),
     },
 ]);
 </script>

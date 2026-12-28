@@ -1,246 +1,211 @@
 import type { SyncStatus } from "@powersync/common";
-import { shallowRef } from "vue";
+import { computed, shallowRef, watch } from "vue";
+import { useAuthStore } from "../store/auth.store";
 import {
     errorMessage,
     hasBootstrappedCollection,
+    outboxPendingCount,
     persistenceUnavailable,
 } from "./powersync-runtime-state";
-import { isUserScopePrioritySynced } from "./user-scope-sync-status";
+import { readSyncError } from "./sync-error";
 import {
-    formatSyncErrorMessage,
-    isBenignNetworkErrorMessage,
-    isServerAnswerInDoubt,
+    describeSync,
+    judgeSync,
+    needsServerAnswer,
     STUCK_CHANGES_MS,
-    SYNC_CONNECTING_GRACE_MS,
     SYNC_ERROR_GRACE_MS,
-    type SyncHealthSnapshot,
+    type SyncFacts,
 } from "./sync-health";
+import { uploadQueueBlock } from "./upload-queue-block";
+import { isUserScopePrioritySynced } from "./user-scope-sync-status";
+
+/** What PowerSync, the browser and the app server say. The rest of `SyncFacts` has its own source. */
+type ReportedFacts = Omit<
+    SyncFacts,
+    | "hasStarted"
+    | "hasStartFailed"
+    | "isSessionExpired"
+    | "queueBlockedSince"
+>;
 
 function readBrowserOnline(): boolean {
-    if (typeof navigator === "undefined") {
-        return true;
-    }
-
-    return navigator.onLine;
+    return typeof navigator === "undefined" || navigator.onLine;
 }
 
-function createDefaultSnapshot(): SyncHealthSnapshot {
+function createReportedFacts(): ReportedFacts {
     return {
-        hasBootstrapped: false,
-        persistenceUnavailable: false,
-        bootstrapError: "",
-        browserOnline: readBrowserOnline(),
-        connected: false,
-        connecting: false,
-        uploading: false,
-        downloading: false,
+        isBrowserOnline: readBrowserOnline(),
+        isConnected: false,
+        isConnecting: false,
+        isUploading: false,
+        isDownloading: false,
         hasSynced: false,
+        hasUserScopeSynced: false,
         lastSyncedAt: undefined,
-        downloadError: "",
-        uploadError: "",
-        userScopeHasSynced: false,
-        connectingSinceMs: null,
+        downloadError: null,
+        uploadError: null,
+        waitingSinceMs: null,
         troubleSinceMs: null,
         downloadFaultSinceMs: null,
         serverAnswers: null,
     };
 }
 
-export const syncHealthSnapshot = shallowRef<SyncHealthSnapshot>(
-    createDefaultSnapshot(),
-);
+const reportedFacts = shallowRef<ReportedFacts>(createReportedFacts());
 
-let connectingSinceMs: number | null = null;
-let browserOnlineTrackingStarted = false;
-let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
-
-function clearDeadlineTimer(): void {
-    if (deadlineTimer != null) {
-        clearTimeout(deadlineTimer);
-        deadlineTimer = null;
-    }
+function completeFacts(reported: ReportedFacts): SyncFacts {
+    return {
+        ...reported,
+        hasStarted: hasBootstrappedCollection.value,
+        hasStartFailed:
+            persistenceUnavailable.value || errorMessage.value.length > 0,
+        isSessionExpired: useAuthStore().requiresReauthentication,
+        queueBlockedSince:
+            uploadQueueBlock.value?.serverAnswered === true
+                ? uploadQueueBlock.value.since
+                : null,
+    };
 }
 
-function expireConnectingGraceIfElapsed(nowMs: number = Date.now()): void {
-    if (
-        connectingSinceMs != null &&
-        nowMs - connectingSinceMs >= SYNC_CONNECTING_GRACE_MS
-    ) {
-        connectingSinceMs = null;
-    }
-}
+/** For the technical details, and for what watches the exchange. The screens read `syncState`. */
+export const syncFacts = computed(() => completeFacts(reportedFacts.value));
 
-/** What staff see also changes with time alone: publishes again when the next delay is over. */
+/** Judged once for the whole tab. Time alone changes it too: `recordSyncFacts()` runs again at each deadline. */
+export const syncState = computed(() => judgeSync(syncFacts.value, Date.now()));
+
+/** What the header, the menu, the notices and the banner show. */
+export const syncView = computed(() => describeSync(syncState.value));
+
+let isTrackingBrowserOnline = false;
+let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+
 function scheduleNextDeadline(nowMs: number): void {
-    clearDeadlineTimer();
+    clearTimeout(deadlineTimer);
 
-    const { troubleSinceMs, downloadFaultSinceMs } = syncHealthSnapshot.value;
+    const { troubleSinceMs, downloadFaultSinceMs, waitingSinceMs } =
+        reportedFacts.value;
     const deadlines = [
-        ...(connectingSinceMs != null
-            ? [connectingSinceMs + SYNC_CONNECTING_GRACE_MS]
-            : []),
-        ...(troubleSinceMs != null
-            ? [
-                  troubleSinceMs + SYNC_ERROR_GRACE_MS,
-                  troubleSinceMs + STUCK_CHANGES_MS,
-              ]
-            : []),
-        ...(downloadFaultSinceMs != null
-            ? [downloadFaultSinceMs + SYNC_ERROR_GRACE_MS]
-            : []),
-    ].filter((deadline) => deadline > nowMs);
+        [troubleSinceMs, SYNC_ERROR_GRACE_MS],
+        [troubleSinceMs, STUCK_CHANGES_MS],
+        [downloadFaultSinceMs, SYNC_ERROR_GRACE_MS],
+        [waitingSinceMs, SYNC_ERROR_GRACE_MS],
+    ].flatMap(([sinceMs, durationMs]) =>
+        sinceMs != null && durationMs != null && sinceMs + durationMs > nowMs
+            ? [sinceMs + durationMs]
+            : [],
+    );
 
-    if (deadlines.length === 0) {
-        return;
+    if (deadlines.length > 0) {
+        deadlineTimer = setTimeout(
+            () => recordSyncFacts(),
+            Math.min(...deadlines) - nowMs,
+        );
     }
-
-    deadlineTimer = setTimeout(() => {
-        deadlineTimer = null;
-        expireConnectingGraceIfElapsed();
-        publishSyncHealthSnapshot({ connectingSinceMs });
-    }, Math.min(...deadlines) - nowMs);
 }
 
-function resolveTroubleSince(
-    snapshot: SyncHealthSnapshot,
+/** When this began: now, unless it already lasted. */
+function since(
+    isTrue: boolean,
+    previousMs: number | null,
     nowMs: number,
 ): number | null {
-    const hasTrouble =
-        snapshot.hasBootstrapped &&
-        snapshot.browserOnline &&
-        (!snapshot.connected ||
-            snapshot.downloadError.length > 0 ||
-            snapshot.uploadError.length > 0);
-
-    return hasTrouble ? (snapshot.troubleSinceMs ?? nowMs) : null;
+    return isTrue ? (previousMs ?? nowMs) : null;
 }
 
 /** An answer counts until the exchange works again, or the stream opens: it is then older than the stream. */
-function resolveServerAnswers(snapshot: SyncHealthSnapshot): boolean | null {
+function keepServerAnswer(facts: SyncFacts): boolean | null {
     const hasJustConnected =
-        snapshot.connected && !syncHealthSnapshot.value.connected;
+        facts.isConnected && !reportedFacts.value.isConnected;
 
-    return isServerAnswerInDoubt(snapshot) && !hasJustConnected
-        ? snapshot.serverAnswers
+    return needsServerAnswer(facts) && !hasJustConnected
+        ? facts.serverAnswers
         : null;
 }
 
 /** Apart from the trouble: after a long cut, the first answer is often that the token expired. */
-function resolveDownloadFaultSince(
-    snapshot: SyncHealthSnapshot,
-    nowMs: number,
-): number | null {
+function hasDownloadFault(facts: SyncFacts): boolean {
     const isCut =
-        snapshot.downloadError.length === 0 ||
-        isBenignNetworkErrorMessage(snapshot.downloadError);
+        facts.downloadError === null || facts.downloadError.cause === "network";
     const isSyncServiceDown =
-        !snapshot.connected && snapshot.serverAnswers === true;
-    const hasFault = snapshot.browserOnline && (!isCut || isSyncServiceDown);
+        !facts.isConnected && facts.serverAnswers === true;
 
-    return hasFault ? (snapshot.downloadFaultSinceMs ?? nowMs) : null;
+    return facts.isBrowserOnline && (!isCut || isSyncServiceDown);
 }
 
-function resolveHasSynced(status: SyncStatus): boolean {
-    return status.hasSynced === true;
+function hasTrouble(facts: SyncFacts): boolean {
+    return (
+        facts.hasStarted &&
+        facts.isBrowserOnline &&
+        (!facts.isConnected ||
+            facts.downloadError !== null ||
+            facts.uploadError !== null)
+    );
 }
 
-function mergeBootstrapSnapshot(
-    partial: Partial<SyncHealthSnapshot>,
-): SyncHealthSnapshot {
-    return {
-        ...syncHealthSnapshot.value,
-        hasBootstrapped: hasBootstrappedCollection.value,
-        persistenceUnavailable: persistenceUnavailable.value,
-        bootstrapError: errorMessage.value,
-        browserOnline: readBrowserOnline(),
-        ...partial,
-    };
-}
-
-export function publishSyncHealthSnapshot(
-    partial: Partial<SyncHealthSnapshot> = {},
+/** Every new fact goes through here, which records since when it lasts. */
+export function recordSyncFacts(
+    partial: Partial<ReportedFacts> = {},
     nowMs: number = Date.now(),
 ): void {
-    const merged = mergeBootstrapSnapshot(partial);
-    const snapshot = {
-        ...merged,
-        serverAnswers: resolveServerAnswers(merged),
-    };
-    syncHealthSnapshot.value = {
-        ...snapshot,
-        troubleSinceMs: resolveTroubleSince(snapshot, nowMs),
-        downloadFaultSinceMs: resolveDownloadFaultSince(snapshot, nowMs),
+    const facts = completeFacts({
+        ...reportedFacts.value,
+        isBrowserOnline: readBrowserOnline(),
+        ...partial,
+    });
+    facts.waitingSinceMs = since(
+        outboxPendingCount.value > 0,
+        facts.waitingSinceMs,
+        nowMs,
+    );
+    facts.serverAnswers = keepServerAnswer(facts);
+
+    reportedFacts.value = {
+        ...facts,
+        troubleSinceMs: since(hasTrouble(facts), facts.troubleSinceMs, nowMs),
+        downloadFaultSinceMs: since(
+            hasDownloadFault(facts),
+            facts.downloadFaultSinceMs,
+            nowMs,
+        ),
     };
     scheduleNextDeadline(nowMs);
 }
 
-export function resetSyncHealthSnapshot(): void {
-    clearDeadlineTimer();
-    connectingSinceMs = null;
-    syncHealthSnapshot.value = createDefaultSnapshot();
+watch([outboxPendingCount, hasBootstrappedCollection], () => recordSyncFacts(), {
+    flush: "sync",
+});
+
+export function resetSyncFacts(): void {
+    clearTimeout(deadlineTimer);
+    reportedFacts.value = createReportedFacts();
 }
 
-export function markSyncHealthUnavailable(message: string): void {
-    connectingSinceMs = null;
-    publishSyncHealthSnapshot({
-        bootstrapError: message,
-        connected: false,
-        connecting: false,
-        connectingSinceMs: null,
-    });
-}
-
-/**
- * @param status
- * @param nowMs
- */
-export function applySyncHealthFromStatus(
+export function recordSyncStatus(
     status: SyncStatus,
     nowMs: number = Date.now(),
 ): void {
-    const connecting = status.connecting === true;
-
-    if (connecting && connectingSinceMs == null) {
-        connectingSinceMs = nowMs;
-    }
-
-    if (!connecting && status.connected === true) {
-        connectingSinceMs = null;
-    }
-
-    expireConnectingGraceIfElapsed(nowMs);
-
-    publishSyncHealthSnapshot({
-        connected: status.connected === true,
-        connecting,
-        uploading: status.uploading === true,
-        downloading: status.downloading === true,
-        hasSynced: resolveHasSynced(status),
-        lastSyncedAt: status.lastSyncedAt,
-        downloadError: formatSyncErrorMessage(
-            status.downloadError,
-        ),
-        uploadError: formatSyncErrorMessage(
-            status.uploadError,
-        ),
-        userScopeHasSynced: isUserScopePrioritySynced(status),
-        connectingSinceMs,
-    }, nowMs);
+    recordSyncFacts(
+        {
+            isConnected: status.connected === true,
+            isConnecting: status.connecting === true,
+            isUploading: status.uploading === true,
+            isDownloading: status.downloading === true,
+            hasSynced: status.hasSynced === true,
+            hasUserScopeSynced: isUserScopePrioritySynced(status),
+            lastSyncedAt: status.lastSyncedAt,
+            downloadError: readSyncError(status.downloadError),
+            uploadError: readSyncError(status.uploadError),
+        },
+        nowMs,
+    );
 }
 
-export function trackBrowserOnlineForSyncHealth(): void {
-    if (browserOnlineTrackingStarted || typeof window === "undefined") {
+export function trackBrowserOnline(): void {
+    if (isTrackingBrowserOnline || typeof window === "undefined") {
         return;
     }
 
-    browserOnlineTrackingStarted = true;
-
-    const refresh = (): void => {
-        publishSyncHealthSnapshot({
-            browserOnline: readBrowserOnline(),
-        });
-    };
-
-    window.addEventListener("online", refresh);
-    window.addEventListener("offline", refresh);
+    isTrackingBrowserOnline = true;
+    window.addEventListener("online", () => recordSyncFacts());
+    window.addEventListener("offline", () => recordSyncFacts());
 }

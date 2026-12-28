@@ -329,8 +329,10 @@ export default {
         unableLoadSync: "Impossible de charger la synchronisation locale.",
         persistenceLimited:
             "Le stockage du navigateur (OPFS/SQLite) n'est pas disponible. L'espace de travail ne fonctionne qu'en ligne avec ce navigateur.",
-        outboxCommitFailed:
-            "La synchronisation d'une modification vers le serveur a échoué pour le moment. Votre modification reste en file localement ; vous pouvez réessayer.",
+        outboxCommitFailed: {
+            title: "L'envoi de vos changements a échoué",
+            body: "Ils sont gardés sur cet appareil, et l'application réessaie toute seule. Laissez-la ouverte et ne vous déconnectez pas.",
+        },
         toolbarTitle: "État de la synchronisation",
         toolbarLastSynced: "Dernière synchro {time}",
         toolbarLastSyncedNever: "Pas encore synchronisé",
@@ -339,6 +341,8 @@ export default {
         toolbarStatusConnecting: "Connexion…",
         toolbarStatusStale: "Données locales uniquement",
         toolbarStatusBlocked: "Synchronisation bloquée",
+        toolbarStatusNotSending: "Envoi bloqué",
+        toolbarStatusSessionExpired: "Session expirée",
         toolbarStatusUnavailable: "Synchronisation indisponible",
         toolbarStatusUploading: "Envoi des modifications…",
         toolbarStatusDownloading: "Téléchargement des mises à jour…",
