@@ -15,16 +15,27 @@ use Illuminate\Support\Facades\DB;
 final class VoyageAlias
 {
     /**
-     * Must run under the lock of the trip.
+     * Replaces the alias to a departure that was deleted since. Must run under the lock of the trip.
      */
     public static function remember(string $id, Voyage $voyage): void
     {
-        DB::table('voyage_aliases')->insertOrIgnore([
+        DB::table('voyage_aliases')->upsert([
             'id' => $id,
             'voyage_id' => $voyage->getKey(),
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ], ['id'], ['voyage_id', 'updated_at']);
+    }
+
+    /**
+     * Created again on purpose, the departure of the device is no longer the deleted one that it had joined.
+     */
+    public static function forgetDeleted(string $id): void
+    {
+        DB::table('voyage_aliases')
+            ->where('id', $id)
+            ->whereIn('voyage_id', Voyage::onlyTrashed()->select('id'))
+            ->delete();
     }
 
     public static function resolve(PowerSyncCrudEntryData $entry): PowerSyncCrudEntryData

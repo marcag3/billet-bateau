@@ -50,7 +50,7 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
-        // Without its route, a deleted departure does not come back.
+        // Without its route, a deleted departure cannot come back.
         Voyage::onlyTrashed()->whereBelongsTo($route)->forceDelete();
         $route->delete();
     }

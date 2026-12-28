@@ -174,6 +174,107 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
     }
 
     /**
+     * Two devices create the departure of a trip under an id of their own, as the id of the trip is taken by a departure
+     * that staff moved to another trip.
+     */
+    public function test_a_guest_of_a_joined_departure_boards_the_one_created_since_that_one_was_deleted(): void
+    {
+        [$firstId, $joinedId, $newId] = [(string) Str::ulid(), (string) Str::ulid(), (string) Str::ulid()];
+        $this->uploadWithoutNotice([$this->creation($firstId)], [$this->creation($joinedId)]);
+        $this->deleteDeparture();
+        $this->uploadWithoutNotice([$this->creation($newId)]);
+        $boarding = $this->boarding($joinedId);
+
+        $this->uploadWithoutNotice($boarding);
+
+        $this->assertOnlyOnBoard($boarding[0]['id']);
+        $this->assertSame($newId, Voyage::query()->sole()->getKey());
+    }
+
+    /**
+     * @param  bool  $isOfOldTrip  Whether the late guest joined the departure on the trip that it left, or on its new one.
+     */
+    #[DataProvider('tripsOfAMovedDeparture')]
+    public function test_a_guest_of_a_departure_moved_to_another_trip_then_deleted_boards_their_own_trip(bool $isOfOldTrip): void
+    {
+        [$oldTrip, $newTrip] = [$this->trip, $this->tripOf($this->trip->program)];
+        $movedId = $isOfOldTrip ? (string) Str::ulid() : $oldTrip->getKey();
+        $joining = function (Trip $trip): array {
+            $this->trip = $trip;
+
+            return [$this->creation()];
+        };
+        $this->uploadWithoutNotice([$this->creation($movedId)]);
+
+        if ($isOfOldTrip) {
+            $this->uploadWithoutNotice($joining($oldTrip));
+        }
+
+        $this->uploadWithoutNotice([$this->entry('PATCH', 'voyages', $movedId, ['trip_id' => $newTrip->getKey()])]);
+
+        if (! $isOfOldTrip) {
+            $this->uploadWithoutNotice($joining($newTrip));
+        }
+
+        $this->deleteDeparture();
+        $this->uploadWithoutNotice($joining($oldTrip));
+        $guestTrip = $isOfOldTrip ? $oldTrip : $newTrip;
+
+        $this->uploadWithoutNotice([$this->entry('PUT', 'passengers', (string) Str::ulid(), ['voyage_id' => $guestTrip->getKey(), 'name' => 'Luc Roy'])]);
+
+        $this->assertSame($guestTrip->getKey(), Passenger::query()->sole()->voyage->trip_id);
+        $this->assertSame($isOfOldTrip ? 1 : 2, Voyage::query()->count());
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function tripsOfAMovedDeparture(): array
+    {
+        return ['the trip that it left' => [true], 'its new trip' => [false]];
+    }
+
+    public function test_a_start_brings_back_the_boat_of_a_departure_moved_to_another_trip_then_deleted(): void
+    {
+        [$oldTrip, $newTrip] = [$this->trip, $this->tripOf($this->trip->program)];
+        $this->uploadWithoutNotice(
+            [$this->creation()],
+            [$this->entry('PATCH', 'voyages', $oldTrip->getKey(), ['trip_id' => $newTrip->getKey()])],
+        );
+        $this->trip = $newTrip;
+        $joining = [$this->creation(), ...$this->crew()];
+        $this->uploadWithoutNotice($joining);
+        $this->deleteDeparture();
+        $this->trip = $oldTrip;
+        $this->uploadWithoutNotice([$this->creation()]);
+        $this->trip = $newTrip;
+
+        $this->uploadWithoutNotice([...$joining, $this->start()]);
+
+        $this->assertSame([$this->boat->getKey()], $newTrip->currentVoyage()->boats->modelKeys());
+        $this->assertEmpty($oldTrip->currentVoyage()->boats);
+    }
+
+    public function test_a_refused_creation_says_on_which_route_a_deleted_departure_comes_back(): void
+    {
+        $this->uploadWithoutNotice([$this->creation()]);
+        $this->deleteDeparture();
+        $route = $this->tripOf($this->trip->program)->product->water_route_id;
+        $creation = $this->creation();
+        $creation['data']['water_route_id'] = $route;
+        $foreignBoat = $this->entry('PUT', 'voyage_boat', (string) Str::ulid(), [
+            'voyage_id' => $this->trip->getKey(), 'boat_id' => Boat::factory()->create()->getKey(),
+        ]);
+        $this->upload([[...$creation, 'tx_id' => 1], [...$foreignBoat, 'tx_id' => 1]])
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected']);
+        $this->assertNoDeparture();
+
+        $this->uploadWithoutNotice($this->boarding());
+
+        $this->assertSame($route, Voyage::query()->sole()->water_route_id);
+    }
+
+    /**
      * @param  list<string>  $appliedTypes
      */
     #[DataProvider('partsAppliedBeforeAStart')]

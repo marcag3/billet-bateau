@@ -20,9 +20,9 @@ use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Optional;
 
 /**
- * Every change of status of a departure, with what it does to the trip and its bookings. Devices ask for it late,
- * and not knowing what the others did: {@see self::outcome()} is the table of what is still accepted. It accepts
- * more than `resources/js/utilities/trip-voyage.ts`, which only offers what makes sense on the screen.
+ * Creates and deletes departures, and changes their status, with what it does to the trip and its bookings. Devices ask
+ * for it late, and not knowing what the others did: {@see self::outcome()} is the table of what is still accepted. It
+ * accepts more than `resources/js/utilities/trip-voyage.ts`, which only offers what makes sense on the screen.
  *
  * Call it inside a transaction, so that a refusal leaves nothing behind, and once the user is known to manage the
  * program of the departure.
@@ -94,8 +94,8 @@ final class VoyageLifecycle
     }
 
     /**
-     * Creates the departure. A deleted one with its id gives it its place, and leaves nothing on it but the boats and guides
-     * named here. Must run under the lock of the trip.
+     * Creates a departure, or writes it over the deleted one that has its id. That row is not erased first, because its aliases
+     * and the boats and guides named here would go with it. Nothing else of it stays. Must run under the lock of the trip.
      *
      * @param  array<string, mixed>  $attributes
      * @param  list<string>  $crewIds  Of `voyage_boat` and `voyage_guide`: those that come back with the departure.
@@ -106,6 +106,16 @@ final class VoyageLifecycle
 
         if ($deleted === null) {
             return Voyage::query()->create($attributes);
+        }
+
+        // Staff had moved it to another trip, whose guests must still find it: it goes on under another id.
+        if ($deleted->trip_id !== $attributes['trip_id']) {
+            $moved = $deleted->replicate()->forceFill(['id' => (string) Str::ulid()]);
+            $moved->save();
+
+            foreach (['voyage_aliases', 'voyage_boat', 'voyage_guide'] as $table) {
+                DB::table($table)->where('voyage_id', $deleted->getKey())->update(['voyage_id' => $moved->getKey()]);
+            }
         }
 
         foreach (['voyage_boat', 'voyage_guide'] as $table) {
@@ -119,6 +129,8 @@ final class VoyageLifecycle
     }
 
     /**
+     * Marks the departure as deleted. Without a trip, nothing can bring it back: it is erased.
+     *
      * @throws ValidationException
      */
     public function delete(Voyage $voyage): void
@@ -129,7 +141,7 @@ final class VoyageLifecycle
             $this->refuse($block);
         }
 
-        $voyage->delete();
+        $voyage->trip_id === null ? $voyage->forceDelete() : $voyage->delete();
     }
 
     /**

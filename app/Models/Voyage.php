@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * A deleted departure is only marked, as someone who boarded on it may still bring it back: see `VoyageLifecycle`. In the
- * database, the trigger `follow_deleted_voyage` takes its passengers off, and marks its boats and guides with it.
+ * A deleted departure is only marked, as someone who boarded on it may still bring it back: `DeletedDepartures` decides. In
+ * the database, the trigger `follow_deleted_voyage` takes its passengers off, and marks its boats and guides with it.
  */
 class Voyage extends Model
 {

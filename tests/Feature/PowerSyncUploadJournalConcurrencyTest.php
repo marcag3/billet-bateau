@@ -11,7 +11,6 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
 use Closure;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -139,27 +138,5 @@ class PowerSyncUploadJournalConcurrencyTest extends TestCase
         $programId = $this->program->getKey();
 
         return self::pausedAt($pause, static fn () => DB::transaction(static fn () => DB::statement($sql, [$programId])));
-    }
-
-    /**
-     * Stops once after the first query like this one. Without a query, starts while the other is stopped.
-     */
-    private static function pausedAt(?string $query, Closure $task): Closure
-    {
-        return static function () use ($query, $task): void {
-            if ($query === null) {
-                usleep(500_000);
-            }
-
-            $isPaused = false;
-            DB::listen(static function (QueryExecuted $executed) use ($query, &$isPaused): void {
-                if ($query !== null && ! $isPaused && preg_match($query, $executed->sql) === 1) {
-                    $isPaused = true;
-                    usleep(1_000_000);
-                }
-            });
-
-            $task();
-        };
     }
 }

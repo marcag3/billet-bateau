@@ -30,16 +30,11 @@ return new class extends Migration
         }
 
         // What the foreign keys do when a row is erased. PowerSync cannot read the mark of the departure through a join, so
-        // its boats and guides carry a copy. Without its trip, nothing can bring the departure back.
+        // its boats and guides carry a copy.
         // OR REPLACE: `migrate:fresh` drops the tables, not the functions.
         DB::statement(<<<'SQL'
             CREATE OR REPLACE FUNCTION follow_deleted_voyage() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
-                IF NEW.deleted_at IS NOT NULL AND NEW.trip_id IS NULL THEN
-                    DELETE FROM voyages WHERE id = NEW.id;
-                    RETURN NULL;
-                END IF;
-
                 IF NEW.deleted_at IS NOT NULL THEN
                     DELETE FROM passengers WHERE voyage_id = NEW.id;
                     UPDATE bookings SET cancelled_by_voyage_id = NULL WHERE cancelled_by_voyage_id = NEW.id;
@@ -52,8 +47,8 @@ return new class extends Migration
             $$
         SQL);
         DB::statement(<<<'SQL'
-            CREATE TRIGGER follow_deleted_voyage AFTER UPDATE OF deleted_at, trip_id ON voyages FOR EACH ROW
-            WHEN (OLD.deleted_at IS NOT NULL OR NEW.deleted_at IS NOT NULL) EXECUTE FUNCTION follow_deleted_voyage()
+            CREATE TRIGGER follow_deleted_voyage AFTER UPDATE OF deleted_at ON voyages FOR EACH ROW
+            WHEN (OLD.deleted_at IS DISTINCT FROM NEW.deleted_at) EXECUTE FUNCTION follow_deleted_voyage()
         SQL);
 
         DB::statement('DROP FUNCTION remember_deleted_row() CASCADE');

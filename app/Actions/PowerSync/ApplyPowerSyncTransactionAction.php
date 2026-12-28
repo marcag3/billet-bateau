@@ -21,6 +21,7 @@ use App\PowerSync\UploadJournal;
 use App\PowerSync\UploadOutcome;
 use App\PowerSync\UploadWarnings;
 use App\Support\Bookings\BookingLock;
+use App\Support\Voyages\VoyageAlias;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -203,17 +204,13 @@ final class ApplyPowerSyncTransactionAction
     }
 
     /**
-     * An action may reach several trips, and each change only locks its own: taken now, in order, two actions cannot
-     * wait for each other.
+     * Whatever another device does to these trips, such as deleting their departure, comes before all that the changes read,
+     * or after them. An action may reach several trips: taken in order, two actions cannot wait for each other.
      *
      * @param  list<UploadChange>  $changes
      */
     private function lockTrips(array $changes): void
     {
-        if (count($changes) < 2) {
-            return;
-        }
-
         $entries = array_filter(array_column($changes, 'entry'));
         $idsOf = static fn (PowerSyncCrudType $type): array => array_column(
             array_filter($entries, static fn (PowerSyncCrudEntryData $entry): bool => $entry->type === $type),
@@ -236,9 +233,10 @@ final class ApplyPowerSyncTransactionAction
         ];
 
         BookingLock::trips(
+            ...$idsOf(PowerSyncCrudType::Trips),
             ...array_values($named('trip_id')),
             // A deleted departure may come back.
-            ...Voyage::withTrashed()->whereKey($voyageIds)->pluck('trip_id'),
+            ...Voyage::withTrashed()->whereKey(array_map(VoyageAlias::voyageId(...), $voyageIds))->pluck('trip_id'),
             ...Booking::withTrashed()->whereKey($bookingIds)->pluck('trip_id'),
         );
     }

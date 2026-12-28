@@ -58,18 +58,23 @@ final class DeletedDepartures
             return false;
         }
 
+        if ($this->isCreationOf($voyageId, $this->crud[$position])) {
+            VoyageAlias::forgetDeleted($voyageId);
+
+            return false;
+        }
+
         $departureId = VoyageAlias::voyageId($voyageId);
 
-        // Whoever boards while another device deletes the departure waits, then brings it back, and the other way round.
-        if ($entry->type !== PowerSyncCrudType::Voyages || $entry->op === PowerSyncCrudEntryData::OP_DELETE) {
-            BookingLock::trips(Voyage::query()->whereKey($departureId)->value('trip_id'));
-        }
+        // Whoever boards while another device deletes the departure waits, then brings it back, and the other way round. The
+        // action took this lock already, but loses it when it is refused and only its boardings are applied.
+        BookingLock::trips(Voyage::withTrashed()->whereKey($departureId)->value('trip_id'));
 
         if ($entry->op === PowerSyncCrudEntryData::OP_DELETE) {
             return $this->isKept($position, $entry, $departureId);
         }
 
-        if ($this->isCreationOf($voyageId, $this->crud[$position]) || Voyage::query()->whereKey($departureId)->exists()) {
+        if (Voyage::query()->whereKey($departureId)->exists()) {
             return false;
         }
 
@@ -79,8 +84,6 @@ final class DeletedDepartures
             return false;
         }
 
-        // Another device may be creating the departure, or bringing it back.
-        BookingLock::trips($trip->getKey());
         $departure = $trip->currentVoyage();
 
         if ($departure === null) {
@@ -126,9 +129,10 @@ final class DeletedDepartures
         }
 
         BookingLock::trips($trip->getKey());
-        Voyage::onlyTrashed()->whereKey($id)->whereBelongsTo($trip)->update(['water_route_id' => $route->getKey()]);
+        $known = Voyage::withTrashed()->whereKey($id)->first();
 
-        if (Voyage::withTrashed()->whereKey($id)->doesntExist()) {
+        // A deleted one takes the trip and the route of this creation, the last that staff wanted.
+        if ($known === null || ($known->trashed() && $known->program_id === $trip->program_id)) {
             VoyageLifecycle::create([
                 'id' => $id,
                 'program_id' => $trip->program_id,
