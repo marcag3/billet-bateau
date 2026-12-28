@@ -588,6 +588,7 @@ class PowerSyncUploadReplayTest extends TestCase
             'name' => 'Marie',
             'booking_id' => $bookingId ?? $this->booking->getKey(),
             'booking_ticket_id' => $ticketId ?? $this->ticket->getKey(),
+            'program_id' => $this->program->getKey(),
         ]);
     }
 

@@ -16,6 +16,7 @@ use App\Models\Voyage;
 use App\Models\WaterRoute;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -29,6 +30,8 @@ class PowerSyncUploadProgramDeletionTest extends TestCase
     use RefreshDatabase;
 
     private const string REFUSED = 'Guests are on board the voyage of June 1 at 10:30 AM. In “Voyages”, mark its arrival, or delete it if it never left. Then delete the program again.';
+
+    private const string DELETED = 'This program was deleted. This change could not be saved.';
 
     private User $owner;
 
@@ -172,6 +175,62 @@ class PowerSyncUploadProgramDeletionTest extends TestCase
         $this->deleteProgram($program)->assertJsonPath('results.0.errors', ['program' => ['Only the owner of the program can delete it.']]);
 
         $this->assertModelExists($program);
+    }
+
+    /**
+     * The device was offline: it boards guests and adds rows after the owner deleted it.
+     *
+     * @param  callable(Voyage): list<array<string, mixed>>  $action
+     */
+    #[DataProvider('actionsAfterTheDeletion')]
+    public function test_what_arrives_after_the_deletion_is_refused_because_the_program_was_deleted(callable $action): void
+    {
+        $program = $this->program();
+        $voyage = $this->departure($program, VoyageStatus::Ready);
+        $entries = array_map(static fn (array $entry): array => [...$entry, 'tx_id' => 1], $action($voyage));
+        $this->deleteProgram($program);
+
+        foreach (['en-CA' => self::DELETED, 'fr-CA' => "Ce programme a été supprimé. Ce changement n'a pas pu être enregistré."] as $locale => $reason) {
+            $this->upload($entries, $locale)
+                ->assertJsonPath('results.*.status', array_fill(0, count($entries), 'rejected'))
+                ->assertJsonPath('results.*.errors', array_fill(0, count($entries), ['program' => [$reason]]));
+        }
+
+        $this->assertDatabaseEmpty('passengers');
+    }
+
+    /**
+     * @return array<string, array{callable(Voyage): list<array<string, mixed>>}>
+     */
+    public static function actionsAfterTheDeletion(): array
+    {
+        $boarding = static fn (Voyage $voyage): array => [
+            'op' => 'PUT', 'type' => 'passengers', 'id' => (string) Str::ulid(),
+            'data' => ['voyage_id' => $voyage->getKey(), 'name' => 'Sam', 'program_id' => $voyage->program_id],
+        ];
+
+        return [
+            'a guest boards' => [static fn (Voyage $voyage): array => [$boarding($voyage)]],
+            'the first guest boards' => [static fn (Voyage $voyage): array => [
+                ['op' => 'PUT', 'type' => 'voyages', 'id' => $voyage->trip_id, 'data' => [
+                    'program_id' => $voyage->program_id, 'trip_id' => $voyage->trip_id, 'water_route_id' => $voyage->water_route_id, 'status' => 'ready',
+                ]],
+                $boarding($voyage),
+            ]],
+            'a boat is added' => [static fn (Voyage $voyage): array => [
+                ['op' => 'PUT', 'type' => 'boats', 'id' => (string) Str::ulid(), 'data' => ['program_id' => $voyage->program_id, 'name' => 'Rabaska', 'capacity' => 10]],
+            ]],
+        ];
+    }
+
+    public function test_a_refusal_in_a_program_that_still_exists_keeps_its_reason(): void
+    {
+        $voyage = $this->departure($this->program(), VoyageStatus::Ready);
+
+        $this->upload([[
+            'op' => 'PUT', 'type' => 'passengers', 'id' => (string) Str::ulid(),
+            'data' => ['voyage_id' => $voyage->getKey(), 'name' => '', 'program_id' => $voyage->program_id],
+        ]])->assertJsonPath('results.0.status', 'rejected')->assertJsonMissingPath('results.0.errors.program');
     }
 
     /**

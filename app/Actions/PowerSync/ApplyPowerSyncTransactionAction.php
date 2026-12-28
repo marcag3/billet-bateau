@@ -7,6 +7,7 @@ use App\Data\PowerSync\PowerSyncUploadEntryResultData;
 use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Passenger;
+use App\Models\Program;
 use App\Models\Voyage;
 use App\PowerSync\DeletedDepartures;
 use App\PowerSync\ModifiedBookings;
@@ -23,6 +24,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Lorisleiva\Actions\Concerns\AsAction;
 use Spatie\LaravelData\Exceptions\CannotCastDate;
@@ -99,7 +101,10 @@ final class ApplyPowerSyncTransactionAction
                 return $this->byPosition($changes, $apply);
             });
         } catch (Throwable $exception) {
-            $errors = $this->refusal($exception) ?? throw $exception;
+            $refusal = $this->refusal($exception) ?? throw $exception;
+            $errors = $this->isProgramDeleted($changes)
+                ? ['program' => [__('This program was deleted. This change could not be saved.')]]
+                : $refusal;
         }
 
         foreach ($changes as $change) {
@@ -122,6 +127,22 @@ final class ApplyPowerSyncTransactionAction
             // Told once, with the refusal.
             ? new UploadOutcome($this->applied($change), $kept[$change->position]->followUp, $change->key)
             : new UploadOutcome($this->reject($change, $userId, $errors), key: $change->key));
+    }
+
+    /**
+     * Whether the changes are for a program that is gone, with everything in it: whatever else they lack is only a
+     * consequence. The device names the program in the data of a new row, even in those of a boarding, which has no such
+     * column.
+     *
+     * @param  list<UploadChange>  $changes
+     */
+    private function isProgramDeleted(array $changes): bool
+    {
+        return array_any($changes, static function (UploadChange $change): bool {
+            $id = $change->entry->data['program_id'] ?? null;
+
+            return Str::isUlid($id) && Program::query()->whereKey($id)->doesntExist();
+        });
     }
 
     /**
