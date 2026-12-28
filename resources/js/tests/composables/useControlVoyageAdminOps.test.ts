@@ -441,3 +441,24 @@ describe('deleteVoyage', () => {
         expect(remove.mock.lastCall?.[1]?.metadata).toEqual({ seen_passenger_ids: ['passenger-1'] });
     });
 });
+
+describe('updateVoyage', () => {
+    it.each(['completed', 'cancelled'])('changes nothing on a departure that is %s, even when its form does not say it yet', async (status) => {
+        const { voyages } = useCollections({ voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status }] });
+
+        await expect(
+            useControlVoyageAdminOps().updateVoyage('voyage-1', { tripId: 'trip-2' }, { boatIds: [], guideIds: [] }),
+        ).rejects.toThrow('programsControl.departureFinished');
+
+        expect(voyages.get('voyage-1')?.trip_id).toBe('trip-1');
+    });
+});
+
+it('says whether the cancellation of a trip is saved', async () => {
+    useCollections({ voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'ready' }] });
+    const cancel = () => useControlVoyageAdminOps().cancelTrip({ trip, timezone: 'UTC', reason: 'Orage' });
+
+    refuseNext();
+    expect(await cancel()).toBe(false);
+    expect(await cancel()).toBe(true);
+});

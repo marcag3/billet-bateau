@@ -1,5 +1,5 @@
 /** Resolves once the work has ended, well or not, or after this time. */
-function endOf(work: Promise<unknown>, timeoutMs: number): Promise<void> {
+export function endOf(work: Promise<unknown>, timeoutMs: number): Promise<void> {
     return new Promise((resolve) => {
         const timer = setTimeout(resolve, timeoutMs);
         const end = () => {

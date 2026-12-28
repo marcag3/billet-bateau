@@ -5,6 +5,7 @@ import { defineComponent, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import AppFormDialog from '../../components/molecules/AppFormDialog.vue';
+import { whileWriting } from '../../powersync/writes-in-progress';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
@@ -180,6 +181,22 @@ describe('AppFormDialog', () => {
         await settleDialogs();
         expect(question() !== null).toBe(isLost);
         expect(router.currentRoute.value.path).toBe(isLost ? '/' : '/elsewhere');
+    });
+
+    it('waits for the other writes of the tab too: the form follows its saved row only then', async () => {
+        const router = await openForm();
+        hasChanges.value = true;
+        let end!: () => void;
+        void whileWriting(() => new Promise<void>((resolve) => (end = resolve)));
+        void router.push('/elsewhere');
+        await settleDialogs();
+        expect(question()).toBeNull();
+
+        hasChanges.value = false;
+        end();
+        await settleDialogs();
+        expect(question()).toBeNull();
+        expect(router.currentRoute.value.path).toBe('/elsewhere');
     });
 
     it('lets go of another page when the form disappears during the save', async () => {

@@ -285,6 +285,7 @@ const {
     tripCard,
     checkIn,
     isCancelledByTrip,
+    areFieldsReadOnly,
     canRestoreBooking,
     restoreBlockedReason,
     isRestoring,
@@ -379,9 +380,9 @@ const blockedReasons = computed(() =>
 );
 
 const isBusy = computed(() => isSubmitting.value || isDeleting.value);
-const areFieldsLocked = computed(() => isBusy.value || isCancelledByTrip.value);
+const areFieldsLocked = computed(() => isBusy.value || areFieldsReadOnly.value);
 /** The reason is written under the first field. */
-const fieldsLockId = computed(() => (isCancelledByTrip.value ? 'booking-trip-lock' : undefined));
+const fieldsLockId = computed(() => (areFieldsReadOnly.value ? 'booking-trip-lock' : undefined));
 const addTicketLockId = computed(() => {
     if (ticketsLockReason.value !== '') {
         return 'booking-tickets-lock';

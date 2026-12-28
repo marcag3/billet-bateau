@@ -201,7 +201,7 @@ import { useCurrentTime } from '../../composables/useCurrentTime';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useOnWaterVoyages } from '../../composables/useOnWaterVoyages';
 import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
-import { useFollowedRow, useSavedValues } from '../../composables/useSavedValues';
+import { useFollowedRow, useSavedValues, useSettledRow } from '../../composables/useSavedValues';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
@@ -301,8 +301,10 @@ const showNotFound = computed(() => isVoyageReady.value && currentVoyage.value =
 
 const voyageStatus = computed(() => String(currentVoyage.value?.status ?? '').trim());
 
-const fieldsEditable = computed(() => canDoVoyageAction(currentVoyage.value, 'edit'));
-const timestampsEditable = computed(() => canDoVoyageAction(currentVoyage.value, 'correctTimes'));
+/** A departure or an arrival that the device has not saved yet does not lock the fields. */
+const settledVoyage = useSettledRow(() => currentVoyage.value);
+const fieldsEditable = computed(() => canDoVoyageAction(settledVoyage.value, 'edit'));
+const timestampsEditable = computed(() => canDoVoyageAction(settledVoyage.value, 'correctTimes'));
 
 const canDelete = computed(() => canDoVoyageAction(currentVoyage.value, 'delete'));
 const canDepart = computed(() => isDepartureOffered(linkedVoyage.value));

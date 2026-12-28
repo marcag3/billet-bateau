@@ -220,13 +220,14 @@ export function useControlVoyageAdminOps() {
         );
     }
 
-    /** Saves a departure with its boats and guides. */
+    /** Saves a departure with its boats and guides. Throws once it is over: its form locks only when the device has saved it. */
     async function updateVoyage(
         voyageId: string,
         input: Partial<VoyageUpsertInput>,
         pivots: VoyagePivotInput,
     ): Promise<SavedChange> {
         const saved = await savedPivots();
+        assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'edit'));
 
         return writeTogether((write) => {
             changeVoyage(write, voyageId, input);
@@ -355,6 +356,7 @@ export function useControlVoyageAdminOps() {
         );
     }
 
+    /** Returns whether the cancellation is saved. If not, staff were told why. */
     async function cancelTrip(input: {
         trip: TripWithRelationsRow;
         /** On the page of one departure, which may not be the current one of the trip. */
@@ -362,7 +364,7 @@ export function useControlVoyageAdminOps() {
         timezone: string;
         /** Guests read it in their email. Empty when staff gave none. */
         reason: string;
-    }): Promise<void> {
+    }): Promise<boolean> {
         const { trip, timezone } = input;
         const cancellationReason = input.reason || null;
         const departureTime = formatSpokenTime(
@@ -371,7 +373,7 @@ export function useControlVoyageAdminOps() {
             String(locale.value),
         );
 
-        await saveAndAnnounce(
+        const cancelled = await saveAndAnnounce(
             async () => {
                 const voyageFields = voyageFieldsOf(trip);
 
@@ -401,11 +403,13 @@ export function useControlVoyageAdminOps() {
                 action: {
                     label: t('programsControl.uncancelTrip'),
                     caption: `${departureTime}, ${controlPanelProductTitle(trip)}`,
-                    handler: (cancelled) => void uncancelTrip({ trip, timezone, ...cancelled }),
+                    handler: (saved) => void uncancelTrip({ trip, timezone, ...saved }),
                 },
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
+
+        return cancelled !== undefined;
     }
 
     async function uncancelTrip(input: {

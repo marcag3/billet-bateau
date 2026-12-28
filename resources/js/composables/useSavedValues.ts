@@ -1,5 +1,6 @@
 import type { FormContext, GenericObject, Path, PathValue } from 'vee-validate';
-import { computed, nextTick, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
+import { computed, nextTick, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from 'vue';
+import { isWritingLocally } from '../powersync/writes-in-progress';
 import { cleanText } from '../utilities/clean-text';
 
 /** A saved row, as its form edits it. */
@@ -12,8 +13,8 @@ export type SavedRow<T> = {
 export type SavedValuesOptions<T> = {
     /** How a value is saved, for a field where two values can be saved alike: another order, another format. */
     asSaved?: { [K in keyof T]?: (value: T[K]) => unknown };
-    /** Whether the row takes no more changes: every field then shows what is saved. */
-    isLocked?: () => boolean;
+    /** Whether a field takes no more changes: it then shows what is saved. */
+    isLocked?: (field: keyof T) => boolean;
     /** Another row fills the form. */
     onReset?: () => void;
 };
@@ -33,8 +34,32 @@ function cleaned(value: unknown): unknown {
 }
 
 /**
+ * Whether a form keeps the row that it has: this one may show a change that the device then refuses. The first row of a
+ * form and another row do not wait, as nothing is typed in them yet.
+ */
+function mustWait(row: { id: string } | null, current: { id: string } | null): boolean {
+    return isWritingLocally.value && current !== null && (row === null || row.id === current.id);
+}
+
+/**
+ * The row without the changes that the device has not saved yet. For what a form locks, hides or closes because of its
+ * row. A check before a write reads the row itself: it must count a boarding that is not saved yet.
+ */
+export function useSettledRow<T extends { id: string } | null>(row: () => T): Readonly<Ref<T>> {
+    const settled = shallowRef(row()) as ShallowRef<T>;
+    watch([row, isWritingLocally] as const, ([next]) => {
+        if (!mustWait(next, settled.value)) {
+            settled.value = next;
+        }
+    });
+
+    return settled;
+}
+
+/**
  * Follows a synced row from a form: a sync or a save replaces only the fields that nobody is changing. While the form
- * saves, it waits: a write that fails is undone in the row, and must not be undone in the form.
+ * or anything else in this tab saves, it waits: a write that fails is undone in the row, and must not be undone in the
+ * form.
  *
  * `hasChanges` is false while there is no row.
  */
@@ -61,18 +86,35 @@ export function useFollowedRow<T extends object>(
         return asShown(cleaned(convert(one))) === asShown(cleaned(convert(other)));
     }
 
+    /** The form saved since it last followed the row. The writes of the other forms do not count. */
+    let isAfterSave = false;
+
     watch(
-        [saved, form.isSaving] as const,
-        ([row, isSaving], [, wasSaving]) => {
+        () => {
+            const row = saved();
+            const fields = Object.keys(row?.values ?? {}) as (keyof T)[];
+
+            return {
+                row,
+                locked: fields.filter((field) => isLocked(field)),
+                isSaving: form.isSaving.value,
+                isWriting: isWritingLocally.value,
+            };
+        },
+        ({ row, locked, isSaving }) => {
+            isAfterSave ||= isSaving;
             // A row may be missing for a moment while the data reloads.
-            if (row === null || isSaving) {
+            if (row === null || isSaving || mustWait(row, base.value)) {
                 return;
             }
             const previous = base.value?.id === row.id ? base.value : null;
             const fields = Object.keys(row.values) as (keyof T)[];
             const kept: Partial<T> = {};
-            if (previous !== null && !isLocked()) {
+            if (previous !== null) {
                 for (const field of fields) {
+                    if (locked.includes(field)) {
+                        continue;
+                    }
                     const current = form.read(field);
                     // A field that the row did not have, such as a new question, holds nothing that was typed.
                     if (
@@ -93,7 +135,8 @@ export function useFollowedRow<T extends object>(
                         asShown(previous.values[field]) === asShown(row.values[field]) &&
                         (Object.hasOwn(kept, field) || isSame(field, form.read(field), row.values[field])),
                 );
-            const isSaved = wasSaving === true && Object.keys(kept).length === 0;
+            const isSaved = isAfterSave && Object.keys(kept).length === 0;
+            isAfterSave = false;
             if (isUpToDate && !isSaved) {
                 return;
             }

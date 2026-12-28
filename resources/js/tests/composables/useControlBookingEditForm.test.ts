@@ -5,7 +5,7 @@ import type { useBookingAdminCrud } from '../../composables/useBookingAdminCrud'
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
 import { useManifest } from '../../composables/useManifest';
 import { useTripCardRows } from '../../composables/useTripCardRows';
-import { LocalDataNotReadyError } from '../../powersync/local-writes';
+import { LocalDataNotReadyError, writeLocally } from '../../powersync/local-writes';
 import { inSeatTurn } from '../../utilities/turn-queue';
 import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
@@ -367,8 +367,8 @@ describe('useControlBookingEditForm', () => {
         const boardKim = () => board('ticket-kim', 'booking-kim');
 
         /** The boarding starts once the seats are counted, before the booking is written. */
-        async function boardDuringWrite(act: () => Promise<unknown>, boardGuest: () => Promise<void>) {
-            let boarding: Promise<void> | undefined;
+        async function boardDuringWrite(act: () => Promise<unknown>, boardGuest: () => Promise<unknown>) {
+            let boarding: Promise<unknown> | undefined;
             for (const write of [mocks.updateBooking, mocks.confirmBooking]) {
                 const actual = write.getMockImplementation()!;
                 write.mockImplementation((...args: unknown[]) => {
@@ -502,6 +502,98 @@ describe('useControlBookingEditForm', () => {
 
             expect(boarded()).toEqual([]);
             expect(notices()).toEqual(['programsControlAdmin.bookingSaved', 'programsControl.checkInNoLongerListed']);
+        });
+
+        describe('that the device has not saved yet', () => {
+            /** Boards the guest of the booking, until the device answers. */
+            function boardSlowly() {
+                let answer!: (error?: Error) => void;
+                saveAction.mockReturnValueOnce(
+                    new Promise((resolve, reject) => (answer = (error) => (error ? reject(error) : resolve()))),
+                );
+                const boarding = board('ticket-1', 'booking-1');
+
+                return async (error?: Error) => {
+                    answer(error);
+                    await boarding;
+                    await flushPromises();
+                };
+            }
+            async function openWithChosenTrip() {
+                table('bookings').delete('booking-2');
+                const form = await mountForm();
+                form.tripId.value = 'trip-2';
+                form.contactName.value = 'Alicia';
+                await flushPromises();
+
+                return form;
+            }
+
+            it.each([
+                { answer: 'refuses it', error: new Error('disk full'), tripId: 'trip-2', lock: '' },
+                { answer: 'saves it', error: undefined, tripId: 'trip-1', lock: 'programsControlAdmin.tripLockedByCheckIn' },
+            ])('holds the chosen trip until the device $answer', async ({ error, tripId, lock }) => {
+                const form = await openWithChosenTrip();
+                const answer = boardSlowly();
+                await flushPromises();
+                // The guest shows on board at once.
+                expect(boarded()).toEqual(['ticket-1']);
+                expect(form.checkIn.hasBoarded.value).toBe(true);
+                expect([form.tripId.value, form.tripLockReason.value]).toEqual(['trip-2', '']);
+
+                await answer(error);
+                expect([form.tripId.value, form.tripLockReason.value]).toEqual([tripId, lock]);
+                expect(form.contactName.value).toBe('Alicia');
+            });
+
+            it('does not move the booking when staff save it meanwhile', async () => {
+                const form = await openWithChosenTrip();
+                const answer = boardSlowly();
+                await flushPromises();
+                const saving = form.onSaveSubmit();
+                await answer();
+                await saving;
+
+                expect(notices()).toEqual([BOARDED, 'programsControlAdmin.tripLockedByCheckIn']);
+                expect(table('bookings').get('booking-1')).toMatchObject({ trip_id: 'trip-1', contact_name: 'Alice' });
+            });
+
+            it('says why it saves nothing on a booking that is being cancelled', async () => {
+                const form = await mountForm();
+                form.contactName.value = 'Alicia';
+                await flushPromises();
+                let finish!: () => void;
+                saveAction.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+                const cancellation = writeLocally('bookings', (bookings) =>
+                    bookings.update('booking-1', (draft) => {
+                        draft.deleted_at = '2026-06-15T12:00:00Z';
+                    }),
+                );
+                await flushPromises();
+                expect([form.saveLockReason.value, form.areTicketsReadOnly.value]).toEqual(['', false]);
+                await form.onSaveSubmit();
+
+                expect(notices()).toEqual(['programsControlAdmin.saveLockedByCancellation']);
+                expect(mocks.updateBooking).not.toHaveBeenCalled();
+                finish();
+                await cancellation;
+                await flushPromises();
+                expect(form.saveLockReason.value).toBe('programsControlAdmin.saveLockedByCancellation');
+            });
+        });
+
+        it('puts back the saved trip when another device boards the guest', async () => {
+            table('bookings').delete('booking-2');
+            const form = await mountForm();
+            form.tripId.value = 'trip-2';
+            form.contactName.value = 'Alicia';
+            await flushPromises();
+            table('passengers').insert({
+                id: 'passenger-1', voyage_id: 'trip-1', booking_id: 'booking-1', booking_ticket_id: 'ticket-1', name: 'Alice',
+            });
+            await flushPromises();
+
+            expect([form.tripId.value, form.contactName.value]).toEqual(['trip-1', 'Alicia']);
         });
 
         describe('while the form is validated', () => {

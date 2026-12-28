@@ -9,6 +9,7 @@ import type {
     PowerSyncCollectionKey,
     PowerSyncCollections,
 } from "./collection-factories";
+import { whileWriting } from "./writes-in-progress";
 
 /** The local database is closed, not open yet, or already the one of someone else. */
 export class LocalDataNotReadyError extends UserFacingError {
@@ -106,13 +107,17 @@ async function saveInQueue(
  * order: a row comes before its children, and a departure starts after it got its boats.
  *
  * Read and check the rows before: the changes are made at once, without an `await` between them. They show at once too,
- * except the deletions, which show once they are saved.
+ * except the deletions, which show once they are saved. The forms and the dialogs wait until then: `isWritingLocally`.
  *
  * It throws `LocalDataNotReadyError` when the database is closed or no longer theirs, and says nothing to staff.
  *
  * @returns What the action returns, once the device has saved it.
  */
-export async function writeTogether<T>(action: (write: WriteRow) => T): Promise<SavedChange<T>> {
+export function writeTogether<T>(action: (write: WriteRow) => T): Promise<SavedChange<T>> {
+    return whileWriting(() => saveTogether(action));
+}
+
+async function saveTogether<T>(action: (write: WriteRow) => T): Promise<SavedChange<T>> {
     const { powerSyncDbRef, currentUserIdRef } = getAppPowerSyncContext();
     const database = powerSyncDbRef.value;
     // The tabs share the queue: the one of the next person would send this change under their name.
@@ -150,10 +155,12 @@ export async function writeTogether<T>(action: (write: WriteRow) => T): Promise<
         isOver = true;
     }
 
-    const shown = Promise.all(changes.map((transaction) => transaction.commit()));
+    const shown = changes.map((transaction) => transaction.commit());
     const queued = saveInQueue(database, changes);
     queued.then(save, refuse);
-    await shown;
+    // Refused changes leave the screen one after the other: the action is over once they all did.
+    await Promise.allSettled(shown);
+    await Promise.all(shown);
     const actionId = await queued;
 
     return { value, actionIds: actionId === null ? [] : [actionId] };

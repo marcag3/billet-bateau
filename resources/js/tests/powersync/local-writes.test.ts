@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ref, shallowRef } from 'vue';
+import { ref, shallowRef, watch } from 'vue';
 import { readyCollection, writeLocally, writeTogether, type WriteRow } from '../../powersync/local-writes';
+import { isWritingLocally } from '../../powersync/writes-in-progress';
 import { AUTH_MARKER_STORAGE_KEY } from '../../store/auth-marker';
 import { setLocale } from '../../utilities/i18n';
 import { InMemoryTransactor, saveAction } from '../mocks/in-memory-transactor';
@@ -81,6 +82,7 @@ describe('writeLocally()', () => {
         const write = writeLocally('guides', (guides) => guides.delete('unknown'));
 
         await expect(write).rejects.toThrow();
+        await vi.waitFor(() => expect(isWritingLocally.value).toBe(false));
     });
 
     it.each([
@@ -166,11 +168,17 @@ describe('writeTogether()', () => {
 
         const action = writeTogether(depart);
         expect(voyages.get('voyage')).toMatchObject({ status: 'underway' });
+        expect(isWritingLocally.value).toBe(true);
+        // What a form finds once it follows the rows again.
+        const found = vi.fn();
+        const stop = watch(isWritingLocally, () => found(voyages.size, boats.toArray.map(({ id }) => id)), { flush: 'sync' });
         refuse(new Error('disk full'));
 
         await expect(action).rejects.toThrow('disk full');
         expect(voyages.toArray.map(({ id }) => id)).toEqual(['other']);
         expect(boats.toArray.map(({ id }) => id)).toEqual(['old-boat']);
+        await vi.waitFor(() => expect(found.mock.calls).toEqual([[1, ['old-boat']]]));
+        stop();
     });
 
     it('saves nothing when the action stops in the middle', async () => {

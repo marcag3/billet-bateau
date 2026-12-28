@@ -6,7 +6,9 @@ import AppControlPanelTripCard from '../../components/control-panel/AppControlPa
 import AppControlVoyageEditForm from '../../components/control-panel/AppControlVoyageEditForm.vue';
 import AppCardSection from '../../components/ui/AppCardSection.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
+import { readyCollection, writeLocally } from '../../powersync/local-writes';
 import { button, question } from '../mocks/dialogs';
+import { saveAction } from '../mocks/in-memory-transactor';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { cardSeats } from '../mocks/card-seats';
 import { powerSyncContext } from '../mocks/powersync-context';
@@ -560,5 +562,43 @@ describe('the actions on the voyage', () => {
             await flushPromises();
             expect(mocks.startDeparture).toHaveBeenCalledTimes(2);
         });
+    });
+});
+
+describe('AppControlVoyageEditForm while the device saves the arrival', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.programTimezone = ref('America/Toronto');
+    });
+
+    it.each([
+        { answer: 'refuses it', isRefused: true, status: 'underway', boatIds: ['boat-1'], started: '2026-06-15T14:05' },
+        { answer: 'saves it', isRefused: false, status: 'completed', boatIds: [], started: '2026-06-15T14:05' },
+    ])('keeps what is chosen and typed until the device $answer', async ({ isRefused, status, boatIds, started }) => {
+        const form = await mountForm({ started_at: new Date('2026-06-15T18:00:00.000Z') });
+        await chooseBoats(form, ['boat-1']);
+        await timeInputs(form).started.setValue('2026-06-15T14:05');
+
+        let answer!: () => void;
+        saveAction.mockReturnValueOnce(
+            new Promise((resolve, reject) => (answer = () => (isRefused ? reject(new Error('disk full')) : resolve()))),
+        );
+        const arrival = writeLocally('voyages', (voyages) =>
+            voyages.update('voyage-1', (draft) => {
+                draft.status = 'completed';
+            }),
+        ).catch(() => undefined);
+        await flushPromises();
+        // The page shows the arrival, and its form has not moved.
+        expect(readyCollection('voyages').get('voyage-1')?.status).toBe('completed');
+        expect(boatSelect(form).props()).toMatchObject({ modelValue: ['boat-1'], disable: false });
+        expect(button('programsControlAdmin.saveVoyage').disabled).toBe(false);
+
+        answer();
+        await arrival;
+        await flushPromises();
+        expect(readyCollection('voyages').get('voyage-1')?.status).toBe(status);
+        expect(boatSelect(form).props()).toMatchObject({ modelValue: boatIds, disable: !isRefused });
+        expect(timeInputs(form).started.element.value).toBe(started);
     });
 });

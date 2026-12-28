@@ -1,6 +1,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
+import { isWritingLocally } from '../powersync/writes-in-progress';
 import { useConfirmDialog } from './useConfirmDialog';
 
 /**
@@ -24,11 +25,14 @@ export function useUnsavedChanges(unsaved: () => string[], isSaving: () => boole
         isGone.value = true;
     });
 
+    /** A form follows its saved row once the other writes of this tab are over too. */
+    const mustWait = (): boolean => isSaving() || isWritingLocally.value;
+
     /** After the forms have followed the saved row: `unsaved()` then says what is left. */
     function endOfSave(): Promise<void> {
         return new Promise((resolve) => {
             const stop = watch(
-                () => isSaving() && !isGone.value,
+                () => mustWait() && !isGone.value,
                 (isStillSaving) => {
                     if (!isStillSaving) {
                         stop();
@@ -41,7 +45,7 @@ export function useUnsavedChanges(unsaved: () => string[], isSaving: () => boole
     }
 
     async function ask(): Promise<boolean> {
-        if (isSaving()) {
+        if (mustWait()) {
             await endOfSave();
         }
         const message = unsaved();
