@@ -12,7 +12,6 @@ import {
     isLoading,
     isStartScriptMissing,
     outboxPendingCount,
-    persistenceLimitedMessage,
     persistenceUnavailable,
     powerSyncDbRef,
     programsDeserializationError,
@@ -34,7 +33,6 @@ export type AppPowerSyncContext = {
     initialUserScopeSyncComplete: Ref<boolean>;
     persistenceUnavailable: Ref<boolean>;
     isStartScriptMissing: Ref<boolean>;
-    persistenceLimitedMessage: typeof persistenceLimitedMessage;
     powerSyncDbRef: ShallowRef<PowerSyncDatabase | null>;
     currentUserIdRef: Ref<string>;
     outboxPendingCount: typeof outboxPendingCount;
@@ -54,7 +52,6 @@ const appPowerSyncContext: AppPowerSyncContext = {
     initialUserScopeSyncComplete,
     persistenceUnavailable,
     isStartScriptMissing,
-    persistenceLimitedMessage,
     powerSyncDbRef,
     currentUserIdRef,
     outboxPendingCount,

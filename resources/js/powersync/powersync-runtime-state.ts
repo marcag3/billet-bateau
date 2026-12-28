@@ -5,11 +5,8 @@ import {
     type PowerSyncCollectionKey,
     type PowerSyncCollections,
 } from "./collection-factories";
-import { translate } from "../utilities/i18n";
 
 export const DB_FILENAME = "billbateau-app-v26.db";
-
-export const persistenceLimitedMessage = translate("sync.persistenceLimited");
 
 export type PowerSyncCollectionRefs = {
     [K in PowerSyncCollectionKey]: ShallowRef<PowerSyncCollections[K] | null>;

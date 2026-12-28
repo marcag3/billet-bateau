@@ -320,8 +320,6 @@ export default {
                 "Elle n'arrive pas. L'état de la synchronisation, en haut de la page, dit pourquoi.",
         },
         signInToLoad: "Reconnectez-vous pour continuer le chargement.",
-        persistenceLimited:
-            "Le stockage du navigateur (OPFS/SQLite) n'est pas disponible. L'espace de travail ne fonctionne qu'en ligne avec ce navigateur.",
         outboxCommitFailed: {
             title: "L'envoi de vos changements a échoué",
             body: "Ils sont gardés sur cet appareil, et l'application réessaie toute seule. Laissez-la ouverte et ne vous déconnectez pas.",
