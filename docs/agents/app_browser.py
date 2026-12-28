@@ -13,7 +13,8 @@ Write a scenario outside the repo and run it with `docs/agents/browser.sh <scena
 
     run(scenario)
 
-`run()` starts by naming the texts of the scenario that the app does not have. When a scenario fails, it prints what
+`run()` starts by naming the texts of the scenario that the app does not have, and `sign_in()` stops at a `go()` whose
+address the staff app does not have. When a scenario fails, it prints what
 the page shows: its address, dialogs, notices, fields and buttons. `await app.describe()` prints the same at any time:
 start with it on a page that you do not know, rather than guess its names.
 
@@ -78,7 +79,8 @@ WRITE_FAULT = """(() => {
     }
 })()"""
 
-# A notice leaves after 5 seconds: `App.notices()` reads the ones that are gone too. The names of the icons are text.
+# A notice leaves after 5 seconds: `App.notices()` reads the ones that are gone too, and each text of one that changes.
+# Quasar counts an identical notice in the badge of the first. The names of the icons are text.
 KEEP_NOTICES = """(() => {
     window.shownNotices = [];
     const textOf = (notice) => {
@@ -87,15 +89,23 @@ KEEP_NOTICES = """(() => {
         return [...copy.querySelectorAll('.q-notification__message, .q-notification__caption, .q-btn')]
             .map((part) => part.textContent.trim()).filter(Boolean).join(' | ');
     };
+    const known = new WeakMap();
     new MutationObserver((changes) => {
-        for (const node of changes.flatMap(({ addedNodes }) => [...addedNodes])) {
-            if (!(node instanceof Element)) continue;
-            const notice = node.matches('.q-notification') ? node : node.querySelector('.q-notification');
-            const text = notice ? textOf(notice) : '';
+        const notices = changes.flatMap(({ target, addedNodes }) => [target, ...addedNodes]).flatMap((node) => {
+            const element = node instanceof Element ? node : node.parentElement;
+            const notice = element?.closest('.q-notification');
+            return notice ? [notice] : [...(element?.querySelectorAll('.q-notification') ?? [])];
+        });
+        for (const notice of new Set(notices)) {
+            const text = textOf(notice);
+            const state = `${text} ${notice.querySelector('.q-notification__badge')?.textContent ?? ''}`;
             // Vue adds an empty copy of a notice to measure its animation.
-            if (text) window.shownNotices.push(text);
+            if (text && notice.isConnected && known.get(notice) !== state) {
+                known.set(notice, state);
+                window.shownNotices.push(text);
+            }
         }
-    }).observe(document, { childList: true, subtree: true });
+    }).observe(document, { childList: true, subtree: true, characterData: true });
 })()"""
 
 # `App.record_texts()`: the texts that an element shows, even for an instant. Opacity does not count, as an element that
@@ -326,9 +336,27 @@ class App:
                 tried = time_of(kept)
         await link.wait_for(timeout=START_TIMEOUT_MS)
         self.program = re.search(r"/programs/([^/]+)/", await link.get_attribute("href"))[1]
+        await self.check_addresses()
         await self.wait_until_sent()
 
         return self.page
+
+    async def check_addresses(self):
+        """Stops at the sign-in when a `go()` further in the scenario has an address that is not in the staff app."""
+        source = open(sys.argv[0]).read()
+        unknown = {}
+        for line, path in addresses(source):
+            known = await self.page.evaluate(KNOWN_PATHS, path.replace("{program}", self.program))
+            if known is not None:
+                unknown[f"Line {line}: {path}"] = closest_addresses(path, known)
+        if not unknown:
+            return
+        message = "No page of the staff app has these addresses: " + "; ".join(f"{path} (the closest: {near})" for path, near in unknown.items())
+        # On a public page, `go()` takes the addresses of the public site.
+        if re.search(r"open_public_link\(|\.goto\(", source):
+            print(message, flush=True)
+        else:
+            raise ValueError(message)
 
     async def take_back_session(self, kept):
         """Opens the app with the cookies of an earlier run, and says whether the server still knows them."""
@@ -366,9 +394,7 @@ class App:
             return
         known = await self.page.evaluate(KNOWN_PATHS, path)
         if known is not None:
-            last = path.split("?")[0].rsplit("/", 1)[-1]
-            near = [other for other in known if last in other.split("/")] + difflib.get_close_matches(path, known, n=5, cutoff=0.4)
-            raise ValueError(f"No page has the address {path!r}. The closest ones: {', '.join(dict.fromkeys(near)) or known}")
+            raise ValueError(f"No page has the address {path!r}. The closest ones: {closest_addresses(path, known)}")
         change = self.page.evaluate(f"(path) => {ROUTER}.push(path)", path)
         try:
             await asyncio.wait_for(change, 10)
@@ -434,7 +460,10 @@ class App:
         return self.page.locator(".q-dialog").last
 
     async def notices(self):
-        """The text of every notice shown since the page was loaded, oldest first, with those that are gone."""
+        """Every text that a notice showed since the page was loaded, oldest first, with those that are gone.
+
+        A notice that changes is there once for each text, and one that comes again is there again.
+        """
         return await self.page.evaluate("window.shownNotices")
 
     async def wait_for_notice(self, text, timeout=ACTION_TIMEOUT_MS):
@@ -449,7 +478,7 @@ class App:
         return [notice for notice in await self.notices() if text in notice][-1]
 
     async def wait_until_notices_leave(self):
-        """Until no notice covers the page. Quasar adds nothing to `notices()` for one identical to a notice on screen."""
+        """Until no notice covers the page."""
         await expect(self.page.locator(".q-notification")).to_have_count(0, timeout=START_TIMEOUT_MS)
 
     async def open_changes_to_check(self):
@@ -500,7 +529,9 @@ class App:
             await options.last.hover()
             await self.page.mouse.wheel(0, 400)
             await self.page.wait_for_timeout(300)
-        await wanted.click()
+        # « Navigué » rather than « Jamais navigué », when both are there.
+        exact = options.filter(has_text=re.compile(rf"^\s*{re.escape(option)}\s*$")) if isinstance(option, str) else wanted
+        await (exact.first if await exact.count() else wanted).click()
 
     async def describe(self):
         """Prints what the page shows, in text."""
@@ -582,8 +613,43 @@ def mails(to, limit=20):
     return [read(f"/message/{message['ID']}") for message in read(f"/search?{query}")["messages"]]
 
 
+def addresses(source):
+    """The line and the address of each `go()` of a scenario. A value that only the run knows becomes « x »."""
+    tree = ast.parse(source)
+    constants = {
+        target.id: node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+    def text_of(node):
+        if isinstance(node, ast.Name):
+            node = constants.get(node.id)
+        if isinstance(node, ast.JoinedStr):
+            return "".join(part.value if isinstance(part, ast.Constant) else text_of(part.value) or "x" for part in node.values)
+        return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+    for call in ast.walk(tree):
+        if isinstance(call, ast.Call) and getattr(call.func, "attr", "") == "go" and call.args:
+            path = text_of(call.args[0])
+            if path and path.startswith("/"):
+                yield call.lineno, path
+
+
+def closest_addresses(path, known):
+    last = path.split("?")[0].rsplit("/", 1)[-1]
+    near = [other for other in known if last in other.split("/")] + difflib.get_close_matches(path, known, n=5, cutoff=0.4)
+
+    return ", ".join(dict.fromkeys(near)) or ", ".join(known)
+
+
 def unknown_texts(source, app_source):
-    """The texts that a scenario looks for and that the app does not have, each with the closest ones it has."""
+    """The texts that a scenario looks for and that the app does not have, each with the closest ones it has.
+
+    The app puts texts together, such as « Rabaska · Boucle » or « Départ, départ de 9 h »: each part counts alone.
+    """
     quoted = re.findall(r'"((?:[^"\\\n]|\\.)+)"|\'((?:[^\'\\\n]|\\.)+)\'|`([^`]+)`', app_source)
     texts = {re.sub(r"\\(.)", r"\1", "".join(groups)) for groups in quoted}
     # « Ouvrir : {name} » accepts any name.
@@ -595,7 +661,7 @@ def unknown_texts(source, app_source):
     everything = "\n".join(texts).casefold()
 
     tree = ast.parse(source)
-    wanted, wanted_patterns, looked_up = {}, {}, set()
+    wanted, looked_up = {}, set()
     for call in (node for node in ast.walk(tree) if isinstance(node, ast.Call)):
         name = getattr(call.func, "attr", "")
         values = call.args if name in ("get_by_text", "get_by_label", "get_by_placeholder") else []
@@ -605,26 +671,33 @@ def unknown_texts(source, app_source):
             text = value.args[0] if is_pattern else value
             if isinstance(text, ast.Constant) and isinstance(text.value, str):
                 looked_up.add(text)
-                if is_pattern:
-                    wanted_patterns.setdefault(text.value, (text.lineno, re.compile(text.value, re.I if value.args[1:] else 0)))
-                else:
-                    wanted.setdefault(text.value, text.lineno)
+                wanted.setdefault((text.value, bool(is_pattern)), text.lineno)
 
     # What the scenario types, pastes or sends to the API itself.
     own = "\n".join(
         node.value
         for node in ast.walk(tree)
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and node not in looked_up
-    )
-    unknown = [
-        (line, text)
-        for text, line in wanted.items()
-        if text not in own and text.casefold() not in everything and not any(pattern.search(text) for pattern in patterns)
-    ] + [
-        (line, text)
-        for text, (line, pattern) in wanted_patterns.items()
-        if not pattern.search(own) and not any(pattern.search(known) for known in texts)
-    ]
+    ).casefold()
+
+    def is_known(text, is_pattern):
+        if is_pattern and any(re.search(text, known, re.I) for known in texts):
+            return True
+        if is_pattern:
+            text = re.sub(r"\\[a-zA-Z]|\[[^\]]*\]|\{[\d,]+\}|\(\?[:=!]", "\n", text).replace("\\", "")
+            parts = re.split(r"[\n.^$*+?()|\[\]]", text)
+        else:
+            parts = [text]
+        # « * » follows the label of a required field.
+        parts = [part.strip() for whole in parts for part in re.split(r"[·,:*()\d/]+", whole)]
+
+        return all(
+            part.casefold() in everything or part.casefold() in own or any(pattern.search(part) for pattern in patterns)
+            for part in parts
+            if len(part) > 2
+        )
+
+    unknown = [(line, text) for (text, is_pattern), line in wanted.items() if not is_known(text, is_pattern)]
 
     for line, text in sorted(unknown):
         words = {word for word in re.findall(r"\w{4,}", text.casefold())}
