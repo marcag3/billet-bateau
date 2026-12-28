@@ -19,6 +19,11 @@ export type SavedValuesOptions<T> = {
     onReset?: () => void;
 };
 
+type FollowedRow<T> = {
+    hasChanges: ComputedRef<boolean>;
+    changesOf: <V extends { [K in keyof T]?: unknown }>(values: V) => Partial<V>;
+};
+
 /** A number typed as a text, and an empty value, are the same in a field. */
 function asShown(value: unknown): string {
     return JSON.stringify(value ?? '', (_key, part: unknown) =>
@@ -61,7 +66,9 @@ export function useSettledRow<T extends { id: string } | null>(row: () => T): Re
  * or anything else in this tab saves, it waits: a write that fails is undone in the row, and must not be undone in the
  * form.
  *
- * `hasChanges` is false while there is no row.
+ * `hasChanges` is false while there is no row. `changesOf()` keeps what staff changed since the row that the form follows,
+ * among the values to save. A form saves nothing else: while it waits, its other fields are older than the row, and
+ * would undo what another device or this one just changed.
  */
 export function useFollowedRow<T extends object>(
     saved: () => SavedRow<T> | null,
@@ -77,7 +84,7 @@ export function useFollowedRow<T extends object>(
         isSaving: Readonly<Ref<boolean>>;
     },
     { asSaved = {}, isLocked = () => false, onReset }: SavedValuesOptions<T> = {},
-): { hasChanges: ComputedRef<boolean> } {
+): FollowedRow<T> {
     const base = shallowRef<SavedRow<T> | null>(null);
 
     function isSame<K extends keyof T>(field: K, one: T[K], other: T[K]): boolean {
@@ -153,15 +160,22 @@ export function useFollowedRow<T extends object>(
         { immediate: true },
     );
 
-    const hasChanges = computed(() => {
+    /** A field that the row does not have yet, such as a new question, is empty there. */
+    function isChanged(field: keyof T): boolean {
         const values = base.value?.values;
         return (
             values !== undefined &&
-            (Object.keys(values) as (keyof T)[]).some((field) => !isSame(field, form.read(field), values[field]))
+            !isSame(field, form.read(field), (Object.hasOwn(values, field) ? values[field] : null) as T[keyof T])
         );
-    });
+    }
 
-    return { hasChanges };
+    const hasChanges = computed(() => (Object.keys(base.value?.values ?? {}) as (keyof T)[]).some(isChanged));
+
+    function changesOf<V extends { [K in keyof T]?: unknown }>(values: V): Partial<V> {
+        return Object.fromEntries(Object.entries(values).filter(([field]) => isChanged(field as keyof T))) as Partial<V>;
+    }
+
+    return { hasChanges, changesOf };
 }
 
 /**
@@ -174,7 +188,7 @@ export function useSavedValues<T extends GenericObject>(
     form: Pick<FormContext<T>, 'values' | 'errors' | 'resetForm' | 'setFieldValue' | 'isFieldTouched' | 'validateField' | 'isSubmitting'>,
     saved: () => SavedRow<T> | null,
     options: SavedValuesOptions<T> = {},
-): { hasChanges: ComputedRef<boolean> } {
+): FollowedRow<T> {
     return useFollowedRow<T>(
         saved,
         {

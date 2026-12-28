@@ -136,7 +136,7 @@ describe('useControlBookingEditForm', () => {
         expect(mocks.updateBooking).toHaveBeenCalledWith(
             expect.any(Function),
             'booking-1',
-            expect.objectContaining({ tripId: 'trip-1', contactName: 'Alicia' }),
+            { contactName: 'Alicia' },
         );
     });
 
@@ -150,7 +150,7 @@ describe('useControlBookingEditForm', () => {
         expect(mocks.updateBooking).toHaveBeenCalledWith(
             expect.any(Function),
             'booking-1',
-            expect.objectContaining({ contactName: 'Alicia', contactPhone: '123' }),
+            { contactName: 'Alicia' },
         );
 
         mocks.updateBooking.mockClear();
@@ -539,10 +539,10 @@ describe('useControlBookingEditForm', () => {
                 // The guest shows on board at once.
                 expect(boarded()).toEqual(['ticket-1']);
                 expect(form.checkIn.hasBoarded.value).toBe(true);
-                expect([form.tripId.value, form.tripLockReason.value]).toEqual(['trip-2', '']);
+                expect([form.tripId.value, form.settledLocks.value.tripReason]).toEqual(['trip-2', '']);
 
                 await answer(error);
-                expect([form.tripId.value, form.tripLockReason.value]).toEqual([tripId, lock]);
+                expect([form.tripId.value, form.settledLocks.value.tripReason]).toEqual([tripId, lock]);
                 expect(form.contactName.value).toBe('Alicia');
             });
 
@@ -570,7 +570,7 @@ describe('useControlBookingEditForm', () => {
                     }),
                 );
                 await flushPromises();
-                expect([form.saveLockReason.value, form.areTicketsReadOnly.value]).toEqual(['', false]);
+                expect([form.settledLocks.value.saveReason, form.settledLocks.value.areTicketsReadOnly]).toEqual(['', false]);
                 await form.onSaveSubmit();
 
                 expect(notices()).toEqual(['programsControlAdmin.saveLockedByCancellation']);
@@ -578,7 +578,7 @@ describe('useControlBookingEditForm', () => {
                 finish();
                 await cancellation;
                 await flushPromises();
-                expect(form.saveLockReason.value).toBe('programsControlAdmin.saveLockedByCancellation');
+                expect(form.settledLocks.value.saveReason).toBe('programsControlAdmin.saveLockedByCancellation');
             });
         });
 
@@ -974,6 +974,39 @@ describe('useControlBookingEditForm', () => {
 
             expect(shown(form)).toEqual(['Alicia', 'bob@example.com', '+15145550100', 'No', 'Milk']);
             expect(form.hasUnsavedChanges.value).toBe(true);
+        });
+
+        it('leave what another device changes while this one saves something else', async () => {
+            table('bookings').delete('booking-2');
+            const form = await mountForm();
+            let finish!: () => void;
+            saveAction.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+            const other = writeLocally('booking_tickets', (tickets) =>
+                tickets.update('ticket-3', (draft) => void Object.assign(draft, { name: 'Lou' })),
+            );
+            await change('bookings', 'booking-1', { trip_id: 'trip-2', contact_email: 'bob@example.com' });
+            await setAnswers('ticket-1', { 'Swim?': 'Yes', 'Allergies?': 'Milk' });
+            // The form still holds the trip, the address and the answer of before.
+            expect([form.tripId.value, ...shown(form)]).toEqual(['trip-1', ...SAVED]);
+
+            form.contactName.value = 'Alicia';
+            form.customAnswers.value = ['No', 'Nuts'];
+            await form.onSaveSubmit();
+            finish();
+            await other;
+            await flushPromises();
+
+            expect(table('bookings').get('booking-1')).toMatchObject({
+                trip_id: 'trip-2',
+                contact_name: 'Alicia',
+                contact_email: 'bob@example.com',
+            });
+            expect(table('booking_tickets').get('ticket-1')).toMatchObject({
+                custom_fields: JSON.stringify({ 'Swim?': 'No', 'Allergies?': 'Milk' }),
+            });
+            expect([form.tripId.value, ...shown(form)]).toEqual([
+                'trip-2', 'Alicia', 'bob@example.com', '+15145550100', 'No', 'Milk',
+            ]);
         });
 
         it('keep what is typed when the questions change during a save that the device refuses', async () => {

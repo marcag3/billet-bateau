@@ -70,28 +70,31 @@ export function useControlVoyageAdminOps() {
     }
 
     /**
-     * Writes only what differs from the device: another one may have assigned the same boat or guide.
+     * Writes only what differs from the device: another one may have assigned the same boat or guide. Without a list, the
+     * boats or the guides stay as they are.
      *
      * @param saved Of `savedPivots()`.
      */
     function syncVoyagePivots(
         write: WriteRow,
         voyageId: string,
-        pivots: VoyagePivotInput,
+        pivots: Partial<VoyagePivotInput>,
         saved: Awaited<ReturnType<typeof savedPivots>>,
     ): void {
         const savedBoats = saved.boats.filter((row) => row.voyage_id === voyageId);
         const savedGuides = saved.guides.filter((row) => row.voyage_id === voyageId);
+        const boatIds = pivots.boatIds ?? savedBoats.map((row) => String(row.boat_id));
+        const guideIds = pivots.guideIds ?? savedGuides.map((row) => String(row.guide_id));
 
-        for (const row of savedBoats.filter(({ boat_id }) => !pivots.boatIds.includes(String(boat_id)))) {
+        for (const row of savedBoats.filter(({ boat_id }) => !boatIds.includes(String(boat_id)))) {
             write('voyage_boat', (voyageBoat) => voyageBoat.delete(row.id));
         }
 
-        for (const row of savedGuides.filter(({ guide_id }) => !pivots.guideIds.includes(String(guide_id)))) {
+        for (const row of savedGuides.filter(({ guide_id }) => !guideIds.includes(String(guide_id)))) {
             write('voyage_guide', (voyageGuide) => voyageGuide.delete(row.id));
         }
 
-        for (const boatId of pivots.boatIds) {
+        for (const boatId of boatIds) {
             if (savedBoats.some((row) => row.boat_id === boatId)) {
                 continue;
             }
@@ -104,7 +107,7 @@ export function useControlVoyageAdminOps() {
             );
         }
 
-        for (const guideId of pivots.guideIds) {
+        for (const guideId of guideIds) {
             if (savedGuides.some((row) => row.guide_id === guideId)) {
                 continue;
             }
@@ -220,11 +223,14 @@ export function useControlVoyageAdminOps() {
         );
     }
 
-    /** Saves a departure with its boats and guides. Throws once it is over: its form locks only when the device has saved it. */
+    /**
+     * Saves what changed in a departure, its boats and its guides. Throws once it is over: its form locks only when the
+     * device has saved it.
+     */
     async function updateVoyage(
         voyageId: string,
         input: Partial<VoyageUpsertInput>,
-        pivots: VoyagePivotInput,
+        pivots: Partial<VoyagePivotInput>,
     ): Promise<SavedChange> {
         const saved = await savedPivots();
         assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'edit'));

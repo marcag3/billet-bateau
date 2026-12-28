@@ -81,14 +81,14 @@
                                 map-options
                                 :options="tripOptions"
                                 :label="t('programsControlAdmin.trip')"
-                                :disable="isBusy || tripLockReason !== ''"
+                                :disable="isBusy || settledLocks.tripReason !== ''"
                                 :error="tripIdProps.error || tripBlockedReason !== ''"
                                 :error-message="tripIdProps.errorMessage || tripBlockedReason"
                                 :display-value="selectedTrip === null ? '' : undefined"
-                                :aria-describedby="tripLockReason ? 'booking-trip-lock' : undefined"
+                                :aria-describedby="settledLocks.tripReason ? 'booking-trip-lock' : undefined"
                             />
-                            <p v-if="tripLockReason" id="booking-trip-lock" class="text-body2 -mt-4! mb-3!">
-                                {{ tripLockReason }}
+                            <p v-if="settledLocks.tripReason" id="booking-trip-lock" class="text-body2 -mt-4! mb-3!">
+                                {{ settledLocks.tripReason }}
                             </p>
                             <q-input
                                 v-model="contactName"
@@ -124,18 +124,18 @@
                                 v-model:answers="customAnswers"
                                 :questions="bookingQuestions"
                                 :errors="customAnswerErrors"
-                                :disabled="areFieldsLocked || areTicketsReadOnly"
+                                :disabled="areFieldsLocked || settledLocks.areTicketsReadOnly"
                             />
-                            <p v-if="saveLockReason" id="booking-save-lock" class="text-body2 mb-2!">
-                                {{ saveLockReason }}
+                            <p v-if="settledLocks.saveReason" id="booking-save-lock" class="text-body2 mb-2!">
+                                {{ settledLocks.saveReason }}
                             </p>
                             <div class="row gap-2">
                                 <AppSubmitButton
                                     no-caps
                                     class="min-h-11!"
                                     :label="t('programsControlAdmin.saveBooking')"
-                                    :disable="isDeleting || saveLockReason !== ''"
-                                    :aria-describedby="saveLockReason ? 'booking-save-lock' : undefined"
+                                    :disable="isDeleting || settledLocks.saveReason !== ''"
+                                    :aria-describedby="settledLocks.saveReason ? 'booking-save-lock' : undefined"
                                 />
                                 <q-btn
                                     v-if="canCancelBooking"
@@ -183,7 +183,7 @@
                             v-for="line in ticketLines"
                             :key="line.ticket.id"
                             :line="line"
-                            :can-edit="!areTicketsReadOnly"
+                            :can-edit="!settledLocks.areTicketsReadOnly"
                             :can-remove="canRemoveTicket"
                             :lock-reason-id="ticketsLockReason ? 'booking-tickets-lock' : 'booking-cancel-blocked'"
                             @edit="openEditTicket(line.ticket)"
@@ -284,8 +284,8 @@ const {
     departureLabel,
     tripCard,
     checkIn,
-    isCancelledByTrip,
-    areFieldsReadOnly,
+    currentLocks,
+    settledLocks,
     canRestoreBooking,
     restoreBlockedReason,
     isRestoring,
@@ -295,7 +295,6 @@ const {
     tripId,
     tripIdProps,
     tripOptions,
-    tripLockReason,
     selectedTrip,
     tripBlockedReason,
     contactName,
@@ -311,7 +310,6 @@ const {
     isSubmitting,
     isDeleting,
     isCancelling,
-    saveLockReason,
     cancelBlockedReason,
     canCancelBooking,
     canDeleteBooking,
@@ -326,7 +324,6 @@ const {
     ticketsLockReason,
     addTicketBlockedReason,
     canRemoveTicket,
-    areTicketsReadOnly,
     openAddTicket,
     openEditTicket,
     confirmDeleteTicket,
@@ -361,7 +358,7 @@ const {
 const statusExplanation = computed((): string => {
     switch (status.value) {
         case 'cancelled':
-            return isCancelledByTrip.value
+            return currentLocks.value.isCancelledByTrip
                 ? t('programsControlAdmin.bookingCancelledByTripBanner')
                 : t('programsControlAdmin.bookingCancelledBanner');
         case 'pending':
@@ -380,9 +377,9 @@ const blockedReasons = computed(() =>
 );
 
 const isBusy = computed(() => isSubmitting.value || isDeleting.value);
-const areFieldsLocked = computed(() => isBusy.value || areFieldsReadOnly.value);
+const areFieldsLocked = computed(() => isBusy.value || settledLocks.value.isCancelledByTrip);
 /** The reason is written under the first field. */
-const fieldsLockId = computed(() => (areFieldsReadOnly.value ? 'booking-trip-lock' : undefined));
+const fieldsLockId = computed(() => (settledLocks.value.isCancelledByTrip ? 'booking-trip-lock' : undefined));
 const addTicketLockId = computed(() => {
     if (ticketsLockReason.value !== '') {
         return 'booking-tickets-lock';

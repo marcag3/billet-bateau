@@ -176,10 +176,6 @@ export function useControlBookingEditForm(
 
     const isCancelled = computed(() => isBookingCancelled(currentBooking.value?.deleted_at));
 
-    const isCancelledByTrip = computed(
-        () => currentBooking.value != null && isCancelledWithTrip(currentBooking.value),
-    );
-
     const showNotFound = computed(() => isBookingReady.value && currentBooking.value == null);
 
     const { data: ticketsRaw } = useLiveQuery(
@@ -290,11 +286,13 @@ export function useControlBookingEditForm(
         return `${date}, ${time} · ${controlPanelProductTitle(trip)}`;
     });
 
-    const tripChanged = computed(
-        () =>
-            String(tripId.value ?? '').trim() !==
-            String(currentBooking.value?.trip_id ?? '').trim(),
-    );
+    const savedTripId = (): string => String(currentBooking.value?.trip_id ?? '').trim();
+
+    /** Whether staff chose another trip, not whether another device moved the booking. */
+    const tripChanged = computed(() => {
+        const { tripId: chosenTripId } = changesOf({ tripId: String(tripId.value ?? '').trim() });
+        return chosenTripId !== undefined && chosenTripId !== savedTripId();
+    });
 
     const selectedTrip = computed(
         () =>
@@ -340,7 +338,7 @@ export function useControlBookingEditForm(
 
     /** The status of the booking says the rest. */
     const restoreBlockedReason = computed((): string =>
-        restoreBlock.value !== null && isCancelled.value && !isCancelledByTrip.value && !tripChanged.value
+        restoreBlock.value !== null && isCancelled.value && !currentLocks.value.isCancelledByTrip && !tripChanged.value
             ? t(restoreBlock.value)
             : '',
     );
@@ -356,11 +354,17 @@ export function useControlBookingEditForm(
     const confirmBlock = (tripBlock: string | null): string | null =>
         bookingActionBlock(situation.value, 'confirm', { tripBlock, nowMs: Date.now() });
 
-    const tripLockReasonOf = (current: BookingSituation): string => sentences(bookingActionReasons(current, 'changeTrip'));
-    const tripLockReason = computed(() => tripLockReasonOf(settledSituation.value));
-
-    const areTicketsReadOnly = computed(() => bookingActionBlock(settledSituation.value, 'editTicket') !== null);
-    const areFieldsReadOnly = computed(() => isCancelledWithTrip(settledSituation.value.booking));
+    /** What the situation of the booking locks, and why: empty when it does not. */
+    const locksOf = (of: BookingSituation) => ({
+        isCancelledByTrip: isCancelledWithTrip(of.booking),
+        areTicketsReadOnly: bookingActionBlock(of, 'editTicket') !== null,
+        tripReason: sentences(bookingActionReasons(of, 'changeTrip')),
+        saveReason: sentences(bookingActionReasons(of, 'save', { changesTrip: tripChanged.value })),
+    });
+    /** As the rows show, even before the device has saved them: for what the page says, and to check before a write. */
+    const currentLocks = computed(() => locksOf(situation.value));
+    /** Once the device has saved them: for the fields and the buttons of the form. */
+    const settledLocks = computed(() => locksOf(settledSituation.value));
 
     function addTicketReasons(isFull: boolean): string {
         return sentences(
@@ -382,10 +386,6 @@ export function useControlBookingEditForm(
     const removeTicketBlockedReason = computed(() => sentences(bookingActionReasons(situation.value, 'removeTicket')));
 
     const canRemoveTicket = computed(() => isSituationLoaded.value && removeTicketBlockedReason.value === '');
-
-    const saveLockReasonOf = (current: BookingSituation): string =>
-        sentences(bookingActionReasons(current, 'save', { changesTrip: tripChanged.value }));
-    const saveLockReason = computed(() => saveLockReasonOf(settledSituation.value));
 
     const tripOptions = computed(() => {
         const currentTripId = String(currentBooking.value?.trip_id ?? '').trim();
@@ -414,13 +414,13 @@ export function useControlBookingEditForm(
               };
     });
 
-    const { hasChanges: hasChangedFields } = useSavedValues(
+    const { hasChanges: hasChangedFields, changesOf } = useSavedValues(
         form,
         () => savedValues.value && { id: bookingId.value, values: savedValues.value },
         {
             asSaved: { contact_phone: (phone) => cleanPhone(String(phone ?? '')) },
             // Someone boarded meanwhile: saving another trip would take them away from their booking.
-            isLocked: (field) => field === 'tripId' && tripLockReason.value !== '',
+            isLocked: (field) => field === 'tripId' && bookingActionBlock(settledSituation.value, 'changeTrip') !== null,
         },
     );
 
@@ -447,7 +447,7 @@ export function useControlBookingEditForm(
         return savedAnswers.value !== null;
     }
 
-    const { hasChanges: hasChangedAnswers } = useFollowedRow(
+    const { hasChanges: hasChangedAnswers, changesOf: changedAnswersOf } = useFollowedRow(
         () => savedAnswers.value && { id: bookingId.value, values: savedAnswers.value },
         {
             read: (question) => customAnswersFromFieldMap([question], answersByQuestion.value)[0],
@@ -536,8 +536,6 @@ export function useControlBookingEditForm(
         });
     });
 
-    const savedTripId = (): string => String(currentBooking.value?.trip_id ?? '').trim();
-
     /** Someone may have boarded with this booking, or the chosen trip been cancelled, while a write waited for its turn. */
     function assertUnlocked(lockReason: string): void {
         if (lockReason !== '') {
@@ -545,12 +543,9 @@ export function useControlBookingEditForm(
         }
     }
 
-    /** Another trip that staff chose, or null. Read at the click: another device may move the booking during the validation. */
-    let chosenTripId: string | null = null;
-
-    const save = handleSubmit(async (values: BookingEditFormValues) => {
+    const onSaveSubmit = handleSubmit(async (values: BookingEditFormValues) => {
         // The button is only grey once the device has saved what locks the booking.
-        const lockReason = saveLockReasonOf(situation.value);
+        const lockReason = currentLocks.value.saveReason;
         if (lockReason !== '') {
             $q.notify({ type: 'negative', message: lockReason });
             return;
@@ -567,7 +562,7 @@ export function useControlBookingEditForm(
             return;
         }
 
-        if (chosenTripId !== null && tripBlockedReason.value !== '') {
+        if (tripBlockedReason.value !== '') {
             $q.notify({ type: 'negative', message: tripBlockedReason.value });
             return;
         }
@@ -579,23 +574,23 @@ export function useControlBookingEditForm(
                 if (savedAnswers.value === null) {
                     throw new LocalDataNotReadyError();
                 }
-                tickets.value.forEach((ticket) => updateBookingTicket(write, ticket.id, { customFieldMap }));
+                const answers = { ...savedAnswers.value, ...(changedAnswersOf(customFieldMap) as Record<string, string>) };
+                tickets.value.forEach((ticket) => updateBookingTicket(write, ticket.id, { customFieldMap: answers }));
             }
         };
 
         await saveAndAnnounce(
             async () => {
-                const tripId = chosenTripId ?? savedTripId();
+                const { tripId, ...contact } = changesOf(values);
                 const changes = {
-                    tripId,
-                    contactName: values.contact_name,
-                    contactEmail: values.contact_email,
-                    contactPhone: values.contact_phone,
+                    contactName: contact.contact_name,
+                    contactEmail: contact.contact_email,
+                    contactPhone: contact.contact_phone,
                 };
-                if (tripId !== savedTripId()) {
+                if (tripId !== undefined && tripId !== savedTripId()) {
                     return takeSeats(
                         () => {
-                            assertUnlocked(tripLockReasonOf(situation.value));
+                            assertUnlocked(currentLocks.value.tripReason);
                             assertUnlocked(tripBlockedReason.value);
                             return { tripId, count: tickets.value.length };
                         },
@@ -603,6 +598,7 @@ export function useControlBookingEditForm(
                             writeTogether((write) => {
                                 updateBooking(write, bookingId.value, {
                                     ...changes,
+                                    tripId,
                                     ...(isCancelled.value ? { deletedAt: null } : {}),
                                 });
                                 clearSeatReleases(write, tickets.value.filter(isSeatReleased).map((ticket) => ticket.id));
@@ -625,11 +621,6 @@ export function useControlBookingEditForm(
             },
         );
     });
-
-    async function onSaveSubmit(event?: Event): Promise<void> {
-        chosenTripId = tripChanged.value ? String(tripId.value ?? '').trim() : null;
-        await save(event);
-    }
 
     async function onConfirmBooking(): Promise<void> {
         isConfirming.value = true;
@@ -803,8 +794,7 @@ export function useControlBookingEditForm(
         }
         const ticketId = editedTicketId.value;
         const { customFieldMap } = answerValidation.value;
-        const isReadOnly = bookingActionBlock(situation.value, 'editTicket') !== null;
-        const lockReason = ticketId === null || isReadOnly ? ticketsLockReason.value : '';
+        const lockReason = ticketId === null || currentLocks.value.areTicketsReadOnly ? ticketsLockReason.value : '';
         if (lockReason !== '') {
             $q.notify({ type: 'negative', message: lockReason });
             return;
@@ -917,8 +907,8 @@ export function useControlBookingEditForm(
         departureLabel,
         tripCard,
         checkIn,
-        isCancelledByTrip,
-        areFieldsReadOnly,
+        currentLocks,
+        settledLocks,
         canRestoreBooking,
         restoreBlockedReason,
         isRestoring,
@@ -928,7 +918,6 @@ export function useControlBookingEditForm(
         tripId,
         tripIdProps,
         tripOptions,
-        tripLockReason,
         selectedTrip,
         tripBlockedReason,
         contactName,
@@ -944,7 +933,6 @@ export function useControlBookingEditForm(
         isSubmitting,
         isDeleting,
         isCancelling,
-        saveLockReason,
         cancelBlockedReason,
         canCancelBooking,
         canDeleteBooking,
@@ -959,7 +947,6 @@ export function useControlBookingEditForm(
         ticketsLockReason,
         addTicketBlockedReason,
         canRemoveTicket,
-        areTicketsReadOnly,
         openAddTicket,
         openEditTicket,
         confirmDeleteTicket,

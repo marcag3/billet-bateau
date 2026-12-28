@@ -267,7 +267,7 @@ describe('AppControlVoyageEditForm when another device changes the voyage', () =
         mocks.updateVoyage.mockClear();
         const saved = await save(form);
         expect(saved.startedAt).toBeUndefined();
-        expect(mocks.updateVoyage.mock.calls[0][2]).toEqual({ boatIds: ['boat-1', 'boat-2'], guideIds: ['guide-1'] });
+        expect(mocks.updateVoyage.mock.calls[0][2]).toEqual({ boatIds: ['boat-1', 'boat-2'] });
     });
 
     it('shows what is saved once the voyage is cancelled, and has nothing left to lose', async () => {
@@ -565,7 +565,7 @@ describe('the actions on the voyage', () => {
     });
 });
 
-describe('AppControlVoyageEditForm while the device saves the arrival', () => {
+describe('AppControlVoyageEditForm while the device saves another change', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.programTimezone = ref('America/Toronto');
@@ -600,5 +600,30 @@ describe('AppControlVoyageEditForm while the device saves the arrival', () => {
         expect(readyCollection('voyages').get('voyage-1')?.status).toBe(status);
         expect(boatSelect(form).props()).toMatchObject({ modelValue: boatIds, disable: !isRefused });
         expect(timeInputs(form).started.element.value).toBe(started);
+    });
+
+    it.each([
+        { change: 'departure', before: null, after: new Date('2026-06-15T18:00:42.000Z') },
+        { change: 'undo of the departure', before: new Date('2026-06-15T18:00:42.000Z'), after: null },
+    ])('saves only what staff changed, and not the time that the $change just replaced', async ({ before, after }) => {
+        const form = await mountForm({ started_at: before });
+        await timeInputs(form).scheduled.setValue('2026-06-15T09:45');
+        let finish!: () => void;
+        saveAction.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+        const change = writeLocally('voyages', (voyages) =>
+            voyages.update('voyage-1', (draft) => void Object.assign(draft, { started_at: after })),
+        );
+        // Another device assigns a boat and changes the route meanwhile.
+        const { voyage_boat, voyages } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
+        voyage_boat.value.insert({ id: 'pivot-1', voyage_id: 'voyage-1', boat_id: 'boat-1' });
+        voyages.value.update('voyage-1', (draft) => void Object.assign(draft, { water_route_id: 'route-2' }));
+        await flushPromises();
+        await save(form);
+
+        const [, fields, assignments] = mocks.updateVoyage.mock.calls[0] as [string, object, object];
+        const sent = Object.entries({ ...fields, ...assignments }).filter(([, value]) => value !== undefined);
+        expect(sent).toEqual([['scheduledDepartureAt', '2026-06-15T13:45:00.000Z']]);
+        finish();
+        await change;
     });
 });

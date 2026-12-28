@@ -179,7 +179,7 @@ import {
 } from '../../models/voyages/voyages.validation';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import {
-    changedProgramInputToIso,
+    programInputToIso,
     instantToProgramInputValue,
 } from '../../utilities/datetime-input';
 import { boardedPeople } from '../../utilities/boarded-people';
@@ -398,7 +398,7 @@ const savedAssignments = computed(() => {
         : { boatIds: assignedIds(boatRows, 'boat_id'), guideIds: assignedIds(guideRows, 'guide_id') };
 });
 
-const { hasChanges: hasTypedChanges } = useSavedValues(
+const { hasChanges: hasTypedChanges, changesOf } = useSavedValues(
     form,
     () => {
         const voyage = currentVoyage.value;
@@ -423,7 +423,7 @@ const { hasChanges: hasTypedChanges } = useSavedValues(
 
 const times = { scheduledDepartureAt, startedAt, arrivedAt };
 
-const { hasChanges: hasChangedTimes } = useFollowedRow(
+const { hasChanges: hasChangedTimes, changesOf: changedTimesOf } = useFollowedRow(
     () => {
         const voyage = currentVoyage.value;
         const timezone = programTimezone.value;
@@ -485,27 +485,20 @@ const guideOptions = computed(() =>
 );
 
 const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
-    const voyage = currentVoyage.value;
-    const timezone = programTimezone.value;
+    const changes = changesOf(values);
+    const isoOf = (input: string) => programInputToIso(input, programTimezone.value);
+    // An untouched time is not sent: the input stops at the minute, and would lose the stored seconds.
+    const changedTimes = changedTimesOf({
+        scheduledDepartureAt: isoOf(scheduledDepartureAt.value),
+        startedAt: isoOf(startedAt.value),
+        arrivedAt: isoOf(arrivedAt.value),
+    });
     await saveAndAnnounce(
         () =>
             updateVoyage(
                 voyageId.value,
-                {
-                    tripId: values.tripId,
-                    waterRouteId: values.waterRouteId,
-                    scheduledDepartureAt: changedProgramInputToIso(
-                        scheduledDepartureAt.value,
-                        voyage?.scheduled_departure_at,
-                        timezone,
-                    ),
-                    startedAt: changedProgramInputToIso(startedAt.value, voyage?.started_at, timezone),
-                    arrivedAt: changedProgramInputToIso(arrivedAt.value, voyage?.arrived_at, timezone),
-                },
-                {
-                    boatIds: values.boatIds,
-                    guideIds: values.guideIds,
-                },
+                { tripId: changes.tripId, waterRouteId: changes.waterRouteId, ...changedTimes },
+                { boatIds: changes.boatIds, guideIds: changes.guideIds },
             ),
         {
             kind: 'saved',
