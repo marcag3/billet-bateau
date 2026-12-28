@@ -46,4 +46,16 @@ class SentryEventScrubberTest extends TestCase
             SentryEventScrubber::scrub($event)->getExtra(),
         );
     }
+
+    public function test_removes_the_access_key_from_the_signed_address_of_an_upload(): void
+    {
+        $signature = str_repeat('0f', 32);
+        $event = Event::createEvent();
+        $event->setExtra(['target' => "https://storage.example.com/app/a.jpg?X-Amz-Credential=AKIAEXAMPLE%2F20261227&X-Amz-Expires=900&X-Amz-Signature={$signature}"]);
+
+        $this->assertSame(
+            ['target' => 'https://storage.example.com/app/a.jpg?X-Amz-Credential=[Filtered]&X-Amz-Expires=[Filtered]&X-Amz-Signature=[Filtered]'],
+            SentryEventScrubber::scrub($event)->getExtra(),
+        );
+    }
 }

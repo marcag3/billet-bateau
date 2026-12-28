@@ -7,8 +7,8 @@ use Sentry\Event;
 use Sentry\Stacktrace;
 
 /**
- * Masks the secrets in every part of the errors and the traces sent to Sentry. `resources/js/sentry.ts` does the
- * same in the browser for the tokens of emailed links.
+ * Masks the secrets in every part of the errors and the traces sent to Sentry. `resources/js/sentry.ts` does it in the
+ * browser.
  */
 final class SentryEventScrubber
 {

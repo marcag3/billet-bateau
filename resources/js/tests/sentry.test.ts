@@ -46,7 +46,7 @@ describe("addresses that carry a token", () => {
         ["invitation", `/app/invite/${TOKEN}`, "/app/invite/[Filtered]"],
         ["change of email", `/app/confirm-email/${TOKEN}`, "/app/confirm-email/[Filtered]"],
         ["cancellation", `/bookings/cancel/${TOKEN}`, "/bookings/cancel/[Filtered]"],
-        ["attendance", `/bookings/confirm/${TOKEN}?lang=fr`, "/bookings/confirm/[Filtered]?lang=fr"],
+        ["attendance", `/bookings/confirm/${TOKEN}?lang=fr`, "/bookings/confirm/[Filtered]?lang=[Filtered]"],
         [
             "password reset",
             `/app/reset-password?token=${TOKEN}&email=${encodeURIComponent(EMAIL)}`,
@@ -83,13 +83,52 @@ describe("addresses that carry a token", () => {
         vi.stubEnv("VITE_SENTRY_RELEASE", release);
         startSentry();
         const error = new Error("Broken");
-        error.stack = "Error: Broken\n    at open (https://example.com/build/assets/auth.store-SNjKHijX.js:12:3)";
+        error.stack = `Error: Broken\n    at open (${window.location.origin}/build/assets/auth.store-SNjKHijX.js:12:3)`;
         Sentry.captureException(error);
 
         const report = await reported();
 
         expect(report).toContain(release);
         expect(report).toContain("auth.store-SNjKHijX.js");
+    });
+});
+
+describe("the signed address of an upload", () => {
+    const STORAGE = "https://account.r2.cloudflarestorage.com";
+    const SIGNED =
+        `${STORAGE}/app/programs/lighthouse.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLE%2F20261227` +
+        `&X-Amz-SignedHeaders=host&X-Amz-Signature=${"0f".repeat(32)}`;
+
+    it.each([
+        ["left out by default", undefined],
+        ["left out when personal data is collected", "true"],
+    ])("is %s, but not the storage nor its answer", async (_case, collected) => {
+        vi.stubEnv("VITE_SENTRY_SEND_DEFAULT_PII", collected);
+        startSentry();
+        Sentry.addBreadcrumb({
+            category: "fetch",
+            type: "http",
+            data: { method: "PUT", url: SIGNED, status_code: 403 },
+        });
+        Sentry.addBreadcrumb({ category: "console", message: `Failed to fetch '${SIGNED}', again` });
+
+        const error = new Error(`The storage refused the image: HTTP 403 AccessDenied (${SIGNED})`);
+        error.stack = `Error: refused\n    at put (${SIGNED}:12:3)`;
+        Sentry.captureException(error, {
+            extra: { target: new URL(SIGNED), returnTo: `/app/login?redirect=${encodeURIComponent(SIGNED)}` },
+            contexts: { vue: { propsData: { address: encodeURIComponent(SIGNED) } } },
+        });
+
+        const report = await reported();
+
+        expect(report).toContain(
+            `{"method":"PUT","url":"${STORAGE}/[Filtered]","status_code":403}`,
+        );
+        expect(report).toContain("The storage refused the image: HTTP 403 AccessDenied");
+        expect(report).toContain('"returnTo":"/app/login?redirect=[Filtered]"');
+        expect(report).not.toContain("AKIAEXAMPLE");
+        expect(report).not.toContain("X-Amz-Credential");
+        expect(report).not.toMatch(/programs\/lighthouse/);
     });
 });
 
@@ -112,7 +151,7 @@ describe("an error of PowerSync", () => {
         reportPowerSyncError("Sync error", {
             name: "ConnectionClosedError",
             message: "Called operation on closed remote",
-            stack: "ConnectionClosedError: Called operation on closed remote\n    at control (https://example.com/build/assets/worker-DY3Ko4ED.js:12:3)",
+            stack: `ConnectionClosedError: Called operation on closed remote\n    at control (${window.location.origin}/build/assets/worker-DY3Ko4ED.js:12:3)`,
         });
 
         const { exception, fingerprint } = await reportedEvent();
@@ -121,7 +160,7 @@ describe("an error of PowerSync", () => {
         expect(failure.type).toBe("PowerSyncError");
         expect(failure.value).toBe("Sync error: ConnectionClosedError: Called operation on closed remote");
         expect(failure.stacktrace?.frames.map(({ filename }) => filename)).toEqual([
-            "https://example.com/build/assets/worker-DY3Ko4ED.js",
+            `${window.location.origin}/build/assets/worker-DY3Ko4ED.js`,
         ]);
         expect(fingerprint).toEqual(["PowerSyncError", failure.value]);
     });

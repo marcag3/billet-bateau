@@ -27,27 +27,46 @@ const FILTERED = "[Filtered]";
 /** Longer than a commit hash and than the names of the built files. */
 const TOKEN = /[A-Za-z0-9]{64,}/g;
 
+/** Its scheme and host, without the user that may precede the host, then the rest. */
+const ADDRESS = /\b((?:https?|wss?):\/\/)(?:[^\s"<>/?#@]*@)?([^\s"<>/?#]+)([/?#][^\s"<>]*)?/gi;
+
 /** Also matches in an address that is itself a parameter of another one (`?redirect=%2F…%3Ftoken%3D…`). */
-const SECRET_QUERY_PARAMETER = /((?:^|[?&]|%3F|%26)(?:token|email)(?:=|%3D))[^&#\s"'<>]+/gi;
+const QUERY_PARAMETER = /((?:^|[?&]|%3F|%26)[\w.~%[\]-]+?(?:=|%3D))[^&#\s"<>]+/gi;
 
 /**
- * Links sent by email carry their token in the path or in the parameters, and the SDK copies addresses in many
- * places: request, referrer, breadcrumbs, messages, stack frames, props of the component.
+ * Keeps of an address what is known to be harmless: the path of a page or a script of the app, and the host of any
+ * other server, whose path names a file of the storage. What follows the `#` holds the token of an emailed link.
  */
-function withoutTokens(value: unknown): unknown {
+function withoutPrivateParts(_address: string, scheme: string, host: string, rest = ""): string {
+    const origin = scheme + host;
+
+    if (origin === window.location.origin) {
+        return origin + rest.replace(/#.*$/, "");
+    }
+
+    return rest.length > 1 ? `${origin}/${FILTERED}` : origin + rest;
+}
+
+/**
+ * Links sent by email carry their token in the path or in the parameters, uploads carry their signature, and the SDK
+ * copies addresses in many places: request, referrer, breadcrumbs, messages, stack frames, props of the component.
+ * The names of the parameters stay, never their values.
+ */
+function withoutSecrets(value: unknown): unknown {
     if (typeof value === "string") {
         return value
-            .replace(SECRET_QUERY_PARAMETER, `$1${FILTERED}`)
+            .replace(ADDRESS, withoutPrivateParts)
+            .replace(QUERY_PARAMETER, `$1${FILTERED}`)
             .replace(TOKEN, FILTERED);
     }
 
     if (Array.isArray(value)) {
-        return value.map(withoutTokens);
+        return value.map(withoutSecrets);
     }
 
     if (value !== null && typeof value === "object") {
         return Object.fromEntries(
-            Object.entries(value).map(([key, item]) => [key, withoutTokens(item)]),
+            Object.entries(value).map(([key, item]) => [key, withoutSecrets(item)]),
         );
     }
 
@@ -58,12 +77,7 @@ function withoutTokens(value: unknown): unknown {
 function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
     const { sdkProcessingMetadata, ...sent } = event;
 
-    return { ...(withoutTokens(sent) as Sentry.ErrorEvent), sdkProcessingMetadata };
-}
-
-/** Links sent by email carry their token after the `#` too: it must not leave the browser. */
-function withoutFragment(url: unknown): unknown {
-    return typeof url === "string" ? url.replace(/#.*$/, "") : url;
+    return { ...(withoutSecrets(sent) as Sentry.ErrorEvent), sdkProcessingMetadata };
 }
 
 export function initSentry(app: App): void {
@@ -81,20 +95,7 @@ export function initSentry(app: App): void {
             ? {}
             : { dataCollection: restrictedDataCollection }),
         environment: import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
-        beforeSend(event) {
-            if (event.request?.url != null) {
-                event.request.url = String(withoutFragment(event.request.url));
-            }
-            return scrubEvent(event);
-        },
-        beforeBreadcrumb(breadcrumb) {
-            for (const key of ["from", "to", "url"]) {
-                if (breadcrumb.data?.[key] != null) {
-                    breadcrumb.data[key] = withoutFragment(breadcrumb.data[key]);
-                }
-            }
-            return breadcrumb;
-        },
+        beforeSend: scrubEvent,
         ignoreErrors: [
             // Facebook/Meta in-app browser injects scripts (e.g. sendDataToNative) that
             // assume window.webkit.messageHandlers exists outside a native WKWebView bridge.

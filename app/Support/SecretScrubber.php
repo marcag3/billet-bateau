@@ -24,10 +24,10 @@ final class SecretScrubber
     private const string PASSWORD_HASH = '/\$(?:2[abxy]|argon2id?)\$[A-Za-z0-9.\/+=,$]+/';
 
     /**
-     * `code` and `state` come back from the Google sign-in. Also matches in an address that is itself a parameter
-     * of another one (`?redirect=%2F…%3Ftoken%3D…`).
+     * `code` and `state` come back from the Google sign-in, and `X-Amz-…` sign an upload. Also matches in an address
+     * that is itself a parameter of another one (`?redirect=%2F…%3Ftoken%3D…`).
      */
-    private const string SECRET_QUERY_PARAMETER = '/((?:^|[?&]|%3F|%26)(?:token|email|code|state)(?:=|%3D))[^&#\s"\'<>]+/i';
+    private const string SECRET_QUERY_PARAMETER = '/((?:^|[?&]|%3F|%26)(?:token|email|code|state|x-amz-[a-z\d-]+)(?:=|%3D))[^&#\s"\'<>]+/i';
 
     /**
      * @template TValue
