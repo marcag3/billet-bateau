@@ -286,6 +286,10 @@ export default {
             retry: "Try again",
             reload: "Reload",
         },
+        listsFailed: {
+            title: "Some data on this device could not load.",
+            hint: "Pages may be empty or incomplete. Reload the app, even without an internet connection.",
+        },
         syncingUserScope: "Syncing your programs…",
         syncingUserScopeHint: "Fetching your workspace from the server.",
         syncingProgramScope: "Loading program data…",

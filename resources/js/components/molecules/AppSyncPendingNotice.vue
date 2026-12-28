@@ -1,19 +1,20 @@
 <template>
     <!-- The banner of Quasar is an alert: this region is read instead, also when the message replaces the loading. -->
-    <div role="status">
+    <div v-if="!hasListFailed" role="status">
         <AppAlertBanner v-if="missingHint !== null" variant="info" role="none">
             <div class="text-weight-medium">{{ missingTitle }}</div>
             <div>{{ missingHint }}</div>
         </AppAlertBanner>
         <AppSyncLoadingBanner v-else role="none" :title="loadingTitle" :hint="loadingHint" />
     </div>
-    <slot v-if="missingHint === null" />
+    <slot v-if="missingHint === null && !hasListFailed" />
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSyncObstacle } from "../../composables/useSyncObstacle";
+import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import AppAlertBanner from "../ui/AppAlertBanner.vue";
 import AppSyncLoadingBanner from "../ui/AppSyncLoadingBanner.vue";
 
@@ -37,6 +38,14 @@ defineSlots<{ default?(): unknown }>();
 
 const { t } = useI18n();
 const obstacle = useSyncObstacle();
+const { failedLists } = getAppPowerSyncContext();
+
+/** What stands for data waits for one of these lists. Nothing is on its way then: `AppFailedListsNotice` says it. */
+const hasListFailed = computed(
+    () =>
+        failedLists.value.has("programs") ||
+        failedLists.value.has("program_user"),
+);
 
 const missingHint = computed((): string | null => {
     if (!props.isMissing) {

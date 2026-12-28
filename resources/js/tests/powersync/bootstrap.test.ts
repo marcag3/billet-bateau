@@ -15,6 +15,7 @@ import {
     activeProgramIdRef,
     collectionRefs,
     currentUserIdRef,
+    failedLists,
     hasBootstrappedCollection,
     initialUserScopeSyncComplete,
     outboxPendingCount,
@@ -244,6 +245,15 @@ it("exchanges data after a retry that found out who is signed in", async () => {
 });
 
 describe("a change of account during a start", () => {
+    it("forgets the lists that could not load", async () => {
+        await bootstrapAppPowerSync();
+        failedLists.value = new Set(["trips"]);
+
+        await teardownAppPowerSync();
+
+        expect(failedLists.value.size).toBe(0);
+    });
+
     it("closes and clears the database once the start is over on sign-out", async () => {
         const start = bootstrapAppPowerSync();
         const signOut = teardownAppPowerSync({ clearLocalData: true });

@@ -66,14 +66,15 @@ SCOPE = re.search(r'Service-Worker-Allowed "([^"]+)"', CADDY)[1]
 ASSETS = re.search(r'Cache-Control "([^"]+)"', CADDY)[1]
 
 # The local database runs in a worker: its SQL goes through these messages.
-WRITE_FAULT = """(() => {
-    const isRefused = (value, depth = 0) =>
-        typeof value === 'string' ? new RegExp(window.failingWrite, 'i').test(value)
-        : value !== null && typeof value === 'object' && depth < 7 && Object.values(value).some((part) => isRefused(part, depth + 1));
+SQL_FAULT = """(() => {
+    const isRefused = (value, pattern, depth = 0) =>
+        typeof value === 'string' ? new RegExp(pattern, 'i').test(value)
+        : value !== null && typeof value === 'object' && depth < 7 && Object.values(value).some((part) => isRefused(part, pattern, depth + 1));
     for (const { prototype } of [MessagePort, Worker]) {
         const { postMessage } = prototype;
         prototype.postMessage = function (message, ...rest) {
-            if (window.failingWrite && isRefused(message)) throw new Error('Simulated write failure');
+            if (window.failingWrite && isRefused(message, window.failingWrite)) throw new Error('Simulated write failure');
+            if (sessionStorage.failingRead && isRefused(message, sessionStorage.failingRead)) throw new Error('Simulated read failure');
             return postMessage.call(this, message, ...rest);
         };
     }
@@ -256,7 +257,7 @@ class App:
         )
         self.context.set_default_timeout(ACTION_TIMEOUT_MS)
         self.context.set_default_navigation_timeout(START_TIMEOUT_MS)
-        await self.context.add_init_script(WRITE_FAULT)
+        await self.context.add_init_script(SQL_FAULT)
         await self.context.add_init_script(KEEP_NOTICES)
         self.page = self.context.pages[0]
         self.page.on("pageerror", lambda error: print("page error:", error, flush=True))
@@ -445,6 +446,14 @@ class App:
         """Makes the writes to this table fail on the device, until `fail_writes(None)` or a page load."""
         pattern = rf"^\s*(insert into|update|delete from)\s+\W?{table}\W" if table else None
         await self.page.evaluate("(pattern) => { window.failingWrite = pattern }", pattern)
+
+    async def fail_reads(self, table):
+        """Makes the list of this table fail to load on the device, until `fail_reads(None)`.
+
+        The lists load when the app starts: reload the page after it. One that loaded stays.
+        """
+        pattern = rf"^\s*select \* from\s+\W?{table}\W" if table else ""
+        await self.page.evaluate("(pattern) => { sessionStorage.failingRead = pattern }", pattern)
 
     def header(self):
         """The app bar. The title of a page is in a `<header>` too."""

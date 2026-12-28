@@ -32,6 +32,8 @@ test.each([
     ["a cut", "Error in crud upload loop", new TypeError("network error")],
     ["a tab that closed", "Error in crud upload loop", CLOSED_REMOTE],
     ["a token that ran out", "Error: Closed. Original cause [Error: [PSYNC_S2103] JWT has expired]", undefined],
+    ["a list that did not load, which the registry reports", "Could not start syncing process for trips into __trips_tracking_1a2b3c4d", new Error("disk I/O error")],
+    ["a row that cannot be read, which stops the list that reads it", "Failed to validate incoming data for trips. Issues: name - Invalid input", undefined],
 ])("does not report %s", (_name, message, error) => {
     logError(message, error);
 

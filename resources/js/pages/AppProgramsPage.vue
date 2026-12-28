@@ -122,7 +122,7 @@ usePageLayout({ documentTitleKey: "programsList.title" });
 
 const programsCollection = powersync.collections.programs;
 
-const { data: programs, isLoading: programsQueryLoading } = useLiveQuery(
+const { data: programs, isReady: areProgramsReady } = useLiveQuery(
     (queryBuilder) => {
         const col = programsCollection.value;
         if (!col) return undefined;
@@ -135,7 +135,7 @@ const { data: programs, isLoading: programsQueryLoading } = useLiveQuery(
 
 const sync = useSyncReadiness({
     streams: ["user_scope"],
-    liveQueryLoading: programsQueryLoading,
+    liveQueryLoading: computed(() => !areProgramsReady.value),
 });
 
 /** In the address, so that a page can open the list on the tab that holds a program. */

@@ -295,6 +295,10 @@ export default {
             retry: "Réessayer",
             reload: "Recharger",
         },
+        listsFailed: {
+            title: "Certaines données de cet appareil n'ont pas pu se charger.",
+            hint: "Des pages peuvent être vides ou incomplètes. Rechargez l'application, même sans connexion Internet.",
+        },
         syncingUserScope: "Synchronisation de vos programmes…",
         syncingUserScopeHint:
             "Récupération de votre espace depuis le serveur.",

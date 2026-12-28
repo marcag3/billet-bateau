@@ -109,6 +109,20 @@ describe("AppProgramDataGate", () => {
         expect(wrapper.text()).toBe("No trip yet");
     });
 
+    it("does not load forever when the list of programs could not load: the layout says so", async () => {
+        const { collection } = loadingCollection([{ id: "new" }]);
+        Object.assign(mocks.context.collections as object, { programs: shallowRef(collection) });
+        const failedLists = shallowRef<ReadonlySet<string>>(new Set(["trips"]));
+        mocks.context.failedLists = failedLists;
+        sync.isContentPending = false;
+        const wrapper = mountGate();
+        expect(wrapper.text()).toContain("Loading");
+
+        failedLists.value = new Set(["programs"]);
+        await nextTick();
+        expect(wrapper.text()).toBe("");
+    });
+
     it("waits until the upload queue is read: the program may have been created here", async () => {
         createdProgramIds.value = null;
         obstacle.value = "network";

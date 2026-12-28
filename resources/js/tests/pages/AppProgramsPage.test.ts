@@ -7,7 +7,7 @@ import { recordSyncFacts, resetSyncFacts } from '../../powersync/sync-health-sta
 import { useAuthStore } from '../../store/auth.store';
 import { resetAppMediaConfig, setAppMediaConfig } from '../../utilities/media-config';
 import { PROGRAM_BANNER_FALLBACK_URL } from '../../utilities/program-banner-url';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 import { powerSyncContext } from '../mocks/powersync-context';
 
@@ -118,6 +118,24 @@ it('says that there is no program, even offline, once the list was received empt
 
     expect(page.text()).toContain("Aucun programme pour l'instant");
     expect(page.text()).not.toContain('Il faut une connexion Internet');
+});
+
+it('neither loads forever nor says that there is no program when the list could not load: the layout says so', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    isListReceived.value = true;
+    const { collection, fail } = loadingCollection([{ id: 'program-1', name: 'Essai local' }]);
+    const failedLists = shallowRef<ReadonlySet<string>>(new Set());
+    mocks.context = { initialUserScopeSyncComplete: isListReceived, failedLists, collections: { programs: shallowRef(collection) } };
+    const page = mountPage(AppProgramsPage);
+    expect(page.find('.q-skeleton').exists()).toBe(true);
+
+    fail();
+    failedLists.value = new Set(['programs']);
+    await flushPromises();
+
+    expect(page.text()).not.toContain('Aucun programme');
+    expect(page.text()).not.toContain('Synchronisation de vos programmes…');
+    expect(page.find('.q-skeleton').exists()).toBe(false);
 });
 
 it('names each program while its banner loads, and when no picture can be loaded', async () => {

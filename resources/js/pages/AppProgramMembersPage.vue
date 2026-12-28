@@ -19,7 +19,7 @@
         />
 
         <q-spinner
-            v-else-if="!isRoleReady || (isOwner && membership === null)"
+            v-else-if="isRoleReady ? isOwner && membership === null : !powersync.failedLists.value.has('program_user')"
             color="primary"
             size="42px"
         />

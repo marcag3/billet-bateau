@@ -34,6 +34,13 @@ const WORKER_ERROR_MESSAGE = "Error in database or sync worker";
 const FAILED_ATTEMPT_MESSAGE = "Sync error";
 
 /**
+ * How a collection logs that it did not load, and, just before, the row that stopped it. `collections.registry.ts`
+ * reports the failure once, without the number that is new in each message, and knows when the database only closes.
+ */
+const FAILED_LOAD_MESSAGE =
+    /^(?:Could not start syncing process for|Failed to validate incoming data for) /;
+
+/**
  * PowerSync logger passed to `new PowerSyncDatabase({ logger })`: records breadcrumbs,
  * forwards warnings/errors to the console and reports errors to Sentry.
  *
@@ -85,7 +92,11 @@ export function createPowerSyncLogger(
                 syncState.value.isNetworkMissing ||
                 causes.some((cause) => cause !== "other");
 
-            if (mainMessage === FAILED_ATTEMPT_MESSAGE || isExpected) {
+            if (
+                mainMessage === FAILED_ATTEMPT_MESSAGE ||
+                FAILED_LOAD_MESSAGE.test(mainMessage) ||
+                isExpected
+            ) {
                 return;
             }
 

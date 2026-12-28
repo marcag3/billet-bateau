@@ -40,7 +40,7 @@ export function useProgramWorkspaceLayout({
     const $q = useQuasar();
     const programsCollection = getAppPowerSyncContext().collections.programs;
 
-    const { data: programs, isLoading: programsQueryLoading } = useLiveQuery(
+    const { data: programs, isReady: areProgramsReady } = useLiveQuery(
         (queryBuilder) => {
             const col = programsCollection.value;
             if (!col) {
@@ -53,7 +53,7 @@ export function useProgramWorkspaceLayout({
 
     const sync = useSyncReadiness({
         streams: ["user_scope"],
-        liveQueryLoading: programsQueryLoading,
+        liveQueryLoading: computed(() => !areProgramsReady.value),
     });
 
     /** Until then, a program that is not in the list may still be on the server, even when the list is not empty. */

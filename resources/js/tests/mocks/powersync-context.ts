@@ -27,6 +27,7 @@ const STARTED_APP: Record<string, () => unknown> = {
     activeProgramIdRef: () => ref(''),
     isLoading: () => ref(false),
     errorMessage: () => ref(''),
+    failedLists: () => shallowRef(new Set()),
     programsDeserializationError: () => ref(null),
     hasBootstrappedCollection: () => ref(true),
     initialUserScopeSyncComplete: () => ref(true),

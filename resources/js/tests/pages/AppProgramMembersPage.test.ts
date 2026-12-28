@@ -92,6 +92,16 @@ describe('AppProgramMembersPage', () => {
         expect(page.find('.q-spinner').exists()).toBe(false);
     });
 
+    it('does not wait forever for a role that could not load: the layout says so', async () => {
+        mocks.context.failedLists = shallowRef(new Set(['program_user']));
+        const { collection } = loadingCollection([{ id: 'pu-1' }]);
+        (mocks.context.collections as Record<string, unknown>).program_user = shallowRef(collection);
+        const page = await openPage(membersAnswer('Marie'));
+
+        expect(page.find('.q-spinner').exists()).toBe(false);
+        expect(page.text()).not.toContain(OWNER_ONLY);
+    });
+
     it('says that it needs a connection instead of an empty list, and loads when the network returns', async () => {
         const page = await openPage(noNetwork);
 

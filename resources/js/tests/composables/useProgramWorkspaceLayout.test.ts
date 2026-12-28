@@ -44,14 +44,12 @@ vi.mock("vue-router", () => ({
 
 const mockProgramsData = ref<unknown[]>([]);
 const mockProgramsStatus = ref<string>("disabled");
-const mockProgramsLoading = ref(false);
 const hasBootstrappedCollection = ref(true);
 const initialUserScopeSyncComplete = ref(true);
 
 vi.mock("@tanstack/vue-db", () => ({
     useLiveQuery: () => ({
         data: mockProgramsData,
-        isLoading: mockProgramsLoading,
         status: mockProgramsStatus,
     }),
 }));
@@ -110,7 +108,6 @@ describe("useProgramWorkspaceLayout redirect guard", () => {
         ] as MockMatchedRecord[];
         mockProgramsData.value = [];
         mockProgramsStatus.value = "disabled";
-        mockProgramsLoading.value = false;
         hasBootstrappedCollection.value = true;
         initialUserScopeSyncComplete.value = true;
     });
@@ -133,7 +130,6 @@ describe("useProgramWorkspaceLayout redirect guard", () => {
 
     test("does NOT redirect when status is loading (PowerSync syncing)", async () => {
         mockProgramsStatus.value = "loading";
-        mockProgramsLoading.value = true;
         mockProgramsData.value = [];
 
         callComposable();
@@ -143,8 +139,18 @@ describe("useProgramWorkspaceLayout redirect guard", () => {
         expect(getRouterReplace()).not.toHaveBeenCalled();
     });
 
-    test("does NOT redirect while programs query isLoading even if rows look incomplete", async () => {
-        mockProgramsLoading.value = true;
+    test("does NOT redirect when the list of programs could not load: nobody knows that the program is gone", async () => {
+        mockProgramsStatus.value = "error";
+
+        callComposable();
+        await nextTick();
+        await nextTick();
+
+        expect(getRouterReplace()).not.toHaveBeenCalled();
+    });
+
+    test("does NOT redirect while the list of programs loads, even if rows look incomplete", async () => {
+        mockProgramsStatus.value = "loading";
         mockProgramsData.value = [
             {
                 id: "other-program-456",
@@ -162,7 +168,6 @@ describe("useProgramWorkspaceLayout redirect guard", () => {
 
     test("does NOT redirect when status is ready and program IS in the list", async () => {
         mockProgramsStatus.value = "ready";
-        mockProgramsLoading.value = false;
         mockProgramsData.value = [
             { id: "test-program-123", name: "My Program", end_date: "2099-01-01" },
         ];
@@ -176,7 +181,6 @@ describe("useProgramWorkspaceLayout redirect guard", () => {
 
     test("does NOT redirect when program is archived (still accessible)", async () => {
         mockProgramsStatus.value = "ready";
-        mockProgramsLoading.value = false;
         mockRoute.params = { programId: "test-program-123" };
         mockProgramsData.value = [
             { id: "test-program-123", name: "Archived", end_date: "2000-01-01" },
@@ -191,7 +195,6 @@ describe("useProgramWorkspaceLayout redirect guard", () => {
 
     test("matches program id case-insensitively", async () => {
         mockProgramsStatus.value = "ready";
-        mockProgramsLoading.value = false;
         mockRoute.params = { programId: "test-program-abc" };
         mockProgramsData.value = [
             { id: "TEST-PROGRAM-ABC", name: "My Program", end_date: "2099-01-01" },
@@ -206,7 +209,6 @@ describe("useProgramWorkspaceLayout redirect guard", () => {
 
     test("REDIRECTS when status is ready and program is NOT in the list", async () => {
         mockProgramsStatus.value = "ready";
-        mockProgramsLoading.value = false;
         mockProgramsData.value = [
             {
                 id: "other-program-456",
@@ -257,7 +259,6 @@ describe("useProgramWorkspaceLayout context switcher", () => {
             },
         ] as MockMatchedRecord[];
         mockProgramsData.value = [];
-        mockProgramsLoading.value = false;
     });
 
     test("exposes the context options in stable order", () => {
