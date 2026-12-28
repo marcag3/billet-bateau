@@ -14,7 +14,8 @@ Write a scenario outside the repo and run it with `docs/agents/browser.sh <scena
     run(scenario)
 
 `run()` starts by naming the texts of the scenario that the app does not have. When a scenario fails, it prints what
-the page shows: its address, dialogs, notices and buttons.
+the page shows: its address, dialogs, notices, fields and buttons. `await app.describe()` prints the same at any time:
+start with it on a page that you do not know, rather than guess its names.
 
 Pass `phone=True` or `locale="en-CA"` to `run()`, `scale=2` for sharp pictures, and `servers` for another stack
 than the one of the working tree. The files of the folder of the scenario are in /work.
@@ -118,6 +119,16 @@ VISIBLE_STATE = """() => {
     const texts = (selector, size) => [...document.querySelectorAll(selector)].filter(isVisible)
         .map((element) => (element.getAttribute('aria-label') || element.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, size))
         .filter(Boolean);
+    // The names that `get_by_label()` finds, one for each field: a name that comes twice needs a closer selector.
+    const fields = [...document.querySelectorAll('input, textarea, select, [role=combobox], [contenteditable=true]')]
+        .filter((control) => isVisible(control.closest('.q-field, .q-checkbox, .q-toggle, .q-radio') ?? control))
+        .map((control) => {
+            const box = control.closest('.q-checkbox, .q-toggle, .q-radio');
+            const name = box?.getAttribute('aria-label') || box?.innerText || control.getAttribute('aria-label') || control.closest('label')?.querySelector('.q-field__label')?.innerText
+                || control.labels?.[0]?.innerText || control.placeholder || control.name || control.type;
+            const value = box ? (box.getAttribute('aria-checked') === 'true' ? 'on' : 'off') : control.type === 'password' ? '' : control.value || control.closest('.q-field')?.querySelector('.q-field__native')?.innerText;
+            return `${name}${value ? ` = ${value}` : ''}`.replace(/\\s+/g, ' ').trim().slice(0, 80);
+        });
     return {
         address: location.pathname + location.search,
         dialogs: texts('.q-dialog .q-dialog__inner', 400),
@@ -125,6 +136,7 @@ VISIBLE_STATE = """() => {
         notices: texts('.q-notification', 200),
         'earlier notices': window.shownNotices ?? [],
         alerts: texts('[role=alert]', 200),
+        fields: fields.slice(0, 40),
         errors: texts('.q-field--error .q-field__messages', 100),
         buttons: [...new Set(texts('button, [role=button], a.q-btn', 60))].slice(0, 60),
         disabled: texts(':is(button, [role=button], a.q-btn):is(:disabled, [aria-disabled=true])', 60),
@@ -297,6 +309,7 @@ class App:
         link = card.locator("a[href*='/programs/'][href*='-context']").first
         kept = f"{SESSIONS}/{self.network.servers['app']}-{email}.json"
         if again or not os.path.isdir(SESSIONS):
+            await self.context.clear_cookies()  # the login page sends away someone who is signed in
             await self.fill_sign_in(email, password)
         else:
             tried = time_of(kept)
