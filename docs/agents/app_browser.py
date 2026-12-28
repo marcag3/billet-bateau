@@ -358,8 +358,12 @@ class App:
         """Changes page without loading the app again. `path` has no /app, and may hold {program}.
 
         On a public page, it goes to another public page: open the first one with `page.goto()`.
+        On the blank page that `restart()` leaves, it loads the staff app at this address.
         """
         path = path.replace("{program}", self.program or "")
+        if not self.page.url.startswith(ORIGIN):
+            await self.page.goto(f"{ORIGIN}/app{path}")
+            return
         known = await self.page.evaluate(KNOWN_PATHS, path)
         if known is not None:
             last = path.split("?")[0].rsplit("/", 1)[-1]
