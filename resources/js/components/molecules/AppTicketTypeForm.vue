@@ -57,7 +57,9 @@
                         emit-value
                         map-options
                         clearable
-                        :options="referenceTicketTypeOptions"
+                        :options="referenceTicketTypeOptions ?? []"
+                        :loading="referenceTicketTypeOptions === null"
+                        :display-value="referenceTicketTypeOptions === null ? '' : undefined"
                         option-value="id"
                         option-label="title"
                         :label="t('ticketTypesList.dependsOnTicketType')"
@@ -109,8 +111,8 @@ const props = defineProps<{
     seed: Partial<TicketTypeFormValues> | null;
     /** Disables fields while submitting or external busy state. */
     disabled?: boolean;
-    /** Ticket types available as dependency references (same program). */
-    referenceTicketTypeOptions?: Array<{ id: string; title: string }>;
+    /** Ticket types available as dependency references (same program). Null while they load. */
+    referenceTicketTypeOptions: Array<{ id: string; title: string }> | null;
     /** Current ticket type id when editing (excluded from reference options). */
     editingTicketTypeId?: string;
     submitFn: (values: TicketTypeFormValues) => Promise<void>;
@@ -132,8 +134,6 @@ const form = useForm<TicketTypeFormValues>({
     initialValues: createEmptyTicketTypeFormValues(),
 });
 const { handleSubmit, defineField, meta, isSubmitting } = form;
-
-const referenceTicketTypeOptions = computed(() => props.referenceTicketTypeOptions ?? []);
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [title, titleProps] = quasarField("title");

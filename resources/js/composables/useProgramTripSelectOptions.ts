@@ -27,9 +27,13 @@ export function useProgramTripSelectOptions(options?: {
     const { program, isReady: isProgramReady } = useProgramQuery(activeProgramIdRef);
     const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
-    const { trips, isReady: areTripsReady } = useProgramTrips(activeProgramIdRef);
+    const { trips } = useProgramTrips(activeProgramIdRef);
 
-    const tripRows = computed((): ProgramTrip[] => {
+    /** Null until they and the program are loaded: a time could be in another timezone. */
+    const tripRows = computed((): ProgramTrip[] | null => {
+        if (trips.value === null || !isProgramReady.value) {
+            return null;
+        }
         if (options?.onlyScheduledOrBoardingTrips !== true) {
             return trips.value;
         }
@@ -41,11 +45,11 @@ export function useProgramTripSelectOptions(options?: {
         );
     });
 
-    const tripOptions = computed((): ProgramTripSelectOption[] => {
+    const tripOptions = computed((): ProgramTripSelectOption[] | null => {
         const tz = programTimezone.value;
         const loc = String(locale.value);
 
-        return tripRows.value.map((trip) => ({
+        return tripRows.value && tripRows.value.map((trip) => ({
             value: String(trip.id),
             label: formatTripSelectLabel(trip, tz, loc),
             ...(options?.includeWaterRouteId
@@ -58,7 +62,5 @@ export function useProgramTripSelectOptions(options?: {
         tripOptions,
         tripRows,
         programTimezone,
-        /** Until then, a trip may look like it is gone, and its times may be in another timezone. */
-        isReady: computed(() => isProgramReady.value && areTripsReady.value),
     };
 }

@@ -56,7 +56,7 @@ const { data: voyageRaw, isReady } = useLiveQuery(
 
 const currentVoyage = computed(() => {
     const rows = liveQueryRows<VoyageOutput>(voyageRaw.value);
-    return rows[0] ?? null;
+    return rows?.[0] ?? null;
 });
 
 const showNotFound = computed(() => isReady.value && currentVoyage.value == null);

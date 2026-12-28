@@ -6,7 +6,7 @@ import AppProgramControlPanelPage from '../../pages/AppProgramControlPanelPage.v
 import fr from '../../utilities/locales/fr';
 import { button, question } from '../mocks/dialogs';
 import { mockLaneLayout } from '../mocks/lane-layout';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({
@@ -25,7 +25,7 @@ vi.mock('vue-router', async (importOriginal) => ({
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => ({
-        collections: new Proxy(mocks.collections, { get: (target, name: string) => target[name] ?? { value: null } }),
+        collections: new Proxy(mocks.collections, { get: (target, name: string) => (target[name] ??= shallowRef(localCollection())) }),
     }),
 }));
 
@@ -74,7 +74,6 @@ function openPanel(trips: ReturnType<typeof trip>[]) {
     mocks.board = {
         selectedDateYmd,
         todayYmd: ref('2026-06-15'),
-        isReady: ref(true),
         showFinishedTrips,
         tripCards,
         findTripCard,
@@ -202,6 +201,39 @@ describe('AppProgramControlPanelPage at 14:10', () => {
 
         await confirmDeparture(true);
         expect(dialog.props('open')).toBe(false);
+    });
+
+    it('waits for the voyages on the water before a departure, with Enter too, and lets staff close the dialog', async () => {
+        const rows = [{ id: 'v-0', trip_id: null, status: 'underway', started_at: new Date('2026-06-14T11:00:00Z') }];
+        const { collection, finish } = loadingCollection(rows);
+        Object.assign(mocks.collections, {
+            voyages: shallowRef(collection),
+            voyage_boat: shallowRef(localCollection([{ id: 'vb-1', voyage_id: 'v-0', boat_id: 'boat-1' }])),
+            boats: shallowRef(localCollection([{ id: 'boat-1', program_id: 'p1', name: 'Rabaska 1', capacity: 4 }])),
+        });
+        const boarding = trip('14:30', 'ready');
+        Object.assign(boarding, { initialBoatIds: ['boat-1'], initialGuideIds: ['guide-1'] });
+        const { wrapper } = openPanel([boarding]);
+        await flushPromises();
+        await wrapper.findAll('section button').find((button) => button.text() === 'Départ')!.trigger('click');
+        await flushPromises();
+        mocks.startDeparture.mockReset().mockResolvedValue(true);
+        const submit = async () => {
+            document.querySelector('.q-dialog form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await flushPromises();
+        };
+
+        await submit();
+        expect(mocks.startDeparture).not.toHaveBeenCalled();
+        expect(question()).toBeNull();
+        expect(document.querySelector('.q-dialog form [type="submit"] .q-spinner')).not.toBeNull();
+        expect(button(fr.common.cancel).disabled).toBe(false);
+
+        finish();
+        await flushPromises();
+        await submit();
+        expect(question()?.textContent).toContain('Rabaska 1');
+        expect(mocks.startDeparture).not.toHaveBeenCalled();
     });
 
     it('offers only the guides of the open program, and names those of a trip on the water', async () => {

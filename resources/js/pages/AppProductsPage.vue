@@ -10,7 +10,7 @@
         </template>
 
         <AppEntityList>
-            <AppEmptyListRow :rows="products" :is-ready="isReady" :message="t('productsList.empty')" />
+            <AppEmptyListRow :rows="products" :message="t('productsList.empty')" />
             <AppEntityListItem
                 v-for="row in products"
                 :key="String(row.id)"
@@ -66,7 +66,7 @@ const productsCollection = powersync.collections.products;
 const boatTypesCollection = powersync.collections.boat_types;
 const waterRoutesCollection = powersync.collections.water_routes;
 
-const { data: productsRaw, isReady } = useLiveQuery(
+const { data: productsRaw } = useLiveQuery(
     (queryBuilder) => {
         const col = productsCollection.value;
         const btCol = boatTypesCollection.value;

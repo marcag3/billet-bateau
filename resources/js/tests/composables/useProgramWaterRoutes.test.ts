@@ -18,9 +18,9 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 vi.mock('@tanstack/vue-db', () => ({
     useLiveQuery: (
         fn: typeof lastQueryFn,
-    ): { data: ReturnType<typeof ref<unknown[]>> } => {
+    ): { data: ReturnType<typeof ref<unknown[]>>; status: ReturnType<typeof ref<string>> } => {
         lastQueryFn = fn;
-        return { data: ref([]) };
+        return { data: ref([]), status: ref('ready') };
     },
 }));
 

@@ -55,7 +55,7 @@ function open() {
             setup() {
                 const { voyagesOnWater } = useOnWaterVoyages(ref('UTC'));
                 dialog = useTemplateRef<Dialog>('dialog');
-                return () => h(AppOnWaterConflictDialog, { ref: 'dialog', voyagesOnWater: voyagesOnWater.value });
+                return () => h(AppOnWaterConflictDialog, { ref: 'dialog', voyagesOnWater: voyagesOnWater.value ?? [] });
             },
         },
         {

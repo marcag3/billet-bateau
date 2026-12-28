@@ -51,7 +51,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
 
     const program = useProgram(activeProgramIdRef);
 
-    const { data: tripsRaw, isReady: areTripsReady } = useLiveQuery(
+    const { data: tripsRaw } = useLiveQuery(
         (qb) => {
             const trips = collections.trips.value;
             const products = collections.products.value;
@@ -74,7 +74,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.trips, collections.products, activeProgramIdRef],
     );
 
-    const { data: voyagesRaw, isReady: areVoyagesReady } = useLiveQuery(
+    const { data: voyagesRaw } = useLiveQuery(
         (qb) => {
             const col = collections.voyages.value;
             const pid = activeProgramIdRef.value.trim();
@@ -85,7 +85,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.voyages, activeProgramIdRef],
     );
 
-    const { data: bookingsRaw, isReady: areBookingsReady } = useLiveQuery(
+    const { data: bookingsRaw } = useLiveQuery(
         (qb) => {
             const col = collections.bookings.value;
             const pid = activeProgramIdRef.value.trim();
@@ -96,7 +96,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.bookings, activeProgramIdRef],
     );
 
-    const { data: ticketsRaw, isReady: areTicketsReady } = useLiveQuery(
+    const { data: ticketsRaw } = useLiveQuery(
         (qb) => {
             const col = collections.booking_tickets.value;
             return col ? qb.from({ bt: col }) : undefined;
@@ -104,7 +104,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.booking_tickets],
     );
 
-    const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
+    const { data: passengersRaw } = useLiveQuery(
         (qb) => {
             const col = collections.passengers.value;
             return col ? qb.from({ pa: col }) : undefined;
@@ -112,43 +112,35 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         [collections.passengers],
     );
 
-    /** One missing part makes the counts wrong, and the timezone of the program decides which departures count. */
-    const isReady = computed(
-        () =>
-            program.value !== null &&
-            areTripsReady.value &&
-            areVoyagesReady.value &&
-            areBookingsReady.value &&
-            areTicketsReady.value &&
-            arePassengersReady.value,
-    );
-
     const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
-    /** None until `isReady`. */
-    const rows = computed((): TripAttendanceRow[] => {
-        if (!isReady.value) {
-            return [];
+    /**
+     * Null until everything is loaded: one missing part makes the counts wrong, and the timezone of the program
+     * decides which departures count.
+     */
+    const rows = computed((): TripAttendanceRow[] | null => {
+        const trips = liveQueryRows<TripRow>(tripsRaw.value);
+        const voyages = liveQueryRows<VoyageOutput>(voyagesRaw.value);
+        const bookings = liveQueryRows<BookingOutput>(bookingsRaw.value);
+        const tickets = liveQueryRows<TicketRow>(ticketsRaw.value);
+        const passengers = liveQueryRows<PassengerRow>(passengersRaw.value);
+        if (
+            program.value === null ||
+            trips === null ||
+            voyages === null ||
+            bookings === null ||
+            tickets === null ||
+            passengers === null
+        ) {
+            return null;
         }
         const { startYmd, endYmd } = range.value;
-        const voyagesByTrip = groupBy(
-            liveQueryRows<VoyageOutput>(voyagesRaw.value),
-            (voyage) => voyage.trip_id,
-        );
-        const bookingsByTrip = groupBy(
-            liveQueryRows<BookingOutput>(bookingsRaw.value),
-            (booking) => booking.trip_id,
-        );
-        const ticketsByBooking = groupBy(
-            liveQueryRows<TicketRow>(ticketsRaw.value),
-            (ticket) => ticket.booking_id,
-        );
-        const passengersByVoyage = groupBy(
-            liveQueryRows<PassengerRow>(passengersRaw.value),
-            (passenger) => passenger.voyage_id,
-        );
+        const voyagesByTrip = groupBy(voyages, (voyage) => voyage.trip_id);
+        const bookingsByTrip = groupBy(bookings, (booking) => booking.trip_id);
+        const ticketsByBooking = groupBy(tickets, (ticket) => ticket.booking_id);
+        const passengersByVoyage = groupBy(passengers, (passenger) => passenger.voyage_id);
 
-        return liveQueryRows<TripRow>(tripsRaw.value)
+        return trips
             .flatMap((trip) => {
                 if (trip.scheduled_departure_at == null) {
                     return [];
@@ -164,9 +156,9 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
                     return [];
                 }
 
-                const voyages = voyagesByTrip.get(trip.id) ?? [];
-                const bookings = bookingsByTrip.get(trip.id) ?? [];
-                const isGone = voyages.some(hasDeparted);
+                const tripVoyages = voyagesByTrip.get(trip.id) ?? [];
+                const tripBookings = bookingsByTrip.get(trip.id) ?? [];
+                const isGone = tripVoyages.some(hasDeparted);
 
                 return [
                     {
@@ -177,11 +169,11 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
                         ...computeTripAttendance({
                             departureAt,
                             hasDeparted: isGone,
-                            bookings,
-                            tickets: bookings.flatMap(
+                            bookings: tripBookings,
+                            tickets: tripBookings.flatMap(
                                 (booking) => ticketsByBooking.get(booking.id) ?? [],
                             ),
-                            passengers: voyages.flatMap(
+                            passengers: tripVoyages.flatMap(
                                 (voyage) => passengersByVoyage.get(voyage.id) ?? [],
                             ),
                         }),
@@ -191,7 +183,7 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
             .sort((a, b) => a.departureAt.localeCompare(b.departureAt));
     });
 
-    const totals = computed(() => sumAttendanceCounts(rows.value));
+    const totals = computed(() => rows.value && sumAttendanceCounts(rows.value));
 
-    return { programTimezone, rows, totals, isReady };
+    return { programTimezone, rows, totals };
 }

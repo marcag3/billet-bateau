@@ -20,9 +20,10 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 vi.mock('@tanstack/vue-db', () => ({
     useLiveQuery: (
         fn: typeof lastQueryFn,
-    ): { data: ReturnType<typeof ref<unknown[]>> } => {
+    ): { data: ReturnType<typeof ref<unknown[]>>; status: ReturnType<typeof ref<string>> } => {
         lastQueryFn = fn;
         return {
+            status: ref('ready'),
             data: ref([
                 {
                     program_id: 'prog-1',

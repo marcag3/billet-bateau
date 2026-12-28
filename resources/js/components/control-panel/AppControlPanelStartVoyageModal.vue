@@ -21,7 +21,8 @@
                 <q-card-section class="column gap-1">
                     <q-select
                         v-model="selectedBoatIds"
-                        :options="boatOptions"
+                        :options="boatOptions ?? []"
+                        :loading="boatOptions === null"
                         :label="t('programsControl.selectBoats')"
                         :error="isBoatMissing"
                         :error-message="t('programsControl.boatsRequired')"
@@ -34,7 +35,8 @@
                     />
                     <q-select
                         v-model="selectedGuideIds"
-                        :options="guideOptions"
+                        :options="guideOptions ?? []"
+                        :loading="guideOptions === null"
                         :label="t('programsControl.selectGuides')"
                         multiple
                         use-chips
@@ -52,7 +54,7 @@
                         no-caps
                         type="submit"
                         :label="t('programsControl.confirmDepart')"
-                        :loading="submitting"
+                        :loading="submitting || isLoading"
                     />
                 </q-card-actions>
             </q-form>
@@ -75,8 +77,9 @@ export type ControlPanelSelectOption = {
 
 const props = defineProps<{
     open: boolean;
-    boatOptions: ControlPanelSelectOption[];
-    guideOptions: ControlPanelSelectOption[];
+    /** Null while they load. */
+    boatOptions: ControlPanelSelectOption[] | null;
+    guideOptions: ControlPanelSelectOption[] | null;
     initialBoatIds: string[];
     initialGuideIds: string[];
     /** The time of the trip and the planned one, only when they differ. */
@@ -84,6 +87,8 @@ const props = defineProps<{
     boardedCount: number;
     bookedCount: number;
     submitting?: boolean;
+    /** What a departure has to ask is not known yet: the button waits, but the dialog may close. */
+    isLoading: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -115,6 +120,10 @@ watch(
 );
 
 function onSubmit(): void {
+    // Enter in a field does not go through the button.
+    if (props.isLoading) {
+        return;
+    }
     wasSubmitted.value = true;
     if (isBoatMissing.value) {
         void focusFirstInvalidField(formRef.value);

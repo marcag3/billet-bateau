@@ -23,6 +23,7 @@ async function openDialog(props = {}) {
             departureTimes: [],
             boardedCount: 1,
             bookedCount: 2,
+            isLoading: false,
             ...props,
         },
         global: {

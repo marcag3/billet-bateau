@@ -11,16 +11,19 @@ import { currentVoyageByTripId } from '../utilities/trip-voyage';
 type VoyageRow = { id: string; trip_id: string | null; status: string | null };
 
 export type ProgramTrip = TripWithRelationsRow & {
-    /** The current departure, or null when the trip has none, and until `isReady`. */
+    /** The current departure, or null when the trip has none. */
     readonly voyage: VoyageRow | null;
 };
 
-/** Live trips of a program, by time of departure. A trip whose product is deleted is left out. */
+/**
+ * Live trips of a program, by time of departure, or null until they and their departures are loaded. A trip whose
+ * product is deleted is left out.
+ */
 export function useProgramTrips(programId: MaybeRefOrGetter<string>) {
     const { collections } = getAppPowerSyncContext();
     const programIdTrimmed = computed(() => toValue(programId).trim());
 
-    const { data: tripRows, status: tripsStatus } = useLiveQuery(
+    const { data: tripRows, isReady: areTripsReady } = useLiveQuery(
         (queryBuilder) => {
             const trips = collections.trips.value;
             const products = collections.products.value;
@@ -37,7 +40,7 @@ export function useProgramTrips(programId: MaybeRefOrGetter<string>) {
         [collections.trips, collections.products, collections.boat_types, collections.water_routes, programIdTrimmed],
     );
 
-    const { data: voyageRows, status: voyagesStatus } = useLiveQuery(
+    const { data: voyageRows, isReady: areVoyagesReady } = useLiveQuery(
         (queryBuilder) => {
             const col = collections.voyages.value;
             const pid = programIdTrimmed.value;
@@ -52,23 +55,25 @@ export function useProgramTrips(programId: MaybeRefOrGetter<string>) {
         [collections.voyages, programIdTrimmed],
     );
 
-    const voyageByTripId = computed(() => currentVoyageByTripId(liveQueryRows<VoyageRow>(voyageRows.value)));
+    const voyageByTripId = computed(() => {
+        const rows = liveQueryRows<VoyageRow>(voyageRows.value);
+        return rows && currentVoyageByTripId(rows);
+    });
 
-    const trips = computed(() =>
+    /** Not `voyageRows`, which changes with each departure. */
+    const isReady = computed(() => areTripsReady.value && areVoyagesReady.value);
+
+    const trips = computed((): ProgramTrip[] | null => {
+        const rows = isReady.value ? liveQueryRows<TripWithRelationsRow>(tripRows.value) : null;
         // Without the proxies of Vue, which slow down each read. Every change gives another list.
-        toRaw(liveQueryRows<TripWithRelationsRow>(tripRows.value)).map(
-            (trip): ProgramTrip => ({
-                ...trip,
-                /** Read on demand: a change of departure leaves alone what only shows the trips. */
-                get voyage() {
-                    return voyageByTripId.value.get(trip.id) ?? null;
-                },
-            }),
-        ),
-    );
+        return rows && toRaw(rows).map((trip) => ({
+            ...trip,
+            /** Read on demand: a change of departure leaves alone what only shows the trips. */
+            get voyage() {
+                return voyageByTripId.value?.get(trip.id) ?? null;
+            },
+        }));
+    });
 
-    /** Whether the trips and their departures are loaded from the device. */
-    const isReady = computed(() => tripsStatus.value === 'ready' && voyagesStatus.value === 'ready');
-
-    return { trips, isReady };
+    return { trips };
 }

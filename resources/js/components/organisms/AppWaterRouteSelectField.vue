@@ -106,9 +106,13 @@ const { data: waterRoutes } = useProgramWaterRoutes(programIdRef);
 
 const { data: products } = useProgramProducts(programIdRef);
 
+/** Null until the products are loaded: a route is not unused before. */
 const usedWaterRouteIds = computed(() => {
+    if (products.value === null) {
+        return null;
+    }
     const ids = new Set<string>();
-    for (const product of products.value ?? []) {
+    for (const product of products.value) {
         const waterRouteId = product.water_route_id;
         if (waterRouteId != null && String(waterRouteId).trim() !== "") {
             ids.add(String(waterRouteId));
@@ -118,14 +122,14 @@ const usedWaterRouteIds = computed(() => {
 });
 
 const optionItems = computed(() =>
-    (waterRoutes.value ?? []).map((wr) => ({
+    waterRoutes.value && waterRoutes.value.map((wr) => ({
         label: String(wr.name ?? ""),
         value: String(wr.id),
-        unused: !usedWaterRouteIds.value.has(String(wr.id)),
+        unused: usedWaterRouteIds.value?.has(String(wr.id)) === false,
     })),
 );
 const selectedOption = computed(() =>
-    optionItems.value.find((option) => option.value === props.modelValue),
+    optionItems.value?.find((option) => option.value === props.modelValue),
 );
 const selectRef = useTemplateRef("selectRef");
 const formRef = useTemplateRef<InstanceType<typeof AppWaterRouteForm>>("formRef");
@@ -199,7 +203,8 @@ watch(
     () => [props.modelValue, optionItems.value] as const,
     ([selected, options]) => {
         const selectedId = selected == null ? "" : String(selected).trim();
-        if (selectedId.length === 0) {
+        // Before the options are loaded, the choice is not gone.
+        if (selectedId.length === 0 || options === null) {
             return;
         }
         const exists = options.some((opt) => String(opt.value) === selectedId);

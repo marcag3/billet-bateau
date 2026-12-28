@@ -28,7 +28,7 @@
         <AppProgramTimezoneNotice :timezone="programTimezone" />
 
         <AppEntityList v-if="tripsViewMode === 'list'">
-            <AppEmptyListRow :rows="trips" :is-ready="areTripsReady" :message="t('tripsList.empty')" />
+            <AppEmptyListRow :rows="trips" :message="t('tripsList.empty')" />
             <AppEntityListItem
                 v-for="tr in trips"
                 :key="String(tr.id)"
@@ -88,7 +88,7 @@
                 </template>
             </QCalendarMonth>
         </div>
-        <AppTripUpsertModal ref="tripModalRef" route-name="trips" :trips="programTrips" :are-trips-ready="areTripsReady" />
+        <AppTripUpsertModal ref="tripModalRef" route-name="trips" :trips="programTrips" />
     </AppEntityIndexPageLayout>
 </template>
 
@@ -117,7 +117,6 @@ const {
     t,
     programId,
     programTrips,
-    areTripsReady,
     trips,
     templateDayMenuOptions,
     dateLocale,

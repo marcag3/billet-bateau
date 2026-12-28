@@ -18,7 +18,7 @@ import {
     bookingTicketDisplayName,
     mapControlPanelTripCardRow,
 } from '../powersync/control-panel-queries';
-import { liveQueryRows } from '../powersync/live-query-casts';
+import { liveQueryRows, rowsSoFar } from '../powersync/live-query-casts';
 import type { BookingOutput } from '../powersync/bookings.collection';
 import type { BookingTicketOutput } from '../powersync/booking-tickets.collection';
 import type { PassengerOutput } from '../powersync/passengers.collection';
@@ -163,7 +163,7 @@ export function useControlBookingEditForm(
 
     const currentBooking = computed(() => {
         const rows = liveQueryRows<BookingOutput>(bookingRaw.value);
-        return rows[0] ?? null;
+        return rows?.[0] ?? null;
     });
 
     const { tripRows, programTimezone } = useProgramTripSelectOptions({
@@ -182,7 +182,7 @@ export function useControlBookingEditForm(
 
     const showNotFound = computed(() => isBookingReady.value && currentBooking.value == null);
 
-    const { data: ticketsRaw, isReady: areTicketsReady } = useLiveQuery(
+    const { data: ticketsRaw } = useLiveQuery(
         (qb) => {
             const col = powersync.collections.booking_tickets.value;
             const id = bookingId.value.trim();
@@ -194,9 +194,9 @@ export function useControlBookingEditForm(
         [powersync.collections.booking_tickets, bookingId],
     );
 
-    /** In the order in which they were created, like on the trip card. */
+    /** In the order in which they were created, like on the trip card. The sheet waits for `isSituationLoaded`. */
     const tickets = computed(() =>
-        [...liveQueryRows<BookingTicketOutput>(ticketsRaw.value)].sort((a, b) =>
+        [...rowsSoFar(liveQueryRows<BookingTicketOutput>(ticketsRaw.value))].sort((a, b) =>
             a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
         ),
     );
@@ -210,7 +210,7 @@ export function useControlBookingEditForm(
         showsAnswerErrors.value ? answerValidation.value.errors : {},
     );
 
-    const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
+    const { data: passengersRaw } = useLiveQuery(
         (qb) => {
             const col = powersync.collections.passengers.value;
             const id = bookingId.value.trim();
@@ -222,12 +222,11 @@ export function useControlBookingEditForm(
         [powersync.collections.passengers, bookingId],
     );
 
-    const peopleOnBoard = computed(() => boardedPeople(liveQueryRows<PassengerOutput>(passengersRaw.value)));
+    const peopleOnBoard = computed(() => boardedPeople(rowsSoFar(liveQueryRows<PassengerOutput>(passengersRaw.value))));
 
     const {
         nowMs,
         tripCardRows,
-        isReady: areTripsReady,
         loadCard,
         hasSeats,
         takeSeats,
@@ -236,7 +235,7 @@ export function useControlBookingEditForm(
 
     /** Card of the trip where the booking is saved: the form may hold another one. */
     const tripCard = computed(() => {
-        const row = tripCardRows.value.find(({ id }) => String(id) === currentBooking.value?.trip_id);
+        const row = tripCardRows.value?.find(({ id }) => String(id) === currentBooking.value?.trip_id);
         return row == null ? null : mapControlPanelTripCardRow(row, nowMs.value);
     });
 
@@ -264,7 +263,11 @@ export function useControlBookingEditForm(
 
     /** Until then, a booking may look like it has no ticket, nobody on board or a trip still to leave. */
     const isSituationLoaded = computed(
-        () => areTicketsReady.value && arePassengersReady.value && areTripsReady.value,
+        () =>
+            ticketsRaw.value !== null &&
+            passengersRaw.value !== null &&
+            tripCardRows.value !== null &&
+            tripRows.value !== null,
     );
 
     function sentences(keys: string[]): string {
@@ -293,7 +296,7 @@ export function useControlBookingEditForm(
 
     const selectedTrip = computed(
         () =>
-            tripRows.value.find(
+            tripRows.value?.find(
                 (trip) => String(trip.id) === String(tripId.value ?? '').trim(),
             ) ?? null,
     );
@@ -384,7 +387,7 @@ export function useControlBookingEditForm(
         const currentTripId = String(currentBooking.value?.trip_id ?? '').trim();
         const ticketCount = tickets.value.length;
 
-        return tripRows.value.map((trip) => {
+        return rowsSoFar(tripRows.value).map((trip) => {
             const tripIdValue = String(trip.id);
 
             return {
@@ -465,9 +468,11 @@ export function useControlBookingEditForm(
 
     const { data: ticketTypesRaw } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
+    /** Null until they are loaded: the sheet does not wait for them, so that a boarding never does. */
     const ticketTypes = computed(() => {
         const language = String(locale.value);
-        return liveQueryRows<TicketTypeOutput>(ticketTypesRaw.value)
+        const rows = liveQueryRows<TicketTypeOutput>(ticketTypesRaw.value);
+        return rows && rows
             .map((type) => ({
                 id: String(type.id),
                 title: String(type.title ?? '—'),
@@ -477,11 +482,11 @@ export function useControlBookingEditForm(
     });
 
     const ticketTypeOptions = computed(() =>
-        ticketTypes.value.map(({ id, title, price }) => ({ value: id, label: `${title} · ${price}` })),
+        ticketTypes.value && ticketTypes.value.map(({ id, title, price }) => ({ value: id, label: `${title} · ${price}` })),
     );
 
     const ticketTypeTitlesById = computed((): Record<string, string> =>
-        Object.fromEntries(ticketTypes.value.map(({ id, title }) => [id, title])),
+        Object.fromEntries(rowsSoFar(ticketTypes.value).map(({ id, title }) => [id, title])),
     );
 
     const ticketLines = computed((): BookingTicketLine[] => {
@@ -604,7 +609,7 @@ export function useControlBookingEditForm(
                     await takeSeats(
                         () => {
                             const tripId = savedTripId();
-                            const isTripThere = tripRows.value.some((row) => String(row.id) === tripId);
+                            const isTripThere = rowsSoFar(tripRows.value).some((row) => String(row.id) === tripId);
                             const block = confirmBlock(isTripThere);
                             if (block !== null) {
                                 throw new UserFacingError(t(block));
@@ -627,7 +632,7 @@ export function useControlBookingEditForm(
 
     /** The booking as it is saved: the form may hold changes, such as another trip. */
     function bookingScope(): BookingScope {
-        const trip = tripRows.value.find(
+        const trip = tripRows.value?.find(
             (row) => String(row.id) === String(currentBooking.value?.trip_id ?? ''),
         );
         return {

@@ -86,7 +86,7 @@ const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef
 
 const referenceTicketTypeOptions = computed(() => {
     const currentId = editingId.value.trim();
-    return (ticketTypes.value ?? [])
+    return ticketTypes.value && ticketTypes.value
         .filter((row) => String(row.id ?? "").trim() !== currentId)
         .map((row) => ({
             id: String(row.id ?? ""),

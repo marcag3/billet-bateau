@@ -13,13 +13,12 @@
 
         <div class="row q-gutter-sm q-mb-md">
             <q-chip v-for="item in summary" :key="item.label" outline>
-                {{ item.label }}: {{ isReady ? item.value : '—' }}
+                {{ item.label }}: {{ item.value }}
             </q-chip>
         </div>
 
         <AppControlAdminTable
             :rows="rows"
-            :is-ready="isReady"
             :columns="columns"
             :rows-per-page-options="[25, 50, 100, 0]"
             :no-data-label="t('programsAttendance.empty')"
@@ -48,13 +47,14 @@ const { t, locale } = useI18n();
 usePageLayout({ documentTitleKey: 'programsAttendance.title' });
 
 const { range, shortcut, chooseShortcut, chooseRange } = useAttendancePeriodRoute();
-const { programTimezone, rows, totals, isReady } = useProgramAttendance(range);
+const { programTimezone, rows, totals } = useProgramAttendance(range);
 
 const summary = computed(() => {
-    const rate = absenceRate(totals.value);
+    const counts = totals.value;
+    const rate = counts && absenceRate(counts);
     return [
-        { label: t('programsAttendance.present'), value: totals.value.present },
-        { label: t('programsAttendance.absent'), value: totals.value.absent },
+        { label: t('programsAttendance.present'), value: counts?.present ?? '—' },
+        { label: t('programsAttendance.absent'), value: counts?.absent ?? '—' },
         {
             label: t('programsAttendance.absenceRate'),
             value:
@@ -67,15 +67,15 @@ const summary = computed(() => {
         },
         {
             label: t('programsAttendance.cancelledByCustomer'),
-            value: totals.value.cancelledByCustomer,
+            value: counts?.cancelledByCustomer ?? '—',
         },
-        { label: t('programsAttendance.cancelledLate'), value: totals.value.cancelledLate },
-        { label: t('programsAttendance.cancelledByUs'), value: totals.value.cancelledByUs },
-        ...(totals.value.cancelledUnknown > 0
+        { label: t('programsAttendance.cancelledLate'), value: counts?.cancelledLate ?? '—' },
+        { label: t('programsAttendance.cancelledByUs'), value: counts?.cancelledByUs ?? '—' },
+        ...(counts !== null && counts.cancelledUnknown > 0
             ? [
                   {
                       label: t('programsAttendance.cancelledUnknown'),
-                      value: totals.value.cancelledUnknown,
+                      value: counts.cancelledUnknown,
                   },
               ]
             : []),
@@ -131,6 +131,6 @@ const columns = computed((): NonNullable<QTableProps['columns']> => [
     countColumn('cancelledByCustomer'),
     countColumn('cancelledLate'),
     countColumn('cancelledByUs'),
-    ...(totals.value.cancelledUnknown > 0 ? [countColumn('cancelledUnknown')] : []),
+    ...(totals.value !== null && totals.value.cancelledUnknown > 0 ? [countColumn('cancelledUnknown')] : []),
 ]);
 </script>

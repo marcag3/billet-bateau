@@ -3,7 +3,7 @@
         {{ t('programsControlAdmin.voyageNotFound') }}
     </q-banner>
 
-    <template v-else-if="currentVoyage && isFormLoaded">
+    <template v-else-if="currentVoyage && savedAssignments && tripOptions && waterRouteOptions && boatOptions && guideOptions && voyagesOnWater">
         <AppCardSection :label="t('programsControlAdmin.voyageDetails')">
             <div class="text-body1 q-mb-md">
                 {{ t('programsControlAdmin.status') }}:
@@ -159,7 +159,7 @@
 
         <AppCardSection :label="t('programsControl.passengers')">
             <q-list separator>
-                <AppEmptyListRow :rows="peopleOnBoard" :is-ready="arePassengersReady" :message="t('programsControlAdmin.noPassengers')" />
+                <AppEmptyListRow :rows="peopleOnBoard" :message="t('programsControlAdmin.noPassengers')" />
                 <AppControlVoyagePassengerRow
                     v-for="passenger in peopleOnBoard"
                     :key="passenger.id"
@@ -262,7 +262,7 @@ const arrivedAt = ref('');
 
 const voyageId = computed(() => String(props.voyageId ?? '').trim());
 
-const { tripOptions, tripRows, programTimezone, isReady: areTripsReady } = useProgramTripSelectOptions();
+const { tripOptions, tripRows, programTimezone } = useProgramTripSelectOptions();
 const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
 const formRef = useTemplateRef<QForm>('formRef');
 const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>('conflictDialog');
@@ -302,7 +302,7 @@ const { data: voyageRaw, isReady: isVoyageReady } = useLiveQuery(
 
 const currentVoyage = computed(() => {
     const rows = liveQueryRows<VoyageOutput>(voyageRaw.value);
-    return rows[0] ?? null;
+    return rows?.[0] ?? null;
 });
 
 const showNotFound = computed(() => isVoyageReady.value && currentVoyage.value == null);
@@ -322,7 +322,7 @@ const canUncancel = computed(() => canDoVoyageAction(currentVoyage.value, 'uncan
 
 /** The saved trip, whose bookings are cancelled and restored: another one may be selected in the form. */
 const savedTrip = computed(
-    () => tripRows.value.find((trip) => trip.id === currentVoyage.value?.trip_id) ?? null,
+    () => tripRows.value?.find((trip) => trip.id === currentVoyage.value?.trip_id) ?? null,
 );
 
 const tripMoment = computed(() => ({
@@ -337,7 +337,7 @@ const blockedActionsReason = computed((): string => {
     return block === null ? '' : t(block);
 });
 
-const { data: voyageBoatPivotsRaw, isReady: areVoyageBoatsReady } = useLiveQuery(
+const { data: voyageBoatPivotsRaw } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.voyage_boat.value;
         const id = voyageId.value.trim();
@@ -349,7 +349,7 @@ const { data: voyageBoatPivotsRaw, isReady: areVoyageBoatsReady } = useLiveQuery
     [powersync.collections.voyage_boat, voyageId],
 );
 
-const { data: voyageGuidePivotsRaw, isReady: areVoyageGuidesReady } = useLiveQuery(
+const { data: voyageGuidePivotsRaw } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.voyage_guide.value;
         const id = voyageId.value.trim();
@@ -361,7 +361,7 @@ const { data: voyageGuidePivotsRaw, isReady: areVoyageGuidesReady } = useLiveQue
     [powersync.collections.voyage_guide, voyageId],
 );
 
-const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
+const { data: passengersRaw } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.passengers.value;
         const id = voyageId.value.trim();
@@ -373,7 +373,10 @@ const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
     [powersync.collections.passengers, voyageId],
 );
 
-const peopleOnBoard = computed(() => boardedPeople(liveQueryRows<PassengerOutput>(passengersRaw.value)));
+const peopleOnBoard = computed(() => {
+    const passengers = liveQueryRows<PassengerOutput>(passengersRaw.value);
+    return passengers && boardedPeople(passengers);
+});
 
 /** In the order of the ids: rows that a save adds come back in another one. */
 function assignedIds(rows: Record<string, string | null>[], column: string): string[] {
@@ -383,23 +386,18 @@ function assignedIds(rows: Record<string, string | null>[], column: string): str
         .sort();
 }
 
-const { data: waterRoutesRaw, isReady: areWaterRoutesReady } = useProgramWaterRoutes(powersync.activeProgramIdRef);
-const { data: boatsRaw, isReady: areBoatsReady } = useProgramBoats(powersync.activeProgramIdRef);
-const { data: guidesRaw, isReady: areGuidesReady } = useProgramGuides(powersync.activeProgramIdRef);
+const { data: waterRoutesRaw } = useProgramWaterRoutes(powersync.activeProgramIdRef);
+const { data: boatsRaw } = useProgramBoats(powersync.activeProgramIdRef);
+const { data: guidesRaw } = useProgramGuides(powersync.activeProgramIdRef);
 
-/**
- * Until then, the voyage may look like it has no boat, no guide or no trip. A save would then take off the boats and
- * the guides that arrive meanwhile.
- */
-const isFormLoaded = computed(
-    () =>
-        areTripsReady.value &&
-        areVoyageBoatsReady.value &&
-        areVoyageGuidesReady.value &&
-        areWaterRoutesReady.value &&
-        areBoatsReady.value &&
-        areGuidesReady.value,
-);
+/** Null until they are loaded: a save would take off the boats and the guides that arrive meanwhile. */
+const savedAssignments = computed(() => {
+    const boatRows = liveQueryRows<Record<string, string | null>>(voyageBoatPivotsRaw.value);
+    const guideRows = liveQueryRows<Record<string, string | null>>(voyageGuidePivotsRaw.value);
+    return boatRows === null || guideRows === null
+        ? null
+        : { boatIds: assignedIds(boatRows, 'boat_id'), guideIds: assignedIds(guideRows, 'guide_id') };
+});
 
 const inAnyOrder = (ids: string[]): string[] => [...ids].sort();
 
@@ -407,7 +405,7 @@ useSavedValues(
     form,
     () => {
         const voyage = currentVoyage.value;
-        if (voyage == null || !isFormLoaded.value) {
+        if (voyage == null || savedAssignments.value === null) {
             return null;
         }
         return {
@@ -419,8 +417,7 @@ useSavedValues(
                     voyage.scheduled_departure_at != null ? String(voyage.scheduled_departure_at) : null,
                 startedAt: voyage.started_at != null ? String(voyage.started_at) : null,
                 arrivedAt: voyage.arrived_at != null ? String(voyage.arrived_at) : null,
-                boatIds: assignedIds(liveQueryRows(voyageBoatPivotsRaw.value), 'boat_id'),
-                guideIds: assignedIds(liveQueryRows(voyageGuidePivotsRaw.value), 'guide_id'),
+                ...savedAssignments.value,
             },
         };
     },
@@ -469,14 +466,14 @@ const hasChanges = computed(
 defineExpose({ hasChanges, isSaving: computed(() => isSubmitting.value || isDeleting.value) });
 
 const selectedTrip = computed(
-    () => tripRows.value.find((trip) => String(trip.id) === String(tripId.value ?? '').trim()) ?? null,
+    () => tripRows.value?.find((trip) => String(trip.id) === String(tripId.value ?? '').trim()) ?? null,
 );
 
 const waterRouteOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null }>(waterRoutesRaw.value).map((wr) => ({
+    liveQueryRows<{ id: string; name: string | null }>(waterRoutesRaw.value)?.map((wr) => ({
         value: String(wr.id),
         label: String(wr.name ?? '—'),
-    })),
+    })) ?? null,
 );
 
 /** Once the voyage has arrived or is cancelled, what its boats and guides do now says nothing about it. */
@@ -485,17 +482,17 @@ function assignmentLabel({ id, name }: { id: string; name: string | null }): str
 }
 
 const boatOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value).map((b) => ({
+    liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value)?.map((b) => ({
         value: String(b.id),
         label: assignmentLabel(b),
-    })),
+    })) ?? null,
 );
 
 const guideOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value).map((g) => ({
+    liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value)?.map((g) => ({
         value: String(g.id),
         label: assignmentLabel(g),
-    })),
+    })) ?? null,
 );
 
 const submit = handleSubmit(async (values: VoyageAdminFormValues) => {

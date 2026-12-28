@@ -50,7 +50,7 @@
             <q-toggle
                 v-model="showFinishedTrips"
                 dense
-                :label="t('programsControl.showFinishedTripsCount', { count: finishedTripCount })"
+                :label="t('programsControl.showFinishedTripsCount', { count: finishedTripCount ?? '—' })"
             />
         </div>
 
@@ -65,7 +65,7 @@
                 :aria-expanded="statsDetailsOnClick && statsMenuOpen ? 'true' : undefined"
             >
                 {{ t('programsControl.statsDayTotal') }}:
-                {{ seatsTakenLabel(stats.totalPassengers, stats.places, t) }}
+                {{ stats === null ? '—' : seatsTakenLabel(stats.totalPassengers, stats.places, t) }}
                 <q-tooltip v-if="!statsDetailsOnClick">
                     <div v-for="row in statDetailRows" :key="row.key">
                         {{ row.label }}: {{ row.value }}
@@ -103,10 +103,11 @@ import { qDateDayHashToIsoYmd } from '../../utilities/public-booking-filters';
 import { seatsTakenLabel } from '../../utilities/seat-labels';
 
 const props = defineProps<{
-    stats: ControlPanelDayStats;
-    tripDateYmds: readonly string[];
+    /** Null until the trips are loaded, like the next two. */
+    stats: ControlPanelDayStats | null;
+    tripDateYmds: readonly string[] | null;
     /** Completed and cancelled trips of the day, shown or not. */
-    finishedTripCount: number;
+    finishedTripCount: number | null;
     programStartDateYmd?: string;
     programEndDateYmd?: string;
 }>();
@@ -128,13 +129,13 @@ const statsMenuOpen = ref(false);
 const statsDetailsOnClick = computed(() => $q.platform.has.touch);
 
 const statDetailRows = computed(() => [
-    { key: 'booked', label: t('programsControl.statsBooked'), value: props.stats.booked },
-    { key: 'checkedIn', label: t('programsControl.statsCheckedIn'), value: props.stats.checkedIn },
-    { key: 'onWater', label: t('programsControl.statsOnWater'), value: props.stats.onWater },
-    { key: 'returned', label: t('programsControl.statsReturned'), value: props.stats.returned },
+    { key: 'booked', label: t('programsControl.statsBooked'), value: props.stats?.booked ?? '—' },
+    { key: 'checkedIn', label: t('programsControl.statsCheckedIn'), value: props.stats?.checkedIn ?? '—' },
+    { key: 'onWater', label: t('programsControl.statsOnWater'), value: props.stats?.onWater ?? '—' },
+    { key: 'returned', label: t('programsControl.statsReturned'), value: props.stats?.returned ?? '—' },
 ]);
 
-const tripDateYmdSet = computed(() => new Set(props.tripDateYmds));
+const tripDateYmdSet = computed(() => new Set(props.tripDateYmds ?? []));
 
 const dateLabel = computed((): string => {
     const ymd = selectedDateYmd.value.trim();
@@ -179,7 +180,7 @@ const defaultYearMonth = computed((): string => {
     if (fromSelected != null) {
         return fromSelected;
     }
-    const first = props.tripDateYmds[0];
+    const first = props.tripDateYmds?.[0];
     const fromFirst = first != null ? ymdToYearMonth(first) : null;
     if (fromFirst != null) {
         return fromFirst;
@@ -196,7 +197,7 @@ const navigationMinYearMonth = computed((): string | undefined => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(fromProgram)) {
         return ymdToYearMonth(fromProgram) ?? undefined;
     }
-    const first = props.tripDateYmds[0];
+    const first = props.tripDateYmds?.[0];
     return first != null ? ymdToYearMonth(first) ?? undefined : undefined;
 });
 
@@ -205,7 +206,7 @@ const navigationMaxYearMonth = computed((): string | undefined => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(fromProgram)) {
         return ymdToYearMonth(fromProgram) ?? undefined;
     }
-    const last = props.tripDateYmds.at(-1);
+    const last = props.tripDateYmds?.at(-1);
     return last != null ? ymdToYearMonth(last) ?? undefined : undefined;
 });
 

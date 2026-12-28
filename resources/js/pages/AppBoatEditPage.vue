@@ -74,6 +74,7 @@ import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { rowsSoFar } from "../powersync/live-query-casts";
 import { writeLocally } from "../powersync/local-writes";
 
 const powersync = getAppPowerSyncContext();
@@ -98,7 +99,7 @@ const boatsCollection = powersync.collections.boats;
 const programId = computed(() => String(route.params.programId ?? "").trim());
 const boatId = computed(() => String(route.params.boatId ?? "").trim());
 
-const { data: boats, isReady: areBoatsReady } = useLiveQuery(
+const { data: boats } = useLiveQuery(
     (queryBuilder) => {
         const col = boatsCollection.value;
         const pid = programId.value;
@@ -113,13 +114,12 @@ const { data: boats, isReady: areBoatsReady } = useLiveQuery(
 const currentBoat = computed(() => {
     const id = boatId.value;
     if (id.length === 0) return null;
-    return (boats.value ?? []).find((b) => String(b.id) === id) ?? null;
+    return boats.value?.find((b) => String(b.id) === id) ?? null;
 });
 
 const neighbors = computed(() => {
     const id = boatId.value;
-    const list = boats.value ?? [];
-    const ids = list.map((b) => String(b.id));
+    const ids = boatSwitcherOptions.value.map(({ value }) => value);
     const idx = id.length === 0 ? -1 : ids.indexOf(id);
     if (idx < 0)
         return { prev: null, next: null, index: -1, total: ids.length };
@@ -142,7 +142,7 @@ const backTo = computed(() => ({
 
 const showNotFound = computed(
     () =>
-        areBoatsReady.value &&
+        boats.value !== null &&
         boatId.value.length > 0 &&
         currentBoat.value == null,
 );
@@ -155,8 +155,9 @@ const formSectionLabel = computed(() => {
     return t("boatsList.editPageTitle");
 });
 
+/** They show with the boat of the page, which is loaded with them. */
 const boatSwitcherOptions = computed(() =>
-    boats.value.map((b) => ({
+    rowsSoFar(boats.value).map((b) => ({
         label: String(b.name ?? ""),
         value: String(b.id),
     })),

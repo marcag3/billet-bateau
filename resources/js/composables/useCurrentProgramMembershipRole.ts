@@ -39,13 +39,13 @@ export function useCurrentProgramMembershipRole(
         [programUsersCollection, programIdTrimmed],
     );
 
-    const role = computed((): string | null =>
-        resolveCurrentProgramMembershipRole(
-            liveQueryRows<ProgramUserOutput>(programMemberships.value),
-            programIdTrimmed.value,
-            currentUserId.value,
-        ),
-    );
+    const role = computed((): string | null => {
+        const memberships = liveQueryRows<ProgramUserOutput>(programMemberships.value);
+
+        return memberships === null
+            ? null
+            : resolveCurrentProgramMembershipRole(memberships, programIdTrimmed.value, currentUserId.value);
+    });
 
     const isOwner = computed(() => isProgramOwner(role.value));
 

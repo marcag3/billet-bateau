@@ -56,7 +56,7 @@ const { data: bookingRaw, isReady } = useLiveQuery(
 
 const currentBooking = computed(() => {
     const rows = liveQueryRows<BookingOutput>(bookingRaw.value);
-    return rows[0] ?? null;
+    return rows?.[0] ?? null;
 });
 
 const showNotFound = computed(() => isReady.value && currentBooking.value == null);

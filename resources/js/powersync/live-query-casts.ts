@@ -1,9 +1,20 @@
 /**
  * TanStack DB 0.6+ live-query rows include virtual props ($synced, $origin, …).
- * Use at boundaries when passing query results into app/domain types.
+ * Use at boundaries when passing query results into app/domain types. `null` stays `null`: not loaded is not empty.
  */
-export function liveQueryRows<T>(rows: readonly unknown[] | undefined | null): T[] {
-    return (rows ?? []) as unknown as T[];
+export function liveQueryRows<T>(rows: readonly unknown[]): T[];
+export function liveQueryRows<T>(rows: readonly unknown[] | null): T[] | null;
+export function liveQueryRows<T>(rows: readonly unknown[] | null): T[] | null {
+    return rows as T[] | null;
+}
+
+/**
+ * The rows, or none while they load. Only where nobody takes a missing row for an answer: the page waits elsewhere for
+ * these rows, or it shows a neutral text in place of a name. Never to count, to say that there is none, to choose a
+ * default or to skip a question.
+ */
+export function rowsSoFar<T>(rows: readonly T[] | null): T[] {
+    return (rows ?? []) as T[];
 }
 
 export function liveQueryRow<T>(row: unknown): T | undefined {

@@ -135,7 +135,7 @@
                     v-if="modalMode === 'edit' && currentTrip"
                     :label="t('tripsList.editSection')"
                 >
-                    <div v-if="areTripsReady" class="row items-center gap-2 mb-4">
+                    <div v-if="trips !== null" class="row items-center gap-2 mb-4">
                         <AppTripStatusChip :voyage-status="currentVoyage?.status" class="m-0!" data-testid="trip-state" />
                         <q-btn
                             v-if="voyageRoute"
@@ -198,10 +198,8 @@ import AppTripForm from "../molecules/AppTripForm.vue";
 
 const props = defineProps<{
     routeName: TripModalBaseRouteName;
-    /** All the trips of the program, those outside of its dates too. */
-    trips: ProgramTrip[];
-    /** Whether they are loaded, with their departures. */
-    areTripsReady: boolean;
+    /** All the trips of the program, those outside of its dates too. Null until they are loaded. */
+    trips: ProgramTrip[] | null;
 }>();
 
 const { t } = useI18n();
@@ -236,7 +234,6 @@ const {
 } = useTripModalUpsert(
     props.routeName,
     () => props.trips,
-    () => props.areTripsReady,
     () => dialogRef.value?.confirmDiscard() ?? true,
 );
 

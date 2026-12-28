@@ -5,7 +5,7 @@ import { createI18n } from 'vue-i18n';
 import { useOnWaterVoyages } from '../../composables/useOnWaterVoyages';
 import en from '../../utilities/locales/en';
 import fr from '../../utilities/locales/fr';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -15,7 +15,7 @@ enableAutoUnmount(afterEach);
 
 type Row = Record<string, unknown>;
 
-function open(voyage: Row = {}, { locale = 'fr', trips = [{ id: 'trip-1', product_id: 'product-1', scheduled_departure_at: new Date('2026-06-15T15:00:00Z') }] as Row[] } = {}) {
+function open(voyage: Row = {}, { locale = 'fr', trips = [{ id: 'trip-1', product_id: 'product-1', scheduled_departure_at: new Date('2026-06-15T15:00:00Z') }] as Row[], collections: others = {} as Record<string, unknown> } = {}) {
     const collections = {
         voyages: localCollection<Row>([
             { id: 'voyage-1', trip_id: 'trip-1', status: 'underway', started_at: new Date('2026-06-15T15:04:00Z'), ...voyage },
@@ -32,7 +32,7 @@ function open(voyage: Row = {}, { locale = 'fr', trips = [{ id: 'trip-1', produc
         guides: localCollection<Row>([{ id: 'guide-1', name: 'Marie' }]),
     };
     mocks.context = {
-        collections: Object.fromEntries(Object.entries(collections).map(([name, col]) => [name, shallowRef(col)])),
+        collections: Object.fromEntries(Object.entries({ ...collections, ...others }).map(([name, col]) => [name, shallowRef(col)])),
     };
     let result!: ReturnType<typeof useOnWaterVoyages>;
     mount(
@@ -79,6 +79,18 @@ describe('useOnWaterVoyages, on a device in Tokyo', () => {
         expect(voyagesOnWater.value).toEqual([]);
     });
 
+    it('does not say that nothing is on the water while the boats of a voyage load', async () => {
+        const { collection, finish } = loadingCollection([{ id: 'vb-1', voyage_id: 'voyage-1', boat_id: 'boat-1' }]);
+        const { voyagesOnWater, onWaterMark } = open({}, { collections: { voyage_boat: collection } });
+        expect(voyagesOnWater.value).toBeNull();
+
+        finish();
+        await nextTick();
+
+        expect(voyagesOnWater.value).toMatchObject([{ boats: [{ id: 'boat-1' }] }]);
+        expect(onWaterMark('boat-1')).not.toBe('');
+    });
+
     it.each([
         ['fr', '2026-06-15T03:30:00Z', "sur l'eau depuis le 14 juin, 23 h 30"],
         ['en', '2026-06-15T03:30:00Z', 'on the water since June 14, 11:30 PM'],
@@ -87,7 +99,7 @@ describe('useOnWaterVoyages, on a device in Tokyo', () => {
     ])('says the day when it is not today (%s, %s)', (locale, startedAt, label) => {
         const { voyagesOnWater } = open({ started_at: startedAt && new Date(startedAt) }, { locale });
 
-        expect(voyagesOnWater.value[0].sinceLabel.replace(/\s/g, ' ')).toBe(label);
+        expect(voyagesOnWater.value![0].sinceLabel.replace(/\s/g, ' ')).toBe(label);
     });
 
     it.each([
@@ -99,6 +111,6 @@ describe('useOnWaterVoyages, on a device in Tokyo', () => {
         });
 
         expect(onWaterMark('boat-1')).not.toBe('');
-        expect(voyagesOnWater.value[0].tripLabel).toBe(tripLabel);
+        expect(voyagesOnWater.value![0].tripLabel).toBe(tripLabel);
     });
 });

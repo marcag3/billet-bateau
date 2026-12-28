@@ -14,7 +14,9 @@
                         outlined
                         emit-value
                         map-options
-                        :options="ticketTypeOptions"
+                        :options="ticketTypeOptions ?? []"
+                        :loading="ticketTypeOptions === null"
+                        :display-value="ticketTypeOptions === null ? '' : undefined"
                         :label="t('programsControl.ticketType')"
                     />
                     <slot name="notice" :ticket-type-id="ticketTypeId" />
@@ -66,7 +68,8 @@ const props = defineProps<{
     submitting: boolean;
     /** Read when the dialog opens. */
     initialValues: BookingTicketRowValues;
-    ticketTypeOptions: { value: string; label: string }[];
+    /** Null while they load. */
+    ticketTypeOptions: { value: string; label: string }[] | null;
 }>();
 
 defineSlots<{

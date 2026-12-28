@@ -1,6 +1,7 @@
 import { computed, type Ref } from 'vue';
 import { useLiveQuery } from './useLiveQuery';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { liveQueryRows } from '../powersync/live-query-casts';
 import {
     buildProgramTripDepartureRowsQuery,
     mapControlPanelTripCardRow,
@@ -33,7 +34,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
     const dayFilterYmd = computed(() => selectedDateYmd.value.trim());
 
     const { collections } = powersync;
-    const { rows: tripCardRows, isReady, loadCard } = useTripCardRows(programId);
+    const { rows: tripCardRows, loadCard } = useTripCardRows(programId);
 
     const program = useProgram(programId);
 
@@ -53,9 +54,10 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
         [collections.trips, programId],
     );
 
-    const tripCards = computed((): ControlPanelTripCardModel[] => {
+    /** Null until they are loaded. */
+    const tripCards = computed((): ControlPanelTripCardModel[] | null => {
         const ymd = dayFilterYmd.value;
-        return tripCardRows.value
+        return tripCardRows.value === null ? null : tripCardRows.value
             .filter((row) =>
                 tripDepartureMatchesLocalDateYmd(
                     row.scheduled_departure_at,
@@ -66,24 +68,25 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
             .map((row) => mapControlPanelTripCardRow(row, nowMs.value));
     });
 
-    /** Any trip of the program: an open dialog keeps its trip when the day changes at midnight. */
+    /**
+     * Any trip of the program: an open dialog keeps its trip when the day changes at midnight. Null when it is gone,
+     * and while `tripCards` load.
+     */
     function findTripCard(tripId: string): ControlPanelTripCardModel | null {
-        const row = tripCardRows.value.find((candidate) => String(candidate.id) === tripId);
+        const row = tripCardRows.value?.find((candidate) => String(candidate.id) === tripId);
 
         return row == null ? null : mapControlPanelTripCardRow(row, nowMs.value);
     }
 
-    const tripDateYmds = computed((): string[] =>
-        reduceTripDepartureDateYmds(
-            (tripDepartureRowsRaw.value ?? []) as unknown as TripDepartureAtRow[],
-            programTimezone.value,
-        ),
-    );
+    /** Null until they are loaded. */
+    const tripDateYmds = computed((): string[] | null => {
+        const rows = liveQueryRows<TripDepartureAtRow>(tripDepartureRowsRaw.value);
+        return rows && reduceTripDepartureDateYmds(rows, programTimezone.value);
+    });
 
     return {
         selectedDateYmd,
         todayYmd,
-        isReady,
         showFinishedTrips,
         tripCards,
         findTripCard,

@@ -28,7 +28,6 @@
             ref="table"
             v-model:search="searchText"
             :rows="tableRows"
-            :is-ready="areVoyagesReady"
             :columns="tableColumns"
             :no-data-label="noDataLabel"
             :hidden-matches="hiddenMatches"
@@ -124,7 +123,8 @@ type VoyageTableRow = {
     tripDepartureAt: Date | string | null;
     departureAt: string | null;
     departure: string;
-    passengerCount: number;
+    /** Null until the passengers are loaded. */
+    passengerCount: number | null;
 };
 
 type TableColumn = NonNullable<QTableProps['columns']>[number];
@@ -166,7 +166,7 @@ const statusFilterOptions = computed(() =>
     })),
 );
 
-const { data: voyagesRaw, isReady: areVoyagesReady } = useLiveQuery(
+const { data: voyagesRaw } = useLiveQuery(
     (qb) => {
         const voyagesCol = powersync.collections.voyages.value;
         const tripsCol = powersync.collections.trips.value;
@@ -215,7 +215,7 @@ const { data: voyagesRaw, isReady: areVoyagesReady } = useLiveQuery(
     ],
 );
 
-const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
+const { data: passengersRaw } = useLiveQuery(
     (qb) => {
         const passengersCol = powersync.collections.passengers.value;
         const voyagesCol = powersync.collections.voyages.value;
@@ -237,26 +237,31 @@ const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
 );
 
 const passengerCountByVoyageId = computed(() => {
+    const rows = liveQueryRows<Boarding & { voyage_id: string }>(passengersRaw.value);
+    if (rows === null) {
+        return null;
+    }
     const passengersByVoyageId = new Map<string, Boarding[]>();
-    for (const row of liveQueryRows<Boarding & { voyage_id: string }>(passengersRaw.value)) {
+    for (const row of rows) {
         passengersByVoyageId.set(row.voyage_id, [...(passengersByVoyageId.get(row.voyage_id) ?? []), row]);
     }
     return new Map([...passengersByVoyageId].map(([id, passengers]) => [id, boardedPeople(passengers).length]));
 });
 
-const voyages = computed((): VoyageTableRow[] =>
-    liveQueryRows<Omit<VoyageTableRow, 'passengerCount' | 'departureAt' | 'departure'>>(voyagesRaw.value).map(
+const voyages = computed((): VoyageTableRow[] | null => {
+    const rows = liveQueryRows<Omit<VoyageTableRow, 'passengerCount' | 'departureAt' | 'departure'>>(voyagesRaw.value);
+    return rows && rows.map(
         (row) => {
             const departureAt = toIsoOrNull(row.tripDepartureAt ?? row.scheduled_departure_at);
             return {
                 ...row,
                 departureAt,
                 departure: departureLabel(departureAt),
-                passengerCount: passengerCountByVoyageId.value.get(String(row.id)) ?? 0,
+                passengerCount: passengerCountByVoyageId.value && (passengerCountByVoyageId.value.get(String(row.id)) ?? 0),
             };
         },
-    ),
-);
+    );
+});
 
 const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSearch<VoyageTableRow>({
     rows: voyages,
@@ -304,7 +309,7 @@ const tableColumns = computed((): TableColumn[] => [
         field: 'passengerCount',
         align: 'right',
         sortable: true,
-        format: (count: number) => (arePassengersReady.value ? String(count) : '—'),
+        format: (count: number | null) => String(count ?? '—'),
     },
     {
         name: 'actions',

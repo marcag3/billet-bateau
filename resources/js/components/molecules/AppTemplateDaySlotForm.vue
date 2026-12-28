@@ -23,7 +23,7 @@
                 "
             />
 
-            <AppAlertBanner v-if="areProductsReady && products.length === 0" class="mb-0!">
+            <AppAlertBanner v-if="products?.length === 0" class="mb-0!">
                 {{ t("templateDaysList.noProducts") }}
                 <template #action>
                     <q-btn flat no-caps color="primary" class="min-h-11!" :label="t('templateDaysList.goToProducts')"
@@ -152,8 +152,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-const { products, areProductsReady, shapeDetails } = useProgramProductDetails(() => props.programId);
-const product = computed(() => slotProduct({ product_id: props.modelValue.productId }, products.value));
+const { products, shapeDetails } = useProgramProductDetails(() => props.programId);
+const product = computed(() =>
+    products.value === null ? undefined : slotProduct({ product_id: props.modelValue.productId }, products.value),
+);
 
 const productFieldProps = {
     hideBottomSpace: true,

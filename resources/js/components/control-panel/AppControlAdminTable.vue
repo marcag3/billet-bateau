@@ -6,10 +6,10 @@
         :bordered="!isPhone"
         class="app-control-admin-table"
         :grid="isPhone"
-        :rows="rows"
+        :rows="rows ?? []"
         :columns="columns"
         row-key="id"
-        :hide-no-data="!isReady"
+        :hide-no-data="rows === null"
         :no-data-label="noDataLabel"
         :table-row-class-fn="rowClass"
         :binary-state-sort="true"
@@ -144,10 +144,9 @@ const ANNOUNCEMENT_DELAY_MS = 1000;
  */
 const props = withDefaults(
     defineProps<{
-        rows: TableRow[];
+        /** Null until they are loaded: nobody knows yet that the table is empty. */
+        rows: TableRow[] | null;
         columns: TableColumn[];
-        /** Whether the rows are loaded: until then, nobody knows that the table is empty. */
-        isReady: boolean;
         noDataLabel?: string;
         /** What the search finds outside the filters, offered when the table is empty. Needs `rowName`. */
         hiddenMatches?: HiddenMatch[];
@@ -192,7 +191,7 @@ watch(search, (value) => {
 });
 
 const emptySearchMessage = computed(() =>
-    props.isReady && search.value.trim().length > 0 && props.rows.length === 0
+    search.value.trim().length > 0 && props.rows?.length === 0
         ? [props.noDataLabel, ...props.hiddenMatches.map(hiddenMatchMessage)].join(' ')
         : '',
 );

@@ -32,9 +32,9 @@ export function buildProgramBookedTripIdsQuery(
         .select(({ b }) => ({ trip_id: queryRef(b).trip_id }));
 }
 
-export function reduceBookedTripIds(rows: BookedTripIdRow[] | undefined): Set<string> {
+export function reduceBookedTripIds(rows: readonly BookedTripIdRow[]): Set<string> {
     const set = new Set<string>();
-    for (const row of rows ?? []) {
+    for (const row of rows) {
         const tid = row.trip_id;
         if (tid != null && String(tid).trim() !== '') {
             set.add(String(tid));

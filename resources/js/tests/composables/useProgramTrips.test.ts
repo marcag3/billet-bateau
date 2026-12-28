@@ -2,6 +2,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, ref, shallowRef } from 'vue';
 import { useProgramTrips } from '../../composables/useProgramTrips';
+import { rowsSoFar } from '../../powersync/live-query-casts';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
@@ -48,7 +49,7 @@ function mountTrips(rows: { trips: Row[]; voyages?: Row[] }, collections: Record
             setup() {
                 result = useProgramTrips(programId);
                 return () => {
-                    drawn.push(result.trips.value.map(({ id }) => id));
+                    drawn.push(rowsSoFar(result.trips.value).map(({ id }) => id));
                     return null;
                 };
             },
@@ -75,8 +76,8 @@ describe('useProgramTrips', () => {
         });
         await flushPromises();
 
-        expect(trips.value.map(({ id }) => id)).toEqual(['undated', 'same-a', 'same-b', 'late']);
-        expect(trips.value[0]).toMatchObject({ product_name: 'Rabaska', boatTypeName: 'Canot', voyage: null });
+        expect(trips.value?.map(({ id }) => id)).toEqual(['undated', 'same-a', 'same-b', 'late']);
+        expect(trips.value![0]).toMatchObject({ product_name: 'Rabaska', boatTypeName: 'Canot', voyage: null });
     });
 
     it('gives each trip its current departure, live', async () => {
@@ -85,13 +86,13 @@ describe('useProgramTrips', () => {
             voyages: [voyage('voyage-1', 'draft'), voyage('voyage-2', 'cancelled')],
         });
         await flushPromises();
-        expect(trips.value.map((row) => row.voyage?.id)).toEqual(['voyage-2', undefined]);
+        expect(trips.value?.map((row) => row.voyage?.id)).toEqual(['voyage-2', undefined]);
 
         voyages.update('voyage-2', (draft) => {
             Object.assign(draft, { trip_id: 'trip-2' });
         });
         await flushPromises();
-        expect(trips.value.map((row) => row.voyage?.id)).toEqual(['voyage-1', 'voyage-2']);
+        expect(trips.value?.map((row) => row.voyage?.id)).toEqual(['voyage-1', 'voyage-2']);
     });
 
     it('keeps the same list when only a departure changes: what shows the trips is not computed again', async () => {
@@ -107,35 +108,34 @@ describe('useProgramTrips', () => {
         });
         await flushPromises();
         expect(trips.value).toBe(before);
-        expect(trips.value[0]!.voyage?.status).toBe('ready');
+        expect(trips.value![0]!.voyage?.status).toBe('ready');
     });
 
-    it.each(['trips', 'voyages'] as const)('is not ready while the %s load', async (name) => {
+    it.each(['trips', 'voyages'] as const)('has no list yet while the %s load', async (name) => {
         const rows = { trips: [trip('trip-1', '2026-06-15T15:00:00Z')], voyages: [voyage('voyage-1', 'ready')] };
         const { collection, finish } = loadingCollection(rows[name]);
-        const { trips, isReady } = mountTrips(rows, { [name]: shallowRef(collection) });
+        const { trips } = mountTrips(rows, { [name]: shallowRef(collection) });
         await flushPromises();
-        expect(isReady.value).toBe(false);
+        expect(trips.value).toBeNull();
 
         finish();
         await flushPromises();
-        expect(isReady.value).toBe(true);
         expect(trips.value).toMatchObject([{ id: 'trip-1', voyage: { status: 'ready' } }]);
     });
 
-    it('is not ready before the local database is open, nor without a program', async () => {
-        const trips = shallowRef<unknown>(null);
-        const { isReady } = mountTrips({ trips: [] }, { trips });
+    it('has no list yet before the local database is open, nor without a program', async () => {
+        const collection = shallowRef<unknown>(null);
+        const { trips } = mountTrips({ trips: [] }, { trips: collection });
         await flushPromises();
-        expect(isReady.value).toBe(false);
+        expect(trips.value).toBeNull();
 
-        trips.value = localCollection();
+        collection.value = localCollection();
         await flushPromises();
-        expect(isReady.value).toBe(true);
+        expect(trips.value).toEqual([]);
 
         programId.value = '';
         await flushPromises();
-        expect(isReady.value).toBe(false);
+        expect(trips.value).toBeNull();
     });
 
     it('never draws a trip of the previous program after a change', async () => {

@@ -40,7 +40,6 @@
             ref="table"
             v-model:search="searchText"
             :rows="tableRows"
-            :is-ready="areBookingsReady && (arePassengersReady || selectedCheckInStates.length === 0)"
             :columns="tableColumns"
             :no-data-label="noDataLabel"
             :hidden-matches="hiddenMatches"
@@ -130,7 +129,7 @@ import { useLiveQuery } from '../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import { liveQueryRows } from '../powersync/live-query-casts';
+import { liveQueryRows, rowsSoFar } from '../powersync/live-query-casts';
 import type { PassengerOutput } from '../powersync/passengers.collection';
 import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useCurrentTime } from '../composables/useCurrentTime';
@@ -171,10 +170,12 @@ type BookingTableRow = {
     departure: string;
     deleted_at: string | null;
     isCancelled: boolean;
-    ticketCount: number;
+    /** Null until the tickets are loaded. */
+    ticketCount: number | null;
     /** Undefined until the passengers are loaded. */
     isCheckedIn: boolean | undefined;
-    boardedCount: number;
+    /** Null until the passengers are loaded. */
+    boardedCount: number | null;
     confirmation_expires_at: string | null;
     confirmation: BookingConfirmationState;
     customAnswers: Record<string, string>;
@@ -228,7 +229,7 @@ const activeProgramIdRef = powersync.activeProgramIdRef;
 const program = useProgram(activeProgramIdRef);
 const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
-const { data: bookingsRaw, isReady: areBookingsReady } = useLiveQuery(
+const { data: bookingsRaw } = useLiveQuery(
     (qb) => {
         const bookingsCol = powersync.collections.bookings.value;
         const tripsCol = powersync.collections.trips.value;
@@ -254,7 +255,7 @@ const { data: bookingsRaw, isReady: areBookingsReady } = useLiveQuery(
     [powersync.collections.bookings, powersync.collections.trips, activeProgramIdRef],
 );
 
-const { data: voyagesRaw, isReady: areVoyagesReady } = useLiveQuery(
+const { data: voyagesRaw } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.voyages.value;
         const pid = activeProgramIdRef.value.trim();
@@ -268,13 +269,12 @@ const { data: voyagesRaw, isReady: areVoyagesReady } = useLiveQuery(
     [powersync.collections.voyages, activeProgramIdRef],
 );
 
-const voyageByTripId = computed(() =>
-    currentVoyageByTripId(
-        liveQueryRows<{ id: string; trip_id: string | null; status: string | null }>(voyagesRaw.value),
-    ),
-);
+const voyageByTripId = computed(() => {
+    const voyages = liveQueryRows<{ id: string; trip_id: string | null; status: string | null }>(voyagesRaw.value);
+    return voyages && currentVoyageByTripId(voyages);
+});
 
-const { data: ticketsRaw, isReady: areTicketsReady } = useLiveQuery(
+const { data: ticketsRaw } = useLiveQuery(
     (qb) => {
         const ticketsCol = powersync.collections.booking_tickets.value;
         const bookingsCol = powersync.collections.bookings.value;
@@ -295,7 +295,7 @@ const { data: ticketsRaw, isReady: areTicketsReady } = useLiveQuery(
     [powersync.collections.booking_tickets, powersync.collections.bookings, activeProgramIdRef],
 );
 
-const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
+const { data: passengersRaw } = useLiveQuery(
     (qb) => {
         const col = powersync.collections.passengers.value;
         return col
@@ -312,6 +312,9 @@ const { data: passengersRaw, isReady: arePassengersReady } = useLiveQuery(
 const boardedCountByBookingId = computed(() => {
     const map = new Map<string, number>();
     const passengers = liveQueryRows<Pick<PassengerOutput, 'id' | 'booking_id' | 'booking_ticket_id'>>(passengersRaw.value);
+    if (passengers === null) {
+        return null;
+    }
     for (const { booking_id: bookingId } of boardedPeople(passengers)) {
         if (bookingId != null) {
             map.set(bookingId, (map.get(bookingId) ?? 0) + 1);
@@ -320,9 +323,15 @@ const boardedCountByBookingId = computed(() => {
     return map;
 });
 
+type BookingTicketRow = { bookingId: string; custom_fields: unknown };
+
 const ticketCountByBookingId = computed(() => {
     const map = new Map<string, number>();
-    for (const row of liveQueryRows<{ bookingId: string }>(ticketsRaw.value)) {
+    const tickets = liveQueryRows<BookingTicketRow>(ticketsRaw.value);
+    if (tickets === null) {
+        return null;
+    }
+    for (const row of tickets) {
         const id = String(row.bookingId ?? '').trim();
         if (id.length === 0) {
             continue;
@@ -332,12 +341,10 @@ const ticketCountByBookingId = computed(() => {
     return map;
 });
 
+/** The answers of a booking show as « — » while they load. */
 const customAnswersByBookingId = computed(() => {
     const map = new Map<string, Record<string, string>>();
-    for (const row of liveQueryRows<{
-        bookingId: string;
-        custom_fields: unknown;
-    }>(ticketsRaw.value)) {
+    for (const row of rowsSoFar(liveQueryRows<BookingTicketRow>(ticketsRaw.value))) {
         const id = String(row.bookingId ?? '').trim();
         if (id.length === 0 || map.has(id)) {
             continue;
@@ -348,33 +355,40 @@ const customAnswersByBookingId = computed(() => {
 });
 
 function cancelBlockOf(booking: Pick<BookingTableRow, 'id' | 'trip_id' | 'deleted_at'>): string | null | undefined {
-    if (!areVoyagesReady.value || !areTicketsReady.value || !arePassengersReady.value) {
+    const voyages = voyageByTripId.value;
+    const ticketCounts = ticketCountByBookingId.value;
+    const boardedCounts = boardedCountByBookingId.value;
+    if (voyages === null || ticketCounts === null || boardedCounts === null) {
         return undefined;
     }
     const situation = {
         booking,
-        voyage: voyageByTripId.value.get(String(booking.trip_id)) ?? null,
-        ticketCount: ticketCountByBookingId.value.get(booking.id) ?? 0,
-        passengerCount: boardedCountByBookingId.value.get(booking.id) ?? 0,
+        voyage: voyages.get(String(booking.trip_id)) ?? null,
+        ticketCount: ticketCounts.get(booking.id) ?? 0,
+        passengerCount: boardedCounts.get(booking.id) ?? 0,
     };
     return bookingActionBlock(situation, 'cancel');
 }
 
-const bookings = computed((): BookingTableRow[] =>
-    liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'boardedCount' | 'confirmation' | 'customAnswers' | 'cancelBlock' | 'departureAt' | 'departure'>>(bookingsRaw.value)
+/** Null until they are loaded, with the passengers when they decide which bookings show. */
+const bookings = computed((): BookingTableRow[] | null => {
+    const boardedCounts = boardedCountByBookingId.value;
+    const ticketCounts = ticketCountByBookingId.value;
+    const rows = liveQueryRows<Omit<BookingTableRow, 'isCancelled' | 'ticketCount' | 'isCheckedIn' | 'boardedCount' | 'confirmation' | 'customAnswers' | 'cancelBlock' | 'departureAt' | 'departure'>>(bookingsRaw.value);
+    return boardedCounts === null && selectedCheckInStates.value.length > 0 ? null : rows && rows
         .map((row) => ({
             ...row,
             departureAt: toIsoOrNull(row.tripDepartureAt),
             departure: departureLabel(toIsoOrNull(row.tripDepartureAt)),
             isCancelled: isBookingCancelled(row.deleted_at),
-            ticketCount: ticketCountByBookingId.value.get(String(row.id)) ?? 0,
-            isCheckedIn: arePassengersReady.value ? boardedCountByBookingId.value.has(String(row.id)) : undefined,
-            boardedCount: boardedCountByBookingId.value.get(String(row.id)) ?? 0,
+            ticketCount: ticketCounts && (ticketCounts.get(String(row.id)) ?? 0),
+            isCheckedIn: boardedCounts?.has(String(row.id)),
+            boardedCount: boardedCounts && (boardedCounts.get(String(row.id)) ?? 0),
             confirmation: bookingConfirmationState(row.confirmation_expires_at, nowMs.value),
             customAnswers: customAnswersByBookingId.value.get(String(row.id)) ?? {},
             cancelBlock: cancelBlockOf(row),
-        })),
-);
+        }));
+});
 
 const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSearch<BookingTableRow>({
     rows: bookings,
@@ -412,12 +426,10 @@ const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSea
 
 /** Bookings that were not confirmed in time only count whoever boarded anyway. Null until the rows are loaded. */
 const totalFilteredTickets = computed((): number | null =>
-    areBookingsReady.value && areTicketsReady.value && arePassengersReady.value
-        ? tableRows.value.reduce(
-              (sum, row) => sum + (row.confirmation === 'expired' ? row.boardedCount : row.ticketCount),
-              0,
-          )
-        : null,
+    tableRows.value && tableRows.value.reduce((sum: number | null, row) => {
+        const count = row.confirmation === 'expired' ? row.boardedCount : row.ticketCount;
+        return sum === null || count === null ? null : sum + count;
+    }, 0),
 );
 
 const tableColumns = computed((): TableColumn[] => {
@@ -468,7 +480,7 @@ const tableColumns = computed((): TableColumn[] => {
             field: 'ticketCount',
             align: 'right',
             sortable: true,
-            format: (count: number) => (areTicketsReady.value ? String(count) : '—'),
+            format: (count: number | null) => String(count ?? '—'),
         },
         {
             name: 'confirmation',
@@ -500,7 +512,8 @@ function confirmCancelBooking(row: BookingTableRow): void {
     void openCancelBookingDialog({
         bookingId: String(row.id),
         name: row.contact_name ?? '—',
-        ticketCount: row.ticketCount,
+        // The button shows once the tickets are loaded.
+        ticketCount: row.ticketCount ?? 0,
         departure: row.departure,
         onOk: async (announced) => {
             try {

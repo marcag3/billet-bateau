@@ -41,7 +41,7 @@ const programIdRef = toRef(props, "programId");
 const { data: products } = useProgramProducts(programIdRef);
 
 const optionItems = computed(() =>
-    (products.value ?? []).map((product) => {
+    products.value && products.value.map((product) => {
         const capacity = product.capacity;
         const capacityLabel =
             capacity != null && Number.isFinite(Number(capacity))
@@ -63,7 +63,8 @@ watch(
     () => [props.modelValue, optionItems.value] as const,
     ([selected, options]) => {
         const selectedId = selected == null ? "" : String(selected).trim();
-        if (selectedId.length === 0) {
+        // Before the options are loaded, the choice is not gone.
+        if (selectedId.length === 0 || options === null) {
             return;
         }
         const exists = options.some((opt) => String(opt.value) === selectedId);

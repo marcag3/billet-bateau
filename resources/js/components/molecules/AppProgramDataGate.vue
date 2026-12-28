@@ -28,14 +28,16 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { useCurrentProgramMembershipRole } from "../../composables/useCurrentProgramMembershipRole";
+import { useProgramQuery } from "../../composables/useProgram";
 import { useSyncReadiness } from "../../composables/useSyncReadiness";
 import { createdProgramIds } from "../../powersync/created-programs";
 import { programLoadState } from "../../powersync/program-load-state";
 import AppSyncPendingNotice from "./AppSyncPendingNotice.vue";
 
 /**
- * Holds the pages of a program until its data are on the device: an empty list would be a false answer. A program
- * created here waits for the server too, which may refuse it.
+ * Holds the pages of a program until its data are on the device: an empty list would be a false answer. They wait for
+ * the program itself too, whose timezone says which departures are of today. A program created here waits for the
+ * server too, which may refuse it.
  */
 defineSlots<{ default(): unknown }>();
 
@@ -54,5 +56,10 @@ const isWaitingForServer = computed(() => isCreatedHere.value && role.value === 
 /** Until then, nobody knows whether the program was created here. */
 const isQueueRead = computed(() => createdProgramIds.value !== null);
 
-const isPending = computed(() => sync.isContentPending || !isQueueRead.value || isWaitingForServer.value);
+/** Not « it exists »: the page of a program that is gone says so. */
+const { isReady: isProgramRead } = useProgramQuery(programId);
+
+const isPending = computed(
+    () => sync.isContentPending || !isQueueRead.value || isWaitingForServer.value || !isProgramRead.value,
+);
 </script>

@@ -12,7 +12,7 @@
             <q-list separator role="list" aria-live="polite" aria-labelledby="upload-notices-title">
                 <AppUploadNoticeItem v-for="notice in notices" :key="notice.id" :notice="notice"
                     @dismiss="dismiss(notice.id)" />
-                <AppEmptyListRow :rows="notices" is-ready role="listitem" :message="t('sync.notices.empty')" />
+                <AppEmptyListRow :rows="notices" role="listitem" :message="t('sync.notices.empty')" />
             </q-list>
 
             <q-card-actions v-if="notices.length > 1" align="right">

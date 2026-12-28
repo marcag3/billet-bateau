@@ -26,10 +26,10 @@ export function useProgramQuery(programId: MaybeRefOrGetter<string>): {
         [collections.programs, programIdTrimmed],
     );
 
-    return { program: computed(() => liveQueryRows<ProgramOutput>(data.value)[0] ?? null), isReady };
+    return { program: computed(() => liveQueryRows<ProgramOutput>(data.value)?.[0] ?? null), isReady };
 }
 
-/** Live program, or null while it is not loaded. */
+/** Live program, or null while it is not loaded: `AppProgramDataGate` waits for it before it shows a page of a program. */
 export function useProgram(programId: MaybeRefOrGetter<string>): ComputedRef<ProgramOutput | null> {
     return useProgramQuery(programId).program;
 }

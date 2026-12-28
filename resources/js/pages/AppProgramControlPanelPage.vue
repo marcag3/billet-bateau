@@ -10,7 +10,7 @@
 
         <AppProgramTimezoneNotice :timezone="programTimezone" class="shrink-0" />
 
-        <template v-if="isReady && visibleTripCards.length === 0">
+        <template v-if="tripCards !== null && visibleTripCards.length === 0">
             <p class="text-body1 text-grey-9" tabindex="-1" data-focus-anchor>
                 {{ emptyDayMessage }}
             </p>
@@ -44,7 +44,9 @@
             </div>
         </div>
 
-        <AppControlPanelWalkInBookingDialog v-model:open="walkInDialogOpen" :ticket-type-options="ticketTypeOptions"
+        <!-- It opens once the ticket types are loaded: it chooses the first tickets then. -->
+        <AppControlPanelWalkInBookingDialog :open="walkInDialogOpen && ticketTypeOptions !== null"
+            :ticket-type-options="rowsSoFar(ticketTypeOptions)" @update:open="walkInDialogOpen = $event"
             :format-ticket-type-price="formatTicketTypePrice" :booking-questions="bookingQuestions"
             :departure="tripNames[walkInTripId]?.departure ?? ''" :unavailable-reason="walkInUnavailableReason"
             :other-day-notice="otherDayNotice(walkInCard?.trip)"
@@ -72,9 +74,9 @@
             :guide-options="guideOptions" :initial-boat-ids="departCard?.initialBoatIds ?? []"
             :initial-guide-ids="departCard?.initialGuideIds ?? []"
             :departure-times="departTimes" :boarded-count="departCounts.boarded" :booked-count="departCounts.expected"
-            :submitting="departSubmitting" @confirm="onConfirmDepart" @hide="restoreAfterDialog" />
+            :submitting="departSubmitting" :is-loading="voyagesOnWater === null" @confirm="onConfirmDepart" @hide="restoreAfterDialog" />
 
-        <AppOnWaterConflictDialog ref="conflictDialog" :voyages-on-water="voyagesOnWater" />
+        <AppOnWaterConflictDialog v-if="voyagesOnWater" ref="conflictDialog" :voyages-on-water="voyagesOnWater" />
     </q-page>
 </template>
 
@@ -117,6 +119,7 @@ import AppControlBookingEditDialog from "../components/control-panel/AppControlB
 import type { ControlPanelSelectOption } from "../components/control-panel/AppControlPanelStartVoyageModal.vue";
 import type { WalkInBookingConfirmPayload } from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import type { BookingTicketTypeOption } from "../models/public-booking/public-booking.types";
+import { rowsSoFar } from "../powersync/live-query-casts";
 import { parseTripTicketConstraints } from "../utilities/trip-ticket-constraints";
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
 import { formatSpokenTime, formatYmd } from "../utilities/program-timezone-datetime";
@@ -145,7 +148,6 @@ const nowMs = useCurrentTime();
 const {
     selectedDateYmd,
     todayYmd,
-    isReady,
     showFinishedTrips,
     tripCards,
     findTripCard,
@@ -163,38 +165,33 @@ const { otherDayOf, otherDayNotice, confirmOtherDay } = useOtherDayBoarding(prog
 const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
 const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>("conflictDialog");
 
-const visibleTripCards = computed(() => {
-    if (showFinishedTrips.value) {
-        return tripCards.value;
-    }
-    return tripCards.value.filter((card) => !isTripFinished(card.voyage));
-});
+/** None while `tripCards` load. */
+const visibleTripCards = computed(() =>
+    rowsSoFar(tripCards.value).filter((card) => showFinishedTrips.value || !isTripFinished(card.voyage)),
+);
 
 const finishedTripCount = computed(
-    () => tripCards.value.filter((card) => isTripFinished(card.voyage)).length,
+    () => tripCards.value && tripCards.value.filter((card) => isTripFinished(card.voyage)).length,
 );
 
 const tripNames = computed(() =>
     controlPanelTripNames(
-        tripCards.value.map((card) => card.trip),
+        rowsSoFar(tripCards.value).map((card) => card.trip),
         programTimezone.value,
         String(locale.value),
     ),
 );
 
 const dayStats = computed(() =>
-    computeControlPanelDayStatsFromCards(tripCards.value, selectedDateYmd.value),
+    tripCards.value && computeControlPanelDayStatsFromCards(tripCards.value, selectedDateYmd.value),
 );
 
 const emptyDayMessage = computed((): string => {
-    if (tripCards.value.length > 0 && visibleTripCards.value.length === 0) {
-        return t("programsControl.allTripsFinishedHidden");
-    }
-    return t("programsControl.emptyDay");
+    return t(finishedTripCount.value ? "programsControl.allTripsFinishedHidden" : "programsControl.emptyDay");
 });
 
 const nextTripDay = computed((): { ymd: string; label: string } | null => {
-    const ymd = nextTripDateYmd(tripDateYmds.value, selectedDateYmd.value);
+    const ymd = tripDateYmds.value && nextTripDateYmd(tripDateYmds.value, selectedDateYmd.value);
     if (ymd == null) {
         return null;
     }
@@ -220,8 +217,8 @@ const { data: guidesRaw } = useProgramGuides(programId);
 
 const { data: ticketTypesRaw } = useProgramTicketTypes(programId);
 
-const boatOptions = computed((): ControlPanelSelectOption[] => {
-    return ((boatsRaw.value ?? []) as Record<string, unknown>[]).map((b) => {
+const boatOptions = computed((): ControlPanelSelectOption[] | null => {
+    return boatsRaw.value && boatsRaw.value.map((b) => {
         const cap = b.capacity != null ? ` · ${t("seats.capacity", { cap: Number(b.capacity) })}` : "";
         return {
             value: String(b.id),
@@ -230,8 +227,8 @@ const boatOptions = computed((): ControlPanelSelectOption[] => {
     });
 });
 
-const guideOptions = computed((): ControlPanelSelectOption[] => {
-    return ((guidesRaw.value ?? []) as Record<string, unknown>[]).map((g) => ({
+const guideOptions = computed((): ControlPanelSelectOption[] | null => {
+    return guidesRaw.value && guidesRaw.value.map((g) => ({
         value: String(g.id),
         label: `${String(g.name ?? "")}${onWaterMark(String(g.id))}`,
     }));
@@ -239,7 +236,7 @@ const guideOptions = computed((): ControlPanelSelectOption[] => {
 
 const boatNamesById = computed((): Record<string, string> => {
     const names: Record<string, string> = {};
-    for (const boat of (boatsRaw.value ?? []) as Record<string, unknown>[]) {
+    for (const boat of rowsSoFar(boatsRaw.value)) {
         const id = String(boat.id ?? "").trim();
         if (id.length === 0) {
             continue;
@@ -251,7 +248,7 @@ const boatNamesById = computed((): Record<string, string> => {
 
 const guideNamesById = computed((): Record<string, string> => {
     const names: Record<string, string> = {};
-    for (const guide of (guidesRaw.value ?? []) as Record<string, unknown>[]) {
+    for (const guide of rowsSoFar(guidesRaw.value)) {
         const id = String(guide.id ?? "").trim();
         if (id.length === 0) {
             continue;
@@ -261,8 +258,8 @@ const guideNamesById = computed((): Record<string, string> => {
     return names;
 });
 
-const ticketTypeOptions = computed((): BookingTicketTypeOption[] => {
-    return ((ticketTypesRaw.value ?? []) as Record<string, unknown>[]).map((tt) => ({
+const ticketTypeOptions = computed((): BookingTicketTypeOption[] | null => {
+    return ticketTypesRaw.value && ticketTypesRaw.value.map((tt) => ({
         id: String(tt.id),
         title: String(tt.title ?? ""),
         price_cents: tt.price_cents != null ? Number(tt.price_cents) : null,
@@ -277,7 +274,7 @@ const ticketTypeOptions = computed((): BookingTicketTypeOption[] => {
 });
 
 const ticketTypeTitlesById = computed((): Record<string, string> =>
-    Object.fromEntries(ticketTypeOptions.value.map((option) => [option.id, option.title])),
+    Object.fromEntries(rowsSoFar(ticketTypeOptions.value).map((option) => [option.id, option.title])),
 );
 
 function formatTicketTypePrice(tt: BookingTicketTypeOption): string {
@@ -322,6 +319,9 @@ const walkInCard = computed(() => findTripCard(walkInTripId.value));
 
 /** The trip can leave, arrive or be cancelled on another device while the form is being filled. */
 const walkInUnavailableReason = computed((): string => {
+    if (tripCards.value === null) {
+        return "";
+    }
     if (walkInCard.value == null) {
         return t("programsControl.walkInTripGone");
     }
@@ -380,7 +380,7 @@ const { restoreAfterDialog } = useControlPanelFocus(
 
 /** Today opens on the trip to work on, another day on its first trip. */
 const openingTripId = computed((): string | null => {
-    if (!isReady.value) {
+    if (tripCards.value === null) {
         return null;
     }
     return selectedDateYmd.value === todayYmd.value

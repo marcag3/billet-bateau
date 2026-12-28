@@ -26,6 +26,7 @@
                 emit-value
                 map-options
                 :options="allowedTypeOptions"
+                :loading="ticketTypes === null"
                 :label="t('templateDaysList.allowedTicketTypes')"
                 :rules="rules.allowedTicketTypeIds"
                 :disable="disable"
@@ -103,9 +104,13 @@ const ticketPolicyOptions = computed(() => [
     { label: t("templateDaysList.ticketPolicyCustom"), value: "custom" as const },
 ]);
 
-/** With the allowed types deleted since: they would otherwise show as an id. */
+/** With the allowed types deleted since, or not loaded yet: they would otherwise show as an id. */
 const allowedTypeOptions = computed(() => {
-    const options = liveQueryRows<TicketTypeOutput>(ticketTypes.value).map((type) => ({
+    const types = liveQueryRows<TicketTypeOutput>(ticketTypes.value);
+    if (types === null) {
+        return props.modelValue.allowedTicketTypeIds.map((value) => ({ label: "…", value }));
+    }
+    const options = types.map((type) => ({
         label: String(type.title ?? ""),
         value: String(type.id),
     }));

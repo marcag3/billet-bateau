@@ -107,7 +107,7 @@ describe('useTripsCalendar on a device in Tokyo', () => {
     it('shows every trip of a program without an end date', async () => {
         const calendar = await mountCalendar({ endDate: null });
 
-        expect(calendar.trips.value.map((trip) => trip.id)).toEqual(['trip-1']);
+        expect(calendar.trips.value?.map((trip) => trip.id)).toEqual(['trip-1']);
     });
 
     it('lists the trips by departure date', async () => {
@@ -120,7 +120,7 @@ describe('useTripsCalendar on a device in Tokyo', () => {
             ],
         });
 
-        expect(calendar.trips.value.map((trip) => trip.id)).toEqual(['first', 'second', 'third']);
+        expect(calendar.trips.value?.map((trip) => trip.id)).toEqual(['first', 'second', 'third']);
     });
 
     it('offers a template day without a name under a translated text', async () => {
@@ -145,7 +145,7 @@ describe('useTripsCalendar on a device in Tokyo', () => {
     it('sums up a trip without the details that it does not have', async () => {
         const calendar = await mountCalendar({ endDate: '2026-06-15' });
 
-        expect(calendar.tripSummary(calendar.trips.value[0])).toMatch(
+        expect(calendar.tripSummary(calendar.trips.value![0])).toMatch(
             /^tripsList\.scheduledDeparture: Jun 15, 2026.* · tripsList\.capacity: 12$/,
         );
     });

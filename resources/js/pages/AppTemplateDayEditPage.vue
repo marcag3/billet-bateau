@@ -82,8 +82,8 @@ import { useRoute } from "vue-router";
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import { writeLocally } from "../powersync/local-writes";
-import { liveQueryRows } from "../powersync/live-query-casts";
+import { LocalDataNotReadyError, writeLocally } from "../powersync/local-writes";
+import { liveQueryRows, rowsSoFar } from "../powersync/live-query-casts";
 import type { ProductOutput } from "../powersync/products.collection";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
 import {
@@ -155,7 +155,7 @@ const backTo = computed(() => ({
 
 // --- Template day query ---
 
-const { data: templateDays, isReady: areTemplateDaysReady } = useLiveQuery(
+const { data: templateDays } = useLiveQuery(
     (queryBuilder) => {
         const col = templateDaysCollection.value;
         const pid = powersync.activeProgramIdRef.value.trim();
@@ -170,12 +170,12 @@ const { data: templateDays, isReady: areTemplateDaysReady } = useLiveQuery(
 const currentTemplateDay = computed(() => {
     const id = templateDayId.value;
     if (id.length === 0) return null;
-    return (templateDays.value ?? []).find((td) => String(td.id) === id) ?? null;
+    return templateDays.value?.find((td) => String(td.id) === id) ?? null;
 });
 
 const showNotFound = computed(
     () =>
-        areTemplateDaysReady.value &&
+        templateDays.value !== null &&
         templateDayId.value.length > 0 &&
         currentTemplateDay.value == null,
 );
@@ -220,11 +220,11 @@ async function onSaveNameSubmit(event?: Event): Promise<void> {
 
 // --- Products ---
 
-const { products, areProductsReady, waterRoute, shapeDetails } = useProgramProductDetails(programId);
+const { products, waterRoute, shapeDetails } = useProgramProductDetails(programId);
 
 // --- Slots query ---
 
-const { data: slots, isReady: areSlotsReady } = useLiveQuery(
+const { data: slots } = useLiveQuery(
     (queryBuilder) => {
         const col = templateDaySlotsCollection.value;
         const tdid = templateDayId.value;
@@ -236,9 +236,9 @@ const { data: slots, isReady: areSlotsReady } = useLiveQuery(
     [templateDaySlotsCollection, templateDayId],
 );
 
-const sortedSlots = computed((): TemplateDaySlotOutput[] => {
+const sortedSlots = computed((): TemplateDaySlotOutput[] | null => {
     const list = liveQueryRows<TemplateDaySlotOutput>(slots.value);
-    return [...list].sort((a, b) => {
+    return list && [...list].sort((a, b) => {
         const aOrder = a.sort_order ?? 0;
         const bOrder = b.sort_order ?? 0;
         if (aOrder !== bOrder) return aOrder - bOrder;
@@ -278,7 +278,11 @@ interface SlotCalendarEvent extends DayCalendarLayoutColumns {
     durationMinutes: number;
 }
 
-const slotCalendarEvents = computed<SlotCalendarEvent[]>(() => {
+/** Null until the slots and their products are loaded: every slot would look like its product is gone. */
+const slotCalendarEvents = computed((): SlotCalendarEvent[] | null => {
+    if (sortedSlots.value === null || products.value === null) {
+        return null;
+    }
     const base: Array<
         Omit<SlotCalendarEvent, keyof DayCalendarLayoutColumns>
     > = [];
@@ -293,7 +297,7 @@ const slotCalendarEvents = computed<SlotCalendarEvent[]>(() => {
             date: slotCalendarDateStr.value,
             time,
             title: slotCalendarTitle(slot, product),
-            isProductMissing: isProductMissing(product),
+            isProductMissing: product === undefined,
             endsOnLaterDay: slotLaterDayEnd(slot, product) !== "",
             durationMinutes: normalizeCalendarEventDurationMinutes(waterRoute(product ?? slot)?.duration_minutes),
         });
@@ -302,19 +306,14 @@ const slotCalendarEvents = computed<SlotCalendarEvent[]>(() => {
 });
 
 const slotCalendarOpeningTime = computed((): string | null =>
-    areSlotsReady.value ? calendarOpeningTime(slotCalendarEvents.value.map((ev) => ev.time)) : null,
+    slotCalendarEvents.value && calendarOpeningTime(slotCalendarEvents.value.map((ev) => ev.time)),
 );
 
 function slotCalendarEventsForScope(scope: DayBodyScope): SlotCalendarEvent[] {
     if (scope.timestamp.date !== slotCalendarDateStr.value) {
         return [];
     }
-    return slotCalendarEvents.value;
-}
-
-/** Not before the products are known: every slot would look wrong at first. */
-function isProductMissing(product: ProductOutput | undefined): boolean {
-    return product === undefined && areProductsReady.value;
+    return rowsSoFar(slotCalendarEvents.value);
 }
 
 /** Its block stops at midnight. Empty for a slot that ends on its day. */
@@ -334,9 +333,9 @@ function slotLaterDayEnd(slot: TemplateDaySlotOutput, product: ProductOutput | u
 
 /** Without its product, a slot shows what it had when it was saved. */
 function slotCalendarTitle(slot: TemplateDaySlotOutput, product: ProductOutput | undefined): string {
-    const name = isProductMissing(product)
+    const name = product === undefined
         ? t("templateDaysList.productMissing")
-        : String(product?.name ?? "").trim();
+        : String(product.name ?? "").trim();
 
     return [
         formatSlotTime(slot.departure_time, slotCalendarDateLocale.value),
@@ -371,7 +370,7 @@ function openEditSlotDialogByEventId(id: string): void {
     if (id.length === 0) {
         return;
     }
-    const slot = sortedSlots.value.find((s) => String(s.id) === id);
+    const slot = sortedSlots.value?.find((s) => String(s.id) === id);
     if (slot) {
         openEditSlotDialog(slot);
     }
@@ -383,7 +382,7 @@ const slotDialogOpen = ref(false);
 const editingSlotId = ref<string | null>(null);
 const slotForm = ref<SlotFormState>(createEmptySlotForm());
 const { hasChanges: hasSlotChanges, markUnchanged: markSlotUnchanged } = useFormBaseline(() => slotForm.value);
-const editedSlot = computed(() => sortedSlots.value.find(({ id }) => id === editingSlotId.value));
+const editedSlot = computed(() => sortedSlots.value?.find(({ id }) => id === editingSlotId.value));
 const formerSlotDetails = computed(() => (editedSlot.value === undefined ? "" : shapeDetails(editedSlot.value)));
 const savedTicketSetup = computed(() =>
     editedSlot.value === undefined ? null : parseTicketSetup(editedSlot.value.ticket_setup),
@@ -421,7 +420,8 @@ function openEditSlotDialog(slot: TemplateDaySlotOutput) {
     const ticketState = parseTicketSetup(slot.ticket_setup);
     slotForm.value = {
         departureTime: slot.departure_time ?? "",
-        productId: slotProduct(slot, products.value)?.id ?? null,
+        // A slot opens from the calendar, which waits for the products.
+        productId: slotProduct(slot, rowsSoFar(products.value))?.id ?? null,
         ticketPolicy: ticketState.ticketPolicy,
         allowedTicketTypeIds: ticketState.allowedTicketTypeIds,
         minPerBooking: ticketState.minPerBooking,
@@ -482,6 +482,9 @@ function confirmDeleteSlotFromDialog(): void {
 
 function getNextSortOrder(): number {
     const list = sortedSlots.value;
+    if (list === null) {
+        throw new LocalDataNotReadyError();
+    }
     if (list.length === 0) return 0;
     return (list[list.length - 1]?.sort_order ?? 0) + 1;
 }
@@ -502,7 +505,7 @@ function cloneSlotFormForAddAnother(form: SlotFormState): SlotFormState {
 async function submitSlotDialog(closeAfter: boolean): Promise<void> {
     const form = slotForm.value;
 
-    const product = slotProduct({ product_id: form.productId }, products.value);
+    const product = slotProduct({ product_id: form.productId }, rowsSoFar(products.value));
     // The form refuses the rest. It has no field for the product when the program has none.
     if (product === undefined) {
         $q.notify({

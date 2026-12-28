@@ -13,7 +13,8 @@
                         outlined
                         emit-value
                         map-options
-                        :options="tripOptions"
+                        :options="tripOptions ?? []"
+                        :loading="tripOptions === null"
                         :label="t('programsControlAdmin.trip')"
                         :disable="isSubmitting"
                         :error="tripIdProps.error || shownTripBlockedReason !== ''"
@@ -62,7 +63,8 @@
                         outlined
                         emit-value
                         map-options
-                        :options="ticketTypeOptions"
+                        :options="ticketTypeOptions ?? []"
+                        :loading="ticketTypeOptions === null"
                         :label="t('programsControl.ticketType')"
                         :disable="isSubmitting"
                     />
@@ -100,7 +102,7 @@ import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { useBookingCustomAnswers } from '../composables/useBookingCustomAnswers';
 import { DEFAULT_COUNTRY_CODE } from '../composables/useCountryOptions';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import { liveQueryRows } from '../powersync/live-query-casts';
+import { liveQueryRows, rowsSoFar } from '../powersync/live-query-casts';
 import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useProgram } from '../composables/useProgram';
 import { useProgramTicketTypes } from '../composables/useProgramTicketTypes';
@@ -159,13 +161,13 @@ const { hasSeats, takeSeats, tripSelectLabel } = useTripSeats(powersync.activePr
 
 /** A full trip stays in the list: staff who look for it see why it is not possible. */
 const tripOptions = computed(() =>
-    tripRows.value.map((trip) => ({ value: String(trip.id), label: tripSelectLabel(trip, programTimezone.value) })),
+    tripRows.value && tripRows.value.map((trip) => ({ value: String(trip.id), label: tripSelectLabel(trip, programTimezone.value) })),
 );
 
-const selectedTrip = computed(() => tripRows.value.find((trip) => String(trip.id) === tripId.value) ?? null);
+const selectedTrip = computed(() => tripRows.value?.find((trip) => String(trip.id) === tripId.value) ?? null);
 
 /** It left, or was cancelled, since staff chose it. */
-const isTripGone = computed(() => tripId.value !== '' && selectedTrip.value === null);
+const isTripGone = computed(() => tripId.value !== '' && tripRows.value !== null && selectedTrip.value === null);
 
 const tripBlockedReason = computed((): string => {
     if (isTripGone.value) {
@@ -187,14 +189,14 @@ const { customAnswers, answerValidation, resetCustomAnswers } = useBookingCustom
 const { data: ticketTypesRaw } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
 const ticketTypeOptions = computed(() =>
-    liveQueryRows<{ id: string; title: string | null }>(ticketTypesRaw.value).map((tt) => ({
+    liveQueryRows<{ id: string; title: string | null }>(ticketTypesRaw.value)?.map((tt) => ({
         value: String(tt.id),
         label: String(tt.title ?? '—'),
-    })),
+    })) ?? null,
 );
 
 const ticketTypeTitlesById = computed(() =>
-    Object.fromEntries(ticketTypeOptions.value.map(({ value, label }) => [value, label])),
+    Object.fromEntries(rowsSoFar(ticketTypeOptions.value).map(({ value, label }) => [value, label])),
 );
 
 /** Shows the errors of the fields, the trip and the questions together. */

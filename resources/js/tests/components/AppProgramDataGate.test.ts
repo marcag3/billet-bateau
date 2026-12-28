@@ -9,7 +9,7 @@ import type { SyncObstacle } from "../../powersync/sync-health";
 import { quasarOptions } from "../../quasar.options";
 import { useAuthStore } from "../../store/auth.store";
 import { i18n } from "../../utilities/i18n";
-import { localCollection } from "../mocks/local-collection";
+import { loadingCollection, localCollection } from "../mocks/local-collection";
 
 const obstacle = ref<SyncObstacle | null>(null);
 const programLoadState = ref<ProgramLoadState>("missing");
@@ -53,7 +53,7 @@ describe("AppProgramDataGate", () => {
         memberships = localCollection<typeof ownership>();
         mocks.context = {
             currentUserIdRef: ref("me"),
-            collections: { program_user: shallowRef(memberships) },
+            collections: { program_user: shallowRef(memberships), programs: shallowRef(localCollection()) },
         };
         createdProgramIds.value = new Set();
         obstacle.value = null;
@@ -95,6 +95,18 @@ describe("AppProgramDataGate", () => {
         programLoadState.value = "checking";
 
         expect(mountGate().text()).not.toContain("not been loaded");
+    });
+
+    it("waits for the program itself: its timezone says which departures are of today", async () => {
+        const { collection, finish } = loadingCollection([{ id: "new", timezone: "Europe/Paris" }]);
+        Object.assign(mocks.context.collections as object, { programs: shallowRef(collection) });
+        sync.isContentPending = false;
+        const wrapper = mountGate();
+        expect(wrapper.text()).not.toContain("No trip yet");
+
+        finish();
+        await flushPromises();
+        expect(wrapper.text()).toBe("No trip yet");
     });
 
     it("waits until the upload queue is read: the program may have been created here", async () => {

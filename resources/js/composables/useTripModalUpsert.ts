@@ -15,6 +15,7 @@ import {
 } from "../utilities/program-timezone-datetime";
 import { UserFacingError } from "../utilities/user-facing-error";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { rowsSoFar } from "../powersync/live-query-casts";
 import { writeLocally } from "../powersync/local-writes";
 import { useCancellationDialogs } from "./useCancellationDialogs";
 import { useConfirmDialog } from "./useConfirmDialog";
@@ -41,14 +42,12 @@ function stripTripModalKeys(query: LocationQuery): LocationQuery {
  * Route-driven trip create/edit modal: reads `tripModal=create|edit` and optional
  * `tripId`, `departureDate`, `departureTime` from the current route query.
  *
- * @param trips All the trips of the program, those outside of its dates too.
- * @param areTripsReady Whether they are loaded: until then, a trip is not missing.
+ * @param trips All the trips of the program, those outside of its dates too. Null until they are loaded: a trip is not missing before.
  * @param confirmDiscard Asks before the changes of the form are lost.
  */
 export function useTripModalUpsert(
     baseRouteName: TripModalBaseRouteName,
-    trips: MaybeRefOrGetter<readonly ProgramTrip[]>,
-    areTripsReady: MaybeRefOrGetter<boolean>,
+    trips: MaybeRefOrGetter<readonly ProgramTrip[] | null>,
     confirmDiscard: () => boolean | Promise<boolean>,
 ) {
     const route = useRoute();
@@ -173,8 +172,8 @@ export function useTripModalUpsert(
         });
     }
 
-    /** In the order in which they were created. */
-    const tripsById = computed(() => [...toValue(trips)].sort((a, b) => (a.id < b.id ? -1 : 1)));
+    /** In the order in which they were created. They only show with the trip of the dialog. */
+    const tripsById = computed(() => [...rowsSoFar(toValue(trips))].sort((a, b) => (a.id < b.id ? -1 : 1)));
 
     const currentTrip = computed((): ProgramTrip | null => {
         const id = editTripId.value;
@@ -220,7 +219,7 @@ export function useTripModalUpsert(
     const showNotFound = computed(
         () =>
             modalMode.value === "edit" &&
-            toValue(areTripsReady) &&
+            toValue(trips) !== null &&
             editTripId.value.length > 0 &&
             currentTrip.value == null,
     );

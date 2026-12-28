@@ -41,7 +41,7 @@
             </AppSyncPendingNotice>
             <!-- Also while the list is missing: a program created on this device is already here. -->
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mt-4">
-                <AppEmptyListRow class="col-span-full" :rows="filteredPrograms" :is-ready="!sync.isContentPending" :message="emptyListMessage" />
+                <AppEmptyListRow class="col-span-full" :rows="sync.isContentPending ? null : filteredPrograms" :message="emptyListMessage" />
                 <div v-for="program in filteredPrograms" :key="String(program.id)">
                     <q-card>
                         <AppCaptionedImage :src="programListBannerSrc(program)" :ratio="16 / 9"
@@ -99,6 +99,7 @@ import { useLiveQuery } from "../composables/useLiveQuery";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 
 const powersync = getAppPowerSyncContext();
+import { liveQueryRows, rowsSoFar } from "../powersync/live-query-casts";
 import type { ProgramOutput } from "../powersync/programs.collection";
 import {
     PROGRAM_BANNER_FALLBACK_URL,
@@ -180,26 +181,27 @@ function markProgramBannerLoadFailed(program: ProgramOutput): void {
     ]);
 }
 
-const totalProgramCount = computed(() => (programs.value ?? []).length);
+/** `sync.isContentPending` says when some may still be missing. */
+const receivedPrograms = computed(() => rowsSoFar(liveQueryRows<ProgramOutput>(programs.value)));
 
 const filteredPrograms = computed((): ProgramOutput[] => {
-    const list = programs.value ?? [];
+    const list = receivedPrograms.value;
     if (programTab.value === "active") {
         return list.filter(
             (p) =>
                 p != null &&
                 !isProgramArchivedByEndDateYmd(p.end_date, p.timezone),
-        ) as unknown as ProgramOutput[];
+        );
     }
     return list.filter(
         (p) =>
             p != null &&
             isProgramArchivedByEndDateYmd(p.end_date, p.timezone),
-    ) as unknown as ProgramOutput[];
+    );
 });
 
 const emptyListMessage = computed(() => {
-    if (totalProgramCount.value === 0) {
+    if (receivedPrograms.value.length === 0) {
         return t("programsList.empty");
     }
     if (programTab.value === "active") {

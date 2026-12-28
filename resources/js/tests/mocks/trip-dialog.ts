@@ -6,14 +6,13 @@ import { useProgramTrips } from '../../composables/useProgramTrips';
 export const tripDialog = (dialog?: Ref) =>
     defineComponent({
         setup() {
-            const { trips, isReady } = useProgramTrips('program-1');
+            const { trips } = useProgramTrips('program-1');
 
             return () =>
                 h(AppTripUpsertModal, {
                     ref: dialog,
                     routeName: 'trips',
                     trips: trips.value,
-                    areTripsReady: isReady.value,
                 });
         },
     });

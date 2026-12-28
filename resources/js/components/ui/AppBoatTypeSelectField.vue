@@ -95,10 +95,13 @@ const { data: boatTypes } = useProgramBoatTypes(programIdRef);
 
 const { data: boats } = useProgramBoats(programIdRef);
 
+/** Null until the boats are loaded: a boat type is not unused before. */
 const usedTypeIds = computed(() => {
-    const list = boats.value ?? [];
+    if (boats.value === null) {
+        return null;
+    }
     const ids = new Set<string>();
-    for (const b of list) {
+    for (const b of boats.value) {
         const btId = b.boat_type_id;
         if (btId != null && String(btId).length > 0) {
             ids.add(String(btId));
@@ -108,14 +111,14 @@ const usedTypeIds = computed(() => {
 });
 
 const optionItems = computed(() =>
-    (boatTypes.value ?? []).map((bt) => ({
+    boatTypes.value && boatTypes.value.map((bt) => ({
         label: String(bt.name ?? ''),
         value: String(bt.id),
-        unused: !usedTypeIds.value.has(String(bt.id)),
+        unused: usedTypeIds.value?.has(String(bt.id)) === false,
     })),
 );
 const selectedOption = computed(() =>
-    optionItems.value.find((option) => option.value === props.modelValue),
+    optionItems.value?.find((option) => option.value === props.modelValue),
 );
 const selectRef = useTemplateRef('selectRef');
 const formRef = useTemplateRef<InstanceType<typeof AppBoatTypeForm>>('formRef');

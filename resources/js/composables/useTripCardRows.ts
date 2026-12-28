@@ -1,6 +1,7 @@
 import { computed, type Ref } from 'vue';
 import { useLiveQuery } from './useLiveQuery';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { liveQueryRows } from '../powersync/live-query-casts';
 import { LocalDataNotReadyError } from '../powersync/local-writes';
 import {
     areControlPanelQueryCollectionsReady,
@@ -26,7 +27,7 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
         voyage_guide: collections.voyage_guide.value,
     }));
 
-    const { data, isReady, collection } = useLiveQuery(
+    const { data, collection } = useLiveQuery(
         (queryBuilder) => {
             const cols = queryCollections.value;
             return areControlPanelQueryCollectionsReady(cols, programId.value)
@@ -53,10 +54,9 @@ export function useTripCardRows(programId: Readonly<Ref<string>>) {
     }
 
     return {
-        rows: computed(() => (data.value ?? []) as unknown as ControlPanelTripCardQueryRow[]),
+        /** Null until every collection of the query is loaded: a trip could still miss its departure. */
+        rows: computed(() => liveQueryRows<ControlPanelTripCardQueryRow>(data.value)),
         loadRows,
         loadCard,
-        /** False until every collection of the query is loaded: a trip could still miss its departure. */
-        isReady,
     };
 }

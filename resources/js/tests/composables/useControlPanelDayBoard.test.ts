@@ -74,7 +74,7 @@ async function openBoard(rows: [string, Row][] = []) {
     await flushPromises();
 
     const cards = () =>
-        board.tripCards.value.map((card) => ({
+        board.tripCards.value?.map((card) => ({
             boatType: card.trip.boatTypeName,
             route: card.trip.waterRouteName,
             capacity: card.trip.capacity,
@@ -106,7 +106,6 @@ describe('useControlPanelDayBoard', () => {
 
         expect(cards()).toEqual([FULL_CARD]);
         expect(board.tripDateYmds.value).toEqual(['2026-07-04']);
-        expect(board.isReady.value).toBe(true);
     });
 
     it.each<[string, (tables: Record<string, ReturnType<typeof localCollection<Row>>>) => void, Partial<typeof FULL_CARD>]>([

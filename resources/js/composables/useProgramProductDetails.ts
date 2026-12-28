@@ -18,19 +18,26 @@ type TripShape = {
 /** The products of a program, with what each one gives to its trips: capacity, boat type and route. */
 export function useProgramProductDetails(programId: MaybeRefOrGetter<string>) {
     const { t } = useI18n();
-    const { data: productRows, isReady: areProductsReady } = useProgramProducts(programId);
+    const { data: productRows } = useProgramProducts(programId);
     const { data: boatTypeRows } = useProgramBoatTypes(programId);
     const { data: waterRouteRows } = useProgramWaterRoutes(programId);
 
-    const products = computed(() => liveQueryRows<ProductOutput>(productRows.value));
+    const boatTypes = computed(() => liveQueryRows<BoatTypeOutput>(boatTypeRows.value));
+    const waterRoutes = computed(() => liveQueryRows<WaterRouteOutput>(waterRouteRows.value));
 
+    /** Null until they are loaded, with their boat types and routes. */
+    const products = computed(() =>
+        boatTypes.value === null || waterRoutes.value === null ? null : liveQueryRows<ProductOutput>(productRows.value),
+    );
+
+    /** Also undefined until the products are loaded. */
     function waterRoute(shape: TripShape): WaterRouteOutput | undefined {
-        return liveQueryRows<WaterRouteOutput>(waterRouteRows.value).find(({ id }) => id === shape.water_route_id);
+        return waterRoutes.value?.find(({ id }) => id === shape.water_route_id);
     }
 
     /** « 8 places · Rabaska · Boucle » */
     function shapeDetails(shape: TripShape): string {
-        const boatType = liveQueryRows<BoatTypeOutput>(boatTypeRows.value).find(({ id }) => id === shape.boat_type_id);
+        const boatType = boatTypes.value?.find(({ id }) => id === shape.boat_type_id);
 
         return [
             shape.capacity == null ? '' : t('seats.capacity', { cap: shape.capacity }),
@@ -41,5 +48,5 @@ export function useProgramProductDetails(programId: MaybeRefOrGetter<string>) {
             .join(' · ');
     }
 
-    return { products, areProductsReady, waterRoute, shapeDetails };
+    return { products, waterRoute, shapeDetails };
 }

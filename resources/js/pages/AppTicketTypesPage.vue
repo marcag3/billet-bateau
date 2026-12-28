@@ -10,7 +10,7 @@
         </template>
 
         <AppEntityList>
-            <AppEmptyListRow :rows="ticketTypeRows" :is-ready="isReady" :message="t('ticketTypesList.empty')" />
+            <AppEmptyListRow :rows="ticketTypeRows" :message="t('ticketTypesList.empty')" />
             <AppEntityListItem
                 v-for="row in ticketTypeRows"
                 :key="String(row.id)"
@@ -52,7 +52,7 @@ const $q = useQuasar();
 const { confirm } = useConfirmDialog();
 const { notifyError } = useNotifyErrorFromCatch();
 
-const { data: ticketTypes, isReady } = useProgramTicketTypes(powersync.activeProgramIdRef);
+const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
 const ticketTypeRows = computed(() =>
     liveQueryRows<TicketTypeOutput>(ticketTypes.value),
@@ -86,8 +86,8 @@ function summaryLine(row: TicketTypeOutput): string {
     const dependsOnId = String(row.depends_on_ticket_type_id ?? "").trim();
     const maxPerReference = row.max_per_reference_ticket;
     if (dependsOnId.length > 0 && maxPerReference != null) {
-        const referenceTitle = (ticketTypes.value ?? [])
-            .find((candidate) => String(candidate.id ?? "") === dependsOnId)
+        const referenceTitle = ticketTypes.value
+            ?.find((candidate) => String(candidate.id ?? "") === dependsOnId)
             ?.title;
         parts.push(
             t("ticketTypesList.summaryDependency", {

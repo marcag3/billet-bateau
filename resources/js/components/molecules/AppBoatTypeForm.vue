@@ -51,6 +51,7 @@ import { ulid } from 'ulid';
 import { useLiveQuery } from '../../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { liveQueryRow } from '../../powersync/live-query-casts';
 import { writeLocally } from '../../powersync/local-writes';
 
 const powersync = getAppPowerSyncContext();
@@ -122,8 +123,7 @@ const { data: boatTypeRows } = useLiveQuery(
 );
 
 const bannerPreviewUrl = computed(() => {
-    const rows = boatTypeRows.value ?? [];
-    const row = rows[0] as unknown as BoatTypeOutput | undefined;
+    const row = liveQueryRow<BoatTypeOutput>(boatTypeRows.value?.[0]);
     return mediaObjectPublicUrl(row?.banner_object_key);
 });
 

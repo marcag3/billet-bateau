@@ -16,7 +16,6 @@
         <AppEntityList>
             <AppEmptyListRow
                 :rows="guides"
-                :is-ready="isReady"
                 :message="t('guidesList.empty')"
             />
             <AppEntityListItem
@@ -59,7 +58,7 @@ const { notifyError } = useNotifyErrorFromCatch();
 const guidesCollection = powersync.collections.guides;
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
-const { data: guidesRaw, isReady } = useLiveQuery(
+const { data: guidesRaw } = useLiveQuery(
     (queryBuilder) => {
         const col = guidesCollection.value;
         const pid = activeProgramIdRef.value.trim();

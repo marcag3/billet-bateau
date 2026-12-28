@@ -13,7 +13,8 @@
                         outlined
                         emit-value
                         map-options
-                        :options="tripOptions"
+                        :options="tripOptions ?? []"
+                        :loading="tripOptions === null"
                         :label="t('programsControlAdmin.trip')"
                         :disable="isSubmitting"
                     />
@@ -23,7 +24,8 @@
                         outlined
                         emit-value
                         map-options
-                        :options="waterRouteOptions"
+                        :options="waterRouteOptions ?? []"
+                        :loading="waterRouteOptions === null"
                         :label="t('programsControlAdmin.waterRoute')"
                         :disable="isSubmitting"
                     />
@@ -34,7 +36,8 @@
                         use-chips
                         emit-value
                         map-options
-                        :options="boatOptions"
+                        :options="boatOptions ?? []"
+                        :loading="boatOptions === null"
                         :label="t('programsControl.selectBoats')"
                         :disable="isSubmitting"
                     />
@@ -45,7 +48,8 @@
                         use-chips
                         emit-value
                         map-options
-                        :options="guideOptions"
+                        :options="guideOptions ?? []"
+                        :loading="guideOptions === null"
                         :label="t('programsControl.selectGuides')"
                         :disable="isSubmitting"
                     />
@@ -126,7 +130,7 @@ const { tripOptions, programTimezone } = useProgramTripSelectOptions({ includeWa
 const { onWaterMark } = useOnWaterVoyages(programTimezone);
 
 watch(tripId, (id) => {
-    const match = tripOptions.value.find((opt) => opt.value === String(id ?? '').trim());
+    const match = tripOptions.value?.find((opt) => opt.value === String(id ?? '').trim());
     if (match?.waterRouteId) {
         setFieldValue('waterRouteId', match.waterRouteId);
     }
@@ -135,28 +139,28 @@ watch(tripId, (id) => {
 const { data: waterRoutesRaw } = useProgramWaterRoutes(powersync.activeProgramIdRef);
 
 const waterRouteOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null }>(waterRoutesRaw.value).map((wr) => ({
+    liveQueryRows<{ id: string; name: string | null }>(waterRoutesRaw.value)?.map((wr) => ({
         value: String(wr.id),
         label: String(wr.name ?? '—'),
-    })),
+    })) ?? null,
 );
 
 const { data: boatsRaw } = useProgramBoats(powersync.activeProgramIdRef);
 
 const boatOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value).map((b) => ({
+    liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value)?.map((b) => ({
         value: String(b.id),
         label: `${b.name ?? '—'}${onWaterMark(b.id)}`,
-    })),
+    })) ?? null,
 );
 
 const { data: guidesRaw } = useProgramGuides(powersync.activeProgramIdRef);
 
 const guideOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value).map((g) => ({
+    liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value)?.map((g) => ({
         value: String(g.id),
         label: `${g.name ?? '—'}${onWaterMark(g.id)}`,
-    })),
+    })) ?? null,
 );
 
 const submit = handleSubmit(async (values: VoyageAdminFormValues) => {

@@ -2,11 +2,12 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
+import AppProductSelectField from '../../components/organisms/AppProductSelectField.vue';
 import AppWaterRouteSelectField from '../../components/organisms/AppWaterRouteSelectField.vue';
 import AppBoatTypeSelectField from '../../components/ui/AppBoatTypeSelectField.vue';
 import { quasarOptions } from '../../quasar.options';
 import { i18n } from '../../utilities/i18n';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ collections: {} as Record<string, { value: unknown }> }));
 
@@ -31,6 +32,53 @@ beforeEach(() => {
         products: shallowRef(localCollection([{ id: 'product-1', program_id: programId, water_route_id: 'used' }])),
         boat_types: shallowRef(localCollection(records)),
         boats: shallowRef(localCollection([{ id: 'boat-1', program_id: programId, boat_type_id: 'used' }])),
+    });
+});
+
+describe.each([
+    { field: AppProductSelectField, collection: 'products', label: 'Loop · Capacity not set' },
+    { field: AppWaterRouteSelectField, collection: 'water_routes', label: 'Loop' },
+    { field: AppBoatTypeSelectField, collection: 'boat_types', label: 'Loop' },
+])('the $collection field while its options load', ({ field, collection, label }) => {
+    it('keeps the choice, shows neither an id nor an action on it, then shows its name', async () => {
+        const { collection: rows, finish } = loadingCollection(records);
+        mocks.collections[collection] = shallowRef(rows);
+        const wrapper = mount(field, {
+            props: { modelValue: 'used', programId, label: 'Field' },
+            global: { plugins: [[Quasar, quasarOptions], i18n] },
+        });
+        await flushPromises();
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+        expect(wrapper.text()).not.toContain('used');
+        expect(wrapper.find('.q-spinner').exists()).toBe(true);
+        expect(wrapper.find('[aria-label^="Delete"]').exists()).toBe(false);
+
+        finish();
+        await flushPromises();
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+        expect(wrapper.text()).toContain(label);
+        expect(wrapper.find('.q-spinner').exists()).toBe(false);
+    });
+});
+
+describe.each([
+    { field: AppWaterRouteSelectField, users: 'products' },
+    { field: AppBoatTypeSelectField, users: 'boats' },
+])('while the $users load', ({ field, users }) => {
+    it('does not offer to delete what they may use', async () => {
+        const { collection, finish } = loadingCollection([{ id: 'user-1', program_id: programId, water_route_id: 'used', boat_type_id: 'used' }]);
+        mocks.collections[users] = shallowRef(collection);
+        const wrapper = mount(field, {
+            props: { modelValue: 'used', programId, label: 'Field' },
+            global: { plugins: [[Quasar, quasarOptions], i18n] },
+        });
+        await flushPromises();
+        expect(wrapper.find('[aria-label="Edit: Loop"]').exists()).toBe(true);
+        expect(wrapper.find('[aria-label="Delete: Loop"]').exists()).toBe(false);
+
+        finish();
+        await flushPromises();
+        expect(wrapper.find('[aria-label="Delete: Loop"]').exists()).toBe(false);
     });
 });
 

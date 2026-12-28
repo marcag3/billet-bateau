@@ -3,6 +3,8 @@
         ref="selectRef"
         :model-value="modelValue"
         :options="resolvedOptions"
+        :loading="options === null"
+        :display-value="options === null ? '' : undefined"
         :label="label"
         :hint="hint"
         :disable="disable"
@@ -39,7 +41,8 @@ defineOptions({
 const props = withDefaults(
     defineProps<{
         modelValue: string | number | null;
-        options: readonly Record<string, unknown>[];
+        /** Null while they load: the field then shows no value rather than an id. */
+        options: readonly Record<string, unknown>[] | null;
         label?: string;
         hint?: string;
         disable?: boolean;
@@ -73,13 +76,13 @@ const filteredOptions = ref<Record<string, unknown>[]>([]);
 watch(
     () => props.options,
     (next) => {
-        filteredOptions.value = [...next];
+        filteredOptions.value = [...(next ?? [])];
     },
     { deep: true, immediate: true },
 );
 
 const resolvedOptions = computed(() =>
-    props.filterable ? filteredOptions.value : props.options,
+    props.filterable ? filteredOptions.value : (props.options ?? []),
 );
 
 function onFilter(
@@ -93,7 +96,7 @@ function onFilter(
     }
     update(() => {
         const needle = String(val).toLowerCase();
-        filteredOptions.value = props.options.filter((opt) =>
+        filteredOptions.value = (props.options ?? []).filter((opt) =>
             String((opt as { label?: string }).label ?? '')
                 .toLowerCase()
                 .includes(needle),

@@ -50,8 +50,4 @@ describe('trips-queries', () => {
             ]),
         ).toEqual(new Set(['t1', 't2']));
     });
-
-    it('reduceBookedTripIds returns empty set for undefined rows', () => {
-        expect(reduceBookedTripIds(undefined)).toEqual(new Set());
-    });
 });

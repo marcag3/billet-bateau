@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
@@ -56,7 +56,10 @@ export type DepartureToConfirm = {
 
 type Conflict = Pick<OnWaterVoyage, 'id' | 'sinceLabel' | 'tripLabel'> & { names: string };
 
-/** Asks before a departure whose boats or guides are on the water with another trip. It never blocks one. */
+/**
+ * Asks before a departure whose boats or guides are on the water with another trip. It never blocks one. A page shows
+ * it once these voyages are loaded, and nothing departs before: the question could be skipped.
+ */
 const props = defineProps<{ voyagesOnWater: OnWaterVoyage[] }>();
 
 const { t } = useI18n();
@@ -168,6 +171,9 @@ async function arrive(voyageId: string): Promise<void> {
         document.getElementById(clearedId(voyageId))?.focus();
     }
 }
+
+// Its page is left, or its rows load again.
+onScopeDispose(() => answer(false));
 
 defineExpose({ confirmDeparture });
 </script>

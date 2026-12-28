@@ -133,9 +133,9 @@ describe.each([{ isPhone: false }, { isPhone: true }])('numbers of a table that 
     };
 
     it.each([
-        { table: 'booking_tickets', before: ['—', 'Checked in'] },
-        { table: 'passengers', before: ['1', '—'] },
-    ] as const)('of the bookings, without the $table', async ({ table, before }) => {
+        { table: 'booking_tickets', before: ['—', 'Checked in'], totalBefore: '—' },
+        { table: 'passengers', before: ['1', '—'], totalBefore: '1' },
+    ] as const)('of the bookings, without the $table', async ({ table, before, totalBefore }) => {
         const { collection, finish } = loadingCollection<{ id: string }>(loaded[table] as unknown as { id: string }[]);
         const { wrapper } = await openPage(AppControlBookingsPage, {
             isPhone,
@@ -148,7 +148,7 @@ describe.each([{ isPhone: false }, { isPhone: true }])('numbers of a table that 
         const cells = () => ['Tickets', 'Check-in'].map((label) => cellOf(wrapper, 'First', label, isPhone));
 
         expect(cells()).toEqual(before);
-        expect(total()).toBe('Total tickets: —');
+        expect(total()).toBe(`Total tickets: ${totalBefore}`);
 
         finish();
         await flushPromises();

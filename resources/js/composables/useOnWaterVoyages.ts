@@ -141,31 +141,37 @@ export function useOnWaterVoyages(timezone: Readonly<Ref<string>>) {
             : t('programsControl.onWaterTripDay', { date: departure.date, time: departure.time, product });
     }
 
-    function assignedTo(voyageId: string, rows: readonly unknown[] | undefined): NamedRow[] {
-        return liveQueryRows<AssignmentRow>(rows)
+    function assignedTo(voyageId: string, rows: AssignmentRow[]): NamedRow[] {
+        return rows
             .filter((row) => row.voyage_id === voyageId)
             .map((row) => ({ id: String(row.id), name: row.name?.trim() || '—' }));
     }
 
-    /** The one that left first comes first. */
-    const voyagesOnWater = computed((): OnWaterVoyage[] =>
-        [...liveQueryRows<VoyageRow>(voyagesRaw.value)]
+    /** The one that left first comes first. Null until they are loaded, with their boats and guides. */
+    const voyagesOnWater = computed((): OnWaterVoyage[] | null => {
+        const voyages = liveQueryRows<VoyageRow>(voyagesRaw.value);
+        const boats = liveQueryRows<AssignmentRow>(boatsRaw.value);
+        const guides = liveQueryRows<AssignmentRow>(guidesRaw.value);
+        if (voyages === null || boats === null || guides === null) {
+            return null;
+        }
+        return [...voyages]
             .sort((a, b) =>
                 (toIsoOrNull(a.started_at) ?? '').localeCompare(toIsoOrNull(b.started_at) ?? ''),
             )
             .map((voyage) => ({
                 id: voyage.id,
                 tripId: voyage.trip_id,
-                boats: assignedTo(voyage.id, boatsRaw.value),
-                guides: assignedTo(voyage.id, guidesRaw.value),
+                boats: assignedTo(voyage.id, boats),
+                guides: assignedTo(voyage.id, guides),
                 sinceLabel: sinceLabel(voyage),
                 tripLabel: tripLabel(voyage),
-            })),
-    );
+            }));
+    });
 
-    /** What follows the name of a boat or a guide in a list, empty when it is ashore. */
+    /** What follows the name of a boat or a guide in a list, empty when it is ashore, or not known yet. */
     function onWaterMark(id: string, exceptVoyageId?: string): string {
-        const voyage = voyagesOnWater.value.find(
+        const voyage = voyagesOnWater.value?.find(
             ({ id: voyageId, boats, guides }) =>
                 voyageId !== exceptVoyageId && [...boats, ...guides].some((row) => row.id === id),
         );

@@ -5,7 +5,7 @@ import { useLiveQuery } from "./useLiveQuery";
 import { useSyncReadiness } from "./useSyncReadiness";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import type { ProgramOutput } from "../powersync/programs.collection";
-import { liveQueryRows } from "../powersync/live-query-casts";
+import { liveQueryRows, rowsSoFar } from "../powersync/live-query-casts";
 import { programBannerUrlFromObjectKey } from "../utilities/program-banner-url";
 import {
     isProgramWorkspaceContext,
@@ -61,9 +61,8 @@ export function useProgramWorkspaceLayout({
         () => !sync.isBootstrapping && !sync.isContentPending,
     );
 
-    const programsList = computed((): ProgramOutput[] =>
-        liveQueryRows<ProgramOutput>(programs.value),
-    );
+    /** A program that is missing here is gone only once `isProgramListReceived`. */
+    const programsList = computed((): ProgramOutput[] => rowsSoFar(liveQueryRows<ProgramOutput>(programs.value)));
 
     const isProgramWorkspace = computed(() =>
         route.matched.some((r) => r.meta.requiresSelectedProgram === true),

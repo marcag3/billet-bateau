@@ -53,7 +53,7 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 }));
 
 vi.mock('@tanstack/vue-db', () => ({
-    useLiveQuery: vi.fn(() => ({ data: ref([]) })),
+    useLiveQuery: vi.fn(() => ({ data: ref([]), status: ref('ready') })),
 }));
 
 vi.mock('../../composables/useNotifyErrorFromCatch', () => ({
@@ -187,6 +187,7 @@ describe('AppWaterRouteForm', () => {
         async function openRoute(row: Record<string, unknown>): Promise<void> {
             vi.mocked(useLiveQuery).mockReturnValueOnce({
                 data: ref([{ id: 'route-1', name: 'Loop', trace: DEFAULT_TRACE, ...row }]),
+                status: ref('ready'),
             } as never);
             mountForm({ programId: 'p1', waterRouteId: 'route-1' });
             await flushPromises();

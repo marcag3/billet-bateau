@@ -70,7 +70,8 @@ export type HiddenMatch = {
 
 /** Searches the rows of a control table through its filters, and beyond them when nothing is left to show. */
 export function useControlTableSearch<T extends ControlTableRow>(options: {
-    rows: Ref<T[]>;
+    /** Null until they are loaded. */
+    rows: Ref<T[] | null>;
     searchableFields: Array<(row: T) => string | null | undefined>;
     /** Also searched as a phone number, whatever its separators. */
     phoneField?: (row: T) => string | null | undefined;
@@ -84,13 +85,15 @@ export function useControlTableSearch<T extends ControlTableRow>(options: {
     const searchText = ref('');
     const isSearching = computed(() => searchText.value.trim().length > 0);
 
-    const foundRows = computed(() =>
-        filterRowsBySearch(rows.value, searchText.value, searchableFields, phoneField),
+    const foundRows = computed(
+        () => rows.value && filterRowsBySearch(rows.value, searchText.value, searchableFields, phoneField),
     );
-    const tableRows = computed(() => filters.reduce((kept, filter) => filter.apply(kept), foundRows.value));
+    const tableRows = computed(
+        () => foundRows.value && filters.reduce((kept, filter) => filter.apply(kept), foundRows.value),
+    );
 
     const hiddenMatches = computed((): HiddenMatch[] => {
-        if (!isSearching.value || tableRows.value.length > 0) {
+        if (!isSearching.value || foundRows.value === null || tableRows.value?.length !== 0) {
             return [];
         }
         return findHiddenRows(foundRows.value, filters).map((hidden) => {
@@ -106,7 +109,7 @@ export function useControlTableSearch<T extends ControlTableRow>(options: {
     });
 
     const noDataLabel = computed(() =>
-        isSearching.value && foundRows.value.length === 0 ? options.notFoundLabel() : options.emptyLabel(),
+        isSearching.value && foundRows.value?.length === 0 ? options.notFoundLabel() : options.emptyLabel(),
     );
 
     let putBack: Array<() => void> = [];
@@ -121,7 +124,7 @@ export function useControlTableSearch<T extends ControlTableRow>(options: {
     watch(
         tableRows,
         (shown) => {
-            const row = nearestDeparture(shown);
+            const row = shown && nearestDeparture(shown);
             if (isRevealing && row != null) {
                 isRevealing = false;
                 table.value?.focusRow(row.id);

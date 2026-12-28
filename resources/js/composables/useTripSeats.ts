@@ -14,12 +14,15 @@ import { useTripCardRows } from './useTripCardRows';
 export function useTripSeats(programId: Readonly<Ref<string>>) {
     const { t, locale } = useI18n();
     const nowMs = useCurrentTime();
-    const { rows: tripCardRows, isReady, loadRows, loadCard } = useTripCardRows(programId);
-    const tripSeats = computed(() => seatsByTripId(tripCardRows.value, nowMs.value));
+    const { rows: tripCardRows, loadRows, loadCard } = useTripCardRows(programId);
+    const tripSeats = computed(() => tripCardRows.value && seatsByTripId(tripCardRows.value, nowMs.value));
 
-    /** Whether this many new tickets have a seat on the trip. True for an unknown trip. */
+    /**
+     * Whether this many new tickets have a seat on the trip. True for an unknown trip, and while
+     * the seats load: `takeSeats()` counts them before the write.
+     */
     function hasSeats(tripId: string, count: number): boolean {
-        const seats = tripSeats.value.get(tripId);
+        const seats = tripSeats.value?.get(tripId);
         return seats === undefined || hasSeatsForTickets(seats, count);
     }
 
@@ -45,10 +48,10 @@ export function useTripSeats(programId: Readonly<Ref<string>>) {
 
     /** « 24 déc. 2026 11 h 00 · Rabaska · 3 places libres », without the seats while they load. */
     function tripSelectLabel(trip: TripWithRelationsRow, timezone: string): string {
-        const seats = isReady.value ? tripSeats.value.get(String(trip.id)) : undefined;
+        const seats = tripSeats.value?.get(String(trip.id));
         const seatsLabel = seats === undefined ? '' : seatsFreeLabel(seats.held, seats.capacity, t);
         return [formatTripSelectLabel(trip, timezone, String(locale.value)), seatsLabel].filter((part) => part !== '').join(' · ');
     }
 
-    return { nowMs, tripCardRows, isReady, loadCard, hasSeats, takeSeats, tripSelectLabel };
+    return { nowMs, tripCardRows, loadCard, hasSeats, takeSeats, tripSelectLabel };
 }

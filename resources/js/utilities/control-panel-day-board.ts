@@ -176,11 +176,11 @@ export type TripDepartureAtRow = {
 
 /** Local calendar dates (`YYYY-MM-DD`) with at least one scheduled trip departure. */
 export function reduceTripDepartureDateYmds(
-    rows: TripDepartureAtRow[] | undefined,
+    rows: readonly TripDepartureAtRow[],
     timezone: string,
 ): string[] {
     const set = new Set<string>();
-    for (const row of rows ?? []) {
+    for (const row of rows) {
         const raw = row.scheduled_departure_at;
         if (raw == null || String(raw).trim() === '') {
             continue;

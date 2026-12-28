@@ -10,7 +10,7 @@
         </template>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            <AppEmptyListRow class="col-span-full" :rows="boats" :is-ready="isReady" :message="t('boatsList.empty')" />
+            <AppEmptyListRow class="col-span-full" :rows="boats" :message="t('boatsList.empty')" />
             <div v-for="b in boats" :key="String(b.id)">
                 <q-card class="full-height">
                     <router-link class="boat-card group block full-height relative-position rounded-borders"
@@ -54,7 +54,7 @@ const boatsCollection = powersync.collections.boats;
 const boatTypesCollection = powersync.collections.boat_types;
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
-const { data: allBoats, isReady } = useLiveQuery(
+const { data: boats } = useLiveQuery(
     (queryBuilder) => {
         const col = boatsCollection.value;
         const btCol = boatTypesCollection.value;
@@ -66,8 +66,6 @@ const { data: allBoats, isReady } = useLiveQuery(
     },
     [boatsCollection, boatTypesCollection, activeProgramIdRef],
 );
-
-const boats = computed(() => allBoats.value ?? []);
 
 const programId = computed(() => String(route.params.programId ?? "").trim());
 

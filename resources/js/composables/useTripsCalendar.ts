@@ -5,7 +5,7 @@ import { useLiveQuery } from "./useLiveQuery";
 import { eq } from "@tanstack/db";
 import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import { liveQueryRows } from "../powersync/live-query-casts";
+import { liveQueryRows, rowsSoFar } from "../powersync/live-query-casts";
 import {
     buildProgramBookedTripIdsQuery,
     reduceBookedTripIds,
@@ -112,7 +112,7 @@ export function useTripsCalendar() {
 
     const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
-    const { data: bookedTripIdRows, isReady: areBookingsReady } = useLiveQuery(
+    const { data: bookedTripIdRows } = useLiveQuery(
         (queryBuilder) => {
             const col = bookingsCollection.value;
             const pid = powersync.activeProgramIdRef.value.trim();
@@ -124,13 +124,14 @@ export function useTripsCalendar() {
         [bookingsCollection, powersync.activeProgramIdRef],
     );
 
-    const bookedTripIds = computed(() =>
-        reduceBookedTripIds(liveQueryRows<BookedTripIdRow>(bookedTripIdRows.value)),
-    );
+    const bookedTripIds = computed(() => {
+        const rows = liveQueryRows<BookedTripIdRow>(bookedTripIdRows.value);
+        return rows && reduceBookedTripIds(rows);
+    });
 
-    const { trips: programTrips, isReady: areTripsReady } = useProgramTrips(powersync.activeProgramIdRef);
+    const { trips: programTrips } = useProgramTrips(powersync.activeProgramIdRef);
 
-    const { data: templateDaysRaw, isReady: areTemplateDaysReady } = useLiveQuery(
+    const { data: templateDaysRaw } = useLiveQuery(
         (queryBuilder) => {
             const col = templateDaysCollection.value;
             const pid = powersync.activeProgramIdRef.value.trim();
@@ -145,10 +146,11 @@ export function useTripsCalendar() {
 
     /** `null` until they are loaded. */
     const templateDayMenuOptions = computed(() => {
-        if (!areTemplateDaysReady.value) {
+        const rows = liveQueryRows<TemplateDayOutput>(templateDaysRaw.value);
+        if (rows === null) {
             return null;
         }
-        const list = liveQueryRows<TemplateDayOutput>(templateDaysRaw.value).map((td) => ({
+        const list = rows.map((td) => ({
             id: String(td.id),
             name: String(td.name ?? t("templateDaysList.untitled")),
         }));
@@ -158,8 +160,9 @@ export function useTripsCalendar() {
         return list;
     });
 
+    /** `null` until they are loaded. */
     const trips = computed(() =>
-        programTrips.value.filter((tr) => {
+        programTrips.value && programTrips.value.filter((tr) => {
             const raw = tr.scheduled_departure_at;
             if (raw == null || String(raw).trim() === "") {
                 return true;
@@ -421,9 +424,10 @@ export function useTripsCalendar() {
         pickedDateYmd.value = null;
     }
 
+    /** The grid has no word for an empty day: `gridOpeningTime` and `clearableTrips()` wait for the trips. */
     const tripEvents = computed<TripCalendarEventBase[]>(() => {
         const out: TripCalendarEventBase[] = [];
-        for (const tr of trips.value) {
+        for (const tr of rowsSoFar(trips.value)) {
             const start = parseDepartureDate(tr.scheduled_departure_at);
             if (start == null) {
                 continue;
@@ -484,7 +488,7 @@ export function useTripsCalendar() {
 
     /** `null` until the trips and the timezone of the program are known. */
     const gridOpeningTime = computed((): string | null => {
-        if (!areTripsReady.value || program.value === null) {
+        if (trips.value === null || program.value === null) {
             return null;
         }
         return calendarOpeningTime(
@@ -553,15 +557,17 @@ export function useTripsCalendar() {
 
     /** `null` until the trips, their bookings and their voyages are known. */
     function clearableTrips(date: string): ClearableTrips | null {
-        if (!areTripsReady.value || !areBookingsReady.value) {
+        const loadedTrips = trips.value;
+        const bookedIds = bookedTripIds.value;
+        if (loadedTrips === null || bookedIds === null) {
             return null;
         }
         const dayIds = (eventsByDate.value.get(date) ?? []).map((ev) => ev.id);
-        const ids = dayIds.filter((id) => !bookedTripIds.value.has(id));
+        const ids = dayIds.filter((id) => !bookedIds.has(id));
 
         return {
             ids,
-            withVoyageCount: trips.value.filter((tr) => tr.voyage !== null && ids.includes(tr.id)).length,
+            withVoyageCount: loadedTrips.filter((tr) => tr.voyage !== null && ids.includes(tr.id)).length,
             bookedCount: dayIds.length - ids.length,
         };
     }
@@ -585,7 +591,6 @@ export function useTripsCalendar() {
         t,
         programId,
         programTrips,
-        areTripsReady,
         trips,
         templateDayMenuOptions,
         dateLocale,

@@ -19,13 +19,18 @@ export function useGuestSuggestions(programId: Readonly<Ref<string>>, timezone: 
     async function loadGuests(): Promise<void> {
         const id = programId.value;
         guests.value = [];
-        const [bookings, tickets, trips] = await Promise.all([
-            collections.bookings.value?.toArrayWhenReady() ?? [],
-            collections.booking_tickets.value?.toArrayWhenReady() ?? [],
-            collections.trips.value?.toArrayWhenReady() ?? [],
+        const { bookings, booking_tickets, trips } = collections;
+        // The form works without suggestions.
+        if (bookings.value === null || booking_tickets.value === null || trips.value === null) {
+            return;
+        }
+        const [bookingRows, ticketRows, tripRows] = await Promise.all([
+            bookings.value.toArrayWhenReady(),
+            booking_tickets.value.toArrayWhenReady(),
+            trips.value.toArrayWhenReady(),
         ]);
         if (id === programId.value) {
-            guests.value = listGuests({ programId: id, bookings, tickets, trips, nowMs: Date.now() });
+            guests.value = listGuests({ programId: id, bookings: bookingRows, tickets: ticketRows, trips: tripRows, nowMs: Date.now() });
         }
     }
 
