@@ -14,12 +14,13 @@ function oneLine(sql: string): string {
     return sql.replace(/\s+/g, ' ').trim();
 }
 
-/** The table that the query syncs, and all that follows its first WHERE. */
+/** The table that the query syncs, and all that follows its name: joins and filters. */
 function filtersOf(stream: string): string[][] {
-    return stream.split('- |').slice(1).map(oneLine).map((query) => [
-        query.match(/ FROM (\w+)/)?.[1] ?? query,
-        query.split(' WHERE ').slice(1).join(' WHERE '),
-    ]);
+    return stream.split('- |').slice(1).map(oneLine).map((query) => {
+        const [, table, rest] = query.match(/ FROM (\w+) (.*)/) ?? [];
+
+        return [table ?? query, rest ?? ''];
+    });
 }
 
 /**
@@ -33,20 +34,20 @@ describe('sync streams', () => {
         );
     });
 
-    it('filter each query of a program on this lookup, and on nothing else', () => {
+    it('filter each query of a program on this lookup and on nothing else, without a join that would add a lookup per row', () => {
         const filters = filtersOf(between('\n  program_scope:'));
 
         expect(filters.length).toBeGreaterThan(0);
         for (const [table, filter] of filters) {
-            expect(filter, table).toMatch(/^\w+\.program_id IN opened_program_id$/);
+            expect(filter, table).toBe(`WHERE ${table}.program_id IN opened_program_id`);
         }
     });
 
     it('list the programs of an account once', () => {
         const filters = filtersOf(between('\n  user_scope:', '\n  program_scope:'));
 
-        expect(filters.filter(([, filter]) => filter !== 'user_id = auth.user_id()')).toEqual([
-            ['programs', 'id IN member_program_ids'],
+        expect(filters.filter(([, filter]) => filter !== 'WHERE user_id = auth.user_id()')).toEqual([
+            ['programs', 'WHERE id IN member_program_ids'],
         ]);
         expect(oneLine(between('  member_program_ids: |', '  opened_program_id: |'))).toBe(
             'SELECT program_id FROM program_user WHERE user_id = auth.user_id()',

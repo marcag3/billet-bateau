@@ -15,8 +15,9 @@ config:
 #
 # PowerSync stops the whole sync of an account whose lookups return more than 1000 rows (PSYNC_S2305), and
 # counts them again for each stream that the device subscribes to, and each program it opened these last days.
-# So program_scope looks up `opened_program_id`, one row at most, and never the list of programs.
-# Its queries that join a parent still add one row per booking, voyage and template day of these programs.
+# So each query of program_scope filters on `opened_program_id`, one row at most, and on nothing else: a join would add
+# one lookup per row of the parent. A table without a `program_id` gets one first, which a trigger copies from its
+# parent (`fill_program_id`).
 with:
   member_program_ids: |
     SELECT program_id FROM program_user
@@ -124,18 +125,17 @@ streams:
         WHERE ticket_types.program_id IN opened_program_id
       - |
         SELECT
-          booking_tickets.id,
-          booking_tickets.booking_id,
-          booking_tickets.ticket_type_id,
-          booking_tickets.name,
-          booking_tickets.email,
-          booking_tickets.country,
-          booking_tickets.custom_fields,
-          booking_tickets.waiver_confirmation_id,
-          booking_tickets.released_at
+          id,
+          booking_id,
+          ticket_type_id,
+          name,
+          email,
+          country,
+          custom_fields,
+          waiver_confirmation_id,
+          released_at
         FROM booking_tickets
-        INNER JOIN bookings ON bookings.id = booking_tickets.booking_id
-        WHERE bookings.program_id IN opened_program_id
+        WHERE booking_tickets.program_id IN opened_program_id
       - |
         SELECT
           id,
@@ -171,19 +171,18 @@ streams:
         WHERE template_days.program_id IN opened_program_id
       - |
         SELECT
-          template_day_slots.id,
-          template_day_slots.template_day_id,
-          template_day_slots.product_id,
-          template_day_slots.sort_order,
-          template_day_slots.departure_time,
-          template_day_slots.capacity,
-          template_day_slots.boat_type_id,
-          template_day_slots.water_route_id,
-          template_day_slots.internal_notes,
-          template_day_slots.ticket_setup
+          id,
+          template_day_id,
+          product_id,
+          sort_order,
+          departure_time,
+          capacity,
+          boat_type_id,
+          water_route_id,
+          internal_notes,
+          ticket_setup
         FROM template_day_slots
-        INNER JOIN template_days ON template_days.id = template_day_slots.template_day_id
-        WHERE template_days.program_id IN opened_program_id
+        WHERE template_day_slots.program_id IN opened_program_id
       - |
         SELECT id, program_id, template_day_id, service_date
         FROM template_day_dates
@@ -205,28 +204,19 @@ streams:
         WHERE voyages.program_id IN opened_program_id
       - |
         SELECT
-          passengers.id,
-          passengers.voyage_id,
-          passengers.name,
-          passengers.booking_id,
-          passengers.booking_ticket_id,
-          passengers.notes
+          id,
+          voyage_id,
+          name,
+          booking_id,
+          booking_ticket_id,
+          notes
         FROM passengers
-        INNER JOIN voyages ON voyages.id = passengers.voyage_id
-        WHERE voyages.program_id IN opened_program_id
+        WHERE passengers.program_id IN opened_program_id
       - |
-        SELECT
-          voyage_boat.id,
-          voyage_boat.voyage_id,
-          voyage_boat.boat_id
+        SELECT id, voyage_id, boat_id
         FROM voyage_boat
-        INNER JOIN voyages ON voyages.id = voyage_boat.voyage_id
-        WHERE voyages.program_id IN opened_program_id
+        WHERE voyage_boat.program_id IN opened_program_id
       - |
-        SELECT
-          voyage_guide.id,
-          voyage_guide.voyage_id,
-          voyage_guide.guide_id
+        SELECT id, voyage_id, guide_id
         FROM voyage_guide
-        INNER JOIN voyages ON voyages.id = voyage_guide.voyage_id
-        WHERE voyages.program_id IN opened_program_id
+        WHERE voyage_guide.program_id IN opened_program_id
