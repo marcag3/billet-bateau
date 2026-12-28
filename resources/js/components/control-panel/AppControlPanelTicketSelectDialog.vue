@@ -1,8 +1,12 @@
 <template>
-    <q-dialog
+    <!-- A change of page closes it, once the answer is saved: there is nothing else to lose. -->
+    <AppFormDialog
         v-model="open"
         aria-labelledby="ticket-select-title"
         :aria-describedby="notice || message ? 'ticket-select-message' : undefined"
+        :has-changes="hasUnsavedAnswer"
+        :is-saving="isSaving"
+        :no-route-dismiss="false"
         @show="isShown = true"
     >
         <q-card style="min-width: 320px; max-width: 480px">
@@ -40,24 +44,25 @@
                 />
                 <q-btn
                     ref="confirmRef"
-                    v-close-popup
                     color="primary"
                     no-caps
                     class="min-h-11!"
                     :disable="isConfirmDisabled"
                     :label="confirmLabel(selectedTicketIds.length)"
-                    @click="emit('confirm', selectedTicketIds)"
+                    :loading="isSaving"
+                    @click="answer"
                 />
             </q-card-actions>
         </q-card>
-    </q-dialog>
+    </AppFormDialog>
 </template>
 
 <script setup lang="ts">
 import type { QBtn } from 'quasar';
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ControlPanelBookingTicketRow } from '../../utilities/control-panel-manifest';
+import AppFormDialog from '../molecules/AppFormDialog.vue';
 
 const props = defineProps<{
     title: string;
@@ -70,13 +75,11 @@ const props = defineProps<{
     /** By ticket id, why someone can no longer be chosen. They stay in the list, unticked. */
     blockedLabels?: Readonly<Record<string, string>>;
     ticketTypeTitlesById: Readonly<Record<string, string>>;
+    /** Does it, and returns whether the device saved it: the dialog only closes then. */
+    onConfirm: (ticketIds: string[]) => Promise<boolean>;
 }>();
 
 const { t } = useI18n();
-
-const emit = defineEmits<{
-    confirm: [ticketIds: string[]];
-}>();
 
 const open = defineModel<boolean>('open', { required: true });
 
@@ -85,10 +88,17 @@ const selectedTicketIds = ref<string[]>([]);
 /** False while the dialog opens: the second tap of a double tap could land on the button that confirms. */
 const isShown = ref(false);
 
+const isSaving = ref(false);
+/** The answer that the device refused can be sent again, unless nobody is left to choose. */
+const isRefused = ref(false);
+/** From the answer, unless it is refused: whoever it boards is not marked as already on board. */
+const labelsOfAnswer = shallowRef<Readonly<Record<string, string>> | null>(null);
+const labels = computed(() => labelsOfAnswer.value ?? props.blockedLabels ?? {});
+
 const ticketOptions = computed(() =>
     props.tickets.map((ticket) => {
         const typeTitle = props.ticketTypeTitlesById[ticket.ticket_type_id ?? ''] ?? '';
-        const blockedLabel = props.blockedLabels?.[ticket.id] ?? '';
+        const blockedLabel = labels.value[ticket.id] ?? '';
         return {
             value: ticket.id,
             label: [ticket.name, typeTitle, blockedLabel].filter((part) => part.length > 0).join(' · '),
@@ -120,6 +130,30 @@ const isConfirmDisabled = computed(
     () => selectedTicketIds.value.length === 0 || (Boolean(props.notice) && !isShown.value),
 );
 
+const hasUnsavedAnswer = computed(() => isSaving.value || (isRefused.value && selectedTicketIds.value.length > 0));
+
+async function answer(): Promise<void> {
+    // The button stays a moment once the dialog closes: a double click counts once.
+    if (labelsOfAnswer.value !== null) {
+        return;
+    }
+    let isSaved = false;
+    labelsOfAnswer.value = labels.value;
+    isSaving.value = true;
+    try {
+        isSaved = await props.onConfirm(selectedTicketIds.value);
+    } finally {
+        isSaving.value = false;
+        isRefused.value = !isSaved;
+        if (!isSaved) {
+            labelsOfAnswer.value = null;
+        }
+    }
+    if (isSaved) {
+        open.value = false;
+    }
+}
+
 const cancelRef = useTemplateRef<QBtn>('cancelRef');
 const confirmRef = useTemplateRef<QBtn>('confirmRef');
 
@@ -133,6 +167,8 @@ watch(isConfirmDisabled, (isDisabled) => {
 watch(open, (isOpen) => {
     if (isOpen) {
         isShown.value = false;
+        isRefused.value = false;
+        labelsOfAnswer.value = null;
         selectedTicketIds.value = props.tickets.map((ticket) => ticket.id);
     }
 });

@@ -1,9 +1,11 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, ref } from 'vue';
+import { createI18n } from 'vue-i18n';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { quasarOptions } from '../../quasar.options';
+import fr from '../../utilities/locales/fr';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
 
 enableAutoUnmount(afterEach);
@@ -143,4 +145,96 @@ it('does not ask again while the action of the button is under way, and asks aga
     await settleDialogs();
     expect(question()).not.toBeNull();
     expect(remove).toHaveBeenCalledOnce();
+});
+
+it('acts once after a double click', async () => {
+    await askToDelete();
+    const yes = button('Yes, delete');
+    yes.click();
+    yes.click();
+    await settleDialogs();
+
+    expect(remove).toHaveBeenCalledOnce();
+});
+
+describe('with a text to type', () => {
+    const send = vi.fn<(text: string) => Promise<boolean>>();
+    const onClose = vi.fn();
+    let answer: (isSaved: boolean) => void;
+    const field = () => question()!.querySelector('input')!;
+
+    /** Asks why, types « Orage », and sends it: the device takes its time. */
+    async function sendReason(): Promise<void> {
+        send.mockReset().mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+        onClose.mockReset();
+        mount(
+            defineComponent({
+                setup() {
+                    const { confirm } = useConfirmDialog();
+                    const ask = () =>
+                        confirm({
+                            title: 'Cancel the trip?',
+                            message: 'For good.',
+                            okLabel: 'Yes, cancel',
+                            cancelLabel: 'Keep',
+                            isDestructive: true,
+                            textField: { label: 'Why', hint: '', maxLength: 50 },
+                            onOk: send,
+                            onClose,
+                        });
+                    return { ask };
+                },
+                template: '<button @click="ask">Cancel</button>',
+            }),
+            {
+                attachTo: document.body,
+                global: { plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })] },
+            },
+        );
+        button('Cancel').focus();
+        button('Cancel').click();
+        await settleDialogs();
+        field().value = ' Orage ';
+        field().dispatchEvent(new Event('input'));
+        button('Yes, cancel').focus();
+        button('Yes, cancel').click();
+        await settleDialogs();
+    }
+
+    it('stays open, whatever is pressed, until it is saved', async () => {
+        await sendReason();
+        pressEscape();
+        button('Keep').click();
+        button('Yes, cancel').click();
+        document.querySelector('.q-dialog__backdrop')?.dispatchEvent(new MouseEvent('mousedown'));
+        await settleDialogs();
+        expect(question()).not.toBeNull();
+        expect(onClose).not.toHaveBeenCalled();
+
+        answer(true);
+        await settleDialogs();
+        expect(question()).toBeNull();
+        expect(send).toHaveBeenCalledExactlyOnceWith('Orage');
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(document.activeElement).toBe(button('Cancel'));
+    });
+
+    it('keeps the text to send again when it is refused, or to give up', async () => {
+        await sendReason();
+        answer(false);
+        await settleDialogs();
+        expect(field().value).toBe(' Orage ');
+        expect(document.activeElement).toBe(button('Yes, cancel'));
+
+        button('Yes, cancel').click();
+        await settleDialogs();
+        answer(false);
+        await settleDialogs();
+        expect(send).toHaveBeenCalledTimes(2);
+
+        pressEscape();
+        await settleDialogs();
+        expect(question()).toBeNull();
+        expect(onClose).toHaveBeenCalledOnce();
+    });
 });

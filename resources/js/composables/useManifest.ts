@@ -26,7 +26,8 @@ const boardingTicketIds = new Set<string>();
 /**
  * Everything that puts someone on the manifest of a departure or takes them off, and the seats that this
  * gives away. Each verb reads the rows again before it writes, since another device or the verb before may have
- * changed them, and tells staff the result or why nothing changed. None of them throws.
+ * changed them, and tells staff the result or why nothing changed. None of them throws. Those that a dialog waits for
+ * return whether the device saved it.
  */
 export function useManifest() {
     const { t } = useI18n();
@@ -89,7 +90,7 @@ export function useManifest() {
         card: ControlPanelTripCardModel,
         bookingId: string,
         chosenTickets: ControlPanelBookingTicketRow[],
-    ): Promise<SavedChange> {
+    ): Promise<SavedChange<true>> {
         const passengers = await readyCollection('passengers').toArrayWhenReady();
         const writeBoarding = await boardingOn(card);
 
@@ -105,7 +106,11 @@ export function useManifest() {
             throw new UserFacingError(t(isPartFitting ? 'programsControl.notEnoughSeats' : 'programsControl.capacityFull'));
         }
 
-        return writeTogether((write) => writeBoarding(write, bookingId, tickets));
+        return writeTogether((write) => {
+            writeBoarding(write, bookingId, tickets);
+
+            return true;
+        });
     }
 
     /**
@@ -114,18 +119,18 @@ export function useManifest() {
      */
     async function board(
         input: { bookingId: string; tickets: ControlPanelBookingTicketRow[] } & CurrentCard,
-    ): Promise<void> {
+    ): Promise<boolean> {
         const bookingId = input.bookingId.trim();
         const chosen = input.tickets.filter(
             (ticket) => String(ticket.booking_id).trim() === bookingId && !boardingTicketIds.has(ticket.id),
         );
 
         if (bookingId.length === 0 || chosen.length === 0) {
-            return;
+            return false;
         }
 
         chosen.forEach((ticket) => boardingTicketIds.add(ticket.id));
-        await saveInTurn(
+        const isBoarded = await saveInTurn(
             async () => {
                 const card = await input.currentCard();
                 const tickets = chosen.filter((ticket) => ticketBoardingBlock(ticket.id, card) !== 'unlisted');
@@ -141,6 +146,8 @@ export function useManifest() {
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         ).finally(() => chosen.forEach((ticket) => boardingTicketIds.delete(ticket.id)));
+
+        return isBoarded === true;
     }
 
     /**
@@ -202,12 +209,12 @@ export function useManifest() {
      * Gives away the seats of guests who are not here, except those who boarded, cancelled or changed trip
      * meanwhile. Boarding one of them later readmits them.
      */
-    async function releaseSeats({ currentCard, ticketIds }: CurrentCard & { ticketIds: string[] }): Promise<void> {
+    async function releaseSeats({ currentCard, ticketIds }: CurrentCard & { ticketIds: string[] }): Promise<boolean> {
         if (ticketIds.length === 0) {
-            return;
+            return false;
         }
 
-        await saveInTurn(
+        const releasedCount = await saveInTurn(
             async () => {
                 const card = await currentCard();
                 if (card !== null) {
@@ -245,6 +252,8 @@ export function useManifest() {
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
+
+        return releasedCount !== undefined;
     }
 
     /** Sells seats to a guest without a booking, who boards at once if `boards`. One notice for both. */
@@ -252,8 +261,8 @@ export function useManifest() {
         currentCard,
         boards,
         ...sale
-    }: Omit<WalkInBookingUpsertInput, 'tripId'> & CurrentCard & { boards: boolean }): Promise<void> {
-        await saveInTurn(
+    }: Omit<WalkInBookingUpsertInput, 'tripId'> & CurrentCard & { boards: boolean }): Promise<boolean> {
+        const isSold = await saveInTurn(
             async () => {
                 const card = await currentCard();
                 if (card === null) {
@@ -278,6 +287,8 @@ export function useManifest() {
                         ticket_type_id: null,
                     }));
                     writeBoarding?.(write, bookingId, tickets);
+
+                    return true;
                 });
             },
             {
@@ -287,6 +298,8 @@ export function useManifest() {
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
+
+        return isSold === true;
     }
 
     return { board, remove, releaseSeats, sellWalkIn };

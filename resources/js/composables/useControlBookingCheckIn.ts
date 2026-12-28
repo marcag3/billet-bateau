@@ -108,13 +108,13 @@ export function useControlBookingCheckIn(booking: {
 
     const canUndoCheckIn = computed(() => hasBoarded.value && undoBlockedReason.value === '');
 
-    async function board(tripId: string, tickets: ControlPanelBookingTicketRow[]): Promise<void> {
+    async function board(tripId: string, tickets: ControlPanelBookingTicketRow[]): Promise<boolean> {
         if (isCheckingIn.value) {
-            return;
+            return false;
         }
         isCheckingIn.value = true;
         try {
-            await manifest.board({
+            return await manifest.board({
                 currentCard: () => booking.loadCard(tripId),
                 bookingId: booking.id.value,
                 tickets,
@@ -143,8 +143,8 @@ export function useControlBookingCheckIn(booking: {
         void board(String(card.trip.id), tickets);
     }
 
-    function onConfirmCheckIn(ticketIds: string[]): void {
-        void board(checkInDialog.tripId.value, checkInDialog.takeAnswer(ticketIds));
+    function onConfirmCheckIn(ticketIds: string[]): Promise<boolean> {
+        return board(checkInDialog.tripId.value, checkInDialog.chosenTickets(ticketIds));
     }
 
     function onUndoCheckIn(): void {

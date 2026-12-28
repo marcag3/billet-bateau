@@ -3,11 +3,13 @@ import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/t
 import { Quasar } from 'quasar';
 import { defineComponent, h } from 'vue';
 import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { useCancellationDialogs } from '../../composables/useCancellationDialogs';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import type { VoyageOutput } from '../../powersync/voyages.collection';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { button, settleDialogs } from '../mocks/dialogs';
 import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({
@@ -47,7 +49,7 @@ function tickets(bookingId: string, count: number) {
     return Array.from({ length: count }, () => ({ booking_id: bookingId }));
 }
 
-const onOk = vi.fn();
+const onOk = vi.fn<(text?: unknown) => Promise<boolean>>();
 let opener: HTMLElement;
 
 async function open(show: (dialogs: ReturnType<typeof useCancellationDialogs>) => unknown): Promise<VueWrapper> {
@@ -92,7 +94,7 @@ const uncancelTrip = () => {
 
 beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-06-15T12:00:00Z') });
-    onOk.mockReset();
+    onOk.mockReset().mockResolvedValue(true);
     mocks.rows = {};
     mocks.load = async () => {};
     current = { trip, voyage };
@@ -365,6 +367,53 @@ describe('useCancellationDialogs', () => {
         await vi.advanceTimersByTimeAsync(400);
         expect(onOk).toHaveBeenCalledExactlyOnceWith('⛵🌊'.repeat(75));
         expect(dialog()).toBeNull();
+    });
+
+    it.each([
+        { answer: 'saved', isSaved: true },
+        { answer: 'refused', isSaved: false },
+    ])('keeps the reason until the device answers, and Back waits for it: $answer', async ({ isSaved }) => {
+        let answer!: (isSaved: boolean) => void;
+        onOk.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        const Page = defineComponent({
+            setup() {
+                const { confirmCancelTrip } = useCancellationDialogs();
+                return () =>
+                    h('button', { onClick: () => confirmCancelTrip({ currentTrip: () => current, timezone: 'UTC', onOk }) });
+            },
+        });
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [{ path: '/', component: Page }, { path: '/elsewhere', component: { render: () => null } }],
+        });
+        await router.push('/');
+        const page = mount(RouterView, {
+            attachTo: document.body,
+            global: {
+                plugins: [[Quasar, quasarOptions], router, createI18n({ legacy: false, locale: 'fr', messages: { fr } })],
+            },
+        });
+        await page.get('button').trigger('click');
+        await settleDialogs();
+        const reason = dialog()!.querySelector('input')!;
+        reason.value = 'Orage';
+        reason.dispatchEvent(new Event('input'));
+        buttons()[1].click();
+        await settleDialogs();
+        void router.push('/elsewhere');
+        await settleDialogs();
+        expect(router.currentRoute.value.path).toBe('/');
+        expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(1);
+
+        answer(isSaved);
+        await settleDialogs();
+        expect(router.currentRoute.value.path).toBe(isSaved ? '/elsewhere' : '/');
+        expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(isSaved ? 0 : 2);
+        if (!isSaved) {
+            button('Continuer la modification').click();
+            await settleDialogs();
+            expect(dialog()!.querySelector('input')!.value).toBe('Orage');
+        }
     });
 
     it('counts the bookings that come back with the trip', async () => {

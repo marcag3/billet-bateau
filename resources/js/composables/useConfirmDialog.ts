@@ -5,7 +5,7 @@ import { keepFocusNear } from '../utilities/focus-after-removal';
 
 export type ConfirmDialogTextField = { label: string; hint: string; maxLength: number };
 
-export type ConfirmDialogOptions = {
+type Question = {
     title: string;
     /** What the action reaches: one text, or one for each line. */
     message: string | string[];
@@ -17,12 +17,25 @@ export type ConfirmDialogOptions = {
     isDestructive: boolean;
     /** Not destructive, but a slip would matter: the focus starts on the other button here too. */
     startsOnCancel?: boolean;
-    /** An optional text to enter, that `onOk` receives trimmed. */
-    textField?: ConfirmDialogTextField;
-    /** Return the promise of the action: once it is over, the focus goes back to the button that asked. */
-    onOk: (text: string) => void | Promise<unknown>;
     onCancel?: () => void;
+    /** Once the question is closed, whatever the answer. */
+    onClose?: () => void;
 };
+
+type Answer =
+    | {
+          textField?: undefined;
+          /** Return the promise of the action: once it is over, the focus goes back to the button that asked. */
+          onOk: () => void | Promise<unknown>;
+      }
+    | {
+          /** An optional text to enter, that `onOk` receives trimmed. */
+          textField: ConfirmDialogTextField;
+          /** Returns whether the device saved it: the question only closes then, with the text that staff typed. */
+          onOk: (text: string) => Promise<boolean>;
+      };
+
+export type ConfirmDialogOptions = Question & Answer;
 
 /** The buttons whose action is under way. A second Enter reaches them once the question is closed. */
 const busyButtons = new WeakSet<Element>();
@@ -31,21 +44,26 @@ const busyButtons = new WeakSet<Element>();
 export function useConfirmDialog() {
     const $q = useQuasar();
 
-    function confirm({ onOk, onCancel = () => {}, ...componentProps }: ConfirmDialogOptions): void {
+    function confirm(options: ConfirmDialogOptions): void {
+        const { onOk: _onOk, onCancel = () => {}, onClose = () => {}, ...question } = options;
+        // A typed text is sent before the question closes, and there is nothing left to do after.
+        const [send, action] =
+            options.textField === undefined ? [undefined, options.onOk] : [options.onOk, () => {}];
         const opener = document.activeElement ?? document.body;
         if (busyButtons.has(opener)) {
             onCancel();
+            onClose();
             return;
         }
         const restoreFocus = keepFocusNear(opener);
 
-        async function act(text: string): Promise<void> {
+        async function act(): Promise<void> {
             // Without a focus, nobody knows which button it was.
             if (opener !== document.body) {
                 busyButtons.add(opener);
             }
             try {
-                await onOk(text);
+                await action();
             } finally {
                 busyButtons.delete(opener);
                 // The button is grey until the page is drawn again.
@@ -55,9 +73,15 @@ export function useConfirmDialog() {
         }
 
         // eslint-disable-next-line no-restricted-properties -- The one place that opens it.
-        $q.dialog({ component: AppConfirmDialog, componentProps })
-            .onOk((text: string) => void act(text))
-            .onCancel(onCancel);
+        $q.dialog({ component: AppConfirmDialog, componentProps: { ...question, send } })
+            .onOk(() => {
+                onClose();
+                void act();
+            })
+            .onCancel(() => {
+                onCancel();
+                onClose();
+            });
     }
 
     return { confirm };

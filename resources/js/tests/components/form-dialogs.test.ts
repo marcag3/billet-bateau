@@ -5,6 +5,7 @@ import { defineComponent, h, ref, shallowRef, type Component } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router';
 import AppControlPanelStartVoyageModal from '../../components/control-panel/AppControlPanelStartVoyageModal.vue';
+import AppControlPanelTicketSelectDialog from '../../components/control-panel/AppControlPanelTicketSelectDialog.vue';
 import AppControlPanelWalkInBookingDialog from '../../components/control-panel/AppControlPanelWalkInBookingDialog.vue';
 import AppControlVoyageEditDialog from '../../components/control-panel/AppControlVoyageEditDialog.vue';
 import AppImageCropDialog from '../../components/molecules/AppImageCropDialog.vue';
@@ -185,6 +186,20 @@ const cases: Case[] = [
         closeButton: fr.common.cancel,
     },
     {
+        file: 'components/control-panel/AppControlPanelTicketSelectDialog.vue',
+        title: 'ticket-select-title',
+        content: withModel(AppControlPanelTicketSelectDialog, 'open', {
+            confirmLabel: (count: number) => `Embarquer (${count})`,
+            cancelLabel: fr.common.cancel,
+            tickets: [{ id: 'ticket-1', name: 'Marie', booking_id: 'booking-1', ticket_type_id: 'adult' }],
+            ticketTypeTitlesById: {},
+            onConfirm: async () => false,
+        }),
+        // Only an answer that the device refused is lost.
+        change: () => button('Embarquer (1)').click(),
+        closeButton: fr.common.cancel,
+    },
+    {
         file: 'components/control-panel/AppControlPanelWalkInBookingDialog.vue',
         title: 'walk-in-title',
         content: withModel(AppControlPanelWalkInBookingDialog, 'open', {
@@ -196,6 +211,7 @@ const cases: Case[] = [
             seats: { capacity: 10, shown: 2, held: 2, free: 8, awaited: 2 },
             ticketConstraints: null,
             suggestGuests: () => [],
+            onConfirm: async () => true,
         }),
         change: () => button('Ajouter un billet Adulte').click(),
         closeButton: fr.common.cancel,

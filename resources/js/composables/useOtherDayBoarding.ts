@@ -40,7 +40,7 @@ export function useOtherDayBoarding(
         guestName: string;
         /** A line after the date. */
         hint?: string;
-        onOk: () => void;
+        onOk: () => Promise<unknown>;
     }): void {
         confirm({
             title: t('programsControl.otherDayTitle'),

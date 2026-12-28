@@ -756,3 +756,31 @@ describe('several at the same time on this device', () => {
         expect(notices()).toEqual([SUCCESS, FULL]);
     });
 });
+
+describe('what the dialogs wait for', () => {
+    const card = () => cardWith([sam]);
+    const actions = {
+        board: () => useManifest().board({ currentCard: async () => card(), bookingId: sam.booking_id, tickets: [sam] }),
+        releaseSeats: () => useManifest().releaseSeats({ currentCard: async () => card(), ticketIds: ['sam'] }),
+        sellWalkIn: () =>
+            useManifest().sellWalkIn({
+                currentCard: async () => card(), programId: 'program-1', ticketQuantities: { adult: 1 }, contactName: 'Sam',
+                contactEmail: null, contactPhone: null, country: 'CA', customFieldMap: {}, boards: true,
+            }),
+    };
+
+    beforeEach(() => vi.useFakeTimers({ now: new Date('2026-06-15T17:58:00Z'), toFake: ['Date'] }));
+    afterEach(() => vi.useRealTimers());
+
+    it.each(['board', 'releaseSeats', 'sellWalkIn'] as const)('says whether the device saved it: %s', async (action) => {
+        onDevice({
+            booking_tickets: [{ ...sam, released_at: null }],
+            voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'ready' }],
+        });
+        saveAction.mockRejectedValueOnce(new Error('disk full'));
+
+        expect(await actions[action]()).toBe(false);
+        expect(await actions[action]()).toBe(true);
+        expect(notices().map(([type]) => type)).toEqual(['negative', 'positive']);
+    });
+});

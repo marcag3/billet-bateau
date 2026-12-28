@@ -1,8 +1,9 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import AppControlPanelWalkInBookingDialog from '../../components/control-panel/AppControlPanelWalkInBookingDialog.vue';
+import type { WalkInBookingConfirmPayload } from '../../components/control-panel/AppControlPanelWalkInBookingDialog.vue';
 import type { GuestSuggestion } from '../../composables/useGuestSuggestions';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
 import { quasarOptions } from '../../quasar.options';
@@ -28,6 +29,12 @@ function ticketType(id: string, title: string): BookingTicketTypeOption {
 /** Of the ten seats of the trip. */
 const seatsTaken = (taken: number) => cardSeats({ capacity: 10, passengers: Array(taken).fill({}) }).seats;
 
+/** The sales that the dialog sent. The device saves them at once, unless a test says otherwise. */
+const sell = vi.fn<(sale: WalkInBookingConfirmPayload) => Promise<boolean>>();
+beforeEach(() => {
+    sell.mockReset().mockResolvedValue(true);
+});
+
 async function openDialog(props = {}) {
     const wrapper = mount(AppControlPanelWalkInBookingDialog, {
         attachTo: document.body,
@@ -42,6 +49,7 @@ async function openDialog(props = {}) {
             seats: seatsTaken(2),
             ticketConstraints: null,
             suggestGuests: () => [],
+            onConfirm: sell,
             ...props,
         },
         global: {
@@ -103,7 +111,7 @@ describe('AppControlPanelWalkInBookingDialog', () => {
     });
 
     it('shows the errors of the tickets, the contact and the questions together, and goes to the first', async () => {
-        const wrapper = await openDialog();
+        await openDialog();
         button('Retirer un billet Adulte').click();
 
         submit();
@@ -117,11 +125,11 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         submit();
 
         await vi.waitFor(() => expect(document.activeElement).toBe(field('Nom du contact')));
-        expect(wrapper.emitted('confirm')).toBeUndefined();
+        expect(sell).not.toHaveBeenCalled();
     });
 
     it('starts with a type that the trip allows, and only warns outside its constraints', async () => {
-        const wrapper = await openDialog({
+        await openDialog({
             bookingQuestions: [],
             ticketConstraints: {
                 allowed_ticket_type_ids: ['child'],
@@ -144,8 +152,8 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         await type('Nom du contact', 'Sam');
         submit();
 
-        await vi.waitFor(() => expect(wrapper.emitted('confirm')).toBeDefined());
-        expect(wrapper.emitted('confirm')?.[0]).toMatchObject([{ ticketQuantities: { adult: 1, child: 1 } }]);
+        await vi.waitFor(() => expect(sell).toHaveBeenCalled());
+        expect(sell.mock.calls[0]).toMatchObject([{ ticketQuantities: { adult: 1, child: 1 } }]);
     });
 
     it.each([
@@ -174,7 +182,7 @@ describe('AppControlPanelWalkInBookingDialog', () => {
     });
 
     it('sends one booking for a double tap', async () => {
-        const wrapper = await openDialog();
+        await openDialog();
         await type('Nom du contact', ' Sam ');
         await type('Allergies ?', 'Non');
 
@@ -182,14 +190,14 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         // `QForm` drops the first of two submits in the same tick: let it pass the first one on.
         await flushPromises();
         submit();
-        await vi.waitFor(() => expect(wrapper.emitted('confirm')).toBeDefined());
+        await vi.waitFor(() => expect(sell).toHaveBeenCalled());
 
         // The answer to a later submit shows that the second tap was handled too.
         await type('Nom du contact', '');
         submit();
         await vi.waitFor(() => expect(text()).toContain('Le nom du contact est requis.'));
 
-        expect(wrapper.emitted('confirm')).toEqual([
+        expect(sell.mock.calls).toEqual([
             [
                 {
                     ticketQuantities: { adult: 1, child: 0 },
@@ -204,8 +212,68 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         ]);
     });
 
+    describe('while the device saves the sale', () => {
+        async function sellSlowly() {
+            let answer!: (isSaved: boolean) => void;
+            sell.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+            const wrapper = await openDialog({ 'onUpdate:open': (open: boolean) => wrapper.setProps({ open }) });
+            await type('Nom du contact', 'Sam');
+            await type('Allergies ?', 'Non');
+            field('Allergies ?').focus();
+            submit();
+            await vi.waitFor(() => expect(sell).toHaveBeenCalledOnce());
+            await flushPromises();
+
+            return {
+                wrapper,
+                answer: async (isSaved: boolean) => {
+                    answer(isSaved);
+                    await flushPromises();
+                },
+            };
+        }
+
+        it('stays open, whatever is pressed, then closes without a question', async () => {
+            const { wrapper, answer } = await sellSlowly();
+
+            pressEscape();
+            namedButton('Annuler').click();
+            namedButton('Enregistrer').click();
+            submit();
+            await flushPromises();
+            expect(question()).toBeNull();
+            expect(wrapper.props('open')).toBe(true);
+            expect(sell).toHaveBeenCalledOnce();
+
+            // The sale takes the last seats: it does not count against itself.
+            await wrapper.setProps({ seats: seatsTaken(10) });
+            expect(text()).not.toContain("Il n'y a pas assez de places libres");
+
+            await answer(true);
+            expect(wrapper.props('open')).toBe(false);
+            expect(question()).toBeNull();
+        });
+
+        it('keeps everything to send again when the device refuses it', async () => {
+            const { wrapper, answer } = await sellSlowly();
+            await answer(false);
+
+            expect(wrapper.props('open')).toBe(true);
+            expect([field('Nom du contact').value, field('Allergies ?').value]).toEqual(['Sam', 'Non']);
+            expect(document.activeElement).toBe(field('Allergies ?'));
+            await wrapper.setProps({ seats: seatsTaken(10) });
+            expect(text()).toContain("Il n'y a pas assez de places libres");
+            await wrapper.setProps({ seats: seatsTaken(2) });
+
+            sell.mockResolvedValue(true);
+            submit();
+            await vi.waitFor(() => expect(wrapper.props('open')).toBe(false));
+            expect(sell.mock.calls[1]).toEqual(sell.mock.calls[0]);
+        });
+    });
+
     it('refuses to send a quantity that is not a whole number, counts it for nothing, and goes to its field', async () => {
-        const wrapper = await openDialog({ bookingQuestions: [] });
+        await openDialog({ bookingQuestions: [] });
         await type('Nom du contact', 'Sam');
         await type('Quantité, Enfant', '1');
         await type('Quantité, Adulte', '2,5');
@@ -218,8 +286,8 @@ describe('AppControlPanelWalkInBookingDialog', () => {
 
         await type('Quantité, Adulte', '');
         submit();
-        await vi.waitFor(() => expect(wrapper.emitted('confirm')).toBeDefined());
-        expect(wrapper.emitted('confirm')).toMatchObject([[{ ticketQuantities: { adult: 0, child: 1 } }]]);
+        await vi.waitFor(() => expect(sell).toHaveBeenCalled());
+        expect(sell.mock.calls).toMatchObject([[{ ticketQuantities: { adult: 0, child: 1 } }]]);
     });
 
     it('refuses to send when another device takes the seats, and keeps what was typed', async () => {
@@ -237,11 +305,11 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         expect(document.activeElement).not.toBe(field('Quantité, Adulte'));
         submit();
         await vi.waitFor(() => expect(document.activeElement).toBe(field('Quantité, Adulte')));
-        expect(wrapper.emitted('confirm')).toBeUndefined();
+        expect(sell).not.toHaveBeenCalled();
 
         await wrapper.setProps({ seats: seatsTaken(7) });
         submit();
-        await vi.waitFor(() => expect(wrapper.emitted('confirm')).toHaveLength(1));
+        await vi.waitFor(() => expect(sell.mock.calls).toHaveLength(1));
     });
 
     it('refuses to send once the trip has left', async () => {
@@ -260,7 +328,7 @@ describe('AppControlPanelWalkInBookingDialog', () => {
 
         expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('Cette sortie est partie.');
         expect(field('Nom du contact').value).toBe('Sam');
-        expect(wrapper.emitted('confirm')).toBeUndefined();
+        expect(sell).not.toHaveBeenCalled();
     });
 
     it('adds up the tickets at each change, and announces it', async () => {
@@ -312,7 +380,7 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         ['today', '', 'Enregistrer et embarquer', 'Enregistrer'],
         ['another day', "Cette sortie n'est pas aujourd'hui.", 'Enregistrer', 'Enregistrer et embarquer'],
     ])('has a main action for a trip of %s, and the other one sends what it says', async (_day, otherDayNotice, main, other) => {
-        const wrapper = await openDialog({ otherDayNotice });
+        await openDialog({ otherDayNotice });
         expect(actions()).toEqual([
             { label: other, isMain: false },
             { label: main, isMain: true },
@@ -321,17 +389,17 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         namedButton(other).click();
         await vi.waitFor(() => expect(text()).toContain('Le nom du contact est requis.'));
         expect(text()).toContain('Cette réponse est requise.');
-        expect(wrapper.emitted('confirm')).toBeUndefined();
+        expect(sell).not.toHaveBeenCalled();
 
         await type('Nom du contact', 'Sam');
         await type('Allergies ?', 'Non');
         namedButton(other).click();
         submit();
-        await vi.waitFor(() => expect(wrapper.emitted('confirm')).toBeDefined());
+        await vi.waitFor(() => expect(sell).toHaveBeenCalled());
         await flushPromises();
 
-        expect(wrapper.emitted('confirm')).toHaveLength(1);
-        expect(wrapper.emitted('confirm')?.[0]).toMatchObject([{ boards: other === 'Enregistrer et embarquer' }]);
+        expect(sell.mock.calls).toHaveLength(1);
+        expect(sell.mock.calls[0]).toMatchObject([{ boards: other === 'Enregistrer et embarquer' }]);
     });
 
     describe('with guests that the program knows', () => {

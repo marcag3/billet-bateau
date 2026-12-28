@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import AppControlBookingEditDialog from '../../components/control-panel/AppControlBookingEditDialog.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { pressEscape } from '../mocks/dialogs';
 import { saveAction } from '../mocks/in-memory-transactor';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { powerSyncContext } from '../mocks/powersync-context';
@@ -280,6 +281,89 @@ describe('AppControlBookingEditDialog', () => {
 
             expect(rows().filter(([name]) => String(name).endsWith("N'est plus sur la liste"))).toHaveLength(count);
             expect(button(`Embarquer (${3 - count})`)).toBeDefined();
+        });
+
+        describe('and the device saves the boarding slowly', () => {
+            const isListOpen = () => document.querySelector('[aria-labelledby="ticket-select-title"]') !== null;
+
+            /** Boards Zoé and Luc, until the device answers. */
+            async function boardTwo() {
+                let answer!: (error?: Error) => void;
+                saveAction.mockReturnValueOnce(
+                    new Promise((resolve, reject) => (answer = (error) => (error ? reject(error) : resolve()))),
+                );
+                await openGuestList();
+                document.querySelectorAll<HTMLElement>('[role="checkbox"]')[0]!.click();
+                await settle();
+                button('Embarquer (2)').focus();
+                await press('Embarquer (2)');
+
+                return async (error?: Error) => {
+                    answer(error);
+                    await settle();
+                };
+            }
+
+            it('stays as it is, whatever is pressed, then closes', async () => {
+                const answer = await boardTwo();
+                pressEscape();
+                await press('Annuler');
+                await press('Embarquer (2)');
+
+                // They show on board behind it, and stay ticked here.
+                expect(collections().passengers.value.size).toBe(2);
+                expect(rows().map(([, isTicked]) => isTicked)).toEqual(['false', 'true', 'true']);
+                expect(question()).toBeNull();
+
+                await answer();
+                expect(isListOpen()).toBe(false);
+                expect(collections().passengers.value.size).toBe(2);
+                expect([...document.querySelectorAll('.q-notification__message')].map(text)).toEqual(['Client embarqué.']);
+            });
+
+            it('keeps who was ticked when the device refuses it, and boards them at the next try', async () => {
+                const answer = await boardTwo();
+                await answer(new Error('disk full'));
+
+                expect(isListOpen()).toBe(true);
+                expect(collections().passengers.value.size).toBe(0);
+                expect(rows()).toEqual([
+                    ['Marie', 'false', false],
+                    ['Zoé', 'true', false],
+                    ['Luc', 'true', false],
+                ]);
+                expect(document.activeElement).toBe(button('Embarquer (2)'));
+
+                await press('Embarquer (2)');
+                expect(isListOpen()).toBe(false);
+                expect(collections().passengers.value.size).toBe(2);
+            });
+            // The notices stay on screen for the next test otherwise.
+            afterEach(() => vi.advanceTimersByTimeAsync(10_000));
+        });
+
+        it.each([
+            { answer: 'saved it', error: undefined, path: '/elsewhere' },
+            { answer: 'refused it', error: new Error('disk full'), path: '/' },
+        ])('makes Back wait until the device $answer', async ({ error, path }) => {
+            let answer!: () => void;
+            saveAction.mockReturnValueOnce(
+                new Promise((resolve, reject) => (answer = () => (error ? reject(error) : resolve()))),
+            );
+            useData({ booking_tickets: [ticket('t1', 'Marie'), ticket('t2', 'Zoé')] });
+            const { router } = await openSheet();
+            await press('Embarquer Marie (2)');
+            await press('Embarquer (2)');
+            void router.push('/elsewhere');
+            await settle();
+            expect(router.currentRoute.value.path).toBe('/');
+            expect(question()).toBeNull();
+
+            answer();
+            await settle();
+            expect(router.currentRoute.value.path).toBe(path);
+            expect(question() !== null).toBe(error !== undefined);
+            await vi.advanceTimersByTimeAsync(10_000);
         });
 
         it('boards everyone once after a double click', async () => {

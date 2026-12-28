@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
     markArrival: vi.fn(),
     revertDeparture: vi.fn(),
     checkInBooking: vi.fn(),
+    sellWalkIn: vi.fn(async () => true),
+    releaseSeats: vi.fn(async () => true),
 }));
 
 vi.mock('vue-router', async (importOriginal) => ({
@@ -43,7 +45,7 @@ vi.mock('../../composables/useControlVoyageAdminOps', () => ({
 }));
 
 vi.mock('../../composables/useManifest', () => ({
-    useManifest: () => ({ board: mocks.checkInBooking, sellWalkIn: vi.fn() }),
+    useManifest: () => ({ board: mocks.checkInBooking, sellWalkIn: mocks.sellWalkIn, releaseSeats: mocks.releaseSeats }),
 }));
 
 enableAutoUnmount(afterEach);
@@ -395,7 +397,7 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
         vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
         vi.setSystemTime('2026-06-16T10:00:00Z');
         mockLaneLayout({ laneWidth: 700, itemWidth: 300 });
-        mocks.checkInBooking.mockReset().mockResolvedValue(undefined);
+        mocks.checkInBooking.mockReset().mockResolvedValue(true);
     });
 
     afterEach(() => {
@@ -538,6 +540,29 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
 
         await board('Luc');
         expect(question() !== null).toBe(asksAgain);
+    });
+
+    it('keeps the sale open when it is refused', async () => {
+        mocks.collections = {
+            ticket_types: shallowRef(
+                localCollection([{ id: 'adult', program_id: 'p1', title: 'Adulte', price_cents: 2500 }]),
+            ),
+        };
+        mocks.sellWalkIn.mockClear().mockResolvedValueOnce(false);
+        await openDay();
+        button('Ajouter un client sans réservation (2 places libres), départ de 14 h 30').click();
+        await flushPromises();
+        const name = () => document.querySelector<HTMLInputElement>('[aria-label="Nom du contact"]');
+        name()!.value = 'Sam';
+        name()!.dispatchEvent(new Event('input'));
+        await flushPromises();
+        button('Enregistrer').click();
+        await vi.waitFor(() => expect(mocks.sellWalkIn).toHaveBeenCalledOnce());
+        await flushPromises();
+        expect(name()?.value).toBe('Sam');
+
+        button('Enregistrer').click();
+        await vi.waitFor(() => expect(name()).toBeNull());
     });
 
     it('suggests the guests of the program in the sale, from the bookings on the device', async () => {

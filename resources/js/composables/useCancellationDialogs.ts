@@ -1,4 +1,4 @@
-import { onScopeDispose } from 'vue';
+import { onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { readyCollection } from '../powersync/local-writes';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
@@ -16,19 +16,20 @@ import { formatDepartureParts, toIsoOrNull, toTimezoneDateYmd } from '../utiliti
 import { isTripFinished, voyageActionBlock } from '../utilities/trip-voyage';
 import { useConfirmDialog, type ConfirmDialogOptions } from './useConfirmDialog';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
+import { useUnsavedChanges } from './useUnsavedChanges';
 
 /** `Voyage::CANCELLATION_REASON_MAX_LENGTH` on the server, which refuses a longer one. */
 const CANCELLATION_REASON_MAX_LENGTH = 150;
 
-type OnOk = ConfirmDialogOptions['onOk'];
+type OnOk = () => void | Promise<unknown>;
 
 type TripAndVoyage = { trip: TripWithRelationsRow; voyage: VoyageOutput | null };
 
-type TripActionInput = {
+type TripActionInput<Act> = {
     /** Read after the wait for the rows, during which another device may change the trip. Null when it is gone. */
     currentTrip: () => TripAndVoyage | null;
     timezone: string;
-    onOk: OnOk;
+    onOk: Act;
 };
 
 export type BookingScope = { bookingId: string; name: string; ticketCount: number; departure: string };
@@ -103,18 +104,15 @@ export function useCancellationDialogs() {
         isDialogOpen = true;
         confirm({
             ...dialog,
-            onOk: (text) => {
+            onClose: () => {
                 isDialogOpen = false;
-                return dialog.onOk(text);
-            },
-            onCancel: () => {
-                isDialogOpen = false;
+                dialog.onClose?.();
             },
         });
     }
 
     function confirmTripAction(
-        input: TripActionInput,
+        input: TripActionInput<unknown>,
         action: {
             /** Key of the text that says why not, null when it is possible. */
             block: (current: TripAndVoyage) => string | null;
@@ -123,7 +121,7 @@ export function useCancellationDialogs() {
             dialog: (
                 current: TripAndVoyage,
                 rows: Awaited<ReturnType<typeof tripRows>>,
-            ) => Omit<ConfirmDialogOptions, 'onOk' | 'onCancel'>;
+            ) => ConfirmDialogOptions;
         },
     ): Promise<void> {
         return confirmWithRows(tripRows, (rows) => {
@@ -131,7 +129,7 @@ export function useCancellationDialogs() {
             if (current === null) {
                 return action.goneBlock;
             }
-            return action.block(current) ?? { ...action.dialog(current, rows), onOk: input.onOk };
+            return action.block(current) ?? action.dialog(current, rows);
         });
     }
 
@@ -159,7 +157,15 @@ export function useCancellationDialogs() {
         ];
     }
 
-    function confirmCancelTrip(input: TripActionInput): Promise<void> {
+    /** The reason of a cancellation, once staff sent it and while its question is open: another page would lose it. */
+    const sentReason = ref<'saving' | 'refused' | null>(null);
+    useUnsavedChanges(
+        () => (sentReason.value === null ? [] : [t('unsavedChanges.form')]),
+        () => sentReason.value === 'saving',
+    );
+
+    /** @param input.onOk Gets the reason, and returns whether the device saved the cancellation. */
+    function confirmCancelTrip(input: TripActionInput<(reason: string) => Promise<boolean>>): Promise<void> {
         return confirmTripAction(input, {
             block: ({ voyage }) => voyageActionBlock(voyage, 'cancel'),
             goneBlock: 'programsControl.cancelTripBlocked',
@@ -192,12 +198,26 @@ export function useCancellationDialogs() {
                         hint: t('programsControl.cancellationReasonHint'),
                         maxLength: CANCELLATION_REASON_MAX_LENGTH,
                     },
+                    onOk: async (reason) => {
+                        let isSaved = false;
+                        sentReason.value = 'saving';
+                        try {
+                            isSaved = await input.onOk(reason);
+                        } finally {
+                            sentReason.value = isSaved ? null : 'refused';
+                        }
+
+                        return isSaved;
+                    },
+                    onClose: () => {
+                        sentReason.value = null;
+                    },
                 };
             },
         });
     }
 
-    function confirmUncancelTrip(input: TripActionInput): Promise<void> {
+    function confirmUncancelTrip(input: TripActionInput<OnOk>): Promise<void> {
         return confirmTripAction(input, {
             block: ({ trip, voyage }) =>
                 voyageActionBlock(voyage, 'uncancel', { trip, timezone: input.timezone, nowMs: Date.now() }),
@@ -225,6 +245,7 @@ export function useCancellationDialogs() {
                     okLabel: t('programsControl.uncancelTrip'),
                     cancelLabel: t('programsControl.keepCancelled'),
                     isDestructive: false,
+                    onOk: input.onOk,
                 };
             },
         });
@@ -285,7 +306,7 @@ export function useCancellationDialogs() {
     }
 
     function confirmCancelBooking(
-        input: BookingScope & { onOk: (announced: { isEmailAnnounced: boolean }) => void | Promise<void> },
+        input: BookingScope & { onOk: (announced: { isEmailAnnounced: boolean }) => ReturnType<OnOk> },
     ): Promise<void> {
         const load = async () => {
             const [trips, tickets, rows] = await Promise.all([

@@ -1,6 +1,6 @@
 <template>
     <AppFormDialog v-model="openModel" aria-labelledby="walk-in-title" aria-describedby="walk-in-trip"
-        :has-changes="hasChanges" :is-saving="false">
+        :has-changes="hasChanges" :is-saving="isSaving">
         <!-- The padding keeps the focused field above the total. -->
         <q-card class="full-width scroll-pb-14" style="max-width: 520px">
             <q-card-section class="pb-0!">
@@ -162,11 +162,12 @@ const props = defineProps<{
     ticketConstraints: StaffTripTicketConstraints | null;
     /** The guests that the program knows, for the text typed as a name. */
     suggestGuests: (searchText: string) => GuestSuggestion[];
+    /** Sells the seats, and returns whether the device saved the sale: the dialog only closes then. */
+    onConfirm: (sale: WalkInBookingConfirmPayload) => Promise<boolean>;
 }>();
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
-    confirm: [payload: WalkInBookingConfirmPayload];
 }>();
 
 const { t, locale } = useI18n();
@@ -193,7 +194,8 @@ const actions = computed(() => [
 ]);
 
 const wasSubmitted = ref(false);
-/** Once sent, the dialog closes: a second tap sends nothing, and the new booking is not counted against itself. */
+const isSaving = ref(false);
+/** From the click, unless the sale is refused: a second tap sends nothing, and the new booking is not counted against itself. */
 const isSent = ref(false);
 
 const isUnavailable = computed(() => props.unavailableReason !== '' && !isSent.value);
@@ -333,7 +335,7 @@ watch(
     },
 );
 
-function sendSale(values: GenericObject, boards: boolean): void {
+async function sendSale(values: GenericObject, boards: boolean): Promise<void> {
     if (isSent.value || isUnavailable.value) {
         return;
     }
@@ -343,24 +345,33 @@ function sendSale(values: GenericObject, boards: boolean): void {
         return;
     }
 
+    let isSaved = false;
     isSent.value = true;
-    emit('confirm', {
-        ticketQuantities: Object.fromEntries(
-            props.ticketTypeOptions.map(({ id }) => [id, countedQuantities.value[id] ?? 0]),
-        ),
-        contactName: String(values.contact_name).trim(),
-        contactEmail: values.contact_email,
-        contactPhone: values.contact_phone,
-        country: String(values.country).trim().toUpperCase(),
-        customFieldMap,
-        boards,
-    });
-    emit('update:open', false);
+    isSaving.value = true;
+    try {
+        isSaved = await props.onConfirm({
+            ticketQuantities: Object.fromEntries(
+                props.ticketTypeOptions.map(({ id }) => [id, countedQuantities.value[id] ?? 0]),
+            ),
+            contactName: String(values.contact_name).trim(),
+            contactEmail: values.contact_email,
+            contactPhone: values.contact_phone,
+            country: String(values.country).trim().toUpperCase(),
+            customFieldMap,
+            boards,
+        });
+    } finally {
+        isSaving.value = false;
+        isSent.value = isSaved;
+    }
+    if (isSaved) {
+        emit('update:open', false);
+    }
 }
 
 /** Shows the errors of the tickets, the contact and the questions together. */
-function onSubmit(boards: boolean, event?: Event): Promise<void> {
+async function onSubmit(boards: boolean, event?: Event): Promise<void> {
     wasSubmitted.value = true;
-    return handleSubmit((values) => sendSale(values, boards))(event);
+    await handleSubmit((values) => sendSale(values, boards))(event);
 }
 </script>

@@ -20,7 +20,6 @@ export function useCheckInDialog(findCard: (tripId: string) => ControlPanelTripC
     const isOpen = ref(false);
     const tripId = ref('');
     const tickets = ref<ControlPanelBookingTicketRow[]>([]);
-    let isAnswered = false;
 
     const card = computed(() => findCard(tripId.value));
 
@@ -37,17 +36,12 @@ export function useCheckInDialog(findCard: (tripId: string) => ControlPanelTripC
     function listTickets(tripCard: ControlPanelTripCardModel, listed: ControlPanelBookingTicketRow[]): void {
         tripId.value = String(tripCard.trip.id);
         tickets.value = listed;
-        isAnswered = false;
     }
 
-    /** The listed tickets that staff chose. None the second time: a double click counts once. */
-    function takeAnswer(ticketIds: string[]): ControlPanelBookingTicketRow[] {
-        if (isAnswered) {
-            return [];
-        }
-        isAnswered = true;
+    /** The listed tickets that staff chose. */
+    function chosenTickets(ticketIds: string[]): ControlPanelBookingTicketRow[] {
         return tickets.value.filter((ticket) => ticketIds.includes(ticket.id));
     }
 
-    return { isOpen, tripId, tickets, card, blockedLabels, listTickets, takeAnswer };
+    return { isOpen, tripId, tickets, card, blockedLabels, listTickets, chosenTickets };
 }

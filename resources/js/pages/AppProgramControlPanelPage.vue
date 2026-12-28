@@ -336,7 +336,7 @@ const {
     card: checkInCard,
     blockedLabels: checkInBlockedLabels,
     listTickets,
-    takeAnswer,
+    chosenTickets,
 } = useCheckInDialog(findTripCard);
 
 /**
@@ -411,9 +411,9 @@ function openReleaseSeatsDialog(card: ControlPanelTripCardModel): void {
     releaseDialogOpen.value = true;
 }
 
-function onConfirmReleaseSeats(ticketIds: string[]): void {
+function onConfirmReleaseSeats(ticketIds: string[]): Promise<boolean> {
     const tripId = releaseTripId.value;
-    void manifest.releaseSeats({ currentCard: () => loadCard(tripId), ticketIds });
+    return manifest.releaseSeats({ currentCard: () => loadCard(tripId), ticketIds });
 }
 
 function openBookingModal(bookingId: string): void {
@@ -529,13 +529,13 @@ function openWalkInModal(card: ControlPanelTripCardModel): void {
     void loadGuests();
 }
 
-async function onConfirmWalkIn(payload: WalkInBookingConfirmPayload): Promise<void> {
+function onConfirmWalkIn(payload: WalkInBookingConfirmPayload): Promise<boolean> {
     const tripId = walkInTripId.value;
     if (payload.boards) {
         // The dialog showed the date: the next guest boards without the question.
         confirmedOtherDayYmd.value = otherDayOf(walkInCard.value?.trip);
     }
-    await manifest.sellWalkIn({ currentCard: () => loadCard(tripId), programId: programId.value, ...payload });
+    return manifest.sellWalkIn({ currentCard: () => loadCard(tripId), programId: programId.value, ...payload });
 }
 
 function onCheckInBooking(
@@ -564,13 +564,13 @@ function onCheckInBooking(
     void manifest.board({ currentCard: () => loadCard(String(card.trip.id)), bookingId, tickets });
 }
 
-function onConfirmCheckIn(ticketIds: string[]): void {
+async function onConfirmCheckIn(ticketIds: string[]): Promise<boolean> {
     const tripId = checkInTripId.value;
-    const tickets = takeAnswer(ticketIds);
+    const tickets = chosenTickets(ticketIds);
     if (tickets.length === 0) {
-        return;
+        return false;
     }
     confirmedOtherDayYmd.value = otherDayOf(checkInCard.value?.trip);
-    void manifest.board({ currentCard: () => loadCard(tripId), bookingId: tickets[0].booking_id, tickets });
+    return manifest.board({ currentCard: () => loadCard(tripId), bookingId: tickets[0].booking_id, tickets });
 }
 </script>
