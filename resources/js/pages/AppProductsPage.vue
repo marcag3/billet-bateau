@@ -65,8 +65,7 @@ const { saveAndAnnounce } = useChangeAnnouncement();
 const { deletionBlockOf } = useDeletionBlocks("products");
 
 function deletionReason(id: string): string | undefined {
-    const block = deletionBlockOf(id);
-    return block ? t(block) : undefined;
+    return deletionBlockOf(id) ? t("productsList.inUse") : undefined;
 }
 
 const productsCollection = powersync.collections.products;

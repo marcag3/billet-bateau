@@ -869,6 +869,7 @@ export default {
         deleteConfirmTitle: "Supprimer le produit ?",
         deleteConfirmMessage:
             "Supprimer « {name} » ? Cette action est définitive.",
+        inUse: "Utilisé par des sorties",
         deleteBlocked: "Des sorties utilisent ce produit. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
     },
@@ -925,6 +926,7 @@ export default {
         deleteConfirmTitle: "Supprimer le type de billet ?",
         deleteConfirmMessage:
             "Supprimer « {title} » ? Cette action est définitive.",
+        inUse: "Utilisé par des réservations",
         deleteBlocked:
             "Des réservations, annulées ou non, utilisent ce type de billet. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",

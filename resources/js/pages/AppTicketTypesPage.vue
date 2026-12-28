@@ -55,8 +55,7 @@ const { saveAndAnnounce } = useChangeAnnouncement();
 const { deletionBlockOf } = useDeletionBlocks("ticket_types");
 
 function deletionReason(id: string): string | undefined {
-    const block = deletionBlockOf(id);
-    return block ? t(block) : undefined;
+    return deletionBlockOf(id) ? t("ticketTypesList.inUse") : undefined;
 }
 
 const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
