@@ -156,5 +156,6 @@ export function customAnswersFromFieldMap(
     questions: string[],
     customFieldMap: Record<string, string>,
 ): string[] {
-    return questions.map((question) => customFieldMap[question] ?? '');
+    // A question may be named « constructor ».
+    return questions.map((question) => (Object.hasOwn(customFieldMap, question) ? customFieldMap[question] : ''));
 }

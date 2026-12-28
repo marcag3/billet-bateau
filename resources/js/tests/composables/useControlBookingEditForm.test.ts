@@ -5,6 +5,7 @@ import type { useBookingAdminCrud } from '../../composables/useBookingAdminCrud'
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
 import { useManifest } from '../../composables/useManifest';
 import { useTripCardRows } from '../../composables/useTripCardRows';
+import { LocalDataNotReadyError } from '../../powersync/local-writes';
 import { inSeatTurn } from '../../utilities/turn-queue';
 import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
@@ -912,6 +913,85 @@ describe('useControlBookingEditForm', () => {
             await flushPromises();
 
             expect(shown(form)).toEqual(TYPED);
+        });
+
+        const NOT_READY = new LocalDataNotReadyError().message;
+        const answersOf = (ticketId: string) => JSON.parse(String(table('booking_tickets').get(ticketId)?.custom_fields));
+        async function withoutProgram<T>(act: () => Promise<T>): Promise<void> {
+            const program = { ...table('programs').get('program-1')! };
+            table('programs').delete('program-1');
+            await flushPromises();
+            await act();
+            table('programs').insert(program);
+            await flushPromises();
+        }
+
+        it('save nothing while the program is missing if an answer is typed, and say so', async () => {
+            const form = await typeInForm();
+            await withoutProgram(() => form.onSaveSubmit());
+
+            expect(mocks.notify.mock.lastCall?.[0]).toMatchObject({ type: 'negative', message: NOT_READY });
+            expect(answersOf('ticket-1')).toEqual({ 'Swim?': 'Yes', 'Allergies?': 'Nuts' });
+            expect(table('bookings').get('booking-1')).toMatchObject({ contact_name: 'Alice' });
+            expect(shown(form)).toEqual(TYPED);
+            expect(form.hasUnsavedChanges.value).toBe(true);
+
+            await form.onSaveSubmit();
+            expect(answersOf('ticket-2')).toEqual({ 'Swim?': 'No', 'Allergies?': 'Milk' });
+        });
+
+        it('save the other fields while the program is missing if no answer is typed', async () => {
+            const form = await mountForm();
+            form.contactName.value = 'Alicia';
+            await withoutProgram(() => form.onSaveSubmit());
+
+            expect(table('bookings').get('booking-1')).toMatchObject({ contact_name: 'Alicia' });
+            expect(answersOf('ticket-1')).toEqual({ 'Swim?': 'Yes', 'Allergies?': 'Nuts' });
+            expect(form.hasUnsavedChanges.value).toBe(false);
+        });
+
+        it('save nothing when the program goes while the save waits for its turn', async () => {
+            table('bookings').delete('booking-2');
+            const form = await typeInForm();
+            form.tripId.value = 'trip-2';
+            await flushPromises();
+            let finishBoarding!: () => void;
+            const boarding = inSeatTurn(() => new Promise<void>((resolve) => (finishBoarding = resolve)));
+            const saving = form.onSaveSubmit();
+            await vi.waitFor(() => expect(form.isSubmitting.value).toBe(true));
+            await flushPromises();
+            await withoutProgram(async () => {
+                finishBoarding();
+                await Promise.all([boarding, saving]);
+            });
+
+            expect(mocks.notify.mock.lastCall?.[0]).toMatchObject({ type: 'negative', message: NOT_READY });
+            expect(table('bookings').get('booking-1')).toMatchObject({ trip_id: 'trip-1', contact_name: 'Alice' });
+            expect(answersOf('ticket-1')).toEqual({ 'Swim?': 'Yes', 'Allergies?': 'Nuts' });
+            expect(form.hasUnsavedChanges.value).toBe(true);
+        });
+
+        it('add no ticket while the program is missing: its answers would be empty', async () => {
+            table('booking_tickets').delete('ticket-2');
+            const form = await mountForm();
+            await withoutProgram(() =>
+                form.onSubmitTicket({ ticketTypeId: 'type-1', name: 'Lou', email: '', country: 'CA' }),
+            );
+
+            expect(mocks.notify.mock.lastCall?.[0]).toMatchObject({ type: 'negative', message: NOT_READY });
+            expect(form.ticketLines.value).toHaveLength(1);
+        });
+
+        it('start empty for a question named like a property of every object', async () => {
+            await setQuestions(['constructor']);
+            const form = await mountForm();
+            expect(form.customAnswers.value).toEqual(['']);
+            expect(form.hasUnsavedChanges.value).toBe(false);
+
+            form.customAnswers.value = ['Yes'];
+            await setQuestions(['Swim?', 'constructor']);
+            expect(form.customAnswers.value).toEqual(['Yes', 'Yes']);
+            expect(form.hasUnsavedChanges.value).toBe(true);
         });
 
         it('follow the next ticket when the first one goes, except what is typed', async () => {

@@ -18,7 +18,7 @@ import {
     mapControlPanelTripCardRow,
 } from '../powersync/control-panel-queries';
 import { liveQueryRows, rowsSoFar } from '../powersync/live-query-casts';
-import { writeTogether, type WriteRow } from '../powersync/local-writes';
+import { LocalDataNotReadyError, writeTogether, type WriteRow } from '../powersync/local-writes';
 import type { BookingOutput } from '../powersync/bookings.collection';
 import type { BookingTicketOutput } from '../powersync/booking-tickets.collection';
 import type { PassengerOutput } from '../powersync/passengers.collection';
@@ -49,6 +49,7 @@ import { cleanPhone } from '../utilities/clean-text';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { distinctNames, manifestPersonMark, type ManifestMark } from '../utilities/control-panel-manifest';
 import {
+    customAnswersFromFieldMap,
     parseBookingTicketCustomFields,
     parseProgramBookingQuestions,
 } from '../utilities/program-booking-questions';
@@ -413,19 +414,33 @@ export function useControlBookingEditForm(
         { asSaved: { contact_phone: (phone) => cleanPhone(String(phone ?? '')) } },
     );
 
-    /** Every ticket holds the answers of the booking. Null until they are loaded, with the questions. */
+    /**
+     * Every ticket holds the answers of the booking. Null until they are loaded, with the questions: nothing is then
+     * followed or saved, as a missing program looks like one without questions, and would erase the answers.
+     */
     const savedAnswers = computed((): Record<string, string> | null => {
         if (savedValues.value === null || ticketsRaw.value === null || program.value === null) {
             return null;
         }
-        const answers = parseBookingTicketCustomFields(tickets.value[0]?.custom_fields);
-        return Object.fromEntries(bookingQuestions.value.map((question) => [question, answers[question] ?? '']));
+        const answers = customAnswersFromFieldMap(
+            bookingQuestions.value,
+            parseBookingTicketCustomFields(tickets.value[0]?.custom_fields),
+        );
+        return Object.fromEntries(bookingQuestions.value.map((question, index) => [question, answers[index]]));
     });
+
+    /** Says so when they are not. */
+    function areAnswersLoaded(): boolean {
+        if (savedAnswers.value === null) {
+            notifyError(new LocalDataNotReadyError(), t('programsControl.errorGeneric'));
+        }
+        return savedAnswers.value !== null;
+    }
 
     const { hasChanges: hasChangedAnswers } = useFollowedRow(
         () => savedAnswers.value && { id: bookingId.value, values: savedAnswers.value },
         {
-            read: (question) => answersByQuestion.value[question] ?? '',
+            read: (question) => customAnswersFromFieldMap([question], answersByQuestion.value)[0],
             write: (answers, kept) => {
                 answersByQuestion.value = { ...answers, ...(kept as Record<string, string>) };
             },
@@ -538,6 +553,9 @@ export function useControlBookingEditForm(
 
         // Answers that staff did not touch are not sent: they may have been missing from the start.
         const changedAnswers = hasChangedAnswers.value;
+        if (changedAnswers && !areAnswersLoaded()) {
+            return;
+        }
         const { customFieldMap } = answerValidation.value;
         showsAnswerErrors.value = changedAnswers && customFieldMap === null;
         if (showsAnswerErrors.value) {
@@ -552,6 +570,10 @@ export function useControlBookingEditForm(
         const isRebooking = isCancelled.value;
         const saveAnswers = (write: WriteRow): void => {
             if (changedAnswers && customFieldMap !== null) {
+                // The tickets may be gone since the click, for the time of a reload.
+                if (savedAnswers.value === null) {
+                    throw new LocalDataNotReadyError();
+                }
                 tickets.value.forEach((ticket) => updateBookingTicket(write, ticket.id, { customFieldMap }));
             }
         };
@@ -733,6 +755,9 @@ export function useControlBookingEditForm(
 
     /** The server refuses a new ticket without every answer. */
     function hasAnswersForTicket(): boolean {
+        if (!areAnswersLoaded()) {
+            return false;
+        }
         if (answerValidation.value.customFieldMap !== null) {
             return true;
         }
