@@ -5,7 +5,7 @@
         <q-card class="full-width scroll-pb-14" style="max-width: 520px">
             <q-card-section class="pb-0!">
                 <h2 id="walk-in-title" class="text-h6 m-0">{{ t('programsControl.addWalkIn') }}</h2>
-                <div id="walk-in-trip" class="text-body1">
+                <div id="walk-in-trip" class="text-body1 wrap-anywhere">
                     <template v-if="departure !== ''">
                         {{ t('programsControl.walkInTrip', { departure }) }}
                     </template>
@@ -18,7 +18,7 @@
 
             <AppForm @submit="(event) => onSubmit(boardsByDefault, event)">
                 <!-- Quasar keeps room for an error under each field, so a small gap is enough. -->
-                <q-card-section class="column gap-1">
+                <q-card-section class="column no-wrap gap-1">
                     <AppTicketQuantityPicker
                         class="mb-3"
                         v-model:ticket-quantities="ticketQuantities"

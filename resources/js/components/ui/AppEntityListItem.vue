@@ -17,7 +17,7 @@
             <div v-if="$slots.status" :id="statusId">
                 <slot name="status" />
             </div>
-            <q-item-label v-if="caption" caption>
+            <q-item-label v-if="caption" caption class="wrap-anywhere">
                 <span :id="captionId">{{ caption }}</span>
             </q-item-label>
         </q-item-section>

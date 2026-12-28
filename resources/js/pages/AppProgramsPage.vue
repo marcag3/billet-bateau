@@ -58,7 +58,7 @@
                             <div v-if="addressDisplayLines(program).length"
                                 class="row no-wrap items-start text-body2 text-grey-9 gap-2">
                                 <q-icon name="place" size="sm" class="pt-1" />
-                                <div>
+                                <div class="wrap-anywhere">
                                     <div v-for="(line, i) in addressDisplayLines(
                                         program,
                                     )" :key="`addr-${String(program.id)}-${i}`">

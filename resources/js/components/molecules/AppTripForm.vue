@@ -1,6 +1,6 @@
 <template>
     <AppForm @submit="submit" @refused="showErrors">
-        <div class="column gap-4">
+        <div class="column no-wrap gap-4">
             <q-input
                 v-model="scheduledDepartureDate"
                 v-bind="scheduledDepartureDateProps"

@@ -3,7 +3,7 @@
         <q-card v-if="hasProductSummary" flat bordered class="mb-4">
             <q-img v-if="productBannerUrl != null" :src="productBannerUrl" :alt="productName ?? ''" height="180px"
                 fit="cover" />
-            <q-card-section v-if="productName != null || productDescription != null">
+            <q-card-section v-if="productName != null || productDescription != null" class="wrap-anywhere">
                 <div v-if="productName != null" class="text-subtitle1 text-weight-medium">{{ productName }}</div>
                 <p v-if="productDescription != null" class="text-body2 text-grey-9 mb-0!">
                     {{ productDescription }}

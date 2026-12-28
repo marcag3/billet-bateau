@@ -36,7 +36,7 @@
 
         <AppCardSection v-else-if="currentBoat" :label="formSectionLabel">
             <AppForm @submit="submit">
-                <div class="column gap-4">
+                <div class="column no-wrap gap-4">
                     <q-input v-model="editName" v-bind="editNameProps" outlined :label="t('boatsList.name')"
                         :disable="isSubmitting || isDeleting" />
                     <AppWholeNumberField v-model="editCapacity" v-bind="editCapacityProps" outlined

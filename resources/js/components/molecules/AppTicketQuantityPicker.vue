@@ -2,7 +2,7 @@
     <div v-if="ticketTypeOptions.length === 0" class="text-body1 text-grey-9">
         {{ t('publicBooking.noTicketTypes') }}
     </div>
-    <div v-else class="column gap-4">
+    <div v-else class="column no-wrap gap-4">
         <div v-for="tt in ticketTypeOptions" :key="`tt-${String(tt.id)}`" class="md:px-6">
             <div class="row no-wrap items-center justify-between gap-2">
                 <div class="min-w-0 wrap-break-word">

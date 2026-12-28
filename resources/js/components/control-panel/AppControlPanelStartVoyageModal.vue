@@ -18,7 +18,7 @@
 
             <AppForm @submit="onSubmit">
                 <!-- Quasar keeps room for an error under the boats, so a small gap is enough. -->
-                <q-card-section class="column gap-1">
+                <q-card-section class="column no-wrap gap-1">
                     <q-select
                         v-model="selectedBoatIds"
                         :options="boatOptions ?? []"

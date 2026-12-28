@@ -15,7 +15,7 @@
             </p>
 
             <AppForm @submit="submit">
-                <div class="column gap-4">
+                <div class="column no-wrap gap-4">
                     <q-select
                         v-model="tripId"
                         v-bind="tripIdProps"

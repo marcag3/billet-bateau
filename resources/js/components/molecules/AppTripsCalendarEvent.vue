@@ -1,7 +1,7 @@
 <template>
     <q-btn dense no-caps align="left" outline v-bind="tripEventLook(event.isCancelled)" class="flex-1 min-h-0 w-full items-start *:min-w-0"
         :padding="isNarrow ? '0 2px' : 'xs'" :aria-label="accessibleName">
-        <span v-if="!isNarrow" class="line-clamp-2 text-xs leading-tight text-left">
+        <span v-if="!isNarrow" class="line-clamp-2 text-xs leading-tight text-left wrap-anywhere">
             <AppTripCancelledIcon v-if="event.isCancelled" />{{ event.title }}
         </span>
         <span v-else class="w-full text-[11px] text-left wrap-break-word"

@@ -6,13 +6,13 @@
     >
         <div
             v-if="label"
-            class="text-subtitle2 mb-4"
+            class="text-subtitle2 mb-4 wrap-anywhere"
         >
             {{ label }}
         </div>
         <div
             v-else-if="$slots.label"
-            class="text-subtitle2 mb-4"
+            class="text-subtitle2 mb-4 wrap-anywhere"
         >
             <slot name="label" />
         </div>

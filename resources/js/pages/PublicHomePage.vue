@@ -26,7 +26,7 @@
                         <q-img :src="programBannerUrlFromUrl(program.image_url)" :alt="program.name" :ratio="16 / 9">
 
                         </q-img>
-                        <q-card-section class="!static">
+                        <q-card-section class="!static wrap-anywhere">
                             <div class="text-h6">{{ program.name }}</div>
                             <p v-if="program.description" class="text-subtitle2">
                                 {{ program.description }}

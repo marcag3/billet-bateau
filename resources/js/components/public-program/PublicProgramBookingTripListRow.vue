@@ -12,7 +12,7 @@
                 {{ departureTimeLabel }}
             </div>
         </td>
-        <td class="align-top min-w-0 !whitespace-normal break-words">
+        <td class="align-top !whitespace-normal wrap-anywhere">
             <button type="button" :aria-current="isSelected ? 'true' : undefined"
                 class="relative block w-full min-h-11 text-left cursor-pointer rounded-sm">
                 <span class="sr-only">{{ departureDateLabel }}, {{ departureTimeLabel }}, </span>
