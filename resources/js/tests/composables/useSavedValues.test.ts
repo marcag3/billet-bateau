@@ -167,3 +167,48 @@ it('drops the error of a value that a sync replaces', async () => {
     expect(form.values.name).toBe('Canot');
     expect(form.errors.value).toEqual({});
 });
+
+it.each([
+    { what: 'a save that succeeded', saves: true, isTouched: false },
+    { what: 'a save that changed none of its fields', saves: true, typed: 'Rabaska', isTouched: false },
+    { what: 'a sync that comes from elsewhere', saves: false, isTouched: true },
+])('is touched after $what: $isTouched', async ({ saves, typed = 'Canot', isTouched }) => {
+    const { form, sync } = fillForm();
+    form.setFieldValue('name', typed);
+    form.setFieldTouched('name', true);
+    form.setFieldTouched('notes', true);
+    if (saves) {
+        await form.handleSubmit(() => sync(row({ name: typed })))();
+        await flushPromises();
+    } else {
+        await sync(row({ tags: ['c'] }));
+    }
+
+    expect([form.isFieldTouched('name'), form.isFieldTouched('notes')]).toEqual([isTouched, isTouched]);
+});
+
+it('stays touched after a save that the device undoes while another one changes a field', async () => {
+    const { form, sync } = fillForm();
+    form.setFieldValue('name', 'Canot');
+    await form.handleSubmit(async () => {
+        await sync(row({ name: 'Canot' }));
+        await sync(row({ tags: ['c'] }));
+    })();
+    await flushPromises();
+
+    expect(form.values).toMatchObject({ name: 'Canot', tags: ['c'] });
+    expect(form.isFieldTouched('name')).toBe(true);
+});
+
+it('still shows why a save was refused when a sync arrives during the validation', async () => {
+    const { form, sync, saved } = fillForm();
+    await sync(row({ name: '' }));
+    const saving = form.handleSubmit(() => {})();
+    saved.value = row({ name: '', tags: ['c'] });
+    await saving;
+    await flushPromises();
+
+    expect(form.values.tags).toEqual(['c']);
+    expect(form.errors.value).toEqual({ name: 'required' });
+    expect(form.isFieldTouched('name')).toBe(true);
+});

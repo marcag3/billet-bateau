@@ -44,9 +44,11 @@ export function useFollowedRow<T extends object>(
         read: (field: keyof T) => T[keyof T];
         /**
          * @param kept What is typed and not saved.
-         * @param unchanged The fields that still show the same value, whose errors stay true. None for another row.
+         * @param unchanged The fields that still show the same value: their errors are kept, to be checked again. None
+         * for another row.
+         * @param isSaved Whether the form just saved all that was typed.
          */
-        write: (values: T, kept: Partial<T>, unchanged: (keyof T)[]) => void;
+        write: (values: T, kept: Partial<T>, unchanged: (keyof T)[], isSaved: boolean) => void;
         isSaving: Readonly<Ref<boolean>>;
     },
     { asSaved = {}, isLocked = () => false, onReset }: SavedValuesOptions<T> = {},
@@ -54,13 +56,14 @@ export function useFollowedRow<T extends object>(
     const base = shallowRef<SavedRow<T> | null>(null);
 
     function isSame<K extends keyof T>(field: K, one: T[K], other: T[K]): boolean {
-        const convert = asSaved[field] ?? ((value: T[K]): unknown => value);
+        // A field may be a question named « constructor ».
+        const convert = (Object.hasOwn(asSaved, field) ? asSaved[field] : undefined) ?? ((value: T[K]): unknown => value);
         return asShown(cleaned(convert(one))) === asShown(cleaned(convert(other)));
     }
 
     watch(
         [saved, form.isSaving] as const,
-        ([row, isSaving]) => {
+        ([row, isSaving], [, wasSaving]) => {
             // A row may be missing for a moment while the data reloads.
             if (row === null || isSaving) {
                 return;
@@ -73,7 +76,7 @@ export function useFollowedRow<T extends object>(
                     const current = form.read(field);
                     // A field that the row did not have, such as a new question, holds nothing that was typed.
                     if (
-                        field in previous.values &&
+                        Object.hasOwn(previous.values, field) &&
                         !isSame(field, current, previous.values[field]) &&
                         !isSame(field, current, row.values[field])
                     ) {
@@ -88,15 +91,18 @@ export function useFollowedRow<T extends object>(
                 fields.every(
                     (field) =>
                         asShown(previous.values[field]) === asShown(row.values[field]) &&
-                        (field in kept || isSame(field, form.read(field), row.values[field])),
+                        (Object.hasOwn(kept, field) || isSame(field, form.read(field), row.values[field])),
                 );
-            if (isUpToDate) {
+            const isSaved = wasSaving === true && Object.keys(kept).length === 0;
+            if (isUpToDate && !isSaved) {
                 return;
             }
             const unchanged = fields.filter(
-                (field) => previous !== null && (field in kept || asShown(form.read(field)) === asShown(row.values[field])),
+                (field) =>
+                    previous !== null &&
+                    (Object.hasOwn(kept, field) || asShown(form.read(field)) === asShown(row.values[field])),
             );
-            form.write(row.values, kept, unchanged);
+            form.write(row.values, kept, unchanged, isSaved);
             if (previous === null) {
                 onReset?.();
             }
@@ -130,13 +136,16 @@ export function useSavedValues<T extends GenericObject>(
         saved,
         {
             read: (field) => form.values[field],
-            write: (values, kept, unchanged) => {
+            write: (values, kept, unchanged, isSaved) => {
                 // A copy: the reset writes into the values that the form holds.
                 const typed = JSON.parse(JSON.stringify(kept)) as Partial<T>;
-                // The error of « address.city » goes with « address ».
+                // The whole form is reset, as `resetField('address')` does not reach the fields that it holds, such as
+                // « address.city ». The errors of these go with « address ».
                 const errors = Object.entries(form.errors.value).filter(([path]) => unchanged.includes(path.split(/[.[]/)[0]));
                 const isTouched = (path: string): [string, boolean] => [path, form.isFieldTouched(path as Path<T>)];
-                const touched = [...unchanged.map(String), ...errors.map(([path]) => path)].map(isTouched);
+                // The submit touched every field: once saved, an error waits again for the focus to leave its field.
+                const isUntouched = isSaved && errors.length === 0;
+                const touched = isUntouched ? [] : [...unchanged.map(String), ...errors.map(([path]) => path)].map(isTouched);
                 form.resetForm(
                     {
                         values: values as never,
