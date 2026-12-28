@@ -224,11 +224,8 @@ class PowerSyncUploadJournalTest extends TestCase
 
     /**
      * The names of guests go with the program. The lines stay, so that nothing is applied twice.
-     *
-     * @param  callable(self, Program): mixed  $delete
      */
-    #[DataProvider('programDeletions')]
-    public function test_the_deletion_of_a_program_empties_the_text_of_its_answers_and_keeps_their_status(callable $delete): void
+    public function test_the_deletion_of_a_program_empties_the_text_of_its_answers_and_keeps_their_status(): void
     {
         Notification::fake();
         $this->travelTo('2026-07-01 15:00:00');
@@ -245,7 +242,8 @@ class PowerSyncUploadJournalTest extends TestCase
         $this->assertStringContainsString('Marie', $this->journal('device'));
         $otherJournal = $this->journal('tablet');
 
-        $delete($this, $this->program);
+        // Whatever deletes it: no code of the app is needed.
+        DB::delete('DELETE FROM programs WHERE id = ?', [$this->program->getKey()]);
 
         $this->assertModelMissing($this->program);
         $this->assertStringNotContainsString('Marie', $this->journal('device'));
@@ -257,19 +255,6 @@ class PowerSyncUploadJournalTest extends TestCase
 
         $this->assertSame($otherJournal, $this->journal('tablet'));
         $this->assertSame($otherAnswer, $this->upload($otherCrud, clientId: 'tablet')->json());
-    }
-
-    /**
-     * @return array<string, array{callable(self, Program): mixed}>
-     */
-    public static function programDeletions(): array
-    {
-        return [
-            'by the app' => [static fn (self $test, Program $program) => $test
-                ->upload([['op_id' => 100, 'op' => 'DELETE', 'type' => 'programs', 'id' => $program->getKey()]])
-                ->assertJsonPath('results.0.status', 'applied')],
-            'by SQL' => [static fn (self $test, Program $program) => DB::delete('DELETE FROM programs WHERE id = ?', [$program->getKey()])],
-        ];
     }
 
     public function test_an_upload_that_ends_with_the_deletion_of_its_program_leaves_no_text(): void

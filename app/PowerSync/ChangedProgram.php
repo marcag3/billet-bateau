@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * The program that a change is about, for the journal. Read before the change is applied: a deletion leaves no row to
+ * The program that an action is about, for the journal. Read before its changes are applied: a deletion leaves no row to
  * tell it.
  */
 final class ChangedProgram
@@ -23,38 +23,41 @@ final class ChangedProgram
     ];
 
     /**
-     * A change that does not tell its program has the one of the rest of its action, such as the ticket of a new booking.
+     * An action is made in one program: the first change that tells it counts for all, such as a new booking for its
+     * tickets.
      *
-     * @param  non-empty-list<UploadChange>  $changes  Of one action.
-     * @return array<int, string|null> By position. Null when the server has no such program: it then has no guest to name.
+     * @param  list<UploadChange>  $changes  Of one action.
+     * @return string|null Null when the server has no such program: it then has no guest to name.
      */
-    public static function ofEach(array $changes): array
+    public static function idOf(array $changes): ?string
     {
-        $ids = [];
-
         foreach ($changes as $change) {
-            $ids[$change->position] = $change->entry === null || $change->key === null ? null : self::of($change->entry);
+            $id = $change->entry === null ? null : self::ofRow($change->entry) ?? self::existing($change->namedProgramId());
+
+            if ($id !== null) {
+                return $id;
+            }
         }
 
-        $ofAction = array_find($ids, static fn (?string $id): bool => $id !== null);
-
-        return array_map(static fn (?string $id): ?string => $id ?? $ofAction, $ids);
+        return null;
     }
 
-    private static function of(PowerSyncCrudEntryData $entry): ?string
+    /**
+     * From the row of the change, or from its parent for a new one.
+     */
+    private static function ofRow(PowerSyncCrudEntryData $entry): ?string
     {
         if ($entry->type === PowerSyncCrudType::Programs) {
-            return self::existing($entry->id);
+            return null;
         }
 
         [$parentColumn, $parentTable] = self::PARENTS[$entry->type->value] ?? [null, null];
 
-        return self::ofRow($entry->type->value, $entry->id)
-            ?? ($parentTable === null ? null : self::ofRow($parentTable, $entry->data[$parentColumn] ?? null))
-            ?? self::existing($entry->data['program_id'] ?? null);
+        return self::read($entry->type->value, $entry->id)
+            ?? ($parentTable === null ? null : self::read($parentTable, $entry->data[$parentColumn] ?? null));
     }
 
-    private static function ofRow(string $table, mixed $id): ?string
+    private static function read(string $table, mixed $id): ?string
     {
         if (! Str::isUlid($id)) {
             return null;
@@ -65,8 +68,8 @@ final class ChangedProgram
             ->value('program_id');
     }
 
-    private static function existing(mixed $programId): ?string
+    private static function existing(?string $programId): ?string
     {
-        return Str::isUlid($programId) ? DB::table('programs')->where('id', $programId)->value('id') : null;
+        return $programId === null ? null : DB::table('programs')->where('id', $programId)->value('id');
     }
 }

@@ -3,6 +3,7 @@
 namespace App\PowerSync;
 
 use App\Data\PowerSync\PowerSyncCrudEntryData;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -52,6 +53,17 @@ final readonly class UploadChange
     public function creates(PowerSyncCrudType $type): bool
     {
         return $this->entry?->type === $type && $this->entry->op === PowerSyncCrudEntryData::OP_PUT;
+    }
+
+    /**
+     * The program that the device names, which may not be on the server. Most new rows have it in their data, even a
+     * boarding, which has no such column. Null when the change does not tell, such as a ticket added alone.
+     */
+    public function namedProgramId(): ?string
+    {
+        $id = $this->entry?->type === PowerSyncCrudType::Programs ? $this->entry->id : $this->entry->data['program_id'] ?? null;
+
+        return Str::isUlid($id) ? $id : null;
     }
 
     /**

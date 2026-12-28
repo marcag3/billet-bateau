@@ -121,36 +121,54 @@ final readonly class UploadJournal
     }
 
     /**
-     * Keeps the answer, and what is left to do before it is final. A change without a number leaves no trace. Must run
-     * last in its transaction.
+     * Keeps the answers to the new changes of an action. Must run last in their transaction: the program is then locked
+     * until its end.
+     *
+     * @param  array<array-key, UploadOutcome>  $outcomes
+     * @param  ?string  $programId  Of the action: see {@see ChangedProgram}.
      */
-    public static function record(UploadOutcome $outcome): void
+    public static function recordAction(array $outcomes, ?string $programId): void
+    {
+        // What is left to do counts too: it may still add a warning that names a guest.
+        $holdsSomething = array_any($outcomes, static fn (UploadOutcome $outcome): bool => $outcome->key !== null
+            && ($outcome->followUp ?? $outcome->result->errors ?? $outcome->result->warnings) !== null);
+        $isEmptied = $holdsSomething && $programId !== null && ! self::holdProgram($programId);
+
+        foreach ($outcomes as $outcome) {
+            self::record($outcome, $isEmptied);
+        }
+    }
+
+    /**
+     * Keeps the answer, and what is left to do before it is final. A change without a number leaves no trace. For an answer
+     * that is already there, {@see self::find()} must have locked it: a deletion of its program then waits, and empties it.
+     *
+     * @param  bool  $isEmptied  Whether to keep the status alone.
+     */
+    public static function record(UploadOutcome $outcome, bool $isEmptied = false): void
     {
         if ($outcome->key === null) {
             return;
         }
 
         $result = $outcome->result;
-        $line = DB::table(self::TABLE)->where($outcome->key);
-        $isTextKept = ($result->errors ?? $result->warnings) !== null && self::holdProgram($line->clone()->value('program_id'));
-        $encode = static fn (?array $text): ?string => $isTextKept && $text !== null ? json_encode($text, JSON_THROW_ON_ERROR) : null;
+        $encode = static fn (?array $text): ?string => $isEmptied || $text === null ? null : json_encode($text, JSON_THROW_ON_ERROR);
 
-        $line->update([
+        DB::table(self::TABLE)->where($outcome->key)->update([
             'status' => $result->status->value,
             'errors' => $encode($result->errors),
             'warnings' => $encode($result->warnings),
-            'follow_up' => $outcome->followUp?->toJson(),
+            'follow_up' => $isEmptied ? null : $outcome->followUp?->toJson(),
         ]);
     }
 
     /**
-     * Whether a text about the program may be written: a deletion then waits for the end of the transaction, and empties it.
-     * False when the program is deleted, or being deleted. Not waiting to know which avoids a deadlock, as the deletion may
-     * itself wait for the rows that this transaction changed. If it is refused in the end, the journal only lacks a text.
+     * False when the program is gone. Otherwise, a deletion waits for the end of the transaction, then empties what it
+     * wrote. NOWAIT: a deletion that began may itself wait for the rows that this transaction changed. The upload then
+     * fails instead, and the device sends it again.
      */
-    private static function holdProgram(?string $programId): bool
+    private static function holdProgram(string $programId): bool
     {
-        return $programId === null
-            || DB::table('programs')->where('id', $programId)->lock('for key share skip locked')->exists();
+        return DB::table('programs')->where('id', $programId)->lock('for key share nowait')->exists();
     }
 }

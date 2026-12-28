@@ -10,7 +10,7 @@ return new class extends Migration
     /**
      * See `App\PowerSync\UploadJournal`. A trigger, because no other place sees every deletion of a program.
      *
-     * Nothing tells the program of the answers given until now: they lose their text here.
+     * Nothing tells the program of the answers given until now: only their status stays.
      */
     public function up(): void
     {
@@ -25,7 +25,7 @@ return new class extends Migration
 
         // Read as a text: the JSON operators fail on U+0000.
         DB::statement(<<<'SQL'
-            UPDATE upload_journal SET status = substring(answer::text from '"status" *: *"([a-z]+)"')
+            UPDATE upload_journal SET status = substring(answer::text from '"status" *: *"([a-z]+)"'), follow_up = NULL
         SQL);
 
         Schema::table('upload_journal', function (Blueprint $table): void {

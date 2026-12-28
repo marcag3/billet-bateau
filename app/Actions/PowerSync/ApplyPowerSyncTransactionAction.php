@@ -26,7 +26,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Lorisleiva\Actions\Concerns\AsAction;
 use Spatie\LaravelData\Exceptions\CannotCastDate;
@@ -60,10 +59,10 @@ final class ApplyPowerSyncTransactionAction
         return DB::transaction(function () use ($changes, $userId, $crud, $deletedDepartures): array {
             $outcomes = [];
             $newChanges = [];
-            $programIds = ChangedProgram::ofEach($changes);
+            $programId = ChangedProgram::idOf($changes);
 
             foreach ($changes as $change) {
-                if ($change->entry === null || $change->key === null || UploadJournal::claim($change->key, $change->entry, $change->transactionId(), $programIds[$change->position])) {
+                if ($change->entry === null || $change->key === null || UploadJournal::claim($change->key, $change->entry, $change->transactionId(), $programId)) {
                     $newChanges[] = $change;
 
                     continue;
@@ -74,11 +73,9 @@ final class ApplyPowerSyncTransactionAction
                 $outcomes[$change->position] = $known;
             }
 
-            foreach ($this->applyNew($newChanges, $userId, $crud, $deletedDepartures) as $position => $outcome) {
-                UploadJournal::record($outcome);
-                $outcomes[$position] = $outcome;
-            }
-
+            $newOutcomes = $this->applyNew($newChanges, $userId, $crud, $deletedDepartures);
+            UploadJournal::recordAction($newOutcomes, $programId);
+            $outcomes += $newOutcomes;
             ksort($outcomes);
 
             return array_values($outcomes);
@@ -131,8 +128,7 @@ final class ApplyPowerSyncTransactionAction
     }
 
     /**
-     * The reason of changes for a program that is not on the server: whatever else they lack is only a consequence. The
-     * device names the program in the data of most new rows, even in those of a boarding, which has no such column. What
+     * The reason of changes for a program that is not on the server: whatever else they lack is only a consequence. What
      * does not name it keeps its own reason, such as a ticket added alone, a slot of a template day, or a change of a boat.
      *
      * @param  list<UploadChange>  $changes
@@ -140,12 +136,7 @@ final class ApplyPowerSyncTransactionAction
      */
     private function missingProgramRefusal(array $changes): ?array
     {
-        $ids = array_values(array_filter(
-            array_map(static fn (UploadChange $change): mixed => $change->entry?->type === PowerSyncCrudType::Programs
-                ? $change->entry->id
-                : $change->entry->data['program_id'] ?? null, $changes),
-            Str::isUlid(...),
-        ));
+        $ids = array_values(array_filter(array_map(static fn (UploadChange $change): ?string => $change->namedProgramId(), $changes)));
         $missing = array_values(array_diff($ids, Program::query()->whereKey($ids)->pluck('id')->all()));
 
         if (DeletedPrograms::includeAny($missing)) {
