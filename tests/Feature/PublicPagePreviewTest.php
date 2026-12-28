@@ -136,7 +136,7 @@ class PublicPagePreviewTest extends TestCase
     public function test_program_that_guests_cannot_open_answers_like_one_that_does_not_exist(): void
     {
         $this->publishedProgram(['slug' => 'inactive', 'is_active' => false]);
-        $this->publishedProgram(['slug' => 'ended', 'start_date' => now()->subYear(), 'end_date' => now()->subDay()]);
+        $this->publishedProgram(['slug' => 'ended', 'start_date' => now()->subYear(), 'end_date' => now()->subWeek()]);
 
         foreach (['inactive', 'ended', 'absent'] as $slug) {
             $this->assertSame(self::GENERAL_PREVIEW, $this->preview("/programs/{$slug}"), $slug);

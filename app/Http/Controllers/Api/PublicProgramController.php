@@ -14,9 +14,10 @@ class PublicProgramController extends Controller
     {
         $programs = Program::query()
             ->active()
-            ->whereDate('end_date', '>=', now()->toDateString())
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->filter(static fn (Program $program): bool => $program->isPublished())
+            ->values();
 
         return PublicProgramSummaryData::collect($programs, DataCollection::class);
     }

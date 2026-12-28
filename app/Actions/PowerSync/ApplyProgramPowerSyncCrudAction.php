@@ -121,13 +121,14 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
         $name = $dto->name instanceof Optional ? __('Untitled') : $dto->name;
+        $today = CarbonImmutable::today(is_string($dto->timezone) ? $dto->timezone : ProgramTimezone::DEFAULT);
 
         $program = Program::query()->createOrFirst(['id' => $id], [
             'name' => $name,
             'slug' => $this->assignUniqueSlug($id, $this->baseSlug($dto->slug, $name)),
             'theme_color' => '#000000',
-            'start_date' => CarbonImmutable::today(),
-            'end_date' => CarbonImmutable::today()->addYear(),
+            'start_date' => $today,
+            'end_date' => $today->addYear(),
         ]);
 
         if ($program->wasRecentlyCreated) {

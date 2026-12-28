@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ProgramRole;
 use App\Models\Concerns\ResolvesMediaUrl;
 use App\Support\ObjectStorage\EtagNormalizer;
+use App\Support\ProgramTimezone;
 use Database\Factories\ProgramFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -84,11 +85,14 @@ class Program extends Model
     }
 
     /**
-     * Whether guests can open its public page, see {@see self::resolveRouteBinding()}.
+     * Whether guests see it in the list, open its public page and book: until midnight on its last day, in its timezone.
+     *
+     * Only here, and not in SQL: PostgreSQL has its own list of timezones, and refuses the whole query for one that it
+     * does not know.
      */
     public function isPublished(): bool
     {
-        return $this->is_active && $this->end_date->toDateString() >= now()->toDateString();
+        return $this->is_active && $this->end_date->toDateString() >= ProgramTimezone::today($this);
     }
 
     /** @return BelongsToMany<User, $this, ProgramUser> */
@@ -165,7 +169,7 @@ class Program extends Model
     }
 
     /**
-     * Public program routes resolve by slug and exclude archived programs.
+     * Public program routes resolve by slug and exclude the programs that are not published.
      *
      * @param  mixed  $value
      * @param  string|null  $field
@@ -174,11 +178,9 @@ class Program extends Model
     {
         $field ??= $this->getRouteKeyName();
 
-        return static::query()
-            ->where($field, $value)
-            ->active()
-            ->whereDate('end_date', '>=', now()->toDateString())
-            ->first();
+        $program = static::query()->where($field, $value)->first();
+
+        return $program?->isPublished() === true ? $program : null;
     }
 
     /**

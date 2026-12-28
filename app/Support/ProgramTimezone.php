@@ -26,6 +26,12 @@ final class ProgramTimezone
         return self::DEFAULT;
     }
 
+    /** The current day of the program, to compare with its days without a time, like `end_date`. */
+    public static function today(?Program $program): string
+    {
+        return now(self::resolve($program))->toDateString();
+    }
+
     public static function formatDeparture(
         ?CarbonInterface $departure,
         string $locale,

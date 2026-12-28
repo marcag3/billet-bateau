@@ -253,7 +253,7 @@ class PublicBookingApiTest extends TestCase
             'is_active' => true,
             'slug' => 'past-season',
             'start_date' => now()->subMonths(6)->toDateString(),
-            'end_date' => now()->subDay()->toDateString(),
+            'end_date' => now()->subWeek()->toDateString(),
         ]);
 
         $this->getJson('/api/public/programs/past-season/booking-options')
@@ -284,7 +284,7 @@ class PublicBookingApiTest extends TestCase
             'is_active' => true,
             'slug' => 'past-store',
             'start_date' => now()->subMonths(6)->toDateString(),
-            'end_date' => now()->subDay()->toDateString(),
+            'end_date' => now()->subWeek()->toDateString(),
         ]);
 
         $this->postJson('/api/public/programs/past-store/bookings', [

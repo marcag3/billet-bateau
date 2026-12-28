@@ -44,7 +44,7 @@ class BookingPolicyTest extends TestCase
         $u = User::factory()->create();
         $program = Program::factory()->withOwner($u)->create([
             'is_active' => true,
-            'end_date' => now()->subDay()->toDateString(),
+            'end_date' => now()->subWeek()->toDateString(),
         ]);
 
         $this->assertFalse(

@@ -37,8 +37,8 @@ class PowerSyncUploadProgramTest extends TestCase
             ],
         ])->assertOk();
 
-        $start = CarbonImmutable::today()->toDateString();
-        $end = CarbonImmutable::today()->addYear()->toDateString();
+        $start = CarbonImmutable::today('America/Toronto')->toDateString();
+        $end = CarbonImmutable::today('America/Toronto')->addYear()->toDateString();
 
         $this->assertDatabaseHas('programs', [
             'id' => $id,
@@ -55,6 +55,20 @@ class PowerSyncUploadProgramTest extends TestCase
             'user_id' => $user->getAuthIdentifier(),
             'role' => 'owner',
         ]);
+    }
+
+    #[TestWith([[], '2026-08-01T02:00:00Z', '2026-07-31', '2027-07-31'], 'default timezone')]
+    #[TestWith([['timezone' => 'Asia/Tokyo'], '2026-07-31T16:00:00Z', '2026-08-01', '2027-08-01'], 'its own timezone')]
+    public function test_put_without_dates_starts_the_program_today_in_its_timezone(array $data, string $now, string $start, string $end): void
+    {
+        $this->travelTo($now);
+        $id = (string) Str::ulid();
+
+        $this->actingAs(User::factory()->create())->postJson('/api/powersync/upload', [
+            'crud' => [['op' => 'PUT', 'type' => 'programs', 'id' => $id, 'data' => ['name' => 'Dockside', ...$data]]],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('programs', ['id' => $id, 'start_date' => $start, 'end_date' => $end]);
     }
 
     public function test_put_derives_slug_from_accented_name_when_slug_missing(): void
@@ -76,8 +90,8 @@ class PowerSyncUploadProgramTest extends TestCase
             ],
         ])->assertOk();
 
-        $start = CarbonImmutable::today()->toDateString();
-        $end = CarbonImmutable::today()->addYear()->toDateString();
+        $start = CarbonImmutable::today('America/Toronto')->toDateString();
+        $end = CarbonImmutable::today('America/Toronto')->addYear()->toDateString();
 
         $this->assertDatabaseHas('programs', [
             'id' => $id,
@@ -108,8 +122,8 @@ class PowerSyncUploadProgramTest extends TestCase
             ],
         ])->assertOk();
 
-        $start = CarbonImmutable::today()->toDateString();
-        $end = CarbonImmutable::today()->addYear()->toDateString();
+        $start = CarbonImmutable::today('America/Toronto')->toDateString();
+        $end = CarbonImmutable::today('America/Toronto')->addYear()->toDateString();
 
         $this->assertDatabaseHas('programs', [
             'id' => $programId,
@@ -266,8 +280,8 @@ class PowerSyncUploadProgramTest extends TestCase
             ],
         ])->assertOk();
 
-        $start = CarbonImmutable::today()->toDateString();
-        $end = CarbonImmutable::today()->addYear()->toDateString();
+        $start = CarbonImmutable::today('America/Toronto')->toDateString();
+        $end = CarbonImmutable::today('America/Toronto')->addYear()->toDateString();
 
         $this->assertDatabaseHas('programs', [
             'id' => $id1,
