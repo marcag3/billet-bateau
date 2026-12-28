@@ -8,6 +8,7 @@
                 lazy-rules
                 type="time"
                 :label="t('templateDaysList.departureTime')"
+                :hint="endHint"
                 :rules="[
                     (val: string) =>
                         !!val || t('templateDaysList.departureTimeRequired'),
@@ -112,6 +113,7 @@ import {
     type SlotFormState,
     type TicketSetupFormState,
 } from "../../models/template-day-slots/template-day-slot-form";
+import { useLaterDayEndHint } from "../../composables/useLaterDayEndHint";
 import { useProgramProductDetails } from "../../composables/useProgramProductDetails";
 import { slotProduct } from "../../utilities/template-day-slot";
 import AppProductSelectField from "../organisms/AppProductSelectField.vue";
@@ -145,6 +147,17 @@ const { t } = useI18n();
 const { products, shapeDetails } = useProgramProductDetails(() => props.programId);
 const product = computed(() =>
     products.value === null ? undefined : slotProduct({ product_id: props.modelValue.productId }, products.value),
+);
+
+const endHint = useLaterDayEndHint(
+    () => props.programId,
+    // A slot has no date: any day whose clock does not change will do.
+    () => ({
+        date: "2000-01-01",
+        time: props.modelValue.departureTime,
+        timezone: "UTC",
+        productId: props.modelValue.productId,
+    }),
 );
 
 const productFieldProps = {

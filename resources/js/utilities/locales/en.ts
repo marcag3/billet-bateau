@@ -723,6 +723,7 @@ export default {
         scheduledDeparture: "Scheduled departure",
         scheduledDepartureDate: "Departure date",
         scheduledDepartureTime: "Departure time",
+        endsLaterDay: "Ends at {time} the next day. | Ends at {time}, {count} days later.",
         scheduledDepartureDateRequired: "Departure date is required.",
         scheduledDepartureTimeRequired: "Departure time is required.",
         scheduledDepartureInvalid: "Enter a valid date and time.",

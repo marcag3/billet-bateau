@@ -28,7 +28,12 @@ const beforeUpdate = vi.fn<(update?: Update) => Promise<void>>(async () => {});
 async function openTrip(
     ticketSetup: string | null,
     voyageRows: { id: string; status: string }[] = [],
-    { departure = '2026-06-15T15:00:00Z', bookings = [] }: { departure?: string; bookings?: Record<string, unknown>[] } = {},
+    { departure = '2026-06-15T15:00:00Z', bookings = [], minutes }: {
+        departure?: string;
+        bookings?: Record<string, unknown>[];
+        /** Of the route, which the product only has with them. */
+        minutes?: number;
+    } = {},
 ) {
     const collection = (rows: { id: string }[] = []) => shallowRef(localCollection(rows, beforeUpdate));
     const row = (id: string, rest: object) => ({ id, program_id: PROGRAM_ID, ...rest });
@@ -45,9 +50,9 @@ async function openTrip(
         activeProgramIdRef: ref(PROGRAM_ID),
         collections: {
             programs: collection([row(PROGRAM_ID, { timezone: 'America/Toronto' })]),
-            products: collection([row(PRODUCT_ID, { name: 'Rabaska', capacity: 10 })]),
+            products: collection([row(PRODUCT_ID, { name: 'Rabaska', capacity: 10, water_route_id: 'loop' })]),
             boat_types: collection(),
-            water_routes: collection(),
+            water_routes: collection(minutes === undefined ? [] : [row('loop', { name: 'Boucle', duration_minutes: minutes })]),
             ticket_types: collection([row('adult', { title: 'Adulte' }), row('child', { title: 'Enfant' })]),
             trips,
             voyages,
@@ -135,6 +140,19 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
+});
+
+it.each([
+    { departure: '2026-06-16T03:30:00Z', minutes: 60, end: 'Fin le lendemain à 00 h 30.' },
+    { departure: '2026-06-16T03:30:00Z', minutes: 39 * 60, end: 'Fin à 14 h 30, 2 jours plus tard.' },
+    // The clocks go back at 2:00 in this night.
+    { departure: '2026-11-01T03:30:00Z', minutes: 240, end: 'Fin le lendemain à 02 h 30.' },
+    { departure: '2026-06-16T03:30:00Z', minutes: 30, end: undefined },
+])('says when a trip ends on a later day: $minutes minutes from $departure', async ({ departure, minutes, end }) => {
+    await openTrip(null, [], { departure, minutes });
+
+    const shown = document.querySelector('.q-dialog')?.textContent?.replace(/\s/g, ' ');
+    expect(shown?.match(/Fin (le lendemain )?à [^.]*\./)?.[0]).toBe(end);
 });
 
 it('shows the constraints of a trip and saves their changes', async () => {

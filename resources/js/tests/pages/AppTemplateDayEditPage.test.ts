@@ -41,11 +41,13 @@ const SLOT = {
     internal_notes: null as string | null,
 };
 
-async function mountPage({ slot = {}, products = [RABASKA, SUNSET], minutes = 45 }: {
+async function mountPage({ slot = {}, products = [RABASKA, SUNSET], minutes = 45, blockHeight = 60 }: {
     slot?: Partial<typeof SLOT>;
     products?: (typeof RABASKA | typeof SUNSET)[];
     /** Of the route. */
     minutes?: number | null;
+    /** Of a slot in the calendar, in pixels. */
+    blockHeight?: number;
 }) {
     const slots = localCollection([{ ...SLOT, ...slot }]);
     const templateDays = localCollection([{ id: 'day-1', program_id, name: 'Semaine' }]);
@@ -82,7 +84,7 @@ async function mountPage({ slot = {}, products = [RABASKA, SUNSET], minutes = 45
                 AppEntityEditPageLayout: { template: '<div><slot /></div>' },
                 AppDayCalendar: {
                     template: `<div data-testid="slots"><slot name="day-body" :scope="{
-                        timestamp: { date: '2000-01-01' }, timeStartPos: () => 0, timeDurationHeight: () => 10 }" />
+                        timestamp: { date: '2000-01-01' }, timeStartPos: () => 0, timeDurationHeight: () => ${blockHeight} }" />
                         <button data-testid="add" @click="$emit('click-time', { time: '14:00' })" /></div>`,
                 },
             },
@@ -171,6 +173,19 @@ describe('the slots of a template day', () => {
         expect(text(slotButton())).toBe(`23 h 00 · ${end}Rabaska · Capacité : 10 · Canot · Boucle`);
     });
 
+    it.each([
+        { minutes: 60, shown: '23 h 30 – 00 h 30 · Rabaska', name: "23 h 30 · jusqu'au lendemain 00 h 30 · Rabaska" },
+        { minutes: 39 * 60, shown: '23 h 30 – 14 h 30 +2 · Rabaska', name: "23 h 30 · jusqu'à 14 h 30, 2 jours plus tard · Rabaska" },
+        { minutes: 30, shown: '23 h 30 · Rabaska', name: undefined },
+    ])('fit their end on a single line: $minutes minutes from 23:30', async ({ minutes, shown, name }) => {
+        const { slotButton } = await mountPage({ slot: { departure_time: '23:30:00' }, minutes, blockHeight: 24 });
+
+        expect(text(slotButton())).toBe(`${shown} · Capacité : 10 · Canot · Boucle`);
+        expect(slotButton().attributes('aria-label')?.replace(/\s/g, ' ')).toBe(
+            name && `${name} · Capacité : 10 · Canot · Boucle`,
+        );
+    });
+
     it('do not make up an end when the duration of their route is unknown', async () => {
         const { slotButton } = await mountPage({ slot: { departure_time: '23:45:00' }, minutes: null });
 
@@ -179,6 +194,23 @@ describe('the slots of a template day', () => {
 });
 
 describe('the form of a slot', () => {
+    it('says when the slot ends on a later day, and follows its time and its product', async () => {
+        const { open, choose, dialogText } = await mountPage({ slot: { departure_time: '23:30:00' }, minutes: 60 });
+        const shown = () => dialogText().replace(/\s/g, ' ');
+        await open('.q-btn');
+        expect(shown()).toContain('Fin le lendemain à 00 h 30.');
+
+        await type(fr.templateDaysList.departureTime, '23:45');
+        expect(shown()).toContain('Fin le lendemain à 00 h 45.');
+
+        await type(fr.templateDaysList.departureTime, '10:00');
+        expect(shown()).not.toContain('Fin le lendemain');
+
+        await type(fr.templateDaysList.departureTime, '23:45');
+        await choose('sunset');
+        expect(shown()).not.toContain('Fin le lendemain');
+    });
+
     it('creates a slot with its product, and a copy of its details for older apps', async () => {
         const { slots, open, choose, dialogText } = await mountPage({});
         await open('[data-testid="add"]');

@@ -33,11 +33,12 @@
                             :style="slotEventPositionStyle(scope, ev)">
                             <q-btn dense no-caps align="left" padding="0 sm" outline :color="ev.isProductMissing ? 'deep-orange-10' : 'primary'"
                                 class="text-xs flex-1 min-h-0 w-full text-left items-start *:min-w-0"
+                                :aria-label="isShortened(scope, ev) ? ev.title : undefined"
                                 @click.stop="openEditSlotDialogByEventId(ev.id)">
-                                <span class="text-xs leading-tight text-left" :class="ev.endsOnLaterDay ? 'line-clamp-(--lines)' : 'ellipsis block'"
+                                <span class="text-xs leading-tight text-left" :class="ev.shortTitle !== null && !isShortened(scope, ev) ? 'line-clamp-(--lines)' : 'ellipsis block'"
                                     :style="{ '--lines': wholeLines(slotEventPositionStyle(scope, ev).height) }">
                                     <q-icon v-if="ev.isProductMissing" name="warning" size="1.2em"
-                                        class="mr-0.5 align-text-bottom" />{{ ev.title }}
+                                        class="mr-0.5 align-text-bottom" />{{ isShortened(scope, ev) ? ev.shortTitle : ev.title }}
                                 </span>
                             </q-btn>
                         </div>
@@ -124,6 +125,7 @@ import {
     computeDayCalendarEventPositionStyle,
     laterDayEnd,
     normalizeCalendarEventDurationMinutes,
+    shortLaterDayEnd,
     type DayCalendarLayoutColumns,
 } from "../utilities/day-calendar-event-layout";
 
@@ -262,8 +264,8 @@ interface SlotCalendarEvent extends DayCalendarLayoutColumns {
     title: string;
     /** Applying the template day skips it. */
     isProductMissing: boolean;
-    /** Its title says when, on several lines if needed. */
-    endsOnLaterDay: boolean;
+    /** The title with a shorter end, for a block of a single line. Null for a slot that ends on its day. */
+    shortTitle: string | null;
     /** Calendar date `YYYY-MM-DD` (display only). */
     date: string;
     /** `HH:mm` (24h) for QCalendar interval positioning. */
@@ -290,9 +292,8 @@ const slotCalendarEvents = computed((): SlotCalendarEvent[] | null => {
             id: String(slot.id),
             date: slotCalendarDateStr.value,
             time,
-            title: slotCalendarTitle(slot, product),
+            ...slotCalendarTitles(slot, product),
             isProductMissing: product === undefined,
-            endsOnLaterDay: slotLaterDayEnd(slot, product) !== "",
             durationMinutes: normalizeCalendarEventDurationMinutes(waterRoute(product ?? slot)?.duration_minutes),
         });
     }
@@ -310,35 +311,46 @@ function slotCalendarEventsForScope(scope: DayBodyScope): SlotCalendarEvent[] {
     return rowsSoFar(slotCalendarEvents.value);
 }
 
-/** Its block stops at midnight. Empty for a slot that ends on its day. */
-function slotLaterDayEnd(slot: TemplateDaySlotOutput, product: ProductOutput | undefined): string {
+/** Its block stops at midnight. Null for a slot that ends on its day. */
+function slotLaterDayEnd(
+    slot: TemplateDaySlotOutput,
+    product: ProductOutput | undefined,
+): { time: string; daysLater: number } | null {
     const end = laterDayEnd(
         Date.parse(`${slotCalendarDateStr.value}T${slotTimeHm(slot.departure_time)}:00Z`),
         normalizeCalendarEventDurationMinutes(waterRoute(product ?? slot)?.duration_minutes, 0),
         "UTC",
     );
-    if (end === null) {
-        return "";
-    }
-    const time = formatIsoInTimezone(end.iso, "UTC", slotCalendarDateLocale.value, { timeStyle: "short" });
 
-    return t("templateDaysList.untilLaterDay", { time, count: end.daysLater }, end.daysLater);
+    return end && {
+        time: formatIsoInTimezone(end.iso, "UTC", slotCalendarDateLocale.value, { timeStyle: "short" }),
+        daysLater: end.daysLater,
+    };
 }
 
 /** Without its product, a slot shows what it had when it was saved. */
-function slotCalendarTitle(slot: TemplateDaySlotOutput, product: ProductOutput | undefined): string {
+function slotCalendarTitles(
+    slot: TemplateDaySlotOutput,
+    product: ProductOutput | undefined,
+): Pick<SlotCalendarEvent, "title" | "shortTitle"> {
     const name = product === undefined
         ? t("templateDaysList.productMissing")
         : String(product.name ?? "").trim();
 
-    return [
-        formatSlotTime(slot.departure_time, slotCalendarDateLocale.value),
-        slotLaterDayEnd(slot, product),
-        name,
-        shapeDetails(product ?? slot),
-    ]
-        .filter((part) => part !== "")
-        .join(" · ");
+    const time = formatSlotTime(slot.departure_time, slotCalendarDateLocale.value);
+    const end = slotLaterDayEnd(slot, product);
+    const join = (...parts: string[]) =>
+        [...parts, name, shapeDetails(product ?? slot)].filter((part) => part !== "").join(" · ");
+
+    return end === null
+        ? { title: join(time), shortTitle: null }
+        : {
+              title: join(
+                  time,
+                  t("templateDaysList.untilLaterDay", { time: end.time, count: end.daysLater }, end.daysLater),
+              ),
+              shortTitle: join(`${time} – ${shortLaterDayEnd(end)}`),
+          };
 }
 
 function slotEventPositionStyle(
@@ -358,6 +370,11 @@ function wholeLines(height: string): number {
     const LINE_HEIGHT_PX = 14;
 
     return Math.max(1, Math.floor(parseFloat(height) / LINE_HEIGHT_PX));
+}
+
+/** A sentence would push the end out of a block of a single line. */
+function isShortened(scope: DayBodyScope, ev: SlotCalendarEvent): boolean {
+    return ev.shortTitle !== null && wholeLines(slotEventPositionStyle(scope, ev).height) === 1;
 }
 
 function openEditSlotDialogByEventId(id: string): void {

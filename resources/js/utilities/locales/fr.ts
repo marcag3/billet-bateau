@@ -738,6 +738,7 @@ export default {
         scheduledDeparture: "Départ planifié",
         scheduledDepartureDate: "Date du départ",
         scheduledDepartureTime: "Heure du départ",
+        endsLaterDay: "Fin le lendemain à {time}. | Fin à {time}, {count} jours plus tard.",
         scheduledDepartureDateRequired: "La date du départ est obligatoire.",
         scheduledDepartureTimeRequired: "L'heure du départ est obligatoire.",
         scheduledDepartureInvalid: "Entrez une date et une heure valides.",

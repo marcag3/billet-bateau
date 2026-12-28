@@ -43,11 +43,14 @@ export interface TripCalendarEventBase {
     title: string;
     /** The time in the language of the page. */
     timeLabel: string;
+    productName: string;
     /** The product, then when the trip ends if it is on a later day. */
     shortDescription: string;
     /** `shortDescription` and the other details, then « Annulé » for a cancelled trip. */
     description: string;
     isCancelled: boolean;
+    /** When it ends, `HH:mm` (24h), if it is on a later day. */
+    laterDayEnd: { time: string; daysLater: number } | null;
     /** Calendar date `YYYY-MM-DD` in the program's timezone. */
     date: string;
     /** `HH:mm` (24h) in the program's timezone, for QCalendar interval positioning. */
@@ -433,7 +436,13 @@ export function useTripsCalendar() {
                 continue;
             }
             const [timeLabel, productName, ...otherDetails] = eventTitleParts(tr, start);
-            const shortDescription = [productName, ...laterDayEndLabel(tr, start)].join(" · ");
+            // Its block stops at midnight, and nothing shows on the days after.
+            const end = laterDayEnd(
+                start.getTime(),
+                normalizeCalendarEventDurationMinutes(tr.waterRouteDurationMinutes, 0),
+                programTimezone.value,
+            );
+            const shortDescription = [productName, ...(end === null ? [] : [laterDayEndLabel(end.iso)])].join(" · ");
             const details = [shortDescription, ...otherDetails];
             const isCancelled = isCancelledTrip(tr);
             const state = isCancelled ? [tripDisplayStatusLabel("cancelled", t)] : [];
@@ -441,9 +450,14 @@ export function useTripsCalendar() {
                 id: String(tr.id),
                 title: [timeLabel, ...state, ...details].join(" · "),
                 timeLabel,
+                productName,
                 shortDescription,
                 description: [...details, ...state].join(" · "),
                 isCancelled,
+                laterDayEnd: end && {
+                    time: isoToProgramDateAndTime(end.iso, programTimezone.value).time,
+                    daysLater: end.daysLater,
+                },
                 ...isoToProgramDateAndTime(start.toISOString(), programTimezone.value),
                 startMs: start.getTime(),
                 durationMinutes: normalizeCalendarEventDurationMinutes(
@@ -496,23 +510,15 @@ export function useTripsCalendar() {
         );
     });
 
-    /** Its block stops at midnight, and nothing shows on the days after. Empty for the other trips. */
-    function laterDayEndLabel(tr: ProgramTrip, departure: Date): string[] {
-        const end = laterDayEnd(
-            departure.getTime(),
-            normalizeCalendarEventDurationMinutes(tr.waterRouteDurationMinutes, 0),
-            programTimezone.value,
-        );
-        if (end === null) {
-            return [];
-        }
-        const label = formatIsoInTimezone(end.iso, programTimezone.value, dateLocale.value, {
+    /** « jusqu'au mardi 1 h 30 » */
+    function laterDayEndLabel(endIso: string): string {
+        const end = formatIsoInTimezone(endIso, programTimezone.value, dateLocale.value, {
             weekday: "long",
             hour: "numeric",
             minute: "2-digit",
         });
 
-        return [t("tripsCalendar.until", { end: label })];
+        return t("tripsCalendar.until", { end });
     }
 
     /** The time comes first, then the product. */

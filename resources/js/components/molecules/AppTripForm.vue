@@ -15,6 +15,7 @@
                 outlined
                 type="time"
                 :label="t('tripsList.scheduledDepartureTime')"
+                :hint="endHint"
                 :disable="fieldsDisabled"
             />
             <AppProductSelectField
@@ -48,7 +49,10 @@ import {
     createTripUpsertFormSchema,
     type TripUpsertFormValues,
 } from "../../models/trips/trips.validation";
+import { useLaterDayEndHint } from "../../composables/useLaterDayEndHint";
+import { useProgram } from "../../composables/useProgram";
 import { useSavedValues } from "../../composables/useSavedValues";
+import { resolveProgramTimezone } from "../../utilities/program-timezone-datetime";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 import AppProductSelectField from "../organisms/AppProductSelectField.vue";
@@ -93,6 +97,17 @@ const [scheduledDepartureTime, scheduledDepartureTimeProps] = quasarField(
 );
 const [productId, productIdProps] = quasarField("productId");
 const [ticketSetup] = defineField("ticketSetup");
+
+const program = useProgram(() => props.programId);
+const endHint = useLaterDayEndHint(
+    () => props.programId,
+    () => ({
+        date: scheduledDepartureDate.value,
+        time: scheduledDepartureTime.value,
+        timezone: resolveProgramTimezone(program.value?.timezone),
+        productId: productId.value,
+    }),
+);
 
 const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,

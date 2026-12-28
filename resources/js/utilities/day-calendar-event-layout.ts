@@ -44,6 +44,11 @@ export function laterDayEnd(
     };
 }
 
+/** The end of « 23:30–00:30 », where a block has no room for a sentence: « 14:00 +2 » when it is not the next day. */
+export function shortLaterDayEnd({ time, daysLater }: { time: string; daysLater: number }): string {
+    return daysLater === 1 ? time : `${time} +${daysLater}`;
+}
+
 /** `HH:mm` + minutes, wrapping at 24h (calendar day view). */
 export function wallClockHmAfterMinutes(time: string, minutes: number): string {
     const match = /^(\d{1,2}):(\d{2})$/.exec(String(time).trim());

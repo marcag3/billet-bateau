@@ -8,14 +8,22 @@ import { quasarOptions } from '../../quasar.options';
 const HOUR = 44;
 const HALF_HOUR = 24;
 
-function mountEvent({ columnCount = 1, heightPx = HOUR, isNarrow = true, isCancelled = false }) {
+function mountEvent({
+    columnCount = 1,
+    heightPx = HOUR,
+    isNarrow = true,
+    isCancelled = false,
+    laterDayEnd = null as TripCalendarEvent['laterDayEnd'],
+}) {
     const event: TripCalendarEvent = {
         id: 'trip-1',
         title: '3 h 16 · Tour · 12 places',
         timeLabel: '3 h 16',
+        productName: 'Tour',
         shortDescription: 'Tour',
         description: 'Tour · 12 places',
         isCancelled,
+        laterDayEnd,
         date: '2026-06-15',
         time: '03:16',
         startMs: 0,
@@ -66,6 +74,16 @@ describe('AppTripsCalendarEvent', () => {
 
         expect(text).toMatch(/^event_busy/);
         expect(mountEvent(options).text()).not.toContain('event_busy');
+    });
+
+    it.each([
+        { columnCount: 2, daysLater: 1, text: '03:16–00:30 Tour' },
+        { columnCount: 3, daysLater: 1, text: '03:16–00:30' },
+        { columnCount: 3, daysLater: 2, text: '03:16–00:30 +2' },
+    ])('shows « $text » beside others when it ends $daysLater days later', ({ columnCount, daysLater, text }) => {
+        const wrapper = mountEvent({ columnCount, laterDayEnd: { time: '00:30', daysLater } });
+
+        expect(wrapper.text().replace(/\s+/g, ' ')).toBe(text);
     });
 
     it('shows every detail in a day', () => {

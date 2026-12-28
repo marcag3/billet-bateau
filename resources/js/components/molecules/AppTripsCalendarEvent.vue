@@ -5,13 +5,14 @@
             <AppTripCancelledIcon v-if="event.isCancelled" />{{ event.title }}
         </span>
         <span v-else class="w-full text-[11px] text-left wrap-break-word"
-            :class="!isCompact && 'line-clamp-(--lines)'"
+            :class="isCompact ? 'overflow-hidden max-h-[calc(var(--lines)*1lh)]' : 'line-clamp-(--lines)'"
             :style="{ '--lines': lines, lineHeight: `${lineHeightPx}px` }">
             <AppTripCancelledIcon v-if="event.isCancelled" />
             <template v-if="isCompact">
-                <b>{{ hour }}:<wbr>{{ minute }}</b>{{ " " }}
-                <span v-if="showsProduct" class="line-clamp-(--lines)" :style="{ '--lines': lines - 1 }">
-                    {{ event.shortDescription }}
+                <!-- « 23:30–00:30 », which breaks after the dash first. -->
+                <b>{{ hour }}:<wbr>{{ minute }}</b><template v-if="event.laterDayEnd">–<wbr>{{ shortLaterDayEnd(event.laterDayEnd) }}</template>{{ " " }}
+                <span v-if="showsProduct" class="line-clamp-(--lines) wrap-anywhere" :style="{ '--lines': lines - 1 }">
+                    {{ event.productName }}
                 </span>
             </template>
             <template v-else><b>{{ event.timeLabel }}</b> {{ event.shortDescription }}</template>
@@ -22,6 +23,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { TripCalendarEvent } from "../../composables/useTripsCalendar";
+import { shortLaterDayEnd } from "../../utilities/day-calendar-event-layout";
 import { tripEventLook } from "../../utilities/trip-display-status";
 import AppTripCancelledIcon from "../ui/AppTripCancelledIcon.vue";
 
