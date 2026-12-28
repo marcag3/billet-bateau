@@ -1,15 +1,16 @@
 import type { CommonPowerSyncDatabase } from "@powersync/common";
 import { shallowRef } from "vue";
 import { JsonRequestError } from "../services/http.client";
+import { findAppServerErrorCause } from "./sync-error";
 
 const BLOCK_ID = "current";
 
-/** The session or its CSRF token expired: the app already asks staff to sign in again. */
-const SESSION_STATUSES = [401, 419];
-
 export type UploadQueueBlock = {
     since: string;
-    /** False when the last attempt did not reach the server: the device is offline, not blocked. */
+    /**
+     * False when the network or the session stopped the last attempt: the device is offline or signed out, not
+     * blocked.
+     */
     serverAnswered: boolean;
 };
 
@@ -19,6 +20,8 @@ export const uploadQueueBlock = shallowRef<UploadQueueBlock | null>(null);
  * Remembers since when the server fails on the first writes of the queue, across reloads and
  * network losses. Never throws: the upload error itself is what PowerSync must see.
  *
+ * When only the proxy answers, as during a deploy, nothing changes: the server said nothing new about the queue.
+ *
  * @param db
  * @param error
  */
@@ -26,9 +29,13 @@ export async function recordUploadFailure(
     db: CommonPowerSyncDatabase,
     error: unknown,
 ): Promise<void> {
+    const cause = findAppServerErrorCause(error);
+    if (cause === "gateway") {
+        return;
+    }
+
     const isServerFailure =
-        error instanceof JsonRequestError &&
-        !SESSION_STATUSES.includes(error.status);
+        error instanceof JsonRequestError && cause === "other";
 
     try {
         await db.writeTransaction(async (tx) => {

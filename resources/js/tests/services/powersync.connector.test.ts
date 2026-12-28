@@ -393,6 +393,8 @@ describe("failed uploads", () => {
     test.each([
         ["the device is offline", new TypeError("Failed to fetch")],
         ["the session expired", new JsonRequestError("Unauthenticated.", 401)],
+        ["the token of the session expired", new JsonRequestError("CSRF token mismatch.", 419)],
+        ["only the proxy of the server answers", new JsonRequestError("Service Unavailable", 503)],
     ])("do not count as a blocked queue when %s", async (_reason, error) => {
         const database = createTestDatabase([write]);
         requestJson.mockRejectedValue(error);
@@ -400,6 +402,16 @@ describe("failed uploads", () => {
         await expect(upload(database)).rejects.toThrow(error.message);
 
         expect(block(database)).toEqual([]);
+    });
+
+    test.each([0, 1])("leave a block as it is when only the proxy of the server answers (server_answered: %i)", async (answered) => {
+        const database = createTestDatabase([write]);
+        database.insert("upload_blocks", { id: "current", since: "2026-07-01T14:00:00Z", server_answered: answered });
+        requestJson.mockRejectedValue(new JsonRequestError("Bad Gateway", 502));
+
+        await expect(upload(database)).rejects.toThrow();
+
+        expect(block(database)).toMatchObject([{ since: "2026-07-01T14:00:00Z", server_answered: answered }]);
     });
 
     test("mark a blocked queue as offline when the network is lost", async () => {

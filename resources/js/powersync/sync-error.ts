@@ -1,5 +1,6 @@
 import {
     isGatewayStatus,
+    isSessionStatus,
     JsonRequestError,
     ServerUnreachableError,
 } from "../services/http.client";
@@ -48,12 +49,13 @@ export class AppServerSyncError extends Error {
     }
 }
 
-function findAppServerErrorCause(error: unknown): SyncErrorCause {
+/** Of an error that a request to the app server has just thrown. */
+export function findAppServerErrorCause(error: unknown): SyncErrorCause {
     if (error instanceof ServerUnreachableError) {
         return "network";
     }
     if (error instanceof JsonRequestError) {
-        if (error.status === 401) {
+        if (isSessionStatus(error.status)) {
             return "session";
         }
 

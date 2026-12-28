@@ -56,7 +56,7 @@ export function createTestDatabase(queue: QueuedWrite[] = []) {
         db: db as unknown as CommonPowerSyncDatabase,
         complete,
         all,
-        insert(table: string, row: Record<string, string>) {
+        insert(table: string, row: Record<string, string | number>) {
             const columns = Object.keys(row);
             sqlite
                 .prepare(`INSERT INTO "${table}" (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`)

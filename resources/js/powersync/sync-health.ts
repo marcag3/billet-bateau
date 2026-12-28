@@ -31,6 +31,8 @@ export type SyncFacts = {
     troubleSinceMs: number | null;
     /** Since when the download fails for another reason than the network. */
     downloadFaultSinceMs: number | null;
+    /** Since when changes wait because the upload fails for another reason than the network or the sign-in. */
+    uploadFaultSinceMs: number | null;
     /** Whether the app server answers, or null while nobody asked. See `watchServerAnswer()`. */
     serverAnswers: boolean | null;
 };
@@ -140,29 +142,29 @@ function judgeReception(facts: SyncFacts, nowMs: number): SyncReception {
 }
 
 /** Causes that explain an upload error without a failure: each one is told, or repaired, elsewhere. */
-const HARMLESS_UPLOAD_CAUSES: readonly SyncErrorCause[] = [
-    "network",
-    "token",
-    "session",
-];
+const HARMLESS_UPLOAD_CAUSES: readonly SyncErrorCause[] = ["network", "token"];
+
+/** Whether changes wait because of an error that would be a failure if it lasted. */
+export function hasUploadFault(facts: SyncFacts): boolean {
+    return (
+        facts.isBrowserOnline &&
+        !facts.isSessionExpired &&
+        facts.waitingSinceMs != null &&
+        facts.uploadError !== null &&
+        !HARMLESS_UPLOAD_CAUSES.includes(facts.uploadError.cause)
+    );
+}
 
 function isSendingFailing(facts: SyncFacts, nowMs: number): boolean {
-    const { uploadError } = facts;
-
-    if (
-        uploadError === null ||
-        HARMLESS_UPLOAD_CAUSES.includes(uploadError.cause)
-    ) {
-        return false;
-    }
-
-    // PowerSync also reports here what fails after an upload that succeeded, and a tab that has just closed:
-    // only changes that keep waiting make it a failure.
+    // The app server itself refused the changes. Anything else may pass: a deploy, a session that comes back, a
+    // tab that has just closed, or what PowerSync also reports here after an upload that succeeded.
     const isRefusal =
-        uploadError.isFromAppServer && uploadError.cause !== "tab_closed";
+        facts.uploadError?.isFromAppServer === true &&
+        facts.uploadError.cause === "other";
 
     return (
-        isRefusal || hasLasted(facts.waitingSinceMs, SYNC_ERROR_GRACE_MS, nowMs)
+        isRefusal ||
+        hasLasted(facts.uploadFaultSinceMs, SYNC_ERROR_GRACE_MS, nowMs)
     );
 }
 

@@ -14,6 +14,7 @@ import {
     fetchWith419Retry,
     getCsrfHeaders,
     isGatewayError,
+    isSessionStatus,
     JsonRequestError,
     parseJsonPayload,
     ServerUnreachableError,
@@ -73,7 +74,7 @@ export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } =
         ),
     });
 
-    if (response.status === 401 || response.status === 419) {
+    if (isSessionStatus(response.status)) {
         return {
             isAuthenticated: false,
             user: null,

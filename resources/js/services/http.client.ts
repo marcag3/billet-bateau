@@ -233,6 +233,11 @@ export class ServerUnreachableError extends Error {
     }
 }
 
+/** The session, or its CSRF token, is no longer valid. */
+export function isSessionStatus(status: number): boolean {
+    return status === 401 || status === 419;
+}
+
 const GATEWAY_STATUSES = [502, 503, 504];
 
 export function isGatewayStatus(status: number): boolean {

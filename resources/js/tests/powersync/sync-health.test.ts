@@ -44,6 +44,7 @@ const judge = (facts: Partial<SyncFacts>): SyncState =>
             queueBlockedSince: null,
             troubleSinceMs: null,
             downloadFaultSinceMs: null,
+            uploadFaultSinceMs: null,
             serverAnswers: null,
             ...facts,
         },
@@ -91,10 +92,13 @@ describe("the state", () => {
         ["the server does not save the queue", { waitingSinceMs: NOW, uploadError: refused, queueBlockedSince: BLOCKED_SINCE }, "blocked"],
         ["the queue left after a refusal", { uploadError: refused, queueBlockedSince: BLOCKED_SINCE }, "nothing"],
         ["the upload was cut", { waitingSinceMs: LONG_AGO, uploadError: fault("network", true) }, "waiting"],
-        ["the person has just signed in again", { waitingSinceMs: LONG_AGO, uploadError: fault("session", true) }, "waiting"],
+        ["the person has just signed in again", { waitingSinceMs: LONG_AGO, uploadError: fault("session", true), uploadFaultSinceMs: JUST_NOW }, "waiting"],
+        ["only the proxy of the server has just answered", { waitingSinceMs: LONG_AGO, uploadError: fault("gateway", true), uploadFaultSinceMs: JUST_NOW }, "waiting"],
+        ["only the proxy of the server answers for long", { waitingSinceMs: LONG_AGO, uploadError: fault("gateway", true), uploadFaultSinceMs: LONG_AGO }, "failing"],
+        ["the server did not save the queue, and is now behind its proxy", { waitingSinceMs: LONG_AGO, uploadError: fault("gateway", true), queueBlockedSince: BLOCKED_SINCE }, "blocked"],
         ["the sync service failed after an upload that succeeded", { uploadError: fault("other"), troubleSinceMs: LONG_AGO }, "nothing"],
         ["a new change follows that failure", { waitingSinceMs: NOW, uploadError: fault("other"), troubleSinceMs: LONG_AGO }, "waiting"],
-        ["PowerSync cannot send for long", { waitingSinceMs: LONG_AGO, uploadError: fault("other") }, "failing"],
+        ["PowerSync cannot send for long", { waitingSinceMs: LONG_AGO, uploadError: fault("other"), uploadFaultSinceMs: LONG_AGO }, "failing"],
         ["the tab that sent the changes just closed", { waitingSinceMs: JUST_NOW, uploadError: fault("tab_closed", true) }, "waiting"],
     ])("of the sending when %s", (_case, facts, kind) => {
         expect(judge(facts)).toMatchObject({ kind: "online", sending: { kind } });

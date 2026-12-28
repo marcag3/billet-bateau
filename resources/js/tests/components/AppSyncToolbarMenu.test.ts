@@ -221,6 +221,18 @@ describe('a real failure', () => {
         expect(visible).not.toContain('6 ');
     });
 
+    it('is not a short deploy, during which only the proxy of the server answers, but is one that lasts', async () => {
+        outboxPendingCount.value = 1;
+        await report({ connected: true, uploadError: toAppServerSyncError(new JsonRequestError('Bad Gateway', 502)) });
+        await vi.advanceTimersByTimeAsync(14_000);
+        expect(redMark()).toBe(false);
+        expect(accessibleName()).toBe('Sync status. Live sync. Changes are waiting to be sent');
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(redMark()).toBe(true);
+        expect((await openMenu()).split('Technical details')[0]).toContain('Your changes could not be sent');
+    });
+
     it('is red as soon as the session expired, and asks to sign in again', async () => {
         await report({ connected: true, uploadError: toAppServerSyncError(new JsonRequestError('Unauthenticated.', 401)) });
         expect(redMark()).toBe(false);

@@ -59,6 +59,7 @@ describe("an error of our own requests, which carries a code through the worker"
         [new ServerUnreachableError("/api/powersync/upload"), "network"],
         [new TypeError("Failed to fetch"), "network"],
         [new JsonRequestError("Votre session a expiré.", 401), "session"],
+        [new JsonRequestError("CSRF token mismatch.", 419), "session"],
         [new JsonRequestError("Service Unavailable", 503), "gateway"],
         [new JsonRequestError("network error", 500), "other"],
         [new Error("Upload response does not match the entries sent."), "other"],

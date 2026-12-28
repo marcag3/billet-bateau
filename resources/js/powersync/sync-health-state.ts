@@ -10,6 +10,7 @@ import {
 import { readSyncError } from "./sync-error";
 import {
     describeSync,
+    hasUploadFault,
     judgeSync,
     needsServerAnswer,
     STUCK_CHANGES_MS,
@@ -47,6 +48,7 @@ function createReportedFacts(): ReportedFacts {
         waitingSinceMs: null,
         troubleSinceMs: null,
         downloadFaultSinceMs: null,
+        uploadFaultSinceMs: null,
         serverAnswers: null,
     };
 }
@@ -82,13 +84,13 @@ let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleNextDeadline(nowMs: number): void {
     clearTimeout(deadlineTimer);
 
-    const { troubleSinceMs, downloadFaultSinceMs, waitingSinceMs } =
+    const { troubleSinceMs, downloadFaultSinceMs, uploadFaultSinceMs } =
         reportedFacts.value;
     const deadlines = [
         [troubleSinceMs, SYNC_ERROR_GRACE_MS],
         [troubleSinceMs, STUCK_CHANGES_MS],
         [downloadFaultSinceMs, SYNC_ERROR_GRACE_MS],
-        [waitingSinceMs, SYNC_ERROR_GRACE_MS],
+        [uploadFaultSinceMs, SYNC_ERROR_GRACE_MS],
     ].flatMap(([sinceMs, durationMs]) =>
         sinceMs != null && durationMs != null && sinceMs + durationMs > nowMs
             ? [sinceMs + durationMs]
@@ -165,6 +167,11 @@ export function recordSyncFacts(
         downloadFaultSinceMs: since(
             hasDownloadFault(facts),
             facts.downloadFaultSinceMs,
+            nowMs,
+        ),
+        uploadFaultSinceMs: since(
+            hasUploadFault(facts),
+            facts.uploadFaultSinceMs,
             nowMs,
         ),
     };

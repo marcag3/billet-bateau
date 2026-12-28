@@ -93,6 +93,20 @@ describe("an upload that fails", () => {
         expect(titles()).toEqual(["Sync upload failed: Server Error"]);
     });
 
+    test.each([
+        ["a short deploy", 10_000],
+        ["an outage behind the proxy, which every device would report", 60_000],
+    ])("is not reported for %s", (_case, durationMs) => {
+        outboxPendingCount.value = 1;
+        const uploadError = toAppServerSyncError(new JsonRequestError("Service Unavailable", 503));
+        for (let elapsedMs = 0; elapsedMs < durationMs; elapsedMs += RETRY_MS) {
+            report({ connected: true, uploadError });
+            vi.advanceTimersByTime(RETRY_MS);
+        }
+
+        expect(titles()).toEqual([]);
+    });
+
     test("is not reported for a cut, nor once the changes have left", () => {
         report({ connected: true, uploadError: new Error("Received 503 - Service Unavailable") });
         outboxPendingCount.value = 1;
