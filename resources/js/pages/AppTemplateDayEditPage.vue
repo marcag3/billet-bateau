@@ -35,8 +35,8 @@
                                 class="text-xs flex-1 min-h-0 w-full text-left items-start *:min-w-0"
                                 :aria-label="isShortened(scope, ev) ? ev.title : undefined"
                                 @click.stop="openEditSlotDialogByEventId(ev.id)">
-                                <span class="text-xs leading-tight text-left" :class="ev.shortTitle !== null && !isShortened(scope, ev) ? 'line-clamp-(--lines)' : 'ellipsis block'"
-                                    :style="{ '--lines': slotLines(scope, ev) }">
+                                <span class="text-left" :class="ev.shortTitle !== null && !isShortened(scope, ev) ? 'line-clamp-(--lines)' : 'ellipsis block'"
+                                    :style="slotText(scope, ev).style">
                                     <q-icon v-if="ev.isProductMissing" name="warning" size="1.2em"
                                         class="mr-0.5 align-text-bottom" />{{ isShortened(scope, ev) ? ev.shortTitle : ev.title }}
                                 </span>
@@ -123,11 +123,12 @@ import {
     assignOverlappingIntervalColumnLayout,
     calendarOpeningTime,
     computeDayCalendarEventPositionStyle,
+    DAY_EVENT_TEXT,
+    fitEventText,
     laterDayEnd,
     normalizeCalendarEventDurationMinutes,
-    remPx,
+    scaledTextSize,
     shortLaterDayEnd,
-    wholeLinesInBlock,
     type DayCalendarLayoutColumns,
 } from "../utilities/day-calendar-event-layout";
 
@@ -366,17 +367,13 @@ function slotEventPositionStyle(
     });
 }
 
-/** How many lines of a title fit in its block. */
-function slotLines(scope: DayBodyScope, ev: SlotCalendarEvent): number {
-    // `text-xs leading-tight`
-    const LINE_HEIGHT_REM = 0.9375;
-
-    return wholeLinesInBlock(parseFloat(slotEventPositionStyle(scope, ev).height), LINE_HEIGHT_REM * remPx());
+function slotText(scope: DayBodyScope, ev: SlotCalendarEvent) {
+    return fitEventText(parseFloat(slotEventPositionStyle(scope, ev).height), scaledTextSize(DAY_EVENT_TEXT));
 }
 
 /** A sentence would push the end out of a block of a single line. */
 function isShortened(scope: DayBodyScope, ev: SlotCalendarEvent): boolean {
-    return ev.shortTitle !== null && slotLines(scope, ev) === 1;
+    return ev.shortTitle !== null && slotText(scope, ev).lines === 1;
 }
 
 function openEditSlotDialogByEventId(id: string): void {

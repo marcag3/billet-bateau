@@ -17,7 +17,7 @@
                 :title="productTitle(row)"
                 :caption="productSummary(row)"
                 :no-delete="deletionBlockOf(String(row.id)) === undefined"
-                :deletion-block="deletionReason(String(row.id))"
+                :deletion-block="deletionCaptionOf(String(row.id))"
                 @open="productModalRef?.openEditModal(row)"
                 @delete="confirmDelete(row)"
             >
@@ -62,11 +62,7 @@ const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
 const { confirm } = useConfirmDialog();
 const { saveAndAnnounce } = useChangeAnnouncement();
-const { deletionBlockOf } = useDeletionBlocks("products");
-
-function deletionReason(id: string): string | undefined {
-    return deletionBlockOf(id) ? t("productsList.inUse") : undefined;
-}
+const { deletionBlockOf, deletionCaptionOf } = useDeletionBlocks("products");
 
 const productsCollection = powersync.collections.products;
 const boatTypesCollection = powersync.collections.boat_types;

@@ -3,18 +3,30 @@ import { UserFacingError } from "../utilities/user-facing-error";
 import type { PowerSyncCollections } from "./collection-factories";
 import { readyCollection, writeLocally, type SavedChange } from "./local-writes";
 
+interface DeletionRule {
+    users: keyof PowerSyncCollections;
+    column: string;
+    /** The key of a sentence, also for a refused deletion. */
+    reason: string;
+    /** The key of a few words for the rows of a list, where the sentence would repeat. */
+    caption?: string;
+}
+
 /**
  * What the server refuses to delete, and why: a row that another one still uses. Cancelled bookings and released seats
  * count too. The appliers of `app/Actions/PowerSync` have the last word: another device may have added a row since.
  */
 export const DELETION_RULES = {
     trips: { users: "bookings", column: "trip_id", reason: "tripsList.deleteBlocked" },
-    products: { users: "trips", column: "product_id", reason: "productsList.deleteBlocked" },
-    ticket_types: { users: "booking_tickets", column: "ticket_type_id", reason: "ticketTypesList.deleteBlocked" },
+    products: { users: "trips", column: "product_id", reason: "productsList.deleteBlocked", caption: "productsList.inUse" },
+    ticket_types: {
+        users: "booking_tickets",
+        column: "ticket_type_id",
+        reason: "ticketTypesList.deleteBlocked",
+        caption: "ticketTypesList.inUse",
+    },
     water_routes: { users: "voyages", column: "water_route_id", reason: "waterRoutesList.deleteBlocked" },
-} as const satisfies {
-    [K in keyof PowerSyncCollections]?: { users: keyof PowerSyncCollections; column: string; reason: string };
-};
+} as const satisfies { [K in keyof PowerSyncCollections]?: DeletionRule };
 
 export type BlockableTable = keyof typeof DELETION_RULES;
 
@@ -25,6 +37,12 @@ export type BlockableTable = keyof typeof DELETION_RULES;
  */
 export function deletionBlock(table: BlockableTable, id: string, usedIds: ReadonlySet<unknown>): string | null {
     return usedIds.has(id) ? DELETION_RULES[table].reason : null;
+}
+
+/** The key of what a list says of a row that cannot be deleted. */
+export function deletionCaption(table: BlockableTable): string {
+    const { caption, reason }: DeletionRule = DELETION_RULES[table];
+    return caption ?? reason;
 }
 
 /** Reads the rows of now. Load them before. */

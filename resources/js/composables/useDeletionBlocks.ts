@@ -1,12 +1,14 @@
 import type { Collection } from '@tanstack/db';
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import { DELETION_RULES, deletionBlock, type BlockableTable } from '../powersync/deletions';
+import { DELETION_RULES, deletionBlock, deletionCaption, type BlockableTable } from '../powersync/deletions';
 import { queryRef } from '../powersync/live-query-casts';
 import { useLiveQuery } from './useLiveQuery';
 
 /** Says before the click which rows of a table cannot be deleted. `deleteUnused()` asks again at the click. */
 export function useDeletionBlocks(table: BlockableTable) {
+    const { t } = useI18n();
     const { users, column } = DELETION_RULES[table];
     const usersCollection = getAppPowerSyncContext().collections[users];
 
@@ -24,5 +26,10 @@ export function useDeletionBlocks(table: BlockableTable) {
         return usedIds.value === null ? undefined : deletionBlock(table, id, usedIds.value);
     }
 
-    return { deletionBlockOf };
+    /** For the rows of a list, in the language of staff. */
+    function deletionCaptionOf(id: string): string | undefined {
+        return deletionBlockOf(id) ? t(deletionCaption(table)) : undefined;
+    }
+
+    return { deletionBlockOf, deletionCaptionOf };
 }

@@ -107,19 +107,34 @@ export function computeCalendarEventHeightPx(
     return Math.max(bottom - top, minHeightPx);
 }
 
-/** The pixels of a rem, which grows with the text size that people choose in their browser. */
-export function remPx(): number {
-    return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+interface EventTextSize {
+    fontPx: number;
+    linePx: number;
 }
+
+/** A size given for the default text of a browser, which grows with the one that people choose. */
+export function scaledTextSize({ fontPx, linePx }: EventTextSize): EventTextSize {
+    const scale = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
+
+    return { fontPx: fontPx * scale, linePx: linePx * scale };
+}
+
+/** The text of an event in a grid that is a day wide. */
+export const DAY_EVENT_TEXT: EventTextSize = { fontPx: 12, linePx: 15 };
 
 const EVENT_BORDERS_PX = 2;
 
 /**
  * How many lines of text to show in an event, whose height does not follow its text: the next one would be cut in two.
- * Give the text no vertical padding.
+ * Give the text this style, which has the size that the lines were counted with, and no vertical padding.
  */
-export function wholeLinesInBlock(heightPx: number, lineHeightPx: number): number {
-    return Math.max(1, Math.floor((heightPx - EVENT_BORDERS_PX) / lineHeightPx));
+export function fitEventText(
+    heightPx: number,
+    { fontPx, linePx }: EventTextSize,
+): { lines: number; style: Record<string, string | number> } {
+    const lines = Math.max(1, Math.floor((heightPx - EVENT_BORDERS_PX) / linePx));
+
+    return { lines, style: { "--lines": lines, fontSize: `${fontPx}px`, lineHeight: `${linePx}px` } };
 }
 
 const DEFAULT_INSET_PX = 2;

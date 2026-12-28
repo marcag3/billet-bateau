@@ -17,7 +17,7 @@
                 :title="String(row.title ?? '')"
                 :caption="summaryLine(row)"
                 :no-delete="deletionBlockOf(String(row.id)) === undefined"
-                :deletion-block="deletionReason(String(row.id))"
+                :deletion-block="deletionCaptionOf(String(row.id))"
                 @open="ticketTypeModalRef?.openEditModal(row)"
                 @delete="confirmDelete(row)"
             />
@@ -52,11 +52,7 @@ const powersync = getAppPowerSyncContext();
 const { t, locale } = useI18n();
 const { confirm } = useConfirmDialog();
 const { saveAndAnnounce } = useChangeAnnouncement();
-const { deletionBlockOf } = useDeletionBlocks("ticket_types");
-
-function deletionReason(id: string): string | undefined {
-    return deletionBlockOf(id) ? t("ticketTypesList.inUse") : undefined;
-}
+const { deletionBlockOf, deletionCaptionOf } = useDeletionBlocks("ticket_types");
 
 const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
 

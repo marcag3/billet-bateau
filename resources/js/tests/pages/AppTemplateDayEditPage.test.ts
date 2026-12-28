@@ -107,9 +107,15 @@ async function mountPage({ slot = {}, products = [RABASKA, SUNSET], minutes = 45
             page.getComponent(AppProductSelectField).vm.$emit('update:modelValue', productId);
             await settleDialogs();
         },
+        async chooseTicketTypes(ids: string[]) {
+            page.getComponent(AppMultiSelect).vm.$emit('update:modelValue', ids);
+            await settleDialogs();
+        },
         dialogText: () => document.querySelector('.q-dialog')?.textContent ?? '',
     };
 }
+
+type Page = Awaited<ReturnType<typeof mountPage>>;
 
 async function click(label: string): Promise<void> {
     button(label).click();
@@ -131,9 +137,6 @@ async function chooseCustomTickets(): Promise<void> {
         .click();
     await settleDialogs();
 }
-
-/** Set by the test that needs it, once its page is there. */
-let chooseTicketTypes: (ids: string[]) => Promise<void>;
 
 /** The message next to each refused field of the slot, by the name of the field. */
 const slotErrors = () =>
@@ -369,18 +372,14 @@ describe('the form of a slot', () => {
     it.each([
         { change: 'the same time, typed again', act: () => type(fr.templateDaysList.departureTime, '10:00'), asks: false },
         { change: 'another time', act: () => type(fr.templateDaysList.departureTime, '10:30'), asks: true },
-        { change: 'the same ticket types, in another order', act: () => chooseTicketTypes(['child', 'adult']), asks: false },
-        { change: 'fewer ticket types', act: () => chooseTicketTypes(['child']), asks: true },
-    ])('asks before it closes only when a change would be lost: $change', async ({ act, asks }) => {
+        { change: 'the same ticket types, in another order', act: (page) => page.chooseTicketTypes(['child', 'adult']), asks: false },
+        { change: 'fewer ticket types', act: (page) => page.chooseTicketTypes(['child']), asks: true },
+    ] as { change: string; act: (page: Page) => Promise<void>; asks: boolean }[])('asks before it closes only when a change would be lost: $change', async ({ act, asks }) => {
         const ticket_setup = JSON.stringify({ ...JSON.parse(TICKET_SETUP), allowed_ticket_type_ids: ['adult', 'child'] });
-        const { page, open } = await mountPage({ slot: { ticket_setup } });
-        chooseTicketTypes = async (ids) => {
-            page.getComponent(AppMultiSelect).vm.$emit('update:modelValue', ids);
-            await settleDialogs();
-        };
-        await open('.q-btn');
+        const page = await mountPage({ slot: { ticket_setup } });
+        await page.open('.q-btn');
 
-        await act();
+        await act(page);
         await click(fr.templateDaysList.cancel);
 
         expect(question() !== null).toBe(asks);
