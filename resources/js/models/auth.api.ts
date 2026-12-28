@@ -1,6 +1,3 @@
-import { translate } from '../utilities/i18n';
-import { UserFacingError } from '../utilities/user-facing-error';
-import { csrfCookie } from '../routes/sanctum';
 import { status as setupStatus, store as setupStore } from '../routes/setup';
 import {
     reset as passwordReset,
@@ -9,15 +6,14 @@ import {
 import { destroy as sessionDestroy, me as sessionMe, store as sessionStore } from '../actions/App/Http/Controllers/Auth/SessionController';
 import {
     buildJsonHeaders,
+    ensureCsrfCookie,
     fetchFromServer,
     getCsrfHeaders,
-    isGatewayError,
-    isServerUnreachable,
+    InterceptedAnswerError,
     isSessionStatus,
     readServerAnswer,
     requestJson,
     sendJson,
-    ServerUnreachableError,
 } from '../services/http.client';
 import { readUser, type AuthUser } from './profile.api';
 
@@ -30,8 +26,8 @@ export async function fetchSetupStatus({ signal }: { signal?: AbortSignal } = {}
 type Session = { isAuthenticated: true; user: AuthUser } | { isAuthenticated: false; user: null };
 
 /**
- * Asks the server who is signed in. Rejects with a `ServerUnreachableError` when the server itself
- * did not answer: that says nothing about the session.
+ * Asks the server who is signed in. Rejects with an error of `isServerUnreachable()` when the server itself did not
+ * answer: that says nothing about the session.
  */
 export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } = {}): Promise<Session> {
     const url = sessionMe.url();
@@ -41,15 +37,9 @@ export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } =
         headers: buildJsonHeaders({ 'Cache-Control': 'no-cache' }),
     });
 
-    if (isSessionStatus(response.status)) {
-        return { isAuthenticated: false, user: null };
-    }
-
-    try {
-        return { isAuthenticated: true, user: readUser(url, await readServerAnswer(url, response)) };
-    } catch (error) {
-        throw isServerUnreachable(error) ? new ServerUnreachableError(url, { cause: error }) : error;
-    }
+    return isSessionStatus(response.status)
+        ? { isAuthenticated: false, user: null }
+        : { isAuthenticated: true, user: readUser(url, await readServerAnswer(url, response)) };
 }
 
 export async function login({
@@ -85,61 +75,40 @@ export async function completeSetup({
     });
 }
 
-/** Rejects with a `ServerUnreachableError` when the server itself did not answer. */
-async function fetchPastGateway(url: string, init: RequestInit): Promise<Response> {
-    const response = await fetchFromServer(url, init);
-
-    if (isGatewayError(response)) {
-        throw new ServerUnreachableError(url);
-    }
-
-    return response;
-}
-
 /**
- * Resolves once the server has no session left for this device. Rejects with a `ServerUnreachableError`
- * when the server did not answer: it may still have closed the session.
+ * Resolves once the server has no session left for this device. Rejects with an error of `isServerUnreachable()` when
+ * the server did not answer: it may still have closed the session.
  */
-export async function logout({ signal }: { signal?: AbortSignal } = {}) {
-    const csrfResponse = await fetchPastGateway(csrfCookie.url(), {
-        signal,
-        method: 'GET',
-        credentials: 'same-origin',
-        headers: buildJsonHeaders({}, { includeRequestedWith: true }),
-    });
+export async function logout({ signal }: { signal?: AbortSignal } = {}): Promise<void> {
+    await ensureCsrfCookie({ signal });
 
-    if (!csrfResponse.ok) {
-        throw new UserFacingError(translate('auth.unableInitCsrf'));
-    }
-
-    const response = await fetchPastGateway(sessionDestroy.url(), {
+    const url = sessionDestroy.url();
+    const response = await fetchFromServer(url, {
         signal,
         method: 'POST',
         credentials: 'same-origin',
         headers: buildJsonHeaders(getCsrfHeaders(), { includeRequestedWith: true }),
     });
 
-    if (response.status === 204 || response.status === 401) {
-        return;
-    }
+    const isSignedOut =
+        response.status === 401 ||
+        (response.status === 419 && !(await fetchCurrentSession({ signal })).isAuthenticated);
 
-    if (response.ok) {
-        // The login page of a Wi-Fi network answers 200 to everything.
-        throw new ServerUnreachableError(sessionDestroy.url());
+    if (!isSignedOut) {
+        await readServerAnswer(url, response);
     }
-
-    if (response.status === 419 && !(await fetchCurrentSession({ signal })).isAuthenticated) {
-        return;
-    }
-
-    throw new Error(`Sign-out failed with ${response.status}`);
 }
 
 /** Returns the sentence of the server. */
 export async function requestPasswordReset({ email }: { email: string }): Promise<string> {
-    const { message } = await sendJson('POST', passwordSendLink.url(), { email });
+    const url = passwordSendLink.url();
+    const { message } = await sendJson('POST', url, { email });
 
-    return String(message ?? translate('auth.forgotPassword.success'));
+    if (typeof message !== 'string') {
+        throw new InterceptedAnswerError(url);
+    }
+
+    return message;
 }
 
 export async function resetPassword({

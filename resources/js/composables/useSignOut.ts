@@ -2,7 +2,7 @@ import { useQuasar } from 'quasar';
 import { readonly, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import { ServerUnreachableError } from '../services/http.client';
+import { isServerUnreachable } from '../services/http.client';
 import { useAuthStore } from '../store/auth.store';
 import { useConfirmDialog } from './useConfirmDialog';
 
@@ -47,7 +47,7 @@ export function useSignOut(onSignedOut: () => Promise<unknown>) {
             await authStore.logout();
         } catch (error) {
             announceFailure(
-                error instanceof ServerUnreachableError ? 'auth.signOutUnreachable' : 'auth.signOutFailed',
+                isServerUnreachable(error) ? 'auth.signOutUnreachable' : 'auth.signOutFailed',
             );
             return;
         } finally {

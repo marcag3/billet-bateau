@@ -3,7 +3,11 @@ import {
     accept as inviteAccept,
     show as invitePreview,
 } from "../../actions/App/Http/Controllers/Auth/ProgramInvitationAcceptController";
-import { requestJson, sendJson } from "../../services/http.client";
+import {
+    InterceptedAnswerError,
+    requestJson,
+    sendJson,
+} from "../../services/http.client";
 import { i18n } from "../../utilities/i18n";
 
 export async function sendProgramAdminInvitation(
@@ -23,22 +27,27 @@ export type ProgramInvitationPreview =
 export async function fetchProgramInvitation(
     token: string,
 ): Promise<ProgramInvitationPreview> {
-    const { valid, reason, data } = (await requestJson(
-        invitePreview.url(token),
-        { headers: { "Cache-Control": "no-cache" } },
-    )) as {
+    const url = invitePreview.url(token);
+    const { valid, reason, data } = (await requestJson(url, {
+        headers: { "Cache-Control": "no-cache" },
+    })) as {
         valid?: boolean;
         reason?: string;
         data?: { program_name?: string | null; email: string };
     };
 
-    return valid && data !== undefined
-        ? {
-              valid,
-              programName: data.program_name ?? "",
-              email: data.email,
-          }
-        : { valid: false, reason: reason ?? "invalid" };
+    if (valid === false) {
+        return { valid, reason: reason ?? "invalid" };
+    }
+    if (valid === undefined || data === undefined) {
+        throw new InterceptedAnswerError(url);
+    }
+
+    return {
+        valid,
+        programName: data.program_name ?? "",
+        email: data.email,
+    };
 }
 
 export type InvitedAccount = {

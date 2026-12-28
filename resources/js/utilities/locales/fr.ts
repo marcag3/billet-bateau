@@ -91,8 +91,6 @@ export default {
             subtitle:
                 "Entrez votre courriel et nous vous enverrons un lien de réinitialisation.",
             submit: "Envoyer le lien",
-            success:
-                "Si un compte existe pour ce courriel, nous avons envoyé un lien de réinitialisation.",
             backToSignIn: "Retour à la connexion",
             unableSend:
                 "Impossible d'envoyer le lien de réinitialisation. Veuillez réessayer.",

@@ -140,8 +140,9 @@ export async function fetchFromServer(url: string, init: RequestInit = {}): Prom
 }
 
 /** To call before a request that changes something: the server then accepts it. */
-async function ensureCsrfCookie(): Promise<void> {
+export async function ensureCsrfCookie({ signal }: { signal?: AbortSignal } = {}): Promise<void> {
     const response = await fetchFromServer(csrfCookie.url(), {
+        signal,
         method: 'GET',
         credentials: 'same-origin',
         headers: buildJsonHeaders({}, { includeRequestedWith: true }),
@@ -262,7 +263,7 @@ export function isServerUnreachable(error: unknown): boolean {
 async function readJsonObject(response: Response): Promise<Record<string, unknown> | null> {
     const payload: unknown = await response.json().catch(() => null);
 
-    return typeof payload === 'object' ? (payload as Record<string, unknown> | null) : null;
+    return typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown> | null) : null;
 }
 
 /** The first refused field says more than the message, which also counts the other ones. */
@@ -295,6 +296,20 @@ export async function readServerAnswer(url: string, response: Response): Promise
     }
 
     return payload;
+}
+
+/**
+ * Asks for a small JSON of the app, past the cache of the browser, to know whether the app answers. Rejects with a
+ * `ServerUnreachableError` when nothing does, or something else, and with a `JsonRequestError` when the server fails.
+ */
+export async function probeServer(url: string, timeoutMs: number): Promise<void> {
+    const response = await fetchFromServer(url, {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    await readServerAnswer(url, response);
 }
 
 export async function requestJson(url: string, options: JsonRequestOptions = {}): Promise<Record<string, unknown>> {

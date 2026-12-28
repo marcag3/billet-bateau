@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { login } from '../../models/auth.api';
-import { getCsrfHeaders, requestJson, ServerUnreachableError, UnexplainedRequestError } from '../../services/http.client';
+import { getCsrfHeaders, InterceptedAnswerError, requestJson, ServerUnreachableError, UnexplainedRequestError } from '../../services/http.client';
 import { APP_AUTH_EXPIRED_EVENT } from '../../utilities/events';
 import { i18n } from '../../utilities/i18n';
 
@@ -79,6 +79,12 @@ describe('the answer to a request of staff', () => {
         serverAnswers(() => new Response(body));
 
         await expect(requestJson('/api/anything')).rejects.toBeInstanceOf(ServerUnreachableError);
+    });
+
+    it.each(['[]', '"up"', '<html>'])('does not come from the app when a success holds %s', async (body) => {
+        serverAnswers(() => new Response(body));
+
+        await expect(requestJson('/api/anything')).rejects.toBeInstanceOf(InterceptedAnswerError);
     });
 
     it('is a success without a content on 204', async () => {

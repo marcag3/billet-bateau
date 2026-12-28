@@ -2,7 +2,7 @@ import { flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootstrapAppPowerSync, teardownAppPowerSync } from "../../powersync/bootstrap";
-import { ServerUnreachableError } from "../../services/http.client";
+import { isServerUnreachable } from "../../services/http.client";
 import { AUTH_MARKER_STORAGE_KEY, SESSION_TIMEOUT_MS, SIGN_OUT_TIMEOUT_MS, useAuthStore } from "../../store/auth.store";
 
 vi.mock("../../powersync/bootstrap", () => ({
@@ -352,7 +352,7 @@ describe("a sign-out", () => {
         await flushPromises();
 
         expect(error).toBeInstanceOf(Error);
-        expect(error instanceof ServerUnreachableError).toBe(isUnreachable);
+        expect(isServerUnreachable(error)).toBe(isUnreachable);
         expect(auth.isAuthenticated).toBe(true);
         expect(auth.localUserId()).toBe("user-a");
         expect(teardownAppPowerSync).not.toHaveBeenCalled();
@@ -368,7 +368,7 @@ describe("a sign-out", () => {
         const signOut = auth.logout();
         expiry.abort();
 
-        await expect(signOut).rejects.toBeInstanceOf(ServerUnreachableError);
+        await expect(signOut).rejects.toSatisfy(isServerUnreachable);
         expect(timeout).toHaveBeenCalledWith(SIGN_OUT_TIMEOUT_MS);
         expect(auth.isAuthenticated).toBe(true);
     });
@@ -378,7 +378,7 @@ describe("a sign-out", () => {
         const auth = useAuthStore();
 
         session = signOutServer({ logout: noNetwork, me: status(401) });
-        await expect(auth.logout()).rejects.toBeInstanceOf(ServerUnreachableError);
+        await expect(auth.logout()).rejects.toSatisfy(isServerUnreachable);
         await flushPromises();
 
         expect(auth.requiresReauthentication).toBe(true);

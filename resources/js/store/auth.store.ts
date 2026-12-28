@@ -13,7 +13,7 @@ import {
     teardownAppPowerSync,
 } from "../powersync/bootstrap";
 import { readLocalDataOwner } from "../powersync/local-data-owner";
-import { ServerUnreachableError } from "../services/http.client";
+import { isServerUnreachable } from "../services/http.client";
 import { readDeviceValue, writeDeviceValue } from "../utilities/device-storage";
 import {
     forgetSessionConfirmation,
@@ -165,7 +165,7 @@ export const useAuthStore = defineStore("auth", {
             } catch (error) {
                 if (
                     allowOfflineFallback &&
-                    error instanceof ServerUnreachableError
+                    isServerUnreachable(error)
                 ) {
                     this.followSessionTime(readAuthMarker());
                     this.offlineOwnerId = this.isPastSessionLimit
@@ -261,7 +261,7 @@ export const useAuthStore = defineStore("auth", {
                 return await this.verifySession();
             } catch (error) {
                 // No answer about the session: whoever works on this device carries on.
-                if (!(error instanceof ServerUnreachableError)) {
+                if (!isServerUnreachable(error)) {
                     console.error(error);
                 }
 

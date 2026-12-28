@@ -88,8 +88,6 @@ export default {
             title: "Forgot password",
             subtitle: "Enter your email and we will send you a reset link.",
             submit: "Send reset link",
-            success:
-                "If an account exists for that email, we sent a password reset link.",
             backToSignIn: "Back to sign in",
             unableSend: "Unable to send the reset link. Please try again.",
         },

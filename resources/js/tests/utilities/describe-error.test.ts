@@ -3,7 +3,7 @@ import { SchemaValidationError } from '@tanstack/db';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { completeSetup, login, requestPasswordReset, resetPassword } from '../../models/auth.api';
 import { changePassword, confirmEmailChange, updateProfile } from '../../models/profile.api';
-import { sendProgramAdminInvitation } from '../../models/programs/program-invitations.api';
+import { fetchProgramInvitation, sendProgramAdminInvitation } from '../../models/programs/program-invitations.api';
 import {
     fetchProgramMembership,
     removeProgramMember,
@@ -34,6 +34,7 @@ const requests: [string, () => Promise<unknown>][] = [
     ['change the password', () => changePassword({ currentPassword: 'a', ...newPassword })],
     ['confirm the new address', () => confirmEmailChange('token')],
     ['invite someone', () => sendProgramAdminInvitation('program', 'a@example.com')],
+    ['read an invitation', () => fetchProgramInvitation('token')],
     ['read the members', () => fetchProgramMembership('program')],
     ['remove a member', () => removeProgramMember('program', 'user')],
     ['revoke an invitation', () => revokeProgramInvitation('program', 'invitation')],
@@ -79,6 +80,17 @@ describe('describeError', () => {
 
     it.each(requests)('does not take the login page of a Wi-Fi for a success: %s', async (_name, request) => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Sign in to the Wi-Fi</html>')));
+
+        expect(await describeFailureOf(request)).toBe(OUT_OF_REACH);
+    });
+
+    it.each([
+        ['sign in', () => login({ email: 'a@example.com', password: 'secret' })],
+        ['ask for a password link', () => requestPasswordReset({ email: 'a@example.com' })],
+        ['read an invitation', () => fetchProgramInvitation('token')],
+        ['read the members', () => fetchProgramMembership('program')],
+    ])('does not take the JSON of something else for a success: %s', async (_name, request) => {
+        serverAnswers(async () => Response.json({ success: true }));
 
         expect(await describeFailureOf(request)).toBe(OUT_OF_REACH);
     });
