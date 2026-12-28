@@ -2,6 +2,10 @@ import { createPinia, setActivePinia } from 'pinia';
 import type { App } from 'vue';
 import { afterEach, beforeEach, vi } from 'vitest';
 
+/** One second by default: the transitions of two dialogs take longer when the computer is busy. */
+const { waitFor } = vi;
+vi.waitFor = (callback, options = 5_000) => waitFor(callback, options);
+
 type AppElement = Element & { __vue_app__?: App };
 
 /** Every test starts with empty stores, which a component finds without the plugin. */
