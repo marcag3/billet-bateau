@@ -19,13 +19,17 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - `await app.fail_writes("booking_tickets")` makes the local database refuse the writes to this table, and `fail_writes(None)` accepts them again.
 - `other = await app.second_device()` opens a second device, with its own `sign_in()`, `page` and `network`: one can change a trip while the other is offline or has a dialog open.
 - `composer fresh`, in the container, makes the local database again from the seeders, with new demo trips that leave from now on. `LocalDemoSeeder` alone does not put back a trip whose status you changed: it adds a second one with the same guests. A new database gives new ids: use `{program}`, and never run it while another scenario runs.
-- `sign_in()` takes back the session of an earlier run, which all the scenarios share. Pass `again=True` to try the sign-in itself, or when the scenario signs out or ends the session.
+- `sign_in()` takes back the session of an earlier run, which all the scenarios share: started together, one signs in and the others wait for it. Pass `again=True` to try the sign-in itself, or when the scenario signs out or ends the session.
 - To make a demo trip leave from its card, also click « Partir quand même »: the boat is still on the water with older demo trips. Reverting the departure leaves its `voyage_boat` row: delete it.
 - `await app.choose("Produit", "Rabaska")` picks an option, on a phone and in a long list too. A `q-select` without options does not open: after a page change, wait for its rows first.
 - `sign_in()` syncs the data of no program: open a page of each program online before you read it offline.
 - `await app.more_actions("Marie", "Annuler l'embarquement")` opens the menu « Plus d'actions pour Marie » and clicks the action.
 - `await app.wait_for_notice(text)` and `await app.notices()` also read the notices that have already left the screen.
 - `app.sent("/bookings")` gives the body of each write to this address: the last write of a page is often another one.
+- `await app.open_changes_to_check()` opens the list of what the server refused or warned about, and returns its texts.
+- `await app.record_texts("main [role=status]")` records what this selector shows, even for an instant, and `recorded_texts()` with the same selector returns it.
+- `await app.open_public_link("hold")`, `"login"`, `"attend"` or `"cancel"` opens a link of a guest that nobody has used, as each one works only once.
+- `unique("Essai")` gives a name that no earlier run left behind.
 - `await app.wait_until_notices_leave()` before you repeat an action that gives the same notice, or look at what one covers.
 - `await app.click_header(name)` clicks a button of the app bar, which hides while the page is scrolled down, and `app.dialog()` finds the dialog on top, confirmations included.
 - Before you cut the network, wait for a row of the page: `sign_in()` does not load the data of the program, and the page then says that the program was never loaded.

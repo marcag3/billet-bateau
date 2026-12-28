@@ -22,7 +22,9 @@ than the one of the working tree. The files of the folder of the scenario are in
 
 import ast
 import asyncio
+import contextlib
 import difflib
+import fcntl
 import glob
 import json
 import os
@@ -37,7 +39,7 @@ import uuid
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import async_playwright, expect
 
-__all__ = ["DEMO_NAME", "ORIGIN", "expect", "mails", "re", "run", "sys"]
+__all__ = ["DEMO_NAME", "ORIGIN", "expect", "mails", "re", "run", "sys", "unique"]
 
 ORIGIN = "http://127.0.0.1"
 DEMO_NAME = "Essai local"  # the main program of LocalDemoSeeder, which has a second one: « Essai Paris »
@@ -52,7 +54,8 @@ ROUTER = "document.querySelector('#app-root, #public-root').__vue_app__.config.g
 KNOWN_PATHS = f"""(path) => {ROUTER}.resolve(path).params.pathMatch === undefined
     ? null
     : {ROUTER}.getRoutes().map((route) => route.path).filter((known) => !known.includes('pathMatch'))"""
-TO_CHECK = re.compile("[1-9][0-9]* (changements? à vérifier|changes? to check)")  # in the name of the sync button
+TO_CHECK = re.compile("[1-9][0-9]* (changements? à vérifier|changes? to check)")  # in the name of the sync button, and in its menu
+PUBLIC_LINKS = json.loads(os.environ.get("PUBLIC_LINKS") or "{}")  # from browser.sh, for a scenario that opens some
 SERVERS = {"app": 80, "sync": 6080}  # their ports on the host
 
 CADDY = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/config/caddy/server-extra-directives")).read()
@@ -92,6 +95,21 @@ KEEP_NOTICES = """(() => {
         }
     }).observe(document, { childList: true, subtree: true });
 })()"""
+
+# `App.record_texts()`: the texts that an element shows, even for an instant. Opacity does not count, as an element that
+# appears starts from zero.
+RECORD_TEXTS = """(selector) => {
+    window.recordedTexts ??= {};
+    if (window.recordedTexts[selector]) return;
+    const texts = (window.recordedTexts[selector] = []);
+    const record = () => {
+        const text = [...document.querySelectorAll(selector)].filter((element) => element.checkVisibility({ visibilityProperty: true }))
+            .map((element) => element.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean).join(' | ');
+        if (text !== (texts.at(-1) ?? '')) texts.push(text);
+    };
+    record();
+    new MutationObserver(record).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+}"""
 
 # What a person would see, for the report of a failure.
 VISIBLE_STATE = """() => {
@@ -277,13 +295,21 @@ class App:
         card = self.page.locator("main .q-card").filter(has=self.page.get_by_text(program, exact=True))
         link = card.locator("a[href*='/programs/'][href*='-context']").first
         kept = f"{SESSIONS}/{self.network.servers['app']}-{email}.json"
-        if again or not await self.take_back_session(kept):
+        if again or not os.path.isdir(SESSIONS):
             await self.fill_sign_in(email, password)
-            if not again and os.path.isdir(SESSIONS):
-                # Not the process id: two scenarios run in two containers, where it is the same.
-                with open(f"{kept}.{uuid.uuid4().hex}", "w") as file:
-                    json.dump(await self.context.cookies(ORIGIN), file)
-                os.replace(file.name, kept)
+        else:
+            tried = time_of(kept)
+            while not await self.take_back_session(kept):
+                # Scenarios started together: the first one signs in, and the others try again with its session.
+                async with file_lock(f"{kept}.lock"):
+                    if time_of(kept) == tried:
+                        await self.fill_sign_in(email, password)
+                        # Not the process id: two scenarios run in two containers, where it is the same.
+                        with open(f"{kept}.{uuid.uuid4().hex}", "w") as file:
+                            json.dump(await self.context.cookies(ORIGIN), file)
+                        os.replace(file.name, kept)
+                        break
+                tried = time_of(kept)
         await link.wait_for(timeout=START_TIMEOUT_MS)
         self.program = re.search(r"/programs/([^/]+)/", await link.get_attribute("href"))[1]
         await self.wait_until_sent()
@@ -330,6 +356,29 @@ class App:
             await asyncio.wait_for(change, 10)
         except TimeoutError:
             raise TimeoutError(f"go({path!r}) did not end: a form with unsaved changes may ask to confirm.") from None
+
+    async def open_public_link(self, kind):
+        """Opens a new link of a guest, that nobody has used, and returns its address without the origin.
+
+        `kind` is "hold" (confirm the booking), "login", "attend" (« Je viens ») or "cancel". There are 8 of each for a run.
+        """
+        links = PUBLIC_LINKS.get(kind)
+        if not links:
+            raise ValueError(f"No link {kind!r} left. There are: { {name: len(left) for name, left in PUBLIC_LINKS.items()} }")
+        link = links.pop(0)
+        await self.page.goto("about:blank")  # an address that only changes after its # does not load the page again
+        await self.page.goto(f"{ORIGIN}{link}")
+
+        return link
+
+    async def record_texts(self, selector):
+        """Records every text that this CSS selector shows from now on, even for an instant, for `recorded_texts()`."""
+        await self.context.add_init_script(f"({RECORD_TEXTS})({json.dumps(selector)})")
+        await self.page.evaluate(RECORD_TEXTS, selector)
+
+    async def recorded_texts(self, selector):
+        """The texts shown since `record_texts()` or the last page load, oldest first, with "" when it showed nothing."""
+        return await self.page.evaluate("(selector) => window.recordedTexts[selector]", selector)
 
     async def api(self, method, path, body=None):
         """Calls the server from the page, with its session, and returns the status and the content: parsed JSON, or text.
@@ -384,6 +433,18 @@ class App:
     async def wait_until_notices_leave(self):
         """Until no notice covers the page. Quasar adds nothing to `notices()` for one identical to a notice on screen."""
         await expect(self.page.locator(".q-notification")).to_have_count(0, timeout=START_TIMEOUT_MS)
+
+    async def open_changes_to_check(self):
+        """Opens the list « Changements à vérifier » of what the server refused or warned about, and returns its texts.
+
+        Wait with `wait_until_told()` first. Each change is a text: its name, what happened to it, and the reasons.
+        """
+        await self.click_header(TO_CHECK)
+        await self.page.locator(".q-menu").get_by_role("button", name=TO_CHECK).click()
+        changes = self.dialog().get_by_role("listitem")
+        await changes.first.wait_for()
+
+        return [re.sub(r"\s*\n\s*", " | ", text.strip()) for text in await changes.locator(".q-item__section--main").all_inner_texts()]
 
     async def more_actions(self, name, action, within=None):
         """Opens the menu « Plus d'actions pour {name} » and clicks an action, such as the undo of a boarding.
@@ -467,6 +528,29 @@ class App:
                 await self.sync_badge().first.wait_for(state="attached", timeout=1000)
             except PlaywrightTimeoutError:
                 return
+
+
+@contextlib.asynccontextmanager
+async def file_lock(path):
+    """Held by one scenario at a time, whatever its container. It ends with the scenario, even one that is killed."""
+    with open(path, "w") as file:
+        while True:
+            try:
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                await asyncio.sleep(0.2)
+        yield
+
+
+def time_of(path):
+    """When this file was last replaced, or None without one."""
+    return os.stat(path).st_mtime_ns if os.path.exists(path) else None
+
+
+def unique(text):
+    """This text with an end that no other run has, for a name that a scenario creates."""
+    return f"{text} {uuid.uuid4().hex[:6]}"
 
 
 def mails(to, limit=20):

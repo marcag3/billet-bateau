@@ -34,7 +34,7 @@ When you reorganize code and people must notice nothing, play the same probe on 
 - While you iterate, run only the affected tests, and ESLint on the files you changed: many rules of this project are there. The full check comes once, on the commit.
 - Review your diff once for scope and leftovers.
 - Commit by explicit path, and leave the files you did not change as they are, without a stash. One commit, or a few that each stand alone, with `(#<ticket>)` at the end of the subject and the `Deploy:` trailers, if any, and the attribution line of the prompt at the end of the message.
-- Run `docs/agents/check-commit.sh` on the host, in the background, and fix what fails until it ends with « OK »: it runs `composer check` and, if needed, the whole PHP suite on your last commit.
+- Run `docs/agents/check-commit.sh` on the host, in the foreground with a timeout of 10 minutes, and fix what fails until it ends with « OK »: it runs `composer check` and, if needed, the whole PHP suite on your last commit, in 1 to 3 minutes. Your report comes after its result.
 
 ## 4. Report
 

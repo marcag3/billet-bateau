@@ -25,5 +25,11 @@ mkdir -p -m 700 "$sessions"
 work=(-v "$(dirname "$scenario"):/work")
 case "$scenario" in "$root"/*) work=() ; target="/repo/${scenario#"$root"/}" ;; *) target="/work/$(basename "$scenario")" ;; esac
 
-exec docker run --rm --init --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONUNBUFFERED=1 \
+# Single-use links of guests, made before the start for a scenario that opens some. The database is the one of the working tree.
+links=
+if grep -qs 'open_public_link(' "$(dirname "$scenario")"/*.py; then
+    links=$(cd "$root" && docker compose exec -T laravel.test php docs/agents/public-links.php </dev/null) || { echo "$links"; exit 1; }
+fi
+
+PUBLIC_LINKS=$links exec docker run --rm --init --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONUNBUFFERED=1 -e PUBLIC_LINKS \
     -e PYTHONPATH=/repo/docs/agents -v "$root:/repo:ro" -v "$sessions:/sessions" "${work[@]}" "$image" python3 "$target" "$@"
