@@ -5,19 +5,16 @@ import { nextTick, type ComponentPublicInstance } from 'vue';
  * call it only outside of one.
  *
  * @param form Or a component around the fields, for a dialog without a form.
- * @returns Whether there is one.
  */
-export async function focusFirstInvalidField(form: ComponentPublicInstance | null): Promise<boolean> {
+export async function focusFirstInvalidField(form: ComponentPublicInstance | null): Promise<void> {
     await nextTick();
     const root = form?.$el as HTMLElement | undefined;
     const control = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
     if (!root || !control) {
-        return false;
+        return;
     }
     control.focus();
     keepInView(control, root);
-
-    return true;
 }
 
 /**

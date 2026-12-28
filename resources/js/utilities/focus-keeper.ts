@@ -8,22 +8,26 @@ import type { Router } from 'vue-router';
  * first of these that is there:
  *
  * 1. the same button, when it was moved or drawn again;
- * 2. what opens its row (`data-row-id`, `data-focus-anchor`, else its first link or button);
- * 3. the next row of the list, else the one before;
+ * 2. its row: what opens it (`data-row-id`, `data-row-opener`, `data-focus-anchor`), else the row itself;
+ * 3. the next row of the list, else the one before, the same way;
  * 4. the `data-focus-anchor` of its `<section>`, then of the sections beside it;
  * 5. the list, which says that it is empty;
  * 6. the `data-focus-anchor` of the page outside of any section, else the title of the page or of the dialog.
  *
- * A list with a `data-focus-anchor` only gives the focus to those, the one before first. An anchor must do nothing risky:
- * Enter may be pressed twice.
+ * A list or a section with a `data-focus-anchor` only gives the focus to those, the one before first. What this gives the
+ * focus to must do nothing risky, since Enter may be pressed twice: at most open a window that Escape closes.
+ *
+ * Only someone who types on real keys gets the focus in a text field: on a phone, it would open the keyboard.
  *
  * A change of page gives the focus to the title of the new page, once it has a text. Whoever chooses a better place, a
  * page or a person, keeps it: a page only has to call `focus()` before or right after `nextTick()`.
  */
 
 const ANCHOR = '[data-focus-anchor]';
-const ROW_OPENER = `[data-row-id], ${ANCHOR}`;
-const CONTROL = 'a[href], button:not(:disabled)';
+const ROW_OPENER = `[data-row-id], [data-row-opener], ${ANCHOR}`;
+const CONTROL = 'a[href], button';
+const TEXT_FIELD =
+    'textarea:not([readonly]), [contenteditable]:not([contenteditable="false"]), input:not([readonly], [type="button"], [type="checkbox"], [type="color"], [type="file"], [type="radio"], [type="range"], [type="submit"])';
 const ROW = 'tr, article, li, .q-item';
 const LIST = 'ul, .q-list, .q-table__container';
 const PAGE = '.q-page';
@@ -43,23 +47,31 @@ type Place = {
     overlay: Element | null;
     spot: Spot | null;
     isLost: boolean;
-    /** Someone pressed on an empty part of the page. */
-    isLeft: boolean;
+    /** The person pressed on an empty part of the page: nothing is to be given back. */
+    isGivenUp: boolean;
 };
 
 /** One for the page and one for each dialog or menu, the last one that had the focus at the end. */
 let places: Place[] = [];
 /** A page that just opened, and whose title waits for the focus. */
-let arrival: { focused: Element | null; hasActed: boolean; preventScroll: boolean } | null = null;
+let arrival: { focused: Element | null; hasPersonActed: boolean; preventScroll: boolean } | null = null;
 /** Where a lost focus went, in case its button is drawn again. */
 let landing: { element: Element; from: Place; until: number } | null = null;
 let addedNodes: Node[] = [];
-const elementsWithAction = new Set<Element>();
+/** What the app disables while it works. */
+const busyControls = new Set<Element>();
+/** A title or a row that hides its outline from someone who does not use the keyboard. */
+let quietElement: HTMLElement | null = null;
 
 let isScheduled = false;
 let isMovingFocus = false;
 let isPressing = false;
+/** The person goes from place to place with Tab. */
 let isByKeyboard = false;
+/** The last press was with a finger or a pen: the keys that follow are on the screen. */
+let isByFinger = false;
+/** The person typed since the last press. */
+let isTyping = false;
 let isBackOrForward = false;
 let stopKeeping = (): void => {};
 
@@ -86,7 +98,7 @@ export function keepFocus(router?: Router): () => void {
         if (failure !== undefined || from.matched.length === 0 || to.matched.at(-1) === from.matched.at(-1)) {
             return;
         }
-        arrival = { focused: document.activeElement, hasActed: false, preventScroll };
+        arrival = { focused: document.activeElement, hasPersonActed: false, preventScroll };
         schedule();
     });
 
@@ -97,8 +109,9 @@ export function keepFocus(router?: Router): () => void {
         places = [];
         arrival = landing = null;
         addedNodes = [];
-        elementsWithAction.clear();
-        isByKeyboard = isPressing = isBackOrForward = false;
+        busyControls.clear();
+        isByKeyboard = isByFinger = isTyping = isPressing = isBackOrForward = false;
+        showOutline();
         stopKeeping = () => {};
     });
 }
@@ -109,25 +122,25 @@ export function keepFocus(router?: Router): () => void {
  */
 export async function keepFocusDuring<T>(element: Element, action: () => T | Promise<T>): Promise<T> {
     const control = controlOf(element);
-    elementsWithAction.add(control);
+    busyControls.add(control);
     try {
         return await action();
     } finally {
-        elementsWithAction.delete(control);
+        busyControls.delete(control);
         schedule();
     }
 }
 
 /** Whether the action that this button started is not over. */
 export function isActionUnderWay(element: Element): boolean {
-    return elementsWithAction.has(controlOf(element));
+    return busyControls.has(controlOf(element));
 }
 
 /** For a page that knows a better place, right after an update: whether what had the focus has just left. */
 export function hasLostFocus(): boolean {
     const place = places.at(-1);
 
-    return arrival === null && place !== undefined && !place.isLeft && !place.element.isConnected && focusedElement() === null;
+    return arrival === null && place !== undefined && !place.isGivenUp && !place.element.isConnected && focusedElement() === null;
 }
 
 function onFocusIn({ target }: FocusEvent): void {
@@ -136,11 +149,12 @@ function onFocusIn({ target }: FocusEvent): void {
     }
     if (!isMovingFocus) {
         landing = null;
+        showOutline();
     }
     const element = controlOf(target);
     const overlay = element.closest(OVERLAY);
     places = places.filter((place) => place.overlay !== overlay && place.overlay?.isConnected !== false);
-    places.push({ element, overlay, spot: null, isLost: false, isLeft: false });
+    places.push({ element, overlay, spot: null, isLost: false, isGivenUp: false });
 }
 
 /** A tap gives the focus to a part of a Quasar button. */
@@ -154,7 +168,7 @@ function onFocusOut({ relatedTarget }: FocusEvent): void {
         return;
     }
     if (isPressing) {
-        place.isLeft = true;
+        place.isGivenUp = true;
     } else if (isHidden(place.element)) {
         // As by a drawer that closes, which changes nothing in the page.
         place.isLost = true;
@@ -166,24 +180,28 @@ function onKeydown({ key }: KeyboardEvent): void {
     isPressing = false;
     // The other keys also come from the keyboard of a phone.
     isByKeyboard ||= key === 'Tab';
-    onAction();
+    isTyping = true;
+    onPersonActed();
 }
 
-function onPress({ type }: Event): void {
-    isPressing = type === 'mousedown';
-    isByKeyboard = false;
+function onPress(event: MouseEvent | PointerEvent): void {
+    isPressing = event.type === 'mousedown';
+    isByKeyboard = isTyping = false;
+    if ('pointerType' in event && event.type === 'pointerdown') {
+        isByFinger = event.pointerType !== 'mouse';
+    }
     const place = places.at(-1);
     if (place !== undefined && focusedElement() === null) {
-        place.isLeft = true;
+        place.isGivenUp = true;
     }
-    onAction();
+    onPersonActed();
 }
 
-function onAction(): void {
+function onPersonActed(): void {
     landing = null;
     isBackOrForward = false;
     if (arrival !== null) {
-        arrival.hasActed = true;
+        arrival.hasPersonActed = true;
     }
 }
 
@@ -268,7 +286,7 @@ function settle(): void {
         }
     }
     const place = places.at(-1);
-    if (place === undefined || !place.isLost || place.isLeft || (dialog !== null && place.overlay !== dialog)) {
+    if (place === undefined || !place.isLost || place.isGivenUp || (dialog !== null && place.overlay !== dialog)) {
         return;
     }
     for (const target of targetsFrom(place, added)) {
@@ -282,9 +300,9 @@ function settle(): void {
 }
 
 /** Gives the focus to the title of a page that has just opened, unless someone chose another place. */
-function welcome({ focused, hasActed, preventScroll }: NonNullable<typeof arrival>): void {
+function welcome({ focused, hasPersonActed, preventScroll }: NonNullable<typeof arrival>): void {
     const active = focusedElement();
-    if (active !== null && active !== focused && (hasActed || active.closest(PAGE) !== null)) {
+    if (active !== null && active !== focused && (hasPersonActed || active.closest(PAGE) !== null)) {
         arrival = null;
         return;
     }
@@ -303,8 +321,11 @@ function* targetsFrom(place: Place, added: Node[]): Generator<HTMLElement | null
     }
     if (element.isConnected) {
         yield element;
+        if (!element.matches(':disabled')) {
+            return;
+        }
         // A grey button is still there to find with Tab: without a safe place beside it, the focus waits.
-        if (![...elementsWithAction].some((busy) => busy.contains(element))) {
+        if (![...busyControls].some((busy) => busy.contains(element))) {
             yield anchorIn(element.closest(ROW));
             yield anchorIn(element.closest('section'));
         }
@@ -319,20 +340,24 @@ function* targetsFrom(place: Place, added: Node[]): Generator<HTMLElement | null
         const list = parent.closest(LIST);
         const row = parent.closest(ROW);
         const anchors = [...(list?.querySelectorAll<HTMLElement>(ANCHOR) ?? [])];
-        const isAnchored = anchors.length > 0 || leftRow?.querySelector(ANCHOR) != null;
+        const section = parent.closest('section');
+        const isAnchored = anchors.length > 0 || [leftRow, section].some((container) => container?.querySelector(ANCHOR) != null);
 
         if (row !== null && !(list !== null && row.contains(list))) {
-            yield* isAnchored ? [anchorIn(row)] : openersOf(row);
+            yield anchorIn(row);
+            yield isAnchored ? null : (row as HTMLElement);
         }
         if (isAnchored) {
             yield* anchors.filter((anchor) => isBefore(anchor, parent, spot)).reverse();
         } else if (leftRow !== null && list !== null) {
             for (const sibling of siblingsOf(spot)) {
-                yield* openersOf(sibling);
+                yield anchorIn(sibling);
+                // Not the message of an empty list: the list says it.
+                yield sibling.matches(ROW) && sibling.querySelector(CONTROL) !== null ? (sibling as HTMLElement) : null;
             }
         }
 
-        yield anchorIn(parent.closest('section'));
+        yield anchorIn(section);
         if (element.closest('section') !== null) {
             yield* siblingsOf(spot).filter((sibling) => sibling.matches('section')).map(anchorIn);
         }
@@ -374,23 +399,18 @@ function anchorIn(container: Element | null): HTMLElement | null {
     return container?.querySelector<HTMLElement>(ROW_OPENER) ?? null;
 }
 
-function openersOf(row: Element): (HTMLElement | null)[] {
-    return [anchorIn(row), ...row.querySelectorAll<HTMLElement>(CONTROL)];
-}
-
-/** The same control, by its name, among what was just added to the page. */
+/** The same control among what was just added to the page, when no other one has its name. */
 function drawnAgain({ element, overlay }: Place, added: Node[]): HTMLElement | null {
     const name = nameOf(element);
     if (name === '') {
         return null;
     }
 
-    return (
-        added
-            .filter((node) => node instanceof Element && node.isConnected)
-            .flatMap((node) => [node as HTMLElement, ...(node as Element).querySelectorAll<HTMLElement>(element.localName)])
-            .find((other) => other.localName === element.localName && nameOf(other) === name && other.closest(OVERLAY) === overlay) ?? null
+    const namesakes = [...document.querySelectorAll<HTMLElement>(element.localName)].filter(
+        (other) => nameOf(other) === name && other.closest(OVERLAY) === overlay,
     );
+
+    return namesakes.length === 1 && added.some((node) => node.contains(namesakes[0])) ? namesakes[0] : null;
 }
 
 function nameOf(element: Element): string {
@@ -407,8 +427,9 @@ function titleOf(overlay: Element | null): HTMLElement | null {
     return title?.textContent?.trim() ? title : null;
 }
 
+/** Not with `checkVisibility()`, which Safari only has since 17.4. */
 function isHidden(element: Element): boolean {
-    return element.isConnected && !element.checkVisibility({ visibilityProperty: true });
+    return element.isConnected && (element.getClientRects().length === 0 || getComputedStyle(element).visibility === 'hidden');
 }
 
 /** What has the focus and can be used. */
@@ -418,10 +439,28 @@ function focusedElement(): Element | null {
     return active === null || active === document.body || !active.isConnected || active.matches(':disabled') ? null : active;
 }
 
-/** Returns whether the browser accepted. Someone who taps or clicks keeps the view where it is. */
+/** After a key press, even « Go » on a phone, the browser draws one on whatever gets the focus. */
+function hideOutline(element: HTMLElement): void {
+    quietElement = element;
+    element.style.setProperty('outline', 'none', 'important');
+}
+
+function showOutline(): void {
+    quietElement?.style.removeProperty('outline');
+    quietElement = null;
+}
+
+/** Returns whether the target took it. Someone who taps or clicks keeps the view where it is. */
 function moveFocus(target: HTMLElement, preventScroll = !isByKeyboard): boolean {
+    if (target.matches(TEXT_FIELD) && !isByKeyboard && (isByFinger || !isTyping)) {
+        return false;
+    }
     if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) {
         target.tabIndex = -1;
+    }
+    showOutline();
+    if (!isByKeyboard && target.tabIndex < 0) {
+        hideOutline(target);
     }
     isMovingFocus = true;
     target.focus({ preventScroll });

@@ -9,7 +9,7 @@
         closes-on-route-change
         @show="isShown = true"
     >
-        <q-card style="min-width: 320px; max-width: 480px">
+        <q-card tag="section" style="min-width: 320px; max-width: 480px">
             <q-card-section>
                 <h2 id="ticket-select-title" class="text-h6 m-0">{{ title }}</h2>
             </q-card-section>
@@ -34,8 +34,8 @@
 
             <q-card-actions align="right">
                 <q-btn
-                    ref="cancelRef"
                     v-close-popup
+                    data-focus-anchor
                     flat
                     no-caps
                     class="min-h-11!"
@@ -43,7 +43,6 @@
                     :label="cancelLabel"
                 />
                 <q-btn
-                    ref="confirmRef"
                     color="primary"
                     no-caps
                     class="min-h-11!"
@@ -58,8 +57,7 @@
 </template>
 
 <script setup lang="ts">
-import type { QBtn } from 'quasar';
-import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ControlPanelBookingTicketRow } from '../../utilities/control-panel-manifest';
 import { useSaveThenClose } from '../../composables/useSaveThenClose';
@@ -140,17 +138,6 @@ function answer(): Promise<void> {
     }
     return send(() => props.onConfirm(selectedTicketIds.value));
 }
-
-const cancelRef = useTemplateRef<QBtn>('cancelRef');
-const confirmRef = useTemplateRef<QBtn>('confirmRef');
-
-// Before the update: this button turns grey for as long as nobody is chosen, and the safe one is right beside it.
-watch(isConfirmDisabled, (isDisabled) => {
-    // eslint-disable-next-line no-restricted-properties -- Only to know whether it has the focus.
-    if (isDisabled && confirmRef.value?.$el === document.activeElement) {
-        (cancelRef.value?.$el as HTMLElement).focus();
-    }
-});
 
 watch(open, (isOpen) => {
     if (isOpen) {

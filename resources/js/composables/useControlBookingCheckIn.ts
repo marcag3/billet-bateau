@@ -161,7 +161,6 @@ export function useControlBookingCheckIn(booking: {
 
     return {
         manifestEntry,
-        hasBoarded,
         attendanceLabel,
         boardLabel,
         boardBlockedReason,

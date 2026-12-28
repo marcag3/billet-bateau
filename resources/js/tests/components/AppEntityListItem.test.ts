@@ -11,6 +11,9 @@ import { i18n } from '../../utilities/i18n';
 import { button, question, settleDialogs } from '../mocks/dialogs';
 
 enableAutoUnmount(afterEach);
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 const global = { plugins: [[Quasar, quasarOptions], i18n] as never[], stubs: { RouterLink: RouterLinkStub } };
 
@@ -131,6 +134,5 @@ describe('AppEntityListItem', () => {
         await settleDialogs();
 
         expect(document.activeElement).toBe(button('B'));
-        vi.useRealTimers();
     });
 });

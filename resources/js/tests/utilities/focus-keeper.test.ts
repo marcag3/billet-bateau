@@ -24,6 +24,13 @@ function pressBeside(): void {
     document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
 }
 
+function tap(id: string): void {
+    byId(id).dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+    byId(id).focus();
+}
+
+const pressKey = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+
 const pressTab = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
 
 afterEach(() => {
@@ -36,7 +43,7 @@ describe('a control that leaves the page', () => {
             <h1 id="title">Boats</h1>
             <div v-if="state.names" class="q-list" id="list">
                 <div v-for="name in state.names" :key="name" class="q-item">
-                    <button :id="'open-' + name">{{ name }}</button>
+                    <button :id="'open-' + name" data-row-opener>{{ name }}</button>
                     <span v-if="state.blocked === name">Used by a trip</span>
                     <button v-else :id="'delete-' + name">Delete {{ name }}</button>
                 </div>
@@ -161,11 +168,17 @@ describe('a control that leaves the page', () => {
         expect(focused()).toBe('title');
     });
 
-    it('gives it to the title when the button is hidden, as by a drawer that closes', async () => {
+    it.each([
+        ['visibility', 'hidden'],
+        ['display', 'none'],
+    ])('gives it to the title when a drawer closes on the button (%s), in Safari 16 too', async (property, value) => {
         list();
         const button = byId('delete-b');
+        Object.defineProperty(button, 'checkVisibility', { value: undefined });
         button.focus();
-        vi.spyOn(button, 'checkVisibility').mockReturnValue(false);
+        button.closest<HTMLElement>('.q-list')!.style.setProperty(property, value);
+        // The layout of a browser, which the DOM of the tests does not have.
+        vi.spyOn(button, 'getClientRects').mockReturnValue((value === 'none' ? [] : [{}]) as unknown as DOMRectList);
         button.blur();
         await flushPromises();
         expect(focused()).toBe('title');
@@ -307,6 +320,138 @@ describe('a list with safe places, as on the control panel', () => {
     });
 });
 
+describe('a row that names nothing safe', () => {
+    const rows = () =>
+        show(
+            `<main class="q-page">
+                <h1 id="title">Changes to check</h1>
+                <div class="q-list" id="list">
+                    <div v-for="name in state.names" :key="name" :id="name" class="q-item">
+                        {{ name }} <button v-if="name !== state.locked" :id="'dismiss-' + name">Dismiss</button>
+                    </div>
+                </div>
+            </main>`,
+            { names: ['a', 'b', 'c'], locked: '' },
+        );
+
+    it('gets the focus itself: Enter pressed twice does not dismiss the next one', async () => {
+        const state = rows();
+        byId('dismiss-b').focus();
+        state.names = ['a', 'c'];
+        await flushPromises();
+        expect(focused()).toBe('c');
+    });
+
+    it('gets it too when only its button leaves', async () => {
+        const state = rows();
+        byId('dismiss-b').focus();
+        state.locked = 'b';
+        await flushPromises();
+        expect(focused()).toBe('b');
+    });
+
+    it('does not take a button of the same name in another row for the one that was drawn again', async () => {
+        const state = rows();
+        byId('dismiss-b').focus();
+        state.names = ['a', 'c', 'd'];
+        await flushPromises();
+        expect(focused()).toBe('c');
+    });
+});
+
+it('goes to the safe place of the section when a row leaves a list that has none', async () => {
+    const state = show(
+        `<main class="q-page">
+            <h1 id="title">Booking</h1>
+            <section>
+                <h2 id="tickets" tabindex="-1" data-focus-anchor>Tickets</h2>
+                <div class="q-list">
+                    <div v-for="name in state.names" :key="name" class="q-item">
+                        <button :id="'edit-' + name">Edit {{ name }}</button>
+                        <button :id="'remove-' + name">Remove {{ name }}</button>
+                    </div>
+                </div>
+            </section>
+        </main>`,
+        { names: ['a', 'b'] },
+    );
+    byId('remove-a').focus();
+    state.names = ['b'];
+    await flushPromises();
+    expect(focused()).toBe('tickets');
+});
+
+describe('someone who uses a finger', () => {
+    const page = () =>
+        show(
+            `<div>
+                <main class="q-page">
+                    <h1 id="title">{{ state.title }}</h1>
+                    <form v-if="state.hasForm"><input id="search" :disabled="state.isSending" /><button id="send">Send</button></form>
+                </main>
+                <div v-if="state.hasNotice" class="q-notification"><button id="close">Close</button></div>
+            </div>`,
+            { title: 'Bookings', hasForm: true, hasNotice: true, isSending: false },
+        );
+
+    it.each([
+        ['a finger', () => tap('close'), ''],
+        ['a mouse', () => pressBesideNotice(), ''],
+        ['the keyboard', () => (pressTab(), byId('close').focus()), 'search'],
+    ])('does not open the keyboard of the phone after a notice: closed with %s', async (_with, reachNotice, expected) => {
+        const state = page();
+        tap('search');
+        reachNotice();
+        state.hasNotice = false;
+        await flushPromises();
+        expect(focused()).toBe(expected);
+    });
+
+    function pressBesideNotice(): void {
+        byId('close').dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true }));
+        byId('close').focus();
+    }
+
+    it.each([
+        ['a finger', 'touch', ''],
+        ['a mouse, then real keys', 'mouse', 'search'],
+    ])('gets a field back after a refused form only with keys: reached with %s', async (_with, pointerType, expected) => {
+        const state = page();
+        byId('search').dispatchEvent(new PointerEvent('pointerdown', { pointerType, bubbles: true }));
+        byId('search').focus();
+        pressKey('Enter');
+        await keepFocusDuring(document.querySelector('form')!, async () => {
+            // As the browser does when the field turns grey.
+            byId('search').blur();
+            state.isSending = true;
+            await flushPromises();
+            state.isSending = false;
+        });
+        await flushPromises();
+        expect(focused()).toBe(expected);
+    });
+
+    it('sees no outline on a title after « Go », unlike someone who uses Tab', async () => {
+        const state = page();
+        tap('search');
+        pressKey('Enter');
+        state.hasForm = false;
+        await flushPromises();
+        expect(focused()).toBe('title');
+        expect(byId('title').style.outline).toContain('none');
+
+        state.hasForm = true;
+        await nextTick();
+        pressTab();
+        byId('search').focus();
+        expect(byId('title').style.outline).toBe('');
+        state.hasForm = false;
+        await flushPromises();
+        expect(focused()).toBe('title');
+        expect(byId('title').style.outline).toBe('');
+    });
+});
+
 describe('a dialog', () => {
     const page = () =>
         show(
@@ -315,7 +460,7 @@ describe('a dialog', () => {
                     <h1 id="title">Boats</h1>
                     <div class="q-list">
                         <div v-for="name in state.names" :key="name" class="q-item">
-                            <button :id="'open-' + name">{{ name }}</button>
+                            <button :id="'open-' + name" data-row-opener>{{ name }}</button>
                             <button v-if="state.canDelete" :id="'delete-' + name" :disabled="state.isBusy">Delete</button>
                         </div>
                     </div>
@@ -367,10 +512,12 @@ describe('a dialog', () => {
         dropFocusOfDisabled();
         const state = page();
         await open(state);
-        state.isBusy = true;
-        state.dialog = '';
-        await flushPromises();
-        state.isBusy = false;
+        await keepFocusDuring(byId('delete-a'), async () => {
+            state.isBusy = true;
+            state.dialog = '';
+            await flushPromises();
+            state.isBusy = false;
+        });
         await flushPromises();
         expect(focused()).toBe('delete-a');
     });

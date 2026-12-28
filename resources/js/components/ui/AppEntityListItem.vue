@@ -6,6 +6,7 @@
         <q-item-section>
             <component
                 :is="to ? 'RouterLink' : 'button'"
+                data-row-opener
                 class="entity-open text-h6 text-left wrap-anywhere"
                 :aria-labelledby="$slots.status ? `${titleId} ${statusId}` : undefined"
                 :aria-describedby="caption || deletionBlock ? captionId : undefined"

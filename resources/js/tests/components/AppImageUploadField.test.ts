@@ -118,6 +118,19 @@ describe('AppImageUploadField', () => {
         expect(mounted.emitted('cleared')).toBeTruthy();
     });
 
+    it('gives the focus to the name of the field once the image is removed: Enter pressed twice opens nothing', async () => {
+        const mounted = mountField();
+        document.body.append(mounted.element);
+        mounted.findComponent({ name: 'QFile' }).vm.$emit('update:modelValue', imageOf(10, 'a.png', 'image/png'));
+        await flushPromises();
+        const removeButton = mounted.findAll('button').find((button) => button.text() === 'imageUploadField.clear')!;
+        removeButton.element.focus();
+        await removeButton.trigger('click');
+        await flushPromises();
+
+        expect(document.activeElement?.textContent?.trim()).toBe('Upload');
+    });
+
     it('shows an inline error for invalid file types', async () => {
         const mounted = mountField();
         const invalidFile = new File(['binary'], 'notes.txt', { type: 'text/plain' });

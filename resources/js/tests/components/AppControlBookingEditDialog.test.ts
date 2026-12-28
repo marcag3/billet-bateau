@@ -784,6 +784,17 @@ describe('AppControlBookingEditDialog', () => {
             expect(newNotices()).toEqual([['success', 'Billet retiré.']]);
         });
 
+        it('gives the focus to the title of the tickets, not to a button of the next one', async () => {
+            useData({ booking_tickets: [ticket('t1', 'Marie'), ticket('t3', 'Luc')] });
+            await openSheet();
+            button('Retirer le billet de Marie').focus();
+            await press('Retirer le billet de Marie');
+            await answer('Retirer le billet');
+
+            expect(tickets().has('t1')).toBe(false);
+            expect(document.activeElement?.id).toBe('booking-tickets-title');
+        });
+
         it('says that the booking is cancelled with its last ticket', async () => {
             useData({ booking_tickets: [ticket('t3', 'Luc')] });
             await askToRemove('Luc');

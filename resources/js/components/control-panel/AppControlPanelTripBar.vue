@@ -66,7 +66,6 @@ const addedTripIds = ref<ReadonlySet<string>>(new Set());
 const items = computed(() =>
     props.cards.map((card) => {
         const id = String(card.trip.id);
-        const sectionId = controlPanelTripSectionId(id);
         const { shown: taken, capacity } = card.seats;
         const overbooked = overbookedLabel(taken, capacity, t);
         const planned = plannedDepartureTimes(card.trip, card.voyage, props.programTimezone, String(locale.value));
@@ -81,13 +80,12 @@ const items = computed(() =>
 
         return {
             id,
-            sectionId,
             time: planned === null ? time : `${time} → ${planned.clock}`,
             status: TRIP_DISPLAY_STATUS[resolveTripDisplayStatus(card.voyage?.status)],
             seats: seatsTakenShortLabel(taken, capacity),
             isOverbooked: overbooked.length > 0,
             isLate,
-            isVisible: props.visibleSectionIds.includes(sectionId),
+            isVisible: props.visibleSectionIds.includes(controlPanelTripSectionId(id)),
             isAdded: addedTripIds.value.has(id),
             name: [
                 ...(planned === null

@@ -538,7 +538,7 @@ describe('useControlBookingEditForm', () => {
                 await flushPromises();
                 // The guest shows on board at once.
                 expect(boarded()).toEqual(['ticket-1']);
-                expect(form.checkIn.hasBoarded.value).toBe(true);
+                expect(form.checkIn.canUndoCheckIn.value).toBe(true);
                 expect([form.tripId.value, form.settledLocks.value.tripReason]).toEqual(['trip-2', '']);
 
                 await answer(error);

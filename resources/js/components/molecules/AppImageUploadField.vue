@@ -1,6 +1,6 @@
 <template>
     <section class="column gap-1">
-        <div v-if="label.length > 0" class="text-caption text-grey-9">
+        <div v-if="label.length > 0" class="text-caption text-grey-9" tabindex="-1" data-focus-anchor>
             {{ label }}
         </div>
 
@@ -24,7 +24,6 @@
                 :class="(disabled || isUploading) && 'cursor-not-allowed'"
                 role="button"
                 tabindex="0"
-                data-focus-anchor
                 :aria-label="dropzoneAriaLabel"
                 :aria-invalid="isToCorrect || undefined"
                 :aria-describedby="fieldError.length > 0 ? errorId : undefined"

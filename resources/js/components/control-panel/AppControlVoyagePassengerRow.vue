@@ -5,6 +5,7 @@
             <div class="row no-wrap items-center">
                 <q-btn
                     v-if="hasBooking"
+                    data-row-opener
                     flat
                     dense
                     color="primary"
