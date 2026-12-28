@@ -102,17 +102,14 @@ import PublicProgramBanner from '../components/public-program/PublicProgramBanne
 import PublicProgramBookingContactStep from '../components/public-program/PublicProgramBookingContactStep.vue';
 import PublicProgramBookingTicketsStep from '../components/public-program/PublicProgramBookingTicketsStep.vue';
 import PublicProgramBookingTripStep from '../components/public-program/PublicProgramBookingTripStep.vue';
-import {
-    PublicApiRequestError,
-    fetchPublicJson,
-    postPublicJson,
-    publicApiErrorStatus,
-} from '../services/publicApi';
+import { JsonRequestError, requestErrorStatus } from '../services/http.client';
+import { fetchPublicJson, postPublicJson } from '../services/publicApi';
 import { useCustomerPrefill } from '../composables/useCustomerPrefill';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { cleanText } from '../utilities/clean-text';
+import { describeError } from '../utilities/describe-error';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { GUEST_ANSWER_MAX_LENGTH, validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
@@ -389,13 +386,15 @@ async function load(): Promise<void> {
     errorMessage.value = '';
     isLoadFailed.value = false;
     if (programResult.status === 'rejected') {
-        isLoadFailed.value = publicApiErrorStatus(programResult.reason) !== 404;
-        errorMessage.value = t(isLoadFailed.value ? 'publicProgram.loadFailed' : 'publicProgram.notFound');
+        isLoadFailed.value = requestErrorStatus(programResult.reason) !== 404;
+        errorMessage.value = isLoadFailed.value
+            ? describeError(programResult.reason, t('publicProgram.loadFailed'))
+            : t('publicProgram.notFound');
     } else if (!programResult.value.data) {
         errorMessage.value = t('publicProgram.notFound');
     } else if (optionsResult.status === 'rejected') {
         isLoadFailed.value = true;
-        errorMessage.value = t('publicBooking.loadOptionsError');
+        errorMessage.value = describeError(optionsResult.reason, t('publicBooking.loadOptionsError'));
     } else {
         program.value = programResult.value.data;
         restoreBooking(optionsResult.value);
@@ -539,13 +538,11 @@ const book = handleSubmit(async (values) => {
                 await finishBooking((j as { data: CreatedBookingPayload }).data);
             }
         } else {
-            submitError.value = t('publicBooking.loadOptionsError');
+            submitError.value = t('publicBooking.bookFailed');
         }
-    } catch (e) {
-        if (!(e instanceof PublicApiRequestError)) {
-            submitError.value = t('publicBooking.loadOptionsError');
-        } else if (!showRefusedFields(e.payload.errors ?? {})) {
-            submitError.value = e.message.length > 0 ? e.message : t('publicBooking.loadOptionsError');
+    } catch (error) {
+        if (!(error instanceof JsonRequestError && showRefusedFields(error.fieldErrors))) {
+            submitError.value = describeError(error, t('publicBooking.bookFailed'));
         }
     }
 });

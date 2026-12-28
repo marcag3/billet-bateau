@@ -11,7 +11,8 @@ const { fetchPublicJsonMock, postPublicJsonMock } = vi.hoisted(() => ({
     postPublicJsonMock: vi.fn(),
 }));
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('vue-i18n')>()),
     useI18n: () => ({ locale: { value: 'en' }, t: (key: string) => key }),
 }));
 
@@ -22,8 +23,6 @@ vi.mock('vue-router', () => ({
 vi.mock('../../services/publicApi', () => ({
     fetchPublicJson: fetchPublicJsonMock,
     postPublicJson: postPublicJsonMock,
-    publicApiErrorStatus: () => null,
-    PublicApiRequestError: class PublicApiRequestError extends Error { },
 }));
 
 async function mountPage() {

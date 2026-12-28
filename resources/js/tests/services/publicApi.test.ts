@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ServerUnreachableError, UnexplainedRequestError } from '../../services/http.client';
 import { fetchPublicJson, sendPublicJson } from '../../services/publicApi';
 import { setLocale } from '../../utilities/i18n';
+
+const PATH = '/api/public/programs/lake/bookings';
 
 describe('public API requests', () => {
     afterEach(() => {
@@ -20,12 +23,40 @@ describe('public API requests', () => {
         expect(languages).toEqual(['fr', 'fr']);
     });
 
-    it('leave the sentence to the page when the server gives none', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', { status: 500 })));
+    it.each([
+        ['nothing', () => new Response('<html>', { status: 500 })],
+        ['an empty sentence', () => Response.json({ message: '' }, { status: 500 })],
+    ])('leave the sentence to the page when the server gives %s', async (_case, answer) => {
+        vi.stubGlobal('fetch', vi.fn(async () => answer()));
 
-        await expect(sendPublicJson('POST', '/api/public/programs/lake/bookings')).rejects.toMatchObject({
-            status: 500,
-            message: '',
+        for (const request of [fetchPublicJson(PATH), sendPublicJson('POST', PATH)]) {
+            await expect(request).rejects.toBeInstanceOf(UnexplainedRequestError);
+            await expect(request).rejects.toMatchObject({ status: 500 });
+        }
+    });
+
+    it('give the first field that the server refuses, and all of them for the form', async () => {
+        const errors = { contact_email: ['Too many bookings.'], country: ['Unknown country.'] };
+        const payload = { message: 'Too many bookings. (and 1 more error)', errors };
+        vi.stubGlobal('fetch', vi.fn(async () => Response.json(payload, { status: 422 })));
+
+        await expect(sendPublicJson('POST', PATH)).rejects.toMatchObject({
+            status: 422,
+            message: 'Too many bookings.',
+            fieldErrors: errors,
         });
+    });
+
+    it('do not take the login page of a Wi-Fi for an answer of the server', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Sign in</html>')));
+
+        await expect(fetchPublicJson(PATH)).rejects.toBeInstanceOf(ServerUnreachableError);
+        await expect(sendPublicJson('DELETE', PATH)).rejects.toBeInstanceOf(ServerUnreachableError);
+    });
+
+    it('accept a change that the server answers without a text', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+
+        await expect(sendPublicJson('DELETE', PATH)).resolves.toEqual({});
     });
 });

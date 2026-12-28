@@ -4,7 +4,7 @@ import { Quasar } from 'quasar';
 import PublicCustomerLinkPage from '../../pages/PublicCustomerLinkPage.vue';
 import { quasarOptions } from '../../quasar.options';
 import { useCustomerSession } from '../../composables/useCustomerSession';
-import { PublicApiRequestError } from '../../services/publicApi';
+import { JsonRequestError } from '../../services/http.client';
 
 const TOKEN = 'a'.repeat(64);
 const PREVIEW_URL = '/api/customer/link/preview';
@@ -78,7 +78,7 @@ describe('PublicCustomerLinkPage', () => {
         const wrapper = await mountPage();
 
         postPublicJsonMock
-            .mockRejectedValueOnce(new PublicApiRequestError('', 422, {}))
+            .mockRejectedValueOnce(new JsonRequestError('', 422))
             .mockResolvedValueOnce({ valid: false, reason: 'booking_expired' });
         await wrapper.get('[data-testid="use-link"]').trigger('click');
         await flushPromises();
@@ -89,7 +89,7 @@ describe('PublicCustomerLinkPage', () => {
 
     it('says to wait after too many requests, then opens the same link', async () => {
         const customer = { name: 'Alex', email: 'alex@example.com' };
-        const tooMany = new PublicApiRequestError('Too Many Attempts.', 429, {});
+        const tooMany = new JsonRequestError('Too Many Attempts.', 429);
         postPublicJsonMock.mockRejectedValueOnce(tooMany);
         const wrapper = await mountPage();
         expect(wrapper.get('h1').text()).toBe('publicCustomerLink.tooMany');
@@ -142,7 +142,7 @@ describe('PublicCustomerLinkPage', () => {
 
             let answer = (_: unknown) => {};
             postPublicJsonMock
-                .mockRejectedValueOnce(new PublicApiRequestError('', 422, {}))
+                .mockRejectedValueOnce(new JsonRequestError('', 422))
                 .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
             await button.trigger('click');
             await flushPromises();

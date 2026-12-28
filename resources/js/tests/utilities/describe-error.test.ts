@@ -7,6 +7,7 @@ import { sendProgramAdminInvitation } from '../../models/programs/program-invita
 import { fetchProgramMembership } from '../../models/programs/program-membership.api';
 import { LocalDataNotReadyError } from '../../powersync/local-writes';
 import { JsonRequestError, ServerUnreachableError } from '../../services/http.client';
+import { fetchPublicJson, postPublicJson } from '../../services/publicApi';
 import { describeError } from '../../utilities/describe-error';
 import { i18n } from '../../utilities/i18n';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
@@ -23,6 +24,8 @@ const requests: [string, () => Promise<unknown>][] = [
     ['change the password', () => changePassword({ currentPassword: 'a', password: 'b', passwordConfirmation: 'b' })],
     ['invite someone', () => sendProgramAdminInvitation('program', 'a@example.com')],
     ['read the members', () => fetchProgramMembership('program')],
+    ['read a public page', () => fetchPublicJson('/api/public/programs')],
+    ['book', () => postPublicJson('/api/public/programs/lake/bookings', {})],
     ['send an image', () => uploadImageViaPresignedPut(new File(['x'], 'a.png'), '/api/presign')],
 ];
 

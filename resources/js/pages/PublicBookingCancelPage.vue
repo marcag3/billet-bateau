@@ -74,7 +74,8 @@ import {
 } from '../actions/App/Http/Controllers/Api/PublicBookingCancelController';
 import { usePublicBookingPreview } from '../composables/usePublicBookingPreview';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
-import { postPublicJson, PublicApiRequestError } from '../services/publicApi';
+import { postPublicJson } from '../services/publicApi';
+import { describeError } from '../utilities/describe-error';
 import { moveFocusToPageTitle } from '../utilities/focus-after-removal';
 
 const { t } = useI18n();
@@ -140,12 +141,7 @@ async function onConfirmCancel(): Promise<void> {
                     : { name: 'public.home' },
         };
     } catch (error) {
-        if (error instanceof PublicApiRequestError) {
-            errorMessage.value =
-                error.message.length > 0 ? error.message : t('publicBookingCancel.cancelFailed');
-        } else {
-            errorMessage.value = t('publicBookingCancel.cancelFailed');
-        }
+        errorMessage.value = describeError(error, t('publicBookingCancel.cancelFailed'));
     } finally {
         isSubmitting.value = false;
     }

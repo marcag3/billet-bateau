@@ -3,7 +3,10 @@ import {
     fetchFromServer,
     fetchWith419Retry,
     getCsrfHeaders,
+    JsonRequestError,
     parseJsonPayload,
+    ServerUnreachableError,
+    UnexplainedRequestError,
 } from './http.client';
 import { i18n } from '../utilities/i18n';
 
@@ -28,55 +31,42 @@ export function fetchPublicJson(
         credentials: 'same-origin',
         headers: buildPublicHeaders(),
         signal: options.signal,
-    }).then(async (response) => {
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`, { cause: response });
-        }
-        return response.json();
-    });
+    }).then((response) => readPublicAnswer(path, response));
 }
 
-export type PublicApiErrorPayload = {
-    message?: string;
-    errors?: Record<string, string[]>;
+type PublicApiErrorPayload = {
+    message?: unknown;
+    errors?: Record<string, string[]> | null;
 };
 
-/** Its message is empty when the server gives no sentence: the page then has its own. */
-export class PublicApiRequestError extends Error {
-    readonly status: number;
+/** The first refused field says more than the message, which also counts the other ones. */
+function publicRequestError(url: string, status: number, { message, errors }: PublicApiErrorPayload): JsonRequestError {
+    const fieldErrors = errors ?? {};
+    const sentence = Object.values(fieldErrors)[0]?.[0] ?? message;
 
-    readonly payload: PublicApiErrorPayload;
-
-    constructor(message: string, status: number, payload: PublicApiErrorPayload) {
-        super(message);
-        this.name = 'PublicApiRequestError';
-        this.status = status;
-        this.payload = payload;
-    }
+    return typeof sentence === 'string' && sentence !== ''
+        ? new JsonRequestError(sentence, status, fieldErrors)
+        : new UnexplainedRequestError(url, status);
 }
 
-/** HTTP status of a failed public request, null when there was no answer. */
-export function publicApiErrorStatus(error: unknown): number | null {
-    if (error instanceof PublicApiRequestError) {
-        return error.status;
+/**
+ * Rejects with the errors that `describeError()` knows. An answer without error that is not JSON does not come from
+ * the app, but from something in between, such as the login page of a Wi-Fi: nothing was read or changed.
+ */
+async function readPublicAnswer(url: string, response: Response): Promise<unknown> {
+    if (!response.ok) {
+        throw publicRequestError(url, response.status, await parseJsonPayload(response));
     }
 
-    return error instanceof Error && error.cause instanceof Response ? error.cause.status : null;
-}
+    if (response.status === 204) {
+        return {};
+    }
 
-export function formatPublicApiErrorMessage(payload: PublicApiErrorPayload): string {
-    const errors = payload.errors;
-    if (errors != null && typeof errors === 'object') {
-        for (const msgs of Object.values(errors)) {
-            if (Array.isArray(msgs) && msgs.length > 0 && typeof msgs[0] === 'string') {
-                return msgs[0];
-            }
-        }
+    try {
+        return await response.json();
+    } catch (cause) {
+        throw new ServerUnreachableError(url, { cause });
     }
-    if (typeof payload.message === 'string' && payload.message.length > 0) {
-        return payload.message;
-    }
-    return '';
 }
 
 export function postPublicJson(
@@ -108,12 +98,5 @@ export async function sendPublicJson(
         signal: options.signal,
     });
 
-    const json = (await parseJsonPayload(response)) as PublicApiErrorPayload & Record<string, unknown>;
-
-    if (!response.ok) {
-        throw new PublicApiRequestError(formatPublicApiErrorMessage(json), response.status, json);
-    }
-
-    return json;
+    return readPublicAnswer(path, response);
 }
-

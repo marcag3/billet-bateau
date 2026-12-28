@@ -3,7 +3,7 @@ import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-u
 import { Quasar } from 'quasar';
 import PublicCustomerBookingsPage from '../../pages/PublicCustomerBookingsPage.vue';
 import { quasarOptions } from '../../quasar.options';
-import { PublicApiRequestError } from '../../services/publicApi';
+import { JsonRequestError } from '../../services/http.client';
 
 const { fetchPublicJsonMock, sendPublicJsonMock, replaceMock } = vi.hoisted(() => ({
     fetchPublicJsonMock: vi.fn(),
@@ -214,7 +214,7 @@ describe('PublicCustomerBookingsPage', () => {
     });
 
     it('keeps the booking and offers the trips again when the new one is full', async () => {
-        sendPublicJsonMock.mockRejectedValue(new PublicApiRequestError('', 422, { errors: { trip_id: ['Full'] } }));
+        sendPublicJsonMock.mockRejectedValue(new JsonRequestError('', 422, { trip_id: ['Full'] }));
         const wrapper = await mountPage([booking('open')]);
         await wrapper.get('[data-testid="change-trip"]').trigger('click');
         await flushPromises();
@@ -227,7 +227,7 @@ describe('PublicCustomerBookingsPage', () => {
     });
 
     it('asks to sign in again when the session ended', async () => {
-        sendPublicJsonMock.mockRejectedValue(new PublicApiRequestError('', 401, {}));
+        sendPublicJsonMock.mockRejectedValue(new JsonRequestError('', 401));
         const wrapper = await mountPage([booking('open')]);
         await wrapper.get('[data-testid="cancel"]').trigger('click');
         await flushPromises();
@@ -279,7 +279,7 @@ describe('PublicCustomerBookingsPage', () => {
         });
 
         it('moves the focus to the title when the booking is gone', async () => {
-            sendPublicJsonMock.mockRejectedValue(new PublicApiRequestError('', 404, {}));
+            sendPublicJsonMock.mockRejectedValue(new JsonRequestError('', 404));
             const wrapper = await mountPage([booking('a'), booking('b')]);
             await openFrom(button(wrapper, 'reduce'));
             await clickInDialog('[aria-label="publicBooking.removeTicket"]');
@@ -319,7 +319,7 @@ describe('PublicCustomerBookingsPage', () => {
     });
 
     it('keeps the focus in the dialog when a trip is chosen, then refused', async () => {
-        sendPublicJsonMock.mockRejectedValue(new PublicApiRequestError('', 422, { errors: { trip_id: ['Full'] } }));
+        sendPublicJsonMock.mockRejectedValue(new JsonRequestError('', 422, { trip_id: ['Full'] }));
         const wrapper = await mountPage([booking('open')]);
         await wrapper.get('[data-testid="change-trip"]').trigger('click');
         await flushPromises();
@@ -332,7 +332,7 @@ describe('PublicCustomerBookingsPage', () => {
     });
 
     it('closes the dialog when the session ended, since nothing can be saved any more', async () => {
-        sendPublicJsonMock.mockRejectedValue(new PublicApiRequestError('', 401, {}));
+        sendPublicJsonMock.mockRejectedValue(new JsonRequestError('', 401));
         const wrapper = await mountPage([booking('open')]);
         await wrapper.get('[data-testid="reduce"]').trigger('click');
         await flushPromises();
@@ -405,7 +405,7 @@ describe('PublicCustomerBookingsPage', () => {
 
         it.each([
             ['without network', new Error('offline')],
-            ['after too many requests', new Error('HTTP 429', { cause: new Response(null, { status: 429 }) })],
+            ['after too many requests', new JsonRequestError('Too many requests.', 429)],
         ])('keeps what the page shows %s', async (_, error) => {
             const wrapper = await mountPage([booking('open')]);
             fetchPublicJsonMock.mockClear().mockRejectedValue(error);
@@ -449,7 +449,7 @@ describe('PublicCustomerBookingsPage', () => {
 
         it('asks to sign in when the session ended in another tab', async () => {
             await mountPage([booking('open')]);
-            fetchPublicJsonMock.mockRejectedValue(new Error('HTTP 401', { cause: new Response(null, { status: 401 }) }));
+            fetchPublicJsonMock.mockRejectedValue(new JsonRequestError('Unauthenticated.', 401));
 
             await comeBack();
 
@@ -562,7 +562,7 @@ describe('PublicCustomerBookingsPage', () => {
 
         it('gives the reason of the server when it can no longer be confirmed', async () => {
             const wrapper = await mountPage([onHold('held')]);
-            sendPublicJsonMock.mockRejectedValue(new PublicApiRequestError('The time has passed.', 422, {}));
+            sendPublicJsonMock.mockRejectedValue(new JsonRequestError('The time has passed.', 422));
             fetchPublicJsonMock.mockResolvedValue({ data: [] });
 
             await holdCards(wrapper)[0].get('[data-testid="confirm"]').trigger('click');
@@ -570,6 +570,22 @@ describe('PublicCustomerBookingsPage', () => {
 
             expect(notices()).toContain('The time has passed.');
             expect(holdCards(wrapper)).toHaveLength(0);
+        });
+
+        it.each([
+            ['the server breaks down', new JsonRequestError('Server Error', 500), 'publicCustomerBookings.changeFailed'],
+            ['there are too many requests', new JsonRequestError('Too many requests.', 429), 'Too many requests.'],
+            ['it is gone', new JsonRequestError('Not found.', 404), 'publicCustomerBookings.holdGone'],
+        ])('says what to do when %s', async (_, error, sentence) => {
+            vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const wrapper = await mountPage([onHold('held')]);
+            sendPublicJsonMock.mockRejectedValue(error);
+
+            await holdCards(wrapper)[0].get('[data-testid="confirm"]').trigger('click');
+            await flushPromises();
+
+            expect(notices()).toContain(sentence);
+            expect(notices()).not.toContain('Server Error');
         });
 
         it('says that the seats were released when the deadline passes on the page', async () => {

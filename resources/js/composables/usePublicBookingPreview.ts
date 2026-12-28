@@ -1,5 +1,7 @@
 import { onMounted, ref, watch, type Ref } from 'vue';
-import { fetchPublicJson, publicApiErrorStatus } from '../services/publicApi';
+import { requestErrorStatus } from '../services/http.client';
+import { fetchPublicJson } from '../services/publicApi';
+import { describeError } from '../utilities/describe-error';
 
 export type PublicBookingPreview = {
     id: string;
@@ -79,9 +81,9 @@ export function usePublicBookingPreview(options: {
 
             preview.value = toPublicBookingPreview(payload.data ?? {});
         } catch (error) {
-            isLoadFailed.value = publicApiErrorStatus(error) !== 404;
+            isLoadFailed.value = requestErrorStatus(error) !== 404;
             errorMessage.value = isLoadFailed.value
-                ? options.loadFailedMessage()
+                ? describeError(error, options.loadFailedMessage())
                 : options.reasonToMessage('invalid');
         } finally {
             loading.value = false;

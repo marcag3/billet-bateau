@@ -24,7 +24,8 @@ import AppForm from '../components/ui/AppForm.vue';
 import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { createForgotPasswordFormSchema, type ForgotPasswordFormValues } from '../models/auth.validation';
-import { postPublicJson, PublicApiRequestError } from '../services/publicApi';
+import { postPublicJson } from '../services/publicApi';
+import { describeError } from '../utilities/describe-error';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 
 const { t, locale } = useI18n();
@@ -49,11 +50,7 @@ const onSubmit = handleSubmit(async (values) => {
         });
         sentTo.value = values.email.trim();
     } catch (error) {
-        errorMessage.value = t(
-            error instanceof PublicApiRequestError && error.status === 429
-                ? 'publicCustomerLogin.tooMany'
-                : 'publicCustomerLogin.failed',
-        );
+        errorMessage.value = describeError(error, t('publicCustomerLogin.failed'));
     }
 });
 </script>

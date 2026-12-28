@@ -13,8 +13,8 @@
             <q-spinner color="primary" size="48px" />
         </div>
 
-        <AppAlertBanner v-else-if="isLoadFailed" variant="error">
-            {{ t('publicCustomerBookings.loadFailed') }}
+        <AppAlertBanner v-else-if="loadError !== ''" variant="error">
+            {{ loadError }}
             <template #action>
                 <q-btn flat no-caps :label="t('publicCustomerBookings.retry')" @click="retry" />
             </template>
@@ -85,7 +85,8 @@ import { useCustomerSession } from '../composables/useCustomerSession';
 import { useHoldRefresh } from '../composables/useHoldRefresh';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import type { BookingTripOption } from '../models/public-booking/public-booking.types';
-import { PublicApiRequestError, publicApiErrorStatus } from '../services/publicApi';
+import { JsonRequestError, requestErrorStatus } from '../services/http.client';
+import { describeError } from '../utilities/describe-error';
 import { formatDepartureLabel } from '../utilities/program-timezone-datetime';
 import { formatBookingTotal } from '../utilities/ticket-type-display';
 
@@ -103,7 +104,7 @@ const { bookings, load, loadTrips, changeTrip, reduce, confirm, cancel } = useCu
 usePublicPageTitle(() => t('publicCustomerBookings.title'));
 
 const isLoading = ref(true);
-const isLoadFailed = ref(false);
+const loadError = ref('');
 const isSaving = ref(false);
 const confirmingId = ref('');
 /** The time to confirm a booking passed while the page was open. */
@@ -145,7 +146,7 @@ function departureLabel(booking: CustomerBooking): string {
 
 /** Whether the session ended, in which case the customer signs in again. */
 function leaveIfSignedOut(error: unknown): boolean {
-    if (publicApiErrorStatus(error) !== 401) {
+    if (requestErrorStatus(error) !== 401) {
         return false;
     }
 
@@ -157,12 +158,14 @@ function leaveIfSignedOut(error: unknown): boolean {
 }
 
 async function refresh(): Promise<void> {
-    isLoadFailed.value = false;
+    loadError.value = '';
 
     try {
         await load();
     } catch (error) {
-        isLoadFailed.value = !leaveIfSignedOut(error);
+        if (!leaveIfSignedOut(error)) {
+            loadError.value = describeError(error, t('publicCustomerBookings.loadFailed'));
+        }
     } finally {
         isLoading.value = false;
     }
@@ -209,7 +212,7 @@ async function refreshQuietly(): Promise<void> {
         return;
     }
 
-    isLoadFailed.value = false;
+    loadError.value = '';
     hasHoldExpired.value ||= before.some((booking) => holdEnd(booking) <= Date.now() && find(booking) === undefined);
 }
 
@@ -239,7 +242,7 @@ function restoreFocus({ element, card }: FocusedPlace, focusOtherwise = focusTit
 }
 
 // What had the focus may move in the page, or leave it.
-watch([bookings, isLoading, isLoadFailed], async () => {
+watch([bookings, isLoading, loadError], async () => {
     const place = focusedPlace();
     await nextTick();
     if (place !== null) {
@@ -307,27 +310,28 @@ function defaultRefusalMessage(): string {
     return t('publicCustomerBookings.changeRefused');
 }
 
-/** The server knows why: the time has passed, or the trip was cancelled. */
+/** The server knows why, unless the booking is gone: the time has passed, or the trip was cancelled. */
 function holdRefusalMessage(error: unknown): string {
-    return publicApiErrorStatus(error) === 422 && error instanceof Error && error.message !== ''
-        ? error.message
-        : t('publicCustomerBookings.holdGone');
+    const holdGone = t('publicCustomerBookings.holdGone');
+    return requestErrorStatus(error) === 422 ? describeError(error, holdGone) : holdGone;
 }
 
 async function showRefusal(error: unknown, refusalMessage: (error: unknown) => string): Promise<void> {
-    if (error instanceof PublicApiRequestError && error.payload.errors?.trip_id !== undefined) {
+    if (error instanceof JsonRequestError && error.fieldErrors.trip_id !== undefined) {
         dialogError.value = t('publicCustomerBookings.tripRefused');
         selected.value = bookings.value.find(({ summary }) => summary.id === selectedId.value) ?? selected.value;
         await refreshTrips();
         return;
     }
 
-    const status = publicApiErrorStatus(error);
+    const status = requestErrorStatus(error);
     isDialogOpen.value = false;
     $q.notify({
         type: 'negative',
         message:
-            status === 422 || status === 404 ? refusalMessage(error) : t('publicCustomerBookings.changeFailed'),
+            status === 422 || status === 404
+                ? refusalMessage(error)
+                : describeError(error, t('publicCustomerBookings.changeFailed')),
     });
 }
 
@@ -352,7 +356,7 @@ async function refreshTrips(): Promise<void> {
         trips.value = await loadTrips(selectedId.value);
     } catch (error) {
         if (!leaveIfSignedOut(error)) {
-            dialogError.value ||= t('publicCustomerBookings.tripsFailed');
+            dialogError.value ||= describeError(error, t('publicCustomerBookings.tripsFailed'));
         }
     }
 }

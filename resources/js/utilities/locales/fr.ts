@@ -447,6 +447,7 @@ export default {
     publicBooking: {
         loadOptionsError:
             "Impossible de charger les options de réservation. Réessayez plus tard.",
+        bookFailed: "Impossible de faire cette réservation. Réessayez plus tard.",
         noTrips: "Aucune sortie à venir n'est disponible pour le moment.",
         noTicketTypes: "Aucun type de billet n'est disponible pour ce programme.",
         stepTrip: "Choisir une sortie",
@@ -515,7 +516,7 @@ export default {
             "Courriel renvoyé à {email}. Attendez une minute avant d'en demander un autre.",
         emailCorrected:
             "Adresse corrigée. Un nouveau courriel a été envoyé à {email}. Le lien du précédent ne fonctionne plus.",
-        emailRequestFailed: "La demande a échoué. Vérifiez votre connexion et réessayez.",
+        emailRequestFailed: "La demande a échoué. Réessayez plus tard.",
         expiredTitle: "Places libérées",
         expiredBody:
             "Le délai pour confirmer est passé et vos places sont offertes à d'autres. Vous pouvez réserver de nouveau.",
@@ -619,7 +620,6 @@ export default {
         subtitle: "Entrez l'adresse courriel de votre réservation pour recevoir un lien de connexion.",
         submit: "Recevoir un lien",
         sent: "Si {email} a un compte ou une réservation confirmée, un lien de connexion vient d'être envoyé.",
-        tooMany: "Trop de demandes. Réessayez plus tard.",
         failed: "Impossible d'envoyer le lien. Réessayez plus tard.",
     },
     publicCustomerBookings: {

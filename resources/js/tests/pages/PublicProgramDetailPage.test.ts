@@ -33,8 +33,6 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 vi.mock('../../services/publicApi', () => ({
     fetchPublicJson: fetchPublicJsonMock,
     postPublicJson: postPublicJsonMock,
-    publicApiErrorStatus: () => null,
-    PublicApiRequestError: class PublicApiRequestError extends Error { },
 }));
 
 /** The prices and its trip changed since the page loaded. */

@@ -60,7 +60,9 @@ import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { toPublicBookingPreview, type PublicBookingPreview } from '../composables/usePublicBookingPreview';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
-import { postPublicJson, publicApiErrorStatus } from '../services/publicApi';
+import { requestErrorStatus } from '../services/http.client';
+import { postPublicJson } from '../services/publicApi';
+import { describeError } from '../utilities/describe-error';
 import { moveFocusToPageTitle } from '../utilities/focus-after-removal';
 
 /**
@@ -112,7 +114,7 @@ function refuse(refusal: string): void {
 
 /** Too many requests say nothing about the link: it works again a minute later. */
 function failureMessage(error: unknown, otherwise: string): string {
-    return publicApiErrorStatus(error) === 429 ? t('publicCustomerLink.tooMany') : otherwise;
+    return requestErrorStatus(error) === 429 ? t('publicCustomerLink.tooMany') : describeError(error, otherwise);
 }
 
 async function load(): Promise<void> {
@@ -159,7 +161,7 @@ async function onUse(): Promise<void> {
         setFromPayload(await postPublicJson(consumeLink.url(), { token: token.value }));
         isDone.value = true;
     } catch (error) {
-        if (publicApiErrorStatus(error) === 422) {
+        if (requestErrorStatus(error) === 422) {
             // The delay passed while the page was open: read the reason again. The card, with its button, stays meanwhile.
             await load();
         } else {

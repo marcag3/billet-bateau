@@ -6,7 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import type { CreatedBookingPayload } from '../../models/public-booking/public-booking.types';
 import PublicProgramDetailPage from '../../pages/PublicProgramDetailPage.vue';
 import { quasarOptions } from '../../quasar.options';
-import { PublicApiRequestError } from '../../services/publicApi';
+import { JsonRequestError } from '../../services/http.client';
 import en from '../../utilities/locales/en';
 import fr from '../../utilities/locales/fr';
 import { keepPublicBooking, readKeptPublicBooking } from '../../utilities/public-booking-storage';
@@ -71,7 +71,7 @@ const button = (wrapper: VueWrapper, label: string) => wrapper.findAll('button')
 const emailField = (wrapper: VueWrapper) => wrapper.get<HTMLInputElement>('input[type="email"]');
 const status = (wrapper: VueWrapper) => wrapper.get('[data-testid="hold-status"]').text();
 const requestsTo = (path: string) => mocks.postPublicJson.mock.calls.filter(([url]) => url === path).map(([, body]) => body);
-const refusal = (errors: Record<string, string[]>) => new PublicApiRequestError(Object.values(errors)[0][0], 422, { errors });
+const refusal = (errors: Record<string, string[]>) => new JsonRequestError(Object.values(errors)[0][0], 422, errors);
 
 async function press(wrapper: VueWrapper, label: string): Promise<void> {
     const target = button(wrapper, label)!;
@@ -143,6 +143,24 @@ describe('a booking on hold', () => {
             "Attendez encore 40 secondes avant d'en demander un autre.",
         );
         expect(status(wrapper)).toBe('');
+    });
+
+    it('does not show the text of an outage, whether the email is sent again or corrected', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const wrapper = await openBooking();
+        answers[RESEND] = answers[CORRECT] = () => {
+            throw new JsonRequestError('Server Error', 500);
+        };
+        const alerts = () => wrapper.findAll('[role="alert"]').map((alert) => alert.text());
+
+        await press(wrapper, 'Renvoyer le courriel');
+        expect(alerts()).toContain(fr.publicBooking.emailRequestFailed);
+
+        await correctTo(wrapper, 'julie@example.com');
+        await vi.waitFor(() => expect(requestsTo(CORRECT)).toHaveLength(1));
+        await vi.waitFor(() => expect(alerts()).toContain(fr.publicBooking.emailRequestFailed));
+        expect(wrapper.text()).not.toContain('Server Error');
+        expect(emailField(wrapper).element.value).toBe('julie@example.com');
     });
 
     it('corrects the address, shows it, and keeps it with the secret', async () => {

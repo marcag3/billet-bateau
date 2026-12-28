@@ -1,7 +1,6 @@
 import { readonly, ref } from 'vue';
 import { destroy, show } from '../actions/App/Http/Controllers/Api/CustomerSessionController';
-import { requestJson } from '../services/http.client';
-import { fetchPublicJson } from '../services/publicApi';
+import { fetchPublicJson, sendPublicJson } from '../services/publicApi';
 
 export type SignedInCustomer = { name: string; email: string };
 
@@ -26,7 +25,7 @@ export function useCustomerSession() {
     }
 
     async function signOut(): Promise<void> {
-        await requestJson(destroy.url(), { method: 'DELETE', withCsrf: true });
+        await sendPublicJson('DELETE', destroy.url());
         customer.value = null;
     }
 

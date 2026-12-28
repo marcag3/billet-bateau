@@ -45,7 +45,7 @@ type CustomerBookingPayload = {
     min_tickets: number;
 };
 
-/** Bookings of the signed-in customer. Requests throw: see `publicApiErrorStatus()`. */
+/** Bookings of the signed-in customer. Requests throw: see `requestErrorStatus()`. */
 export function useCustomerBookings() {
     const bookings = ref<CustomerBooking[]>([]);
     let loadCount = 0;

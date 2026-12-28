@@ -205,10 +205,14 @@ function withFreshCsrfHeaders(init: RequestInit): RequestInit {
 export class JsonRequestError extends Error {
     readonly status: number;
 
-    constructor(message: string, status: number) {
+    /** What the server refused, by field. Only the requests of the public pages fill it. */
+    readonly fieldErrors: Record<string, string[]>;
+
+    constructor(message: string, status: number, fieldErrors: Record<string, string[]> = {}) {
         super(message);
         this.name = 'JsonRequestError';
         this.status = status;
+        this.fieldErrors = fieldErrors;
     }
 }
 
@@ -217,6 +221,11 @@ export class UnexplainedRequestError extends JsonRequestError {
     constructor(url: string, status: number) {
         super(`Request to ${url} failed with ${status}`, status);
     }
+}
+
+/** HTTP status of the answer, null when the server did not answer. */
+export function requestErrorStatus(error: unknown): number | null {
+    return error instanceof JsonRequestError ? error.status : null;
 }
 
 function requestError(url: string, payload: unknown, status: number): JsonRequestError {

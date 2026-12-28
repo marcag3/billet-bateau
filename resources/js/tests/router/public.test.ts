@@ -109,12 +109,13 @@ describe('public site', () => {
     });
 
     it.each([
-        ['/', 'Unable to load programs', { data: [{ id: 'p1', name: 'Harbor Tours' }] }, 'Harbor Tours'],
-        ['/programs/harbor', 'Unable to load this program', { data: { trips: [], ticket_types: [] } }, 'No upcoming trips'],
-        [`/bookings/cancel/${TOKEN}`, 'Unable to load this booking', { valid: true }, 'Confirm cancellation'],
-        [`/bookings/confirm/${TOKEN}`, 'Unable to load this booking', { valid: true }, "I'm coming"],
-        [`/customer/link#${TOKEN}`, 'Unable to check this link', { valid: false, reason: 'used' }, 'already used'],
-    ])('loads %s again after a network failure', async (address, message, payload, loaded) => {
+        ['/', { data: [{ id: 'p1', name: 'Harbor Tours' }] }, 'Harbor Tours'],
+        ['/programs/harbor', { data: { trips: [], ticket_types: [] } }, 'No upcoming trips'],
+        [`/bookings/cancel/${TOKEN}`, { valid: true }, 'Confirm cancellation'],
+        [`/bookings/confirm/${TOKEN}`, { valid: true }, "I'm coming"],
+        [`/customer/link#${TOKEN}`, { valid: false, reason: 'used' }, 'already used'],
+    ])('loads %s again after a network failure', async (address, payload, loaded) => {
+        const message = 'The server is out of reach.';
         answerWith(failNetwork);
         await open(address);
         expect(pageText()).toContain(message);

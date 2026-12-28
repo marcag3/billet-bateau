@@ -33,7 +33,8 @@ import {
     createPublicBookingEmailFormSchema,
     type PublicBookingEmailFormValues,
 } from '../../models/public-booking/public-booking.validation';
-import { PublicApiRequestError } from '../../services/publicApi';
+import { JsonRequestError } from '../../services/http.client';
+import { describeError } from '../../utilities/describe-error';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
 import AppForm from '../ui/AppForm.vue';
@@ -85,21 +86,13 @@ async function closeForm(): Promise<void> {
     (correctButtonRef.value?.$el as HTMLElement | undefined)?.focus();
 }
 
-/** What the server refused, or a sentence for a request that failed. */
-function refusalOf(error: unknown): { field: string; message: string } {
-    if (!(error instanceof PublicApiRequestError) || (error.status !== 422 && error.status !== 429)) {
-        return { field: '', message: t('publicBooking.emailRequestFailed') };
-    }
-    return { field: error.payload.errors?.contact_email?.[0] ?? '', message: error.message };
-}
-
 async function onResend(): Promise<void> {
     clearMessages();
     try {
         await props.resend();
         statusMessage.value = t('publicBooking.emailResent', { email: props.email });
     } catch (error) {
-        errorMessage.value = refusalOf(error).message;
+        errorMessage.value = describeError(error, t('publicBooking.emailRequestFailed'));
         emit('refused');
     }
 }
@@ -111,11 +104,11 @@ const send = handleSubmit(async ({ contact_email: email }) => {
         statusMessage.value = t(isSameAddress ? 'publicBooking.emailResent' : 'publicBooking.emailCorrected', { email });
         await closeForm();
     } catch (error) {
-        const { field, message } = refusalOf(error);
-        if (field !== '') {
-            setErrors({ contact_email: field });
+        const refusedEmail = error instanceof JsonRequestError ? error.fieldErrors.contact_email?.[0] : undefined;
+        if (refusedEmail !== undefined) {
+            setErrors({ contact_email: refusedEmail });
         } else {
-            errorMessage.value = message;
+            errorMessage.value = describeError(error, t('publicBooking.emailRequestFailed'));
             emit('refused');
         }
     }

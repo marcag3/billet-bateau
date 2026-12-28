@@ -100,8 +100,10 @@ export function useSyncHealth() {
             isConnected: syncFacts.value.isConnected,
             hasSynced: syncFacts.value.hasSynced,
             waitingCount: outboxPendingCount.value,
+            /* eslint-disable no-restricted-syntax -- These texts are for us. */
             uploadError: syncFacts.value.uploadError?.message ?? "",
             downloadError: syncFacts.value.downloadError?.message ?? "",
+            /* eslint-enable no-restricted-syntax */
         })),
     });
 }

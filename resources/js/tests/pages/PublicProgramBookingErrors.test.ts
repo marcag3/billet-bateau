@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/vue';
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -5,13 +6,14 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import PublicProgramDetailPage from '../../pages/PublicProgramDetailPage.vue';
 import { quasarOptions } from '../../quasar.options';
-import { PublicApiRequestError } from '../../services/publicApi';
+import { JsonRequestError } from '../../services/http.client';
 import en from '../../utilities/locales/en';
 import fr from '../../utilities/locales/fr';
 import { keepPublicBooking } from '../../utilities/public-booking-storage';
 
 const mocks = vi.hoisted(() => ({ fetchPublicJson: vi.fn(), postPublicJson: vi.fn() }));
 
+vi.mock('@sentry/vue', () => ({ captureException: vi.fn() }));
 vi.mock('../../services/publicApi', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../services/publicApi')>()),
     ...mocks,
@@ -224,7 +226,7 @@ describe('errors of a public booking', () => {
     it('shows a refusal of the server at its field, until the field changes', async () => {
         const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });
         const errors = { contact_email: ['Trop de réservations.'], 'custom_answers.0': ['Réponse trop longue.'] };
-        mocks.postPublicJson.mockRejectedValue(new PublicApiRequestError('Trop de réservations.', 422, { errors }));
+        mocks.postPublicJson.mockRejectedValue(new JsonRequestError('Trop de réservations.', 422, errors));
 
         await book(wrapper);
         expect(errorsOf(wrapper)).toEqual(['Trop de réservations.', 'Réponse trop longue.']);
@@ -239,11 +241,25 @@ describe('errors of a public booking', () => {
     it('shows a refusal that has no field above the buttons', async () => {
         const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });
         const errors = { ticket_quantities: ['Plus assez de places.'] };
-        mocks.postPublicJson.mockRejectedValue(new PublicApiRequestError('Plus assez de places.', 422, { errors }));
+        mocks.postPublicJson.mockRejectedValue(new JsonRequestError('Plus assez de places.', 422, errors));
 
         await book(wrapper);
 
         expect(wrapper.get('form .q-banner[role="alert"]').text()).toBe('Plus assez de places.');
         expect(errorsOf(wrapper)).toEqual([]);
+    });
+
+    it('says that the booking failed when the server breaks down, and keeps what was typed', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });
+        const outage = new JsonRequestError('Server Error', 500);
+        mocks.postPublicJson.mockRejectedValue(outage);
+
+        await book(wrapper);
+
+        expect(wrapper.get('form .q-banner[role="alert"]').text()).toBe(fr.publicBooking.bookFailed);
+        expect(wrapper.text()).not.toContain('Server Error');
+        expect(wrapper.get<HTMLInputElement>('[aria-label="Nom du contact"]').element.value).toBe('Julie');
+        expect(vi.mocked(Sentry.captureException).mock.calls).toEqual([[outage]]);
     });
 });

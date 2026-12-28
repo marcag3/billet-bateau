@@ -436,6 +436,7 @@ export default {
     },
     publicBooking: {
         loadOptionsError: "Unable to load booking options. Please try again later.",
+        bookFailed: "Unable to make this booking. Please try again later.",
         noTrips: "No upcoming trips are available for booking yet.",
         noTicketTypes: "No ticket types are available for this program.",
         stepTrip: "Choose a trip",
@@ -503,7 +504,7 @@ export default {
             "Email sent again to {email}. Wait one minute before you ask for another one.",
         emailCorrected:
             "Address corrected. A new email was sent to {email}. The link in the previous one no longer works.",
-        emailRequestFailed: "The request failed. Check your connection and try again.",
+        emailRequestFailed: "The request failed. Please try again later.",
         expiredTitle: "Seats released",
         expiredBody:
             "The time to confirm has passed and your seats are offered to others. You can book again.",
@@ -607,7 +608,6 @@ export default {
         subtitle: "Enter the email address of your booking to receive a sign-in link.",
         submit: "Send me a link",
         sent: "If {email} has an account or a confirmed booking, a sign-in link has just been sent.",
-        tooMany: "Too many requests. Please try again later.",
         failed: "Unable to send the link. Please try again later.",
     },
     publicCustomerBookings: {

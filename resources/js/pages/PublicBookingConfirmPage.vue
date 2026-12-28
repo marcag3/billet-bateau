@@ -68,7 +68,8 @@ import {
 } from '../actions/App/Http/Controllers/Api/PublicBookingAttendanceController';
 import { usePublicBookingPreview } from '../composables/usePublicBookingPreview';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
-import { postPublicJson, PublicApiRequestError } from '../services/publicApi';
+import { postPublicJson } from '../services/publicApi';
+import { describeError } from '../utilities/describe-error';
 import { moveFocusToPageTitle } from '../utilities/focus-after-removal';
 
 const { t } = useI18n();
@@ -116,10 +117,7 @@ async function onConfirm(): Promise<void> {
         await postPublicJson(confirmAttendance.url(token.value), {});
         preview.value = { ...preview.value, attendanceConfirmed: true };
     } catch (error) {
-        errorMessage.value =
-            error instanceof PublicApiRequestError && error.message.length > 0
-                ? error.message
-                : t('publicBookingConfirm.confirmFailed');
+        errorMessage.value = describeError(error, t('publicBookingConfirm.confirmFailed'));
     } finally {
         isSubmitting.value = false;
     }

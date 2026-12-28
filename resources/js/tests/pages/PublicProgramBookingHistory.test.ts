@@ -16,8 +16,6 @@ const { fetchPublicJsonMock, postPublicJsonMock } = vi.hoisted(() => ({
 vi.mock('../../services/publicApi', () => ({
     fetchPublicJson: fetchPublicJsonMock,
     postPublicJson: postPublicJsonMock,
-    publicApiErrorStatus: () => null,
-    PublicApiRequestError: class PublicApiRequestError extends Error {},
 }));
 
 const trip = (id: string, seats = 10) => ({

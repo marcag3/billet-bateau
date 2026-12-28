@@ -104,9 +104,15 @@ const localWriteSyntax = {
     message: 'Write with `writeLocally()` of `powersync/local-writes.ts`: it also says when the data is not ready.',
 };
 
+// By its name, or under any name when it is tested with `instanceof`. The rules do not know the types.
+const errorName = '/^(e|err|cause|reason|failure)$|[eE]rror$/';
 const shownErrorSyntax = {
-    selector: 'ConditionalExpression[test.operator="instanceof"][consequent.property.name="message"]',
-    message: 'Without a network, this shows the text of the browser (« Failed to fetch »). Use `describeError()`.',
+    selector: [
+        `MemberExpression[property.name="message"]:matches([object.name=${errorName}], [object.property.name=${errorName}], [object.expression.name=${errorName}])`,
+        `VariableDeclarator[init.name=${errorName}] > ObjectPattern > Property[key.name="message"]`,
+        'ConditionalExpression:matches([test.operator="instanceof"], [test.left.operator="instanceof"]) > MemberExpression.consequent[property.name="message"]',
+    ].join(', '),
+    message: 'This may be a text for us: the one of the browser without a network (« Failed to fetch »), or of the server when it breaks down (« Server Error »). Use `describeError()`.',
 };
 
 // A text with a letter, alone or as one side of `a ? b : c`, `a ?? b` or `a + b`. `t('…')` is a call, so it passes.
