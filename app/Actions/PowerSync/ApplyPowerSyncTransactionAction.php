@@ -103,7 +103,7 @@ final class ApplyPowerSyncTransactionAction
             });
         } catch (Throwable $exception) {
             $refusal = $this->refusal($exception) ?? throw $exception;
-            $errors = $this->missingProgram($changes) ?? $refusal;
+            $errors = $this->missingProgramRefusal($changes) ?? $refusal;
         }
 
         foreach ($changes as $change) {
@@ -130,12 +130,13 @@ final class ApplyPowerSyncTransactionAction
 
     /**
      * The reason of changes for a program that is not on the server: whatever else they lack is only a consequence. The
-     * device names the program in the data of a new row, even in those of a boarding, which has no such column.
+     * device names the program in the data of most new rows, even in those of a boarding, which has no such column. What
+     * does not name it keeps its own reason, such as a ticket added alone, a slot of a template day, or a change of a boat.
      *
      * @param  list<UploadChange>  $changes
      * @return array<string, list<string>>|null Null when their own refusal tells, such as the one of the program that they create.
      */
-    private function missingProgram(array $changes): ?array
+    private function missingProgramRefusal(array $changes): ?array
     {
         $ids = array_values(array_filter(
             array_map(static fn (UploadChange $change): mixed => $change->entry?->type === PowerSyncCrudType::Programs

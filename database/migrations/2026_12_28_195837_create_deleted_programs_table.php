@@ -29,23 +29,6 @@ return new class extends Migration
         SQL);
 
         DB::statement('CREATE TRIGGER remember_deleted_program AFTER DELETE ON programs FOR EACH ROW EXECUTE FUNCTION remember_deleted_program()');
-
-        // The deletions that the journal knows. It also holds, as accepted, the deletion of a program that was never
-        // there, because its creation was refused. Read as text: the operators
-        // of JSON fail on an answer with the character U+0000.
-        DB::statement(<<<'SQL'
-            INSERT INTO deleted_programs (id, deleted_at)
-            SELECT row_id, min(created_at)
-            FROM upload_journal AS deletion
-            WHERE type = 'programs' AND op = 'DELETE' AND answer::text LIKE '{"status":"applied"%'
-                AND NOT EXISTS (SELECT FROM programs WHERE programs.id = deletion.row_id)
-                AND NOT EXISTS (
-                    SELECT FROM upload_journal AS creation
-                    WHERE creation.type = 'programs' AND creation.op = 'PUT' AND creation.row_id = deletion.row_id
-                        AND creation.answer::text LIKE '{"status":"rejected"%'
-                )
-            GROUP BY row_id
-        SQL);
     }
 
     public function down(): void

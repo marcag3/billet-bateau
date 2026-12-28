@@ -267,22 +267,23 @@ class PowerSyncUploadBatchTest extends TestCase
             ],
         ]);
 
-        $this->assertPowerSyncUploadRejected($response)->assertJsonPath('results.0.errors', $table === 'programs'
-            ? ['program' => ['This program is not saved on the server, so this change could not be saved either.']]
-            : ['row' => ['This item was not found on the server. It may have been deleted.']]);
+        $this->assertPowerSyncUploadRejected($response)->assertJsonPath('results.0.errors', [
+            'row' => ['This item was not found on the server. It may have been deleted.'],
+        ]);
     }
 
     /**
-     * The voyage pivots have no column to change, so they only accept PUT and DELETE.
+     * The voyage pivots have no column to change, so they only accept PUT and DELETE. A missing program has a
+     * sentence of its own: see {@see PowerSyncUploadProgramTest}.
      *
      * @return array<string, array{string}>
      */
     public static function patchableTables(): array
     {
         $tables = array_column(PowerSyncCrudType::cases(), 'value');
-        $withoutPatch = [PowerSyncCrudType::VoyageBoat->value, PowerSyncCrudType::VoyageGuide->value];
+        $others = [PowerSyncCrudType::VoyageBoat->value, PowerSyncCrudType::VoyageGuide->value, PowerSyncCrudType::Programs->value];
 
-        return array_map(static fn (string $table): array => [$table], array_diff(array_combine($tables, $tables), $withoutPatch));
+        return array_map(static fn (string $table): array => [$table], array_diff(array_combine($tables, $tables), $others));
     }
 
     public function test_rejections_are_worded_in_the_language_of_the_app(): void
