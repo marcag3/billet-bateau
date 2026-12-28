@@ -130,15 +130,16 @@ export async function refreshCsrfSource() {
 /** The server stops working on a request after 30 s (`config/octane.php`): the rest is for a slow connection. */
 const ANSWER_LIMIT_MS = 60_000;
 
-/** The weakest network that still sends: 1 kB/s. `fetch` does not tell whether a request moves. */
-const SEND_LIMIT_MS_PER_BYTE = 1;
+/**
+ * 10 kB/s, for what is too large to leave during the limit above, such as an image: its form waits meanwhile. `fetch`
+ * does not tell whether a request moves.
+ */
+const SENT_BYTES_PER_MS = 10;
 
-function bodySize(body: RequestInit['body']): number {
-    if (body instanceof Blob) {
-        return body.size;
-    }
+function sendLimitMs(body: RequestInit['body']): number {
+    const size = typeof body === 'string' || body instanceof Blob ? new Blob([body]).size : 0;
 
-    return typeof body === 'string' ? body.length : 0;
+    return Math.ceil(size / SENT_BYTES_PER_MS);
 }
 
 /** `AbortSignal.any()`, which Safari only has since 17.4. */
@@ -166,7 +167,7 @@ function anySignal(signals: AbortSignal[]): AbortSignal {
  * included. The signal of the caller can only end it earlier.
  */
 export async function fetchFromServer(url: string, { signal, ...init }: RequestInit = {}): Promise<Response> {
-    const limit = AbortSignal.timeout(ANSWER_LIMIT_MS + bodySize(init.body) * SEND_LIMIT_MS_PER_BYTE);
+    const limit = AbortSignal.timeout(ANSWER_LIMIT_MS + sendLimitMs(init.body));
 
     try {
         // eslint-disable-next-line no-restricted-globals -- The only one: it has the limit of time.

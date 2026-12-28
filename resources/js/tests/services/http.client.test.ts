@@ -182,11 +182,11 @@ describe('a server that never answers', () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
 
         await fetchFromServer('/api/anything');
-        await fetchFromServer('/api/anything', { method: 'POST', body: 'x'.repeat(200_000) });
+        await fetchFromServer('/api/anything', { method: 'POST', body: 'é'.repeat(100_000) });
         await fetchFromServer('/api/anything', { method: 'PUT', body: new Blob(['x'.repeat(200_000)]) });
 
         const [empty, text, file] = limits.map(({ ms }) => ms);
-        expect([text! - empty!, file! - empty!]).toEqual([200_000, 200_000]);
+        expect([text! - empty!, file! - empty!]).toEqual([20_000, 20_000]);
     });
 
     it.each(['before', 'after'])('leaves the request to whoever stops it %s it begins', async (moment) => {
