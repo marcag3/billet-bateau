@@ -579,7 +579,10 @@ class App:
         """
         select = self.page.get_by_label(field).first if isinstance(field, (str, re.Pattern)) else field
         # On a phone, the input of a select that filters its options ignores the clicks: its field takes them.
-        await select.locator("xpath=ancestor-or-self::*[contains(concat(' ', @class, ' '), ' q-field ')][1]").click()
+        box = select.locator("xpath=ancestor-or-self::*[contains(concat(' ', @class, ' '), ' q-field ')][1]")
+        # The middle of a field with several choices can be the cross that removes one.
+        arrow = box.locator(".q-select__dropdown-icon")
+        await (arrow.first if await arrow.count() else box).click()
         options = self.page.locator("[role=option]:visible")
         await options.first.wait_for()
         wanted = options.filter(has_text=option).first
