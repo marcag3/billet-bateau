@@ -27,6 +27,23 @@ export function useTripSeats(programId: Readonly<Ref<string>>) {
     }
 
     /**
+     * Why this many tickets cannot go on a trip: the key of the text that tells staff. Null when they can, and until
+     * staff choose one.
+     *
+     * @param trips Those that take bookings, null while they load.
+     */
+    function tripBlock(trips: readonly { id: string }[] | null, tripId: string, count: number): string | null {
+        if (tripId === '') {
+            return null;
+        }
+        // It left, was cancelled or was deleted meanwhile.
+        if (trips !== null && !trips.some(({ id }) => id === tripId)) {
+            return 'programsControlAdmin.tripUnavailable';
+        }
+        return count === 0 || hasSeats(tripId, count) ? null : 'programsControl.capacityFull';
+    }
+
+    /**
      * Writes what takes seats, if the rows of now still have them: another device may have sold them meanwhile. The
      * boardings of this device wait for their turn, so none comes between the count and the write.
      *
@@ -53,5 +70,5 @@ export function useTripSeats(programId: Readonly<Ref<string>>) {
         return [formatTripSelectLabel(trip, timezone, String(locale.value)), seatsLabel].filter((part) => part !== '').join(' · ');
     }
 
-    return { nowMs, tripCardRows, loadCard, hasSeats, takeSeats, tripSelectLabel };
+    return { nowMs, tripCardRows, loadCard, hasSeats, tripBlock, takeSeats, tripSelectLabel };
 }

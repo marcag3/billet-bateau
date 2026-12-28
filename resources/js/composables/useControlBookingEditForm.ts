@@ -229,6 +229,7 @@ export function useControlBookingEditForm(
         tripCardRows,
         loadCard,
         hasSeats,
+        tripBlock,
         takeSeats,
         tripSelectLabel,
     } = useTripSeats(powersync.activeProgramIdRef);
@@ -315,21 +316,21 @@ export function useControlBookingEditForm(
     /** Back on its own trip, the booking does not take the seats that were given away. */
     const ownSeatCount = computed(() => tickets.value.filter((ticket) => !isSeatReleased(ticket)).length);
 
-    const hasCapacityForSelectedTrip = computed(() => {
-        const trip = selectedTrip.value;
+    const selectedTripBlock = computed(() =>
+        tripBlock(
+            tripRows.value,
+            String(tripId.value ?? '').trim(),
+            tripChanged.value ? tickets.value.length : ownSeatCount.value,
+        ),
+    );
 
-        return trip == null
-            ? String(tripId.value ?? '').trim() === ''
-            : hasSeats(String(trip.id), tripChanged.value ? tickets.value.length : ownSeatCount.value);
-    });
-
-    /** On an unchanged trip the booking already holds its seats, so saving takes none. */
-    const moveExceedsCapacity = computed(
-        () => tripChanged.value && !hasCapacityForSelectedTrip.value,
+    /** Why the booking cannot move to the trip in the form. On an unchanged trip it already holds its seats, so saving takes none. */
+    const tripBlockedReason = computed((): string =>
+        tripChanged.value && selectedTripBlock.value !== null ? t(selectedTripBlock.value) : '',
     );
 
     const restoreBlock = computed(() =>
-        bookingActionBlock(situation.value, 'restore', { hasSeats: hasCapacityForSelectedTrip.value }),
+        bookingActionBlock(situation.value, 'restore', { tripBlock: selectedTripBlock.value }),
     );
 
     const canRestoreBooking = computed(
@@ -351,8 +352,8 @@ export function useControlBookingEditForm(
         isCancelled.value ? 'cancelled' : confirmationState.value,
     );
 
-    const confirmBlock = (hasSeats: boolean): string | null =>
-        bookingActionBlock(situation.value, 'confirm', { hasSeats, nowMs: Date.now() });
+    const confirmBlock = (tripBlock: string | null): string | null =>
+        bookingActionBlock(situation.value, 'confirm', { tripBlock, nowMs: Date.now() });
 
     const tripLockReason = computed(() => sentences(bookingActionReasons(situation.value, 'changeTrip')));
 
@@ -513,7 +514,7 @@ export function useControlBookingEditForm(
 
     const savedTripId = (): string => String(currentBooking.value?.trip_id ?? '').trim();
 
-    /** Someone may have boarded with this booking while a write waited for its turn. */
+    /** Someone may have boarded with this booking, or the chosen trip been cancelled, while a write waited for its turn. */
     function assertUnlocked(lockReason: string): void {
         if (lockReason !== '') {
             throw new UserFacingError(lockReason);
@@ -536,8 +537,8 @@ export function useControlBookingEditForm(
             return;
         }
 
-        if (chosenTripId !== null && moveExceedsCapacity.value) {
-            $q.notify({ type: 'negative', message: t('programsControl.capacityFull') });
+        if (chosenTripId !== null && tripBlockedReason.value !== '') {
+            $q.notify({ type: 'negative', message: tripBlockedReason.value });
             return;
         }
 
@@ -556,6 +557,7 @@ export function useControlBookingEditForm(
                     await takeSeats(
                         () => {
                             assertUnlocked(tripLockReason.value);
+                            assertUnlocked(tripBlockedReason.value);
                             return { tripId, count: tickets.value.length };
                         },
                         async () => {
@@ -600,13 +602,12 @@ export function useControlBookingEditForm(
                     await takeSeats(
                         () => {
                             const tripId = savedTripId();
-                            const isTripThere = rowsSoFar(tripRows.value).some((row) => String(row.id) === tripId);
-                            const block = confirmBlock(isTripThere);
+                            const block = confirmBlock(tripBlock(tripRows.value, tripId, 0));
                             if (block !== null) {
                                 throw new UserFacingError(t(block));
                             }
                             // It lost its seats if it was not confirmed in time.
-                            return { tripId, count: confirmBlock(false) === null ? 0 : ownSeatCount.value };
+                            return { tripId, count: confirmBlock('programsControl.capacityFull') === null ? 0 : ownSeatCount.value };
                         },
                         () => confirmBooking(bookingId.value),
                     );
@@ -877,7 +878,8 @@ export function useControlBookingEditForm(
         tripIdProps,
         tripOptions,
         tripLockReason,
-        moveExceedsCapacity,
+        selectedTrip,
+        tripBlockedReason,
         contactName,
         contactNameProps,
         contactEmail,

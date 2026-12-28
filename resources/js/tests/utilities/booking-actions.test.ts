@@ -78,7 +78,7 @@ const RULES: Record<string, { ask: (state: BookingSituation) => string | null; r
         ],
     },
     'restore, with seats left': {
-        ask: (state) => bookingActionBlock(state, 'restore', { hasSeats: true }),
+        ask: (state) => bookingActionBlock(state, 'restore', { tripBlock: null }),
         rules: [
             [{ booking: CANCELLED }, null],
             [{ booking: CANCELLED, status: 'underway' }, null],
@@ -87,14 +87,14 @@ const RULES: Record<string, { ask: (state: BookingSituation) => string | null; r
         ],
     },
     'restore, on a full trip': {
-        ask: (state) => bookingActionBlock(state, 'restore', { hasSeats: false }),
+        ask: (state) => bookingActionBlock(state, 'restore', { tripBlock: FULL }),
         rules: [
             [{ booking: CANCELLED }, FULL],
             [{ booking: CANCELLED_WITH_TRIP }, RESTORE_TRIP],
         ],
     },
     'confirm, on a full trip': {
-        ask: (state) => bookingActionBlock(state, 'confirm', { hasSeats: false, nowMs: NOW }),
+        ask: (state) => bookingActionBlock(state, 'confirm', { tripBlock: FULL, nowMs: NOW }),
         rules: [
             // It still holds its seats.
             [{ booking: { confirmation_expires_at: HELD } }, null],
@@ -103,7 +103,7 @@ const RULES: Record<string, { ask: (state: BookingSituation) => string | null; r
         ],
     },
     'confirm, with seats left': {
-        ask: (state) => bookingActionBlock(state, 'confirm', { hasSeats: true, nowMs: NOW }),
+        ask: (state) => bookingActionBlock(state, 'confirm', { tripBlock: null, nowMs: NOW }),
         rules: [[{ booking: { confirmation_expires_at: EXPIRED } }, null]],
     },
     changeTrip: {

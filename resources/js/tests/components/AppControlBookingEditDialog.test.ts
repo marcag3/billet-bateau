@@ -151,6 +151,14 @@ async function type(input: HTMLInputElement, value: string): Promise<void> {
     await settle();
 }
 
+async function chooseTripAt(time: string): Promise<void> {
+    field('Sortie').click();
+    await settle();
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    options.find((option) => text(option).includes(time))?.click();
+    await settle();
+}
+
 const NAME = 'Nom du contact';
 
 describe('AppControlBookingEditDialog', () => {
@@ -805,13 +813,24 @@ describe('AppControlBookingEditDialog', () => {
         expect(nameOf(document.activeElement as Element)).toBe('Téléphone (facultatif)');
     });
 
+    it('says that the chosen trip was cancelled meanwhile, without its id, and goes to it', async () => {
+        await openSheet();
+        await chooseTripAt('14:00');
+
+        collections().voyages.value.insert({ id: 'trip-2', program_id: 'program-1', trip_id: 'trip-2', status: 'cancelled' });
+        await settle();
+        await press('Enregistrer les modifications');
+
+        expect(text(sheet())).toContain(fr.programsControlAdmin.tripUnavailable);
+        expect(text(sheet())).not.toContain(fr.programsControl.capacityFull);
+        expect(text(sheet())).not.toContain('trip-2');
+        expect(nameOf(document.activeElement as Element)).toBe('Sortie');
+        expect(collections().bookings.value.get('booking-1')).toMatchObject({ trip_id: 'trip-1' });
+    });
+
     it('brings back the trip when someone boards on another device', async () => {
         await openSheet();
-        field('Sortie').click();
-        await settle();
-        const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-        options.find((option) => text(option).includes('14:00'))?.click();
-        await settle();
+        await chooseTripAt('14:00');
         expect(text(sheet())).toContain('14:00 · Rabaska');
 
         collections().passengers.value.insert(passenger('t1', 'Marie'));

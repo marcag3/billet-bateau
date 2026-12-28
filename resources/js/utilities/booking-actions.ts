@@ -58,10 +58,10 @@ type ActionContext = {
     cancel: [];
     /** Cancel a booking that has no ticket. */
     delete: [];
-    /** `hasSeats`: enough seats are left on the trip for the whole booking. */
-    restore: [seats: { hasSeats: boolean }];
+    /** `tripBlock`: why its trip cannot take the whole booking, of `useTripSeats()`. */
+    restore: [trip: { tripBlock: string | null }];
     /** Vouch for a guest who has not confirmed their email address. */
-    confirm: [seats: { hasSeats: boolean; nowMs: number }];
+    confirm: [trip: { tripBlock: string | null; nowMs: number }];
     changeTrip: [];
     /** Save the form. On another trip, a cancelled booking is booked again. */
     save: [form: { changesTrip: boolean }];
@@ -106,22 +106,22 @@ const ACTION_BLOCKS: {
     cancel: cancelBlock,
     delete: (situation) =>
         situation.ticketCount > 0 ? 'programsControlAdmin.deleteLockedByTickets' : cancelBlock(situation),
-    restore: ({ booking }, { hasSeats }) => {
+    restore: ({ booking }, { tripBlock }) => {
         if (!isBookingCancelled(booking.deleted_at)) {
             return 'programsControlAdmin.bookingNotCancelled';
         }
         if (isCancelledWithTrip(booking)) {
             return 'programsControlAdmin.lockedByTripCancellation';
         }
-        return hasSeats ? null : 'programsControl.capacityFull';
+        return tripBlock;
     },
-    confirm: ({ booking }, { hasSeats, nowMs }) => {
+    confirm: ({ booking }, { tripBlock, nowMs }) => {
         if (isBookingCancelled(booking.deleted_at)) {
             return 'programsControlAdmin.bookingAlreadyCancelled';
         }
         // A booking on hold still has its seats; an expired one needs seats that are still free.
         const isExpired = bookingConfirmationState(booking.confirmation_expires_at, nowMs) === 'expired';
-        return isExpired && !hasSeats ? 'programsControl.capacityFull' : null;
+        return isExpired ? tripBlock : null;
     },
     // A guest on board stays on the manifest of their trip, so the booking cannot leave it.
     changeTrip: ({ booking, passengerCount }) => {

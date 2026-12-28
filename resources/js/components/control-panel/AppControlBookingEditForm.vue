@@ -82,8 +82,9 @@
                                 :options="tripOptions"
                                 :label="t('programsControlAdmin.trip')"
                                 :disable="isBusy || tripLockReason !== ''"
-                                :error="tripIdProps.error || moveExceedsCapacity"
-                                :error-message="tripIdProps.errorMessage || t('programsControl.capacityFull')"
+                                :error="tripIdProps.error || tripBlockedReason !== ''"
+                                :error-message="tripIdProps.errorMessage || tripBlockedReason"
+                                :display-value="selectedTrip === null ? '' : undefined"
                                 :aria-describedby="tripLockReason ? 'booking-trip-lock' : undefined"
                             />
                             <p v-if="tripLockReason" id="booking-trip-lock" class="text-body2 -mt-4! mb-3!">
@@ -294,7 +295,8 @@ const {
     tripIdProps,
     tripOptions,
     tripLockReason,
-    moveExceedsCapacity,
+    selectedTrip,
+    tripBlockedReason,
     contactName,
     contactNameProps,
     contactEmail,

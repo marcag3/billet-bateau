@@ -234,6 +234,24 @@ describe('AppControlBookingCreatePage', () => {
         await vi.waitFor(() => expect(collections.bookings.value.toArray).toMatchObject([{ trip_id: 'trip-2' }]));
     });
 
+    it('refuses a trip that is cancelled while the form waits for a boarding', async () => {
+        const { collections, submit } = await openFilledPage();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        let finishBoarding!: () => void;
+        const boarding = inSeatTurn(() => new Promise<void>((resolve) => (finishBoarding = resolve)));
+
+        await submit();
+        // The validation has a short timer.
+        await vi.advanceTimersByTimeAsync(100);
+        collections.voyages.value.insert({ ...program, id: 'trip-1', trip_id: 'trip-1', status: 'cancelled' });
+        finishBoarding();
+        await boarding;
+        await vi.advanceTimersByTimeAsync(100);
+
+        expect(notices()).toEqual([['negative', 'Cette sortie ne prend plus de réservations. Choisissez-en une autre.']]);
+        expect(collections.bookings.value.toArray).toEqual([]);
+    });
+
     describe('on a trip of one seat', () => {
         const FULL = 'Cette sortie est complète.';
         const booking = { ...program, id: 'booking-1', trip_id: 'trip-1', contact_name: 'Alex', deleted_at: null };

@@ -5,13 +5,13 @@ import type { useBookingAdminCrud } from '../../composables/useBookingAdminCrud'
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
 import { useManifest } from '../../composables/useManifest';
 import { useTripCardRows } from '../../composables/useTripCardRows';
+import { inSeatTurn } from '../../utilities/turn-queue';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({
     /** The writes behind the mocks. */
     actualCrud: undefined as unknown as () => ReturnType<typeof useBookingAdminCrud>,
     context: {} as Record<string, unknown>,
-    tripRows: [] as Record<string, unknown>[],
     updateBooking: vi.fn(),
     updateBookingTicket: vi.fn(),
     confirmBooking: vi.fn(),
@@ -29,12 +29,6 @@ vi.mock('quasar', async (importOriginal) => ({
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => mocks.context,
-}));
-vi.mock('../../composables/useProgramTripSelectOptions', () => ({
-    useProgramTripSelectOptions: () => ({
-        tripRows: { value: mocks.tripRows },
-        programTimezone: { value: 'America/Toronto' },
-    }),
 }));
 vi.mock('../../composables/useBookingAdminCrud', async (importOriginal) => {
     const original = await importOriginal<typeof import('../../composables/useBookingAdminCrud')>();
@@ -90,11 +84,6 @@ describe('useControlBookingEditForm', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         // Both trips are full: two seats, two tickets each.
-        mocks.tripRows = ['trip-1', 'trip-2'].map((id) => ({
-            id,
-            capacity: 2,
-            scheduled_departure_at: null,
-        }));
         mocks.context = {
             activeProgramIdRef: ref('program-1'),
             collections: {
@@ -216,6 +205,72 @@ describe('useControlBookingEditForm', () => {
         );
     });
 
+    describe('when the chosen trip takes no more bookings', () => {
+        const NOT_OFFERED = 'programsControlAdmin.tripUnavailable';
+        const table = (name: string) =>
+            (mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>)[name].value;
+        const lastNotice = () => mocks.notify.mock.lastCall?.[0].message;
+        const setVoyage = (tripId: string, status: string) =>
+            table('voyages').insert({ id: tripId, program_id: 'program-1', trip_id: tripId, status });
+
+        afterEach(() => vi.useRealTimers());
+
+        /** With seats left on the other trip, which staff chose. */
+        async function chooseTrip2() {
+            table('bookings').delete('booking-2');
+            const form = await mountForm();
+            form.tripId.value = 'trip-2';
+            await flushPromises();
+            expect(form.tripBlockedReason.value).toBe('');
+            return form;
+        }
+
+        it.each([
+            { what: 'is cancelled', change: () => setVoyage('trip-2', 'cancelled') },
+            { what: 'left', change: () => setVoyage('trip-2', 'underway') },
+            { what: 'is deleted', change: () => table('trips').delete('trip-2') },
+        ])('says so rather than that it is full: it $what', async ({ change }) => {
+            const form = await chooseTrip2();
+            change();
+            await flushPromises();
+            expect(form.tripBlockedReason.value).toBe(NOT_OFFERED);
+
+            await form.onSaveSubmit();
+
+            expect(mocks.updateBooking).not.toHaveBeenCalled();
+            expect(lastNotice()).toBe(NOT_OFFERED);
+        });
+
+        it('refuses the move when it is cancelled while the save waits for a boarding', async () => {
+            const form = await chooseTrip2();
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            let finishBoarding!: () => void;
+            const boarding = inSeatTurn(() => new Promise<void>((resolve) => (finishBoarding = resolve)));
+
+            const saved = form.onSaveSubmit();
+            // The validation has a short timer.
+            await vi.advanceTimersByTimeAsync(100);
+            expect(mocks.notify).not.toHaveBeenCalled();
+            setVoyage('trip-2', 'cancelled');
+            finishBoarding();
+            await Promise.all([boarding, saved]);
+
+            expect(mocks.updateBooking).not.toHaveBeenCalled();
+            expect(lastNotice()).toBe(NOT_OFFERED);
+        });
+
+        it('says so for a cancelled booking whose own trip is gone from the device', async () => {
+            table('bookings').update('booking-1', (draft) => {
+                draft.deleted_at = '2026-06-15T12:00:00Z';
+            });
+            table('products').delete('product-1');
+            const form = await mountForm();
+
+            expect(form.canRestoreBooking.value).toBe(false);
+            expect(form.restoreBlockedReason.value).toBe(NOT_OFFERED);
+        });
+    });
+
     it.each([
         { state: 'pending', delayMs: 60_000, seatsLeft: 0, confirms: true },
         { state: 'expired', delayMs: -60_000, seatsLeft: 2, confirms: true },
@@ -272,7 +327,7 @@ describe('useControlBookingEditForm', () => {
             const form = await mountForm();
             form.tripId.value = 'trip-1';
             await flushPromises();
-            expect(form.moveExceedsCapacity.value).toBe(false);
+            expect(form.tripBlockedReason.value).toBe('');
 
             const saved = form.onSaveSubmit();
             sellOnTrip1();

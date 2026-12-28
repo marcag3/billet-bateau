@@ -19,7 +19,7 @@
                         :disable="isSubmitting"
                         :error="tripIdProps.error || shownTripBlockedReason !== ''"
                         :error-message="shownTripBlockedReason || tripIdProps.errorMessage"
-                        :display-value="isTripGone ? '' : undefined"
+                        :display-value="selectedTrip === null ? '' : undefined"
                     />
                     <q-input
                         v-model="contactName"
@@ -107,6 +107,7 @@ import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
 import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
+import { UserFacingError } from '../utilities/user-facing-error';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
 import AppForm from '../components/ui/AppForm.vue';
@@ -153,7 +154,7 @@ const { tripRows, programTimezone } = useProgramTripSelectOptions({
     onlyScheduledOrBoardingTrips: true,
 });
 
-const { hasSeats, takeSeats, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef);
+const { tripBlock, takeSeats, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef);
 
 /** A full trip stays in the list: staff who look for it see why it is not possible. */
 const tripOptions = computed(() =>
@@ -162,14 +163,9 @@ const tripOptions = computed(() =>
 
 const selectedTrip = computed(() => tripRows.value?.find((trip) => String(trip.id) === tripId.value) ?? null);
 
-/** It left, or was cancelled, since staff chose it. */
-const isTripGone = computed(() => tripId.value !== '' && tripRows.value !== null && selectedTrip.value === null);
-
 const tripBlockedReason = computed((): string => {
-    if (isTripGone.value) {
-        return t('programsControlAdmin.tripUnavailable');
-    }
-    return hasSeats(tripId.value, 1) ? '' : t('programsControl.capacityFull');
+    const block = tripBlock(tripRows.value, tripId.value, 1);
+    return block === null ? '' : t(block);
 });
 
 /** Not while the form is sent: the new booking may take the last seat. */
@@ -215,7 +211,12 @@ async function createBooking(
     const booking = await runWithNotify(
         () =>
             takeSeats(
-                () => ({ tripId: values.tripId, count: 1 }),
+                () => {
+                    if (tripBlockedReason.value !== '') {
+                        throw new UserFacingError(tripBlockedReason.value);
+                    }
+                    return { tripId: values.tripId, count: 1 };
+                },
                 () =>
                     createWalkInBooking({
                         programId: programId.value,
