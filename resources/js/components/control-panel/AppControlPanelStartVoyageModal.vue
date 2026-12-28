@@ -52,6 +52,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useFormBaseline } from '../../composables/useFormBaseline';
+import { inAnyOrder } from '../../utilities/in-any-order';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppMultiSelect from '../molecules/AppMultiSelect.vue';
 import AppForm from '../ui/AppForm.vue';
@@ -87,7 +88,10 @@ const { t } = useI18n();
 
 const selectedBoatIds = ref<string[]>([]);
 const selectedGuideIds = ref<string[]>([]);
-const { hasChanges, markUnchanged } = useFormBaseline(() => [selectedBoatIds.value, selectedGuideIds.value]);
+const { hasChanges, markUnchanged } = useFormBaseline(() => [
+    inAnyOrder(selectedBoatIds.value),
+    inAnyOrder(selectedGuideIds.value),
+]);
 
 const wasSubmitted = ref(false);
 const isBoatMissing = computed(() => wasSubmitted.value && selectedBoatIds.value.length === 0);

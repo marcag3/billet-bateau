@@ -131,7 +131,7 @@ const form = useForm<TicketTypeFormValues>({
     validationSchema: ticketTypeFormSchema,
     initialValues: createEmptyTicketTypeFormValues(),
 });
-const { handleSubmit, defineField, meta, isSubmitting } = form;
+const { handleSubmit, defineField, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [title, titleProps] = quasarField("title");
@@ -146,12 +146,12 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-useSavedValues(form, () => ({
+const { hasChanges } = useSavedValues(form, () => ({
     id: props.editingTicketTypeId ?? "",
     values: { ...createEmptyTicketTypeFormValues(), ...props.seed },
 }));
 
-defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
+defineExpose({ hasChanges, isSaving: isSubmitting });
 
 const submit = handleSubmit((values) => props.submitFn(values));
 </script>

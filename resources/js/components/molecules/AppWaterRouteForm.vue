@@ -118,7 +118,6 @@ const form = useForm<WaterRouteFormValues>({
 const {
     handleSubmit,
     defineField,
-    meta,
     isSubmitting,
     isFieldDirty,
     setFieldTouched,
@@ -149,8 +148,6 @@ function checkPreparation(): void {
     setFieldTouched('preparationMinutes', true);
     void validateField('preparationMinutes');
 }
-
-defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
 
 const waterRouteIdRef = computed(() =>
     props.waterRouteId != null && String(props.waterRouteId).length > 0
@@ -187,7 +184,7 @@ function resolveTraceForPersist(traceRaw: string | undefined): string | null {
     return trimmed;
 }
 
-useSavedValues(form, () => {
+const { hasChanges } = useSavedValues(form, () => {
     const id = waterRouteIdRef.value;
     if (id.length === 0) {
         return { id, values: createEmptyWaterRouteFormValues() };
@@ -207,6 +204,8 @@ useSavedValues(form, () => {
         },
     };
 });
+
+defineExpose({ hasChanges, isSaving: isSubmitting });
 
 const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
     try {

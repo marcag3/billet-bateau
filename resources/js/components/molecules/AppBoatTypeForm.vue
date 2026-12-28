@@ -89,18 +89,13 @@ const form = useForm<BoatTypeFormValues>({
     initialValues: createEmptyBoatTypeFormValues(),
     validateOnMount: true,
 });
-const { handleSubmit, defineField, meta, isSubmitting } = form;
+const { handleSubmit, defineField, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [name, nameProps] = quasarField('name');
 
 const bannerUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
 const isClearingBanner = ref(false);
-
-defineExpose({
-    hasChanges: computed(() => meta.value.dirty || (bannerUploadField.value?.hasPendingSelection ?? false)),
-    isSaving: isSubmitting,
-});
 
 const boatTypeIdRef = computed(() =>
     props.boatTypeId != null && String(props.boatTypeId).length > 0
@@ -129,8 +124,13 @@ const isEditMode = computed(
     () => props.boatTypeId != null && String(props.boatTypeId).length > 0,
 );
 
-useSavedValues(form, () => ({ id: boatTypeIdRef.value, values: { name: props.initialName ?? '' } }), {
+const { hasChanges: hasTypedChanges } = useSavedValues(form, () => ({ id: boatTypeIdRef.value, values: { name: props.initialName ?? '' } }), {
     onReset: () => bannerUploadField.value?.clearSelection(),
+});
+
+defineExpose({
+    hasChanges: computed(() => hasTypedChanges.value || (bannerUploadField.value?.hasPendingSelection ?? false)),
+    isSaving: isSubmitting,
 });
 
 async function uploadBannerIfNeeded(boatTypeUlid: string): Promise<void> {

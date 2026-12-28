@@ -47,7 +47,7 @@ const form = useForm<GuideFormValues>({
     validationSchema: guideFormSchema,
     initialValues: createEmptyGuideFormValues(),
 });
-const { handleSubmit, defineField, meta, isSubmitting } = form;
+const { handleSubmit, defineField, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [name, nameProps] = quasarField("name");
@@ -56,9 +56,9 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-useSavedValues(form, () => ({ id: "", values: { ...createEmptyGuideFormValues(), ...props.seed } }));
+const { hasChanges } = useSavedValues(form, () => ({ id: "", values: { ...createEmptyGuideFormValues(), ...props.seed } }));
 
-defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
+defineExpose({ hasChanges, isSaving: isSubmitting });
 
 const submit = handleSubmit((values) => props.submitFn(values));
 </script>

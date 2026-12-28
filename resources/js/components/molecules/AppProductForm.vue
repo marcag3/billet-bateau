@@ -81,7 +81,7 @@ const form = useForm<ProductUpsertFormSeed, ProductUpsertFormValues>({
     validationSchema: productSchema,
     initialValues: createEmptyProductUpsertFormValues(),
 });
-const { handleSubmit, defineField, meta, isSubmitting } = form;
+const { handleSubmit, defineField, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [name, nameProps] = quasarField("name");
@@ -94,7 +94,7 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-useSavedValues(
+const { hasChanges: hasTypedChanges } = useSavedValues(
     form,
     () => ({
         id: persistedProductId.value,
@@ -144,7 +144,7 @@ async function onRemovePersistedBanner(): Promise<void> {
 }
 
 defineExpose({
-    hasChanges: computed(() => meta.value.dirty || (bannerUploadField.value?.hasPendingSelection ?? false)),
+    hasChanges: computed(() => hasTypedChanges.value || (bannerUploadField.value?.hasPendingSelection ?? false)),
     isSaving: isSubmitting,
 });
 

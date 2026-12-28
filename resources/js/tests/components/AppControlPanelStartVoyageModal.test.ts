@@ -5,7 +5,7 @@ import { createI18n } from 'vue-i18n';
 import AppControlPanelStartVoyageModal from '../../components/control-panel/AppControlPanelStartVoyageModal.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
-import { button, settleDialogs } from '../mocks/dialogs';
+import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
 
 enableAutoUnmount(afterEach);
 
@@ -85,6 +85,18 @@ describe('AppControlPanelStartVoyageModal', () => {
 
         await confirm();
         expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: ['guide-1'] }]]);
+    });
+
+    it('closes without a question once its boats are back, in another order', async () => {
+        const { wrapper, choose } = await openDialog({ initialBoatIds: ['boat-1', 'boat-2'] });
+        await choose(fr.programsControl.selectBoats, ['boat-2']);
+        await choose(fr.programsControl.selectBoats, ['boat-2', 'boat-1']);
+
+        pressEscape();
+        await settleDialogs();
+
+        expect(question()).toBeNull();
+        expect(wrapper.emitted('update:open')).toEqual([[false]]);
     });
 
     it('opens again without the error', async () => {

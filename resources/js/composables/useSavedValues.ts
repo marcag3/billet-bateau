@@ -1,5 +1,5 @@
 import type { FormContext, GenericObject, Path, PathValue } from 'vee-validate';
-import { watch, type Ref } from 'vue';
+import { computed, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 import { cleanText } from '../utilities/clean-text';
 
 /** A saved row, as its form edits it. */
@@ -35,6 +35,8 @@ function cleaned(value: unknown): unknown {
 /**
  * Follows a synced row from a form: a sync or a save replaces only the fields that nobody is changing. While the form
  * saves, it waits: a write that fails is undone in the row, and must not be undone in the form.
+ *
+ * `hasChanges` is false while there is no row.
  */
 export function useFollowedRow<T extends object>(
     saved: () => SavedRow<T> | null,
@@ -45,8 +47,8 @@ export function useFollowedRow<T extends object>(
         isSaving: Readonly<Ref<boolean>>;
     },
     { asSaved = {}, isLocked = () => false, onReset }: SavedValuesOptions<T> = {},
-): void {
-    let base: SavedRow<T> | null = null;
+): { hasChanges: ComputedRef<boolean> } {
+    const base = shallowRef<SavedRow<T> | null>(null);
 
     function isSame<K extends keyof T>(field: K, one: T[K], other: T[K]): boolean {
         const convert = asSaved[field] ?? ((value: T[K]): unknown => value);
@@ -60,7 +62,7 @@ export function useFollowedRow<T extends object>(
             if (row === null || isSaving) {
                 return;
             }
-            const previous = base?.id === row.id ? base : null;
+            const previous = base.value?.id === row.id ? base.value : null;
             const fields = Object.keys(row.values) as (keyof T)[];
             const kept: Partial<T> = {};
             if (previous !== null && !isLocked()) {
@@ -71,7 +73,7 @@ export function useFollowedRow<T extends object>(
                     }
                 }
             }
-            base = row;
+            base.value = row;
             // Writing again would clear the errors of a form that was just refused.
             const isUpToDate =
                 previous !== null &&
@@ -90,15 +92,30 @@ export function useFollowedRow<T extends object>(
         },
         { immediate: true },
     );
+
+    const hasChanges = computed(() => {
+        const values = base.value?.values;
+        return (
+            values !== undefined &&
+            (Object.keys(values) as (keyof T)[]).some((field) => !isSame(field, form.read(field), values[field]))
+        );
+    });
+
+    return { hasChanges };
 }
 
-/** Fills a vee-validate form with a saved row, and follows it. Call it once the fields are defined. */
+/**
+ * Fills a vee-validate form with a saved row, and follows it. Call it once the fields are defined.
+ *
+ * `hasChanges` says whether saving would change the row. `meta.dirty` compares the values as the fields give them, and
+ * takes the same ones in another order for a change.
+ */
 export function useSavedValues<T extends GenericObject>(
     form: Pick<FormContext<T>, 'values' | 'resetForm' | 'setFieldValue' | 'isFieldTouched' | 'isSubmitting'>,
     saved: () => SavedRow<T> | null,
     options: SavedValuesOptions<T> = {},
-): void {
-    useFollowedRow<T>(
+): { hasChanges: ComputedRef<boolean> } {
+    return useFollowedRow<T>(
         saved,
         {
             read: (field) => form.values[field],

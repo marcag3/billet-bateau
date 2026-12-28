@@ -87,6 +87,7 @@ import { liveQueryRows, rowsSoFar } from "../powersync/live-query-casts";
 import type { ProductOutput } from "../powersync/products.collection";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
 import {
+    comparableTicketSetup,
     createEmptySlotForm,
     parseTicketSetup,
     serializeTicketSetup,
@@ -393,7 +394,10 @@ function openEditSlotDialogByEventId(id: string): void {
 const slotDialogOpen = ref(false);
 const editingSlotId = ref<string | null>(null);
 const slotForm = ref<SlotFormState>(createEmptySlotForm());
-const { hasChanges: hasSlotChanges, markUnchanged: markSlotUnchanged } = useFormBaseline(() => slotForm.value);
+const { hasChanges: hasSlotChanges, markUnchanged: markSlotUnchanged } = useFormBaseline(() => {
+    const { departureTime, productId, internalNotes } = slotForm.value;
+    return [departureTime, productId, comparableTicketSetup(slotForm.value), internalNotes];
+});
 const editedSlot = computed(() => sortedSlots.value?.find(({ id }) => id === editingSlotId.value));
 const formerSlotDetails = computed(() => (editedSlot.value === undefined ? "" : shapeDetails(editedSlot.value)));
 const savedTicketSetup = computed(() =>
@@ -431,7 +435,7 @@ function openEditSlotDialog(slot: TemplateDaySlotOutput) {
     editingSlotId.value = String(slot.id);
     const ticketState = parseTicketSetup(slot.ticket_setup);
     slotForm.value = {
-        departureTime: slot.departure_time ?? "",
+        departureTime: slotTimeHm(slot.departure_time),
         // A slot opens from the calendar, which waits for the products.
         productId: slotProduct(slot, rowsSoFar(products.value))?.id ?? null,
         ticketPolicy: ticketState.ticketPolicy,

@@ -1,6 +1,10 @@
 import { computed, ref } from 'vue';
 
-/** Whether a form without vee-validate differs from its first values. With vee-validate, use `meta.dirty`. */
+/**
+ * Whether a form without vee-validate differs from its first values. With vee-validate, use `useSavedValues()`.
+ *
+ * @param values As they are saved: ids go through `inAnyOrder()`.
+ */
 export function useFormBaseline(values: () => unknown) {
     const snapshot = () => JSON.stringify(values());
     const baseline = ref(snapshot());

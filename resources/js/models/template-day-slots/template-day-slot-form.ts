@@ -1,3 +1,4 @@
+import { inAnyOrder } from "../../utilities/in-any-order";
 import { parseWholeNumber, WHOLE_NUMBER_MAX } from "../../validation/zod-fields";
 
 /** The `ticket_setup` column that template day slots and trips share, as their forms edit it. */
@@ -123,4 +124,9 @@ export function serializeTicketSetup(form: TicketSetupFormState): string | null 
         max_per_booking: form.maxPerBooking ?? null,
         notes: form.constraintNotes.length > 0 ? form.constraintNotes : null,
     });
+}
+
+/** To compare two setups: the same one gives the same text. */
+export function comparableTicketSetup(form: TicketSetupFormState): string | null {
+    return serializeTicketSetup({ ...form, allowedTicketTypeIds: inAnyOrder(form.allowedTicketTypeIds) });
 }

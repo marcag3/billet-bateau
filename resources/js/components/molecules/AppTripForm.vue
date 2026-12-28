@@ -44,7 +44,7 @@
 import { useForm } from "vee-validate";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { createEmptyTicketSetup, serializeTicketSetup } from "../../models/template-day-slots/template-day-slot-form";
+import { comparableTicketSetup, createEmptyTicketSetup } from "../../models/template-day-slots/template-day-slot-form";
 import {
     createTripUpsertFormSchema,
     type TripUpsertFormValues,
@@ -85,7 +85,7 @@ const form = useForm<TripUpsertFormValues>({
     validationSchema: tripSchema,
     initialValues: emptyValues(),
 });
-const { handleSubmit, defineField, meta, isSubmitting, setTouched, validate } = form;
+const { handleSubmit, defineField, isSubmitting, setTouched, validate } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 
@@ -113,11 +113,11 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-useSavedValues(form, () => ({ id: "", values: { ...emptyValues(), ...props.seed } }), {
-    asSaved: { ticketSetup: serializeTicketSetup },
+const { hasChanges } = useSavedValues(form, () => ({ id: "", values: { ...emptyValues(), ...props.seed } }), {
+    asSaved: { ticketSetup: comparableTicketSetup },
 });
 
-defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
+defineExpose({ hasChanges, isSaving: isSubmitting });
 
 const submit = handleSubmit((values) => props.submitFn(values));
 

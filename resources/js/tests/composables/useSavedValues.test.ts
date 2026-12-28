@@ -26,19 +26,20 @@ function fillForm() {
             form.defineField('name');
             form.defineField('notes');
             form.defineField('tags');
-            useSavedValues(form, () => saved.value, { asSaved: { tags: (tags) => [...tags].sort() }, isLocked, onReset });
-            expose({ form });
+            const { hasChanges } = useSavedValues(form, () => saved.value, { asSaved: { tags: (tags) => [...tags].sort() }, isLocked, onReset });
+            expose({ form, hasChanges });
 
             return () => null;
         },
     });
-    const { form } = mount(Form).vm as unknown as { form: ReturnType<typeof useForm<Values>> };
+    const page = mount(Form).vm as unknown as { form: ReturnType<typeof useForm<Values>>; hasChanges: boolean };
+    const { form } = page;
     const sync = async (next: SavedRow<Values> | null): Promise<void> => {
         saved.value = next;
         await flushPromises();
     };
 
-    return { form, saved, sync, isLocked, onReset };
+    return { form, saved, sync, isLocked, onReset, hasChanges: () => page.hasChanges };
 }
 
 it('replaces only the fields that nobody changed', async () => {
@@ -99,6 +100,23 @@ it.each([{ isUndone: true }, { isUndone: false }])(
         expect(form.meta.value.dirty).toBe(isUndone);
     },
 );
+
+it('has changes only while saving would change the row', async () => {
+    const { form, sync, hasChanges } = fillForm();
+    expect(hasChanges()).toBe(false);
+
+    form.setFieldValue('tags', ['b']);
+    expect(hasChanges()).toBe(true);
+    form.setFieldValue('tags', ['b', 'a']);
+    form.setFieldValue('notes', '');
+    expect(hasChanges()).toBe(false);
+
+    form.setFieldValue('name', 'Canot');
+    await sync(row({ notes: 'Neuf' }));
+    expect(hasChanges()).toBe(true);
+    await sync(row({ name: 'Canot', notes: 'Neuf' }));
+    expect(hasChanges()).toBe(false);
+});
 
 it('leaves the errors of a refused form', async () => {
     const { form } = fillForm();

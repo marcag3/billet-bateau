@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
+import AppMultiSelect from '../../components/molecules/AppMultiSelect.vue';
 import AppProductSelectField from '../../components/organisms/AppProductSelectField.vue';
 import AppTemplateDayEditPage from '../../pages/AppTemplateDayEditPage.vue';
 import { quasarOptions } from '../../quasar.options';
@@ -130,6 +131,9 @@ async function chooseCustomTickets(): Promise<void> {
         .click();
     await settleDialogs();
 }
+
+/** Set by the test that needs it, once its page is there. */
+let chooseTicketTypes: (ids: string[]) => Promise<void>;
 
 /** The message next to each refused field of the slot, by the name of the field. */
 const slotErrors = () =>
@@ -360,6 +364,26 @@ describe('the form of a slot', () => {
         await type(fr.templateDaysList.internalNotes, internal_notes);
         await click(fr.templateDaysList.saveSlot);
         expect(slots.get('slot-1')).toMatchObject({ product_id: 'sunset', internal_notes });
+    });
+
+    it.each([
+        { change: 'the same time, typed again', act: () => type(fr.templateDaysList.departureTime, '10:00'), asks: false },
+        { change: 'another time', act: () => type(fr.templateDaysList.departureTime, '10:30'), asks: true },
+        { change: 'the same ticket types, in another order', act: () => chooseTicketTypes(['child', 'adult']), asks: false },
+        { change: 'fewer ticket types', act: () => chooseTicketTypes(['child']), asks: true },
+    ])('asks before it closes only when a change would be lost: $change', async ({ act, asks }) => {
+        const ticket_setup = JSON.stringify({ ...JSON.parse(TICKET_SETUP), allowed_ticket_type_ids: ['adult', 'child'] });
+        const { page, open } = await mountPage({ slot: { ticket_setup } });
+        chooseTicketTypes = async (ids) => {
+            page.getComponent(AppMultiSelect).vm.$emit('update:modelValue', ids);
+            await settleDialogs();
+        };
+        await open('.q-btn');
+
+        await act();
+        await click(fr.templateDaysList.cancel);
+
+        expect(question() !== null).toBe(asks);
     });
 
     it('asks for a product when the slot has lost its own, and closes without a question', async () => {

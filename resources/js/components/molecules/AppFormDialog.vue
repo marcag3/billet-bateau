@@ -17,7 +17,7 @@ import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 const props = defineProps<{
     /** The id of its title. */
     ariaLabelledby: string;
-    /** Whether the form differs from its first values: `meta.dirty` of vee-validate, or `useFormBaseline()`. */
+    /** Whether the form differs from its first values: from `useSavedValues()` or `useFormBaseline()`. */
     hasChanges: boolean;
     /** It stays open meanwhile. */
     isSaving: boolean;

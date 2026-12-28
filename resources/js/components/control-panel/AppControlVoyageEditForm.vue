@@ -183,6 +183,7 @@ import {
     instantToProgramInputValue,
 } from '../../utilities/datetime-input';
 import { boardedPeople } from '../../utilities/boarded-people';
+import { inAnyOrder } from '../../utilities/in-any-order';
 import { canDoVoyageAction, isDepartureOffered, voyageDeadEnd } from '../../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
@@ -271,7 +272,7 @@ const form = useForm<VoyageAdminFormValues>({
         guideIds: [],
     },
 });
-const { handleSubmit, defineField, meta, isSubmitting } = form;
+const { handleSubmit, defineField, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [tripId, tripIdProps] = quasarField('tripId');
@@ -395,9 +396,7 @@ const savedAssignments = computed(() => {
         : { boatIds: assignedIds(boatRows, 'boat_id'), guideIds: assignedIds(guideRows, 'guide_id') };
 });
 
-const inAnyOrder = (ids: string[]): string[] => [...ids].sort();
-
-useSavedValues(
+const { hasChanges: hasTypedChanges } = useSavedValues(
     form,
     () => {
         const voyage = currentVoyage.value;
@@ -451,7 +450,7 @@ useFollowedRow(
 
 const hasChanges = computed(
     () =>
-        meta.value.dirty ||
+        hasTypedChanges.value ||
         [
             [scheduledDepartureAt.value, currentVoyage.value?.scheduled_departure_at] as const,
             [startedAt.value, currentVoyage.value?.started_at] as const,
