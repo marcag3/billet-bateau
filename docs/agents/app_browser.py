@@ -14,7 +14,7 @@ Write a scenario outside the repo and run it with `docs/agents/browser.sh <scena
     run(scenario)
 
 `run()` starts by naming the texts of the scenario that the app does not have, and `sign_in()` stops at a `go()` whose
-address the staff app does not have. When a scenario fails, it prints what
+address the staff app does not have. `page.goto()` stops there too, once the page has loaded. When a scenario fails, it prints what
 the page shows: its address, dialogs, notices, fields and buttons. `await app.describe()` prints the same at any time:
 start with it on a page that you do not know, rather than guess its names.
 
@@ -52,10 +52,17 @@ SESSIONS = "/sessions"  # kept between two runs by browser.sh
 START_TIMEOUT_MS = 30_000
 ACTION_TIMEOUT_MS = 10_000  # a click on a control that is not there fails early; a slower one passes its own `timeout`
 ROUTER = "document.querySelector('#app-root, #public-root').__vue_app__.config.globalProperties.$router"
-# The addresses of the app when it has no page at this one, else null.
-KNOWN_PATHS = f"""(path) => {ROUTER}.resolve(path).params.pathMatch === undefined
-    ? null
-    : {ROUTER}.getRoutes().map((route) => route.path).filter((known) => !known.includes('pathMatch'))"""
+# The addresses of the app when it has no page at this one, else null. « create » is not the id of a program, and
+# `addresses()` puts « x » for an id that only the run knows.
+KNOWN_PATHS = f"""(path) => {{
+    const {{ pathMatch, ...params }} = {ROUTER}.resolve(path).params;
+    const isId = (value) => value === 'x' || /^[0-9a-z]{{26}}$/i.test(value);
+    return pathMatch === undefined && Object.entries(params).every(([name, value]) => !name.endsWith('Id') || isId(value))
+        ? null
+        : {ROUTER}.getRoutes().map((route) => route.path).filter((known) => !known.includes('pathMatch'));
+}}"""
+# A little after the page has loaded.
+HAS_STARTED = "document.querySelector('#app-root, #public-root')?.__vue_app__ !== undefined"
 TO_CHECK = re.compile("[1-9][0-9]* (changements? à vérifier|changes? to check)")  # in the name of the sync button, and in its menu
 SYNCED = re.compile("Synchronisation active|Live sync")  # in the name of the sync button
 PUBLIC_LINKS = json.loads(os.environ.get("PUBLIC_LINKS") or "{}")  # from browser.sh, for a scenario that opens some
@@ -260,11 +267,31 @@ class App:
         await self.context.add_init_script(SQL_FAULT)
         await self.context.add_init_script(KEEP_NOTICES)
         self.page = self.context.pages[0]
+        self.page.goto = self.checked_goto(self.page.goto)
         self.page.on("pageerror", lambda error: print("page error:", error, flush=True))
         self.writes = []
         self.context.on("request", lambda request: request.method != "GET" and self.writes.append(request))
 
         return self.page
+
+    def checked_goto(self, goto):
+        """`page.goto()`, which stops at once on an address that has no page, like `go()`."""
+
+        async def checked(url, **options):
+            answer = await goto(url, **options)
+            if url.startswith(ORIGIN) and options.get("wait_until") != "commit":
+                with contextlib.suppress(PlaywrightTimeoutError):
+                    await self.page.wait_for_function(HAS_STARTED)
+                if not await self.page.evaluate(HAS_STARTED):
+                    return answer
+                # The app sends an unknown address to another page: only the one that was asked tells.
+                path = url.removeprefix(ORIGIN).removeprefix("/app") or "/"
+                known = await self.page.evaluate(KNOWN_PATHS, path)
+                if known is not None:
+                    raise ValueError(f"No page has the address {url!r}. The closest ones: {closest_addresses(path, known)}")
+            return answer
+
+        return checked
 
     async def close(self):
         await self.context.close()
