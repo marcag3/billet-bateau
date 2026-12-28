@@ -28,7 +28,7 @@ const tMap = vi.hoisted(
             'waterRoutesList.traceClear': 'Clear',
             'waterRoutesList.create': 'Create',
             'waterRoutesList.errorGeneric': 'Error',
-            'waterRoutesList.invalidGeoJson': 'Bad GeoJSON',
+            'waterRoutesList.traceTooShort': 'One more point',
             'common.dismiss': 'Dismiss',
         }) as Record<string, string>,
 );
@@ -176,24 +176,37 @@ describe('AppWaterRouteForm', () => {
         );
     });
 
+    async function openRoute(row: Record<string, unknown>): Promise<void> {
+        vi.mocked(useLiveQuery).mockReturnValueOnce({
+            data: ref([{ id: 'route-1', name: 'Loop', trace: DEFAULT_TRACE, ...row }]),
+            status: ref('ready'),
+        } as never);
+        mountForm({ programId: 'p1', waterRouteId: 'route-1' });
+        await flushPromises();
+    }
+
+    const submitButton = () => wrapper!.get('button[type="submit"]');
+
+    it('says on the map what to do with the only point left of an existing route', async () => {
+        await openRoute({ duration_minutes: 60, preparation_minutes: 15 });
+
+        await wrapper!.get('[data-testid="polyline-trace-undo"]').trigger('click');
+        await submitButton().trigger('click');
+
+        const map = wrapper!.get('[data-testid="polyline-trace-map"]');
+        await vi.waitFor(() => expect(document.activeElement).toBe(map.element));
+        expect(document.getElementById(map.attributes('aria-describedby')!)?.textContent).toContain('One more point');
+        expect(mockCollectionRef.value?.update).not.toHaveBeenCalled();
+    });
+
     describe('preparation time', () => {
         const input = (label: string) => wrapper!.get<HTMLInputElement>(`input[aria-label="${label}"]`);
-        const submitButton = () => wrapper!.get('button[type="submit"]');
 
         /** The error of a field shows once the focus leaves it. */
         async function typeAndLeave(label: string, value: string): Promise<void> {
             input(label).element.focus();
             await input(label).setValue(value);
             input(label).element.blur();
-        }
-
-        async function openRoute(row: Record<string, unknown>): Promise<void> {
-            vi.mocked(useLiveQuery).mockReturnValueOnce({
-                data: ref([{ id: 'route-1', name: 'Loop', trace: DEFAULT_TRACE, ...row }]),
-                status: ref('ready'),
-            } as never);
-            mountForm({ programId: 'p1', waterRouteId: 'route-1' });
-            await flushPromises();
         }
 
         /** What the form writes on the row. */

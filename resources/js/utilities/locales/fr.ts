@@ -893,8 +893,7 @@ export default {
             "Supprimer « {name} » ? Cette action est définitive.",
         deleteBlocked: "Un voyage utilise ce parcours. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
-        invalidGeoJson:
-            "Le tracé doit être vide ou un GeoJSON LineString valide avec au moins deux coordonnées.",
+        traceTooShort: "Ajoutez au moins un autre point sur la carte, ou effacez le tracé.",
     },
     ticketTypesList: {
         title: "Types de billet",

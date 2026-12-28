@@ -14,6 +14,7 @@ use App\Models\WaterRoute;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class PowerSyncUploadTripWaterRouteTest extends TestCase
@@ -415,6 +416,22 @@ class PowerSyncUploadTripWaterRouteTest extends TestCase
         ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
 
         $this->assertDatabaseMissing('water_routes', ['id' => $routeId]);
+    }
+
+    #[TestWith(['en', 'The trace of the route cannot be read. Draw it again on the map.'])]
+    #[TestWith(['fr', 'Le tracé du parcours est illisible. Tracez-le de nouveau sur la carte.'])]
+    public function test_the_refusal_of_a_trace_that_is_not_a_line_says_what_to_do(string $locale, string $reason): void
+    {
+        $user = User::factory()->create();
+        $route = WaterRoute::factory()->for(Program::factory()->withOwner($user))->create();
+
+        foreach (['not a trace', '{"type":"Point","coordinates":[-73.5673,45.5017]}'] as $trace) {
+            $this->actingAs($user)->withHeader('Accept-Language', $locale)->postJson('/api/powersync/upload', [
+                'crud' => [
+                    ['op' => 'PATCH', 'type' => 'water_routes', 'id' => $route->getKey(), 'data' => ['trace' => $trace]],
+                ],
+            ])->assertOk()->assertJsonPath('results.0.errors.trace', [$reason]);
+        }
     }
 
     public function test_patch_updates_water_route_name(): void

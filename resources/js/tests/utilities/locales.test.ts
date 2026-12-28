@@ -68,6 +68,11 @@ describe('locales', () => {
         expect(messageTexts(fr).join('\n').match(FRENCH_MISSPELLINGS) ?? []).toEqual([]);
     });
 
+    it('never names the format of a trace, which means nothing to staff', () => {
+        const texts = [...messageTexts(fr), ...messageTexts(en), ...Object.entries(serverFr).flat()];
+        expect(texts.filter((text) => /geojson|linestring|coordinates/i.test(text))).toEqual([]);
+    });
+
     it('says « embarquer » for a check-in in French, and keeps « enregistrer » for saving', () => {
         const pairs = [
             ...messagePairs(fr, en),

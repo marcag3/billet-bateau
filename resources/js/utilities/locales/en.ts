@@ -869,8 +869,7 @@ export default {
         deleteConfirmMessage: 'Remove "{name}"? This cannot be undone.',
         deleteBlocked: "A voyage uses this water route. It cannot be deleted.",
         errorGeneric: "Something went wrong. Please try again.",
-        invalidGeoJson:
-            "Trace must be empty or a valid GeoJSON LineString with at least two coordinates.",
+        traceTooShort: "Add at least one more point on the map, or clear the trace.",
     },
     ticketTypesList: {
         title: "Ticket types",

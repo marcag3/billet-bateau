@@ -218,7 +218,7 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
         if (traceResolved === null) {
             $q.notify({
                 type: 'negative',
-                message: t('waterRoutesList.invalidGeoJson'),
+                message: t('waterRoutesList.traceTooShort'),
             });
             return;
         }

@@ -35,7 +35,7 @@ function createWaterRouteFormZodSchema(t: Translator, saved?: SavedTimes) {
                 }
                 return isPersistableLineStringGeoJson(trimmed);
             },
-            { message: t('waterRoutesList.invalidGeoJson') },
+            { message: t('waterRoutesList.traceTooShort') },
         ),
     }).refine((route) => route.preparationMinutes < route.durationMinutes, {
         path: ['preparationMinutes'],
