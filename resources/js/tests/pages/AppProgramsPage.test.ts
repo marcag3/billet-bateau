@@ -1,6 +1,6 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ref, shallowRef } from 'vue';
+import { reactive, ref, shallowRef } from 'vue';
 import AppProgramsPage from '../../pages/AppProgramsPage.vue';
 import { resetSyncHealthSnapshot, syncHealthSnapshot } from '../../powersync/sync-health-state';
 import { useAuthStore } from '../../store/auth.store';
@@ -14,13 +14,20 @@ const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
-    useRoute: () => ({ matched: [] }),
+    useRoute: () => route,
+    useRouter: () => ({
+        replace: ({ query }: { query: Record<string, string> }) => {
+            route.query = query;
+        },
+    }),
 }));
 
+const route = reactive({ matched: [], query: {} as Record<string, string> });
 const isListReceived = ref(false);
 
 enableAutoUnmount(afterEach);
 beforeEach(() => {
+    route.query = {};
     isListReceived.value = false;
     resetSyncHealthSnapshot();
     resetAppMediaConfig();

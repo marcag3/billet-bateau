@@ -19,6 +19,7 @@ import {
     applyProgramLoadFromStatus,
     resetProgramLoad,
 } from "./program-load-state";
+import { watchCreatedPrograms } from "./created-programs";
 import { waitForReceivedRows } from "./received-rows";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
 import {
@@ -286,6 +287,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
 
     watchers = new AbortController();
     watchOutbox(db, watchers.signal);
+    watchCreatedPrograms(db, watchers.signal);
     watchUploadNotices(db, watchers.signal);
     watchUploadQueueBlock(db, watchers.signal);
     watchServerAnswer(watchers.signal);

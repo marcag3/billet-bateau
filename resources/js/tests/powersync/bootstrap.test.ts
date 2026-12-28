@@ -198,7 +198,7 @@ describe("a start that fails", () => {
 
         const [db] = databases;
         expect(persistenceUnavailable.value).toBe(true);
-        expect(db.signals.map((signal) => signal.aborted)).toEqual([true, true, true]);
+        expect(db.signals.map((signal) => signal.aborted)).toEqual([true, true, true, true]);
         expect(db.listeners).toBe(0);
         expect(db.close).toHaveBeenCalledOnce();
         expect(db.disconnectAndClear).not.toHaveBeenCalled();
@@ -214,7 +214,7 @@ describe("a start that fails", () => {
         expect(persistenceUnavailable.value).toBe(false);
         expect(hasBootstrappedCollection.value).toBe(true);
         expect(databases[1].listeners).toBe(1);
-        expect(databases[1].signals).toHaveLength(3);
+        expect(databases[1].signals).toHaveLength(4);
     });
 
     it("reports the failure when the user is not known", async () => {

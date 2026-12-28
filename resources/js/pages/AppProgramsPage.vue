@@ -93,6 +93,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
 
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
@@ -113,6 +114,8 @@ import { usePageLayout } from "../composables/usePageLayout";
 import { useSyncReadiness } from "../composables/useSyncReadiness";
 
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 
 usePageLayout({ documentTitleKey: "programsList.title" });
 
@@ -134,7 +137,13 @@ const sync = useSyncReadiness({
     liveQueryLoading: programsQueryLoading,
 });
 
-const programTab = ref<"active" | "archived">("active");
+/** In the address, so that a page can open the list on the tab that holds a program. */
+const programTab = computed({
+    get: () => (route.query.tab === "archived" ? "archived" : "active"),
+    set: (tab: "active" | "archived") => {
+        void router.replace({ query: tab === "archived" ? { tab } : {} });
+    },
+});
 const programBannerLoadFailedIds = ref<Set<string>>(new Set());
 
 function programListBannerSrc(program: ProgramOutput): string {

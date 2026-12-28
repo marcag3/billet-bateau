@@ -6,7 +6,6 @@ import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 
 type Membership = { id: string; program_id: string; user_id: string; role: string };
-type QueueListener = { onResult: (result: { array: unknown[] }) => void };
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, route: {} as { params: { programId: string } } }));
 
@@ -27,18 +26,10 @@ const membership = (programId: string, role: string): Membership => ({
 });
 
 let memberships: ReturnType<typeof localCollection<Membership>>;
-/** Ids of the programs whose creation waits in the upload queue. */
-let waitingCreations: string[];
-let queueListeners: (() => void)[];
 
 function setMemberships(rows: Membership[]): void {
     memberships = localCollection(rows);
     (mocks.context.collections as Record<string, unknown>).program_user = shallowRef(memberships);
-}
-
-function setWaitingCreations(ids: string[]): void {
-    waitingCreations = ids;
-    queueListeners.forEach((notify) => notify());
 }
 
 async function openPage() {
@@ -60,20 +51,10 @@ async function openPage() {
 enableAutoUnmount(afterEach);
 
 beforeEach(() => {
-    waitingCreations = [];
-    queueListeners = [];
     mocks.route = reactive({ params: { programId: 'program-1' } });
     mocks.context = {
         hasBootstrappedCollection: ref(true),
         currentUserIdRef: ref('me'),
-        powerSyncDbRef: shallowRef({
-            watch: (_sql: string, [programId]: string[], { onResult }: QueueListener) => {
-                const notify = () =>
-                    onResult({ array: waitingCreations.filter((id) => id === programId).map((id) => ({ id })) });
-                queueListeners.push(notify);
-                notify();
-            },
-        }),
         collections: {
             programs: shallowRef(localCollection([{ id: 'program-1' }, { id: 'program-2' }])),
         },
@@ -129,26 +110,6 @@ describe('AppProgramEditPage', () => {
 
     it('follows the role in the program of the page', async () => {
         setMemberships([membership('program-1', 'owner'), membership('program-2', 'admin')]);
-        const page = await openPage();
-
-        mocks.route.params.programId = 'program-2';
-        await flushPromises();
-
-        expect(page.remove()).toBe(false);
-    });
-
-    it('lets its creator delete a program that waits to be sent, whose role is not known yet', async () => {
-        waitingCreations = ['program-1'];
-        const page = await openPage();
-        expect(page.remove()).toBe(true);
-
-        setWaitingCreations([]);
-        await flushPromises();
-        expect(page.remove()).toBe(false);
-    });
-
-    it('does not take the waiting creation of another program for this one', async () => {
-        waitingCreations = ['program-1'];
         const page = await openPage();
 
         mocks.route.params.programId = 'program-2';

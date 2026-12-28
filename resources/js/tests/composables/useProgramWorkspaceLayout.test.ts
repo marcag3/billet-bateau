@@ -1,5 +1,5 @@
-import { describe, test, expect, vi, beforeEach } from "vitest";
-import { reactive, ref, nextTick } from "vue";
+import { describe, test, expect, vi, afterEach, beforeEach } from "vitest";
+import { effectScope, reactive, ref, nextTick, type EffectScope } from "vue";
 
 // Fresh router fns for each test — created inside mock factories
 let currentRouterReplace = vi.fn();
@@ -44,6 +44,8 @@ vi.mock("vue-router", () => ({
 const mockProgramsData = ref<unknown[]>([]);
 const mockProgramsStatus = ref<string>("disabled");
 const mockProgramsLoading = ref(false);
+const hasBootstrappedCollection = ref(true);
+const initialUserScopeSyncComplete = ref(true);
 
 vi.mock("@tanstack/vue-db", () => ({
     useLiveQuery: () => ({
@@ -62,10 +64,34 @@ vi.mock("../../powersync/app-powersync.runtime", () => ({
         collections: {
             programs: ref(null),
         },
+        hasBootstrappedCollection,
+        initialUserScopeSyncComplete,
+        persistenceUnavailable: ref(false),
+        isStartScriptMissing: ref(false),
     }),
 }));
 
 import { useProgramWorkspaceLayout } from "../../composables/useProgramWorkspaceLayout";
+
+/** The layout of a test stops with it: its watchers would go on in the next one. */
+let layout: EffectScope;
+
+beforeEach(() => {
+    layout = effectScope();
+});
+
+afterEach(() => {
+    layout.stop();
+});
+
+function callComposable() {
+    return layout.run(() =>
+        useProgramWorkspaceLayout({
+            t: (key: string) => key,
+            leftDrawerOpen: ref(false),
+        }),
+    )!;
+}
 
 describe("useProgramWorkspaceLayout redirect guard", () => {
     beforeEach(() => {
@@ -84,20 +110,16 @@ describe("useProgramWorkspaceLayout redirect guard", () => {
         mockProgramsData.value = [];
         mockProgramsStatus.value = "disabled";
         mockProgramsLoading.value = false;
+        hasBootstrappedCollection.value = true;
+        initialUserScopeSyncComplete.value = true;
     });
-
-    function callComposable() {
-        return useProgramWorkspaceLayout({
-            t: (key: string) => key,
-            leftDrawerOpen: ref(false),
-        });
-    }
 
     function getRouterReplace() {
         return currentRouterReplace;
     }
 
     test("does NOT redirect when status is disabled (before PowerSync bootstrap)", async () => {
+        hasBootstrappedCollection.value = false;
         mockProgramsStatus.value = "disabled";
         mockProgramsData.value = [];
 
@@ -110,6 +132,7 @@ describe("useProgramWorkspaceLayout redirect guard", () => {
 
     test("does NOT redirect when status is loading (PowerSync syncing)", async () => {
         mockProgramsStatus.value = "loading";
+        mockProgramsLoading.value = true;
         mockProgramsData.value = [];
 
         callComposable();
@@ -200,16 +223,21 @@ describe("useProgramWorkspaceLayout redirect guard", () => {
         });
     });
 
-    test("does NOT redirect when status is ready but programs list is empty (initial hydration)", async () => {
+    test.each([
+        { list: "is empty", rows: [] },
+        { list: "only holds a program created here", rows: [{ id: "created-here", name: "Created here" }] },
+    ])("stays on the link of a program while the list from the server has not arrived, when it $list", async ({ rows }) => {
+        initialUserScopeSyncComplete.value = false;
         mockProgramsStatus.value = "ready";
-        mockProgramsLoading.value = false;
-        mockProgramsData.value = [];
+        mockProgramsData.value = rows;
 
         callComposable();
         await nextTick();
-        await nextTick();
-
         expect(getRouterReplace()).not.toHaveBeenCalled();
+
+        initialUserScopeSyncComplete.value = true;
+        await nextTick();
+        expect(getRouterReplace()).toHaveBeenCalledWith({ name: "programs.list" });
     });
 });
 
@@ -230,13 +258,6 @@ describe("useProgramWorkspaceLayout context switcher", () => {
         mockProgramsData.value = [];
         mockProgramsLoading.value = false;
     });
-
-    function callComposable() {
-        return useProgramWorkspaceLayout({
-            t: (key: string) => key,
-            leftDrawerOpen: ref(false),
-        });
-    }
 
     test("exposes the context options in stable order", () => {
         const { contextSwitcherOptions } = callComposable();

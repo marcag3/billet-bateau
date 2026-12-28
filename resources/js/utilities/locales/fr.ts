@@ -305,6 +305,15 @@ export default {
             blockedHint:
                 "Ses données n'arrivent pas. L'état de la synchronisation, en haut de la page, dit pourquoi.",
         },
+        programCreated: {
+            title: "Ce programme vient d'être créé sur cet appareil.",
+            sending: "Envoi du nouveau programme…",
+            sendingHint: "Il s'ouvrira ici dans un instant.",
+            networkHint: "Il s'ouvrira ici dès le retour du réseau.",
+            blockedHint:
+                "Il ne peut pas s'ouvrir pour le moment. L'état de la synchronisation, en haut de la page, dit pourquoi.",
+            signInHint: "Reconnectez-vous pour l'envoyer et l'ouvrir.",
+        },
         programsMissing: {
             title: "La liste complète de vos programmes n'a pas encore été chargée sur cet appareil.",
             networkHint:

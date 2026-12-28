@@ -70,8 +70,8 @@ import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppProgramForm from "../components/molecules/AppProgramForm.vue";
-import { useCanDeleteProgram } from "../composables/useCanDeleteProgram";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
+import { useCurrentProgramMembershipRole } from "../composables/useCurrentProgramMembershipRole";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { useProgramQuery } from "../composables/useProgram";
 
@@ -85,7 +85,8 @@ const powersync = getAppPowerSyncContext();
 const programId = computed(() => String(route.params.programId ?? "").trim());
 
 const { program: currentProgram, isReady: isProgramReady } = useProgramQuery(programId);
-const canDelete = useCanDeleteProgram(programId);
+/** The rule of the server. */
+const { isOwner: canDelete } = useCurrentProgramMembershipRole(programId);
 
 const errorMessage = ref("");
 

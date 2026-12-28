@@ -2,6 +2,7 @@ import { computed, watch, type Ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { useLiveQuery } from "./useLiveQuery";
+import { useSyncReadiness } from "./useSyncReadiness";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import type { ProgramOutput } from "../powersync/programs.collection";
 import { liveQueryRows } from "../powersync/live-query-casts";
@@ -48,6 +49,16 @@ export function useProgramWorkspaceLayout({
             return queryBuilder.from({ p: col });
         },
         [programsCollection],
+    );
+
+    const sync = useSyncReadiness({
+        streams: ["user_scope"],
+        liveQueryLoading: programsQueryLoading,
+    });
+
+    /** Until then, a program that is not in the list may still be on the server, even when the list is not empty. */
+    const isProgramListReceived = computed(
+        () => !sync.isBootstrapping && !sync.isContentPending,
     );
 
     const programsList = computed((): ProgramOutput[] =>
@@ -124,7 +135,7 @@ export function useProgramWorkspaceLayout({
             accessibleProgramIdsUpperSet,
             () => route.params.programId,
             isProgramWorkspace,
-            programsQueryLoading,
+            isProgramListReceived,
         ],
         () => {
             if (!isProgramWorkspace.value) {
@@ -134,15 +145,7 @@ export function useProgramWorkspaceLayout({
             if (pidRaw.length === 0) {
                 return;
             }
-            // While the programs live query is still syncing, row data can be incomplete;
-            // never treat that as "user has no access to this program".
-            if (programsQueryLoading.value) {
-                return;
-            }
-            // Important: on a hard refresh, the query can be "ready" before the
-            // user_scope stream has delivered any program rows. Treat an empty
-            // program list as "not enough evidence yet" rather than "user has no programs".
-            if (accessibleProgramIdsUpperSet.value.size === 0) {
+            if (!isProgramListReceived.value) {
                 return;
             }
             const pid = pidRaw.toUpperCase();

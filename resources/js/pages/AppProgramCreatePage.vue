@@ -55,6 +55,7 @@ import { describeError } from "../utilities/describe-error";
 import {
     normalizeThemeColor,
     buildInitialProgramSlug,
+    isProgramArchivedByEndDateYmd,
     normalizeAddressRowFields,
 } from "../utilities/program-helpers";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
@@ -138,8 +139,12 @@ async function onCreateProgram({
     }
 }
 
-function onProgramCreated(): void {
+/** Goes to the tab of the list that shows the new program. */
+function onProgramCreated(programId: string): void {
+    const program = powersync.collections.programs.value?.get(programId);
+    const isArchived = isProgramArchivedByEndDateYmd(program?.end_date, program?.timezone);
+
     $q.notify({ type: "positive", message: t("programsCreate.success") });
-    void router.push({ name: "programs.list" });
+    void router.push({ name: "programs.list", query: isArchived ? { tab: "archived" } : {} });
 }
 </script>

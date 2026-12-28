@@ -29,6 +29,8 @@ const props = defineProps<{
     networkHint: string;
     /** What to do when the server answers, but the data do not come. */
     blockedHint: string;
+    /** What to do once the session has expired. */
+    signInHint?: string;
 }>();
 
 /** What to show under the loading, such as skeletons: hidden when nothing is on its way. */
@@ -44,7 +46,7 @@ const missingHint = computed((): string | null => {
     }
     // The header has no sync status then.
     if (authStore.requiresReauthentication) {
-        return t("sync.signInToLoad");
+        return props.signInHint ?? t("sync.signInToLoad");
     }
     if (obstacle.value === null) {
         return null;

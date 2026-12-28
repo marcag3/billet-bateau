@@ -295,6 +295,15 @@ export default {
             blockedHint:
                 "Its data are not arriving. The sync status, at the top of the page, tells why.",
         },
+        programCreated: {
+            title: "This program was just created on this device.",
+            sending: "Sending the new program…",
+            sendingHint: "It will open here in a moment.",
+            networkHint: "It will open here as soon as the network is back.",
+            blockedHint:
+                "It cannot open yet. The sync status, at the top of the page, tells why.",
+            signInHint: "Sign in again to send it and open it.",
+        },
         programsMissing: {
             title: "The full list of your programs has not been loaded on this device yet.",
             networkHint:
