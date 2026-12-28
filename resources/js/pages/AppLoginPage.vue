@@ -101,6 +101,7 @@ import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
 import AppForm from '../components/ui/AppForm.vue';
 import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
+import { useSentence } from '../composables/useSentence';
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -108,7 +109,7 @@ const router = useRouter();
 const { t } = useI18n();
 
 const remember = ref(true);
-const errorMessage = ref('');
+const errorMessage = useSentence();
 const unsentWriteCount = ref(0);
 const googleOauthEnabled = getAppAuthConfig().google_oauth_enabled;
 const showPasswordResetSuccess = computed(() => route.query.reset === 'success');
@@ -125,7 +126,7 @@ onMounted(() => {
     const messageKey = oauthErrorMessages[errorKey];
 
     if (messageKey) {
-        errorMessage.value = t(messageKey);
+        errorMessage.value = () => t(messageKey);
     }
 
     void showUnsentWrites();
@@ -142,7 +143,7 @@ async function showUnsentWrites(): Promise<void> {
 function signInWithGoogle() {
     // The app would give way to the error page of the browser.
     if (!navigator.onLine) {
-        errorMessage.value = t('connection.serverUnreachable');
+        errorMessage.value = () => t('connection.serverUnreachable');
         return;
     }
 
@@ -190,7 +191,7 @@ const submitLogin = handleSubmit(async (values) => {
 
         await openRequestedPage();
     } catch (error) {
-        errorMessage.value = describeError(error, t('auth.unableAuthenticate'));
+        errorMessage.value = () => describeError(error, t('auth.unableAuthenticate'));
     }
 });
 

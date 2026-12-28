@@ -55,7 +55,6 @@
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { createSetupFormSchema, type SetupFormValues } from '../models/auth.validation';
@@ -65,12 +64,13 @@ import { useAuthStore } from '../store/auth.store';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
 import AppForm from '../components/ui/AppForm.vue';
 import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
+import { useSentence } from '../composables/useSentence';
 
 const authStore = useAuthStore();
 const router = useRouter();
 const { t } = useI18n();
 
-const errorMessage = ref('');
+const errorMessage = useSentence();
 
 const validationSchema = createSetupFormSchema(t);
 const { handleSubmit, defineField, isSubmitting } = useForm<SetupFormValues>({
@@ -102,7 +102,7 @@ const submitSetup = handleSubmit(async (values) => {
         });
         await router.replace({ name: 'login' });
     } catch (error) {
-        errorMessage.value = describeError(error, t('auth.unableCompleteSetup'));
+        errorMessage.value = () => describeError(error, t('auth.unableCompleteSetup'));
     }
 });
 </script>

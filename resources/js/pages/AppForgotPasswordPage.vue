@@ -65,10 +65,11 @@ import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
 import AppForm from '../components/ui/AppForm.vue';
 import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
+import { useSentence } from '../composables/useSentence';
 
 const { t } = useI18n();
 
-const errorMessage = ref('');
+const errorMessage = useSentence();
 const successMessage = ref('');
 
 const validationSchema = createForgotPasswordFormSchema(t);
@@ -90,7 +91,7 @@ const submitForgotPassword = handleSubmit(async (values) => {
             email: values.email.trim(),
         });
     } catch (error) {
-        errorMessage.value = describeError(error, t('auth.forgotPassword.unableSend'));
+        errorMessage.value = () => describeError(error, t('auth.forgotPassword.unableSend'));
     }
 });
 </script>

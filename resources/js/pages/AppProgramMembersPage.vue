@@ -249,6 +249,7 @@ import {
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
+import { useSentence } from "../composables/useSentence";
 import { useServerLoad } from "../composables/useServerLoad";
 import { describeError } from "../utilities/describe-error";
 import { createForgotPasswordFormSchema, type ForgotPasswordFormValues } from "../models/auth.validation";
@@ -284,7 +285,7 @@ const {
     initialValues: { email: "" },
 });
 const [inviteEmail, inviteEmailProps] = createQuasarFieldBinder(defineField)("email");
-const inviteError = ref("");
+const inviteError = useSentence();
 const inviteSuccess = ref(false);
 
 const actionUserId = ref("");
@@ -346,7 +347,7 @@ const invite = handleSubmit(async ({ email }) => {
         resetForm();
         await load();
     } catch (error) {
-        inviteError.value = describeError(error, t("programsInvite.sendFailed"));
+        inviteError.value = () => describeError(error, t("programsInvite.sendFailed"));
     }
 });
 

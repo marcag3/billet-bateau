@@ -78,6 +78,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AppLoadFailureNotice from '../components/molecules/AppLoadFailureNotice.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
 import { usePageLayout } from '../composables/usePageLayout';
+import { useSentence } from '../composables/useSentence';
 import { useServerLoad } from '../composables/useServerLoad';
 import { useSignOut } from '../composables/useSignOut';
 import { confirmEmailChange } from '../models/profile.api';
@@ -103,7 +104,7 @@ const isDone = ref(false);
 /** The server answered that this link will never work. */
 const isRefused = ref(false);
 const isSubmitting = ref(false);
-const errorMessage = ref('');
+const errorMessage = useSentence();
 const pendingEmail = computed(() => authStore.user?.pending_email ?? null);
 
 /** After a start without the server, the app does not know the addresses of the account. */
@@ -121,7 +122,7 @@ async function confirm(): Promise<void> {
         isDone.value = true;
     } catch (error) {
         isRefused.value = error instanceof JsonRequestError && error.status === 422;
-        errorMessage.value = describeError(error, t('confirmEmail.failed'));
+        errorMessage.value = () => describeError(error, t('confirmEmail.failed'));
     } finally {
         isSubmitting.value = false;
     }

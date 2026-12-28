@@ -52,7 +52,7 @@
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { resetPassword } from '../models/auth.api';
 import {
     createResetPasswordFormSchema,
@@ -64,12 +64,13 @@ import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
 import AppForm from '../components/ui/AppForm.vue';
 import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
+import { useSentence } from '../composables/useSentence';
 
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 
-const errorMessage = ref('');
+const errorMessage = useSentence();
 
 const resetToken = computed(() =>
     typeof route.query.token === 'string' ? route.query.token : '',
@@ -114,7 +115,7 @@ const submitResetPassword = handleSubmit(async (values) => {
             query: { reset: 'success' },
         });
     } catch (error) {
-        errorMessage.value = describeError(error, t('auth.resetPassword.unableReset'));
+        errorMessage.value = () => describeError(error, t('auth.resetPassword.unableReset'));
     }
 });
 </script>

@@ -42,6 +42,7 @@ import { ref } from "vue";
 import type { ProgramCreateFormValues } from "../models/programs/programs.validation";
 import type { ProgramFormSubmitPayload } from "../models/programs/program-form";
 import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
+import { useSentence } from "../composables/useSentence";
 import { useServerOutOfReach } from "../composables/useServerOutOfReach";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
@@ -64,7 +65,7 @@ const { announce } = useChangeAnnouncement();
 const powersync = getAppPowerSyncContext();
 
 const isServerOutOfReach = useServerOutOfReach();
-const errorMessage = ref("");
+const errorMessage = useSentence();
 const isBootstrapping = ref(false);
 
 async function ensureBootstrapped(): Promise<void> {
@@ -133,7 +134,7 @@ async function onCreateProgram({
 
         return id;
     } catch (error) {
-        errorMessage.value = describeError(error, t("programsEdit.errorGeneric"));
+        errorMessage.value = () => describeError(error, t("programsEdit.errorGeneric"));
         throw error;
     }
 }

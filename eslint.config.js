@@ -151,6 +151,23 @@ const writtenErrorSyntax = {
     message: 'People may read this error, in the language of the app: use `t()` or `translate()`. If only we read it, throw an `Error`.',
 };
 
+// Called at that moment. `() => t('…')` is a function, so it passes.
+const translatedText = 'CallExpression[callee.name=/^(t|translate|describeError)$/]';
+const keptValue = 'AssignmentExpression[left.property.name="value"]';
+const keptTextSyntax = {
+    selector: [
+        `${keptValue} > ${translatedText}.right`,
+        `${keptValue} > :matches(ConditionalExpression, LogicalExpression).right > ${translatedText}`,
+        `CallExpression[callee.name=/^(ref|shallowRef)$/] > ${translatedText}`,
+    ].join(', '),
+    message: 'This text stays in the old language when people change it. Keep how to say it with `useSentence()`, or use `computed()`.',
+};
+
+const setErrorsSyntax = {
+    selector: 'CallExpression[callee.name="setErrors"]',
+    message: 'vee-validate loses this error when another field or the language changes. Give it to `createQuasarFieldBinder()` as `RefusedFields`.',
+};
+
 const unionSyntax = {
     selector: 'CallExpression[callee.object.name="z"][callee.property.name=/^(union|discriminatedUnion|xor)$/], CallExpression[callee.property.name="or"]',
     message: 'In a form, the error of a union crashes vee-validate, and people see no message. Use `.nullable()`, or a helper of `validation/zod-fields.ts`.',
@@ -513,8 +530,8 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, setErrorsSyntax, voyageStatusSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, setErrorsSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
         },
     },
     {
@@ -527,7 +544,7 @@ export default tseslint.config(
     {
         files: ['resources/js/composables/{useChangeAnnouncement,useNotifyAsyncAction}.ts'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, setErrorsSyntax, voyageStatusSyntax],
         },
     },
     {

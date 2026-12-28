@@ -126,6 +126,7 @@ import AppForm from "../components/ui/AppForm.vue";
 import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import AppLoadFailureNotice from "../components/molecules/AppLoadFailureNotice.vue";
 import { useServerLoad } from "../composables/useServerLoad";
+import { useSentence } from "../composables/useSentence";
 import { useSignOut } from "../composables/useSignOut";
 import { cleanText } from "../utilities/clean-text";
 import { describeError } from "../utilities/describe-error";
@@ -147,7 +148,7 @@ const authStore = useAuthStore();
 const powersync = getAppPowerSyncContext();
 const { isSigningOut, signOut } = useSignOut(loadPreview);
 
-const errorMessage = ref("");
+const errorMessage = useSentence();
 const isSubmitting = ref(false);
 
 const guestName = ref("");
@@ -230,7 +231,7 @@ async function accept(account?: InvitedAccount): Promise<void> {
         await powersync.teardownAppPowerSync();
         await router.replace({ name: "programs.list" });
     } catch (error) {
-        errorMessage.value = describeError(error, t("programsInvite.acceptFailed"));
+        errorMessage.value = () => describeError(error, t("programsInvite.acceptFailed"));
     } finally {
         isSubmitting.value = false;
     }

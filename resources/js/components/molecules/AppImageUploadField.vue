@@ -95,7 +95,7 @@
             :max-files="1"
             :disable="disabled || isUploading"
             @update:model-value="onFileModelUpdated"
-            @rejected="setFieldError(t('imageUploadField.invalidType'))"
+            @rejected="setFieldError(() => t('imageUploadField.invalidType'))"
         />
 
         <AppImageCropDialog
@@ -107,7 +107,7 @@
             :mime-type="cropSourceMimeType"
             @apply="onCropApplied"
             @cancel="onCropCancelled"
-            @unreadable="setFieldError(t('imageUploadField.unreadable'))"
+            @unreadable="setFieldError(() => t('imageUploadField.unreadable'))"
             @hidden="onCropDialogHidden"
         />
     </div>
@@ -117,6 +117,7 @@
 import { computed, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { QFile } from 'quasar';
+import { useSentence, type Sentence } from '../../composables/useSentence';
 import { useServerOutOfReach } from '../../composables/useServerOutOfReach';
 import { isServerUnreachable } from '../../services/http.client';
 import { describeError } from '../../utilities/describe-error';
@@ -178,7 +179,7 @@ const pendingPreviewUrl = ref<string | null>(null);
 const isUploading = ref(false);
 const isDragOver = ref(false);
 const errorId = useId();
-const fieldError = ref('');
+const fieldError = useSentence();
 /** Until the form is saved without the refused image: else it would come back here after each save. */
 const isToCorrect = ref(false);
 const cropDialogOpen = ref(false);
@@ -264,10 +265,10 @@ const removeActionLabel = computed(() => {
     return t('imageUploadField.remove');
 });
 
-function setFieldError(message: string): void {
-    fieldError.value = message;
+function setFieldError(sentence: Sentence): void {
+    fieldError.value = sentence;
     isToCorrect.value = true;
-    emit('error', message);
+    emit('error', fieldError.value);
 }
 
 function clearFieldError(): void {
@@ -297,7 +298,7 @@ function clearPendingSelection(): void {
 
 function setPendingFile(file: File): void {
     if (file.size > IMAGE_MAX_SIZE_BYTES) {
-        setFieldError(t('imageUploadField.tooLarge'));
+        setFieldError(() => t('imageUploadField.tooLarge'));
         return;
     }
 
@@ -336,12 +337,12 @@ function onDragOver(): void {
 
 function ingestFile(file: File): void {
     if (!fileMatchesAccept(file, props.accept)) {
-        setFieldError(t('imageUploadField.invalidType'));
+        setFieldError(() => t('imageUploadField.invalidType'));
         return;
     }
 
     if (file.size === 0) {
-        setFieldError(t('imageUploadField.unreadable'));
+        setFieldError(() => t('imageUploadField.unreadable'));
         return;
     }
 
@@ -430,11 +431,11 @@ async function runUpload(presignUrl: string): Promise<ImageDirectUploadResult | 
     } catch (error: unknown) {
         if (isServerUnreachable(error)) {
             // The form around this field is saved: its own message must say what is left to do.
-            const message = t('imageUploadField.notSent');
-            setFieldError(message);
-            throw new UserFacingError(message, { cause: error });
+            const sentence = () => t('imageUploadField.notSent');
+            setFieldError(sentence);
+            throw new UserFacingError(sentence(), { cause: error });
         }
-        setFieldError(describeError(error, t('imageUploadField.uploadFailed')));
+        setFieldError(() => describeError(error, t('imageUploadField.uploadFailed')));
         throw error;
     } finally {
         isUploading.value = false;

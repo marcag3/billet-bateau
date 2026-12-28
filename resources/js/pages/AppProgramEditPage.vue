@@ -72,6 +72,7 @@ import { useCancellationDialogs } from "../composables/useCancellationDialogs";
 import { useCurrentProgramMembershipRole } from "../composables/useCurrentProgramMembershipRole";
 import { useProgramQuery } from "../composables/useProgram";
 import { useProgramTimezone } from "../composables/useProgramTimezone";
+import { useSentence } from "../composables/useSentence";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -86,7 +87,7 @@ const programTimezone = useProgramTimezone(programId);
 /** The rule of the server. */
 const { isOwner: canDelete } = useCurrentProgramMembershipRole(programId);
 
-const errorMessage = ref("");
+const errorMessage = useSentence();
 
 const isDeleting = ref(false);
 
@@ -170,7 +171,7 @@ async function onUpdateProgram({
 
         return id;
     } catch (error) {
-        errorMessage.value = describeError(error, t("programsEdit.errorGeneric"));
+        errorMessage.value = () => describeError(error, t("programsEdit.errorGeneric"));
         throw error;
     }
 }
