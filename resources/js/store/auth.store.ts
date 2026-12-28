@@ -116,10 +116,7 @@ export const useAuthStore = defineStore("auth", {
             await initialization;
         },
         async checkSessionAtStart() {
-            await this.refreshSession({
-                allowOfflineFallback: true,
-                silent: true,
-            });
+            await this.refreshSession({ allowOfflineFallback: true });
 
             if (this.offlineOwnerId !== null || this.isPastSessionLimit) {
                 // Someone signed in here: the app is installed.
@@ -148,7 +145,6 @@ export const useAuthStore = defineStore("auth", {
         async refreshSession({
             allowOfflineFallback = false,
             markInitialized = false,
-            silent = false,
         } = {}) {
             try {
                 const session = await fetchCurrentSession({
@@ -166,12 +162,6 @@ export const useAuthStore = defineStore("auth", {
                 }
 
                 persistAuthMarker(null);
-
-                if (!silent) {
-                    this.authErrorMessage = translate(
-                        "auth.pleaseSignInContinue",
-                    );
-                }
             } catch (error) {
                 if (
                     allowOfflineFallback &&
@@ -185,13 +175,6 @@ export const useAuthStore = defineStore("auth", {
                     if (this.canAccessProtectedRoute()) {
                         return true;
                     }
-                }
-
-                if (!silent) {
-                    this.authErrorMessage =
-                        error instanceof Error
-                            ? error.message
-                            : translate("auth.unableVerifySession");
                 }
             } finally {
                 if (markInitialized) {

@@ -55,7 +55,6 @@ export default {
         sessionExpiredAfterReconnect:
             "Votre session a expiré après la reconnexion. Veuillez vous authentifier de nouveau.",
         sessionExpired: "Votre session a expiré. Veuillez vous reconnecter.",
-        pleaseSignInContinue: "Veuillez vous connecter pour continuer.",
         signOutUnreachable:
             "Déconnexion impossible : le serveur est hors d'atteinte. Votre session reste ouverte sur cet appareil. Réessayez quand le réseau sera revenu.",
         signOutFailed:
@@ -70,11 +69,8 @@ export default {
             reached:
                 "L'application est fermée : le serveur n'a pas confirmé votre session depuis 7 jours. Cette limite protège les coordonnées des clients. Connectez cet appareil à Internet, puis connectez-vous.",
         },
-        unableSetupStatus: "Impossible de déterminer l'état de configuration.",
         unableInitCsrf: "Impossible de lancer la protection CSRF.",
         unableVerifySession: "Impossible de vérifier la session en cours.",
-        unableSignInCreds:
-            "Impossible de se connecter avec les identifiants fournis.",
         unableCompleteSetup: "Impossible de terminer la configuration.",
         validationRequired: "Ce champ est requis.",
         validationEmail: "Entrez une adresse courriel valide.",
@@ -107,7 +103,6 @@ export default {
             password: "Nouveau mot de passe",
             passwordConfirmation: "Confirmer le nouveau mot de passe",
             submit: "Réinitialiser le mot de passe",
-            success: "Votre mot de passe a été réinitialisé.",
             invalidLink: "Ce lien de réinitialisation est invalide ou incomplet.",
             requestNewLink: "Demander un nouveau lien",
             passwordMismatch: "Les mots de passe ne correspondent pas.",

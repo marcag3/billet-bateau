@@ -318,6 +318,11 @@ const restrictedTemplateSyntax = [
     },
 ];
 
+const quasarDialogs = [{ object: '$q', property: 'dialog' }, { object: 'Dialog', property: 'create' }].map((access) => ({
+    ...access,
+    message: 'Its buttons say OK and Cancel. Use `useConfirmDialog()`, which asks for precise labels.',
+}));
+
 const liveQueryImport = {
     name: '@tanstack/vue-db',
     importNames: ['useLiveQuery'],
@@ -494,13 +499,7 @@ export default tseslint.config(
             // The core rule does not read Vue templates.
             'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, ...restrictedTemplateSyntax],
             'vue/no-bare-strings-in-template': bareStringsInTemplate,
-            'no-restricted-properties': [
-                'error',
-                ...[{ object: '$q', property: 'dialog' }, { object: 'Dialog', property: 'create' }].map((access) => ({
-                    ...access,
-                    message: 'Its buttons say OK and Cancel. Use `useConfirmDialog()`, which asks for precise labels.',
-                })),
-            ],
+            'no-restricted-properties': ['error', ...quasarDialogs],
             '@typescript-eslint/no-unused-vars': [
                 'error',
                 {
@@ -540,6 +539,14 @@ export default tseslint.config(
                 {
                     name: 'fetch',
                     message: 'Use `fetchFromServer()` or `requestJson()`: their errors tell a missing network from the rest.',
+                },
+            ],
+            'no-restricted-properties': [
+                'error',
+                ...quasarDialogs,
+                {
+                    property: 'json',
+                    message: 'The login page of a Wi-Fi answers 200 too, and the app would announce a success. Read the answer with `readServerAnswer()`, or use `requestJson()` or `sendJson()`.',
                 },
             ],
         },

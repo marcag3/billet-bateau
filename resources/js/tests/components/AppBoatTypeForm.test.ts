@@ -61,7 +61,6 @@ vi.mock('../../composables/useNotifyErrorFromCatch', () => ({
 
 vi.mock('../../services/http.client', () => ({
     requestJson: vi.fn(),
-    requestFormData: vi.fn(),
 }));
 
 vi.mock('../../utilities/image-files', () => ({
@@ -73,7 +72,7 @@ vi.mock('ulid', () => ({
     ulid: () => 'test-ulid-new',
 }));
 
-import { requestFormData, requestJson } from '../../services/http.client';
+import { requestJson } from '../../services/http.client';
 import AppBoatTypeForm from '../../components/molecules/AppBoatTypeForm.vue';
 import { button } from '../mocks/dialogs';
 import { powerSyncContext } from '../mocks/powersync-context';
@@ -117,8 +116,6 @@ describe('AppBoatTypeForm', () => {
         };
         vi.mocked(requestJson).mockReset();
         vi.mocked(requestJson).mockResolvedValue({ data: [] });
-        vi.mocked(requestFormData).mockReset();
-        vi.mocked(requestFormData).mockResolvedValue({});
     });
 
     function mountForm(props: {

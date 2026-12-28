@@ -120,10 +120,6 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import {
-    accept as inviteAccept,
-    show as invitePreview,
-} from "../actions/App/Http/Controllers/Auth/ProgramInvitationAcceptController";
 import AppAuthFormLayout from "../components/ui/AppAuthFormLayout.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppForm from "../components/ui/AppForm.vue";
@@ -138,15 +134,11 @@ import { maxLengthRule } from "../validation/text-length";
 import { NAME_MAX_LENGTH } from "../validation/zod-fields";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import {
-    buildJsonHeaders,
-    ensureCsrfCookie,
-    fetchWith419Retry,
-    getCsrfHeaders,
-    JsonRequestError,
-    parseJsonPayload,
-    requestJson,
-    ServerUnreachableError,
-} from "../services/http.client";
+    acceptProgramInvitation,
+    fetchProgramInvitation,
+    type InvitedAccount,
+    type ProgramInvitationPreview,
+} from "../models/programs/program-invitations.api";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -163,10 +155,6 @@ const guestPassword = ref("");
 const guestPasswordConfirmation = ref("");
 
 const token = computed(() => String(route.params.token ?? "").trim());
-
-type InvitePreview =
-    | { valid: true; programName: string; email: string }
-    | { valid: false; reason: string };
 
 const {
     data: preview,
@@ -217,151 +205,47 @@ async function loadPreview(): Promise<void> {
     await load();
 }
 
-async function fetchPreview(): Promise<InvitePreview> {
-    const tkn = token.value;
-    if (tkn.length !== 64) {
+async function fetchPreview(): Promise<ProgramInvitationPreview> {
+    if (token.value.length !== 64) {
         return { valid: false, reason: "invalid" };
     }
 
-    const payload = (await requestJson(invitePreview.url(tkn), {
-        headers: { "Cache-Control": "no-cache" },
-    })) as {
-        valid?: unknown;
-        reason?: unknown;
-        data?: { program_name?: unknown; email?: unknown };
-    };
-
-    if (payload.valid === undefined) {
-        // The login page of a Wi-Fi network answers 200 to everything.
-        throw new ServerUnreachableError(invitePreview.url(tkn));
-    }
+    const invitation = await fetchProgramInvitation(token.value);
 
     if (authStore.offlineOwnerId !== null) {
         // The app started without the server: whether to create an account depends on who is signed in.
         await authStore.revalidateAfterReconnect();
     }
 
-    if (!payload.valid) {
-        return { valid: false, reason: String(payload.reason ?? "invalid") };
-    }
-
-    return {
-        valid: true,
-        programName: String(payload.data?.program_name ?? ""),
-        email: String(payload.data?.email ?? ""),
-    };
+    return invitation;
 }
 
-function firstValidationMessage(
-    payload: Record<string, unknown>,
-): string | null {
-    const errors = payload.errors as Record<string, string[] | undefined> | undefined;
-    if (!errors) {
-        return null;
+async function accept(account?: InvitedAccount): Promise<void> {
+    errorMessage.value = "";
+    isSubmitting.value = true;
+
+    try {
+        await acceptProgramInvitation(token.value, account);
+        await authStore.refreshSession({ markInitialized: true });
+        await powersync.teardownAppPowerSync();
+        await router.replace({ name: "programs.list" });
+    } catch (error) {
+        errorMessage.value = describeError(error, t("programsInvite.acceptFailed"));
+    } finally {
+        isSubmitting.value = false;
     }
-    for (const messages of Object.values(errors)) {
-        if (Array.isArray(messages) && messages.length > 0) {
-            return String(messages[0]);
-        }
-    }
-    return null;
 }
 
-async function finishInviteAccept(): Promise<void> {
-    await authStore.refreshSession({
-        markInitialized: true,
-        silent: true,
+function acceptAuthenticated(): Promise<void> {
+    return accept();
+}
+
+function acceptAsGuest(): Promise<void> {
+    return accept({
+        name: cleanText(guestName.value),
+        password: guestPassword.value,
+        passwordConfirmation: guestPasswordConfirmation.value,
     });
-    await powersync.teardownAppPowerSync();
-    await router.replace({ name: "programs.list" });
-}
-
-async function acceptAuthenticated() {
-    const tkn = token.value;
-    if (tkn.length !== 64 || preview.value === null || !preview.value.valid) {
-        return;
-    }
-
-    errorMessage.value = "";
-    isSubmitting.value = true;
-
-    try {
-        await ensureCsrfCookie();
-        const response = await fetchWith419Retry(inviteAccept.url(tkn), {
-            method: "POST",
-            headers: buildJsonHeaders(
-                {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...getCsrfHeaders(),
-                },
-                { includeRequestedWith: true },
-            ),
-            body: JSON.stringify({}),
-        });
-
-        const payload = await parseJsonPayload(response);
-
-        if (!response.ok) {
-            throw new JsonRequestError(
-                firstValidationMessage(payload) ??
-                    String(payload.message ?? t("programsInvite.acceptFailed")),
-                response.status,
-            );
-        }
-
-        await finishInviteAccept();
-    } catch (error) {
-        errorMessage.value = describeError(error, t("programsInvite.acceptFailed"));
-    } finally {
-        isSubmitting.value = false;
-    }
-}
-
-async function acceptAsGuest() {
-    const tkn = token.value;
-    if (tkn.length !== 64 || preview.value === null || !preview.value.valid) {
-        return;
-    }
-
-    errorMessage.value = "";
-    isSubmitting.value = true;
-
-    try {
-        await ensureCsrfCookie();
-        const response = await fetchWith419Retry(inviteAccept.url(tkn), {
-            method: "POST",
-            headers: buildJsonHeaders(
-                {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...getCsrfHeaders(),
-                },
-                { includeRequestedWith: true },
-            ),
-            body: JSON.stringify({
-                name: cleanText(guestName.value),
-                password: guestPassword.value,
-                password_confirmation: guestPasswordConfirmation.value,
-            }),
-        });
-
-        const payload = await parseJsonPayload(response);
-
-        if (!response.ok) {
-            throw new JsonRequestError(
-                firstValidationMessage(payload) ??
-                    String(payload.message ?? t("programsInvite.acceptFailed")),
-                response.status,
-            );
-        }
-
-        await finishInviteAccept();
-    } catch (error) {
-        errorMessage.value = describeError(error, t("programsInvite.acceptFailed"));
-    } finally {
-        isSubmitting.value = false;
-    }
 }
 
 onMounted(() => {

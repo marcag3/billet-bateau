@@ -3,10 +3,7 @@ import {
     fetchFromServer,
     fetchWith419Retry,
     getCsrfHeaders,
-    JsonRequestError,
-    parseJsonPayload,
-    ServerUnreachableError,
-    UnexplainedRequestError,
+    readServerAnswer,
 } from './http.client';
 import { i18n } from '../utilities/i18n';
 
@@ -31,42 +28,7 @@ export function fetchPublicJson(
         credentials: 'same-origin',
         headers: buildPublicHeaders(),
         signal: options.signal,
-    }).then((response) => readPublicAnswer(path, response));
-}
-
-type PublicApiErrorPayload = {
-    message?: unknown;
-    errors?: Record<string, string[]> | null;
-};
-
-/** The first refused field says more than the message, which also counts the other ones. */
-function publicRequestError(url: string, status: number, { message, errors }: PublicApiErrorPayload): JsonRequestError {
-    const fieldErrors = errors ?? {};
-    const sentence = Object.values(fieldErrors)[0]?.[0] ?? message;
-
-    return typeof sentence === 'string' && sentence !== ''
-        ? new JsonRequestError(sentence, status, fieldErrors)
-        : new UnexplainedRequestError(url, status);
-}
-
-/**
- * Rejects with the errors that `describeError()` knows. An answer without error that is not JSON does not come from
- * the app, but from something in between, such as the login page of a Wi-Fi: nothing was read or changed.
- */
-async function readPublicAnswer(url: string, response: Response): Promise<unknown> {
-    if (!response.ok) {
-        throw publicRequestError(url, response.status, await parseJsonPayload(response));
-    }
-
-    if (response.status === 204) {
-        return {};
-    }
-
-    try {
-        return await response.json();
-    } catch (cause) {
-        throw new ServerUnreachableError(url, { cause });
-    }
+    }).then((response) => readServerAnswer(path, response));
 }
 
 export function postPublicJson(
@@ -98,5 +60,5 @@ export async function sendPublicJson(
         signal: options.signal,
     });
 
-    return readPublicAnswer(path, response);
+    return readServerAnswer(path, response);
 }

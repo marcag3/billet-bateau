@@ -120,8 +120,7 @@ async function uploadQueue(database: CommonPowerSyncDatabase): Promise<void> {
             throw error;
         });
 
-        // A captive portal can answer 200 with its login page. Keep the queue
-        // unless the server accounted for every entry we sent.
+        // Keep the queue unless the server accounted for every entry we sent.
         const results = parseUploadResults(payload);
         if (results.length !== batch.crud.length) {
             throw new Error(

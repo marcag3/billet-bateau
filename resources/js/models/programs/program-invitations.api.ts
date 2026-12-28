@@ -1,44 +1,64 @@
 import { store } from "../../actions/App/Http/Controllers/Api/ProgramInvitationController";
 import {
-    buildJsonHeaders,
-    ensureCsrfCookie,
-    fetchWith419Retry,
-    getCsrfHeaders,
-    JsonRequestError,
-    parseJsonPayload,
-} from "../../services/http.client";
-import { i18n, translate } from "../../utilities/i18n";
+    accept as inviteAccept,
+    show as invitePreview,
+} from "../../actions/App/Http/Controllers/Auth/ProgramInvitationAcceptController";
+import { requestJson, sendJson } from "../../services/http.client";
+import { i18n } from "../../utilities/i18n";
 
 export async function sendProgramAdminInvitation(
     programId: string,
     email: string,
 ): Promise<void> {
-    await ensureCsrfCookie();
-
-    const response = await fetchWith419Retry(store.url(programId), {
-        method: "POST",
-        headers: buildJsonHeaders(
-            {
-                "Content-Type": "application/json",
-                Accept: "application/json",
-                ...getCsrfHeaders(),
-            },
-            { includeRequestedWith: true },
-        ),
-        body: JSON.stringify({
-            email,
-            locale: i18n.global.locale.value,
-        }),
+    await sendJson("POST", store.url(programId), {
+        email,
+        locale: i18n.global.locale.value,
     });
+}
 
-    const payload = await parseJsonPayload(response);
+export type ProgramInvitationPreview =
+    | { valid: true; programName: string; email: string }
+    | { valid: false; reason: string };
 
-    if (!response.ok) {
-        const errors = (payload as { errors?: Record<string, string[]> }).errors;
-        const first =
-            errors?.email?.[0] ??
-            (payload as { message?: unknown }).message ??
-            translate("programsInvite.acceptFailed");
-        throw new JsonRequestError(String(first), response.status);
-    }
+export async function fetchProgramInvitation(
+    token: string,
+): Promise<ProgramInvitationPreview> {
+    const { valid, reason, data } = (await requestJson(
+        invitePreview.url(token),
+        { headers: { "Cache-Control": "no-cache" } },
+    )) as {
+        valid?: boolean;
+        reason?: string;
+        data?: { program_name?: string | null; email: string };
+    };
+
+    return valid && data !== undefined
+        ? {
+              valid,
+              programName: data.program_name ?? "",
+              email: data.email,
+          }
+        : { valid: false, reason: reason ?? "invalid" };
+}
+
+export type InvitedAccount = {
+    name: string;
+    password: string;
+    passwordConfirmation: string;
+};
+
+/** @param account the one to create, for a person who is not signed in */
+export async function acceptProgramInvitation(
+    token: string,
+    account?: InvitedAccount,
+): Promise<void> {
+    await sendJson(
+        "POST",
+        inviteAccept.url(token),
+        account && {
+            name: account.name,
+            password: account.password,
+            password_confirmation: account.passwordConfirmation,
+        },
+    );
 }

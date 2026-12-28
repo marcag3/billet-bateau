@@ -9,41 +9,80 @@ import {
 import { destroy as sessionDestroy, me as sessionMe, store as sessionStore } from '../actions/App/Http/Controllers/Auth/SessionController';
 import {
     buildJsonHeaders,
-    ensureCsrfCookie,
     fetchFromServer,
-    fetchWith419Retry,
     getCsrfHeaders,
     isGatewayError,
+    isServerUnreachable,
     isSessionStatus,
-    JsonRequestError,
-    parseJsonPayload,
+    readServerAnswer,
+    requestJson,
+    sendJson,
     ServerUnreachableError,
 } from '../services/http.client';
+import { readUser, type AuthUser } from './profile.api';
 
-type LaravelErrorPayload = {
-    message?: string;
-    errors?: Record<string, string[] | undefined>;
-};
+export async function fetchSetupStatus({ signal }: { signal?: AbortSignal } = {}): Promise<boolean> {
+    const payload = await requestJson(setupStatus.url(), { signal, headers: { 'Cache-Control': 'no-cache' } });
 
-export async function fetchSetupStatus({ signal }: { signal?: AbortSignal } = {}) {
-    const response = await fetchFromServer(setupStatus.url(), {
+    return payload.install_required === true;
+}
+
+type Session = { isAuthenticated: true; user: AuthUser } | { isAuthenticated: false; user: null };
+
+/**
+ * Asks the server who is signed in. Rejects with a `ServerUnreachableError` when the server itself
+ * did not answer: that says nothing about the session.
+ */
+export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } = {}): Promise<Session> {
+    const url = sessionMe.url();
+    const response = await fetchFromServer(url, {
         signal,
-        method: 'GET',
         credentials: 'same-origin',
-        headers: buildJsonHeaders(
-            {
-                'Cache-Control': 'no-cache',
-            },
-            { includeRequestedWith: true },
-        ),
+        headers: buildJsonHeaders({ 'Cache-Control': 'no-cache' }),
     });
 
-    if (!response.ok) {
-        throw new UserFacingError(translate('auth.unableSetupStatus'));
+    if (isSessionStatus(response.status)) {
+        return { isAuthenticated: false, user: null };
     }
 
-    const payload = await parseJsonPayload(response);
-    return payload?.install_required === true;
+    try {
+        return { isAuthenticated: true, user: readUser(url, await readServerAnswer(url, response)) };
+    } catch (error) {
+        throw isServerUnreachable(error) ? new ServerUnreachableError(url, { cause: error }) : error;
+    }
+}
+
+export async function login({
+    email,
+    password,
+    remember = false,
+}: {
+    email: string;
+    password: string;
+    remember?: boolean;
+}): Promise<AuthUser> {
+    const url = sessionStore.url();
+
+    return readUser(url, await sendJson('POST', url, { email, password, remember }));
+}
+
+export async function completeSetup({
+    organizationName,
+    email,
+    password,
+    passwordConfirmation,
+}: {
+    organizationName: string;
+    email: string;
+    password: string;
+    passwordConfirmation: string;
+}): Promise<void> {
+    await sendJson('POST', setupStore.url(), {
+        organization_name: organizationName,
+        email,
+        password,
+        password_confirmation: passwordConfirmation,
+    });
 }
 
 /** Rejects with a `ServerUnreachableError` when the server itself did not answer. */
@@ -55,120 +94,6 @@ async function fetchPastGateway(url: string, init: RequestInit): Promise<Respons
     }
 
     return response;
-}
-
-/**
- * Asks the server who is signed in. Rejects with a `ServerUnreachableError` when the server itself
- * did not answer: that says nothing about the session.
- */
-export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } = {}) {
-    const response = await fetchPastGateway(sessionMe.url(), {
-        signal,
-        method: 'GET',
-        credentials: 'same-origin',
-        headers: buildJsonHeaders(
-            {
-                'Cache-Control': 'no-cache',
-            },
-            { includeRequestedWith: true },
-        ),
-    });
-
-    if (isSessionStatus(response.status)) {
-        return {
-            isAuthenticated: false,
-            user: null,
-        };
-    }
-
-    if (!response.ok) {
-        throw new UserFacingError(translate('auth.unableVerifySession'));
-    }
-
-    const { user } = (await parseJsonPayload(response)) as { user?: { id?: string | number } };
-    if (user?.id == null) {
-        throw new ServerUnreachableError(sessionMe.url());
-    }
-
-    return {
-        isAuthenticated: true,
-        user,
-    };
-}
-
-export async function login({
-    email,
-    password,
-    remember = false,
-}) {
-    await ensureCsrfCookie();
-
-    const response = await fetchWith419Retry(sessionStore.url(), {
-        method: 'POST',
-        headers: buildJsonHeaders(
-            {
-                'Content-Type': 'application/json',
-                ...getCsrfHeaders(),
-            },
-            { includeRequestedWith: true },
-        ),
-        body: JSON.stringify({
-            email,
-            password,
-            remember,
-        }),
-    });
-
-    const payload = await parseJsonPayload(response);
-
-    if (!response.ok) {
-        const p = payload as LaravelErrorPayload;
-        const message = p.message ?? p.errors?.email?.[0] ?? translate('auth.unableSignInCreds');
-        throw new JsonRequestError(message, response.status);
-    }
-
-    return (payload as { user?: unknown }).user ?? null;
-}
-
-export async function completeSetup({
-    organizationName,
-    email,
-    password,
-    passwordConfirmation,
-}) {
-    await ensureCsrfCookie();
-
-    const response = await fetchWith419Retry(setupStore.url(), {
-        method: 'POST',
-        headers: buildJsonHeaders(
-            {
-                'Content-Type': 'application/json',
-                ...getCsrfHeaders(),
-            },
-            { includeRequestedWith: true },
-        ),
-        body: JSON.stringify({
-            organization_name: organizationName,
-            email,
-            password,
-            password_confirmation: passwordConfirmation,
-        }),
-    });
-
-    const payload = await parseJsonPayload(response);
-
-    if (!response.ok) {
-        const p = payload as LaravelErrorPayload;
-        const message =
-            p.message ??
-            p.errors?.organization_name?.[0] ??
-            p.errors?.email?.[0] ??
-            p.errors?.password?.[0] ??
-            translate('auth.unableCompleteSetup');
-        throw new JsonRequestError(message, response.status);
-    }
-
-    return (payload as { user?: unknown }).user ?? null;
 }
 
 /**
@@ -210,30 +135,11 @@ export async function logout({ signal }: { signal?: AbortSignal } = {}) {
     throw new Error(`Sign-out failed with ${response.status}`);
 }
 
-export async function requestPasswordReset({ email }) {
-    await ensureCsrfCookie();
+/** Returns the sentence of the server. */
+export async function requestPasswordReset({ email }: { email: string }): Promise<string> {
+    const { message } = await sendJson('POST', passwordSendLink.url(), { email });
 
-    const response = await fetchWith419Retry(passwordSendLink.url(), {
-        method: 'POST',
-        headers: buildJsonHeaders(
-            {
-                'Content-Type': 'application/json',
-                ...getCsrfHeaders(),
-            },
-            { includeRequestedWith: true },
-        ),
-        body: JSON.stringify({ email }),
-    });
-
-    const payload = await parseJsonPayload(response);
-
-    if (!response.ok) {
-        const p = payload as LaravelErrorPayload;
-        const message = p.message ?? p.errors?.email?.[0] ?? translate('auth.forgotPassword.unableSend');
-        throw new JsonRequestError(message, response.status);
-    }
-
-    return (payload as { message?: string }).message ?? translate('auth.forgotPassword.success');
+    return String(message ?? translate('auth.forgotPassword.success'));
 }
 
 export async function resetPassword({
@@ -241,37 +147,16 @@ export async function resetPassword({
     email,
     password,
     passwordConfirmation,
-}) {
-    await ensureCsrfCookie();
-
-    const response = await fetchWith419Retry(passwordReset.url(), {
-        method: 'POST',
-        headers: buildJsonHeaders(
-            {
-                'Content-Type': 'application/json',
-                ...getCsrfHeaders(),
-            },
-            { includeRequestedWith: true },
-        ),
-        body: JSON.stringify({
-            token,
-            email,
-            password,
-            password_confirmation: passwordConfirmation,
-        }),
+}: {
+    token: string;
+    email: string;
+    password: string;
+    passwordConfirmation: string;
+}): Promise<void> {
+    await sendJson('POST', passwordReset.url(), {
+        token,
+        email,
+        password,
+        password_confirmation: passwordConfirmation,
     });
-
-    const payload = await parseJsonPayload(response);
-
-    if (!response.ok) {
-        const p = payload as LaravelErrorPayload;
-        const message =
-            p.message ??
-            p.errors?.email?.[0] ??
-            p.errors?.password?.[0] ??
-            translate('auth.resetPassword.unableReset');
-        throw new JsonRequestError(message, response.status);
-    }
-
-    return (payload as { message?: string }).message ?? translate('auth.resetPassword.success');
 }

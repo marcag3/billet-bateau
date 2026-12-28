@@ -1,23 +1,9 @@
-import { translate } from '../utilities/i18n';
-import { UserFacingError } from '../utilities/user-facing-error';
 import { confirm as emailChangeConfirm } from '../actions/App/Http/Controllers/Auth/EmailChangeController';
 import {
     update as profileUpdate,
     updatePassword as profileUpdatePassword,
 } from '../actions/App/Http/Controllers/Auth/ProfileController';
-import {
-    buildJsonHeaders,
-    ensureCsrfCookie,
-    fetchWith419Retry,
-    getCsrfHeaders,
-    JsonRequestError,
-    parseJsonPayload,
-} from '../services/http.client';
-
-type LaravelErrorPayload = {
-    message?: string;
-    errors?: Record<string, string[] | undefined>;
-};
+import { InterceptedAnswerError, sendJson } from '../services/http.client';
 
 export type AuthUser = {
     id: string;
@@ -27,20 +13,13 @@ export type AuthUser = {
     pending_email: string | null;
 };
 
-function extractErrorMessage(
-    payload: unknown,
-    fallback: string,
-    fieldOrder: string[] = [],
-): string {
-    const p = payload as LaravelErrorPayload;
-    for (const field of fieldOrder) {
-        const message = p.errors?.[field]?.[0];
-        if (message != null && message.length > 0) {
-            return message;
-        }
+/** The account in an answer of the server, which always gives it: without one, something else answered in JSON. */
+export function readUser(url: string, { user }: { user?: unknown }): AuthUser {
+    if ((user as Partial<AuthUser> | null | undefined)?.id == null) {
+        throw new InterceptedAnswerError(url);
     }
 
-    return p.message ?? fallback;
+    return user as AuthUser;
 }
 
 export async function updateProfile({
@@ -52,78 +31,16 @@ export async function updateProfile({
     email: string;
     currentPassword?: string;
 }): Promise<AuthUser> {
-    await ensureCsrfCookie();
+    const url = profileUpdate.url();
 
-    const response = await fetchWith419Retry(profileUpdate.url(), {
-        method: 'PUT',
-        headers: buildJsonHeaders(
-            {
-                'Content-Type': 'application/json',
-                ...getCsrfHeaders(),
-            },
-            { includeRequestedWith: true },
-        ),
-        body: JSON.stringify({
-            name,
-            email,
-            current_password: currentPassword ?? null,
-        }),
-    });
-
-    const payload = await parseJsonPayload(response);
-
-    if (!response.ok) {
-        throw new JsonRequestError(
-            extractErrorMessage(payload, translate('profile.unableUpdateProfile'), [
-                'name',
-                'email',
-                'current_password',
-            ]),
-            response.status,
-        );
-    }
-
-    const user = (payload as { user?: AuthUser }).user;
-
-    if (user == null) {
-        throw new UserFacingError(translate('profile.unableUpdateProfile'));
-    }
-
-    return user;
+    return readUser(url, await sendJson('PUT', url, { name, email, current_password: currentPassword ?? null }));
 }
 
 /** Uses the link sent to the new address of the signed-in account. */
 export async function confirmEmailChange(token: string): Promise<AuthUser> {
-    await ensureCsrfCookie();
+    const url = emailChangeConfirm.url();
 
-    const response = await fetchWith419Retry(emailChangeConfirm.url(), {
-        method: 'POST',
-        headers: buildJsonHeaders(
-            {
-                'Content-Type': 'application/json',
-                ...getCsrfHeaders(),
-            },
-            { includeRequestedWith: true },
-        ),
-        body: JSON.stringify({ token }),
-    });
-
-    const payload = await parseJsonPayload(response);
-
-    if (!response.ok) {
-        throw new JsonRequestError(
-            extractErrorMessage(payload, translate('confirmEmail.failed'), ['token', 'email']),
-            response.status,
-        );
-    }
-
-    const user = (payload as { user?: AuthUser }).user;
-
-    if (user == null) {
-        throw new UserFacingError(translate('confirmEmail.failed'));
-    }
-
-    return user;
+    return readUser(url, await sendJson('POST', url, { token }));
 }
 
 export async function changePassword({
@@ -134,37 +51,10 @@ export async function changePassword({
     currentPassword: string;
     password: string;
     passwordConfirmation: string;
-}): Promise<string> {
-    await ensureCsrfCookie();
-
-    const response = await fetchWith419Retry(profileUpdatePassword.url(), {
-        method: 'PUT',
-        headers: buildJsonHeaders(
-            {
-                'Content-Type': 'application/json',
-                ...getCsrfHeaders(),
-            },
-            { includeRequestedWith: true },
-        ),
-        body: JSON.stringify({
-            current_password: currentPassword,
-            password,
-            password_confirmation: passwordConfirmation,
-        }),
+}): Promise<void> {
+    await sendJson('PUT', profileUpdatePassword.url(), {
+        current_password: currentPassword,
+        password,
+        password_confirmation: passwordConfirmation,
     });
-
-    const payload = await parseJsonPayload(response);
-
-    if (!response.ok) {
-        throw new JsonRequestError(
-            extractErrorMessage(payload, translate('profile.unableChangePassword'), [
-                'current_password',
-                'password',
-                'password_confirmation',
-            ]),
-            response.status,
-        );
-    }
-
-    return (payload as { message?: string }).message ?? translate('profile.passwordChanged');
 }

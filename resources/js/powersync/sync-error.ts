@@ -1,4 +1,5 @@
 import {
+    InterceptedAnswerError,
     isGatewayStatus,
     isSessionStatus,
     JsonRequestError,
@@ -12,7 +13,7 @@ import {
  * - `tab_closed`: the shared worker was using the local database of a tab that closed.
  * - `token`: the token of the sync service expired, and PowerSync asks for another one.
  * - `session`: the person must sign in again. The auth store decides it, and tells it.
- * - `gateway`: only the proxy of the app server answered, as during a deploy.
+ * - `gateway`: something answered in place of the app server: its proxy, as during a deploy, or the page of a Wi-Fi.
  * - `other`: a real failure.
  */
 export type SyncErrorCause =
@@ -51,6 +52,9 @@ export class AppServerSyncError extends Error {
 
 /** Of an error that a request to the app server has just thrown. */
 export function findAppServerErrorCause(error: unknown): SyncErrorCause {
+    if (error instanceof InterceptedAnswerError) {
+        return "gateway";
+    }
     if (error instanceof ServerUnreachableError) {
         return "network";
     }

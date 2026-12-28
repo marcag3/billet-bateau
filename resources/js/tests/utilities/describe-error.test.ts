@@ -1,10 +1,15 @@
 import * as Sentry from '@sentry/vue';
 import { SchemaValidationError } from '@tanstack/db';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { login } from '../../models/auth.api';
-import { changePassword, updateProfile } from '../../models/profile.api';
+import { completeSetup, login, requestPasswordReset, resetPassword } from '../../models/auth.api';
+import { changePassword, confirmEmailChange, updateProfile } from '../../models/profile.api';
 import { sendProgramAdminInvitation } from '../../models/programs/program-invitations.api';
-import { fetchProgramMembership } from '../../models/programs/program-membership.api';
+import {
+    fetchProgramMembership,
+    removeProgramMember,
+    revokeProgramInvitation,
+    transferProgramOwnership,
+} from '../../models/programs/program-membership.api';
 import { LocalDataNotReadyError } from '../../powersync/local-writes';
 import { JsonRequestError, ServerUnreachableError } from '../../services/http.client';
 import { fetchPublicJson, postPublicJson } from '../../services/publicApi';
@@ -18,12 +23,21 @@ vi.mock('@sentry/vue', () => ({ captureException: vi.fn() }));
 const GENERIC = 'It failed.';
 const OUT_OF_REACH = 'The server is out of reach. Try again once the network is back.';
 
+const newPassword = { password: 'b', passwordConfirmation: 'b' };
+
 const requests: [string, () => Promise<unknown>][] = [
+    ['install the app', () => completeSetup({ organizationName: 'Port', email: 'a@example.com', ...newPassword })],
     ['sign in', () => login({ email: 'a@example.com', password: 'secret' })],
+    ['ask for a password link', () => requestPasswordReset({ email: 'a@example.com' })],
+    ['reset the password', () => resetPassword({ token: 'token', email: 'a@example.com', ...newPassword })],
     ['save the profile', () => updateProfile({ name: 'Marie', email: 'a@example.com' })],
-    ['change the password', () => changePassword({ currentPassword: 'a', password: 'b', passwordConfirmation: 'b' })],
+    ['change the password', () => changePassword({ currentPassword: 'a', ...newPassword })],
+    ['confirm the new address', () => confirmEmailChange('token')],
     ['invite someone', () => sendProgramAdminInvitation('program', 'a@example.com')],
     ['read the members', () => fetchProgramMembership('program')],
+    ['remove a member', () => removeProgramMember('program', 'user')],
+    ['revoke an invitation', () => revokeProgramInvitation('program', 'invitation')],
+    ['give the program to someone', () => transferProgramOwnership('program', 'user')],
     ['read a public page', () => fetchPublicJson('/api/public/programs')],
     ['book', () => postPublicJson('/api/public/programs/lake/bookings', {})],
     ['send an image', () => uploadImageViaPresignedPut(new File(['x'], 'a.png'), '/api/presign')],
@@ -61,6 +75,18 @@ describe('describeError', () => {
 
         serverAnswers(() => Promise.reject(new TypeError('Load failed')));
         expect(await describeFailureOf(request)).toBe(OUT_OF_REACH);
+    });
+
+    it.each(requests)('does not take the login page of a Wi-Fi for a success: %s', async (_name, request) => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Sign in to the Wi-Fi</html>')));
+
+        expect(await describeFailureOf(request)).toBe(OUT_OF_REACH);
+    });
+
+    it.each(requests)('leaves its sentence to the page when only the web server refuses: %s', async (_name, request) => {
+        serverAnswers(async () => new Response('<html>', { status: 413 }));
+
+        expect(await describeFailureOf(request)).toBe(GENERIC);
     });
 
     it.each(requests)('does not blame the network when the server fails: %s', async (_name, request) => {

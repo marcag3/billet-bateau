@@ -32,14 +32,28 @@ Route::middleware(['web', EnsureApplicationIsInstalled::class])->group(function 
     });
 });
 
+// Not for guests only: the app may not know yet that its session is still open, and `guest` would send it a page in place
+// of JSON.
+Route::get('/setup/status', [InstallController::class, 'status'])->name('setup.status');
+Route::post('/setup', [InstallController::class, 'store'])
+    ->name('setup.store');
+
+Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void {
+    Route::post('/login', [SessionController::class, 'store'])
+        ->middleware('throttle:login')
+        ->name('login');
+
+    Route::middleware('throttle:6,1,password-reset')->group(function (): void {
+        Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->name('password.email');
+        Route::post('/reset-password', [PasswordResetController::class, 'reset'])
+            ->name('password.update');
+    });
+});
+
 Route::middleware('guest')->group(function (): void {
     Route::get('/app/setup', function () {
         return view('app');
     })->name('app.setup');
-
-    Route::get('/setup/status', [InstallController::class, 'status'])->name('setup.status');
-    Route::post('/setup', [InstallController::class, 'store'])
-        ->name('setup.store');
 
     Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void {
         Route::get('/app/login', function () {
@@ -54,21 +68,11 @@ Route::middleware('guest')->group(function (): void {
             return view('app');
         })->name('app.reset-password');
 
-        Route::post('/login', [SessionController::class, 'store'])
-            ->middleware('throttle:login')
-            ->name('login');
-
         Route::middleware('throttle:10,1,google-sign-in')->group(function (): void {
             Route::get('/auth/google/redirect', [GoogleOAuthController::class, 'redirect'])
                 ->name('auth.google.redirect');
             Route::get('/auth/google/callback', [GoogleOAuthController::class, 'callback'])
                 ->name('auth.google.callback');
-        });
-
-        Route::middleware('throttle:6,1,password-reset')->group(function (): void {
-            Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->name('password.email');
-            Route::post('/reset-password', [PasswordResetController::class, 'reset'])
-                ->name('password.update');
         });
     });
 });

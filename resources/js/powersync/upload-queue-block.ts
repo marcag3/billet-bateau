@@ -20,7 +20,8 @@ export const uploadQueueBlock = shallowRef<UploadQueueBlock | null>(null);
  * Remembers since when the server fails on the first writes of the queue, across reloads and
  * network losses. Never throws: the upload error itself is what PowerSync must see.
  *
- * When only the proxy answers, as during a deploy, nothing changes: the server said nothing new about the queue.
+ * When only the proxy answers, as during a deploy, or the page of a Wi-Fi, nothing changes: the server said nothing
+ * new about the queue.
  *
  * @param db
  * @param error

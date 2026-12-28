@@ -3,8 +3,8 @@ import ProfileController from './ProfileController'
 import EmailChangeController from './EmailChangeController'
 import ProgramInvitationAcceptController from './ProgramInvitationAcceptController'
 import InstallController from './InstallController'
-import GoogleOAuthController from './GoogleOAuthController'
 import PasswordResetController from './PasswordResetController'
+import GoogleOAuthController from './GoogleOAuthController'
 
 const Auth = {
     SessionController: Object.assign(SessionController, SessionController),
@@ -12,8 +12,8 @@ const Auth = {
     EmailChangeController: Object.assign(EmailChangeController, EmailChangeController),
     ProgramInvitationAcceptController: Object.assign(ProgramInvitationAcceptController, ProgramInvitationAcceptController),
     InstallController: Object.assign(InstallController, InstallController),
-    GoogleOAuthController: Object.assign(GoogleOAuthController, GoogleOAuthController),
     PasswordResetController: Object.assign(PasswordResetController, PasswordResetController),
+    GoogleOAuthController: Object.assign(GoogleOAuthController, GoogleOAuthController),
 }
 
 export default Auth

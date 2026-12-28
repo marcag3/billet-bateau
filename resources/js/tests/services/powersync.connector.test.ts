@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { isUploadNoticesDialogOpen, MAX_UPLOAD_NOTICES, watchUploadNotices } from "../../powersync/upload-notices";
 import { createAppPowerSyncConnector } from "../../services/powersync.connector";
 import { readSyncError } from "../../powersync/sync-error";
-import { JsonRequestError, ServerUnreachableError } from "../../services/http.client";
+import { InterceptedAnswerError, JsonRequestError, ServerUnreachableError } from "../../services/http.client";
 import { createTestDatabase } from "../mocks/powersync-database";
 
 const requestJson = vi.hoisted(() => vi.fn());
@@ -552,6 +552,7 @@ describe("failed uploads", () => {
         ["the session expired", new JsonRequestError("Unauthenticated.", 401)],
         ["the token of the session expired", new JsonRequestError("CSRF token mismatch.", 419)],
         ["only the proxy of the server answers", new JsonRequestError("Service Unavailable", 503)],
+        ["the page of a Wi-Fi answers", new InterceptedAnswerError("/api/powersync/upload")],
     ])("do not count as a blocked queue when %s", async (_reason, error) => {
         const database = createTestDatabase([write]);
         requestJson.mockRejectedValue(error);
@@ -561,13 +562,19 @@ describe("failed uploads", () => {
         expect(block(database)).toEqual([]);
     });
 
-    test.each([0, 1])("leave a block as it is when only the proxy of the server answers (server_answered: %i)", async (answered) => {
+    test.each([
+        ["the proxy of the server", 0, new JsonRequestError("Bad Gateway", 502)],
+        ["the proxy of the server", 1, new JsonRequestError("Bad Gateway", 502)],
+        ["the page of a Wi-Fi", 0, new InterceptedAnswerError("/api/powersync/upload")],
+        ["the page of a Wi-Fi", 1, new InterceptedAnswerError("/api/powersync/upload")],
+    ])("leave a block as it is when only %s answers (server_answered: %i)", async (_name, answered, error) => {
         const database = createTestDatabase([write]);
         database.insert("upload_blocks", { id: "current", since: "2026-07-01T14:00:00Z", server_answered: answered });
-        requestJson.mockRejectedValue(new JsonRequestError("Bad Gateway", 502));
+        requestJson.mockRejectedValue(error);
 
         await expect(upload(database)).rejects.toThrow();
 
+        expect(database.complete).not.toHaveBeenCalled();
         expect(block(database)).toMatchObject([{ since: "2026-07-01T14:00:00Z", server_answered: answered }]);
     });
 

@@ -54,7 +54,6 @@ export default {
         sessionExpiredAfterReconnect:
             "Your session expired after reconnect. Please authenticate again.",
         sessionExpired: "Your session expired. Please sign in again.",
-        pleaseSignInContinue: "Please sign in to continue.",
         signOutUnreachable:
             "Could not disconnect: the server is out of reach. You are still signed in on this device. Try again once the network is back.",
         signOutFailed:
@@ -69,10 +68,8 @@ export default {
             reached:
                 "The app is closed: the server has not confirmed your session for 7 days. This limit protects the contact details of guests. Connect this device to the Internet, then sign in.",
         },
-        unableSetupStatus: "Unable to determine setup status.",
         unableInitCsrf: "Unable to initialize CSRF protection.",
         unableVerifySession: "Unable to verify the current session.",
-        unableSignInCreds: "Unable to sign in with the provided credentials.",
         unableCompleteSetup: "Unable to complete setup.",
         validationRequired: "This field is required.",
         validationEmail: "Enter a valid email address.",
@@ -102,7 +99,6 @@ export default {
             password: "New password",
             passwordConfirmation: "Confirm new password",
             submit: "Reset password",
-            success: "Your password has been reset.",
             invalidLink: "This reset link is invalid or incomplete.",
             requestNewLink: "Request a new reset link",
             passwordMismatch: "Passwords do not match.",

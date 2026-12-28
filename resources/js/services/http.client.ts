@@ -127,10 +127,6 @@ export async function refreshCsrfSource() {
     return inflightCsrfRefreshPromise;
 }
 
-export async function parseJsonPayload(response: Response): Promise<Record<string, unknown>> {
-    return response.json().catch(() => ({})) as Promise<Record<string, unknown>>;
-}
-
 /**
  * `fetch`, except that a request without an answer rejects with a `ServerUnreachableError`: the error of the
  * browser has another text in each one, and none for people.
@@ -144,7 +140,7 @@ export async function fetchFromServer(url: string, init: RequestInit = {}): Prom
 }
 
 /** To call before a request that changes something: the server then accepts it. */
-export async function ensureCsrfCookie(): Promise<void> {
+async function ensureCsrfCookie(): Promise<void> {
     const response = await fetchFromServer(csrfCookie.url(), {
         method: 'GET',
         credentials: 'same-origin',
@@ -205,7 +201,7 @@ function withFreshCsrfHeaders(init: RequestInit): RequestInit {
 export class JsonRequestError extends Error {
     readonly status: number;
 
-    /** What the server refused, by field. Only the requests of the public pages fill it. */
+    /** What the server refused, by field. */
     readonly fieldErrors: Record<string, string[]>;
 
     constructor(message: string, status: number, fieldErrors: Record<string, string[]> = {}) {
@@ -228,12 +224,6 @@ export function requestErrorStatus(error: unknown): number | null {
     return error instanceof JsonRequestError ? error.status : null;
 }
 
-function requestError(url: string, payload: unknown, status: number): JsonRequestError {
-    const message = (payload as { message?: unknown } | null)?.message;
-
-    return message == null ? new UnexplainedRequestError(url, status) : new JsonRequestError(String(message), status);
-}
-
 /** Nothing answered for the app: no network, no answer in time, or only a gateway or a Wi-Fi login page. */
 export class ServerUnreachableError extends Error {
     constructor(url: string, options?: ErrorOptions) {
@@ -241,6 +231,9 @@ export class ServerUnreachableError extends Error {
         this.name = 'ServerUnreachableError';
     }
 }
+
+/** Something in between answered in place of the app, such as the login page of a Wi-Fi: nothing was read or changed. */
+export class InterceptedAnswerError extends ServerUnreachableError {}
 
 /** The session, or its CSRF token, is no longer valid. */
 export function isSessionStatus(status: number): boolean {
@@ -265,7 +258,46 @@ export function isServerUnreachable(error: unknown): boolean {
     );
 }
 
-export async function requestJson(url: string, options: JsonRequestOptions = {}) {
+/** The JSON of the answer, as an object, or null when there is none. */
+async function readJsonObject(response: Response): Promise<Record<string, unknown> | null> {
+    const payload: unknown = await response.json().catch(() => null);
+
+    return typeof payload === 'object' ? (payload as Record<string, unknown> | null) : null;
+}
+
+/** The first refused field says more than the message, which also counts the other ones. */
+function requestError(url: string, status: number, payload: Record<string, unknown> | null): JsonRequestError {
+    const fieldErrors = (payload?.errors ?? {}) as Record<string, string[]>;
+    const sentence = Object.values(fieldErrors)[0]?.[0] ?? payload?.message;
+
+    return typeof sentence === 'string' && sentence !== ''
+        ? new JsonRequestError(sentence, status, fieldErrors)
+        : new UnexplainedRequestError(url, status);
+}
+
+/**
+ * The only reader of what the server answers, for staff and for guests. Rejects with the errors that `describeError()`
+ * knows. The app answers a success with an object in JSON, or with 204: anything else does not come from it.
+ */
+export async function readServerAnswer(url: string, response: Response): Promise<Record<string, unknown>> {
+    if (response.status === 204) {
+        return {};
+    }
+
+    const payload = await readJsonObject(response);
+
+    if (!response.ok) {
+        throw requestError(url, response.status, payload);
+    }
+
+    if (payload === null) {
+        throw new InterceptedAnswerError(url);
+    }
+
+    return payload;
+}
+
+export async function requestJson(url: string, options: JsonRequestOptions = {}): Promise<Record<string, unknown>> {
     const { withCsrf, ...fetchOptions } = options;
 
     const response = await fetchWith419Retry(url, {
@@ -276,55 +308,25 @@ export async function requestJson(url: string, options: JsonRequestOptions = {})
         }),
     });
 
-    const payload = await parseJsonPayload(response);
-
-    if (!response.ok) {
-        if (response.status === 401) {
-            dispatchAuthExpiredEvent();
-        }
-
-        throw requestError(url, payload, response.status);
+    if (response.status === 401) {
+        dispatchAuthExpiredEvent();
     }
 
-    return payload;
+    return readServerAnswer(url, response);
 }
 
-/**
- * Multipart POST with JSON response + CSRF retry (do not set Content-Type; browser sets boundary).
- *
- * @param {string} url
- * @param {FormData} formData
- * @param {{ withCsrf?: boolean }} [options]
- * @returns {Promise<Record<string, unknown>>}
- */
-type FormDataRequestOptions = { withCsrf?: boolean };
-
-export async function requestFormData(
+/** For a change that staff make on the server, and whose answer the page waits for. */
+export async function sendJson(
+    method: 'POST' | 'PUT' | 'DELETE',
     url: string,
-    formData: FormData,
-    options: FormDataRequestOptions = {},
-) {
-    const withCsrf = options.withCsrf === true;
+    body?: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+    await ensureCsrfCookie();
 
-    const response = await fetchWith419Retry(url, {
-        method: 'POST',
-        credentials: 'same-origin',
-        body: formData,
-        headers: {
-            Accept: 'application/json',
-            ...(withCsrf ? getCsrfHeaders() : {}),
-        },
+    return requestJson(url, {
+        method,
+        withCsrf: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
     });
-
-    const payload = await parseJsonPayload(response);
-
-    if (!response.ok) {
-        if (response.status === 401) {
-            dispatchAuthExpiredEvent();
-        }
-
-        throw requestError(url, payload, response.status);
-    }
-
-    return payload;
 }

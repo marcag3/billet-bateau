@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readSyncError, toAppServerSyncError } from "../../powersync/sync-error";
-import { JsonRequestError, ServerUnreachableError } from "../../services/http.client";
+import { InterceptedAnswerError, JsonRequestError, ServerUnreachableError } from "../../services/http.client";
 
 /** As the shared worker of the tabs passes an error on. */
 const relay = ({ name, message, code }: Error & { code?: string }) => ({ name, message, code });
@@ -61,6 +61,7 @@ describe("an error of our own requests, which carries a code through the worker"
         [new JsonRequestError("Votre session a expiré.", 401), "session"],
         [new JsonRequestError("CSRF token mismatch.", 419), "session"],
         [new JsonRequestError("Service Unavailable", 503), "gateway"],
+        [new InterceptedAnswerError("/api/powersync/upload"), "gateway"],
         [new JsonRequestError("network error", 500), "other"],
         [new Error("Upload response does not match the entries sent."), "other"],
     ])("%s", (error, cause) => {
