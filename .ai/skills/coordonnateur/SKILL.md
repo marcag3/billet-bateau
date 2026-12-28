@@ -14,9 +14,11 @@ Running this skill is the user's go-ahead to spawn them, push to `staging`, comm
 
 The batch is every ticket open now, whatever its label. Arguments only change the order or add instructions. Read each ticket in full, comments and blockers included (`docs/agents/issue-tracker.md`).
 
+Then look for classes of bugs (`AGENTS.md`, « Fix the class of bug, not the case »): tickets that share a cause, with each other or with closed ones. Each class gets one ticket for its design, which blocks its cases. Fixing the design may close them all.
+
 Order: blockers first, then small and clear tickets, then those that wait for a decision.
 
-Done when every open ticket has a place.
+Done when every open ticket has a place, and a class or none.
 
 ## 2. Settle the decisions
 
@@ -58,7 +60,7 @@ A report is a claim. Check it yourself, and send a defect back to the same subag
 
 1. Push `staging`.
 2. Comment on the ticket in the user's language: what changed for people, the commit, what to do when deploying, what was not tried. Close it.
-3. Open a `needs-triage` ticket for each defect seen and left alone, unless one covers it: what a person notices, the cause if known, the files, whether it was reproduced.
+3. Open a `needs-triage` ticket for each defect seen and left alone, unless one covers it or its class: then comment there. A defect with the same cause as this ticket shows a class: open the ticket of the design instead of one more case. Say what a person notices, the cause if known, the files, whether it was reproduced.
 4. Add the « Friction » lines of the report, and your own, to the friction file in your scratchpad, with the ticket number. When a cause comes back, fix it in the repo before the next ticket, with a function or a check rather than a line in a guide.
 5. Tell the user in two or three lines.
 

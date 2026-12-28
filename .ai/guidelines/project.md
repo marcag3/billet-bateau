@@ -14,6 +14,19 @@ When another session has changes in the tree, they can fail these checks or hide
 
 To try the app by hand, run `php artisan db:seed --class=LocalDemoSeeder`: it adds a full trip leaving in 5 minutes, a trip in each other state (boarding, on the water, completed, cancelled), an overbooked one, and two empty trips to book online (in 3 and 24 hours). A second program, « Essai Paris », has one trip in another time zone, to see what mixes two programs. The local database is disposable: `composer fresh` makes it again from the seeders, with this data, in a few seconds. `database/seeders/LocalDemoSeeder.php` holds the login. Sign in on `http://127.0.0.1/app/login`: `localhost` may hold someone else's session, with unsent data.
 
+## Fix the class of bug, not the case
+
+Before you fix a bug, name the class it belongs to: the cause that lets it happen, and the other places where it can. The closed tickets and the exceptions already in that code show it. Then choose the design that is **correct by construction**, where the whole class cannot happen: a constraint, a type, one place that decides, a fact recorded once.
+
+Two signs say that the design is the cause:
+
+- the fix adds an exception to an exception;
+- the code guesses a fact that nobody recorded (« was this sent before? », « is this list loaded? »). Record the fact.
+
+When that design is larger than the task, stop before you patch the case. Tell the user the class, the tickets it explains, the design, and the code it lets you delete. Meanwhile, a case that nobody reproduced waits for the design; one that blocks people now gets a local fix, named as such. An isolated slip only needs its own fix.
+
+Two offline devices that really disagree need a business rule, which no design replaces: see `docs/adr/0001-seats-derived-from-manifest.md`.
+
 ## Breaking changes
 
 Prefer clean breaking changes: change the API and its one caller together, without shims, aliases or dual paths.

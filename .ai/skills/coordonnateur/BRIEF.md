@@ -16,6 +16,7 @@ A product decision that the ticket and the prompt leave open and that would be c
 
 - Follow the `mattpocock-skills:tdd` skill: see the test fail for the right reason before you write the code. Load the project skills that match your files.
 - For a bug whose cause is not obvious, reproduce it first with `mattpocock-skills:diagnosing-bugs`.
+- Name the class of the bug first (`AGENTS.md`, « Fix the class of bug, not the case »). When its design is larger than the ticket, stop and report it like a product decision.
 - When the same mistake could come back elsewhere, add the check that refuses it (ESLint, PHPStan, a test) to the commit of the ticket.
 - Texts that people read exist in every language of the app. In a test or a scenario, copy them from `resources/js/utilities/locales/fr.ts`.
 - When you remove a rule or a sentence, search the tests for it: the old ones still expect it.
@@ -38,6 +39,6 @@ When you reorganize code and people must notice nothing, play the same probe on 
 
 ## 4. Report
 
-Short, in this order: root cause and what changed, with files; the tests that failed first; the results of the checks; what you tried in the app, and what nobody tried; commits; decisions you took; steps for deploying; defects you saw and left alone, each with its file and what a person would notice.
+Short, in this order: root cause, its class, and what changed, with files; the tests that failed first; the results of the checks; what you tried in the app, and what nobody tried; commits; decisions you took; steps for deploying; defects you saw and left alone, each with its file and what a person would notice.
 
 End with « Friction »: each run, command or search that failed or misled you, with its cause and the time it cost, your own mistakes included. List the small ones too: the coordinator sees which come back. « None » when nothing did.
