@@ -102,8 +102,9 @@ const hasChanges = computed(() =>
     ),
 );
 
-const { confirmDiscard } = useUnsavedChanges(() =>
-    props.open && hasChanges.value ? [t('unsavedChanges.ticket')] : [],
+const { confirmDiscard } = useUnsavedChanges(
+    () => (props.open && hasChanges.value ? [t('unsavedChanges.ticket')] : []),
+    () => props.submitting,
 );
 
 watch(

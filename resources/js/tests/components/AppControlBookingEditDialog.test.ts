@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import AppControlBookingEditDialog from '../../components/control-panel/AppControlBookingEditDialog.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { saveAction } from '../mocks/in-memory-transactor';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { powerSyncContext } from '../mocks/powersync-context';
 
@@ -455,6 +456,52 @@ describe('AppControlBookingEditDialog', () => {
         expect(field('Sortie').disabled).toBe(true);
         expect(button('Enregistrer les modifications').disabled).toBe(true);
         expect(text(sheet())).toContain('Rétablissez la sortie pour modifier cette réservation.');
+    });
+
+    describe('when it closes during a save', () => {
+        const nameSaved = () => collections().bookings.value.toArray[0].contact_name;
+
+        /** The device takes its time, and the sheet is closed meanwhile. */
+        async function closeDuringSave(close: (sheet: Awaited<ReturnType<typeof openSheet>>) => unknown) {
+            const opened = await openSheet();
+            await type(field(NAME), 'Zoé');
+            let finish!: { save: () => void; refuse: (reason: Error) => void };
+            saveAction.mockImplementationOnce(
+                () => new Promise<void>((save, refuse) => (finish = { save, refuse })),
+            );
+            await press('Enregistrer les modifications');
+            await close(opened);
+            await settle();
+            expect(question()).toBeNull();
+            expect(field(NAME).value).toBe('Zoé');
+
+            return { ...opened, finish };
+        }
+
+        it.each([
+            { way: 'its button', close: () => press('Fermer') },
+            { way: 'another page', close: ({ router }: Awaited<ReturnType<typeof openSheet>>) => void router.push('/elsewhere') },
+        ])('waits for the end of the save, then closes without a question: $way', async ({ close }) => {
+            const { finish } = await closeDuringSave(close);
+            finish.save();
+            await settle();
+
+            expect(nameSaved()).toBe('Zoé');
+            expect(question()).toBeNull();
+            expect(sheet()).toBeNull();
+        });
+
+        it('stays open and asks when the device refuses the save', async () => {
+            const { open, finish } = await closeDuringSave(() => press('Fermer'));
+            finish.refuse(new Error('Disk full'));
+            await settle();
+
+            expect(nameSaved()).toBe('Marie');
+            expect(text(question() as Element)).toContain('Abandonner les modifications ?');
+            await press('Continuer la modification');
+            expect(open.value).toBe(true);
+            expect(field(NAME).value).toBe('Zoé');
+        });
     });
 
     describe('what the booking allows', () => {

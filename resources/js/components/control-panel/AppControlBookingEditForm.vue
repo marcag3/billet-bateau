@@ -396,8 +396,9 @@ const { restoreAfterDialog } = useControlPanelFocus(
     [status, hasBoarded, boardLabel, ticketLines, ticketsLockReason, cancelBlockedReason, ticketDialogOpen, checkInDialogOpen],
 );
 
-const { confirmDiscard } = useUnsavedChanges(() =>
-    hasUnsavedChanges.value ? [t('unsavedChanges.booking')] : [],
+const { confirmDiscard } = useUnsavedChanges(
+    () => (hasUnsavedChanges.value ? [t('unsavedChanges.booking')] : []),
+    () => isBusy.value || isSavingTicket.value,
 );
 
 /** Whoever closes the form asks first. */

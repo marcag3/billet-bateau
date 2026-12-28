@@ -14,13 +14,14 @@ enableAutoUnmount(afterEach);
 const isOpen = ref(true);
 const hasChanges = ref(false);
 const isSaving = ref(false);
+const isShown = ref(true);
 
 const page = defineComponent({
     components: { AppFormDialog, QInput, QSelect },
     directives: { ClosePopup },
-    setup: () => ({ isOpen, hasChanges, isSaving, name: ref('Marie'), color: ref(null) }),
+    setup: () => ({ isOpen, hasChanges, isSaving, isShown, name: ref('Marie'), color: ref(null) }),
     template: `
-        <AppFormDialog v-model="isOpen" aria-labelledby="title" :has-changes="hasChanges" :is-saving="isSaving">
+        <AppFormDialog v-if="isShown" v-model="isOpen" aria-labelledby="title" :has-changes="hasChanges" :is-saving="isSaving">
             <div>
                 <h2 id="title">Formulaire</h2>
                 <q-input v-model="name" label="Nom" />
@@ -57,6 +58,7 @@ describe('AppFormDialog', () => {
         isOpen.value = true;
         hasChanges.value = false;
         isSaving.value = false;
+        isShown.value = true;
     });
 
     afterEach(() => {
@@ -157,5 +159,41 @@ describe('AppFormDialog', () => {
         await settleDialogs();
 
         expect(router.currentRoute.value.path).toBe('/');
+    });
+
+    it.each([
+        { result: 'succeeds', isLost: false },
+        { result: 'is refused', isLost: true },
+    ])('waits for a save before another page, and asks only if it $result', async ({ isLost }) => {
+        const router = await openForm();
+        hasChanges.value = true;
+        isSaving.value = true;
+        await settleDialogs();
+
+        void router.push('/elsewhere');
+        await settleDialogs();
+        expect(question()).toBeNull();
+        expect(router.currentRoute.value.path).toBe('/');
+
+        hasChanges.value = isLost;
+        isSaving.value = false;
+        await settleDialogs();
+        expect(question() !== null).toBe(isLost);
+        expect(router.currentRoute.value.path).toBe(isLost ? '/' : '/elsewhere');
+    });
+
+    it('lets go of another page when the form disappears during the save', async () => {
+        const router = await openForm();
+        hasChanges.value = true;
+        isSaving.value = true;
+        await settleDialogs();
+        void router.push('/elsewhere');
+        await settleDialogs();
+
+        isShown.value = false;
+        await settleDialogs();
+
+        expect(question()).toBeNull();
+        expect(router.currentRoute.value.path).toBe('/elsewhere');
     });
 });

@@ -30,8 +30,9 @@ const isOpen = defineModel<boolean>({ required: true });
 
 const { t } = useI18n();
 
-const { confirmDiscard } = useUnsavedChanges(() =>
-    isOpen.value && props.hasChanges ? [t('unsavedChanges.form')] : [],
+const { confirmDiscard } = useUnsavedChanges(
+    () => (isOpen.value && props.hasChanges ? [t('unsavedChanges.form')] : []),
+    () => props.isSaving,
 );
 
 async function onOpenUpdate(open: boolean): Promise<void> {
