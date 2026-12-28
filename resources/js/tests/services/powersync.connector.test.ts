@@ -641,3 +641,43 @@ test.each([
         expect(readSyncError(reason)).toMatchObject({ cause, isFromAppServer: true, message: error.message });
     }
 });
+
+describe("closing the local data", () => {
+    const forever = () => new Promise<never>(() => undefined);
+    const never = vi.fn(forever);
+
+    test.each([
+        ["uploadData", "the check of the session", never, undefined],
+        ["uploadData", "the server", async () => undefined, never],
+        ["fetchCredentials", "the check of the session", never, undefined],
+        ["fetchCredentials", "the server", async () => undefined, never],
+    ] as const)("ends %s at once while it waits for %s, which others may wait for too", async (exchange, _what, requireSession, answer) => {
+        never.mockClear();
+        requestJson.mockImplementation(answer ?? (async () => ({})));
+        const closing = new AbortController();
+        const { db } = createTestDatabase([{ op: "PATCH", type: "guides", id: "guide" }]);
+        const outcome = vi.fn();
+
+        const exchanging = createAppPowerSyncConnector(requireSession, closing.signal)[exchange](db);
+        exchanging.then(outcome, outcome);
+        await vi.waitFor(() => expect(never).toHaveBeenCalledOnce());
+        closing.abort();
+
+        await vi.waitFor(() => expect(outcome).toHaveBeenCalledOnce());
+        await expect(exchanging).rejects.toThrow();
+    });
+
+    test("leaves the block of the queue as it is: the network did nothing", async () => {
+        const database = createTestDatabase([{ op: "PATCH", type: "guides", id: "guide" }]);
+        database.insert("upload_blocks", { id: "current", since: "2026-07-01T14:00:00Z", server_answered: 1 });
+        const closing = new AbortController();
+        requestJson.mockImplementation(async (url: string) => {
+            closing.abort();
+            throw new ServerUnreachableError(url);
+        });
+
+        await expect(createAppPowerSyncConnector(async () => undefined, closing.signal).uploadData(database.db)).rejects.toThrow();
+
+        expect(database.all("SELECT * FROM upload_blocks")).toMatchObject([{ server_answered: 1 }]);
+    });
+});

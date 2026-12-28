@@ -68,6 +68,50 @@ function rethrowForPowerSync(error: unknown): never {
     throw toAppServerSyncError(error);
 }
 
+/** All that PowerSync waits for from the app server. */
+type Exchange = {
+    /** Rejects unless the session belongs to the user whose data is open. */
+    requireSession: () => Promise<void>;
+    request: typeof requestJson;
+    hasEnded: () => boolean;
+};
+
+/**
+ * PowerSync waits for the end of the exchange before it closes the local data. Once `closing` is aborted, nothing here
+ * is waited for any more. The check of the session and the renewal of the CSRF token go on for the others who asked.
+ */
+function createExchange(
+    requireSession: () => Promise<void>,
+    closing: AbortSignal,
+): Exchange {
+    async function untilClosing<T>(ask: () => Promise<T>): Promise<T> {
+        closing.throwIfAborted();
+        const settled = new AbortController();
+        const closed = new Promise<never>((_resolve, reject) => {
+            closing.addEventListener(
+                "abort",
+                () => reject(closing.reason as Error),
+                { signal: settled.signal },
+            );
+        });
+
+        try {
+            return await Promise.race([ask(), closed]);
+        } finally {
+            settled.abort();
+        }
+    }
+
+    return {
+        requireSession: () => untilClosing(requireSession),
+        request: (url, options) =>
+            untilClosing(() =>
+                requestJson(url, { ...options, signal: closing }),
+            ),
+        hasEnded: () => closing.aborted,
+    };
+}
+
 /** How many writes an upload holds, unless one action has more. */
 const UPLOAD_SIZE = 100;
 
@@ -99,14 +143,11 @@ async function nextBatch(
  * The server knows a change by the device and its number (`op_id`), which PowerSync never gives twice: sent again after
  * an answer that was lost, it is not applied again.
  *
- * @param database
- * @param requireSession before each batch: someone else may sign in while a long queue leaves
- * @param closing stops the request in progress
+ * The session is checked before each batch: someone else may sign in while a long queue leaves.
  */
 async function uploadQueue(
     database: CommonPowerSyncDatabase,
-    requireSession: () => Promise<void>,
-    closing: AbortSignal,
+    { requireSession, request, hasEnded }: Exchange,
 ): Promise<void> {
     await requireSession();
     const clientId = await database.getClientId();
@@ -117,16 +158,18 @@ async function uploadQueue(
             client_id: clientId,
             crud: batch.crud.map(toUploadPayload),
         });
-        const payload = await requestJson(upload.url(), {
+        const payload = await request(upload.url(), {
             method: "POST",
             withCsrf: true,
             headers: {
                 "Content-Type": "application/json",
             },
             body,
-            signal: closing,
         }).catch(async (error: unknown) => {
-            await recordUploadFailure(database, error);
+            // Ended by the app itself, it tells nothing about the network or the server.
+            if (!hasEnded()) {
+                await recordUploadFailure(database, error);
+            }
             throw error;
         });
 
@@ -150,20 +193,22 @@ async function uploadQueue(
 
 /**
  * @param requireSession rejects unless the session belongs to the user whose data is open
- * @param closing the local data closes, which waits for the exchange: a request without an answer must not hold it
+ * @param closing aborted when the local data closes
  */
 export function createAppPowerSyncConnector(
     requireSession: () => Promise<void>,
     closing: AbortSignal,
 ): PowerSyncBackendConnector {
+    const exchange = createExchange(requireSession, closing);
+
     return {
         async fetchCredentials() {
-            const res = await requireSession()
+            const res = await exchange
+                .requireSession()
                 .then(() =>
-                    requestJson(credentials.url(), {
+                    exchange.request(credentials.url(), {
                         method: "GET",
                         withCsrf: true,
-                        signal: closing,
                     }),
                 )
                 .catch(rethrowForPowerSync);
@@ -180,7 +225,7 @@ export function createAppPowerSyncConnector(
         },
 
         async uploadData(database: CommonPowerSyncDatabase) {
-            await uploadQueue(database, requireSession, closing).catch(
+            await uploadQueue(database, exchange).catch(
                 rethrowForPowerSync,
             );
         },
