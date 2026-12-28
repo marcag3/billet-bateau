@@ -477,6 +477,45 @@ class PowerSyncUploadProgramTest extends TestCase
     }
 
     /**
+     * The device made all of it offline, and may send the rest days later.
+     */
+    #[TestWith(['fr-CA', "Ce programme n'est pas enregistré sur le serveur. Ce changement n'a donc pas pu l'être non plus."])]
+    #[TestWith(['en-CA', 'This program is not saved on the server, so this change could not be saved either.'])]
+    public function test_the_content_of_a_program_refused_at_its_creation_is_not_said_to_be_of_a_deleted_one(string $locale, string $reason): void
+    {
+        $user = User::factory()->create();
+        $id = (string) Str::ulid();
+        $creation = ['op' => 'PUT', 'type' => 'programs', 'id' => $id, 'data' => ['name' => 'Dockside', 'timezone' => 'Mars/Olympus']];
+        $content = [
+            ['op' => 'PUT', 'type' => 'boats', 'id' => (string) Str::ulid(), 'data' => ['program_id' => $id, 'name' => 'Rabaska', 'capacity' => 10]],
+            ['op' => 'PATCH', 'type' => 'programs', 'id' => $id, 'data' => ['name' => 'Quayside']],
+        ];
+        $refusals = array_fill(0, 2, ['program' => [$reason]]);
+
+        $answer = $this->upload($user, [$creation, ...$content], $locale)->assertJsonPath('results.*.status', ['rejected', 'rejected', 'rejected']);
+        $this->assertSame(['timezone'], array_keys($answer->json('results.0.errors')));
+        $this->assertSame($refusals, array_slice($answer->json('results.*.errors'), 1));
+
+        $this->upload($user, $content, $locale)->assertJsonPath('results.*.errors', $refusals);
+
+        // Accepted, as there is nothing to delete: the program is still not one that was deleted.
+        $this->upload($user, [['op' => 'DELETE', 'type' => 'programs', 'id' => $id]], $locale)->assertJsonPath('results.0.status', 'applied');
+        $this->upload($user, $content, $locale)->assertJsonPath('results.*.errors', $refusals);
+    }
+
+    public function test_an_action_refused_for_the_program_that_it_creates_says_why(): void
+    {
+        $id = (string) Str::ulid();
+
+        $answer = $this->upload(User::factory()->create(), [
+            ['tx_id' => 1, 'op' => 'PUT', 'type' => 'programs', 'id' => $id, 'data' => ['name' => 'Dockside', 'timezone' => 'Mars/Olympus']],
+            ['tx_id' => 1, 'op' => 'PUT', 'type' => 'boats', 'id' => (string) Str::ulid(), 'data' => ['program_id' => $id, 'name' => 'Rabaska', 'capacity' => 10]],
+        ]);
+
+        $this->assertSame([['timezone'], ['timezone']], array_map(array_keys(...), $answer->json('results.*.errors')));
+    }
+
+    /**
      * @return list<string>
      */
     private function questions(int $count): array
@@ -489,8 +528,17 @@ class PowerSyncUploadProgramTest extends TestCase
      */
     private function uploadProgram(User $user, string $op, string $id, array $data, string $locale = 'fr-CA'): TestResponse
     {
-        return $this->actingAs($user)->withHeader('Accept-Language', $locale)->postJson('/api/powersync/upload', [
-            'crud' => [['op' => $op, 'type' => 'programs', 'id' => $id, 'data' => $data]],
-        ])->assertOk();
+        return $this->upload($user, [['op' => $op, 'type' => 'programs', 'id' => $id, 'data' => $data]], $locale);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $crud
+     */
+    private function upload(User $user, array $crud, string $locale = 'fr-CA'): TestResponse
+    {
+        return $this->actingAs($user)
+            ->withHeader('Accept-Language', $locale)
+            ->postJson('/api/powersync/upload', ['crud' => $crud])
+            ->assertOk();
     }
 }

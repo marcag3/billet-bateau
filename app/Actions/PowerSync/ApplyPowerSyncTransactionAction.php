@@ -10,6 +10,7 @@ use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\Voyage;
 use App\PowerSync\DeletedDepartures;
+use App\PowerSync\DeletedPrograms;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\PowerSyncUploadRouter;
@@ -102,9 +103,7 @@ final class ApplyPowerSyncTransactionAction
             });
         } catch (Throwable $exception) {
             $refusal = $this->refusal($exception) ?? throw $exception;
-            $errors = $this->isProgramDeleted($changes)
-                ? ['program' => [__('This program was deleted. This change could not be saved.')]]
-                : $refusal;
+            $errors = $this->missingProgram($changes) ?? $refusal;
         }
 
         foreach ($changes as $change) {
@@ -130,19 +129,32 @@ final class ApplyPowerSyncTransactionAction
     }
 
     /**
-     * Whether the changes are for a program that is gone, with everything in it: whatever else they lack is only a
-     * consequence. The device names the program in the data of a new row, even in those of a boarding, which has no such
-     * column.
+     * The reason of changes for a program that is not on the server: whatever else they lack is only a consequence. The
+     * device names the program in the data of a new row, even in those of a boarding, which has no such column.
      *
      * @param  list<UploadChange>  $changes
+     * @return array<string, list<string>>|null Null when their own refusal tells, such as the one of the program that they create.
      */
-    private function isProgramDeleted(array $changes): bool
+    private function missingProgram(array $changes): ?array
     {
-        return array_any($changes, static function (UploadChange $change): bool {
-            $id = $change->entry->data['program_id'] ?? null;
+        $ids = array_values(array_filter(
+            array_map(static fn (UploadChange $change): mixed => $change->entry?->type === PowerSyncCrudType::Programs
+                ? $change->entry->id
+                : $change->entry->data['program_id'] ?? null, $changes),
+            Str::isUlid(...),
+        ));
+        $missing = array_values(array_diff($ids, Program::query()->whereKey($ids)->pluck('id')->all()));
 
-            return Str::isUlid($id) && Program::query()->whereKey($id)->doesntExist();
-        });
+        if (DeletedPrograms::includeAny($missing)) {
+            return ['program' => [__('This program was deleted. This change could not be saved.')]];
+        }
+
+        $created = array_filter($changes, static fn (UploadChange $change): bool => $change->creates(PowerSyncCrudType::Programs));
+
+        // Refused at its creation, which has its own notice, or deleted before the server kept a record of it.
+        return $created === [] && $missing !== []
+            ? ['program' => [__('This program is not saved on the server, so this change could not be saved either.')]]
+            : null;
     }
 
     /**
@@ -259,7 +271,7 @@ final class ApplyPowerSyncTransactionAction
                 throw $exception;
             }
 
-            Log::info('PowerSync upload patch skipped: another device deleted the row, and the same batch does too.', [
+            Log::info('PowerSync upload entry skipped: the row was deleted, and the same batch deletes it too.', [
                 'user_id' => $userId,
                 'entry' => $change->payload,
             ]);

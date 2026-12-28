@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -221,6 +222,46 @@ class PowerSyncUploadProgramDeletionTest extends TestCase
                 ['op' => 'PUT', 'type' => 'boats', 'id' => (string) Str::ulid(), 'data' => ['program_id' => $voyage->program_id, 'name' => 'Rabaska', 'capacity' => 10]],
             ]],
         ];
+    }
+
+    public function test_what_arrives_after_a_deletion_that_no_device_sent_has_the_same_reason(): void
+    {
+        $program = $this->program();
+        DB::table('programs')->where('id', $program->getKey())->delete();
+
+        $this->upload([['op' => 'PUT', 'type' => 'boats', 'id' => (string) Str::ulid(), 'data' => ['program_id' => $program->getKey(), 'name' => 'Rabaska', 'capacity' => 10]]])
+            ->assertJsonPath('results.0.errors', ['program' => [self::DELETED]]);
+    }
+
+    /**
+     * Without the number of the change, nothing tells that the creation was received before the deletion.
+     */
+    #[TestWith(['PUT'])]
+    #[TestWith(['PATCH'])]
+    public function test_a_deleted_program_does_not_come_back(string $op): void
+    {
+        $program = $this->program();
+        $this->deleteProgram($program);
+
+        $this->upload([['op' => $op, 'type' => 'programs', 'id' => $program->getKey(), 'data' => ['name' => 'Dockside']]])
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['program' => [self::DELETED]]);
+
+        $this->assertModelMissing($program);
+    }
+
+    public function test_staff_who_deleted_the_program_that_they_had_created_read_nothing_when_all_is_sent_again(): void
+    {
+        $id = (string) Str::ulid();
+
+        foreach (range(1, 2) as $_) {
+            $this->upload([
+                ['op' => 'PUT', 'type' => 'programs', 'id' => $id, 'data' => ['name' => 'Dockside']],
+                ['op' => 'DELETE', 'type' => 'programs', 'id' => $id],
+            ])->assertJsonPath('results.*.status', ['applied', 'applied']);
+        }
+
+        $this->assertDatabaseMissing('programs', ['id' => $id]);
     }
 
     public function test_a_refusal_in_a_program_that_still_exists_keeps_its_reason(): void

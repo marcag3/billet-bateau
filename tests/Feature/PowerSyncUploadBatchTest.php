@@ -267,9 +267,9 @@ class PowerSyncUploadBatchTest extends TestCase
             ],
         ]);
 
-        $this->assertPowerSyncUploadRejected($response)->assertJsonPath('results.0.errors', [
-            'row' => ['This item was not found on the server. It may have been deleted.'],
-        ]);
+        $this->assertPowerSyncUploadRejected($response)->assertJsonPath('results.0.errors', $table === 'programs'
+            ? ['program' => ['This program is not saved on the server, so this change could not be saved either.']]
+            : ['row' => ['This item was not found on the server. It may have been deleted.']]);
     }
 
     /**

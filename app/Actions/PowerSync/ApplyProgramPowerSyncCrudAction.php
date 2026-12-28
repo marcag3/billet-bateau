@@ -11,12 +11,14 @@ use App\Enums\VoyageStatus;
 use App\Models\Program;
 use App\Models\User;
 use App\Models\Voyage;
+use App\PowerSync\DeletedPrograms;
 use App\Support\BookingQuestions;
 use App\Support\Bookings\BookingLock;
 use App\Support\ProgramTimezone;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -114,9 +116,12 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
-     * Creates the program with its defaults, then changes it like any other: each column is read in one place.
+     * Creates the program with its defaults, then changes it like any other: each column is read in one place. An app not
+     * updated yet, which does not number its changes, may send the creation again after someone deleted the program.
      *
      * @param  ProgramPutData  $dto
+     *
+     * @throws ModelNotFoundException when it was deleted: it does not come back
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
@@ -132,6 +137,11 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
         ]);
 
         if ($program->wasRecentlyCreated) {
+            // Read once the row is there: until then, the deletion may not be over.
+            if (DeletedPrograms::includeAny([$id])) {
+                throw (new ModelNotFoundException)->setModel(Program::class, [$id]);
+            }
+
             $program->users()->attach($userId, ['role' => ProgramRole::Owner->value]);
         }
 
