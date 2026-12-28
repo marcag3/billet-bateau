@@ -68,6 +68,19 @@ SYNCED = re.compile("Synchronisation active|Live sync")  # in the name of the sy
 PUBLIC_LINKS = json.loads(os.environ.get("PUBLIC_LINKS") or "{}")  # from browser.sh, for a scenario that opens some
 SERVERS = {"app": 80, "sync": 6080}  # their ports on the host
 
+TRIPS = """
+    SELECT trips.id, products.name AS product, to_char(trips.scheduled_departure_at AT TIME ZONE programs.timezone, 'YYYY-MM-DD HH24:MI') AS departure,
+        coalesce(voyages.status, 'no departure') AS status, products.capacity,
+        (SELECT count(*) FROM booking_tickets JOIN bookings ON bookings.id = booking_id
+            WHERE trip_id = trips.id AND bookings.deleted_at IS NULL AND released_at IS NULL) AS tickets,
+        (SELECT count(DISTINCT coalesce(booking_ticket_id, passengers.id)) FROM passengers WHERE voyage_id = voyages.id) AS boarded,
+        ARRAY(SELECT contact_name FROM bookings WHERE trip_id = trips.id AND deleted_at IS NULL ORDER BY id) AS contacts
+    FROM trips JOIN programs ON programs.id = trips.program_id JOIN products ON products.id = trips.product_id
+        LEFT JOIN voyages ON voyages.trip_id = trips.id
+    WHERE trips.program_id = %s AND trips.scheduled_departure_at > now() - interval '1 day'
+    ORDER BY trips.scheduled_departure_at
+"""
+
 CADDY = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/config/caddy/server-extra-directives")).read()
 SCOPE = re.search(r'Service-Worker-Allowed "([^"]+)"', CADDY)[1]
 ASSETS = re.search(r'Cache-Control "([^"]+)"', CADDY)[1]
@@ -465,6 +478,21 @@ class App:
         except ValueError:
             return status, text
 
+    async def sql(self, query, *values):
+        """Reads or changes the local database of the server while the scenario runs, such as a program that ends.
+
+        Returns the rows as dicts: `await app.sql("UPDATE programs SET is_active = false WHERE id = %s", app.program)`.
+        """
+        return await asyncio.to_thread(run_sql, query, values)
+
+    async def trips(self):
+        """The trips of the program that have not left the calendar, soonest first, to pick one by what it has.
+
+        `boarded` counts people, and `contacts` names the bookings that are not cancelled. `tickets` counts their tickets,
+        without the seats given away: the seats that the app shows may differ on a trip that is about to leave.
+        """
+        return await self.sql(TRIPS, self.program)
+
     def sent(self, path):
         """The body of every write that a page sent to an address that holds this text, oldest first, as JSON."""
         return [request.post_data_json for request in self.writes if path in request.url]
@@ -549,7 +577,7 @@ class App:
 
         The options open in a menu, or in a dialog on a phone, and only the first ones of a long list are in the page.
         """
-        select = self.page.get_by_label(field).first if isinstance(field, str) else field
+        select = self.page.get_by_label(field).first if isinstance(field, (str, re.Pattern)) else field
         # On a phone, the input of a select that filters its options ignores the clicks: its field takes them.
         await select.locator("xpath=ancestor-or-self::*[contains(concat(' ', @class, ' '), ' q-field ')][1]").click()
         options = self.page.locator("[role=option]:visible")
@@ -613,6 +641,24 @@ class App:
                 await self.sync_badge().first.wait_for(state="attached", timeout=1000)
             except PlaywrightTimeoutError:
                 return
+
+
+def run_sql(query, values):
+    import psycopg  # only in the image of browser.sh
+    from psycopg.rows import dict_row
+
+    lines = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.env")).read().splitlines()
+    env = {name: value.strip("\"'") for name, _, value in (line.partition("=") for line in lines)}
+    with psycopg.connect(
+        host="127.0.0.1",
+        port=env.get("FORWARD_DB_PORT") or 5432,
+        dbname=env["DB_DATABASE"],
+        user=env["DB_USERNAME"],
+        password=env["DB_PASSWORD"],
+        row_factory=dict_row,
+    ) as connection:
+        cursor = connection.execute(query, values)
+        return cursor.fetchall() if cursor.description else []
 
 
 @contextlib.asynccontextmanager

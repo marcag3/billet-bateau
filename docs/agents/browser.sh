@@ -8,14 +8,14 @@
 set -euo pipefail
 
 version=1.57.0
-image="billet-bateau-browser:$version-pillow"
+image="billet-bateau-browser:$version-pillow-psycopg"
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 scenario=$(realpath "$1")
 shift
 
 docker image inspect "$image" >/dev/null 2>&1 || docker build -q -t "$image" - >/dev/null <<DOCKERFILE
 FROM mcr.microsoft.com/playwright/python:v$version-noble
-RUN pip install -q --break-system-packages playwright==$version pillow==12.0.0
+RUN pip install -q --break-system-packages playwright==$version pillow==12.0.0 'psycopg[binary]==3.2.13'
 DOCKERFILE
 
 # The sign-ins of earlier runs, for `sign_in()`. A container does not see those of another stack: they go by port.

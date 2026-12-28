@@ -22,7 +22,10 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - `composer fresh`, in the container, makes the local database again from the seeders, with new demo trips that leave from now on. `LocalDemoSeeder` alone does not put back a trip whose status you changed: it adds a second one with the same guests. A new database gives new ids: use `{program}`, and never run it while another scenario runs.
 - `sign_in()` takes back the session of an earlier run, which all the scenarios share: started together, one signs in and the others wait for it. Pass `again=True` to try the sign-in itself, or when the scenario signs out or ends the session.
 - To make a demo trip leave from its card, also click « Partir quand même »: the boat is still on the water with older demo trips. Reverting the departure leaves its `voyage_boat` row: delete it.
+- `await app.trips()` gives the trips of the program with their departure, status, capacity, tickets, people on board and contacts: pick one by what the scenario needs, as the first ones are full or gone.
+- `await app.sql("UPDATE programs SET is_active = false WHERE id = %s", app.program)` changes the database of the server while a page is open, and returns the rows of a `SELECT`. The booking form asks « Savez-vous nager ? », which is required.
 - `await app.choose("Produit", "Rabaska")` picks an option, on a phone and in a long list too. A `q-select` without options does not open: after a page change, wait for its rows first.
+- Start the desktop and the phone runs together only when each has rows of its own, made with `unique()`.
 - `sign_in()` syncs the data of no program: open a page of each program online before you read it offline.
 - `await app.more_actions("Marie", "Annuler l'embarquement")` opens the menu « Plus d'actions pour Marie » and clicks the action.
 - `await app.wait_for_notice(text)` and `await app.notices()` also read the notices that have already left the screen.
