@@ -31,5 +31,7 @@ if grep -qs 'open_public_link(' "$(dirname "$scenario")"/*.py; then
     links=$(cd "$root" && docker compose exec -T laravel.test php docs/agents/public-links.php </dev/null) || { echo "$links"; exit 1; }
 fi
 
-PUBLIC_LINKS=$links exec docker run --rm --init --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONUNBUFFERED=1 -e PUBLIC_LINKS \
+# A crash of the page would write its memory on the disk of the host, gigabytes each time. 1 stops it. 0 does
+# not: the kernel ignores the limit when a program such as `systemd-coredump` receives the dump, except for 1 (core(5)).
+PUBLIC_LINKS=$links exec docker run --rm --init --ulimit core=1:1 --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONUNBUFFERED=1 -e PUBLIC_LINKS \
     -e PYTHONPATH=/repo/docs/agents -v "$root:/repo:ro" -v "$sessions:/sessions" "${work[@]}" "$image" python3 "$target" "$@"
