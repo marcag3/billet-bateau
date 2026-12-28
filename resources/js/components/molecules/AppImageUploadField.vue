@@ -164,7 +164,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
     uploaded: [payload: ImageDirectUploadResult];
-    error: [message: string];
     cleared: [];
     'clear-existing': [];
 }>();
@@ -268,7 +267,6 @@ const removeActionLabel = computed(() => {
 function setFieldError(sentence: Sentence): void {
     fieldError.value = sentence;
     isToCorrect.value = true;
-    emit('error', fieldError.value);
 }
 
 function clearFieldError(): void {

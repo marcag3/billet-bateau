@@ -127,7 +127,6 @@ describe('AppImageUploadField', () => {
         await flushPromises();
 
         expect(mounted.text()).toContain('imageUploadField.invalidType');
-        expect(mounted.emitted('error')?.[0]).toEqual(['imageUploadField.invalidType']);
         expect(uploadImageViaPresignedPut).not.toHaveBeenCalled();
     });
 
