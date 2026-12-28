@@ -19,8 +19,9 @@ A product decision that the ticket and the prompt leave open and that would be c
 - Name the class of the bug first (`AGENTS.md`, « Fix the class of bug, not the case »). When its design is larger than the ticket, stop and report it like a product decision.
 - When the same mistake could come back elsewhere, add the check that refuses it (ESLint, PHPStan, a test) to the commit of the ticket.
 - Texts that people read exist in every language of the app. In a test or a scenario, copy them from `resources/js/utilities/locales/fr.ts`.
-- When you remove a rule or a sentence, search the tests for it: the old ones still expect it.
+- When you change or remove a sentence, a rule or the shape of a query, search both `tests` and `resources/js/tests` for it: the old ones still expect it, often in the other language.
 - An upload payload may gain an optional field that old queued writes leave out. Any other change of its shape needs the user: stop and report.
+- Where your change reads, waits, then writes, ask what happens when another device, another tab or another person changes the same rows in between, or when the answer comes late. Test it: `tests/Support/RunsSimultaneousRequests.php` stops a request in the middle while another one runs.
 - Think of the devices that stayed offline with an old queue, of the existing rows that break a new rule and must stay editable, and of staff and guests, who do not see the same screens.
 - After you edit the sync config, restart `powersync`. Run a new migration on the local database.
 
