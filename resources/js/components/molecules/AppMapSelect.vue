@@ -33,6 +33,7 @@
 <script setup lang="ts">
 import { computed, ref, useAttrs, useTemplateRef, watch } from 'vue';
 import type { QSelect } from 'quasar';
+import { filterRowsBySearch } from '../../utilities/text-search';
 
 defineOptions({
     inheritAttrs: false,
@@ -46,7 +47,7 @@ const props = withDefaults(
         label?: string;
         hint?: string;
         disable?: boolean;
-        /** Client-side filter on `option.label` (case-insensitive). */
+        /** Client-side filter on `option.label`. */
         filterable?: boolean;
         clearable?: boolean;
         /** Milliseconds when `filterable` is true. */
@@ -95,12 +96,7 @@ function onFilter(
         return;
     }
     update(() => {
-        const needle = String(val).toLowerCase();
-        filteredOptions.value = (props.options ?? []).filter((opt) =>
-            String((opt as { label?: string }).label ?? '')
-                .toLowerCase()
-                .includes(needle),
-        );
+        filteredOptions.value = filterRowsBySearch([...(props.options ?? [])], val, [({ label }) => String(label ?? '')]);
     });
 }
 </script>

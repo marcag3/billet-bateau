@@ -20,6 +20,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useCountryOptions, type CountryOption } from '../../composables/useCountryOptions';
+import { filterRowsBySearch } from '../../utilities/text-search';
 
 defineProps<{
     modelValue: string;
@@ -48,17 +49,8 @@ function onFilter(
     inputValue: string,
     update: (callback: () => void) => void,
 ): void {
-    const needle = inputValue.trim().toLowerCase();
-
     update(() => {
-        if (needle.length === 0) {
-            filteredOptions.value = options.value;
-            return;
-        }
-
-        filteredOptions.value = options.value.filter((option) =>
-            option.label.toLowerCase().includes(needle),
-        );
+        filteredOptions.value = filterRowsBySearch(options.value, inputValue, [({ label }) => label]);
     });
 }
 

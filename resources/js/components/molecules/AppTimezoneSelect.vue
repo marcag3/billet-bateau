@@ -20,6 +20,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useTimezoneOptions, type TimezoneOption } from '../../composables/useTimezoneOptions';
+import { filterRowsBySearch } from '../../utilities/text-search';
 
 defineProps<{
     modelValue: string;
@@ -49,19 +50,8 @@ function onFilter(
     inputValue: string,
     update: (callback: () => void) => void,
 ): void {
-    const needle = inputValue.trim().toLowerCase();
-
     update(() => {
-        if (needle.length === 0) {
-            filteredOptions.value = options.value;
-            return;
-        }
-
-        filteredOptions.value = options.value.filter(
-            (option) =>
-                option.label.toLowerCase().includes(needle) ||
-                option.value.toLowerCase().includes(needle),
-        );
+        filteredOptions.value = filterRowsBySearch(options.value, inputValue, [({ label }) => label, ({ value }) => value]);
     });
 }
 
