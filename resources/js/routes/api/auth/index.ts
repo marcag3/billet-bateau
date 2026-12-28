@@ -4,7 +4,7 @@ import email from './email'
 import password from './password'
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:47
+* @see app/Http/Controllers/Auth/SessionController.php:52
 * @route '/api/auth/me'
 */
 export const me = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -19,7 +19,7 @@ me.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:47
+* @see app/Http/Controllers/Auth/SessionController.php:52
 * @route '/api/auth/me'
 */
 me.url = (options?: RouteQueryOptions) => {
@@ -28,7 +28,7 @@ me.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:47
+* @see app/Http/Controllers/Auth/SessionController.php:52
 * @route '/api/auth/me'
 */
 me.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -38,7 +38,7 @@ me.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Auth\SessionController::me
-* @see app/Http/Controllers/Auth/SessionController.php:47
+* @see app/Http/Controllers/Auth/SessionController.php:52
 * @route '/api/auth/me'
 */
 me.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

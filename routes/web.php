@@ -32,8 +32,8 @@ Route::middleware(['web', EnsureApplicationIsInstalled::class])->group(function 
     });
 });
 
-// Not for guests only: the app may not know yet that its session is still open, and `guest` would send it a page in place
-// of JSON.
+// Not for guests only: the app may not know yet that a session is still open. `guest` would send it a page in place of
+// JSON, and would open the app of the earlier person for whoever signs in with Google.
 Route::get('/setup/status', [InstallController::class, 'status'])->name('setup.status');
 Route::post('/setup', [InstallController::class, 'store'])
     ->name('setup.store');
@@ -47,6 +47,13 @@ Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void 
         Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->name('password.email');
         Route::post('/reset-password', [PasswordResetController::class, 'reset'])
             ->name('password.update');
+    });
+
+    Route::middleware('throttle:10,1,google-sign-in')->group(function (): void {
+        Route::get('/auth/google/redirect', [GoogleOAuthController::class, 'redirect'])
+            ->name('auth.google.redirect');
+        Route::get('/auth/google/callback', [GoogleOAuthController::class, 'callback'])
+            ->name('auth.google.callback');
     });
 });
 
@@ -67,13 +74,6 @@ Route::middleware('guest')->group(function (): void {
         Route::get('/app/reset-password', function () {
             return view('app');
         })->name('app.reset-password');
-
-        Route::middleware('throttle:10,1,google-sign-in')->group(function (): void {
-            Route::get('/auth/google/redirect', [GoogleOAuthController::class, 'redirect'])
-                ->name('auth.google.redirect');
-            Route::get('/auth/google/callback', [GoogleOAuthController::class, 'callback'])
-                ->name('auth.google.callback');
-        });
     });
 });
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Auth\SafeRedirectPath;
+use App\Support\Auth\StaffSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -59,12 +60,13 @@ class GoogleOAuthController extends Controller
 
         $this->linkGoogleAccount($user, $googleUser);
 
-        Auth::guard('web')->login($user, remember: true);
-        $request->session()->regenerate();
-
         $intendedUrl = SafeRedirectPath::sanitize(
             $request->session()->pull('oauth.intended_url'),
         );
+
+        StaffSession::endOnThisDevice($request);
+        Auth::guard('web')->login($user, remember: true);
+        $request->session()->regenerate();
 
         return redirect($intendedUrl);
     }

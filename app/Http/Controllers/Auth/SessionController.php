@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Auth\StaffSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,12 +20,16 @@ class SessionController extends Controller
             'remember' => ['sometimes', 'boolean'],
         ]);
 
-        $remember = (bool) ($credentials['remember'] ?? false);
+        $endEarlierSession = static function () use ($request): bool {
+            StaffSession::endOnThisDevice($request);
 
-        if (! Auth::guard('web')->attempt([
+            return true;
+        };
+
+        if (! Auth::guard('web')->attemptWhen([
             'email' => User::normalizeEmail($credentials['email']),
             'password' => $credentials['password'],
-        ], $remember)) {
+        ], $endEarlierSession, (bool) ($credentials['remember'] ?? false))) {
             throw ValidationException::withMessages([
                 'email' => [trans('auth.failed')],
             ]);

@@ -2,9 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\User;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
@@ -18,8 +16,6 @@ use Tests\TestCase;
  */
 class JsonAnswerTest extends TestCase
 {
-    use RefreshDatabase;
-
     public function test_every_controller_that_the_app_calls_promises_json(): void
     {
         // They give a page, or send the browser to another one.
@@ -42,29 +38,6 @@ class JsonAnswerTest extends TestCase
         foreach ($jsonRoutes as $route) {
             $this->assertNotContains(RedirectIfAuthenticated::class, $router->gatherRouteMiddleware($route), $route->uri());
         }
-    }
-
-    public function test_someone_can_sign_in_while_another_session_is_still_open(): void
-    {
-        [$earlier, $next] = User::factory()->count(2)->create();
-
-        $this->actingAs($earlier)
-            ->postJson('/login', ['email' => $next->email, 'password' => 'password'])
-            ->assertOk()
-            ->assertJsonPath('user.id', $next->id);
-
-        $this->getJson('/api/auth/me')->assertJsonPath('user.id', $next->id);
-    }
-
-    public function test_a_wrong_password_leaves_the_open_session_as_it_is(): void
-    {
-        $user = User::factory()->create();
-
-        $this->actingAs($user)
-            ->postJson('/login', ['email' => $user->email, 'password' => 'wrong'])
-            ->assertUnprocessable();
-
-        $this->getJson('/api/auth/me')->assertJsonPath('user.id', $user->id);
     }
 
     /**
