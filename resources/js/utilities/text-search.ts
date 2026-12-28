@@ -12,7 +12,7 @@ export function foldForSearch(text: string): string {
 
 /** A local number, without its area code. Fewer digits may be a time or a part of a date. */
 const MIN_PHONE_DIGITS = 7;
-const PHONE_TEXT = /^\+?[\d\s().\u2010-\u2013-]+$/;
+const PHONE_TEXT = /^\+?[\d\s().-]+$/;
 const DATE_TEXT = /^(\d{4}\D\d{1,2}\D\d{1,2}|\d{1,2}\D\d{1,2}\D\d{4})$/;
 
 /** The digits of a typed phone number, without the 1 of North America, or `null` for any other text. */

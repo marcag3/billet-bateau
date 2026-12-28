@@ -21,8 +21,14 @@ final class CleanText
         return Str::trim(preg_replace(self::INVISIBLE, '', $text) ?? $text);
     }
 
+    /**
+     * A phone number as it is saved: also with an ordinary character for each one that looks like it, such as the dash
+     * or the dot of a web page, or the full-width digits of a Japanese keyboard.
+     */
     public static function phone(string $phone): string
     {
-        return Str::trim(preg_replace('/\p{Cf}/u', '', $phone) ?? $phone);
+        $visible = preg_replace(['/\p{Cf}/u', '/[\p{Pd}\x{2212}]/u', '/[\x{00B7}\x{2022}]/u'], ['', '-', '.'], $phone);
+
+        return Str::trim($visible === null ? $phone : mb_convert_kana($visible, 'a'));
     }
 }

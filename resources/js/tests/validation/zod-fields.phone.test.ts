@@ -44,6 +44,11 @@ describe('zOptionalTrimmedPhone', () => {
         expect(schema.safeParse('\u202A514 555\u202C').success).toBe(false);
     });
 
+    it('accepts a number pasted with typographic dashes, and saves it with ordinary ones', () => {
+        expect(schema.parse('514 555\u20111234')).toBe('514 555-1234');
+        expect(schema.parse('514\u2013555\u20131234')).toBe('514-555-1234');
+    });
+
     it('keeps a saved number that is too short, with or without its marks', () => {
         const editSchema = zOptionalTrimmedPhone('invalid phone', () => '\u202A123\u202C');
 

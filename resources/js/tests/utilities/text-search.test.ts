@@ -66,6 +66,8 @@ describe('text-search', () => {
             '5145550100',
             ' 514 555-01',
             '\u202A514 555-0100\u202C',
+            '514\u2011555\u20130100',
+            '514\u2212555\u22120100',
         ])('finds the number typed « %s »', (text) => {
             expect(find(text)).toEqual([guest]);
         });

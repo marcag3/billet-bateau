@@ -14,6 +14,16 @@ export function cleanText(text: string): string {
     return text.replace(INVISIBLE, '').replace(BLANK_ENDS, '');
 }
 
+/**
+ * A phone number as it is saved: also with an ordinary character for each one that looks like it, such as the dash or
+ * the dot of a web page, or the full-width digits of a Japanese keyboard.
+ */
 export function cleanPhone(phone: string): string {
-    return cleanText(phone.replace(/\p{Cf}/gu, ''));
+    return cleanText(
+        phone
+            .replace(/\p{Cf}/gu, '')
+            .replace(/[\p{Pd}\u2212]/gu, '-')
+            .replace(/[\u00B7\u2022]/g, '.')
+            .replace(/[\uFF01-\uFF5E]/g, (fullWidth) => fullWidth.normalize('NFKC')),
+    );
 }

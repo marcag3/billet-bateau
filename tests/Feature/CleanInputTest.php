@@ -58,7 +58,7 @@ class CleanInputTest extends TestCase
             'trip_id' => $trip->getKey(),
             'contact_name' => "\u{202A}Zoé\u{202C} Roy",
             'contact_email' => "\u{200E}zoe@exam\u{200B}ple.com\u{202C}",
-            'contact_phone' => "\u{202A}514\u{202C} 555-1234",
+            'contact_phone' => "\u{202A}514\u{202C} 555\u{2011}1234",
         ])->assertJsonPath('results.0.status', 'applied');
 
         $this->assertDatabaseHas('bookings', [
