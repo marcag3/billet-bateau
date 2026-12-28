@@ -122,6 +122,12 @@ describe.each([
     });
 });
 
+it('does not restore a trip that the device does not have', () => {
+    expect(voyageActionBlock(voyageOf('cancelled'), 'uncancel', { ...onTime, trip: null })).toBe(
+        'programsControlAdmin.cancelledVoyageWithoutTrip',
+    );
+});
+
 describe('the actions that depend on the time', () => {
     it.each([
         { now: '2026-06-15T17:54:59Z', block: 'programsControl.releaseSeatsTooEarly' },

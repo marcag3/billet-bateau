@@ -24,6 +24,7 @@
                         map-options
                         :options="tripOptions"
                         :label="t('programsControlAdmin.trip')"
+                        :display-value="selectedTrip === null ? '' : undefined"
                         :disable="isSubmitting || isDeleting || !fieldsEditable"
                     />
                     <q-select
@@ -310,16 +311,21 @@ const fieldsEditable = computed(() => canDoVoyageAction(currentVoyage.value, 'ed
 const timestampsEditable = computed(() => canDoVoyageAction(currentVoyage.value, 'correctTimes'));
 
 const canDelete = computed(() => canDoVoyageAction(currentVoyage.value, 'delete'));
-const canDepart = computed(() => isDepartureOffered(currentVoyage.value));
+const canDepart = computed(() => isDepartureOffered(linkedVoyage.value));
 const canArrive = computed(() => canDoVoyageAction(currentVoyage.value, 'arrive'));
 const canRevertDepart = computed(() => canDoVoyageAction(currentVoyage.value, 'revertDeparture'));
 const canRevertArrive = computed(() => canDoVoyageAction(currentVoyage.value, 'revertArrival'));
-const canCancel = computed(() => canDoVoyageAction(currentVoyage.value, 'cancel'));
-const canUncancel = computed(() => canDoVoyageAction(currentVoyage.value, 'uncancel', tripMoment.value));
+const canCancel = computed(() => canDoVoyageAction(linkedVoyage.value, 'cancel'));
+const canUncancel = computed(() => canDoVoyageAction(linkedVoyage.value, 'uncancel', tripMoment.value));
 
 /** The saved trip, whose bookings are cancelled and restored: another one may be selected in the form. */
 const savedTrip = computed(
     () => tripRows.value?.find((trip) => trip.id === currentVoyage.value?.trip_id) ?? null,
+);
+
+/** For the actions that need the trip: a trip that the device does not have is like none. */
+const linkedVoyage = computed(
+    () => currentVoyage.value && { ...currentVoyage.value, trip_id: savedTrip.value?.id ?? null },
 );
 
 const tripMoment = computed(() => ({
@@ -330,7 +336,7 @@ const tripMoment = computed(() => ({
 
 /** Why no action is possible, empty when there is one. */
 const blockedActionsReason = computed((): string => {
-    const block = voyageDeadEnd(currentVoyage.value, tripMoment.value);
+    const block = voyageDeadEnd(linkedVoyage.value, tripMoment.value);
     return block === null ? '' : t(block);
 });
 

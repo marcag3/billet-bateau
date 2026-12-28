@@ -338,7 +338,9 @@ it.each([
     { status: 'cancelled', offersDeletion: false, offersRestoring: true },
 ])('offers to delete or to restore a voyage: $status', async ({ status, offersDeletion, offersRestoring }) => {
     mocks.programTimezone = ref('America/Toronto');
+    mocks.tripRows = [{ id: 'trip-1', scheduled_departure_at: new Date().toISOString() }];
     const form = await mountForm({ status });
+    mocks.tripRows = [];
 
     expect(form.text().includes('common.delete')).toBe(offersDeletion);
     expect(form.text().includes('programsControl.uncancelTrip')).toBe(offersRestoring);
@@ -421,8 +423,19 @@ describe('the actions on the voyage', () => {
         { status: 'cancelled', trip_id: 'trip-1', expected: ['restore'] },
         { status: 'cancelled', trip_id: 'trip-yesterday', expected: ['dayOver'] },
         { status: 'cancelled', trip_id: null, expected: ['cancelledWithoutTrip'] },
+        // The device no longer has the trip, or has it without its product.
+        { status: 'draft', trip_id: 'trip-gone', expected: ['withoutTrip'] },
+        { status: 'ready', trip_id: 'trip-gone', expected: ['withoutTrip'] },
+        { status: 'underway', trip_id: 'trip-gone', expected: ['arrive', 'revertDepart'] },
+        { status: 'cancelled', trip_id: 'trip-gone', expected: ['cancelledWithoutTrip'] },
     ])('$status, on the trip $trip_id: $expected', async ({ expected, ...voyage }) => {
         expect(shown(await mountForm(voyage))).toEqual(expected);
+    });
+
+    it('names no trip when the device does not have it, instead of its id', async () => {
+        const form = await mountForm({ status: 'ready', trip_id: 'trip-gone' });
+
+        expect(form.text()).not.toContain('trip-gone');
     });
 
     it('explains as soon as the day of the trip ends', async () => {

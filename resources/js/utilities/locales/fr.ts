@@ -1267,7 +1267,7 @@ export default {
         arrivedAt: "Arrivée",
         voyageActions: "Actions sur le voyage",
         voyageWithoutTrip: "Ce voyage n'est lié à aucune sortie. Pour partir ou annuler, choisissez une sortie ci-dessus et enregistrez.",
-        cancelledVoyageWithoutTrip: "La sortie de ce voyage annulé a été supprimée : il n'y a plus rien à rétablir.",
+        cancelledVoyageWithoutTrip: "La sortie de ce voyage annulé a été supprimée, ou son produit l'a été : il n'y a plus rien à rétablir.",
         revertDepart: "Annuler le départ",
         keepDepart: "Garder le départ",
         revertArrive: "Annuler l'arrivée",

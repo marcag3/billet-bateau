@@ -1245,7 +1245,7 @@ export default {
         arrivedAt: "Arrived at",
         voyageActions: "Voyage actions",
         voyageWithoutTrip: "This voyage is not linked to a trip. To depart or cancel, select a trip above and save.",
-        cancelledVoyageWithoutTrip: "The trip of this cancelled voyage was deleted: there is nothing left to uncancel.",
+        cancelledVoyageWithoutTrip: "The trip of this cancelled voyage was deleted, or its product was: there is nothing left to uncancel.",
         revertDepart: "Revert departure",
         keepDepart: "Keep departure",
         revertArrive: "Revert arrival",

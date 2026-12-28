@@ -89,7 +89,7 @@ function canRestoreTrip(
 }
 
 type TripMoment = {
-    /** Null when the device does not have it: its day then blocks nothing. Wait for the rows before you ask. */
+    /** Null when the device does not have it: it was deleted, or its product was. Wait for the rows before you ask. */
     trip: { scheduled_departure_at: Date | string | null } | null;
     timezone: string;
     nowMs: number;
@@ -192,13 +192,10 @@ const ACTION_BLOCKS: {
         if (statusOf(voyage) !== 'cancelled') {
             return 'programsControl.uncancelTripBlocked';
         }
-        if (voyage?.trip_id === null) {
+        if (voyage?.trip_id === null || trip === null) {
             return 'programsControlAdmin.cancelledVoyageWithoutTrip';
         }
-        return blockUnless(
-            trip === null || canRestoreTrip(trip, timezone, nowMs),
-            'programsControl.uncancelTripDayOver',
-        );
+        return blockUnless(canRestoreTrip(trip, timezone, nowMs), 'programsControl.uncancelTripDayOver');
     },
     edit: (voyage) => blockUnless(!isTripFinished(voyage), 'programsControl.departureFinished'),
     // After the arrival, `edit` blocks the save of these times.
