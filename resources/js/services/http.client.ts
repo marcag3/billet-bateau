@@ -247,10 +247,6 @@ export function isGatewayStatus(status: number): boolean {
     return GATEWAY_STATUSES.includes(status);
 }
 
-export function isGatewayError(response: Response): boolean {
-    return isGatewayStatus(response.status);
-}
-
 /** Whether the request may succeed as it is once the network is back, or the server behind its gateway. */
 export function isServerUnreachable(error: unknown): boolean {
     return (
