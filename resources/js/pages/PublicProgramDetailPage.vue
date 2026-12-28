@@ -542,7 +542,11 @@ const book = handleSubmit(async (values) => {
         }
     } catch (error) {
         if (!(error instanceof JsonRequestError && showRefusedFields(error.fieldErrors))) {
-            submitError.value = describeError(error, t('publicBooking.bookFailed'));
+            // Only the program can be missing: a trip or a ticket type that is gone is a refused field.
+            submitError.value =
+                requestErrorStatus(error) === 404
+                    ? t('publicBooking.programClosed')
+                    : describeError(error, t('publicBooking.bookFailed'));
         }
     }
 });

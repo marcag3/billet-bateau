@@ -449,6 +449,7 @@ export default {
     },
     publicBooking: {
         loadOptionsError: "Unable to load booking options. Please try again later.",
+        programClosed: "This program no longer takes bookings.",
         bookFailed: "Unable to make this booking. Please try again later.",
         noTrips: "No upcoming trips are available for booking yet.",
         noTicketTypes: "No ticket types are available for this program.",

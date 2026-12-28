@@ -460,6 +460,7 @@ export default {
     publicBooking: {
         loadOptionsError:
             "Impossible de charger les options de réservation. Réessayez plus tard.",
+        programClosed: "Ce programme ne prend plus de réservations.",
         bookFailed: "Impossible de faire cette réservation. Réessayez plus tard.",
         noTrips: "Aucune sortie à venir n'est disponible pour le moment.",
         noTicketTypes: "Aucun type de billet n'est disponible pour ce programme.",

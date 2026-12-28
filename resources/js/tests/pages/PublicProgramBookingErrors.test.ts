@@ -249,6 +249,23 @@ describe('errors of a public booking', () => {
         expect(errorsOf(wrapper)).toEqual([]);
     });
 
+    it.each([
+        ['fr', 'Ce programme ne prend plus de réservations.'],
+        ['en', 'This program no longer takes bookings.'],
+    ] as const)('says in %s that the program takes no more bookings, and keeps what was typed', async (locale, sentence) => {
+        const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });
+        i18n.global.locale.value = locale;
+        await flushPromises();
+        mocks.postPublicJson.mockRejectedValue(new JsonRequestError('Cet élément est introuvable sur le serveur.', 404));
+
+        await wrapper.get('form').trigger('submit');
+
+        await vi.waitFor(() => expect(wrapper.get('form .q-banner[role="alert"]').text()).toBe(sentence));
+        expect(wrapper.findAll<HTMLInputElement>('form input').map((input) => input.element.value)).toEqual(
+            expect.arrayContaining(['Julie', 'julie@example.com', '514 555-0100', 'Non']),
+        );
+    });
+
     it('says that the booking failed when the server breaks down, and keeps what was typed', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });

@@ -296,6 +296,21 @@ class PublicBookingApiTest extends TestCase
         ])->assertNotFound();
     }
 
+    /**
+     * @param  array<string, mixed>  $closed
+     */
+    #[TestWith([['is_active' => false]], 'turned off')]
+    #[TestWith([['start_date' => '2025-05-01', 'end_date' => '2025-09-30']], 'ended')]
+    public function test_store_answers_for_a_closed_program_like_for_one_that_does_not_exist(array $closed): void
+    {
+        $program = Program::factory()->create($closed);
+
+        $refused = $this->postJson("/api/public/programs/{$program->slug}/bookings")->assertNotFound();
+        $missing = $this->postJson('/api/public/programs/no-such-program/bookings')->assertNotFound();
+
+        $this->assertSame($missing->json('message'), $refused->json('message'));
+    }
+
     public function test_store_creates_booking_and_booking_tickets(): void
     {
         $u = User::factory()->create();
