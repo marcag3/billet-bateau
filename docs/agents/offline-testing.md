@@ -17,15 +17,17 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - `app.network.set("refuse")` cuts everything, `set("up", "refuse")` only the sync service. The browser still believes it is online: `await app.go_offline()` is a phone without network, once the app is ready to start without one, and `go_online()` brings it back.
 - To block the queue: `await app.context.route("**/api/powersync/upload", lambda route: route.fulfill(status=500))`, then `app.context.unroute(…)` with the same address.
 - `await app.fail_writes("booking_tickets")` makes the local database refuse the writes to this table, and `fail_writes(None)` accepts them again.
+- `await app.hold_writes("bookings")` is a slow save: act, `await app.wait_until_held()`, look at the page, then `await app.release_writes()`.
 - `await app.fail_reads("trips")` then `await page.reload()` starts the app with a list that cannot load, until `fail_reads(None)`.
 - `other = await app.second_device()` opens a second device, with its own `sign_in()`, `page` and `network`: one can change a trip while the other is offline or has a dialog open.
 - `composer fresh`, in the container, makes the local database again from the seeders, with new demo trips that leave from now on. `LocalDemoSeeder` alone does not put back a trip whose status you changed: it adds a second one with the same guests. A new database gives new ids: use `{program}`, and never run it while another scenario runs.
 - `sign_in()` takes back the session of an earlier run, which all the scenarios share: started together, one signs in and the others wait for it. Pass `again=True` to try the sign-in itself, or when the scenario signs out or ends the session.
 - To make a demo trip leave from its card, also click « Partir quand même »: the boat is still on the water with older demo trips. Reverting the departure leaves its `voyage_boat` row: delete it.
-- `await app.trips()` gives the trips of the program with their departure, status, capacity, tickets, people on board and contacts: pick one by what the scenario needs, as the first ones are full or gone.
+- `trip = await app.new_trip({contact: [contact, "Luc"]}, minutes=60)`, with `contact = unique("Marie")`, adds a trip that nobody else uses and that has not left. Start from it for anything that boards, sells, cancels or leaves.
+- `await app.trips()` gives the trips of the program with their departure, status, capacity, tickets, people on board and contacts: for a state that is long to reach by hand, such as an overbooked or a completed one.
 - `await app.sql("UPDATE programs SET is_active = false WHERE id = %s", app.program)` changes the database of the server while a page is open, and returns the rows of a `SELECT`. The booking form asks « Savez-vous nager ? », which is required.
 - `await app.choose("Produit", "Rabaska")` picks an option, on a phone and in a long list too. A `q-select` without options does not open: after a page change, wait for its rows first.
-- Start the desktop and the phone runs together only when each has rows of its own, made with `unique()`.
+- Start the desktop and the phone runs together only when each has rows of its own, made with `new_trip()` and `unique()`.
 - `sign_in()` syncs the data of no program: open a page of each program online before you read it offline.
 - `await app.more_actions("Marie", "Annuler l'embarquement")` opens the menu « Plus d'actions pour Marie » and clicks the action.
 - `await app.wait_for_notice(text)` and `await app.notices()` also read the notices that have already left the screen.

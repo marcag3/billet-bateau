@@ -94,6 +94,10 @@ SQL_FAULT = """(() => {
         const { postMessage } = prototype;
         prototype.postMessage = function (message, ...rest) {
             if (window.failingWrite && isRefused(message, window.failingWrite)) throw new Error('Simulated write failure');
+            if (window.heldWrite && isRefused(message, window.heldWrite)) {
+                window.heldWrites.push(() => postMessage.call(this, message, ...rest));
+                return;
+            }
             if (sessionStorage.failingRead && isRefused(message, sessionStorage.failingRead)) throw new Error('Simulated read failure');
             return postMessage.call(this, message, ...rest);
         };
@@ -478,6 +482,38 @@ class App:
         except ValueError:
             return status, text
 
+    async def new_trip(self, bookings=None, minutes=120, product="Rabaska · Boucle"):
+        """Adds a trip that only this scenario knows to the program, without a departure, and returns its id and those of its bookings.
+
+        `bookings` gives the names of the people by contact: `await app.new_trip({contact: [contact, "Luc"]})`, with
+        `contact = unique("Marie")`. « Rabaska » has 4 seats, « Grand rabaska · Boucle » 12. The page gets it by the sync:
+        wait for it there.
+        """
+        products = await self.sql("SELECT id, name FROM products WHERE program_id = %s", self.program)
+        product_id = next((row["id"] for row in products if row["name"] == product), None)
+        if product_id is None:
+            raise ValueError(f"No product « {product} ». There are: {[row['name'] for row in products]}")
+        [program] = await self.sql("SELECT booking_questions FROM programs WHERE id = %s", self.program)
+        answers = json.dumps({question: "Oui" for question in program["booking_questions"] or []})
+        trip = {"id": new_id(), "bookings": {}}
+        await self.sql(
+            "INSERT INTO trips (id, program_id, product_id, scheduled_departure_at) VALUES (%s, %s, %s, now() + make_interval(mins => %s))",
+            trip["id"], self.program, product_id, minutes,
+        )
+        for contact, names in (bookings or {}).items():
+            booking_id = trip["bookings"][contact] = new_id()
+            await self.sql(
+                "INSERT INTO bookings (id, program_id, trip_id, contact_name) VALUES (%s, %s, %s, %s)",
+                booking_id, self.program, trip["id"], contact,
+            )
+            for name in names:
+                await self.sql(
+                    """INSERT INTO booking_tickets (id, booking_id, ticket_type_id, name, country, custom_fields)
+                        SELECT %s, %s, id, %s, 'CA', %s FROM ticket_types WHERE program_id = %s ORDER BY id LIMIT 1""",
+                    new_id(), booking_id, name, answers, self.program,
+                )
+        return trip
+
     async def sql(self, query, *values):
         """Reads or changes the local database of the server while the scenario runs, such as a program that ends.
 
@@ -499,8 +535,23 @@ class App:
 
     async def fail_writes(self, table):
         """Makes the writes to this table fail on the device, until `fail_writes(None)` or a page load."""
-        pattern = rf"^\s*(insert into|update|delete from)\s+\W?{table}\W" if table else None
-        await self.page.evaluate("(pattern) => { window.failingWrite = pattern }", pattern)
+        await self.page.evaluate("(pattern) => { window.failingWrite = pattern }", writes_to(table) if table else None)
+
+    async def hold_writes(self, table):
+        """Makes the writes to this table wait on the device, like a slow phone, until `release_writes()` or a page load."""
+        await self.page.evaluate("(pattern) => { window.heldWrite = pattern; window.heldWrites ??= [] }", writes_to(table))
+
+    async def wait_until_held(self):
+        """Waits until a write is held: what the page shows from now on, it shows during the save."""
+        await self.page.wait_for_function("window.heldWrites?.length > 0")
+
+    async def release_writes(self):
+        """Lets the held writes go, in their order. Fails when there is none: the scenario then proved nothing."""
+        count = await self.page.evaluate(
+            "() => { window.heldWrite = null; const held = (window.heldWrites ?? []).splice(0); held.forEach((send) => send()); return held.length }"
+        )
+        if count == 0:
+            raise AssertionError("No write was held.")
 
     async def fail_reads(self, table):
         """Makes the list of this table fail to load on the device, until `fail_reads(None)`.
@@ -675,6 +726,17 @@ async def file_lock(path):
             except BlockingIOError:
                 await asyncio.sleep(0.2)
         yield
+
+
+def writes_to(table):
+    """The SQL that writes to this table, as a pattern."""
+    return rf"^\s*(insert into|update|delete from)\s+\W?{table}\W"
+
+
+def new_id():
+    """An id like those of the server. In lower case: the device does not link a row to an id in capitals."""
+    value = (time.time_ns() // 1_000_000 << 80) | int.from_bytes(os.urandom(10))
+    return "".join("0123456789abcdefghjkmnpqrstvwxyz"[value >> shift & 31] for shift in range(125, -1, -5))
 
 
 def time_of(path):
