@@ -1,5 +1,6 @@
 <template>
-    <q-icon :name="TRIP_DISPLAY_STATUS.cancelled.icon" size="1.2em" class="mr-0.5 align-text-bottom" />
+    <!-- Its margins keep it from making its line taller: a small block would cut the text. -->
+    <q-icon :name="TRIP_DISPLAY_STATUS.cancelled.icon" size="1.2em" class="mr-0.5 -my-1 align-middle" />
 </template>
 
 <script setup lang="ts">

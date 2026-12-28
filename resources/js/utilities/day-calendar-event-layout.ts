@@ -107,6 +107,21 @@ export function computeCalendarEventHeightPx(
     return Math.max(bottom - top, minHeightPx);
 }
 
+/** The pixels of a rem, which grows with the text size that people choose in their browser. */
+export function remPx(): number {
+    return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+}
+
+const EVENT_BORDERS_PX = 2;
+
+/**
+ * How many lines of text to show in an event, whose height does not follow its text: the next one would be cut in two.
+ * Give the text no vertical padding.
+ */
+export function wholeLinesInBlock(heightPx: number, lineHeightPx: number): number {
+    return Math.max(1, Math.floor((heightPx - EVENT_BORDERS_PX) / lineHeightPx));
+}
+
 const DEFAULT_INSET_PX = 2;
 const DEFAULT_GAP_PX = 2;
 

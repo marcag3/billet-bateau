@@ -187,6 +187,15 @@ describe('the slots of a template day', () => {
         );
     });
 
+    it.each([
+        { blockHeight: 44, lines: '2' },
+        { blockHeight: 88, lines: '5' },
+    ])('cut a long title after $lines whole lines on $blockHeight px', async ({ blockHeight, lines }) => {
+        const { slotButton } = await mountPage({ slot: { departure_time: '23:00:00' }, minutes: 90, blockHeight });
+
+        expect(slotButton().get<HTMLElement>('.line-clamp-\\(--lines\\)').element.style.getPropertyValue('--lines')).toBe(lines);
+    });
+
     it('do not make up an end when the duration of their route is unknown', async () => {
         const { slotButton } = await mountPage({ slot: { departure_time: '23:45:00' }, minutes: null });
 

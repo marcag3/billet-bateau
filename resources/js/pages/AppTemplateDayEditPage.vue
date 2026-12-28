@@ -36,7 +36,7 @@
                                 :aria-label="isShortened(scope, ev) ? ev.title : undefined"
                                 @click.stop="openEditSlotDialogByEventId(ev.id)">
                                 <span class="text-xs leading-tight text-left" :class="ev.shortTitle !== null && !isShortened(scope, ev) ? 'line-clamp-(--lines)' : 'ellipsis block'"
-                                    :style="{ '--lines': wholeLines(slotEventPositionStyle(scope, ev).height) }">
+                                    :style="{ '--lines': slotLines(scope, ev) }">
                                     <q-icon v-if="ev.isProductMissing" name="warning" size="1.2em"
                                         class="mr-0.5 align-text-bottom" />{{ isShortened(scope, ev) ? ev.shortTitle : ev.title }}
                                 </span>
@@ -124,7 +124,9 @@ import {
     computeDayCalendarEventPositionStyle,
     laterDayEnd,
     normalizeCalendarEventDurationMinutes,
+    remPx,
     shortLaterDayEnd,
+    wholeLinesInBlock,
     type DayCalendarLayoutColumns,
 } from "../utilities/day-calendar-event-layout";
 
@@ -363,16 +365,17 @@ function slotEventPositionStyle(
     });
 }
 
-/** How many lines of a title fit in a block of this height. */
-function wholeLines(height: string): number {
-    const LINE_HEIGHT_PX = 14;
+/** How many lines of a title fit in its block. */
+function slotLines(scope: DayBodyScope, ev: SlotCalendarEvent): number {
+    // `text-xs leading-tight`
+    const LINE_HEIGHT_REM = 0.9375;
 
-    return Math.max(1, Math.floor(parseFloat(height) / LINE_HEIGHT_PX));
+    return wholeLinesInBlock(parseFloat(slotEventPositionStyle(scope, ev).height), LINE_HEIGHT_REM * remPx());
 }
 
 /** A sentence would push the end out of a block of a single line. */
 function isShortened(scope: DayBodyScope, ev: SlotCalendarEvent): boolean {
-    return ev.shortTitle !== null && wholeLines(slotEventPositionStyle(scope, ev).height) === 1;
+    return ev.shortTitle !== null && slotLines(scope, ev) === 1;
 }
 
 function openEditSlotDialogByEventId(id: string): void {

@@ -1,12 +1,12 @@
 <template>
     <q-btn dense no-caps align="left" outline v-bind="tripEventLook(event.isCancelled)" class="flex-1 min-h-0 w-full items-start *:min-w-0"
-        :padding="isNarrow ? '0 2px' : 'xs'" :aria-label="accessibleName">
-        <span v-if="!isNarrow" class="line-clamp-2 text-xs leading-tight text-left wrap-anywhere">
-            <AppTripCancelledIcon v-if="event.isCancelled" />{{ event.title }}
-        </span>
-        <span v-else class="w-full text-[11px] text-left wrap-break-word"
-            :class="isCompact ? 'overflow-hidden max-h-[calc(var(--lines)*1lh)]' : 'line-clamp-(--lines)'"
-            :style="{ '--lines': lines, lineHeight: `${lineHeightPx}px` }">
+        :padding="isNarrow ? '0 2px' : '0 xs'" :aria-label="accessibleName">
+        <span class="w-full text-left"
+            :class="[
+                isNarrow ? 'wrap-break-word' : 'wrap-anywhere',
+                isCompact ? 'overflow-hidden max-h-[calc(var(--lines)*1lh)]' : 'line-clamp-(--lines)',
+            ]"
+            :style="{ '--lines': lines, fontSize: `${textPx.size}px`, lineHeight: `${textPx.line}px` }">
             <AppTripCancelledIcon v-if="event.isCancelled" />
             <template v-if="isCompact">
                 <!-- « 23:30–00:30 », which breaks after the dash first. -->
@@ -15,7 +15,8 @@
                     {{ event.productName }}
                 </span>
             </template>
-            <template v-else><b>{{ event.timeLabel }}</b> {{ event.shortDescription }}</template>
+            <template v-else-if="isNarrow"><b>{{ event.timeLabel }}</b> {{ event.shortDescription }}</template>
+            <template v-else>{{ event.title }}</template>
         </span>
     </q-btn>
 </template>
@@ -23,7 +24,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { TripCalendarEvent } from "../../composables/useTripsCalendar";
-import { shortLaterDayEnd } from "../../utilities/day-calendar-event-layout";
+import { remPx, shortLaterDayEnd, wholeLinesInBlock } from "../../utilities/day-calendar-event-layout";
 import { tripEventLook } from "../../utilities/trip-display-status";
 import AppTripCancelledIcon from "../ui/AppTripCancelledIcon.vue";
 
@@ -35,15 +36,18 @@ const props = defineProps<{
     isNarrow: boolean;
 }>();
 
-const BORDERS_PX = 2;
+/** Tighter in a block of half an hour, for a second line. A column of the week is too narrow for a larger text. */
+const textPx = computed(() => {
+    const isShort = props.heightPx < 30;
+    if (props.isNarrow) {
+        return { size: 11, line: isShort ? 11 : 13 };
+    }
+    const scale = remPx() / 16;
+    return isShort ? { size: 11 * scale, line: 11 * scale } : { size: 12 * scale, line: 15 * scale };
+});
 
-/** Tighter in a block of half an hour, for a second line. */
-const lineHeightPx = computed(() => (props.heightPx < 30 ? 11 : 13));
-
-/** Whole lines only: the last one ends with « … » when the name is too long. */
-const lines = computed(() =>
-    Math.max(1, Math.floor((props.heightPx - BORDERS_PX) / lineHeightPx.value)),
-);
+/** Whole lines only: the last one ends with « … » when the text is too long. */
+const lines = computed(() => wholeLinesInBlock(props.heightPx, textPx.value.line));
 
 /** Beside other trips: « 03:16 », which breaks after the hour when it does not fit. */
 const isCompact = computed(() => props.isNarrow && props.event.columnCount > 1);

@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import AppTripsCalendarEvent from '../../components/molecules/AppTripsCalendarEvent.vue';
 import type { TripCalendarEvent } from '../../composables/useTripsCalendar';
 import { quasarOptions } from '../../quasar.options';
@@ -38,6 +38,10 @@ function mountEvent({
     });
 }
 
+afterEach(() => {
+    document.documentElement.style.fontSize = '';
+});
+
 describe('AppTripsCalendarEvent', () => {
     it.each([
         { columnCount: 1, heightPx: HOUR, text: '3 h 16 Tour' },
@@ -56,12 +60,22 @@ describe('AppTripsCalendarEvent', () => {
     );
 
     it.each([
-        { heightPx: HOUR, lines: '3' },
-        { heightPx: HALF_HOUR, lines: '2' },
-    ])('cuts a long name after $lines whole lines on $heightPx px', ({ heightPx, lines }) => {
-        const label = mountEvent({ heightPx }).get<HTMLElement>('.line-clamp-\\(--lines\\)');
+        { isNarrow: true, heightPx: HOUR, lines: '3' },
+        { isNarrow: true, heightPx: HALF_HOUR, lines: '2' },
+        { isNarrow: false, heightPx: 2 * HOUR, lines: '5' },
+        { isNarrow: false, heightPx: HOUR, lines: '2' },
+        { isNarrow: false, heightPx: HALF_HOUR, lines: '2' },
+        { isNarrow: false, heightPx: HOUR, textSize: '130%', lines: '2' },
+        { isNarrow: false, heightPx: HALF_HOUR, textSize: '130%', lines: '1' },
+    ])('cuts a long text after $lines whole lines: %o', ({ isNarrow, heightPx, textSize = '100%', lines }) => {
+        document.documentElement.style.fontSize = `${(16 * parseFloat(textSize)) / 100}px`;
+        const wrapper = mountEvent({ isNarrow, heightPx, columnCount: isNarrow ? 1 : 3 });
+        const label = wrapper.get<HTMLElement>('.line-clamp-\\(--lines\\)').element.style;
 
-        expect(label.element.style.getPropertyValue('--lines')).toBe(lines);
+        expect(label.getPropertyValue('--lines')).toBe(lines);
+        expect(Number(lines) * parseFloat(label.lineHeight)).toBeLessThanOrEqual(heightPx - 2);
+        // The padding would push the last line out of the block.
+        expect(wrapper.get<HTMLElement>('.q-btn').element.style.padding).toMatch(/^0(px)? /);
     });
 
     it.each([
