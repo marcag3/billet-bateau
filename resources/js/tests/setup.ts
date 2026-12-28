@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import type { App } from 'vue';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { keepFocus } from '../utilities/focus-keeper';
 
 /** One second by default: the transitions of two dialogs take longer when the computer is busy. */
 const { waitFor } = vi;
@@ -12,6 +13,13 @@ type AppElement = Element & { __vue_app__?: App };
 beforeEach(() => {
     setActivePinia(createPinia());
 });
+
+/** As in the app: a control that leaves the page gives its focus to another. */
+let stopKeepingFocus: () => void;
+beforeEach(() => {
+    stopKeepingFocus = keepFocus();
+});
+afterEach(() => stopKeepingFocus());
 
 /**
  * Every test starts on an empty page. Runs after the `afterEach` of the test files.

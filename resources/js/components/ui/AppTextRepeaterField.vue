@@ -1,5 +1,5 @@
 <template>
-    <div class="column gap-2">
+    <section class="column gap-2">
         <div class="text-subtitle2">{{ label }}</div>
         <div v-if="hint.length > 0" class="text-caption text-grey-9">
             {{ hint }}
@@ -41,6 +41,7 @@
         <div>
             <!-- `aria-disabled` and not `disable` when it is full: a disabled button loses the focus of the keyboard. -->
             <q-btn
+                data-focus-anchor
                 flat
                 color="primary"
                 icon="add"
@@ -57,7 +58,7 @@
                 {{ isFull ? fullMessage : "" }}
             </div>
         </div>
-    </div>
+    </section>
 </template>
 
 <script setup lang="ts">

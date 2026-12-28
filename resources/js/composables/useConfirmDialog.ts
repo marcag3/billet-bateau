@@ -1,7 +1,7 @@
 import { useQuasar } from 'quasar';
-import { nextTick, onScopeDispose } from 'vue';
+import { onScopeDispose } from 'vue';
 import AppConfirmDialog from '../components/molecules/AppConfirmDialog.vue';
-import { keepFocusNear } from '../utilities/focus-after-removal';
+import { isActionUnderWay, keepFocusDuring } from '../utilities/focus-keeper';
 
 export type ConfirmDialogTextField = { label: string; hint: string; maxLength: number };
 
@@ -37,9 +37,6 @@ type Answer =
 
 export type ConfirmDialogOptions = Question & Answer;
 
-/** The buttons whose action is under way. A second Enter reaches them once the question is closed. */
-const busyButtons = new WeakSet<Element>();
-
 /**
  * Escape, a click outside and leaving the page all give up the action. So does a button whose last action is not over.
  * A question goes with the component that asked it, even while its text is saved.
@@ -59,27 +56,12 @@ export function useConfirmDialog() {
         // A typed text is sent before the question closes, and there is nothing left to do after.
         const [onText, action] =
             options.textField === undefined ? [undefined, options.onOk] : [options.onOk, () => {}];
+        // eslint-disable-next-line no-restricted-properties -- Only to know which button asks.
         const opener = document.activeElement ?? document.body;
-        if (isGone || busyButtons.has(opener)) {
+        if (isGone || isActionUnderWay(opener)) {
             onCancel();
             afterClose();
             return;
-        }
-        const restoreFocus = keepFocusNear(opener);
-
-        async function act(): Promise<void> {
-            // Without a focus, nobody knows which button it was.
-            if (opener !== document.body) {
-                busyButtons.add(opener);
-            }
-            try {
-                await action();
-            } finally {
-                busyButtons.delete(opener);
-                // The button is grey until the page is drawn again.
-                await nextTick();
-                restoreFocus();
-            }
         }
 
         // eslint-disable-next-line no-restricted-properties -- The one place that opens it.
@@ -87,7 +69,8 @@ export function useConfirmDialog() {
             .dialog({ component: AppConfirmDialog, componentProps: { ...question, onText } })
             .onOk(() => {
                 onClose();
-                void act();
+                // Without a focus, nobody knows which button it was.
+                void (opener === document.body ? action() : keepFocusDuring(opener, action));
             })
             .onCancel(() => {
                 onCancel();

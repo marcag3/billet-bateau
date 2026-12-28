@@ -2,7 +2,7 @@
     <!-- eslint-disable-next-line vue/no-restricted-syntax -- Only during a save: the device may still refuse the typed text. -->
     <q-dialog ref="dialogRef" role="alertdialog" aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-message" :persistent="isSaving" :no-backdrop-dismiss="!isShown"
-        @show="isShown = true" @before-hide="isClosing = true" @hide="onHide">
+        @show="isShown = true" @before-hide="isClosing = true" @hide="onDialogHide">
         <q-card class="q-dialog-plugin">
             <q-card-section>
                 <h2 id="confirm-dialog-title" class="text-h6 m-0">{{ title }}</h2>
@@ -38,7 +38,6 @@ import type { ConfirmDialogTextField } from '../../composables/useConfirmDialog'
 import { useSaveThenClose } from '../../composables/useSaveThenClose';
 import { useDiscardQuestion } from '../../composables/useUnsavedChanges';
 import { cleanText } from '../../utilities/clean-text';
-import { keepFocusNear } from '../../utilities/focus-after-removal';
 import AppLimitedInput from '../ui/AppLimitedInput.vue';
 
 const props = defineProps<{
@@ -56,13 +55,6 @@ const props = defineProps<{
 defineEmits([...useDialogPluginComponent.emits]);
 
 const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();
-
-const restoreFocus = keepFocusNear(document.activeElement);
-
-function onHide(): void {
-    onDialogHide();
-    restoreFocus();
-}
 
 const lines = computed(() => [props.message].flat());
 

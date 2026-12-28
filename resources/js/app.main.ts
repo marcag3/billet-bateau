@@ -17,6 +17,7 @@ import { watchOtherTabsSession } from "./store/other-tabs-session.watcher";
 import { watchSessionLimit } from "./store/session-limit.watcher";
 import { bootstrapDomainModels } from "./models/model.registry";
 import { i18n, syncQuasarLanguageWithI18n } from "./utilities/i18n";
+import { keepFocus } from "./utilities/focus-keeper";
 import { APP_AUTH_EXPIRED_EVENT } from "./utilities/events";
 import { initSentry } from "./sentry";
 import {
@@ -25,6 +26,7 @@ import {
 } from "./pwa";
 
 registerLazyChunkReloadHandlers(router);
+keepFocus(router);
 
 // Vee-validate: single global policy for all forms (override per `useForm` if needed).
 configure({

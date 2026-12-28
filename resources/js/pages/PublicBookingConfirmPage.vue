@@ -35,7 +35,6 @@
                     :label="t('publicBookingConfirm.confirmButton')"
                     :loading="isSubmitting"
                     @click="onConfirm"
-                    @vue:before-unmount="({ el }) => moveFocusToPageTitle(el as HTMLElement)"
                 />
                 <q-btn
                     flat
@@ -70,7 +69,6 @@ import { usePublicBookingPreview } from '../composables/usePublicBookingPreview'
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { postPublicJson } from '../services/publicApi';
 import { describeError } from '../utilities/describe-error';
-import { moveFocusToPageTitle } from '../utilities/focus-after-removal';
 
 const { t } = useI18n();
 const route = useRoute();

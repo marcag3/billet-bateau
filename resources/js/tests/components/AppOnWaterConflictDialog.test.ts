@@ -83,6 +83,7 @@ function open() {
 const content = () => question()?.textContent?.replace(/\s+/g, ' ') ?? '';
 
 async function click(name: string): Promise<void> {
+    button(name).focus();
     button(name).click();
     await settleDialogs();
 }

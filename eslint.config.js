@@ -350,6 +350,12 @@ const quasarDialogs = [{ object: '$q', property: 'dialog' }, { object: 'Dialog',
     message: 'Its buttons say OK and Cancel. Use `useConfirmDialog()`, which asks for precise labels.',
 }));
 
+const focusedElement = {
+    object: 'document',
+    property: 'activeElement',
+    message: 'A button that leaves the page, turns grey or closes a dialog needs no code here: `utilities/focus-keeper.ts` moves its focus for the whole app. Mark a safe place with `data-focus-anchor`.',
+};
+
 const liveQueryImport = {
     name: '@tanstack/vue-db',
     importNames: ['useLiveQuery'],
@@ -587,6 +593,7 @@ export default tseslint.config(
                     property: 'json',
                     message: 'The login page of a Wi-Fi answers 200 too, and the app would announce a success. Read the answer with `readServerAnswer()`, or use `requestJson()` or `sendJson()`.',
                 },
+                focusedElement,
             ],
         },
     },

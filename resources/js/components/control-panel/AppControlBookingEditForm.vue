@@ -216,7 +216,6 @@
             :initial-values="ticketInitialValues"
             :ticket-type-options="ticketTypeOptions"
             @submit="onSubmitTicket"
-            @hide="restoreAfterDialog"
         >
             <template #notice="{ ticketTypeId }">
                 <AppTicketConstraintNotice
@@ -238,7 +237,6 @@
             :cancel-label="t('common.cancel')"
             :ticket-type-titles-by-id="ticketTypeTitlesById"
             @confirm="onConfirmCheckIn"
-            @hide="restoreAfterDialog"
         />
     </div>
 </template>
@@ -246,7 +244,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue';
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
-import { useControlPanelFocus } from '../../composables/useControlPanelFocus';
 import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
@@ -340,7 +337,6 @@ const {
 });
 
 const {
-    hasBoarded,
     attendanceLabel,
     boardLabel,
     boardBlockedReason,
@@ -387,12 +383,6 @@ const addTicketLockId = computed(() => {
     return addTicketBlockedReason.value === '' ? undefined : 'booking-add-ticket-blocked';
 });
 const hasNoEmail = computed(() => String(contactEmail.value ?? '').trim() === '');
-
-/** The buttons come and go with the check-in, the status and the tickets. */
-const { restoreAfterDialog } = useControlPanelFocus(
-    () => rootRef.value,
-    [status, hasBoarded, boardLabel, ticketLines, ticketsLockReason, cancelBlockedReason, ticketDialogOpen, checkInDialogOpen],
-);
 
 const { confirmDiscard } = useUnsavedChanges(
     () => (hasUnsavedChanges.value ? [t('unsavedChanges.booking')] : []),

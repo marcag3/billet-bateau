@@ -7,7 +7,7 @@
                 <li v-for="item in items" :key="item.id" class="shrink-0">
                     <q-btn flat no-caps padding="0 2px" class="trip-bar-button min-h-11! min-w-14!"
                         :class="{ 'trip-bar-button--visible': item.isVisible, 'trip-bar-button--added': item.isAdded }"
-                        :data-visible="item.isVisible ? '' : undefined" :data-trip-section="item.sectionId" @click="emit('go-to-trip', item.id)">
+                        :data-visible="item.isVisible ? '' : undefined" @click="emit('go-to-trip', item.id)">
                         <span class="sr-only">{{ item.name }}</span>
                         <span class="column items-center leading-tight" aria-hidden="true">
                             <span class="text-weight-medium whitespace-nowrap">{{ item.time }}</span>

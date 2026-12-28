@@ -1,5 +1,6 @@
 import { debounce } from 'quasar';
 import { onUnmounted, ref, watch, type WatchSource } from 'vue';
+import { hasLostFocus } from '../utilities/focus-keeper';
 import { controlPanelTripSectionId } from '../utilities/control-panel-trip-card-layout';
 import { preferredScrollBehavior } from '../utilities/scroll-behavior';
 import { useHorizontalScrollAnchor } from './useHorizontalScrollAnchor';
@@ -58,8 +59,8 @@ export function useControlPanelTripLane(lane: () => HTMLElement | null, changes:
 
     /** For the opening of a day: at once, and without taking the focus from elsewhere. */
     function openOnTrip(tripId: string): void {
-        // The focus of a trip of the day before went to the first card, which may be off the screen.
-        if (lane()?.contains(document.activeElement)) {
+        // What had the focus left with the day before. The first card, which would get it, may be off the screen.
+        if (hasLostFocus()) {
             focusTitle(tripId);
         }
         scrollToTrip(tripId, 'instant');

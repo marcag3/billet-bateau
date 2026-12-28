@@ -15,6 +15,7 @@
 <script setup lang="ts">
 import type { QForm } from 'quasar';
 import { provide, ref, useTemplateRef } from 'vue';
+import { keepFocusDuring } from '../../utilities/focus-keeper';
 import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { formSendingKey } from '../../validation/form-sending';
 
@@ -37,19 +38,16 @@ async function work(submit: () => unknown): Promise<void> {
     if (isSending.value) {
         return;
     }
-    const focused = document.activeElement;
     isSending.value = true;
-    try {
-        await submit();
-    } finally {
-        isSending.value = false;
-        // Only now: the fields are often disabled while the form is sent, and cannot take the focus.
-        const isRefused = await focusFirstInvalidField(quasarForm.value);
-        // They cannot keep it either, nor take it back from a confirmation.
-        if (!isRefused && quasarForm.value && document.activeElement === document.body && focused instanceof HTMLElement) {
-            focused.focus();
+    await keepFocusDuring(quasarForm.value!.$el as HTMLElement, async () => {
+        try {
+            await submit();
+        } finally {
+            isSending.value = false;
+            // Only now: the fields are often disabled while the form is sent, and cannot take the focus.
+            await focusFirstInvalidField(quasarForm.value);
         }
-    }
+    });
 }
 
 async function onRulesRefused(): Promise<void> {

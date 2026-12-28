@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { dropFocusOfDisabled } from '../mocks/browser-focus';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
 
 enableAutoUnmount(afterEach);
@@ -55,18 +56,15 @@ async function askToDelete(): Promise<void> {
     expect(question()?.contains(document.activeElement)).toBe(true);
 }
 
-/** The browser drops the focus of a button that goes grey. The DOM of the tests keeps it there, even after a `blur()`. */
 async function confirmDeletion(): Promise<void> {
     button('Yes, delete').click();
     await flushPromises();
     expect(button('Delete').disabled).toBe(true);
-    const field = document.getElementById('field')!;
-    field.focus();
-    field.blur();
 }
 
 beforeEach(() => {
     vi.useFakeTimers();
+    dropFocusOfDisabled();
     isDeleting.value = false;
     isDeleted.value = false;
     goesGrey.value = true;
@@ -75,6 +73,7 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
 });
 
 it.each([

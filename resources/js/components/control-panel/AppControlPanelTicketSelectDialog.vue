@@ -144,8 +144,9 @@ function answer(): Promise<void> {
 const cancelRef = useTemplateRef<QBtn>('cancelRef');
 const confirmRef = useTemplateRef<QBtn>('confirmRef');
 
-// Before the update: a browser drops the focus of a button that becomes disabled.
+// Before the update: this button turns grey for as long as nobody is chosen, and the safe one is right beside it.
 watch(isConfirmDisabled, (isDisabled) => {
+    // eslint-disable-next-line no-restricted-properties -- Only to know whether it has the focus.
     if (isDisabled && confirmRef.value?.$el === document.activeElement) {
         (cancelRef.value?.$el as HTMLElement).focus();
     }

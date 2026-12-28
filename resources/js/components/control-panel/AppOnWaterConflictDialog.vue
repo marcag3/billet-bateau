@@ -12,7 +12,7 @@
                 <div id="on-water-message" class="column gap-4 wrap-break-word">
                     <p v-if="hasConflict" class="m-0!">{{ t('programsControl.onWaterHint') }}</p>
                     <!-- A voyage that came back stays in place, so that a second tap does not land on the next one. -->
-                    <div v-for="voyage in listedVoyages" :key="voyage.id">
+                    <section v-for="voyage in listedVoyages" :key="voyage.id">
                         <div class="text-weight-medium">
                             {{ voyage.isOnWater ? `${voyage.names} · ${voyage.sinceLabel}` : voyage.names }}
                         </div>
@@ -21,10 +21,10 @@
                             :label="t('programsControl.arriveConfirmButton')"
                             :aria-label="`${t('programsControl.arriveConfirmButton')}, ${voyage.names} · ${voyage.sinceLabel}`"
                             :loading="arrivingVoyageId === voyage.id" @click="confirmArrival(voyage)" />
-                        <div v-else :id="clearedId(voyage.id)" class="mt-1 min-h-11 flex items-center" tabindex="-1">
+                        <div v-else class="mt-1 min-h-11 flex items-center" tabindex="-1" data-focus-anchor>
                             {{ t('programsControl.onWaterCleared') }}
                         </div>
-                    </div>
+                    </section>
                 </div>
             </q-card-section>
 
@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
@@ -115,10 +115,6 @@ watch(
     { flush: 'sync' },
 );
 
-function clearedId(voyageId: string): string {
-    return `on-water-cleared-${voyageId}`;
-}
-
 /** Resolves with whether to depart: at once when nothing chosen is on the water with another trip. */
 function confirmDeparture(input: DepartureToConfirm): Promise<boolean> {
     answer(false);
@@ -163,13 +159,8 @@ async function arrive(voyageId: string): Promise<void> {
         return;
     }
     arrivingVoyageId.value = voyageId;
-    const isArrived = await markArrival(voyageId);
+    await markArrival(voyageId);
     arrivingVoyageId.value = null;
-    if (isArrived) {
-        // Its button is gone, and the focus with it.
-        await nextTick();
-        document.getElementById(clearedId(voyageId))?.focus();
-    }
 }
 
 // Its page is left, or its rows load again.

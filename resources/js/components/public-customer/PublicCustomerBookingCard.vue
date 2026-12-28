@@ -1,5 +1,5 @@
 <template>
-    <q-card flat bordered class="bg-white" data-testid="upcoming-booking">
+    <q-card tag="article" flat bordered class="bg-white" data-testid="upcoming-booking">
         <PublicBookingSummary :booking="booking.summary" :total="booking.total" />
 
         <q-card-section v-if="blockMessage !== null" class="pt-2!">
@@ -10,7 +10,7 @@
                 <AppArrivalNotice :departure-at="booking.summary.departureAt" :timezone="booking.summary.timezone" />
             </q-card-section>
             <q-card-section class="column gap-2">
-                <q-btn outline no-caps color="primary" icon="event_repeat" data-testid="change-trip"
+                <q-btn data-focus-anchor outline no-caps color="primary" icon="event_repeat" data-testid="change-trip"
                     :label="t('publicCustomerBookings.changeTrip')" @click="emit('changeTrip')" />
                 <q-btn v-if="seats > 1" outline no-caps color="primary" icon="group_remove" data-testid="reduce"
                     :label="t('publicCustomerBookings.reduceSeats')" @click="emit('reduce')" />

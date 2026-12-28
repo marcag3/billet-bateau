@@ -60,6 +60,8 @@ function booking(id: string, overrides: Record<string, unknown> = {}) {
             departure_at: '2026-06-19T18:00:00Z',
             timezone: 'America/Toronto',
             ticket_summary: '2 × Adult, 1 × Child',
+            address: '1 Harbor Street',
+            map_url: 'https://maps.example.com',
         },
         ticket_types: [ticketType('adult', 'Adult'), ticketType('child', 'Child')],
         ticket_quantities: { adult: 2, child: 1 },
@@ -84,7 +86,7 @@ async function openPage() {
         global: {
             plugins: [[Quasar, quasarOptions]],
             stubs: {
-                QPage: { template: '<div><slot /></div>' },
+                QPage: { template: '<main class="q-page"><slot /></main>' },
                 PublicProgramBookingTripStep: {
                     template: '<button data-testid="pick-trip" @click="$emit(\'continue\', \'trip-2\')" />',
                 },

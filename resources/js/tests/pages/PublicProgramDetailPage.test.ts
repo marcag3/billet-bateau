@@ -136,7 +136,7 @@ describe('PublicProgramDetailPage', () => {
             props: { identifier: 'program-1' },
             global: {
                 plugins: [[Quasar, { ...quasarOptions, lang }], router],
-                stubs: { QPage: { template: '<div><slot /></div>' } },
+                stubs: { QPage: { template: '<main class="q-page"><slot /></main>' } },
             },
         });
         await flushPromises();
@@ -181,7 +181,7 @@ describe('PublicProgramDetailPage', () => {
             global: {
                 plugins: [[Quasar, { ...quasarOptions, lang }], router],
                 stubs: {
-                    QPage: { template: '<div><slot /></div>' },
+                    QPage: { template: '<main class="q-page"><slot /></main>' },
                     PublicProgramBookingTripStep: {
                         template: '<button data-testid="trip-continue" @click="$emit(\'continue\', \'trip-1\')" />',
                     },
@@ -220,7 +220,7 @@ describe('PublicProgramDetailPage', () => {
             global: {
                 plugins: [[Quasar, { ...quasarOptions, lang }], router],
                 stubs: {
-                    QPage: { template: '<div><slot /></div>' },
+                    QPage: { template: '<main class="q-page"><slot /></main>' },
                     PublicProgramBookingTripStep: {
                         template: '<button data-testid="trip-continue" @click="$emit(\'continue\', \'trip-1\')" />',
                     },

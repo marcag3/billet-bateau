@@ -9,9 +9,11 @@ import '../css/app.css';
 import publicRouter from './router/public';
 import PublicEntry from './PublicEntry.vue';
 import { quasarOptions } from './quasar.options';
+import { keepFocus } from './utilities/focus-keeper';
 import { i18n, syncQuasarLanguageWithI18n } from './utilities/i18n';
 
 registerLazyChunkReloadHandlers(publicRouter);
+keepFocus(publicRouter);
 
 const app = createApp(PublicEntry);
 

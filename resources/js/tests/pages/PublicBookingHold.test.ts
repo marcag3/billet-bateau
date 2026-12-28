@@ -60,7 +60,7 @@ async function openBooking(kept: CreatedBookingPayload = withSecret, locale = 'f
         attachTo: document.body,
         global: {
             plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale, messages: { en, fr } }), router],
-            stubs: { QPage: { template: '<div><slot /></div>' } },
+            stubs: { QPage: { template: '<main class="q-page"><slot /></main>' } },
         },
     });
     await flushPromises();

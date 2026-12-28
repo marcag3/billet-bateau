@@ -71,7 +71,7 @@ function mountPage(): void {
             global: {
                 plugins: [[Quasar, quasarOptions], i18n, router],
                 stubs: {
-                    QPage: { template: '<div><slot /></div>' },
+                    QPage: { template: '<main class="q-page"><slot /></main>' },
                     PublicProgramBookingTripStep: {
                         props: ['tripOptions', 'selectedTripId'],
                         emits: ['continue'],

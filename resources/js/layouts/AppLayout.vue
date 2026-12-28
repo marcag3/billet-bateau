@@ -6,7 +6,7 @@
                     class="min-h-11! min-w-11!"
                     :aria-label="t('common.mainMenu')" @click="leftDrawerOpen = !leftDrawerOpen" />
                 <q-toolbar-title class="app-toolbar-title flex items-center min-w-0 max-[600px]:px-1!">
-                    <q-btn-dropdown v-if="showAppNav && hasSelectedProgram" ref="contextSwitcher" flat dense auto-close
+                    <q-btn-dropdown v-if="showAppNav && hasSelectedProgram" flat dense auto-close
                         color="white" class="min-h-11! max-w-full" menu-anchor="bottom start" menu-self="top start"
                         :aria-label="t('common.switchWorkspaceContextNamed', { name: currentContextLabel })">
                         <template #label>
@@ -95,7 +95,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
-import { useQuasar, type QBtnDropdown } from "quasar";
+import { useQuasar } from "quasar";
 import { useAuthStore } from "../store/auth.store";
 import { useAppLayoutStore } from "../store/app-layout.store";
 import { formatLastSyncedAt, useSyncHealth } from "../composables/useSyncHealth";
@@ -125,7 +125,6 @@ const programMainNavTarget = useTemplateRef<HTMLElement>(
     "programMainNavTarget",
 );
 provideAppProgramMainNavTarget(programMainNavTarget);
-const contextSwitcher = useTemplateRef<QBtnDropdown>("contextSwitcher");
 
 const baseDocumentTitle = typeof document !== "undefined" ? document.title : "";
 
@@ -165,17 +164,9 @@ const showSideNav = computed(
     () => showAppNav.value && hasSelectedProgram.value,
 );
 
-/**
- * The drawer hides the item that had the focus: move it to the header button, which names the new context.
- */
-async function switchContextFromDrawer(context: ProgramWorkspaceContext) {
+function switchContextFromDrawer(context: ProgramWorkspaceContext): Promise<void> {
     leftDrawerOpen.value = false;
-    try {
-        await onSwitchContext(context);
-    } finally {
-        await nextTick();
-        (contextSwitcher.value?.$el as HTMLElement | undefined)?.focus();
-    }
+    return onSwitchContext(context);
 }
 
 async function backToPrograms() {

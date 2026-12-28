@@ -5,9 +5,9 @@
                 v-if="hasHeader"
                 class="pb-2!"
             >
-                <div class="text-h5">
+                <h1 class="text-h5 m-0">
                     <slot name="title">{{ title }}</slot>
-                </div>
+                </h1>
                 <div
                     v-if="subtitle"
                     class="text-body2 text-grey-9"

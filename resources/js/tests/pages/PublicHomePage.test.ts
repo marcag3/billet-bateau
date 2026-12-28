@@ -24,7 +24,7 @@ describe('PublicHomePage', () => {
         const wrapper = mount(PublicHomePage, {
             global: {
                 plugins: [[Quasar, quasarOptions], router],
-                stubs: { QPage: { template: '<div><slot /></div>' } },
+                stubs: { QPage: { template: '<main class="q-page"><slot /></main>' } },
             },
         });
         await flushPromises();

@@ -94,7 +94,7 @@ describe('AppLayout contexts', () => {
         wrapper.unmount();
     });
 
-    it('switches from the drawer, closes it, and moves the focus to the switcher', async () => {
+    it('switches from the drawer, and closes it', async () => {
         const wrapper = await mountLayout(true);
         const drawer = wrapper.getComponent({ name: 'QDrawer' });
         expect(drawer.props('modelValue')).toBe(true);
@@ -104,7 +104,6 @@ describe('AppLayout contexts', () => {
 
         expect(onSwitchContext).toHaveBeenCalledExactlyOnceWith('edit');
         expect(drawer.props('modelValue')).toBe(false);
-        expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit: switch workspace context');
         wrapper.unmount();
     });
 

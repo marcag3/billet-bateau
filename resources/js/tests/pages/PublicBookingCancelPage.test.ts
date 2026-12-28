@@ -43,7 +43,7 @@ describe('PublicBookingCancelPage', () => {
             global: {
                 plugins: [[Quasar, quasarOptions]],
                 stubs: {
-                    QPage: { template: '<div><slot /></div>' },
+                    QPage: { template: '<main class="q-page"><slot /></main>' },
                     QBtn: ButtonStub,
                 },
             },

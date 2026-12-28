@@ -38,10 +38,9 @@
 </template>
 
 <script setup lang="ts">
-import { getCurrentInstance, onBeforeUnmount, useId } from 'vue';
+import { useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
-import { moveFocusFromRow } from '../../utilities/focus-after-removal';
 
 /** A row of `AppEntityList`: a click anywhere on it opens the record, except on its « Delete » button. */
 defineProps<{
@@ -61,14 +60,9 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const instance = getCurrentInstance();
 const titleId = useId();
 const statusId = useId();
 const captionId = useId();
-
-onBeforeUnmount(() => {
-    moveFocusFromRow(instance?.proxy?.$el as HTMLElement);
-});
 </script>
 
 <style scoped>

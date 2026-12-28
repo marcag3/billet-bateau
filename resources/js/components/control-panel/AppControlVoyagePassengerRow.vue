@@ -29,10 +29,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, onBeforeUnmount } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { PassengerOutput } from '../../powersync/passengers.collection';
-import { moveFocusFromRow } from '../../utilities/focus-after-removal';
 
 const props = defineProps<{
     passenger: PassengerOutput;
@@ -45,7 +44,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const instance = getCurrentInstance();
 
 const name = computed(() => props.passenger.name ?? '—');
 const hasBooking = computed(() => props.passenger.booking_id !== null);
@@ -55,8 +53,4 @@ const removeLabel = computed(() =>
         ? t('programsControl.undoCheckInName', { name: name.value })
         : t('programsControl.removePassengerName', { name: name.value }),
 );
-
-onBeforeUnmount(() => {
-    moveFocusFromRow(instance?.proxy?.$el as HTMLElement);
-});
 </script>

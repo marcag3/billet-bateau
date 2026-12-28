@@ -1,7 +1,7 @@
 <template>
     <q-page class="max-w-[560px] mx-auto p-4 column gap-4">
         <div>
-            <h1 ref="titleRef" tabindex="-1" class="text-h5 text-weight-bold mb-0 outline-none!">{{ t('publicCustomerBookings.title') }}</h1>
+            <h1 class="text-h5 text-weight-bold mb-0">{{ t('publicCustomerBookings.title') }}</h1>
             <div role="status">
                 <AppAlertBanner v-if="hasHoldExpired" variant="info" class="mt-4 mb-0!">
                     {{ t('publicBooking.expiredBody') }}
@@ -61,16 +61,16 @@
 
         <template v-if="selected !== null">
             <PublicCustomerBookingSeatsDialog v-if="dialogKind === 'seats'" :key="dialogKey" v-model="isDialogOpen"
-                :booking="selected" :is-saving="isSaving" @confirm="onReduce" @hide="restoreFocusAfterDialog" />
+                :booking="selected" :is-saving="isSaving" @confirm="onReduce" />
             <PublicCustomerBookingTripDialog v-if="dialogKind === 'trip'" :key="dialogKey" v-model="isDialogOpen"
                 :booking="selected" :trips="trips" :is-saving="isSaving" :error-message="dialogError"
-                @confirm="onChangeTrip" @hide="restoreFocusAfterDialog" />
+                @confirm="onChangeTrip" />
         </template>
     </q-page>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -112,14 +112,12 @@ const isSaving = ref(false);
 const confirmingId = ref('');
 /** The time to confirm a booking passed while the page was open. */
 const hasHoldExpired = ref(false);
-const titleRef = useTemplateRef<HTMLElement>('titleRef');
 
 /** The dialog stays in the page once closed: Quasar gives the focus back while it hides. */
 const isDialogOpen = ref(false);
 const dialogKind = ref<'seats' | 'trip'>('seats');
 /** A new one each time, so that a dialog starts from the booking and not from what was typed before. */
 const dialogKey = ref(0);
-let dialogOpener: FocusedPlace | null = null;
 /** As it was when its dialog opened: the list may change behind it, and the server refuses what is no longer possible. */
 const selected = ref<CustomerBooking | null>(null);
 const selectedId = computed(() => selected.value?.summary.id ?? '');
@@ -219,65 +217,8 @@ async function refreshQuietly(): Promise<void> {
     hasHoldExpired.value ||= before.some((booking) => holdEnd(booking) <= Date.now() && find(booking) === undefined);
 }
 
-type FocusedPlace = { element: HTMLElement; card: Element | null; isByKeyboard: boolean };
-
-/** Null when nothing has the focus, as after a tap in Safari. */
-function focusedPlace(): FocusedPlace | null {
-    const element = document.activeElement;
-
-    return element instanceof HTMLElement && element !== document.body
-        ? { element, card: element.closest('.q-card'), isByKeyboard: element.matches(':focus-visible') }
-        : null;
-}
-
-/** When the browser dropped the focus: back to what had it, else to the same card, else to the title. */
-function restoreFocus({ element, card }: FocusedPlace, focusOtherwise = focusTitle): void {
-    if (document.activeElement !== document.body) {
-        return;
-    }
-
-    const target = element.isConnected ? element : card?.isConnected ? card.querySelector('button') : null;
-    if (target === null) {
-        focusOtherwise();
-    } else {
-        target.focus({ preventScroll: true });
-    }
-}
-
-// What had the focus may move in the page, or leave it.
-watch([bookings, isLoading, loadError], async () => {
-    const place = focusedPlace();
-    await nextTick();
-    if (place !== null) {
-        restoreFocus(place);
-    }
-});
-
-/** Quasar gives the focus back to the button that opened the dialog, unless it is gone. */
-async function restoreFocusAfterDialog(): Promise<void> {
-    const opener = dialogOpener;
-    await nextTick();
-    if (opener !== null) {
-        // Someone who taps or clicks keeps the view where it is.
-        restoreFocus(opener, opener.isByKeyboard ? focusTitle : () => titleRef.value?.focus({ preventScroll: true }));
-    }
-}
-
 function find(booking: CustomerBooking): CustomerBooking | undefined {
     return bookings.value.find(({ summary }) => summary.id === booking.summary.id);
-}
-
-function focusTitle(): void {
-    titleRef.value?.focus({ preventScroll: true });
-    titleRef.value?.scrollIntoView?.({ block: 'nearest' });
-}
-
-/** The card, which had the focus, is gone. */
-async function focusTitleIfMoved(booking: CustomerBooking): Promise<void> {
-    await nextTick();
-    if (find(booking)?.status !== booking.status) {
-        focusTitle();
-    }
 }
 
 /** Runs a change, then shows the bookings as the server has them now, whether it was accepted or not. */
@@ -339,7 +280,6 @@ async function showRefusal(error: unknown, refusalMessage: (error: unknown) => s
 }
 
 function openDialog(kind: 'seats' | 'trip', booking: CustomerBooking): void {
-    dialogOpener = focusedPlace();
     selected.value = booking;
     dialogError.value = '';
     dialogKind.value = kind;
@@ -380,7 +320,6 @@ async function onConfirm(booking: CustomerBooking): Promise<void> {
     confirmingId.value = booking.summary.id;
     await save(() => confirm(booking.summary.id), t('publicCustomerBookings.holdConfirmed'), holdRefusalMessage);
     confirmingId.value = '';
-    await focusTitleIfMoved(booking);
 }
 
 function onCancel(booking: CustomerBooking): void {
@@ -395,15 +334,12 @@ function onCancel(booking: CustomerBooking): void {
         okLabel: t('publicCustomerBookings.cancel'),
         cancelLabel: t('publicBookingCancel.keepBooking'),
         isDestructive: true,
-        onOk: async () => {
-            await save(
+        onOk: () =>
+            save(
                 () => cancel(booking.summary.id),
                 t('publicCustomerBookings.cancelDone'),
                 isOnHold ? holdRefusalMessage : undefined,
-            );
-            await focusTitleIfMoved(booking);
-        },
-        onCancel: () => void focusTitleIfMoved(booking),
+            ),
     });
 }
 

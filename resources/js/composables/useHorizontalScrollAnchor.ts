@@ -29,6 +29,7 @@ export function useHorizontalScrollAnchor(
             item,
             rect: item.getBoundingClientRect(),
         }));
+        // eslint-disable-next-line no-restricted-properties -- It scrolls, and moves no focus.
         const focused = items.filter(({ item }) => item.contains(document.activeElement));
         // Half a pixel off is still in full view: positions are not whole on every screen.
         const inView = items.filter(

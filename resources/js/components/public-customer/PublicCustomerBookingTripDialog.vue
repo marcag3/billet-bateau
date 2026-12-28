@@ -4,7 +4,7 @@
         :has-changes="selectedTrip !== null" :is-saving="isSaving">
         <q-card class="full-width" style="max-width: 600px">
             <q-card-section class="row items-center no-wrap pb-0!">
-                <h2 id="change-trip-title" ref="titleRef" tabindex="-1" class="text-h6 m-0 outline-none!">{{ t('publicCustomerBookings.changeTrip') }}</h2>
+                <h2 id="change-trip-title" class="text-h6 m-0">{{ t('publicCustomerBookings.changeTrip') }}</h2>
                 <q-space />
                 <q-btn v-close-popup flat round dense icon="close" :aria-label="t('publicCustomerBookings.close')"
                     :disable="isSaving" />
@@ -59,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import type { CustomerBooking } from '../../composables/useCustomerBookings';
@@ -92,17 +92,6 @@ const selectedTripId = ref('');
 const selectedTrip = computed(
     (): BookingTripOption | null => props.trips?.find((trip) => trip.id === selectedTripId.value) ?? null,
 );
-
-const titleRef = useTemplateRef<HTMLElement>('titleRef');
-
-// Each step replaces the other, with the button that had the focus.
-watch(selectedTrip, async () => {
-    const focused = document.activeElement;
-    await nextTick();
-    if (focused?.isConnected === false) {
-        titleRef.value?.focus({ preventScroll: true });
-    }
-});
 
 function onSelect(tripId: string): void {
     selectedTripId.value = tripId;

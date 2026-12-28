@@ -51,30 +51,27 @@
             :departure="tripNames[walkInTripId]?.departure ?? ''" :unavailable-reason="walkInUnavailableReason"
             :other-day-notice="otherDayNotice(walkInCard?.trip)"
             :seats="walkInCard?.seats ?? null" :ticket-constraints="walkInTicketConstraints"
-            :suggest-guests="suggestGuests" @confirm="onConfirmWalkIn" @hide="restoreAfterDialog" />
+            :suggest-guests="suggestGuests" @confirm="onConfirmWalkIn" />
 
-        <AppControlBookingEditDialog v-model:open="bookingEditDialogOpen" :booking-id="bookingEditId"
-            @hide="restoreAfterDialog" />
+        <AppControlBookingEditDialog v-model:open="bookingEditDialogOpen" :booking-id="bookingEditId" />
 
         <AppControlPanelTicketSelectDialog v-model:open="checkInDialogOpen" :tickets="checkInTickets"
             :blocked-labels="checkInBlockedLabels"
             :title="t('programsControl.checkInWhoIsHere')" :notice="otherDayNotice(checkInCard?.trip)"
             :confirm-label="(count) => t('programsControl.checkInCount', { count })" :cancel-label="t('common.cancel')"
-            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmCheckIn"
-            @hide="restoreAfterDialog" />
+            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmCheckIn" />
 
         <AppControlPanelTicketSelectDialog v-model:open="releaseDialogOpen" :tickets="releaseTickets"
             :title="t('programsControl.releaseSeatsTitle')" :message="t('programsControl.releaseSeatsMessage')"
             :confirm-label="(count) => t('programsControl.releaseSeats', { count })"
             :cancel-label="t('programsControl.keepSeats')"
-            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmReleaseSeats"
-            @hide="restoreAfterDialog" />
+            :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmReleaseSeats" />
 
         <AppControlPanelStartVoyageModal v-model:open="departModalOpen" :boat-options="boatOptions"
             :guide-options="guideOptions" :initial-boat-ids="departCard?.initialBoatIds ?? []"
             :initial-guide-ids="departCard?.initialGuideIds ?? []"
             :departure-times="departTimes" :boarded-count="departCounts.boarded" :booked-count="departCounts.expected"
-            :submitting="departSubmitting" :is-loading="voyagesOnWater === null" @confirm="onConfirmDepart" @hide="restoreAfterDialog" />
+            :submitting="departSubmitting" :is-loading="voyagesOnWater === null" @confirm="onConfirmDepart" />
 
         <AppOnWaterConflictDialog v-if="voyagesOnWater" ref="conflictDialog" :voyages-on-water="voyagesOnWater" />
     </q-page>
@@ -90,7 +87,6 @@ import {
     useControlPanelDayBoard,
     type ControlPanelTripCardModel,
 } from "../composables/useControlPanelDayBoard";
-import { useControlPanelFocus } from "../composables/useControlPanelFocus";
 import { useControlPanelTripLane } from "../composables/useControlPanelTripLane";
 import { useOpeningScroll } from "../composables/useOpeningScroll";
 import { useBookingAdminCrud } from "../composables/useBookingAdminCrud";
@@ -361,22 +357,9 @@ const tripBarRef = useTemplateRef<InstanceType<typeof AppControlPanelTripBar>>('
 
 const visibleTripKey = computed(() => visibleTripCards.value.map((card) => String(card.trip.id)).join());
 
-// The order matters: the cards go back in place, then a lost focus moves, then a new day scrolls.
+// The order matters: the cards go back in place, then a new day scrolls.
 const { visibleSectionIds, measure, measureAfterScroll, scrollToTrip, openOnTrip, goToTrip } =
     useControlPanelTripLane(() => laneRef.value, visibleTripKey);
-
-const { restoreAfterDialog } = useControlPanelFocus(
-    () => (pageRef.value?.$el as HTMLElement | undefined) ?? null,
-    [
-        visibleTripCards,
-        nowMs,
-        walkInDialogOpen,
-        checkInDialogOpen,
-        releaseDialogOpen,
-        bookingEditDialogOpen,
-        departModalOpen,
-    ],
-);
 
 /** Today opens on the trip to work on, another day on its first trip. */
 const openingTripId = computed((): string | null => {

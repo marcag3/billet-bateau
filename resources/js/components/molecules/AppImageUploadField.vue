@@ -1,5 +1,5 @@
 <template>
-    <div class="column gap-1">
+    <section class="column gap-1">
         <div v-if="label.length > 0" class="text-caption text-grey-9">
             {{ label }}
         </div>
@@ -24,6 +24,7 @@
                 :class="(disabled || isUploading) && 'cursor-not-allowed'"
                 role="button"
                 tabindex="0"
+                data-focus-anchor
                 :aria-label="dropzoneAriaLabel"
                 :aria-invalid="isToCorrect || undefined"
                 :aria-describedby="fieldError.length > 0 ? errorId : undefined"
@@ -110,7 +111,7 @@
             @unreadable="setFieldError(() => t('imageUploadField.unreadable'))"
             @hidden="onCropDialogHidden"
         />
-    </div>
+    </section>
 </template>
 
 <script setup lang="ts">

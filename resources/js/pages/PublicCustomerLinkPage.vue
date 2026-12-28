@@ -26,8 +26,7 @@
                     :timezone="link.booking.timezone" />
                 <q-btn v-if="!isDone" color="positive" no-caps class="full-width" data-testid="use-link"
                     :label="t(link.booking !== null ? 'publicCustomerLink.confirmButton' : 'publicCustomerLink.signInButton')"
-                    :loading="isSubmitting" @click="onUse"
-                    @vue:before-unmount="({ el }) => moveFocusToPageTitle(el as HTMLElement)" />
+                    :loading="isSubmitting" @click="onUse" />
                 <q-btn v-else color="primary" no-caps class="full-width"
                     :label="t('publicCustomerLink.seeBookings')" :to="{ name: 'public.customer.bookings' }" />
             </q-card-section>
@@ -64,7 +63,6 @@ import { useSentence } from '../composables/useSentence';
 import { requestErrorStatus } from '../services/http.client';
 import { postPublicJson } from '../services/publicApi';
 import { describeError } from '../utilities/describe-error';
-import { moveFocusToPageTitle } from '../utilities/focus-after-removal';
 
 /**
  * Landing page of the links sent to customers. Opening it only reads: mail filters open links on their

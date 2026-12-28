@@ -1,12 +1,14 @@
 import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { Quasar } from 'quasar';
-import { afterEach, describe, expect, it } from 'vitest';
-import { defineComponent } from 'vue';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, reactive } from 'vue';
 import AppEmptyListRow from '../../components/ui/AppEmptyListRow.vue';
 import AppEntityList from '../../components/ui/AppEntityList.vue';
 import AppEntityListItem from '../../components/ui/AppEntityListItem.vue';
+import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { quasarOptions } from '../../quasar.options';
 import { i18n } from '../../utilities/i18n';
+import { button, question, settleDialogs } from '../mocks/dialogs';
 
 enableAutoUnmount(afterEach);
 
@@ -97,5 +99,38 @@ describe('AppEntityListItem', () => {
         await flushPromises();
 
         expect(document.activeElement).toBe(kept);
+    });
+
+    it('goes to the row when a sync replaces « Delete » by a reason while its question is open', async () => {
+        vi.useFakeTimers();
+        const state = reactive({ block: undefined as string | undefined });
+        mount(
+            defineComponent({
+                components: { AppEntityList, AppEntityListItem },
+                setup() {
+                    const { confirm } = useConfirmDialog();
+                    const ask = () => confirm({ title: 'Delete?', message: '', okLabel: 'Yes', cancelLabel: 'Keep', isDestructive: true, onOk: () => {} });
+                    return { state, ask };
+                },
+                template: `
+                    <AppEntityList>
+                        <AppEntityListItem title="A" />
+                        <AppEntityListItem title="B" :deletion-block="state.block" @delete="ask" />
+                    </AppEntityList>`,
+            }),
+            { global, attachTo: document.body },
+        );
+        document.querySelector<HTMLElement>('[aria-label="Delete: B"]')!.focus();
+        (document.activeElement as HTMLElement).click();
+        await settleDialogs();
+
+        state.block = 'A trip uses it.';
+        await flushPromises();
+        expect(question()?.contains(document.activeElement)).toBe(true);
+        button('Keep').click();
+        await settleDialogs();
+
+        expect(document.activeElement).toBe(button('B'));
+        vi.useRealTimers();
     });
 });

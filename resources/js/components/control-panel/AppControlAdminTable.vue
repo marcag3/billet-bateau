@@ -77,7 +77,7 @@
             <q-td v-if="column.name === ACTIONS_COLUMN" :props="cell" @click.stop>
                 <slot :name="`cell-${column.name}`" :row="cell.row" />
             </q-td>
-            <q-td v-else-if="rowName && column === columns[0]" :props="cell" @vue:before-unmount="onRowRemoved">
+            <q-td v-else-if="rowName && column === columns[0]" :props="cell">
                 <button
                     type="button"
                     class="row-open"
@@ -94,7 +94,7 @@
         </template>
 
         <template #item="card">
-            <div class="col-12 pb-3" @vue:before-unmount="onRowRemoved">
+            <div class="col-12 pb-3">
                 <q-card tag="article" flat bordered class="relative-position" :class="rowClass?.(card.row)">
                     <dl class="grid grid-cols-[2fr_3fr] items-baseline gap-x-3 gap-y-1 m-0 p-3">
                         <template v-for="column in card.cols.filter(isValueColumn)" :key="column.name">
@@ -121,10 +121,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, useSlots, useTemplateRef, watch, type VNode } from 'vue';
+import { computed, onUnmounted, ref, useSlots, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar, type QTableProps } from 'quasar';
-import { moveFocusFromRow } from '../../utilities/focus-after-removal';
 import type { HiddenMatch } from '../../composables/useControlTableSearch';
 import AppOpenRecordButton from '../ui/AppOpenRecordButton.vue';
 import AppControlHiddenMatches from './AppControlHiddenMatches.vue';
@@ -251,11 +250,6 @@ function hiddenMatchMessage({ text, onlyRow }: HiddenMatch): string {
 
 function onRowClick(_event: Event, row: TableRow): void {
     emit('rowClick', row);
-}
-
-function onRowRemoved({ el }: VNode): void {
-    const element = el as HTMLElement;
-    moveFocusFromRow(element.closest('tr') ?? element);
 }
 
 function onSearchInput(value: string | number | null): void {

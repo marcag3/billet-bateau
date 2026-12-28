@@ -1,5 +1,5 @@
 <template>
-    <q-card flat bordered class="bg-white" data-testid="booking-on-hold">
+    <q-card tag="article" flat bordered class="bg-white" data-testid="booking-on-hold">
         <q-card-section class="column gap-2">
             <q-badge class="self-start" color="warning" text-color="dark" :label="t('publicCustomerBookings.onHold')" />
             <AppAlertBanner variant="warning" class="mb-0!">

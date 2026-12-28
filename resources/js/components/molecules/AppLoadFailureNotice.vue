@@ -1,5 +1,5 @@
 <template>
-    <div ref="root">
+    <div>
         <!-- The banner of Quasar is one alert with its button: only the text is read here, again after each failure. -->
         <AppAlertBanner :variant="isUnreachable ? 'warning' : 'error'" role="none">
             <div :key="failureCount" role="alert">
@@ -26,11 +26,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { isServerUnreachable } from '../../services/http.client';
 import { describeError } from '../../utilities/describe-error';
-import { moveFocusToPageTitle } from '../../utilities/focus-after-removal';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
 
 /** Stands in for what only the server knows, as long as it could not be loaded. See `useServerLoad()`. */
@@ -52,7 +51,6 @@ const props = withDefaults(
 const emit = defineEmits<{ retry: [] }>();
 
 const { t } = useI18n();
-const root = useTemplateRef<HTMLElement>('root');
 const failureCount = ref(0);
 
 const isUnreachable = computed(() => isServerUnreachable(props.error));
@@ -63,10 +61,4 @@ watch(
         failureCount.value += 1;
     },
 );
-
-onBeforeUnmount(() => {
-    if (root.value !== null) {
-        moveFocusToPageTitle(root.value);
-    }
-});
 </script>

@@ -70,7 +70,7 @@ async function openStep(step: 2 | 3, kept: { contact?: typeof CONTACT; answer?: 
                 i18n,
                 router,
             ],
-            stubs: { QPage: { template: '<div><slot /></div>' } },
+            stubs: { QPage: { template: '<main class="q-page"><slot /></main>' } },
         },
     });
     await flushPromises();
