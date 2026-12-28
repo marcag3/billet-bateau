@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { login } from '../../models/auth.api';
-import { getCsrfHeaders, InterceptedAnswerError, requestJson, ServerUnreachableError, UnexplainedRequestError } from '../../services/http.client';
+import { fetchFromServer, getCsrfHeaders, InterceptedAnswerError, requestJson, ServerUnreachableError, UnexplainedRequestError } from '../../services/http.client';
 import { APP_AUTH_EXPIRED_EVENT } from '../../utilities/events';
 import { i18n } from '../../utilities/i18n';
 
@@ -117,5 +117,115 @@ describe('the answer to a request of staff', () => {
         serverAnswers(() => Response.json({ message: 'Unauthenticated.' }, { status: 401 }));
         await expect(requestJson('/api/anything')).rejects.toThrow('Unauthenticated.');
         expect(onSessionExpired).toHaveBeenCalledOnce();
+    });
+});
+
+describe('a server that never answers', () => {
+    let limits: { ms: number; end: AbortController }[] = [];
+
+    /** Like the browser: without an answer until the signal of the request stops it. */
+    const waitForever = (signal: AbortSignal | null | undefined) =>
+        new Promise<never>((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason as Error));
+        });
+    const reachLimit = () => limits.at(-1)!.end.abort(new DOMException('signal timed out', 'TimeoutError'));
+
+    beforeEach(() => {
+        limits = [];
+        vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+            const end = new AbortController();
+            limits.push({ ms, end });
+
+            return end.signal;
+        });
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it('is out of reach once the time is over', async () => {
+        vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => waitForever(init.signal)));
+
+        const request = requestJson('/api/anything');
+        reachLimit();
+
+        await expect(request).rejects.toBeInstanceOf(ServerUnreachableError);
+    });
+
+    it('is out of reach too when its answer began and never ends', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (_url: string, init: RequestInit) => {
+                const body = new ReadableStream({
+                    start(controller) {
+                        controller.enqueue(new TextEncoder().encode('{"results":['));
+                        init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+                    },
+                });
+
+                return new Response(body);
+            }),
+        );
+
+        const request = requestJson('/api/anything');
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+        reachLimit();
+
+        const error: unknown = await request.catch((reason: unknown) => reason);
+        expect(error).toBeInstanceOf(ServerUnreachableError);
+        expect(error).not.toBeInstanceOf(InterceptedAnswerError);
+    });
+
+    it('has more time for a request that takes long to leave on a weak network', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+
+        await fetchFromServer('/api/anything');
+        await fetchFromServer('/api/anything', { method: 'POST', body: 'x'.repeat(200_000) });
+        await fetchFromServer('/api/anything', { method: 'PUT', body: new Blob(['x'.repeat(200_000)]) });
+
+        const [empty, text, file] = limits.map(({ ms }) => ms);
+        expect([text! - empty!, file! - empty!]).toEqual([200_000, 200_000]);
+    });
+
+    it.each(['before', 'after'])('leaves the request to whoever stops it %s it begins', async (moment) => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn((_url: string, { signal }: RequestInit) => (signal?.aborted ? Promise.reject(signal.reason as Error) : waitForever(signal))),
+        );
+        const closing = new AbortController();
+
+        if (moment === 'before') {
+            closing.abort();
+        }
+        const request = requestJson('/api/anything', { signal: closing.signal });
+        closing.abort();
+
+        await expect(request).rejects.toBeInstanceOf(ServerUnreachableError);
+    });
+
+    it('does not hold the next requests when it was asked for a new CSRF token', async () => {
+        let isTokenGiven = false;
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (url: string, init: RequestInit) => {
+                if (url === '/api/anything') {
+                    return new Response('{}', { status: isTokenGiven ? 200 : 419 });
+                }
+
+                return waitForever(init.signal);
+            }),
+        );
+
+        const request = requestJson('/api/anything').catch((error: unknown) => error);
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/sanctum/csrf-cookie', expect.anything()));
+        reachLimit();
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/app', expect.anything()));
+        reachLimit();
+
+        expect(await request).toMatchObject({ status: 419 });
+        isTokenGiven = true;
+        await expect(requestJson('/api/anything')).resolves.toEqual({});
     });
 });

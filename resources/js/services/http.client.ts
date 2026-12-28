@@ -68,7 +68,7 @@ export function buildJsonHeaders(
 }
 
 async function refreshCsrfFromAppLayout() {
-    const response = await fetch('/app', {
+    const response = await fetchFromServer('/app', {
         method: 'GET',
         credentials: 'same-origin',
         headers: {
@@ -100,7 +100,7 @@ export async function refreshCsrfSource() {
 
     inflightCsrfRefreshPromise = (async () => {
         try {
-            const sanctumResponse = await fetch(csrfCookie.url(), {
+            const sanctumResponse = await fetchFromServer(csrfCookie.url(), {
                 method: 'GET',
                 credentials: 'same-origin',
                 headers: {
@@ -127,13 +127,50 @@ export async function refreshCsrfSource() {
     return inflightCsrfRefreshPromise;
 }
 
+/** The server stops working on a request after 30 s (`config/octane.php`): the rest is for a slow connection. */
+const ANSWER_LIMIT_MS = 60_000;
+
+/** The weakest network that still sends: 1 kB/s. `fetch` does not tell whether a request moves. */
+const SEND_LIMIT_MS_PER_BYTE = 1;
+
+function bodySize(body: RequestInit['body']): number {
+    if (body instanceof Blob) {
+        return body.size;
+    }
+
+    return typeof body === 'string' ? body.length : 0;
+}
+
+/** `AbortSignal.any()`, which Safari only has since 17.4. */
+function anySignal(signals: AbortSignal[]): AbortSignal {
+    const either = new AbortController();
+
+    for (const signal of signals) {
+        const stop = () => either.abort(signal.reason);
+
+        if (signal.aborted) {
+            stop();
+        } else {
+            signal.addEventListener('abort', stop, { signal: either.signal });
+        }
+    }
+
+    return either.signal;
+}
+
 /**
  * `fetch`, except that a request without an answer rejects with a `ServerUnreachableError`: the error of the
  * browser has another text in each one, and none for people.
+ *
+ * A network can accept a request and never answer: every request ends after a while, the reading of its answer
+ * included. The signal of the caller can only end it earlier.
  */
-export async function fetchFromServer(url: string, init: RequestInit = {}): Promise<Response> {
+export async function fetchFromServer(url: string, { signal, ...init }: RequestInit = {}): Promise<Response> {
+    const limit = AbortSignal.timeout(ANSWER_LIMIT_MS + bodySize(init.body) * SEND_LIMIT_MS_PER_BYTE);
+
     try {
-        return await fetch(url, init);
+        // eslint-disable-next-line no-restricted-globals -- The only one: it has the limit of time.
+        return await fetch(url, { ...init, signal: signal ? anySignal([signal, limit]) : limit });
     } catch (cause) {
         throw new ServerUnreachableError(url, { cause });
     }
@@ -255,9 +292,16 @@ export function isServerUnreachable(error: unknown): boolean {
     );
 }
 
-/** The JSON of the answer, as an object, or null when there is none. */
-async function readJsonObject(response: Response): Promise<Record<string, unknown> | null> {
-    const payload: unknown = await response.json().catch(() => null);
+/** The JSON of the answer, as an object, or null when there is none. Rejects when a success stops before its end. */
+async function readJsonObject(url: string, response: Response): Promise<Record<string, unknown> | null> {
+    const payload: unknown = await response.json().catch((cause: unknown) => {
+        // The status of an error already tells what happened.
+        if (response.ok && !(cause instanceof SyntaxError)) {
+            throw new ServerUnreachableError(url, { cause });
+        }
+
+        return null;
+    });
 
     return typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown> | null) : null;
 }
@@ -281,7 +325,7 @@ export async function readServerAnswer(url: string, response: Response): Promise
         return {};
     }
 
-    const payload = await readJsonObject(response);
+    const payload = await readJsonObject(url, response);
 
     if (!response.ok) {
         throw requestError(url, response.status, payload);

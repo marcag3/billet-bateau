@@ -30,7 +30,7 @@ const rejected = (...messages: string[]) => ({
 const warned = (...warnings: string[]) => ({ ...applied, warnings });
 
 const upload = ({ db }: TestDatabase) =>
-    createAppPowerSyncConnector(async () => undefined).uploadData(db as never);
+    createAppPowerSyncConnector(async () => undefined, new AbortController().signal).uploadData(db as never);
 
 /** Uploads while the tab follows the notices, as the app does. */
 async function uploadAndAnnounce(database: TestDatabase): Promise<void> {
@@ -351,7 +351,7 @@ test("a long queue stops between two batches when someone else signs in", async 
         if (!isSessionOfOwner) {
             throw new Error("Someone else signed in.");
         }
-    });
+    }, new AbortController().signal);
 
     await expect(connector.uploadData(db)).rejects.toThrow("Someone else signed in.");
 
@@ -632,7 +632,7 @@ test.each([
     ["nothing answers", new ServerUnreachableError("/api"), "network"],
 ])("PowerSync is told why our server did not do its part, when %s", async (_case, error, cause) => {
     requestJson.mockRejectedValue(error);
-    const connector = createAppPowerSyncConnector(async () => undefined);
+    const connector = createAppPowerSyncConnector(async () => undefined, new AbortController().signal);
     const { db } = createTestDatabase([{ op: "PUT", type: "boats", id: "boat", data: { name: "Alizé" } }]);
 
     for (const attempt of [connector.fetchCredentials(), connector.uploadData(db)]) {

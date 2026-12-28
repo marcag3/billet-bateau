@@ -117,9 +117,10 @@ async function requireSessionOf(userId: string): Promise<void> {
 async function connectToServer(
     db: PowerSyncDatabase,
     userId: string,
+    closing: AbortSignal,
 ): Promise<void> {
     const connecting = db.connect(
-        createAppPowerSyncConnector(() => requireSessionOf(userId)),
+        createAppPowerSyncConnector(() => requireSessionOf(userId), closing),
     );
 
     if (useAuthStore().offlineOwnerId !== null) {
@@ -286,7 +287,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     watchServerAnswer(() => requestUpload(db), watchers.signal);
     watchSyncFailures(watchers.signal);
 
-    await connectToServer(db, authenticatedUserId);
+    await connectToServer(db, authenticatedUserId, watchers.signal);
 
     await attachUserScopeStream(db);
 

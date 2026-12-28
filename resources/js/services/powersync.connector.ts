@@ -101,10 +101,12 @@ async function nextBatch(
  *
  * @param database
  * @param requireSession before each batch: someone else may sign in while a long queue leaves
+ * @param closing stops the request in progress
  */
 async function uploadQueue(
     database: CommonPowerSyncDatabase,
     requireSession: () => Promise<void>,
+    closing: AbortSignal,
 ): Promise<void> {
     await requireSession();
     const clientId = await database.getClientId();
@@ -122,6 +124,7 @@ async function uploadQueue(
                 "Content-Type": "application/json",
             },
             body,
+            signal: closing,
         }).catch(async (error: unknown) => {
             await recordUploadFailure(database, error);
             throw error;
@@ -147,9 +150,11 @@ async function uploadQueue(
 
 /**
  * @param requireSession rejects unless the session belongs to the user whose data is open
+ * @param closing the local data closes, which waits for the exchange: a request without an answer must not hold it
  */
 export function createAppPowerSyncConnector(
     requireSession: () => Promise<void>,
+    closing: AbortSignal,
 ): PowerSyncBackendConnector {
     return {
         async fetchCredentials() {
@@ -158,6 +163,7 @@ export function createAppPowerSyncConnector(
                     requestJson(credentials.url(), {
                         method: "GET",
                         withCsrf: true,
+                        signal: closing,
                     }),
                 )
                 .catch(rethrowForPowerSync);
@@ -174,7 +180,7 @@ export function createAppPowerSyncConnector(
         },
 
         async uploadData(database: CommonPowerSyncDatabase) {
-            await uploadQueue(database, requireSession).catch(
+            await uploadQueue(database, requireSession, closing).catch(
                 rethrowForPowerSync,
             );
         },

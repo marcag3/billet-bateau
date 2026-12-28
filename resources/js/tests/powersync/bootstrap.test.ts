@@ -73,7 +73,7 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         syncStream: () => ({ subscribe: async () => ({ unsubscribe: vi.fn() }) }),
         getUploadQueueStats: vi.fn(async () => ({ count: 0 })),
         getClientId: vi.fn(async () => "device"),
-        getCrudTransactions: vi.fn(async function* () {}),
+        getCrudTransactions: vi.fn(async function* (): AsyncGenerator<unknown> {}),
     };
 
     return db;
@@ -266,6 +266,35 @@ describe("a change of account during a start", () => {
         expect(databases[0].close).toHaveBeenCalledOnce();
         expect(powerSyncDbRef.value).toBeNull();
         expect(hasBootstrappedCollection.value).toBe(false);
+    });
+
+    it.each(["uploadData", "fetchCredentials"] as const)("ends a request without an answer (%s), which would hold the sign-out", async (exchange) => {
+        await bootstrapAppPowerSync();
+        const [db] = databases;
+        db.getCrudTransactions.mockImplementation(async function* () {
+            yield { crud: [{ op: "PATCH", toJSON: () => ({}) }], complete: vi.fn() };
+        });
+        const sent = vi.fn((_url: string, { signal }: RequestInit) =>
+            new Promise<never>((_resolve, reject) => {
+                signal?.addEventListener("abort", () => reject(signal.reason as Error));
+            }),
+        );
+        vi.stubGlobal("fetch", sent);
+        const exchanging = db.connect.mock.calls[0][0][exchange](db as never).then(
+            () => "answered",
+            () => "stopped",
+        );
+        await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce());
+        // Like the real one, without a shared worker.
+        db.disconnectAndClear.mockImplementation(async () => {
+            await exchanging;
+        });
+
+        await teardownAppPowerSync({ clearLocalData: true });
+
+        expect(await exchanging).toBe("stopped");
+        expect(powerSyncDbRef.value).toBeNull();
+        vi.unstubAllGlobals();
     });
 
     it("signs the user out before it clears the local data", async () => {

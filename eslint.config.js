@@ -565,15 +565,21 @@ export default tseslint.config(
     },
     {
         files: ['resources/js/**/*.{ts,vue}'],
-        ignores: ['resources/js/services/http.client.ts', 'resources/js/service-worker/**', 'resources/js/tests/**'],
+        ignores: ['resources/js/service-worker/**', 'resources/js/tests/**'],
         rules: {
             'no-restricted-globals': [
                 'error',
                 {
                     name: 'fetch',
-                    message: 'Use `fetchFromServer()` or `requestJson()`: their errors tell a missing network from the rest.',
+                    message: 'Use `fetchFromServer()` or `requestJson()`: they end a request that never gets an answer, and their errors tell a missing network from the rest.',
                 },
             ],
+        },
+    },
+    {
+        files: ['resources/js/**/*.{ts,vue}'],
+        ignores: ['resources/js/services/http.client.ts', 'resources/js/service-worker/**', 'resources/js/tests/**'],
+        rules: {
             'no-restricted-properties': [
                 'error',
                 ...quasarDialogs,
