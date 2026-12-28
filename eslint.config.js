@@ -163,6 +163,11 @@ const keptTextSyntax = {
     message: 'This text stays in the old language when people change it. Keep how to say it with `useSentence()`, or use `computed()`.',
 };
 
+const schemaMadeOnceSyntax = {
+    selector: 'CallExpression[callee.name=/^create\\w*Schema$/]:not(CallExpression[callee.name="computed"] CallExpression)',
+    message: 'The errors of the form then stay in the old language when people change it. Make the schema in a `computed()`.',
+};
+
 const setErrorsSyntax = {
     selector: 'CallExpression[callee.name="setErrors"]',
     message: 'vee-validate loses this error when another field or the language changes. Give it to `createQuasarFieldBinder()` as `RefusedFields`.',
@@ -530,8 +535,8 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, setErrorsSyntax, voyageStatusSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, setErrorsSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
         },
     },
     {
@@ -544,7 +549,7 @@ export default tseslint.config(
     {
         files: ['resources/js/composables/{useChangeAnnouncement,useNotifyAsyncAction}.ts'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, setErrorsSyntax, voyageStatusSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax],
         },
     },
     {

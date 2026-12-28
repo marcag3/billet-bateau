@@ -129,7 +129,7 @@ export function useControlBookingEditForm(
 
     const bookingId = computed(() => String(toValue(bookingIdSource) ?? '').trim());
 
-    const schema = createBookingEditFormSchema(t, () => String(currentBooking.value?.contact_phone ?? ''));
+    const schema = computed(() => createBookingEditFormSchema(t, () => String(currentBooking.value?.contact_phone ?? '')));
     const form = useForm<BookingEditFormValues>({
         validationSchema: schema,
         initialValues: {

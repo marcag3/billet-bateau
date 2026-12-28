@@ -56,7 +56,7 @@ const backTo = computed(() => ({
     params: { programId: programId.value },
 }));
 
-const boatCreateSchema = createBoatCreateFormSchema(t);
+const boatCreateSchema = computed(() => createBoatCreateFormSchema(t));
 const { handleSubmit, defineField, isSubmitting, resetForm } =
     useForm<BoatCreateFormValues>({
         validationSchema: boatCreateSchema,

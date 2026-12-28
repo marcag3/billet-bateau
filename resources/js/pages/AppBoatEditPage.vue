@@ -160,7 +160,7 @@ const boatSwitcherOptions = computed(() =>
     })),
 );
 
-const editSchema = createBoatCreateFormSchema(t, () => currentBoat.value);
+const editSchema = computed(() => createBoatCreateFormSchema(t, () => currentBoat.value));
 const form = useForm<BoatCreateFormValues>({
     validationSchema: editSchema,
     initialValues: {

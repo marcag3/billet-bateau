@@ -165,7 +165,7 @@ function signInWithGoogle() {
     );
 }
 
-const validationSchema = createLoginFormSchema(t);
+const validationSchema = computed(() => createLoginFormSchema(t));
 const { handleSubmit, defineField, isSubmitting } = useForm<LoginFormValues>({
     validationSchema,
     initialValues: {

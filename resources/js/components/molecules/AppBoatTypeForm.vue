@@ -83,7 +83,7 @@ const { notifyError } = useNotifyErrorFromCatch();
 
 const boatTypesCollection = powersync.collections.boat_types;
 
-const boatTypeFormSchema = createBoatTypeFormSchema(t);
+const boatTypeFormSchema = computed(() => createBoatTypeFormSchema(t));
 const form = useForm<BoatTypeFormValues>({
     validationSchema: boatTypeFormSchema,
     initialValues: createEmptyBoatTypeFormValues(),

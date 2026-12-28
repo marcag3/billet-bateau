@@ -130,7 +130,7 @@ const programId = computed(() => String(route.params.programId ?? '').trim());
 
 const backTo = computed(() => controlContextNamedRoute(route, 'control.bookings.list'));
 
-const schema = createBookingAdminFormSchema(t);
+const schema = computed(() => createBookingAdminFormSchema(t));
 const { handleSubmit, defineField, isSubmitting, resetForm } = useForm<BookingAdminFormValues>({
     validationSchema: schema,
     initialValues: {

@@ -146,7 +146,7 @@ const { runWithNotify } = useNotifyAsyncAction();
 
 usePageLayout({ documentTitleKey: 'profile.title' });
 
-const profileValidationSchema = createProfileFormSchema(t, () => isChangingEmail.value);
+const profileValidationSchema = computed(() => createProfileFormSchema(t, () => isChangingEmail.value));
 const {
     handleSubmit: handleProfileSubmit,
     defineField: defineProfileField,
@@ -212,7 +212,7 @@ if (!isProfileKnown.value) {
     void sessionCheck.load();
 }
 
-const passwordValidationSchema = createChangePasswordFormSchema(t);
+const passwordValidationSchema = computed(() => createChangePasswordFormSchema(t));
 const {
     handleSubmit: handlePasswordSubmit,
     defineField: definePasswordField,

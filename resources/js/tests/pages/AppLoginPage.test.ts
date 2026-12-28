@@ -96,6 +96,20 @@ it('says next to its field that an email is not one, with the other errors, and 
     wrapper.unmount();
 });
 
+it('says what is wrong again when the language changes', async () => {
+    const wrapper = await openPage();
+    const errors = () => wrapper.findAll('.q-field [role="alert"]').map((error) => error.text());
+    await wrapper.get('input[type="email"]').setValue('');
+    await wrapper.get('input[type="password"]').setValue('');
+    await wrapper.get('form').trigger('submit');
+    await vi.waitFor(() => expect(errors()).toEqual(['This field is required.', 'This field is required.']));
+
+    wrapper.vm.$i18n.locale = 'fr';
+
+    await vi.waitFor(() => expect(errors()).toEqual(['Ce champ est requis.', 'Ce champ est requis.']));
+    wrapper.unmount();
+});
+
 it('keeps the focus on the button when the password is wrong', async () => {
     let refuse = (_error: Error): void => {};
     auth.login.mockImplementation(() => new Promise((_resolve, reject) => (refuse = reject)));

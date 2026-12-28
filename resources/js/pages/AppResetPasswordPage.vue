@@ -82,7 +82,7 @@ const hasValidLink = computed(
     () => resetToken.value.length > 0 && resetEmail.value.length > 0,
 );
 
-const validationSchema = createResetPasswordFormSchema(t);
+const validationSchema = computed(() => createResetPasswordFormSchema(t));
 const { handleSubmit, defineField, isSubmitting } = useForm<ResetPasswordFormValues>({
     validationSchema,
     initialValues: {

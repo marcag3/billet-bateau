@@ -116,6 +116,22 @@ describe('AppProfilePage', () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 
+    it('says what is wrong again when the language changes, and keeps what is typed', async () => {
+        useAuthStore().markAuthenticated(MARIE);
+        const page = openPage();
+        await page.get('input[autocomplete="name"]').setValue('');
+        await page.get('input[type="email"]').setValue('new@example.com');
+        button('Save profile').click();
+        await vi.waitFor(() => expect(errorOf(field('name'))).toBe('This field is required.'));
+
+        page.vm.$i18n.locale = 'fr';
+
+        await vi.waitFor(() => expect(errorOf(field('name'))).toBe('Ce champ est obligatoire.'));
+        expect(errorOf(field('current-password'))).toBe('Ce champ est obligatoire.');
+        expect(field('email').value).toBe('new@example.com');
+        expect(errorOf(field('new-password', 1))).toBeUndefined();
+    });
+
     it('asks for the current password next to its field before the address changes, with the other errors', async () => {
         useAuthStore().markAuthenticated(MARIE);
         const page = openPage();

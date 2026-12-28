@@ -243,7 +243,7 @@ const maximumReasons = computed(() =>
     }),
 );
 
-const contactSchema = createWalkInBookingContactFormSchema(t);
+const contactSchema = computed(() => createWalkInBookingContactFormSchema(t));
 const { handleSubmit, defineField, resetForm } = useForm({
     validationSchema: contactSchema,
     initialValues: {

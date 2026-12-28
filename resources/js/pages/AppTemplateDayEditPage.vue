@@ -187,7 +187,7 @@ const showNotFound = computed(
 // --- Name edit ---
 
 const nameForm = useForm<TemplateDayFormValues>({
-    validationSchema: createTemplateDayFormSchema(t),
+    validationSchema: computed(() => createTemplateDayFormSchema(t)),
     initialValues: { name: "" },
 });
 const { isSubmitting: isSavingName } = nameForm;

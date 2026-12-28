@@ -53,7 +53,7 @@
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { requestPasswordReset } from '../models/auth.api';
 import {
     createForgotPasswordFormSchema,
@@ -72,7 +72,7 @@ const { t } = useI18n();
 const errorMessage = useSentence();
 const successMessage = ref('');
 
-const validationSchema = createForgotPasswordFormSchema(t);
+const validationSchema = computed(() => createForgotPasswordFormSchema(t));
 const { handleSubmit, defineField, isSubmitting } = useForm<ForgotPasswordFormValues>({
     validationSchema,
     initialValues: {

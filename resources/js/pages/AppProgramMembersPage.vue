@@ -281,7 +281,7 @@ const {
     isSubmitting: isInviting,
     resetForm,
 } = useForm<ForgotPasswordFormValues>({
-    validationSchema: createForgotPasswordFormSchema(t),
+    validationSchema: computed(() => createForgotPasswordFormSchema(t)),
     initialValues: { email: "" },
 });
 const [inviteEmail, inviteEmailProps] = createQuasarFieldBinder(defineField)("email");

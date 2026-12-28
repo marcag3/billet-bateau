@@ -106,10 +106,10 @@ const waterRoutesCollection = powersync.collections.water_routes;
 const DEFAULT_WATER_ROUTE_TRACE_GEOJSON =
     '{"type":"LineString","coordinates":[[-73.5673,45.5017],[-73.5540,45.5080]]}';
 
-const waterRouteFormSchema = createWaterRouteFormSchema(t, () => ({
+const waterRouteFormSchema = computed(() => createWaterRouteFormSchema(t, () => ({
     durationMinutes: editedRoute.value?.duration_minutes,
     preparationMinutes: editedRoute.value?.preparation_minutes,
-}));
+})));
 const form = useForm<WaterRouteFormValues>({
     validationSchema: waterRouteFormSchema,
     initialValues: createEmptyWaterRouteFormValues(),

@@ -76,7 +76,7 @@ const existingBannerUrl = computed(() =>
     mediaObjectPublicUrl(props.existingBannerKey ?? null),
 );
 
-const productSchema = createProductUpsertFormSchema(t, () => props.seed);
+const productSchema = computed(() => createProductUpsertFormSchema(t, () => props.seed));
 const form = useForm<ProductUpsertFormSeed, ProductUpsertFormValues>({
     validationSchema: productSchema,
     initialValues: createEmptyProductUpsertFormValues(),

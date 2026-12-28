@@ -86,7 +86,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const { handleSubmit, defineField, resetForm, values } = useForm<BookingTicketRowValues>({
-    validationSchema: createBookingTicketRowSchema(t),
+    validationSchema: computed(() => createBookingTicketRowSchema(t)),
     initialValues: props.initialValues,
 });
 

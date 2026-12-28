@@ -55,6 +55,7 @@
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { createSetupFormSchema, type SetupFormValues } from '../models/auth.validation';
@@ -72,7 +73,7 @@ const { t } = useI18n();
 
 const errorMessage = useSentence();
 
-const validationSchema = createSetupFormSchema(t);
+const validationSchema = computed(() => createSetupFormSchema(t));
 const { handleSubmit, defineField, isSubmitting } = useForm<SetupFormValues>({
     validationSchema,
     initialValues: {

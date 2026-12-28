@@ -44,7 +44,7 @@ const backTo = computed(() => ({
 }));
 
 const { handleSubmit, defineField, isSubmitting } = useForm<TemplateDayFormValues>({
-    validationSchema: createTemplateDayFormSchema(t),
+    validationSchema: computed(() => createTemplateDayFormSchema(t)),
     initialValues: { name: "" },
 });
 const [name, nameProps] = createQuasarFieldBinder(defineField)("name");

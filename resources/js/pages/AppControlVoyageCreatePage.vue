@@ -92,7 +92,7 @@ const programId = computed(() => String(route.params.programId ?? '').trim());
 
 const backTo = computed(() => controlContextNamedRoute(route, 'control.voyages.list'));
 
-const schema = createVoyageAdminFormSchema(t);
+const schema = computed(() => createVoyageAdminFormSchema(t));
 const { handleSubmit, defineField, isSubmitting, setFieldValue } =
     useForm<VoyageAdminFormValues>({
         validationSchema: schema,

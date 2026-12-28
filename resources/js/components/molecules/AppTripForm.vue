@@ -80,7 +80,7 @@ const emptyValues = (): TripUpsertFormValues =>
         ticketSetup: createEmptyTicketSetup(),
     }) as unknown as TripUpsertFormValues;
 
-const tripSchema = createTripUpsertFormSchema(t, () => props.seed?.ticketSetup);
+const tripSchema = computed(() => createTripUpsertFormSchema(t, () => props.seed?.ticketSetup));
 const form = useForm<TripUpsertFormValues>({
     validationSchema: tripSchema,
     initialValues: emptyValues(),

@@ -259,7 +259,7 @@ const { tripOptions, tripRows, programTimezone } = useProgramTripSelectOptions()
 const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
 const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>('conflictDialog');
 
-const schema = createVoyageAdminFormSchema(t);
+const schema = computed(() => createVoyageAdminFormSchema(t));
 const form = useForm<VoyageAdminFormValues>({
     validationSchema: schema,
     initialValues: {
