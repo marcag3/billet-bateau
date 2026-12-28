@@ -16,7 +16,7 @@
                 </div>
             </q-card-section>
 
-            <q-form ref="formRef" @submit="(event) => onSubmit(boardsByDefault, event)">
+            <AppForm @submit="(event) => onSubmit(boardsByDefault, event)">
                 <!-- Quasar keeps room for an error under each field, so a small gap is enough. -->
                 <q-card-section class="column gap-1">
                     <AppTicketQuantityPicker
@@ -90,24 +90,22 @@
                 <q-card-actions align="right" class="gap-y-2">
                     <q-btn v-close-popup flat no-caps class="min-h-11!" :label="t('common.cancel')" />
                     <!-- The main one is last, and Enter in a field triggers it. -->
-                    <q-btn v-for="{ boards, isMain } in actions" :key="String(boards)" color="primary" no-caps
-                        class="min-h-11!" :outline="!isMain" :type="isMain ? 'submit' : 'button'"
+                    <AppSubmitButton v-for="{ boards, isMain } in actions" :key="String(boards)" no-caps
+                        class="min-h-11!" :outline="!isMain" :send-with="isMain ? undefined : () => onSubmit(boards)"
                         :label="boards ? t('programsControl.saveAndCheckIn') : t('common.save')"
-                        :disable="isUnavailable" @click="isMain || onSubmit(boards)" />
+                        :disable="isUnavailable" />
                 </q-card-actions>
-            </q-form>
+            </AppForm>
         </q-card>
     </AppFormDialog>
 </template>
 
 <script setup lang="ts">
-import type { QForm } from 'quasar';
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useForm, type GenericObject } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import type { BookingTicketTypeOption } from '../../models/public-booking/public-booking.types';
 import { createWalkInBookingContactFormSchema } from '../../models/public-booking/public-booking.validation';
-import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { useBookingCustomAnswers } from '../../composables/useBookingCustomAnswers';
 import { DEFAULT_COUNTRY_CODE } from '../../composables/useCountryOptions';
@@ -132,6 +130,8 @@ import AppGuestNameField from '../molecules/AppGuestNameField.vue';
 import AppTicketConstraintNotice from '../molecules/AppTicketConstraintNotice.vue';
 import AppTicketQuantityPicker from '../molecules/AppTicketQuantityPicker.vue';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
+import AppForm from '../ui/AppForm.vue';
+import AppSubmitButton from '../ui/AppSubmitButton.vue';
 
 export type WalkInBookingConfirmPayload = {
     ticketQuantities: Record<string, number>;
@@ -193,8 +193,6 @@ const actions = computed(() => [
     { boards: !boardsByDefault.value, isMain: false },
     { boards: boardsByDefault.value, isMain: true },
 ]);
-
-const formRef = useTemplateRef<QForm>('formRef');
 
 const wasSubmitted = ref(false);
 /** Once sent, the dialog closes: a second tap sends nothing, and the new booking is not counted against itself. */
@@ -326,10 +324,6 @@ watch(
     },
 );
 
-function focusFirstError(): Promise<void> {
-    return focusFirstInvalidField(formRef.value);
-}
-
 function sendSale(values: GenericObject, boards: boolean): void {
     if (isSent.value || isUnavailable.value) {
         return;
@@ -337,7 +331,6 @@ function sendSale(values: GenericObject, boards: boolean): void {
 
     const { customFieldMap } = answerValidation.value;
     if (!ticketValidation.value.canContinue || customFieldMap === null) {
-        void focusFirstError();
         return;
     }
 
@@ -357,8 +350,8 @@ function sendSale(values: GenericObject, boards: boolean): void {
 }
 
 /** Shows the errors of the tickets, the contact and the questions together. */
-function onSubmit(boards: boolean, event?: Event | SubmitEvent): void {
+function onSubmit(boards: boolean, event?: Event): Promise<void> {
     wasSubmitted.value = true;
-    void handleSubmit((values) => sendSale(values, boards), focusFirstError)(event);
+    return handleSubmit((values) => sendSale(values, boards))(event);
 }
 </script>

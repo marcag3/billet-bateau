@@ -172,7 +172,6 @@ export default {
         emailLabel: "Adresse courriel",
         sendInvite: "Envoyer l'invitation",
         inviteSent: "Invitation envoyée.",
-        invalidEmail: "Entrez une adresse courriel valide.",
         acceptTitle: "Invitation au programme",
         acceptSubtitle:
             "Vous avez été invité à aider à gérer un programme.",

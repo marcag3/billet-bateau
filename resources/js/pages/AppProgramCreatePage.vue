@@ -17,15 +17,9 @@
                 :submit-fn="onCreateProgram"
                 @submitted="onProgramCreated"
             >
-                <template #actions="{ isSubmitting: formSubmitting, fieldsDisabled }">
+                <template #actions="{ fieldsDisabled }">
                     <div class="row gap-2">
-                        <q-btn
-                            color="primary"
-                            type="submit"
-                            :loading="formSubmitting"
-                            :disable="fieldsDisabled"
-                            :label="t('programsCreate.submit')"
-                        />
+                        <AppSubmitButton :label="t('programsCreate.submit')" />
                         <q-btn
                             flat
                             color="primary"
@@ -61,6 +55,7 @@ import {
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
+import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import AppProgramForm from "../components/molecules/AppProgramForm.vue";
 
 const { t } = useI18n();

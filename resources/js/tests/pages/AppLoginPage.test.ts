@@ -76,3 +76,43 @@ it('asks Google to return to the page inside the app', async () => {
     assign.mockRestore();
     wrapper.unmount();
 });
+
+it('says next to its field that an email is not one, with the other errors, and signs nobody in', async () => {
+    const wrapper = await openPage();
+    await wrapper.get('input[type="email"]').setValue('abc');
+    await wrapper.get('input[type="password"]').setValue('');
+
+    wrapper.get<HTMLButtonElement>('button[type="submit"]').element.click();
+
+    await vi.waitFor(() =>
+        expect(wrapper.findAll('.q-field [role="alert"]').map((message) => message.text())).toEqual([
+            'Enter a valid email address.',
+            'This field is required.',
+        ]),
+    );
+    await flushPromises();
+    expect(document.activeElement).toBe(wrapper.get('input[type="email"]').element);
+    expect(auth.login).not.toHaveBeenCalled();
+    wrapper.unmount();
+});
+
+it('keeps the focus on the button when the password is wrong', async () => {
+    let refuse = (_error: Error): void => {};
+    auth.login.mockImplementation(() => new Promise((_resolve, reject) => (refuse = reject)));
+    const wrapper = await openPage();
+    await wrapper.get('input[type="email"]').setValue('marie@example.com');
+    await wrapper.get('input[type="password"]').setValue('wrong');
+    const { element: submit } = wrapper.get<HTMLButtonElement>('button[type="submit"]');
+    submit.focus();
+    submit.click();
+    await vi.waitFor(() => expect(auth.login).toHaveBeenCalledOnce());
+    await flushPromises();
+    expect(submit.disabled).toBe(false);
+
+    refuse(new Error('Wrong password'));
+    await flushPromises();
+
+    expect(wrapper.get('[role="alert"]').text()).not.toBe('');
+    expect(document.activeElement).toBe(submit);
+    wrapper.unmount();
+});

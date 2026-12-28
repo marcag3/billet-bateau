@@ -5,7 +5,7 @@
             <q-card-section class="pb-0!">
                 <h2 id="booking-ticket-title" class="text-h6 m-0">{{ title }}</h2>
             </q-card-section>
-            <q-form ref="formRef" @submit="onSubmit">
+            <AppForm @submit="onSubmit">
                 <!-- Quasar keeps room for an error under each field, so a small gap is enough. -->
                 <q-card-section class="column no-wrap gap-1">
                     <q-select
@@ -43,23 +43,23 @@
                 </q-card-section>
                 <q-card-actions align="right" class="gap-y-2">
                     <q-btn v-close-popup flat no-caps class="min-h-11!" :label="t('common.cancel')" />
-                    <q-btn color="primary" no-caps type="submit" class="min-h-11!" :label="submitLabel" :loading="submitting" />
+                    <AppSubmitButton no-caps class="min-h-11!" :label="submitLabel" :loading="submitting" />
                 </q-card-actions>
-            </q-form>
+            </AppForm>
         </q-card>
     </q-dialog>
 </template>
 
 <script setup lang="ts">
-import type { QForm } from 'quasar';
 import { useForm } from 'vee-validate';
-import { computed, useTemplateRef, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 import { createBookingTicketRowSchema, type BookingTicketRowValues } from '../../models/bookings/bookings.validation';
-import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import AppCountrySelect from './AppCountrySelect.vue';
+import AppForm from '../ui/AppForm.vue';
+import AppSubmitButton from '../ui/AppSubmitButton.vue';
 
 const props = defineProps<{
     open: boolean;
@@ -83,8 +83,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-
-const formRef = useTemplateRef<QForm>('formRef');
 
 const { handleSubmit, defineField, resetForm, values } = useForm<BookingTicketRowValues>({
     validationSchema: createBookingTicketRowSchema(t),
@@ -124,8 +122,5 @@ async function onOpenUpdate(isOpen: boolean): Promise<void> {
     }
 }
 
-const onSubmit = handleSubmit(
-    (ticket) => emit('submit', ticket),
-    () => focusFirstInvalidField(formRef.value),
-);
+const onSubmit = handleSubmit((ticket) => emit('submit', ticket));
 </script>

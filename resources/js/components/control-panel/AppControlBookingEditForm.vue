@@ -70,7 +70,7 @@
                         :quantities="ticketQuantities"
                         :ticket-type-titles-by-id="ticketTypeTitlesById"
                     />
-                    <q-form ref="formRef" @submit="onSaveSubmit">
+                    <AppForm ref="formRef" @submit="onSaveSubmit">
                         <!-- Quasar keeps room for an error under each field: a small gap is enough, and a text about the field goes up into that room. -->
                         <div class="column no-wrap gap-1">
                             <q-select
@@ -129,13 +129,10 @@
                                 {{ saveLockReason }}
                             </p>
                             <div class="row gap-2">
-                                <q-btn
-                                    color="primary"
+                                <AppSubmitButton
                                     no-caps
-                                    type="submit"
                                     class="min-h-11!"
                                     :label="t('programsControlAdmin.saveBooking')"
-                                    :loading="isSubmitting"
                                     :disable="isDeleting || saveLockReason !== ''"
                                     :aria-describedby="saveLockReason ? 'booking-save-lock' : undefined"
                                 />
@@ -165,7 +162,7 @@
                                 {{ cancelBlockedReason }}
                             </p>
                         </div>
-                    </q-form>
+                    </AppForm>
                 </section>
             </AppCardSection>
 
@@ -246,7 +243,6 @@
 </template>
 
 <script setup lang="ts">
-import type { QForm } from 'quasar';
 import { computed, useTemplateRef } from 'vue';
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
 import { useControlPanelFocus } from '../../composables/useControlPanelFocus';
@@ -256,6 +252,8 @@ import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuesti
 import AppBookingTicketDialog from '../molecules/AppBookingTicketDialog.vue';
 import AppTicketConstraintNotice from '../molecules/AppTicketConstraintNotice.vue';
 import AppCardSection from '../ui/AppCardSection.vue';
+import AppForm from '../ui/AppForm.vue';
+import AppSubmitButton from '../ui/AppSubmitButton.vue';
 import AppControlBookingSummary from './AppControlBookingSummary.vue';
 import AppControlBookingTicketRow from './AppControlBookingTicketRow.vue';
 import AppControlPanelTicketSelectDialog from './AppControlPanelTicketSelectDialog.vue';
@@ -274,7 +272,7 @@ const emit = defineEmits<{
 }>();
 
 const rootRef = useTemplateRef<HTMLElement>('rootRef');
-const formRef = useTemplateRef<QForm>('formRef');
+const formRef = useTemplateRef<InstanceType<typeof AppForm>>('formRef');
 
 const {
     t,
@@ -337,7 +335,7 @@ const {
     isSavingTicket,
     onSubmitTicket,
 } = useControlBookingEditForm(() => props.bookingId, {
-    onInvalid: () => void focusFirstInvalidField(formRef.value),
+    onAnswersMissing: () => void focusFirstInvalidField(formRef.value),
     onDeleted: () => emit('deleted'),
 });
 

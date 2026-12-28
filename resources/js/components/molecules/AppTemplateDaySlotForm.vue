@@ -1,11 +1,5 @@
 <template>
-    <q-form
-        ref="formRef"
-        greedy
-        no-error-focus
-        @submit="onFormSubmit"
-        @validation-error="focusFirstInvalidField(formRef)"
-    >
+    <AppForm @submit="emit('submit', editingSlotId !== null)">
         <div class="column no-wrap gap-4">
             <q-input
                 ref="slotDepartureTimeInputRef"
@@ -79,7 +73,7 @@
                     color="negative"
                     :label="t('templateDaysList.deleteSlot')"
                     :loading="isDeletingSlot"
-                    :disable="isSavingSlot || isDeletingSlot"
+                    :disable="isSavingSlot"
                     @click="emit('delete-request')"
                 />
                 <q-btn
@@ -88,35 +82,30 @@
                     :label="t('templateDaysList.cancel')"
                     :disable="isDeletingSlot"
                 />
-                <q-btn
+                <AppSubmitButton
                     v-if="!editingSlotId"
                     flat
-                    color="primary"
-                    type="button"
                     :label="t('templateDaysList.addSlot')"
                     :loading="isSavingSlot"
-                    :disable="isSavingSlot || isDeletingSlot"
-                    @click="submitAndClose"
+                    :disable="isDeletingSlot"
+                    :send-with="() => emit('submit', true)"
                 />
-                <q-btn
-                    color="primary"
-                    type="submit"
+                <AppSubmitButton
                     :label="
                         editingSlotId
                             ? t('templateDaysList.saveSlot')
                             : t('templateDaysList.addSlotAndAnother')
                     "
                     :loading="isSavingSlot"
-                    :disable="isSavingSlot || isDeletingSlot"
+                    :disable="isDeletingSlot"
                 />
             </div>
         </div>
-    </q-form>
+    </AppForm>
 </template>
 
 <script setup lang="ts">
-import type { QForm } from "quasar";
-import { computed, nextTick, ref, useTemplateRef } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
     INTERNAL_NOTES_MAX_LENGTH,
@@ -125,10 +114,11 @@ import {
 } from "../../models/template-day-slots/template-day-slot-form";
 import { useProgramProductDetails } from "../../composables/useProgramProductDetails";
 import { slotProduct } from "../../utilities/template-day-slot";
-import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import AppProductSelectField from "../organisms/AppProductSelectField.vue";
 import AppAlertBanner from "../ui/AppAlertBanner.vue";
+import AppForm from "../ui/AppForm.vue";
 import AppLimitedInput from "../ui/AppLimitedInput.vue";
+import AppSubmitButton from "../ui/AppSubmitButton.vue";
 import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 
 const props = defineProps<{
@@ -165,19 +155,6 @@ const productFieldProps = {
 
 function patchModel(partial: Partial<SlotFormState>): void {
     emit("update:modelValue", { ...props.modelValue, ...partial });
-}
-
-const formRef = useTemplateRef<QForm>("formRef");
-
-function onFormSubmit(): void {
-    emit("submit", props.editingSlotId != null);
-}
-
-/** For the button that does not submit the form: Enter in a field stands for the other one. */
-async function submitAndClose(): Promise<void> {
-    if (await formRef.value?.validate()) {
-        emit("submit", true);
-    }
 }
 
 const slotDepartureTimeInputRef = ref<{

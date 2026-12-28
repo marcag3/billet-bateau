@@ -2,7 +2,7 @@
     <AppEntityCreatePageLayout :title="t('boatsList.createPageTitle')" :back-to="backTo"
         :back-label="t('boatsList.backToList')">
         <AppCardSection :label="t('boatsList.addNew')">
-            <q-form ref="formRef" @submit.prevent="onSubmit">
+            <AppForm @submit="submit">
                 <div class="column gap-4">
                     <q-input v-model="createName" v-bind="createNameProps" outlined :label="t('boatsList.name')"
                         :disable="isSubmitting" />
@@ -12,25 +12,22 @@
                         :label="t('boatsList.notes')" :disable="isSubmitting" />
                     <AppBoatTypeSelectField v-model="createBoatTypeId" v-bind="createBoatTypeIdProps"
                         :program-id="programId" :label="t('boatsList.boatType')" :disable="isSubmitting" />
-                    <q-btn color="primary" type="submit" :label="t('boatsList.create')" :loading="isSubmitting"
-                        :disable="isSubmitting || programId.length === 0" class="self-start" />
+                    <AppSubmitButton :label="t('boatsList.create')" class="self-start" />
                 </div>
-            </q-form>
+            </AppForm>
         </AppCardSection>
     </AppEntityCreatePageLayout>
 </template>
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import type { QForm } from "quasar";
-import { computed, useTemplateRef } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import {
     createBoatCreateFormSchema,
     type BoatCreateFormValues,
 } from "../models/boats/boats.validation";
-import { focusFirstInvalidField } from "../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { ulid } from "ulid";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
@@ -41,6 +38,8 @@ import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import AppEntityCreatePageLayout from "../layouts/AppEntityCreatePageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue";
+import AppForm from "../components/ui/AppForm.vue";
+import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import AppWholeNumberField from "../components/ui/AppWholeNumberField.vue";
 import { UserFacingError } from "../utilities/user-facing-error";
 
@@ -57,7 +56,6 @@ const backTo = computed(() => ({
     params: { programId: programId.value },
 }));
 
-const formRef = useTemplateRef<QForm>("formRef");
 const boatCreateSchema = createBoatCreateFormSchema(t);
 const { handleSubmit, defineField, isSubmitting, resetForm } =
     useForm<BoatCreateFormValues>({
@@ -113,9 +111,4 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
         },
     );
 });
-
-async function onSubmit(event?: Event): Promise<void> {
-    await submit(event);
-    await focusFirstInvalidField(formRef.value);
-}
 </script>

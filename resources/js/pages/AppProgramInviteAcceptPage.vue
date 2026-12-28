@@ -49,11 +49,10 @@
                 </div>
             </AppAlertBanner>
 
-            <q-form
+            <AppForm
                 v-else-if="!authStore.isAuthenticated"
-                greedy
                 class="column gap-4"
-                @submit.prevent="acceptAsGuest"
+                @submit="acceptAsGuest"
             >
                 <div class="text-subtitle2">
                     {{ t("programsInvite.createAccountTitle") }}
@@ -92,26 +91,18 @@
                     :rules="[(val) => (val && String(val).length > 0) || t('programsInvite.fieldRequired')]"
                     lazy-rules
                 />
-                <q-btn
-                    type="submit"
-                    color="primary"
+                <AppSubmitButton
                     class="full-width"
-                    :loading="isSubmitting"
-                    :disable="isSubmitting"
                     :label="t('programsInvite.acceptButton')"
                 />
-            </q-form>
+            </AppForm>
 
-            <q-form v-else class="column gap-4" @submit.prevent="acceptAuthenticated">
-                <q-btn
-                    type="submit"
-                    color="primary"
+            <AppForm v-else class="column gap-4" @submit="acceptAuthenticated">
+                <AppSubmitButton
                     class="full-width"
-                    :loading="isSubmitting"
-                    :disable="isSubmitting"
                     :label="t('programsInvite.acceptButton')"
                 />
-            </q-form>
+            </AppForm>
 
             <div class="text-center mt-4">
                 <router-link
@@ -135,6 +126,8 @@ import {
 } from "../actions/App/Http/Controllers/Auth/ProgramInvitationAcceptController";
 import AppAuthFormLayout from "../components/ui/AppAuthFormLayout.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
+import AppForm from "../components/ui/AppForm.vue";
+import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import AppLoadFailureNotice from "../components/molecules/AppLoadFailureNotice.vue";
 import { useServerLoad } from "../composables/useServerLoad";
 import { useSignOut } from "../composables/useSignOut";

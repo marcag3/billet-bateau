@@ -1,5 +1,5 @@
 <template>
-    <q-form ref="formRef" greedy no-error-focus @submit="onSubmit" @validation-error="showErrors">
+    <AppForm @submit="submit" @refused="showErrors">
         <div class="column gap-4">
             <q-input
                 v-model="scheduledDepartureDate"
@@ -36,13 +36,12 @@
                 :is-submitting="isSubmitting"
             />
         </div>
-    </q-form>
+    </AppForm>
 </template>
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import type { QForm } from "quasar";
-import { computed, nextTick, useTemplateRef } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { createEmptyTicketSetup, serializeTicketSetup } from "../../models/template-day-slots/template-day-slot-form";
 import {
@@ -50,10 +49,10 @@ import {
     type TripUpsertFormValues,
 } from "../../models/trips/trips.validation";
 import { useSavedValues } from "../../composables/useSavedValues";
-import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 import AppProductSelectField from "../organisms/AppProductSelectField.vue";
+import AppForm from "../ui/AppForm.vue";
 
 const props = defineProps<{
     programId: string;
@@ -68,8 +67,6 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-
-const formRef = useTemplateRef<QForm>("formRef");
 
 const emptyValues = (): TripUpsertFormValues =>
     ({
@@ -116,17 +113,5 @@ const submit = handleSubmit((values) => props.submitFn(values));
 async function showErrors(): Promise<void> {
     setTouched(true);
     await validate();
-    await focusFirstInvalidField(formRef.value);
-}
-
-async function onSubmit(event?: Event): Promise<void> {
-    const focused = document.activeElement;
-    await submit(event);
-    await nextTick();
-    // Disabled while the form saves, it could not take the focus back from a confirmation.
-    if (document.activeElement === document.body && focused instanceof HTMLElement) {
-        focused.focus();
-    }
-    await focusFirstInvalidField(formRef.value);
 }
 </script>

@@ -5,7 +5,7 @@
         :back-label="t('programsControlAdmin.backToVoyages')"
     >
         <AppCardSection :label="t('programsControlAdmin.voyageDetails')">
-            <q-form ref="formRef" @submit="onSubmit">
+            <AppForm @submit="submit">
                 <div class="column gap-4">
                     <q-select
                         v-model="tripId"
@@ -53,31 +53,25 @@
                         :label="t('programsControl.selectGuides')"
                         :disable="isSubmitting"
                     />
-                    <q-btn
-                        color="primary"
-                        type="submit"
+                    <AppSubmitButton
                         :label="t('programsControlAdmin.createVoyage')"
-                        :loading="isSubmitting"
-                        :disable="programId.length === 0"
                         class="self-start"
                     />
                 </div>
-            </q-form>
+            </AppForm>
         </AppCardSection>
     </AppEntityCreatePageLayout>
 </template>
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import type { QForm } from 'quasar';
-import { computed, useTemplateRef, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import {
     createVoyageAdminFormSchema,
     type VoyageAdminFormValues,
 } from '../models/voyages/voyages.validation';
-import { focusFirstInvalidField } from '../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows } from '../powersync/live-query-casts';
@@ -91,6 +85,8 @@ import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
+import AppForm from '../components/ui/AppForm.vue';
+import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
 
 const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
@@ -98,8 +94,6 @@ const route = useRoute();
 const router = useRouter();
 const { createVoyage } = useControlVoyageAdminOps();
 const { runWithNotify } = useNotifyAsyncAction();
-
-const formRef = useTemplateRef<QForm>('formRef');
 
 const programId = computed(() => String(route.params.programId ?? '').trim());
 
@@ -193,9 +187,4 @@ const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
         },
     );
 });
-
-async function onSubmit(event?: Event): Promise<void> {
-    await submit(event);
-    await focusFirstInvalidField(formRef.value);
-}
 </script>

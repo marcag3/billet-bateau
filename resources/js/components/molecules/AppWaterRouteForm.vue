@@ -1,5 +1,5 @@
 <template>
-    <q-form ref="formRef" class="column gap-4" @submit="onSubmit">
+    <AppForm class="column gap-4" @submit="submit">
         <div class="column gap-4">
             <q-input
                 v-model="name"
@@ -47,22 +47,18 @@
                 :disable="isSubmitting"
                 type="button"
             />
-            <q-btn
-                color="primary"
-                type="submit"
+            <AppSubmitButton
                 :label="isEditMode ? t('waterRoutesList.save') : t('waterRoutesList.create')"
-                :loading="isSubmitting"
-                :disable="isSubmitting"
             />
         </div>
-    </q-form>
+    </AppForm>
 </template>
 
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue';
+import { computed } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
-import { useQuasar, type QForm } from 'quasar';
+import { useQuasar } from 'quasar';
 import { ulid } from 'ulid';
 import { useLiveQuery } from '../../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
@@ -71,7 +67,6 @@ import {
     createWaterRouteFormSchema,
     type WaterRouteFormValues,
 } from '../../models/water-routes/water-routes.validation';
-import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import { writeLocally } from '../../powersync/local-writes';
@@ -85,6 +80,8 @@ import { defaultPreparationMinutes, timeOnWaterMinutes } from '../../utilities/w
 import { UserFacingError } from '../../utilities/user-facing-error';
 import { parseWholeNumber, WHOLE_NUMBER_MAX } from '../../validation/zod-fields';
 import AppPolylineTraceField from './AppPolylineTraceField.vue';
+import AppForm from '../ui/AppForm.vue';
+import AppSubmitButton from '../ui/AppSubmitButton.vue';
 import AppWholeNumberField from '../ui/AppWholeNumberField.vue';
 
 const props = defineProps<{
@@ -107,7 +104,6 @@ const waterRoutesCollection = powersync.collections.water_routes;
 const DEFAULT_WATER_ROUTE_TRACE_GEOJSON =
     '{"type":"LineString","coordinates":[[-73.5673,45.5017],[-73.5540,45.5080]]}';
 
-const formRef = useTemplateRef<QForm>('formRef');
 const waterRouteFormSchema = createWaterRouteFormSchema(t, () => ({
     durationMinutes: editedRoute.value?.duration_minutes,
     preparationMinutes: editedRoute.value?.preparation_minutes,
@@ -261,9 +257,4 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
         notifyError(e, t('waterRoutesList.errorGeneric'));
     }
 });
-
-async function onSubmit(event?: Event): Promise<void> {
-    await submit(event);
-    await focusFirstInvalidField(formRef.value);
-}
 </script>

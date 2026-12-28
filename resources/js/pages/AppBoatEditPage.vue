@@ -35,7 +35,7 @@
         </q-banner>
 
         <AppCardSection v-else-if="currentBoat" :label="formSectionLabel">
-            <q-form ref="formRef" @submit.prevent="onSubmit">
+            <AppForm @submit="submit">
                 <div class="column gap-4">
                     <q-input v-model="editName" v-bind="editNameProps" outlined :label="t('boatsList.name')"
                         :disable="isSubmitting || isDeleting" />
@@ -48,28 +48,27 @@
                         :program-id="programId" :label="t('boatsList.boatType')"
                         :disable="isSubmitting || isDeleting" />
                     <div class="row gap-2">
-                        <q-btn color="primary" type="submit" :label="t('boatsList.saveChanges')" :loading="isSubmitting"
+                        <AppSubmitButton :label="t('boatsList.saveChanges')"
                             :disable="isDeleting" />
                         <q-btn flat color="negative" icon="delete" :label="t('boatsList.delete')"
                             :disable="isSubmitting || isDeleting" @click="confirmDelete" />
                     </div>
                 </div>
-            </q-form>
+            </AppForm>
         </AppCardSection>
     </AppEntityEditPageLayout>
 </template>
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useQuasar, type QForm } from "quasar";
+import { useQuasar } from "quasar";
 import { useRoute, useRouter } from "vue-router";
 import {
     createBoatCreateFormSchema,
     type BoatCreateFormValues,
 } from "../models/boats/boats.validation";
-import { focusFirstInvalidField } from "../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
@@ -85,6 +84,8 @@ import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch"
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue";
+import AppForm from "../components/ui/AppForm.vue";
+import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import AppWholeNumberField from "../components/ui/AppWholeNumberField.vue";
 
 const { t } = useI18n();
@@ -163,7 +164,6 @@ const boatSwitcherOptions = computed(() =>
     })),
 );
 
-const formRef = useTemplateRef<QForm>("formRef");
 const editSchema = createBoatCreateFormSchema(t, () => currentBoat.value);
 const form = useForm<BoatCreateFormValues>({
     validationSchema: editSchema,
@@ -257,11 +257,6 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
         },
     );
 });
-
-async function onSubmit(event?: Event): Promise<void> {
-    await submit(event);
-    await focusFirstInvalidField(formRef.value);
-}
 
 function confirmDelete() {
     const b = currentBoat.value;

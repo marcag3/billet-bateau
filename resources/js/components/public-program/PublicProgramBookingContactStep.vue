@@ -1,6 +1,5 @@
 <template>
-    <!-- `novalidate`: the browser would show its own message, for one field at a time. -->
-    <q-form ref="formRef" v-bind="{ novalidate: true }" class="column gap-4 p-4" @submit="emit('submit', $event)">
+    <AppForm class="column gap-4 p-4" @submit="onSubmit">
         <p class="text-body2 m-0!">{{ t('publicBooking.requiredFields') }}</p>
         <q-input v-model="contactName" v-bind="{ ...contactNameProps, 'aria-required': 'true' }"
             outlined autocomplete="name" :disable="isSubmitting" :label="t('publicBooking.contactName')" />
@@ -21,21 +20,19 @@
         </AppAlertBanner>
         <div class="row gap-2 mt-2 justify-between">
             <q-btn flat no-caps color="primary" :label="t('publicBooking.back')" @click="emit('back')" />
-            <q-btn color="primary" no-caps type="submit" :label="t('publicBooking.submitBook')"
-                :loading="isSubmitting" />
+            <AppSubmitButton no-caps :label="t('publicBooking.submitBook')" />
         </div>
-    </q-form>
+    </AppForm>
 </template>
 
 <script setup lang="ts">
-import type { QForm } from 'quasar';
 import type { BaseFieldProps } from 'vee-validate';
-import { useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
 import AppCountrySelect from '../molecules/AppCountrySelect.vue';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
+import AppForm from '../ui/AppForm.vue';
+import AppSubmitButton from '../ui/AppSubmitButton.vue';
 
 type QuasarVeeFieldProps = BaseFieldProps & { error: boolean; errorMessage: string };
 
@@ -48,10 +45,10 @@ defineProps<{
     isSubmitting: boolean;
     customQuestions: string[];
     customAnswerErrors: Record<number, string>;
+    onSubmit: (event?: Event) => unknown;
 }>();
 
 const emit = defineEmits<{
-    submit: [Event];
     back: [];
 }>();
 
@@ -62,8 +59,4 @@ const country = defineModel<string>('country', { required: true });
 const customAnswers = defineModel<string[]>('customAnswers', { required: true });
 
 const { t } = useI18n();
-
-const formRef = useTemplateRef<QForm>('formRef');
-
-defineExpose({ focusFirstError: () => focusFirstInvalidField(formRef.value) });
 </script>

@@ -3,12 +3,19 @@
         <div v-if="label.length > 0" class="text-body2 mb-1">
             {{ label }}
         </div>
-        <div
-            ref="mapContainerRef"
-            class="w-full min-h-[75vh] rounded overflow-hidden border border-black/12"
-            :class="disable && 'opacity-65 pointer-events-none'"
-            data-testid="polyline-trace-map"
-        />
+        <!-- Not on the map itself: Leaflet adds classes to it, which a change of this one would erase. -->
+        <div :class="disable && 'opacity-65 pointer-events-none'">
+            <div
+                ref="mapContainerRef"
+                class="w-full min-h-[75vh] rounded overflow-hidden border border-black/12"
+                data-testid="polyline-trace-map"
+                role="group"
+                tabindex="0"
+                :aria-label="label || undefined"
+                :aria-invalid="hasError || undefined"
+                :aria-describedby="hasError ? errorId : undefined"
+            />
+        </div>
         <div class="row gap-2 mt-2">
             <q-btn
                 outline
@@ -32,7 +39,8 @@
             />
         </div>
         <div
-            v-if="error && errorMessage.length > 0"
+            v-if="hasError"
+            :id="errorId"
             class="text-negative text-caption mt-1"
             data-testid="polyline-trace-error"
         >
@@ -51,6 +59,7 @@ import {
     onBeforeUnmount,
     onMounted,
     ref,
+    useId,
     watch,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -108,6 +117,9 @@ const routeLayersRef = ref<Layer[]>([]);
 
 /** [lng, lat] pairs — GeoJSON order */
 const coordinatesRef = ref<[number, number][]>([]);
+
+const errorId = useId();
+const hasError = computed(() => props.error && props.errorMessage.length > 0);
 
 const canUndo = computed(() => coordinatesRef.value.length > 0);
 const canClear = computed(() => coordinatesRef.value.length > 0);

@@ -5,12 +5,11 @@
             {{ t('publicCustomerLogin.sent', { email: sentTo }) }}
         </AppAlertBanner>
 
-        <q-form v-else class="column gap-4" @submit.prevent="onSubmit">
+        <AppForm v-else class="column gap-4" @submit="onSubmit">
             <q-input v-model="email" v-bind="emailProps" type="email" outlined dense autocomplete="email"
                 :label="t('auth.email')" :disable="isSubmitting" />
-            <q-btn type="submit" color="primary" no-caps class="full-width" :label="t('publicCustomerLogin.submit')"
-                :loading="isSubmitting" />
-        </q-form>
+            <AppSubmitButton no-caps class="full-width" :label="t('publicCustomerLogin.submit')" />
+        </AppForm>
     </AppAuthFormLayout>
 </template>
 
@@ -21,6 +20,8 @@ import { useI18n } from 'vue-i18n';
 import { send as sendLink } from '../actions/App/Http/Controllers/Api/CustomerLinkController';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
+import AppForm from '../components/ui/AppForm.vue';
+import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { createForgotPasswordFormSchema, type ForgotPasswordFormValues } from '../models/auth.validation';
 import { postPublicJson, PublicApiRequestError } from '../services/publicApi';

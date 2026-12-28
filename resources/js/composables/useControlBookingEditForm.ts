@@ -85,9 +85,9 @@ function countByType(ticketTypeIds: (string | null)[]): Record<string, number> {
  */
 export function useControlBookingEditForm(
     bookingIdSource: MaybeRefOrGetter<string>,
-    { onInvalid, onDeleted }: {
-        /** The form was refused: a field shows why. */
-        onInvalid: () => void;
+    { onAnswersMissing, onDeleted }: {
+        /** A ticket cannot be added: a field of the form shows why. */
+        onAnswersMissing: () => void;
         onDeleted: () => void;
     },
 ) {
@@ -520,7 +520,6 @@ export function useControlBookingEditForm(
         }
     }
 
-    let isRefused = false;
     /** Another trip that staff chose, or null. Read at the click: a boarding puts the field back during the validation. */
     let chosenTripId: string | null = null;
 
@@ -534,7 +533,6 @@ export function useControlBookingEditForm(
         const { customFieldMap } = answerValidation.value;
         if (changedAnswers && customFieldMap === null) {
             showsAnswerErrors.value = true;
-            isRefused = true;
             return;
         }
 
@@ -587,18 +585,11 @@ export function useControlBookingEditForm(
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
-    }, () => {
-        isRefused = true;
     });
 
     async function onSaveSubmit(event?: Event): Promise<void> {
-        isRefused = false;
         chosenTripId = tripChanged.value ? String(tripId.value ?? '').trim() : null;
         await save(event);
-        // Only now: the fields are disabled while the booking is saved, and could not take the focus.
-        if (isRefused) {
-            onInvalid();
-        }
     }
 
     async function onConfirmBooking(): Promise<void> {
@@ -736,7 +727,7 @@ export function useControlBookingEditForm(
 
     function openAddTicket(): void {
         if (!hasAnswersForTicket()) {
-            onInvalid();
+            onAnswersMissing();
             return;
         }
         editedTicketId.value = null;

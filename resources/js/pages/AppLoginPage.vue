@@ -41,10 +41,7 @@
             </div>
         </template>
 
-        <q-form
-            class="column gap-4"
-            @submit.prevent="submitLogin"
-        >
+        <AppForm class="column gap-4" @submit="submitLogin">
             <q-input
                 v-model="email"
                 v-bind="emailProps"
@@ -73,15 +70,8 @@
                 :disable="isSubmitting"
             />
 
-            <q-btn
-                type="submit"
-                color="primary"
-                :label="t('auth.signIn')"
-                :loading="isSubmitting"
-                :disable="isSubmitting"
-                class="full-width"
-            />
-        </q-form>
+            <AppSubmitButton :label="t('auth.signIn')" class="full-width" />
+        </AppForm>
 
         <div class="text-center mt-4">
             <router-link
@@ -109,6 +99,8 @@ import { redirect as googleRedirect } from '../routes/auth/google';
 import { sanitizeRedirectPath } from '../utilities/safe-redirect-path';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
+import AppForm from '../components/ui/AppForm.vue';
+import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
 
 const authStore = useAuthStore();
 const route = useRoute();

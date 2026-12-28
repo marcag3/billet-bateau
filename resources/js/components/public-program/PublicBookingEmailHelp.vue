@@ -1,6 +1,6 @@
 <template>
     <div class="column gap-2">
-        <q-form v-if="isCorrecting" ref="formRef" v-bind="{ novalidate: true }" class="column gap-2 text-left"
+        <AppForm v-if="isCorrecting" class="column gap-2 text-left"
             @submit="onCorrect">
             <!-- Read-only rather than disabled while it is sent: the focus stays. -->
             <q-input ref="inputRef" v-model="newEmail" v-bind="{ ...newEmailProps, 'aria-required': 'true' }" outlined
@@ -9,10 +9,9 @@
             <div class="row gap-2 justify-end">
                 <q-btn flat no-caps color="primary" class="min-h-11!" :label="t('publicBooking.correctCancel')"
                     :disable="pendingRequest !== null" @click="closeForm" />
-                <q-btn color="primary" no-caps type="submit" class="min-h-11!" :label="t('publicBooking.correctSubmit')"
-                    :loading="pendingRequest === 'correct'" />
+                <AppSubmitButton no-caps class="min-h-11!" :label="t('publicBooking.correctSubmit')" />
             </div>
-        </q-form>
+        </AppForm>
         <div v-else class="row gap-2 justify-center">
             <q-btn outline no-caps color="primary" class="min-h-11!" :label="t('publicBooking.resendEmail')"
                 :loading="pendingRequest === 'resend'" @click="onResend" />
@@ -26,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import type { QBtn, QForm, QInput } from 'quasar';
+import type { QBtn, QInput } from 'quasar';
 import { useForm } from 'vee-validate';
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -35,9 +34,10 @@ import {
     type PublicBookingEmailFormValues,
 } from '../../models/public-booking/public-booking.validation';
 import { PublicApiRequestError } from '../../services/publicApi';
-import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
+import AppForm from '../ui/AppForm.vue';
+import AppSubmitButton from '../ui/AppSubmitButton.vue';
 
 /** For a guest whose confirmation email does not come. */
 const props = defineProps<{
@@ -57,7 +57,6 @@ const { t } = useI18n();
 const isCorrecting = ref(false);
 const errorMessage = ref('');
 const statusMessage = ref('');
-const formRef = useTemplateRef<QForm>('formRef');
 const inputRef = useTemplateRef<QInput>('inputRef');
 const correctButtonRef = useTemplateRef<QBtn>('correctButtonRef');
 
@@ -128,6 +127,5 @@ async function onCorrect(event?: Event): Promise<void> {
     }
     clearMessages();
     await send(event);
-    await focusFirstInvalidField(formRef.value);
 }
 </script>

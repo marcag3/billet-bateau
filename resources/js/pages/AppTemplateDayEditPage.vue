@@ -10,14 +10,13 @@
 
         <template v-if="currentTemplateDay">
             <AppCardSection :label="t('templateDaysList.detailsSection')">
-                <q-form ref="nameFormRef" @submit.prevent="onSaveNameSubmit">
+                <AppForm @submit="saveName">
                     <div class="column gap-4">
                         <q-input v-model="editName" v-bind="editNameProps" outlined :label="t('templateDaysList.name')"
                             :disable="isSavingName" />
-                        <q-btn color="primary" type="submit" :label="t('templateDaysList.saveChanges')"
-                            :loading="isSavingName" :disable="isSavingName" class="self-start" />
+                        <AppSubmitButton :label="t('templateDaysList.saveChanges')" class="self-start" />
                     </div>
-                </q-form>
+                </AppForm>
             </AppCardSection>
 
             <AppCardSection :label="t('templateDaysList.slotCalendarSection')">
@@ -75,9 +74,9 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useQuasar, type QForm } from "quasar";
+import { useQuasar } from "quasar";
 import { useRoute } from "vue-router";
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
@@ -101,7 +100,6 @@ import {
     createTemplateDayFormSchema,
     type TemplateDayFormValues,
 } from "../models/template-days/template-days.validation";
-import { focusFirstInvalidField } from "../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { normalizeTime } from "../utilities/datetime-input";
 import { formatIsoInTimezone } from "../utilities/program-timezone-datetime";
@@ -116,6 +114,8 @@ import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
 import AppFormDialog from "../components/molecules/AppFormDialog.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
+import AppForm from "../components/ui/AppForm.vue";
+import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import AppTemplateDaySlotForm from "../components/molecules/AppTemplateDaySlotForm.vue";
 import { isValidTimeHm } from "../utilities/trip-departure-query";
 import {
@@ -182,7 +182,6 @@ const showNotFound = computed(
 
 // --- Name edit ---
 
-const nameFormRef = useTemplateRef<QForm>("nameFormRef");
 const nameForm = useForm<TemplateDayFormValues>({
     validationSchema: createTemplateDayFormSchema(t),
     initialValues: { name: "" },
@@ -212,11 +211,6 @@ const saveName = nameForm.handleSubmit(async ({ name }) => {
         },
     );
 });
-
-async function onSaveNameSubmit(event?: Event): Promise<void> {
-    await saveName(event);
-    await focusFirstInvalidField(nameFormRef.value);
-}
 
 // --- Products ---
 

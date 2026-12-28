@@ -16,7 +16,7 @@
                 }}
             </q-card-section>
 
-            <q-form ref="formRef" @submit="onSubmit">
+            <AppForm @submit="onSubmit">
                 <!-- Quasar keeps room for an error under the boats, so a small gap is enough. -->
                 <q-card-section class="column gap-1">
                     <q-select
@@ -49,26 +49,24 @@
 
                 <q-card-actions align="right">
                     <q-btn v-close-popup flat no-caps :label="t('common.cancel')" />
-                    <q-btn
-                        color="primary"
+                    <AppSubmitButton
                         no-caps
-                        type="submit"
                         :label="t('programsControl.confirmDepart')"
                         :loading="submitting || isLoading"
                     />
                 </q-card-actions>
-            </q-form>
+            </AppForm>
         </q-card>
     </AppFormDialog>
 </template>
 
 <script setup lang="ts">
-import type { QForm } from 'quasar';
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useFormBaseline } from '../../composables/useFormBaseline';
-import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
+import AppForm from '../ui/AppForm.vue';
+import AppSubmitButton from '../ui/AppSubmitButton.vue';
 
 export type ControlPanelSelectOption = {
     label: string;
@@ -102,7 +100,6 @@ const selectedBoatIds = ref<string[]>([]);
 const selectedGuideIds = ref<string[]>([]);
 const { hasChanges, markUnchanged } = useFormBaseline(() => [selectedBoatIds.value, selectedGuideIds.value]);
 
-const formRef = useTemplateRef<QForm>('formRef');
 const wasSubmitted = ref(false);
 const isBoatMissing = computed(() => wasSubmitted.value && selectedBoatIds.value.length === 0);
 
@@ -125,11 +122,9 @@ function onSubmit(): void {
         return;
     }
     wasSubmitted.value = true;
-    if (isBoatMissing.value) {
-        void focusFirstInvalidField(formRef.value);
-        return;
+    if (!isBoatMissing.value) {
+        emit('confirm', { boatIds: selectedBoatIds.value, guideIds: selectedGuideIds.value });
     }
-    emit('confirm', { boatIds: selectedBoatIds.value, guideIds: selectedGuideIds.value });
 }
 
 function onDialogUpdate(value: boolean): void {

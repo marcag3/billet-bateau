@@ -14,7 +14,7 @@
                 {{ t('programsControlAdmin.cancellationReason', { reason: currentVoyage.cancellation_reason }) }}
             </p>
 
-            <q-form ref="formRef" @submit="onSaveSubmit">
+            <AppForm @submit="submit">
                 <div class="column gap-4">
                     <q-select
                         v-model="tripId"
@@ -81,11 +81,8 @@
                         :disable="isSubmitting || isDeleting || !fieldsEditable"
                     />
                     <div class="row gap-2 flex-wrap">
-                        <q-btn
-                            color="primary"
-                            type="submit"
+                        <AppSubmitButton
                             :label="t('programsControlAdmin.saveVoyage')"
-                            :loading="isSubmitting"
                             :disable="isDeleting || !fieldsEditable"
                         />
                         <q-btn
@@ -99,7 +96,7 @@
                         />
                     </div>
                 </div>
-            </q-form>
+            </AppForm>
         </AppCardSection>
 
         <AppCardSection :label="t('programsControlAdmin.voyageActions')">
@@ -179,14 +176,13 @@
 import { useForm } from 'vee-validate';
 import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useQuasar, type QForm } from 'quasar';
+import { useQuasar } from 'quasar';
 import { useLiveQuery } from '../../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import {
     createVoyageAdminFormSchema,
     type VoyageAdminFormValues,
 } from '../../models/voyages/voyages.validation';
-import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import {
     changedProgramInputToIso,
@@ -214,6 +210,8 @@ import { useFollowedRow, useSavedValues } from '../../composables/useSavedValues
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
+import AppForm from '../ui/AppForm.vue';
+import AppSubmitButton from '../ui/AppSubmitButton.vue';
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 import AppProgramTimezoneNotice from '../molecules/AppProgramTimezoneNotice.vue';
 import AppControlVoyagePassengerRow from './AppControlVoyagePassengerRow.vue';
@@ -264,7 +262,6 @@ const voyageId = computed(() => String(props.voyageId ?? '').trim());
 
 const { tripOptions, tripRows, programTimezone } = useProgramTripSelectOptions();
 const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
-const formRef = useTemplateRef<QForm>('formRef');
 const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>('conflictDialog');
 
 const schema = createVoyageAdminFormSchema(t);
@@ -525,11 +522,6 @@ const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
         },
     );
 });
-
-async function onSaveSubmit(event?: Event): Promise<void> {
-    await submit(event);
-    await focusFirstInvalidField(formRef.value);
-}
 
 function confirmDelete(): void {
     void confirmDeleteVoyage({

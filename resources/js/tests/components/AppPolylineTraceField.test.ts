@@ -39,6 +39,8 @@ describe('AppPolylineTraceField', () => {
     function mountField(props?: {
         modelValue?: string;
         disable?: boolean;
+        error?: boolean;
+        errorMessage?: string;
     }) {
         attachEl = document.createElement('div');
         document.body.appendChild(attachEl);
@@ -56,6 +58,30 @@ describe('AppPolylineTraceField', () => {
         });
         return wrapper;
     }
+
+    it('says its error on the map, which the keyboard can reach', async () => {
+        mountField({ error: true, errorMessage: 'Two points at least' });
+
+        const map = wrapper!.get('[aria-invalid="true"]');
+        (map.element as HTMLElement).focus();
+        expect(document.activeElement).toBe(map.element);
+        expect(map.attributes('aria-label')).toBe('Trace');
+        expect(document.getElementById(map.attributes('aria-describedby')!)?.textContent).toContain('Two points at least');
+
+        await wrapper!.setProps({ error: false, errorMessage: '' });
+        expect(wrapper!.find('[aria-invalid], [aria-describedby]').exists()).toBe(false);
+    });
+
+    it('keeps the classes that Leaflet adds to the map, once a form that was sent enables it again', async () => {
+        mountField();
+        const map = wrapper!.get('[data-testid="polyline-trace-map"]');
+        map.element.classList.add('leaflet-container');
+
+        await wrapper!.setProps({ disable: true });
+        await wrapper!.setProps({ disable: false });
+
+        expect(map.classes()).toContain('leaflet-container');
+    });
 
     it('emits a LineString after two map clicks', async () => {
         mountField();

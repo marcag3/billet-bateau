@@ -39,10 +39,7 @@
                                 :label="t('common.cancel')"
                                 :disable="formSubmitting"
                             />
-                            <q-btn
-                                color="primary"
-                                type="submit"
-                                :loading="formSubmitting"
+                            <AppSubmitButton
                                 :label="
                                     modalMode === 'edit'
                                         ? t('guidesList.saveChanges')
@@ -63,6 +60,7 @@ import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppGuideForm from "../molecules/AppGuideForm.vue";
+import AppSubmitButton from "../ui/AppSubmitButton.vue";
 import type { GuideFormValues } from "../../models/guides/guides.validation";
 import type { GuideOutput } from "../../powersync/guides.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";

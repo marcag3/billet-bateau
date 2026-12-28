@@ -118,13 +118,9 @@
                         :seed="tripCreateSeed"
                         :submit-fn="submitCreateTrip"
                     >
-                        <template #actions="{ isSubmitting }">
-                            <q-btn
-                                color="primary"
-                                type="submit"
+                        <template #actions>
+                            <AppSubmitButton
                                 :label="t('tripsList.create')"
-                                :loading="isSubmitting"
-                                :disable="programId.length === 0"
                                 class="self-start"
                             />
                         </template>
@@ -159,11 +155,8 @@
                     >
                         <template #actions="{ isSubmitting }">
                             <div class="row gap-2">
-                                <q-btn
-                                    color="primary"
-                                    type="submit"
+                                <AppSubmitButton
                                     :label="t('tripsList.saveChanges')"
-                                    :loading="isSubmitting"
                                     :disable="isDeleting"
                                 />
                                 <q-btn
@@ -191,6 +184,7 @@ import {
     type TripModalBaseRouteName,
 } from "../../composables/useTripModalUpsert";
 import type { ProgramTrip } from "../../composables/useProgramTrips";
+import AppSubmitButton from "../ui/AppSubmitButton.vue";
 import AppTripStatusChip from "../ui/AppTripStatusChip.vue";
 import AppCardSection from "../ui/AppCardSection.vue";
 import AppFormDialog from "../molecules/AppFormDialog.vue";

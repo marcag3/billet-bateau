@@ -166,7 +166,6 @@ export default {
         emailLabel: "Email address",
         sendInvite: "Send invitation",
         inviteSent: "Invitation sent.",
-        invalidEmail: "Enter a valid email address.",
         acceptTitle: "Program invitation",
         acceptSubtitle: "You have been invited to help manage a program.",
         programLabel: "Program",

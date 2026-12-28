@@ -5,10 +5,7 @@
         :subtitle="t('setup.subtitle')"
         :error-message="errorMessage"
     >
-        <q-form
-            class="column gap-4"
-            @submit.prevent="submitSetup"
-        >
+        <AppForm class="column gap-4" @submit="submitSetup">
             <q-input
                 v-model="organizationName"
                 v-bind="organizationNameProps"
@@ -51,15 +48,8 @@
                 :disable="isSubmitting"
             />
 
-            <q-btn
-                type="submit"
-                color="primary"
-                :label="t('setup.completeSetup')"
-                :loading="isSubmitting"
-                :disable="isSubmitting"
-                class="full-width"
-            />
-        </q-form>
+            <AppSubmitButton :label="t('setup.completeSetup')" class="full-width" />
+        </AppForm>
     </AppAuthFormLayout>
 </template>
 
@@ -73,6 +63,8 @@ import { describeError } from '../utilities/describe-error';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { useAuthStore } from '../store/auth.store';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
+import AppForm from '../components/ui/AppForm.vue';
+import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
 
 const authStore = useAuthStore();
 const router = useRouter();

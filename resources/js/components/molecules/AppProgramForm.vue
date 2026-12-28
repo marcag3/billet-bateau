@@ -1,5 +1,5 @@
 <template>
-    <q-form ref="formRef" @submit="onSubmit">
+    <AppForm @submit="submit">
         <div class="column gap-4">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -85,7 +85,7 @@
                 :disable="fieldsDisabled" />
 
             <q-expansion-item v-model="isAddressOpen" :label="t('programsCreate.addressOptional')" icon="place"
-                class="bg-grey-1 rounded-borders" dense-toggle :disable="fieldsDisabled">
+                class="bg-grey-1 rounded-borders" dense-toggle>
                 <div class="p-4 column gap-4">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
@@ -118,11 +118,10 @@
 
             <slot name="actions" :meta="meta" :is-submitting="isSubmitting" :fields-disabled="fieldsDisabled" />
         </div>
-    </q-form>
+    </AppForm>
 </template>
 
 <script setup lang="ts">
-import type { QForm } from "quasar";
 import { useForm } from "vee-validate";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -142,11 +141,11 @@ import {
     MAX_BOOKING_QUESTIONS,
     parseBookingQuestionsInput,
 } from "../../utilities/program-booking-questions";
-import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import { writeLocally } from "../../powersync/local-writes";
 import { useFollowedRow, useSavedValues } from "../../composables/useSavedValues";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
+import AppForm from "../ui/AppForm.vue";
 import AppTextRepeaterField from "../ui/AppTextRepeaterField.vue";
 import AppImageUploadField from "./AppImageUploadField.vue";
 import AppTimezoneSelect from "./AppTimezoneSelect.vue";
@@ -179,7 +178,6 @@ const { t } = useI18n();
 const { notifyError } = useNotifyErrorFromCatch();
 
 const imageUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
-const formRef = ref<QForm | null>(null);
 const isAddressOpen = ref(false);
 const bookingQuestionRows = ref<string[]>([""]);
 const bookingQuestionIssues = computed(() =>
@@ -217,7 +215,7 @@ const form = useForm<
     validationSchema,
     initialValues: initialValues.value,
 });
-const { handleSubmit, defineField, errors, meta, isSubmitting } = form;
+const { handleSubmit, defineField, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 
@@ -287,23 +285,15 @@ async function finalizeBannerAfterPersistence(programId: string): Promise<void> 
     }
 }
 
-async function onSubmit(event?: Event | SubmitEvent): Promise<void> {
-    const areQuestionsRefused = Object.keys(bookingQuestionIssues.value).length > 0;
-    let isRefused = areQuestionsRefused;
-    await handleSubmit(
-        (values) => (areQuestionsRefused ? undefined : save(values)),
-        () => {
-            isRefused = true;
-        },
-    )(event);
-    if (isRefused) {
+const submit = handleSubmit(
+    (values) => (Object.keys(bookingQuestionIssues.value).length > 0 ? undefined : save(values)),
+    ({ errors }) => {
         // A field of a closed panel cannot take the focus.
-        if (Object.keys(errors.value).some((path) => path.startsWith("address."))) {
+        if (Object.keys(errors).some((path) => path.startsWith("address."))) {
             isAddressOpen.value = true;
         }
-        await focusFirstInvalidField(formRef.value);
-    }
-}
+    },
+);
 
 async function save(values: ProgramCreateFormValues | ProgramEditFormValues): Promise<void> {
     const bookingQuestions = parseBookingQuestionsInput(bookingQuestionRows.value);

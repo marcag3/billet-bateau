@@ -20,10 +20,7 @@
         </template>
 
         <template v-else>
-            <q-form
-                class="column gap-4"
-                @submit.prevent="submitForgotPassword"
-            >
+            <AppForm class="column gap-4" @submit="submitForgotPassword">
                 <q-input
                     v-model="email"
                     v-bind="emailProps"
@@ -35,15 +32,11 @@
                     :disable="isSubmitting"
                 />
 
-                <q-btn
-                    type="submit"
-                    color="primary"
+                <AppSubmitButton
                     :label="t('auth.forgotPassword.submit')"
-                    :loading="isSubmitting"
-                    :disable="isSubmitting"
                     class="full-width"
                 />
-            </q-form>
+            </AppForm>
 
             <div class="text-center mt-4">
                 <router-link
@@ -70,6 +63,8 @@ import { describeError } from '../utilities/describe-error';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
+import AppForm from '../components/ui/AppForm.vue';
+import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
 
 const { t } = useI18n();
 

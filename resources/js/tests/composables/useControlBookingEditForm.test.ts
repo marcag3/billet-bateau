@@ -77,7 +77,7 @@ async function mountForm() {
     mount(
         defineComponent({
             setup() {
-                form = useControlBookingEditForm('booking-1', { onInvalid: vi.fn(), onDeleted: vi.fn() });
+                form = useControlBookingEditForm('booking-1', { onAnswersMissing: vi.fn(), onDeleted: vi.fn() });
                 return () => null;
             },
         }),

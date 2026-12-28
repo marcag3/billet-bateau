@@ -47,10 +47,7 @@
                                 :label="t('productsList.cancel')"
                                 :disable="formSubmitting"
                             />
-                            <q-btn
-                                color="primary"
-                                type="submit"
-                                :loading="formSubmitting"
+                            <AppSubmitButton
                                 :label="
                                     modalMode === 'edit'
                                         ? t('productsList.save')
@@ -71,6 +68,7 @@ import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppProductForm from "../molecules/AppProductForm.vue";
+import AppSubmitButton from "../ui/AppSubmitButton.vue";
 import type { ProductUpsertFormSeed, ProductUpsertFormValues } from "../../models/products/products.validation";
 import type { ProductOutput } from "../../powersync/products.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";

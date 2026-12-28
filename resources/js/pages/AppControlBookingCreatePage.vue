@@ -5,7 +5,7 @@
         :back-label="t('programsControlAdmin.backToBookings')"
     >
         <AppCardSection :label="t('programsControlAdmin.bookingDetails')">
-            <q-form ref="formRef" @submit="onSubmit">
+            <AppForm @submit="onSubmit">
                 <div class="column gap-4">
                     <q-select
                         v-model="tripId"
@@ -74,30 +74,25 @@
                             :quantities="ticketTypeId === '' ? {} : { [ticketTypeId]: 1 }"
                             :ticket-type-titles-by-id="ticketTypeTitlesById"
                         />
-                        <q-btn
-                            color="primary"
-                            type="submit"
+                        <AppSubmitButton
                             :label="t('programsControlAdmin.createBooking')"
-                            :loading="isSubmitting"
                         />
                     </div>
                 </div>
-            </q-form>
+            </AppForm>
         </AppCardSection>
     </AppEntityCreatePageLayout>
 </template>
 
 <script setup lang="ts">
-import type { QForm } from 'quasar';
 import { useForm } from 'vee-validate';
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import {
     createBookingAdminFormSchema,
     type BookingAdminFormValues,
 } from '../models/bookings/bookings.validation';
-import { focusFirstInvalidField } from '../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { useBookingCustomAnswers } from '../composables/useBookingCustomAnswers';
 import { DEFAULT_COUNTRY_CODE } from '../composables/useCountryOptions';
@@ -114,6 +109,8 @@ import { parseProgramBookingQuestions } from '../utilities/program-booking-quest
 import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
+import AppForm from '../components/ui/AppForm.vue';
+import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
 import AppCountrySelect from '../components/molecules/AppCountrySelect.vue';
 import AppTicketConstraintNotice from '../components/molecules/AppTicketConstraintNotice.vue';
 import AppBookingCustomQuestionsFields from '../components/molecules/AppBookingCustomQuestionsFields.vue';
@@ -125,7 +122,6 @@ const router = useRouter();
 const { createWalkInBooking } = useBookingAdminCrud();
 const { runWithNotify } = useNotifyAsyncAction();
 
-const formRef = useTemplateRef<QForm>('formRef');
 const wasSubmitted = ref(false);
 
 const programId = computed(() => String(route.params.programId ?? '').trim());
@@ -200,31 +196,17 @@ const ticketTypeTitlesById = computed(() =>
 );
 
 /** Shows the errors of the fields, the trip and the questions together. */
-async function onSubmit(event?: Event | SubmitEvent): Promise<void> {
-    if (isSubmitting.value) {
-        return;
-    }
-
+async function onSubmit(event?: Event): Promise<void> {
     wasSubmitted.value = true;
-    let isRefused = false;
-    await handleSubmit(
-        async (values) => {
-            const { customFieldMap } = answerValidation.value;
-            if (customFieldMap === null || tripBlockedReason.value !== '') {
-                isRefused = true;
-                return;
-            }
-            await createBooking(values, customFieldMap);
-        },
-        () => {
-            isRefused = true;
-        },
-    )(event);
-    // Only now: the fields are disabled while the form is sent, and could not take the focus.
-    if (isRefused) {
-        await focusFirstInvalidField(formRef.value);
-    }
+    await submit(event);
 }
+
+const submit = handleSubmit(async (values) => {
+    const { customFieldMap } = answerValidation.value;
+    if (customFieldMap !== null && tripBlockedReason.value === '') {
+        await createBooking(values, customFieldMap);
+    }
+});
 
 async function createBooking(
     values: BookingAdminFormValues,

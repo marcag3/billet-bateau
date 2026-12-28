@@ -20,11 +20,7 @@
             </div>
         </template>
 
-        <q-form
-            v-else
-            class="column gap-4"
-            @submit.prevent="submitResetPassword"
-        >
+        <AppForm v-else class="column gap-4" @submit="submitResetPassword">
             <q-input
                 v-model="password"
                 v-bind="passwordProps"
@@ -47,15 +43,8 @@
                 :disable="isSubmitting"
             />
 
-            <q-btn
-                type="submit"
-                color="primary"
-                :label="t('auth.resetPassword.submit')"
-                :loading="isSubmitting"
-                :disable="isSubmitting"
-                class="full-width"
-            />
-        </q-form>
+            <AppSubmitButton :label="t('auth.resetPassword.submit')" class="full-width" />
+        </AppForm>
     </AppAuthFormLayout>
 </template>
 
@@ -73,6 +62,8 @@ import { describeError } from '../utilities/describe-error';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
+import AppForm from '../components/ui/AppForm.vue';
+import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
 
 const route = useRoute();
 const router = useRouter();

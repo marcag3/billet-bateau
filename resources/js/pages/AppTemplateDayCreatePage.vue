@@ -4,22 +4,20 @@
 
 
         <AppCardSection :label="t('templateDaysList.addNew')">
-            <q-form ref="formRef" @submit.prevent="onSubmit">
+            <AppForm @submit="submit">
                 <div class="column gap-4">
                     <q-input v-model="name" v-bind="nameProps" outlined :label="t('templateDaysList.name')"
                         :disable="isSubmitting" />
-                    <q-btn color="primary" type="submit" :label="t('templateDaysList.create')" :loading="isSubmitting"
-                        :disable="isSubmitting || programId.length === 0" class="self-start" />
+                    <AppSubmitButton :label="t('templateDaysList.create')" class="self-start" />
                 </div>
-            </q-form>
+            </AppForm>
         </AppCardSection>
     </AppEntityCreatePageLayout>
 </template>
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import type { QForm } from "quasar";
-import { computed, useTemplateRef } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { createTemplateDayRow } from "../models/template-days/template-days.model";
@@ -27,11 +25,12 @@ import {
     createTemplateDayFormSchema,
     type TemplateDayFormValues,
 } from "../models/template-days/template-days.validation";
-import { focusFirstInvalidField } from "../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import AppEntityCreatePageLayout from "../layouts/AppEntityCreatePageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
+import AppForm from "../components/ui/AppForm.vue";
+import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
@@ -44,7 +43,6 @@ const backTo = computed(() => ({
     params: { programId: programId.value },
 }));
 
-const formRef = useTemplateRef<QForm>("formRef");
 const { handleSubmit, defineField, isSubmitting } = useForm<TemplateDayFormValues>({
     validationSchema: createTemplateDayFormSchema(t),
     initialValues: { name: "" },
@@ -66,9 +64,4 @@ const submit = handleSubmit(async (values) => {
         },
     );
 });
-
-async function onSubmit(event?: Event): Promise<void> {
-    await submit(event);
-    await focusFirstInvalidField(formRef.value);
-}
 </script>

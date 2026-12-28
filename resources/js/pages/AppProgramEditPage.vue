@@ -26,11 +26,8 @@
             >
                 <template #actions="{ isSubmitting: formSubmitting, fieldsDisabled }">
                     <div class="row gap-2">
-                        <q-btn
-                            color="primary"
-                            type="submit"
-                            :loading="formSubmitting"
-                            :disable="fieldsDisabled || isDeleting"
+                        <AppSubmitButton
+                            :disable="isDeleting"
                             :label="t('programsEdit.submit')"
                         />
                         <q-btn
@@ -70,6 +67,7 @@ import { UserFacingError } from "../utilities/user-facing-error";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
+import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import AppProgramForm from "../components/molecules/AppProgramForm.vue";
 import { useCancellationDialogs } from "../composables/useCancellationDialogs";
 import { useCurrentProgramMembershipRole } from "../composables/useCurrentProgramMembershipRole";

@@ -1,5 +1,5 @@
 <template>
-    <q-form ref="formRef" class="column gap-4" @submit="onSubmit">
+    <AppForm class="column gap-4" @submit="submit">
         <q-input
             v-model="name"
             outlined
@@ -32,20 +32,16 @@
                 :disable="isSubmitting"
                 type="button"
             />
-            <q-btn
-                color="primary"
-                type="submit"
+            <AppSubmitButton
                 :label="isEditMode ? t('boatTypesList.save') : t('boatTypesList.create')"
-                :loading="isSubmitting"
             />
         </div>
-    </q-form>
+    </AppForm>
 </template>
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import type { QForm } from 'quasar';
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { useLiveQuery } from '../../composables/useLiveQuery';
@@ -62,11 +58,12 @@ import {
 } from '../../models/boat-types/boat-types.validation';
 import { useSavedValues } from '../../composables/useSavedValues';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
-import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { presignUpload } from '../../actions/App/Http/Controllers/Api/PresignUploadController';
 import type { BoatTypeOutput } from '../../powersync/boat-types.collection';
 import AppImageUploadField from './AppImageUploadField.vue';
+import AppForm from '../ui/AppForm.vue';
+import AppSubmitButton from '../ui/AppSubmitButton.vue';
 import { mediaObjectPublicUrl } from '../../utilities/media-url';
 
 const props = defineProps<{
@@ -95,7 +92,6 @@ const { handleSubmit, defineField, meta, isSubmitting } = form;
 const quasarField = createQuasarFieldBinder(defineField);
 const [name, nameProps] = quasarField('name');
 
-const formRef = useTemplateRef<QForm>('formRef');
 const bannerUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
 const isClearingBanner = ref(false);
 
@@ -218,9 +214,4 @@ const submit = handleSubmit(async (values: BoatTypeFormValues) => {
         notifyError(e, t('boatTypesList.errorGeneric'));
     }
 });
-
-async function onSubmit(event?: Event): Promise<void> {
-    await submit(event);
-    await focusFirstInvalidField(formRef.value);
-}
 </script>

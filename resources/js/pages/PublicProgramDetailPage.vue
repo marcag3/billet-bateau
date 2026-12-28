@@ -54,7 +54,7 @@
                     </h2>
                     <AppArrivalNotice v-if="selectedTrip" class="mx-4 mt-4"
                         :departure-at="String(selectedTrip.scheduled_departure_at)" :timezone="programTimezone" />
-                    <PublicProgramBookingContactStep ref="contactStepRef" v-model:contact-name="contactName"
+                    <PublicProgramBookingContactStep v-model:contact-name="contactName"
                         v-model:contact-email="contactEmail" v-model:contact-phone="contactPhone"
                         v-model:country="country" :contact-name-props="contactNameProps"
                         :contact-email-props="contactEmailProps" :contact-phone-props="contactPhoneProps"
@@ -88,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { bookingOptions, store } from '../actions/App/Http/Controllers/Api/PublicBookingController';
@@ -181,7 +181,6 @@ const STEP_COUNT = 3;
 
 const isDescriptionOpen = ref(false);
 const tripStepResetKey = ref(0);
-const contactStepRef = useTemplateRef<InstanceType<typeof PublicProgramBookingContactStep>>('contactStepRef');
 /** Of the program whose data is there, empty while it loads. */
 const loadedIdentifier = ref('');
 const isReady = computed(() => loadedIdentifier.value !== '' && loadedIdentifier.value === props.identifier);
@@ -569,15 +568,10 @@ function showRefusedFields(errors: Record<string, string[]>): boolean {
 
 /** Shows the errors of the contact and of the questions together. */
 async function onContactSubmit(event?: Event): Promise<void> {
-    if (isSubmitting.value) {
-        return;
-    }
     submitError.value = '';
     refusedAnswers.value = {};
     showsAnswerErrors.value = true;
     await book(event);
-    // Only now: the fields are disabled while the booking is sent.
-    await contactStepRef.value?.focusFirstError();
 }
 
 function normalizeEmail(email: string): string {

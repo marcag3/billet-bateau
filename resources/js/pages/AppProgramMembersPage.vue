@@ -33,7 +33,7 @@
                 <p class="text-body2 text-grey-9">
                     {{ t("programsMembers.inviteSectionSubtitle") }}
                 </p>
-                <q-form greedy class="column gap-4" @submit.prevent="onInviteSubmit">
+                <AppForm class="column gap-4" @submit="onInviteSubmit">
                     <AppAlertBanner v-if="inviteError.length > 0" variant="error">
                         {{ inviteError }}
                     </AppAlertBanner>
@@ -42,23 +42,19 @@
                     </AppAlertBanner>
                     <q-input
                         v-model="inviteEmail"
+                        v-bind="inviteEmailProps"
                         type="email"
                         outlined
                         :label="t('programsInvite.emailLabel')"
-                        :rules="[maxLengthRule(EMAIL_MAX_LENGTH, t)]"
                         hide-bottom-space
-                        :disable="inviteSubmitting"
+                        :disable="isInviting"
                         autocomplete="off"
                     />
-                    <q-btn
-                        color="primary"
-                        type="submit"
+                    <AppSubmitButton
                         class="self-start"
-                        :loading="inviteSubmitting"
-                        :disable="inviteSubmitting"
                         :label="t('programsInvite.sendInvite')"
                     />
-                </q-form>
+                </AppForm>
             </AppCardSection>
 
             <AppCardSection
@@ -227,6 +223,7 @@
 </template>
 
 <script setup lang="ts">
+import { useForm } from "vee-validate";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
@@ -234,11 +231,13 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useCurrentProgramMembershipRole } from "../composables/useCurrentProgramMembershipRole";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import AppLoadFailureNotice from "../components/molecules/AppLoadFailureNotice.vue";
+import AppForm from "../components/ui/AppForm.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
+import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import { sendProgramAdminInvitation } from "../models/programs/program-invitations.api";
 import {
     fetchProgramMembership,
@@ -252,8 +251,8 @@ import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { useServerLoad } from "../composables/useServerLoad";
 import { describeError } from "../utilities/describe-error";
-import { maxLengthRule } from "../validation/text-length";
-import { EMAIL_MAX_LENGTH } from "../validation/zod-fields";
+import { createForgotPasswordFormSchema, type ForgotPasswordFormValues } from "../models/auth.validation";
+import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -275,8 +274,16 @@ const {
     reset,
 } = useServerLoad(() => fetchProgramMembership(programId.value));
 
-const inviteEmail = ref("");
-const inviteSubmitting = ref(false);
+const {
+    handleSubmit,
+    defineField,
+    isSubmitting: isInviting,
+    resetForm,
+} = useForm<ForgotPasswordFormValues>({
+    validationSchema: createForgotPasswordFormSchema(t),
+    initialValues: { email: "" },
+});
+const [inviteEmail, inviteEmailProps] = createQuasarFieldBinder(defineField)("email");
 const inviteError = ref("");
 const inviteSuccess = ref(false);
 
@@ -326,32 +333,22 @@ onUnmounted(() => {
     document.removeEventListener("visibilitychange", onDocumentVisibilityChange);
 });
 
-async function onInviteSubmit(): Promise<void> {
+async function onInviteSubmit(event?: Event): Promise<void> {
     inviteError.value = "";
     inviteSuccess.value = false;
+    await invite(event);
+}
 
-    const id = programId.value;
-    const email = inviteEmail.value.trim();
-    if (id.length === 0) {
-        return;
-    }
-    if (email.length === 0) {
-        inviteError.value = t("programsInvite.invalidEmail");
-        return;
-    }
-
-    inviteSubmitting.value = true;
+const invite = handleSubmit(async ({ email }) => {
     try {
-        await sendProgramAdminInvitation(id, email);
+        await sendProgramAdminInvitation(programId.value, email);
         inviteSuccess.value = true;
-        inviteEmail.value = "";
+        resetForm();
         await load();
     } catch (error) {
         inviteError.value = describeError(error, t("programsInvite.sendFailed"));
-    } finally {
-        inviteSubmitting.value = false;
     }
-}
+});
 
 /** Right away: the network may drop before the list is loaded again. */
 function forget({ userId = "", invitationId = "" }): void {

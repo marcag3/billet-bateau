@@ -1,5 +1,5 @@
 <template>
-    <q-form ref="formRef" @submit="onSubmit">
+    <AppForm @submit="submit">
         <div class="column gap-4">
             <q-input v-model="name" v-bind="nameProps" outlined :label="t('productsList.name')"
                 :disable="fieldsDisabled" />
@@ -23,13 +23,12 @@
 
             <slot name="actions" :is-submitting="isSubmitting" :fields-disabled="fieldsDisabled" />
         </div>
-    </q-form>
+    </AppForm>
 </template>
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import type { QForm } from "quasar";
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { presignUpload } from "../../actions/App/Http/Controllers/Api/PresignUploadController";
 import {
@@ -40,11 +39,11 @@ import {
 } from "../../models/products/products.validation";
 import { useSavedValues } from "../../composables/useSavedValues";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
-import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import { writeLocally } from "../../powersync/local-writes";
 import { mediaObjectPublicUrl } from "../../utilities/media-url";
 import AppBoatTypeSelectField from "../ui/AppBoatTypeSelectField.vue";
+import AppForm from "../ui/AppForm.vue";
 import AppWholeNumberField from "../ui/AppWholeNumberField.vue";
 import AppWaterRouteSelectField from "../organisms/AppWaterRouteSelectField.vue";
 import AppImageUploadField from "./AppImageUploadField.vue";
@@ -66,7 +65,6 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const { notifyError } = useNotifyErrorFromCatch();
 
-const formRef = useTemplateRef<QForm>("formRef");
 const bannerUploadField = ref<InstanceType<typeof AppImageUploadField> | null>(null);
 const isClearingBanner = ref(false);
 
@@ -162,9 +160,4 @@ const submit = handleSubmit(async (values) => {
     }
     emit("submitted", productId);
 });
-
-async function onSubmit(event?: Event): Promise<void> {
-    await submit(event);
-    await focusFirstInvalidField(formRef.value);
-}
 </script>

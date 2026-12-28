@@ -71,7 +71,7 @@
                         color="negative"
                         :label="removeActionLabel"
                         :loading="clearExistingLoading"
-                        :disable="disabled || isUploading || clearExistingLoading"
+                        :disable="disabled || isUploading"
                         @click="onRemove"
                     />
                 </div>

@@ -45,10 +45,7 @@
                                 :label="t('ticketTypesList.cancel')"
                                 :disable="formSubmitting"
                             />
-                            <q-btn
-                                color="primary"
-                                type="submit"
-                                :loading="formSubmitting"
+                            <AppSubmitButton
                                 :label="
                                     modalMode === 'edit'
                                         ? t('ticketTypesList.save')
@@ -69,6 +66,7 @@ import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppTicketTypeForm from "../molecules/AppTicketTypeForm.vue";
+import AppSubmitButton from "../ui/AppSubmitButton.vue";
 import type { TicketTypeFormValues } from "../../models/ticket-types/ticket-types.validation";
 import type { TicketTypeOutput } from "../../powersync/ticket-types.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";

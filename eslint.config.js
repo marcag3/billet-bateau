@@ -192,11 +192,15 @@ const restrictedTemplateSyntax = [
     },
     {
         selector: 'VAttribute[directive=true][key.argument.name=/^disabled?$/] MemberExpression[property.name="valid"]',
-        message: 'A grey button does not say what to correct. Leave it enabled, and call `focusFirstInvalidField()` after a refused submit.',
+        message: 'A grey button does not say what to correct. Leave it enabled: `AppForm` goes to the first field to correct.',
     },
     {
-        selector: `VElement[name="q-form"]:has(VAttribute[directive=true][key.argument.name="rules"]) > VStartTag:not(${withAttribute('"greedy"')})`,
-        message: 'Quasar stops at the first rule that fails, so people correct one field at a time. Add `greedy`.',
+        selector: 'VElement[name=/^(q-?form|form)$/]',
+        message: 'The browser then shows its own errors, one at a time, and nobody goes to the field to correct. Use `AppForm`.',
+    },
+    {
+        selector: `VElement[name=/^(q-?btn|button)$/] > VStartTag :matches(${inTemplateAttribute('/^submit$/', 'type')})`,
+        message: 'Use `AppSubmitButton`: it shows that the form is sent, and keeps the focus meanwhile.',
     },
     {
         selector: inTemplateAttribute('/^(secondary|red)/', 'color'),
@@ -274,6 +278,35 @@ const restrictedTemplateSyntax = [
         message: 'A keyboard cannot reach this click. Use a button or a link, or add `role="button"`, `tabindex="0"` and the Enter and Space keys.',
     },
 ];
+
+/** `a || b || c` gives a, b and c. */
+const alternatives = (node) =>
+    node?.type === 'LogicalExpression' && node.operator === '||' ? [node.left, node.right].flatMap(alternatives) : node ? [node] : [];
+
+/** A selector cannot compare two attributes. */
+const noGreyWhileLoading = {
+    meta: {
+        type: 'problem',
+        messages: {
+            grey: 'The browser takes the focus from a disabled button, and people on a keyboard start again from the top of the page. `loading` alone already blocks it: remove `{{ condition }}` from `disable`.',
+        },
+        schema: [],
+    },
+    create: (context) =>
+        context.sourceCode.parserServices.defineTemplateBodyVisitor({
+            VStartTag(tag) {
+                const conditionsOf = (name) =>
+                    alternatives(tag.attributes.find(({ directive, key }) => directive && key.argument?.name === name)?.value?.expression);
+                const loading = conditionsOf('loading').map((node) => context.sourceCode.getText(node));
+                for (const node of conditionsOf('disable')) {
+                    const condition = context.sourceCode.getText(node);
+                    if (loading.includes(condition)) {
+                        context.report({ node, messageId: 'grey', data: { condition } });
+                    }
+                }
+            },
+        }),
+};
 
 const bareStringsInTemplate = [
     'error',
@@ -433,6 +466,11 @@ export default tseslint.config(
                 },
             ],
         },
+    },
+    {
+        files: ['resources/js/**/*.vue'],
+        plugins: { app: { rules: { 'no-grey-while-loading': noGreyWhileLoading } } },
+        rules: { 'app/no-grey-while-loading': 'error' },
     },
     {
         files: ['resources/js/service-worker/app-sw.ts'],

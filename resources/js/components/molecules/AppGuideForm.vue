@@ -1,5 +1,5 @@
 <template>
-    <q-form ref="formRef" @submit="onSubmit">
+    <AppForm @submit="submit">
         <div class="column gap-4">
             <q-input
                 v-model="name"
@@ -14,13 +14,12 @@
                 :fields-disabled="fieldsDisabled"
             />
         </div>
-    </q-form>
+    </AppForm>
 </template>
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import type { QForm } from "quasar";
-import { computed, useTemplateRef } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import {
     createEmptyGuideFormValues,
@@ -28,8 +27,8 @@ import {
     type GuideFormValues,
 } from "../../models/guides/guides.validation";
 import { useSavedValues } from "../../composables/useSavedValues";
-import { focusFirstInvalidField } from "../../validation/focus-first-invalid-field";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
+import AppForm from "../ui/AppForm.vue";
 
 const props = defineProps<{
     /**
@@ -42,8 +41,6 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-
-const formRef = useTemplateRef<QForm>("formRef");
 
 const guideFormSchema = computed(() => createGuideFormSchema(t));
 const form = useForm<GuideFormValues>({
@@ -64,9 +61,4 @@ useSavedValues(form, () => ({ id: "", values: { ...createEmptyGuideFormValues(),
 defineExpose({ hasChanges: computed(() => meta.value.dirty), isSaving: isSubmitting });
 
 const submit = handleSubmit((values) => props.submitFn(values));
-
-async function onSubmit(event?: Event): Promise<void> {
-    await submit(event);
-    await focusFirstInvalidField(formRef.value);
-}
 </script>

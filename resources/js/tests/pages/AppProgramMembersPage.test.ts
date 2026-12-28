@@ -136,8 +136,9 @@ describe('AppProgramMembersPage', () => {
 
         answer = noNetwork;
         await page.get('form').trigger('submit');
-        await flushPromises();
-        expect(page.text()).toContain('The server is out of reach. Try again once the network is back.');
+        await vi.waitFor(() =>
+            expect(page.text()).toContain('The server is out of reach. Try again once the network is back.'),
+        );
 
         document.dispatchEvent(new Event('visibilitychange'));
         await flushPromises();
@@ -167,5 +168,41 @@ describe('AppProgramMembersPage', () => {
         );
         expect(email.element.value).toBe(tooLong);
         expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['', 'This field is required.'],
+        ['abc', 'Enter a valid email address.'],
+    ])('says next to the field why the invitation to « %s » is not sent', async (email, reason) => {
+        const page = await openPage(membersAnswer('Marie'));
+        const field = page.get<HTMLInputElement>('input[type="email"]');
+        await field.setValue(email);
+        vi.mocked(fetch).mockClear();
+
+        page.get<HTMLButtonElement>('button[type="submit"]').element.click();
+
+        await vi.waitFor(() => expect(page.get('.q-field [role="alert"]').text()).toBe(reason));
+        await flushPromises();
+        expect(document.activeElement).toBe(field.element);
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('empties the field once the invitation is sent, and says so until the next one', async () => {
+        const page = await openPage(membersAnswer('Marie'));
+        const field = page.get<HTMLInputElement>('input[type="email"]');
+        await field.setValue(' paul@example.com ');
+
+        page.get<HTMLButtonElement>('button[type="submit"]').element.click();
+
+        await vi.waitFor(() => expect(page.text()).toContain('Invitation sent'));
+        const sent = vi.mocked(fetch).mock.calls.map(([, init]) => init?.body).find((body) => body !== undefined);
+        expect(JSON.parse(String(sent))).toMatchObject({ email: 'paul@example.com' });
+        expect(field.element.value).toBe('');
+        expect(page.find('.q-field [role="alert"]').exists()).toBe(false);
+
+        await field.setValue('abc');
+        page.get<HTMLButtonElement>('button[type="submit"]').element.click();
+        await vi.waitFor(() => expect(page.get('.q-field [role="alert"]').text()).toBe('Enter a valid email address.'));
+        expect(page.text()).not.toContain('Invitation sent');
     });
 });

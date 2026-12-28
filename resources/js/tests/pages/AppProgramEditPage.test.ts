@@ -1,6 +1,7 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref, shallowRef } from 'vue';
+import AppForm from '../../components/ui/AppForm.vue';
 import AppProgramEditPage from '../../pages/AppProgramEditPage.vue';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
@@ -36,7 +37,10 @@ async function openPage() {
     const wrapper = mountPage(AppProgramEditPage, {
         locale: 'en',
         stubs: {
-            AppProgramForm: { template: '<form><slot name="actions" :isSubmitting="false" :fieldsDisabled="false" /></form>' },
+            AppProgramForm: {
+                components: { AppForm },
+                template: '<AppForm @submit="() => {}"><slot name="actions" :isSubmitting="false" :fieldsDisabled="false" /></AppForm>',
+            },
         },
     });
     await flushPromises();
