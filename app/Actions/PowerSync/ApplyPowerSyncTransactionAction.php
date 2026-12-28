@@ -237,7 +237,8 @@ final class ApplyPowerSyncTransactionAction
 
         BookingLock::trips(
             ...array_values($named('trip_id')),
-            ...Voyage::query()->whereKey($voyageIds)->pluck('trip_id'),
+            // A deleted departure may come back.
+            ...Voyage::withTrashed()->whereKey($voyageIds)->pluck('trip_id'),
             ...Booking::withTrashed()->whereKey($bookingIds)->pluck('trip_id'),
         );
     }

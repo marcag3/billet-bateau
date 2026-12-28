@@ -90,7 +90,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
         $seen = $this->boarding($this->tickets[0]);
         $deletion = $this->deletion([$seen[0]['id']]);
         $this->uploadWithoutNotice([$this->creation(), ...$seen], [$deletion]);
-        $this->assertDatabaseEmpty('voyages');
+        $this->assertDatabaseMissing('voyages', ['deleted_at' => null]);
         $boarding = $this->boarding($this->tickets[1]);
         $this->uploadWithoutNotice([$this->creation(), ...$boarding]);
 
@@ -107,9 +107,11 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
 
         $this->uploadWithoutNotice([$this->deletion([$first[0]['id'], $second['id']])]);
 
-        foreach (['voyages', 'passengers', 'voyage_boat', 'voyage_guide'] as $table) {
-            $this->assertDatabaseEmpty($table);
+        foreach (['voyages', 'voyage_boat', 'voyage_guide'] as $table) {
+            $this->assertDatabaseMissing($table, ['deleted_at' => null]);
         }
+
+        $this->assertDatabaseEmpty('passengers');
     }
 
     public function test_only_the_guests_that_staff_saw_leave_when_the_departure_stays(): void
@@ -143,7 +145,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
             [$this->deletion([])],
         );
 
-        $this->assertDatabaseEmpty('voyages');
+        $this->assertDatabaseMissing('voyages', ['deleted_at' => null]);
     }
 
     public function test_a_departure_that_left_meanwhile_keeps_everyone(): void
@@ -211,7 +213,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
 
         $this->uploadWithoutNotice([['op' => 'DELETE', 'type' => 'voyages', 'id' => $this->trip->getKey()]]);
 
-        $this->assertDatabaseEmpty('voyages');
+        $this->assertDatabaseMissing('voyages', ['deleted_at' => null]);
         $this->assertDatabaseEmpty('passengers');
     }
 

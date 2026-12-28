@@ -40,7 +40,8 @@ final class ApplyVoyageBoatPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $this->assertCanChange($this->existingVoyageOrFail((string) $row->voyage_id), $userId);
+        // Taken off a deleted departure, it does not come back with it.
+        $this->assertCanChange(Voyage::withTrashed()->whereKey($row->voyage_id)->sole(), $userId);
 
         DB::table('voyage_boat')->where('id', $id)->delete();
     }

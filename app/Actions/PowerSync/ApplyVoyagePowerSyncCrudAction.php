@@ -12,7 +12,6 @@ use App\Models\Voyage;
 use App\Models\WaterRoute;
 use App\PowerSync\UploadWarnings;
 use App\Support\Voyages\VoyageAlias;
-use App\Support\Voyages\VoyageCreation;
 use App\Support\Voyages\VoyageLifecycle;
 use App\Support\Voyages\VoyageProgramResolver;
 use Illuminate\Validation\ValidationException;
@@ -81,20 +80,18 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 
         $status = VoyageStatus::from($resolved->status);
         $departure = $this->existingDeparture($id, $resolved->trip_id);
-        $creationId = $resolved->trip_id === null || $dto->creation_id instanceof Optional ? null : $dto->creation_id;
 
         if ($departure !== null) {
             VoyageProgramResolver::assertProgramManaged($departure, $userId);
 
             $this->joinExistingDeparture($departure, $status, $this->cancellationReason($dto));
-            $this->rememberCreation($creationId, $id, $resolved, null);
 
             return;
         }
 
         $isCreatedAsIs = $status === VoyageStatus::Draft || $status === VoyageStatus::Ready;
 
-        $voyage = Voyage::query()->create([
+        $voyage = VoyageLifecycle::create([
             'id' => $id,
             'program_id' => $resolved->program_id,
             'user_id' => $userId,
@@ -104,20 +101,13 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             'started_at' => $dto->started_at instanceof Optional ? null : $dto->started_at,
             'arrived_at' => $dto->arrived_at instanceof Optional ? null : $dto->arrived_at,
             'status' => $isCreatedAsIs ? $status : VoyageStatus::Draft,
+            'creation_id' => $dto->creation_id instanceof Optional ? null : $dto->creation_id,
         ]);
-        $this->rememberCreation($creationId, $id, $resolved, $voyage);
 
         if ($status === VoyageStatus::Cancelled) {
             $this->lifecycle->cancel($voyage, $this->cancellationReason($dto), isCreatedForIt: true);
         } elseif (! $isCreatedAsIs) {
             $this->lifecycle->change($voyage, new VoyagePatchData(status: $status->value));
-        }
-    }
-
-    private function rememberCreation(?string $creationId, string $id, VoyageResolvedPutData $resolved, ?Voyage $created): void
-    {
-        if ($creationId !== null && $resolved->trip_id !== null) {
-            VoyageCreation::remember($creationId, $id, $resolved->trip_id, $resolved->water_route_id, $created);
         }
     }
 

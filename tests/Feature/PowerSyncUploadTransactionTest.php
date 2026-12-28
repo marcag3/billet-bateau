@@ -177,7 +177,7 @@ class PowerSyncUploadTransactionTest extends TestCase
             ->assertJsonPath('results.*.status', array_fill(0, 4, 'rejected'))
             ->assertJsonPath('results.*.errors', array_fill(0, 4, ['boat_id' => ['The boat must belong to the same program as the voyage.']]));
 
-        $this->assertDatabaseEmpty('voyages');
+        $this->assertDatabaseMissing('voyages', ['deleted_at' => null]);
         $this->assertDatabaseEmpty('voyage_boat');
 
         $this->upload([
@@ -198,7 +198,7 @@ class PowerSyncUploadTransactionTest extends TestCase
             ->assertJsonPath('results.5.status', 'applied');
 
         $this->assertDatabaseHas('passengers', ['voyage_id' => $departure->getKey()]);
-        $this->assertDatabaseCount('voyages', 1);
+        $this->assertSame(1, Voyage::query()->count());
     }
 
     /**
@@ -221,7 +221,6 @@ class PowerSyncUploadTransactionTest extends TestCase
 
         $this->assertDatabaseHas('boats', ['id' => $this->boat->getKey(), 'name' => $this->boat->name]);
         $this->assertDatabaseEmpty('voyages');
-        $this->assertDatabaseEmpty('voyage_creations');
         $this->assertDatabaseEmpty('passengers');
     }
 

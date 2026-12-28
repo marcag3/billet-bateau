@@ -11,9 +11,7 @@ use App\Models\Voyage;
 use App\Models\WaterRoute;
 use App\Support\Bookings\BookingLock;
 use App\Support\Voyages\VoyageAlias;
-use App\Support\Voyages\VoyageCreation;
 use App\Support\Voyages\VoyageLifecycle;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -28,8 +26,6 @@ use Spatie\LaravelData\Optional;
  *
  * One for each batch, which says what the device knows of the departure. The entries that the server had received before
  * are in it too, and never asked about.
- *
- * @phpstan-import-type Creation from VoyageCreation
  */
 final class DeletedDepartures
 {
@@ -40,7 +36,6 @@ final class DeletedDepartures
         private readonly array $crud,
         private readonly string $userId,
         private readonly UploadWarnings $uploadWarnings,
-        private readonly PowerSyncUploadRouter $router,
     ) {}
 
     /**
@@ -78,8 +73,7 @@ final class DeletedDepartures
             return false;
         }
 
-        $creation = VoyageCreation::ofVoyage($voyageId);
-        $trip = $creation === null ? null : Trip::query()->whereKey($creation->trip_id)->first();
+        $trip = Voyage::onlyTrashed()->whereKey($departureId)->first()?->trip;
 
         if ($trip === null || $trip->program?->userCanManage($this->userId) !== true) {
             return false;
@@ -95,7 +89,7 @@ final class DeletedDepartures
                 return $this->isDeletedLater($position, $entry->type, $entry->id);
             }
 
-            $departure = $this->bringBack($creation, $position, $voyageId, $trip);
+            $departure = $this->bringBack($departureId, $position, $voyageId);
         }
 
         if ($departure !== null && $departure->getKey() !== $voyageId) {
@@ -106,8 +100,8 @@ final class DeletedDepartures
     }
 
     /**
-     * Keeps the creation of a departure that is refused with the rest of its action, such as a start with a boat that is
-     * gone. A guest who boarded on it, in this action or a later one, then brings it back like a deleted one.
+     * Keeps the departure whose creation is refused with the rest of its action, such as a start with a boat that is gone,
+     * as a deleted one: a guest who boarded on it, in this action or a later one, then brings it back.
      */
     public function rememberRefusedCreation(int $position): void
     {
@@ -131,16 +125,19 @@ final class DeletedDepartures
             return;
         }
 
-        $creationId = $data['creation_id'] ?? null;
-
         BookingLock::trips($trip->getKey());
-        VoyageCreation::remember(
-            Str::isUlid($creationId) ? $creationId : (string) Str::ulid(),
-            $id,
-            $trip->getKey(),
-            $route->getKey(),
-            null,
-        );
+        Voyage::onlyTrashed()->whereKey($id)->whereBelongsTo($trip)->update(['water_route_id' => $route->getKey()]);
+
+        if (Voyage::withTrashed()->whereKey($id)->doesntExist()) {
+            VoyageLifecycle::create([
+                'id' => $id,
+                'program_id' => $trip->program_id,
+                'user_id' => $this->userId,
+                'trip_id' => $trip->getKey(),
+                'water_route_id' => $route->getKey(),
+                'status' => VoyageStatus::Ready,
+            ])->delete();
+        }
     }
 
     /**
@@ -158,7 +155,7 @@ final class DeletedDepartures
             return false;
         }
 
-        $isOfAnother = $departureId !== $entry->id || $this->hasJoinedAnother($position, $entry->id);
+        $isOfAnother = $departureId !== $entry->id || $this->hasJoinedAnother($voyage, $position, $entry->id);
         $seenIds = VoyageDeletionData::validateAndCreate($entry->data ?? [])->seen_passenger_ids;
 
         // Queued before the app said who staff saw: only a batch that also creates the departure tells.
@@ -194,12 +191,11 @@ final class DeletedDepartures
      * Whether the departure that the device created earlier in the batch is not the one on the server: another device
      * had created it before, or has since.
      */
-    private function hasJoinedAnother(int $position, string $voyageId): bool
+    private function hasJoinedAnother(Voyage $voyage, int $position, string $voyageId): bool
     {
-        $created = $this->lastCreation($position, $voyageId);
-        $creation = $created === null ? null : $this->knownCreation($created);
+        $creationId = $this->lastCreationId($position, $voyageId);
 
-        return $creation !== null && $creation->created_voyage_id !== $voyageId;
+        return $creationId !== null && $creationId !== $voyage->creation_id;
     }
 
     /**
@@ -253,26 +249,29 @@ final class DeletedDepartures
     }
 
     /**
-     * @param  Creation  $creation
+     * Ready for its guests, with nothing else. The boat really left when the batch holds its start: the boats and guides of
+     * the batch that were deleted with the departure come back too. Those that the batch still adds after this entry are not
+     * concerned. Null when its route is gone. Must run under the lock of the trip.
      */
-    private function bringBack(object $creation, int $position, string $voyageId, Trip $trip): ?Voyage
+    private function bringBack(string $departureId, int $position, string $voyageId): ?Voyage
     {
-        $voyage = VoyageCreation::bringBack($creation, $voyageId, $trip, $this->userId);
+        $deleted = Voyage::onlyTrashed()->whereKey($departureId)->first();
 
-        if ($voyage === null) {
+        if ($deleted === null) {
             return null;
         }
 
-        if ($this->hasLeft($this->restUntilDeletion($position, $voyageId), $voyageId)) {
-            $this->putCrewBack($position, $voyageId);
-        }
-
-        $created = $this->lastCreation($position, $voyageId);
-        $sentCreation = $created === null ? null : $this->knownCreation($created);
-
-        if ($sentCreation !== null) {
-            VoyageCreation::linkTo($sentCreation->id, $voyage);
-        }
+        $sent = array_slice($this->crud, 0, $position);
+        $voyage = VoyageLifecycle::create([
+            ...$deleted->only(['id', 'program_id', 'trip_id', 'water_route_id']),
+            'user_id' => $this->userId,
+            'status' => VoyageStatus::Ready,
+            // The device may still delete the departure that its creation brought back.
+            'creation_id' => $this->lastCreationId($position, $voyageId),
+        ], $this->hasLeft($this->restUntilDeletion($position, $voyageId), $voyageId) ? [
+            ...$this->idsSent($sent, PowerSyncCrudType::VoyageBoat, $voyageId),
+            ...$this->idsSent($sent, PowerSyncCrudType::VoyageGuide, $voyageId),
+        ] : []);
 
         Log::info('PowerSync upload brought a deleted departure back.', [
             'user_id' => $this->userId,
@@ -280,30 +279,6 @@ final class DeletedDepartures
         ]);
 
         return $voyage;
-    }
-
-    /**
-     * The boat really left, and cannot leave without the boats and guides deleted with the departure. Those that the
-     * batch still adds after this entry are not concerned. One that is no longer in the program is left out: it must not
-     * hold back the guest or the start that needs the departure.
-     */
-    private function putCrewBack(int $position, string $voyageId): void
-    {
-        $sent = array_slice($this->crud, 0, $position);
-        $deletedIds = DeletedRows::forgetLastDeletedCrew([
-            ...$this->idsSent($sent, PowerSyncCrudType::VoyageBoat, $voyageId),
-            ...$this->idsSent($sent, PowerSyncCrudType::VoyageGuide, $voyageId),
-        ]);
-
-        foreach ($sent as $entry) {
-            if (is_array($entry) && ($entry['op'] ?? null) === PowerSyncCrudEntryData::OP_PUT && in_array($entry['id'] ?? null, $deletedIds, true)) {
-                try {
-                    DB::transaction(fn () => $this->router->apply(PowerSyncCrudEntryData::validateAndCreate($entry), $this->userId));
-                } catch (ValidationException) {
-                    continue;
-                }
-            }
-        }
     }
 
     /**
@@ -326,15 +301,13 @@ final class DeletedDepartures
     }
 
     /**
-     * @param  array<string, mixed>  $entry
-     * @return Creation|null
+     * Null when the device created no departure, or is not updated yet and gives no id to its creations.
      */
-    private function knownCreation(array $entry): ?object
+    private function lastCreationId(int $before, string $voyageId): ?string
     {
-        $id = $entry['data']['creation_id'] ?? null;
-        $tripId = $entry['data']['trip_id'] ?? null;
+        $id = $this->lastCreation($before, $voyageId)['data']['creation_id'] ?? null;
 
-        return is_string($id) && is_string($tripId) ? VoyageCreation::find($id, $tripId) : null;
+        return Str::isUlid($id) ? $id : null;
     }
 
     /**

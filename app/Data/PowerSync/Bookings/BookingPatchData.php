@@ -5,6 +5,7 @@ namespace App\Data\PowerSync\Bookings;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
 use App\Data\PowerSync\Support\ColumnRules;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
@@ -40,7 +41,7 @@ final class BookingPatchData extends Data
         return [
             ...ColumnRules::forChange(BookingPutData::rules()),
             'deleted_at' => ['sometimes', 'nullable', 'date'],
-            'cancelled_by_voyage_id' => ['sometimes', 'nullable', 'ulid', 'exists:voyages,id'],
+            'cancelled_by_voyage_id' => ['sometimes', 'nullable', 'ulid', Rule::exists('voyages', 'id')->withoutTrashed()],
             'confirmation_expires_at' => ['sometimes', 'nullable', 'string'],
             'is_email_announced' => ['sometimes', 'nullable', 'boolean'],
         ];

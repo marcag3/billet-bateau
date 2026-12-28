@@ -3,6 +3,7 @@
 namespace App\Data\PowerSync\VoyageGuide;
 
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -20,7 +21,7 @@ final class VoyageGuidePutData extends Data
     public static function rules(): array
     {
         return [
-            'voyage_id' => ['sometimes', 'nullable', 'ulid', 'exists:voyages,id'],
+            'voyage_id' => ['sometimes', 'nullable', 'ulid', Rule::exists('voyages', 'id')->withoutTrashed()],
             'guide_id' => ['sometimes', 'nullable', 'ulid', 'exists:guides,id'],
         ];
     }

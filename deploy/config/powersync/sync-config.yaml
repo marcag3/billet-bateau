@@ -15,9 +15,10 @@ config:
 #
 # PowerSync stops the whole sync of an account whose lookups return more than 1000 rows (PSYNC_S2305), and
 # counts them again for each stream that the device subscribes to, and each program it opened these last days.
-# So each query of program_scope filters on `opened_program_id`, one row at most, and on nothing else: a join would add
-# one lookup per row of the parent. A table without a `program_id` gets one first, which a trigger copies from its
-# parent (`fill_program_id`).
+# So each query of program_scope filters on `opened_program_id`, one row at most, and otherwise only on its own columns:
+# a join would add one lookup per row of the parent. A table without a `program_id` gets one first, which a trigger copies
+# from its parent (`fill_program_id`). So does the `deleted_at` of a departure, on its boats and guides
+# (`follow_deleted_voyage`).
 with:
   member_program_ids: |
     SELECT program_id FROM program_user
@@ -201,7 +202,7 @@ streams:
           voyages.cancelled_from_status,
           voyages.cancellation_reason
         FROM voyages
-        WHERE voyages.program_id IN opened_program_id
+        WHERE voyages.program_id IN opened_program_id AND voyages.deleted_at IS NULL
       - |
         SELECT
           id,
@@ -215,8 +216,8 @@ streams:
       - |
         SELECT id, voyage_id, boat_id
         FROM voyage_boat
-        WHERE voyage_boat.program_id IN opened_program_id
+        WHERE voyage_boat.program_id IN opened_program_id AND voyage_boat.deleted_at IS NULL
       - |
         SELECT id, voyage_id, guide_id
         FROM voyage_guide
-        WHERE voyage_guide.program_id IN opened_program_id
+        WHERE voyage_guide.program_id IN opened_program_id AND voyage_guide.deleted_at IS NULL

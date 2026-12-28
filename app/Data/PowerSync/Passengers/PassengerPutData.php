@@ -5,6 +5,7 @@ namespace App\Data\PowerSync\Passengers;
 use App\Data\PowerSync\Casts\TrimmedNullableStringCast;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
@@ -27,7 +28,7 @@ final class PassengerPutData extends Data
     public static function rules(): array
     {
         return [
-            'voyage_id' => ['required', 'ulid', 'exists:voyages,id'],
+            'voyage_id' => ['required', 'ulid', Rule::exists('voyages', 'id')->withoutTrashed()],
             'name' => ['required', 'string', 'max:255'],
             // Neither has to exist: someone who boarded stays on the manifest when their sale is refused.
             'booking_id' => ['nullable', 'ulid'],

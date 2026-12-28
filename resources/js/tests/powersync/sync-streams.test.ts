@@ -34,12 +34,15 @@ describe('sync streams', () => {
         );
     });
 
-    it('filter each query of a program on this lookup and on nothing else, without a join that would add a lookup per row', () => {
+    it('filter each query of a program on this lookup and on a mark of its own rows, without a join that would add a lookup per row', () => {
+        const marked = ['voyages', 'voyage_boat', 'voyage_guide'];
         const filters = filtersOf(between('\n  program_scope:'));
 
         expect(filters.length).toBeGreaterThan(0);
         for (const [table, filter] of filters) {
-            expect(filter, table).toBe(`WHERE ${table}.program_id IN opened_program_id`);
+            const mark = marked.includes(table) ? ` AND ${table}.deleted_at IS NULL` : '';
+
+            expect(filter, table).toBe(`WHERE ${table}.program_id IN opened_program_id${mark}`);
         }
     });
 

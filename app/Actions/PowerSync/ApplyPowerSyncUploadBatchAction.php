@@ -5,7 +5,6 @@ namespace App\Actions\PowerSync;
 use App\Data\PowerSync\PowerSyncUploadBatchResultData;
 use App\PowerSync\DeletedDepartures;
 use App\PowerSync\ModifiedBookings;
-use App\PowerSync\PowerSyncUploadRouter;
 use App\PowerSync\UploadChange;
 use App\PowerSync\UploadJournal;
 use App\PowerSync\UploadWarnings;
@@ -17,7 +16,6 @@ final class ApplyPowerSyncUploadBatchAction
     use AsAction;
 
     public function __construct(
-        private readonly PowerSyncUploadRouter $router,
         private readonly ModifiedBookings $modifiedBookings,
         private readonly UploadWarnings $uploadWarnings,
         private readonly ApplyPowerSyncTransactionAction $applyTransaction,
@@ -38,7 +36,7 @@ final class ApplyPowerSyncUploadBatchAction
     {
         $crud = is_array($payload['crud'] ?? null) ? array_values($payload['crud']) : [];
         $journal = UploadJournal::of($userId, $payload['client_id'] ?? null);
-        $deletedDepartures = new DeletedDepartures($crud, $userId, $this->uploadWarnings, $this->router);
+        $deletedDepartures = new DeletedDepartures($crud, $userId, $this->uploadWarnings);
         $outcomes = [];
         $this->modifiedBookings->startBatch();
 

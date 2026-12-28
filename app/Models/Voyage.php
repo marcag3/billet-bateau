@@ -11,7 +11,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * A deleted departure is only marked, as someone who boarded on it may still bring it back: see `VoyageLifecycle`. In the
+ * database, the trigger `follow_deleted_voyage` takes its passengers off, and marks its boats and guides with it.
+ */
 class Voyage extends Model
 {
     use CountsPeople;
@@ -20,6 +25,7 @@ class Voyage extends Model
     use HasFactory;
 
     use HasUlids;
+    use SoftDeletes;
 
     /** Also the limit of the field in `useCancellationDialogs.ts`. */
     public const int CANCELLATION_REASON_MAX_LENGTH = 150;
@@ -36,6 +42,7 @@ class Voyage extends Model
         'status',
         'cancelled_from_status',
         'cancellation_reason',
+        'creation_id',
         'created_at',
         'updated_at',
     ];

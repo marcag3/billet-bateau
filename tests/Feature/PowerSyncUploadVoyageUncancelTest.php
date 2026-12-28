@@ -232,7 +232,7 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
         ])->assertOk()->assertJsonPath('results.*.status', ['applied', 'applied']);
         $this->artisan('bookings:send-departure-reminders')->assertSuccessful();
 
-        $this->assertDatabaseMissing('voyages', ['trip_id' => $trip->getKey()]);
+        $this->assertDatabaseMissing('voyages', ['trip_id' => $trip->getKey(), 'deleted_at' => null]);
         $this->assertFalse($booking->refresh()->trashed());
         $this->assertFalse($trip->refresh()->isPubliclyBookable());
         Notification::assertSentOnDemandTimes(TripCancellationNotification::class, 1);
@@ -331,7 +331,7 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
             ],
         ])->assertOk();
 
-        $this->assertDatabaseMissing('voyages', ['id' => $voyageId]);
+        $this->assertSoftDeleted('voyages', ['id' => $voyageId]);
         $booking->refresh();
         $this->assertFalse($booking->trashed());
         $this->assertNull($booking->cancelled_by_voyage_id);

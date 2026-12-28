@@ -94,6 +94,31 @@ final class VoyageLifecycle
     }
 
     /**
+     * Creates the departure. A deleted one with its id gives it its place, and leaves nothing on it but the boats and guides
+     * named here. Must run under the lock of the trip.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  list<string>  $crewIds  Of `voyage_boat` and `voyage_guide`: those that come back with the departure.
+     */
+    public static function create(array $attributes, array $crewIds = []): Voyage
+    {
+        $deleted = Voyage::onlyTrashed()->whereKey($attributes['id'])->where('program_id', $attributes['program_id'])->first();
+
+        if ($deleted === null) {
+            return Voyage::query()->create($attributes);
+        }
+
+        foreach (['voyage_boat', 'voyage_guide'] as $table) {
+            DB::table($table)->where('voyage_id', $deleted->getKey())->whereNotIn('id', $crewIds)->delete();
+        }
+
+        $nothing = array_fill_keys(array_keys($deleted->getAttributes()), null);
+        $deleted->forceFill([...$nothing, ...$attributes, 'created_at' => now(), 'updated_at' => now()])->save();
+
+        return $deleted;
+    }
+
+    /**
      * @throws ValidationException
      */
     public function delete(Voyage $voyage): void

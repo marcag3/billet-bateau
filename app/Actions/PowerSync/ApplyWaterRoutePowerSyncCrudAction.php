@@ -5,6 +5,7 @@ namespace App\Actions\PowerSync;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePatchData;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePreparation;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePutData;
+use App\Models\Voyage;
 use App\Models\WaterRoute;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
@@ -49,6 +50,8 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
+        // Without its route, a deleted departure does not come back.
+        Voyage::onlyTrashed()->whereBelongsTo($route)->forceDelete();
         $route->delete();
     }
 

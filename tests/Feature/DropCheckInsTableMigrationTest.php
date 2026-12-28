@@ -20,8 +20,7 @@ class DropCheckInsTableMigrationTest extends TestCase
 
     public function test_the_table_leaves_with_its_deleted_rows_and_the_passengers_stay(): void
     {
-        $migration = $this->migration();
-        $migration->down();
+        $migration = $this->rolledBackMigration();
         $voyage = Voyage::factory()->forTrip(Trip::factory()->create())->create();
         $checkInId = $this->checkIn($voyage);
         $passenger = $this->passengerOf($checkInId, $voyage);
@@ -39,8 +38,7 @@ class DropCheckInsTableMigrationTest extends TestCase
 
     public function test_a_note_or_a_check_in_without_a_passenger_stops_the_migration_and_is_named(): void
     {
-        $migration = $this->migration();
-        $migration->down();
+        $migration = $this->rolledBackMigration();
         $voyage = Voyage::factory()->forTrip(Trip::factory()->create())->create();
         [$plain, $withNote, $withoutPassenger] = [$this->checkIn($voyage), $this->checkIn($voyage, 'Wheelchair'), $this->checkIn($voyage)];
         $this->passengerOf($plain, $voyage);
@@ -76,8 +74,13 @@ class DropCheckInsTableMigrationTest extends TestCase
         return $passenger;
     }
 
-    private function migration(): Migration
+    private function rolledBackMigration(): Migration
     {
-        return require database_path('migrations/2026_12_27_111909_drop_check_ins_table.php');
+        // Drops `deleted_rows`, which this one fills.
+        (require database_path('migrations/2026_12_28_204229_mark_deleted_voyages_instead_of_erasing_them.php'))->down();
+        $migration = require database_path('migrations/2026_12_27_111909_drop_check_ins_table.php');
+        $migration->down();
+
+        return $migration;
     }
 }

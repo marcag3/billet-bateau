@@ -76,7 +76,7 @@ TRIPS = """
         (SELECT count(DISTINCT coalesce(booking_ticket_id, passengers.id)) FROM passengers WHERE voyage_id = voyages.id) AS boarded,
         ARRAY(SELECT contact_name FROM bookings WHERE trip_id = trips.id AND deleted_at IS NULL ORDER BY id) AS contacts
     FROM trips JOIN programs ON programs.id = trips.program_id JOIN products ON products.id = trips.product_id
-        LEFT JOIN voyages ON voyages.trip_id = trips.id
+        LEFT JOIN voyages ON voyages.trip_id = trips.id AND voyages.deleted_at IS NULL
     WHERE trips.program_id = %s AND trips.scheduled_departure_at > now() - interval '1 day'
     ORDER BY trips.scheduled_departure_at
 """

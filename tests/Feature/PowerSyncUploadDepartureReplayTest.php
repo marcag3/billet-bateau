@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Yaml\Yaml;
 use Tests\Support\NumbersUploads;
 use Tests\TestCase;
 
@@ -213,8 +214,6 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
             $this->start(),
         ];
         $this->uploadWithoutNotice(array_slice($crud, 0, 4), [$this->entry('DELETE', 'voyage_boat', $takenOff['id'])]);
-        // The clock of the database stands still during a test.
-        DB::table('deleted_rows')->where('id', $takenOff['id'])->update(['deleted_at' => now()->subMinute()]);
         $this->deleteDeparture();
 
         $this->uploadWithoutNotice($crud, $crud);
@@ -222,6 +221,145 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $voyage = Voyage::query()->sole();
         $this->assertSame([$otherBoat->getKey()], $voyage->boats->modelKeys());
         $this->assertSame([$this->guide->getKey()], $voyage->guides->modelKeys());
+    }
+
+    public function test_a_device_can_still_delete_the_departure_that_its_guest_brought_back(): void
+    {
+        $crud = [$this->creation(), ...$this->boarding()];
+        $this->uploadWithoutNotice([$crud[0]]);
+        $this->deleteDeparture();
+
+        $this->uploadWithoutNotice([...$crud, $this->entry('DELETE', 'voyages', $this->trip->getKey(), ['seen_passenger_ids' => [$crud[1]['id']]])]);
+
+        $this->assertNoDeparture();
+    }
+
+    #[DataProvider('momentsToTakeTheOnlyBoatOff')]
+    public function test_a_trip_that_left_stays_deleted_when_staff_had_taken_its_only_boat_off(bool $isBeforeTheDeletion): void
+    {
+        $crud = [$this->creation(), ...$this->crew()];
+        $takenOff = $this->entry('DELETE', 'voyage_boat', $crud[1]['id']);
+        $this->uploadWithoutNotice($crud, $isBeforeTheDeletion ? [$takenOff] : []);
+        $this->deleteDeparture();
+
+        $this->upload([...$crud, $takenOff, $this->start()])
+            ->assertJsonPath('results.*.status', [...array_fill(0, 4, 'applied'), 'rejected'])
+            ->assertJsonPath('results.4.errors.voyage', ['At least one boat must be assigned before departure.']);
+
+        $this->assertNoDeparture();
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function momentsToTakeTheOnlyBoatOff(): array
+    {
+        return ['before the deletion' => [true], 'offline, on a departure already deleted' => [false]];
+    }
+
+    public function test_a_departure_created_again_on_purpose_keeps_nothing_of_the_deleted_one(): void
+    {
+        $old = [$this->creation(), ...$this->crew()];
+        $this->uploadWithoutNotice($old, [
+            $this->start(),
+            $this->entry('PATCH', 'voyages', $this->trip->getKey(), ['scheduled_departure_at' => self::STARTED_AT]),
+            $this->undoStart(),
+        ]);
+        Voyage::query()->sole()->update(['started_at' => now(), 'cancellation_reason' => 'Wind']);
+        $this->deleteDeparture();
+        $new = $this->creation(status: 'draft');
+
+        $this->uploadWithoutNotice([$new]);
+
+        $voyage = Voyage::query()->sole();
+        $this->assertSame([null, null, null, null, null], array_values($voyage->only([
+            'scheduled_departure_at', 'started_at', 'arrived_at', 'cancelled_from_status', 'cancellation_reason',
+        ])));
+        $this->assertSame([VoyageStatus::Draft, $new['data']['creation_id']], [$voyage->status, $voyage->creation_id]);
+        $this->assertDatabaseEmpty('voyage_boat');
+        $this->assertDatabaseEmpty('voyage_guide');
+
+        // Its boats and guides are those of another departure now, even once this one is deleted too.
+        $this->deleteDeparture();
+        $this->upload([...$old, $this->start()])->assertJsonPath('results.3.status', 'rejected');
+        $this->assertNoDeparture();
+    }
+
+    /**
+     * The app offers these deletions, since nothing that it shows uses the row any more.
+     */
+    #[DataProvider('rowsOfADeletedDeparture')]
+    public function test_what_only_a_deleted_departure_used_can_be_deleted(string $type, bool $isDepartureLost): void
+    {
+        $crud = [$this->creation(), ...$this->crew()];
+        $this->uploadWithoutNotice($crud);
+        $this->deleteDeparture();
+        $this->ticket->delete();
+        $this->booking->forceDelete();
+        $id = match ($type) {
+            'water_routes' => $this->trip->product->water_route_id,
+            'trips' => $this->trip->getKey(),
+            'boats' => $this->boat->getKey(),
+            'guides' => $this->guide->getKey(),
+        };
+
+        $this->uploadWithoutNotice([$this->entry('DELETE', $type, $id)]);
+
+        $this->assertDatabaseMissing($type, ['id' => $id]);
+        $this->assertDatabaseCount('voyages', $isDepartureLost ? 0 : 1);
+        $this->upload([$this->entry('PUT', 'passengers', (string) Str::ulid(), ['voyage_id' => $this->trip->getKey(), 'name' => 'Luc Roy'])])
+            ->assertJsonPath('results.0.status', $isDepartureLost ? 'rejected' : 'applied');
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function rowsOfADeletedDeparture(): array
+    {
+        return [
+            'route' => ['water_routes', true],
+            'trip' => ['trips', true],
+            'boat' => ['boats', false],
+            'guide' => ['guides', false],
+        ];
+    }
+
+    public function test_a_deleted_departure_is_absent_from_what_staff_and_guests_see(): void
+    {
+        $this->uploadWithoutNotice([$this->creation(), ...$this->crew()]);
+        $duplicate = Voyage::factory()->forTrip($this->trip)->create(['status' => VoyageStatus::Ready]);
+        $this->assertSame(['voyages' => 2, 'voyage_boat' => 1, 'voyage_guide' => 1], $this->countSynced());
+        $this->assertFalse($this->trip->isPubliclyBookable());
+        $this->booking->forceFill(['cancelled_by_voyage_id' => $this->trip->getKey()])->save();
+
+        $this->uploadWithoutNotice([$this->deletion()], [$this->deletion($duplicate->getKey())]);
+
+        $this->assertSame(['voyages' => 0, 'voyage_boat' => 0, 'voyage_guide' => 0], $this->countSynced());
+        $this->assertNull($this->trip->currentVoyage());
+        $this->assertTrue($this->trip->isPubliclyBookable());
+        $this->assertSame(1, Trip::query()->publiclyBookable()->count());
+        $this->assertNull($this->booking->refresh()->cancelled_by_voyage_id);
+        $this->assertEmpty($this->boat->voyages);
+        $this->assertEmpty($this->guide->voyages);
+        $this->artisan('voyages:duplicates')->expectsOutput('Every trip has at most one departure.');
+    }
+
+    /**
+     * The rows that the queries of PowerSync find for the program.
+     *
+     * @return array<string, int>
+     */
+    private function countSynced(): array
+    {
+        $config = Yaml::parseFile(base_path('deploy/config/powersync/sync-config.yaml'));
+        $counts = [];
+
+        foreach (['voyages', 'voyage_boat', 'voyage_guide'] as $table) {
+            $query = array_find($config['streams']['program_scope']['queries'], static fn (string $query): bool => str_contains($query, "FROM {$table}\n"));
+            $counts[$table] = count(DB::select(str_replace('IN opened_program_id', '= ?', $query), [$this->trip->program_id]));
+        }
+
+        return $counts;
     }
 
     public function test_a_guest_alone_brings_the_departure_back_without_the_boat_and_guide_deleted_with_it(): void
@@ -431,7 +569,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
 
         // The creation was received before.
         $errors = array_slice($this->upload($deleted)->assertJsonPath('results.*.status', ['applied', ...array_fill(0, 4, 'rejected')])->json('results.*.errors'), 1);
-        DB::table('voyage_creations')->delete();
+        Voyage::onlyTrashed()->sole()->forceDelete();
 
         $this->assertSame(array_slice($this->upload($crud())->json('results.*.errors'), 1), $errors);
         $this->assertNoDeparture();
@@ -473,9 +611,11 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
 
     private function assertNoDeparture(): void
     {
-        foreach (['voyages', 'passengers', 'voyage_boat', 'voyage_guide'] as $table) {
-            $this->assertDatabaseEmpty($table);
+        foreach (['voyages', 'voyage_boat', 'voyage_guide'] as $table) {
+            $this->assertDatabaseMissing($table, ['deleted_at' => null]);
         }
+
+        $this->assertDatabaseEmpty('passengers');
     }
 
     private function assertOnlyOnBoard(string $passengerId): void
