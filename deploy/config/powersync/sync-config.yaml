@@ -11,14 +11,20 @@
 config:
   edition: 3
 
-# Shared CTE — single SELECT only (no UNION).
+# Shared CTEs — single SELECT only (no UNION).
+#
+# PowerSync stops the whole sync of an account whose lookups return more than 1000 rows (PSYNC_S2305), and
+# counts them again for each stream that the device subscribes to, and each program it opened these last days.
+# So program_scope looks up `opened_program_id`, one row at most, and never the list of programs.
+# Its queries that join a parent still add one row per booking, voyage and template day of these programs.
 with:
-  accessible_program_ids: |
-    SELECT id AS program_id FROM programs
-    WHERE id IN (
-      SELECT program_id FROM program_user
-      WHERE user_id = auth.user_id()
-    )
+  member_program_ids: |
+    SELECT program_id FROM program_user
+    WHERE user_id = auth.user_id()
+  opened_program_id: |
+    SELECT program_id FROM program_user
+    WHERE user_id = auth.user_id()
+      AND program_id = subscription.parameter('program_id')
 
 streams:
   user_scope:
@@ -49,7 +55,7 @@ streams:
           banner_etag,
           banner_uploaded_at
         FROM programs
-        WHERE id IN accessible_program_ids
+        WHERE id IN member_program_ids
       - |
         SELECT
           program_id || '.' || user_id AS id,
@@ -73,13 +79,11 @@ streams:
           banner_etag,
           banner_uploaded_at
         FROM boat_types
-        WHERE boat_types.program_id = subscription.parameter('program_id')
-          AND boat_types.program_id IN accessible_program_ids
+        WHERE boat_types.program_id IN opened_program_id
       - |
         SELECT id, boat_type_id, program_id, name, capacity, notes
         FROM boats
-        WHERE boats.program_id = subscription.parameter('program_id')
-          AND boats.program_id IN accessible_program_ids
+        WHERE boats.program_id IN opened_program_id
       - |
         SELECT
           id,
@@ -95,8 +99,7 @@ streams:
           banner_etag,
           banner_uploaded_at
         FROM products
-        WHERE products.program_id = subscription.parameter('program_id')
-          AND products.program_id IN accessible_program_ids
+        WHERE products.program_id IN opened_program_id
       - |
         SELECT
           id,
@@ -105,8 +108,7 @@ streams:
           scheduled_departure_at,
           ticket_setup
         FROM trips
-        WHERE trips.program_id = subscription.parameter('program_id')
-          AND trips.program_id IN accessible_program_ids
+        WHERE trips.program_id IN opened_program_id
       - |
         SELECT
           id,
@@ -119,8 +121,7 @@ streams:
           depends_on_ticket_type_id,
           max_per_reference_ticket
         FROM ticket_types
-        WHERE ticket_types.program_id = subscription.parameter('program_id')
-          AND ticket_types.program_id IN accessible_program_ids
+        WHERE ticket_types.program_id IN opened_program_id
       - |
         SELECT
           booking_tickets.id,
@@ -134,8 +135,7 @@ streams:
           booking_tickets.released_at
         FROM booking_tickets
         INNER JOIN bookings ON bookings.id = booking_tickets.booking_id
-        WHERE bookings.program_id = subscription.parameter('program_id')
-          AND bookings.program_id IN accessible_program_ids
+        WHERE bookings.program_id IN opened_program_id
       - |
         SELECT
           id,
@@ -150,8 +150,7 @@ streams:
           attendance_confirmed_at,
           confirmation_expires_at
         FROM bookings
-        WHERE bookings.program_id = subscription.parameter('program_id')
-          AND bookings.program_id IN accessible_program_ids
+        WHERE bookings.program_id IN opened_program_id
       - |
         SELECT
           id,
@@ -161,18 +160,15 @@ streams:
           duration_minutes,
           preparation_minutes
         FROM water_routes
-        WHERE water_routes.program_id = subscription.parameter('program_id')
-          AND water_routes.program_id IN accessible_program_ids
+        WHERE water_routes.program_id IN opened_program_id
       - |
         SELECT id, program_id, name, staff_user_id
         FROM guides
-        WHERE guides.program_id = subscription.parameter('program_id')
-          AND guides.program_id IN accessible_program_ids
+        WHERE guides.program_id IN opened_program_id
       - |
         SELECT id, program_id, name
         FROM template_days
-        WHERE template_days.program_id = subscription.parameter('program_id')
-          AND template_days.program_id IN accessible_program_ids
+        WHERE template_days.program_id IN opened_program_id
       - |
         SELECT
           template_day_slots.id,
@@ -187,13 +183,11 @@ streams:
           template_day_slots.ticket_setup
         FROM template_day_slots
         INNER JOIN template_days ON template_days.id = template_day_slots.template_day_id
-        WHERE template_days.program_id = subscription.parameter('program_id')
-          AND template_days.program_id IN accessible_program_ids
+        WHERE template_days.program_id IN opened_program_id
       - |
         SELECT id, program_id, template_day_id, service_date
         FROM template_day_dates
-        WHERE template_day_dates.program_id = subscription.parameter('program_id')
-          AND template_day_dates.program_id IN accessible_program_ids
+        WHERE template_day_dates.program_id IN opened_program_id
       - |
         SELECT
           voyages.id,
@@ -208,8 +202,7 @@ streams:
           voyages.cancelled_from_status,
           voyages.cancellation_reason
         FROM voyages
-        WHERE voyages.program_id = subscription.parameter('program_id')
-          AND voyages.program_id IN accessible_program_ids
+        WHERE voyages.program_id IN opened_program_id
       - |
         SELECT
           passengers.id,
@@ -220,8 +213,7 @@ streams:
           passengers.notes
         FROM passengers
         INNER JOIN voyages ON voyages.id = passengers.voyage_id
-        WHERE voyages.program_id = subscription.parameter('program_id')
-          AND voyages.program_id IN accessible_program_ids
+        WHERE voyages.program_id IN opened_program_id
       - |
         SELECT
           voyage_boat.id,
@@ -229,8 +221,7 @@ streams:
           voyage_boat.boat_id
         FROM voyage_boat
         INNER JOIN voyages ON voyages.id = voyage_boat.voyage_id
-        WHERE voyages.program_id = subscription.parameter('program_id')
-          AND voyages.program_id IN accessible_program_ids
+        WHERE voyages.program_id IN opened_program_id
       - |
         SELECT
           voyage_guide.id,
@@ -238,5 +229,4 @@ streams:
           voyage_guide.guide_id
         FROM voyage_guide
         INNER JOIN voyages ON voyages.id = voyage_guide.voyage_id
-        WHERE voyages.program_id = subscription.parameter('program_id')
-          AND voyages.program_id IN accessible_program_ids
+        WHERE voyages.program_id IN opened_program_id

@@ -12,7 +12,9 @@
 
 `activeProgramIdRef` in `resources/js/powersync/powersync-runtime-state.ts` drives the `program_scope` subscription, in `streams.ts`. The router guard in `resources/js/router/index.ts` sets it on routes with `meta.requiresSelectedProgram`.
 
-**Symptom: no program-scoped data appears, even though PostgreSQL has it.** That means `program_scope` was never subscribed. Check that `activeProgramIdRef` is set and that the `accessible_program_ids` CTE includes the user's programs.
+**Symptom: no program-scoped data appears, even though PostgreSQL has it.** That means `program_scope` was never subscribed. Check that `activeProgramIdRef` is set and that `program_user` has the user in this program: the `opened_program_id` CTE returns nothing otherwise.
+
+**Symptom: the whole sync of an account stops, with `PSYNC_S2305`.** Its lookups returned more than 1000 rows. The comment of the CTEs in `sync-config.yaml` says what counts, and the log of the `powersync` service gives the rows of each lookup.
 
 ## Uploads
 
