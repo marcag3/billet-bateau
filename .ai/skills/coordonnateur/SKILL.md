@@ -52,6 +52,7 @@ A report is a claim. Check it yourself, and send a defect back to the same subag
 
 - `git log origin/staging..` lists only this ticket's commits, and nothing of it is left in the tree. Files of another session stay as they are.
 - Read every page of `docs/agents/review-diff.sh <page>`, up to « the end ».
+- Run the `mattpocock-skills:code-review` skill since `origin/staging`. Its spec is the ticket with the user's decisions: give both to the Spec reviewer. The reviewers only read. Weigh each finding against the code: a broken standard, or a requirement missed, wrong or never asked for, is a defect; a smell is one when its fix makes this ticket's code simpler. Check the diff of each fix yourself, without a second review.
 - `docs/agents/check-commit.sh` ends with « OK ». « Already checked » counts: the subagent ran it on the same files.
 - Try what a user would see and the report says was not tried, the phone size above all.
 - A `Deploy:` trailer says what the deploy needs (`AGENTS.md`, Commits).
