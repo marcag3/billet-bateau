@@ -7,6 +7,13 @@ import { ref, toValue, type MaybeRefOrGetter, type Ref } from 'vue';
  */
 export type RefusedFields = Record<string, { value: unknown; message: string }>;
 
+/** What the server said of this value, when it refused it. */
+export function refusalOf(refusedFields: RefusedFields, field: string, value: unknown): string | undefined {
+    const refused = refusedFields[field];
+
+    return refused?.value === value ? refused?.message : undefined;
+}
+
 /**
  * Bind vee-validate `defineField` to Quasar input props (`error`, `errorMessage`).
  * The error shows once the focus has left the field. In a test, call `focus()` and `blur()` on the input
@@ -18,8 +25,7 @@ export function createQuasarFieldBinder<
 >(defineField: FormContext<TValues, TOutput>['defineField'], refusedFields: Ref<RefusedFields> = ref({})) {
     return function quasarField<TPath extends Path<TValues>>(path: MaybeRefOrGetter<TPath>) {
         return defineField(path, (state) => {
-            const refused = refusedFields.value[toValue(path)];
-            const refusal = refused?.value === state.value ? refused?.message : undefined;
+            const refusal = refusalOf(refusedFields.value, toValue(path), state.value);
 
             return {
                 props: {

@@ -258,6 +258,76 @@ describe('errors of a public booking', () => {
         await vi.waitFor(() => expect(errorsOf(wrapper)).toEqual(['Contact name is required.', 'Réponse trop longue.']));
     });
 
+    it('keeps the refusal of an answer while the guest corrects another one', async () => {
+        const questions = [QUESTION, 'Quel est votre âge ?'];
+        const answerOne = mocks.fetchPublicJson.getMockImplementation()!;
+        mocks.fetchPublicJson.mockImplementation(async (path: string) => {
+            const { data } = await answerOne(path);
+            return { data: { ...data, ...(data.booking_questions && { booking_questions: questions }) } };
+        });
+        const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });
+        const answer = (question: string) => wrapper.get(`[aria-label="${question}"]`);
+        await answer(questions[1]!).setValue('Vieux');
+        const errors = { 'custom_answers.0': ['Première refusée.'], 'custom_answers.1': ['Deuxième refusée.'] };
+        mocks.postPublicJson.mockRejectedValue(new JsonRequestError('Première refusée.', 422, errors));
+        await book(wrapper);
+        expect(errorsOf(wrapper)).toEqual(['Première refusée.', 'Deuxième refusée.']);
+
+        await answer(questions[0]!).setValue('Oui');
+
+        await vi.waitFor(() => expect(errorsOf(wrapper)).toEqual(['Deuxième refusée.']));
+    });
+
+    describe('in another program, opened from the history of the browser', () => {
+        const errors = { contact_email: ['Trop de réservations.'], 'custom_answers.0': ['Réponse trop longue.'] };
+        const refusal = new JsonRequestError('Trop de réservations.', 422, errors);
+
+        async function openOtherProgram(wrapper: VueWrapper): Promise<void> {
+            keepPublicBooking('program-2', {
+                tripId: 'trip-1',
+                ticketQuantities: { adult: 1 },
+                contact: CONTACT,
+                answers: { [QUESTION]: 'Non' },
+                bookings: [],
+            });
+            await wrapper.setProps({ identifier: 'program-2' });
+            await flushPromises();
+            expect(wrapper.get<HTMLInputElement>('input[type="email"]').element.value).toBe(CONTACT.contact_email);
+        }
+
+        beforeEach(() => {
+            const answerOne = mocks.fetchPublicJson.getMockImplementation()!;
+            mocks.fetchPublicJson.mockImplementation(async (path: string) =>
+                path.endsWith('/program-2') ? { data: { id: 'program-2', name: 'Program Two' } } : answerOne(path),
+            );
+        });
+
+        it('shows nothing of what the first one refused', async () => {
+            const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });
+            mocks.postPublicJson.mockRejectedValue(refusal);
+            await book(wrapper);
+            expect(errorsOf(wrapper)).toHaveLength(2);
+
+            await openOtherProgram(wrapper);
+
+            expect(errorsOf(wrapper)).toEqual([]);
+        });
+
+        it('shows nothing of a refusal that comes after', async () => {
+            const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });
+            let refuse = (_error: Error): void => {};
+            mocks.postPublicJson.mockReturnValue(new Promise((_resolve, reject) => (refuse = reject)));
+            await wrapper.get('form').trigger('submit');
+            await vi.waitFor(() => expect(mocks.postPublicJson).toHaveBeenCalled());
+
+            await openOtherProgram(wrapper);
+            refuse(refusal);
+            await flushPromises();
+
+            expect(errorsOf(wrapper)).toEqual([]);
+        });
+    });
+
     it('says again in the new language why the booking failed', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });

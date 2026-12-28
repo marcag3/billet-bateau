@@ -130,7 +130,7 @@ import {
     createPublicBookingContactFormSchema,
     type PublicBookingContactFormValues,
 } from '../models/public-booking/public-booking.validation';
-import { createQuasarFieldBinder, type RefusedFields } from '../validation/quasar-vee-fields';
+import { createQuasarFieldBinder, refusalOf, type RefusedFields } from '../validation/quasar-vee-fields';
 import { DEFAULT_COUNTRY_CODE } from '../composables/useCountryOptions';
 import type {
     BookingOptionsPayload,
@@ -202,8 +202,8 @@ const account = ref<string | null | undefined>();
 const customAnswers = ref<string[]>([]);
 /** Contact fields and questions that the guest filled, chose or erased: nothing else fills them. */
 const changedFields = ref<string[]>([]);
-/** From the server, by index of the question. */
-const refusedAnswers = ref<Record<number, string>>({});
+/** By the server, by contact field or question. */
+const refusedFields = ref<RefusedFields>({});
 const showsAnswerErrors = ref(false);
 
 const BLANK_CONTACT = {
@@ -227,7 +227,6 @@ const {
     initialValues: BLANK_CONTACT,
 });
 
-const refusedFields = ref<RefusedFields>({});
 const quasarField = createQuasarFieldBinder(defineField, refusedFields);
 const [contactName, contactNameProps] = quasarField('contact_name');
 const [contactEmail, contactEmailProps] = quasarField('contact_email');
@@ -249,8 +248,13 @@ const answerValidation = computed(() =>
     }),
 );
 /** What was typed shows its error at once, an empty field only when the guest books. */
-const customAnswerErrors = computed(() => ({
-    ...refusedAnswers.value,
+const customAnswerErrors = computed((): Record<number, string> => ({
+    ...Object.fromEntries(
+        customQuestions.value.flatMap((question, index) => {
+            const refusal = refusalOf(refusedFields.value, question, customAnswers.value[index]);
+            return refusal === undefined ? [] : [[index, refusal]];
+        }),
+    ),
     ...Object.fromEntries(
         Object.entries(answerValidation.value.errors).filter(
             ([index]) => showsAnswerErrors.value || customAnswers.value[Number(index)]?.trim(),
@@ -374,6 +378,7 @@ async function load(): Promise<void> {
     bookingOptionsData.value = null;
     noticeKey.value = '';
     submitError.value = '';
+    refusedFields.value = {};
     forgetPrefill();
     resetTripFilters();
 
@@ -535,14 +540,18 @@ const book = handleSubmit(async (values) => {
 
     try {
         const j = await postPublicJson(store.url(props.identifier), payload);
+        if (identifier !== props.identifier) {
+            return;
+        }
         if (j && typeof j === 'object' && 'data' in j && (j as { data: unknown }).data) {
-            if (identifier === props.identifier) {
-                await finishBooking((j as { data: CreatedBookingPayload }).data);
-            }
+            await finishBooking((j as { data: CreatedBookingPayload }).data);
         } else {
             submitError.value = () => t('publicBooking.bookFailed');
         }
     } catch (error) {
+        if (identifier !== props.identifier) {
+            return;
+        }
         if (!(error instanceof JsonRequestError && showRefusedFields(error.fieldErrors))) {
             // Only the program can be missing: a trip or a ticket type that is gone is a refused field.
             submitError.value = () =>
@@ -558,11 +567,12 @@ function showRefusedFields(errors: Record<string, string[]>): boolean {
     let hasFieldForAll = Object.keys(errors).length > 0;
     for (const [key, [message]] of Object.entries(errors)) {
         const field = CONTACT_FIELDS.find((name) => name === key);
-        const answerIndex = /^custom_answers\.(\d+)$/.exec(key)?.[1];
+        const answerIndex = Number(/^custom_answers\.(\d+)$/.exec(key)?.[1]);
+        const question = customQuestions.value[answerIndex];
         if (field !== undefined) {
             refusedFields.value[field] = { value: contactValues[field], message };
-        } else if (answerIndex !== undefined && Number(answerIndex) < customQuestions.value.length) {
-            refusedAnswers.value[Number(answerIndex)] = message;
+        } else if (question !== undefined) {
+            refusedFields.value[question] = { value: customAnswers.value[answerIndex], message };
         } else {
             hasFieldForAll = false;
         }
@@ -574,7 +584,6 @@ function showRefusedFields(errors: Record<string, string[]>): boolean {
 async function onContactSubmit(event?: Event): Promise<void> {
     submitError.value = '';
     refusedFields.value = {};
-    refusedAnswers.value = {};
     showsAnswerErrors.value = true;
     await book(event);
 }
@@ -617,14 +626,6 @@ watch(
         void load();
     },
     { immediate: true },
-);
-
-watch(
-    customAnswers,
-    () => {
-        refusedAnswers.value = {};
-    },
-    { deep: true },
 );
 
 watch(requestedTripId, (id) => {
