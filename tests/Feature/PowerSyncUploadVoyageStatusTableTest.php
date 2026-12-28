@@ -36,23 +36,23 @@ class PowerSyncUploadVoyageStatusTableTest extends TestCase
     /** Accepted, and nothing changes. */
     private const string DONE = 'already done';
 
-    private const string ARRIVED = 'A completed departure cannot be modified.';
+    private const string ARRIVED = 'A completed voyage cannot be modified.';
 
-    private const string LEFT = 'This departure left before this change: it stays under way.';
+    private const string LEFT = 'This voyage left before this change: it stays under way.';
 
     private const string TOO_LATE_TO_CANCEL = 'This trip cannot be cancelled after departure.';
 
-    private const string CANCELLED_MEANWHILE = 'This departure was cancelled meanwhile: it stays cancelled.';
+    private const string CANCELLED_MEANWHILE = 'This voyage was cancelled meanwhile: it stays cancelled.';
 
-    private const string CANNOT_START = 'This departure was cancelled and cannot start. Restore it first.';
+    private const string CANNOT_START = 'This voyage was cancelled and cannot start. Restore it first.';
 
-    private const string NOT_ON_WATER = 'Only an underway departure can be marked as arrived.';
+    private const string NOT_ON_WATER = 'Only an underway voyage can be marked as arrived.';
 
     private const string NO_START = 'A departure start time is required when marking underway.';
 
     private const string NO_ARRIVAL = 'An arrival time is required when marking completed.';
 
-    private const string NOT_TO_DRAFT = 'An underway departure cannot return to draft.';
+    private const string NOT_TO_DRAFT = 'An underway voyage cannot return to draft.';
 
     private const string NO_BOAT = 'At least one boat must be assigned before departure.';
 

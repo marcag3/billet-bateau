@@ -191,7 +191,7 @@ class PowerSyncUploadBoardedBookingTest extends TestCase
 
         $this->upload($this->boarding($this->booking->bookingTickets->first()))
             ->assertJsonPath('results.*.warnings', [[
-                'This departure had been cancelled. This guest is on its manifest: check where they are.',
+                'This voyage had been cancelled. This guest is on its manifest: check where they are.',
             ]]);
 
         $this->assertDatabaseHas('passengers', [

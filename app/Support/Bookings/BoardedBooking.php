@@ -25,7 +25,7 @@ final class BoardedBooking
     {
         if ($voyage->trip_id === null) {
             throw ValidationException::withMessages([
-                'booking_id' => __('Bookings can only be linked on departures tied to a trip.'),
+                'booking_id' => __('Bookings can only be linked on voyages tied to a trip.'),
             ]);
         }
 
@@ -40,7 +40,7 @@ final class BoardedBooking
 
         if ((string) $booking->program_id !== (string) $voyage->program_id) {
             throw ValidationException::withMessages([
-                'booking_id' => __('The booking must belong to the same program as this departure.'),
+                'booking_id' => __('The booking must belong to the same program as this voyage.'),
             ]);
         }
 

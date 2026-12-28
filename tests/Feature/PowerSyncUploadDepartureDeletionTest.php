@@ -26,7 +26,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const string KEPT = 'Guests had boarded this departure from another device. It is not deleted, and only they stay on its manifest. If nobody is on board, delete it again.';
+    private const string KEPT = 'Guests had boarded this voyage from another device. It is not deleted, and only they stay on its manifest. If nobody is on board, delete it again.';
 
     private User $staff;
 
@@ -153,7 +153,7 @@ class PowerSyncUploadDepartureDeletionTest extends TestCase
         ]);
 
         $this->upload([$this->deletion([$seen[0]['id']])])
-            ->assertJsonPath('results.0.errors.voyage', ['This departure cannot be deleted while underway or completed.']);
+            ->assertJsonPath('results.0.errors.voyage', ['This voyage cannot be deleted while underway or completed.']);
 
         $this->assertDatabaseCount('passengers', 2);
     }

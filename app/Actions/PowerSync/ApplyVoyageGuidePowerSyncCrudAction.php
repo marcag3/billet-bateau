@@ -65,7 +65,7 @@ final class ApplyVoyageGuidePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($voyage === null) {
             throw ValidationException::withMessages([
-                'voyage_id' => __('The selected departure is invalid.'),
+                'voyage_id' => __('The selected voyage is invalid.'),
             ]);
         }
 

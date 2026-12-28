@@ -73,7 +73,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($voyage === null) {
             throw ValidationException::withMessages([
-                'voyage_id' => __('The selected departure is invalid.'),
+                'voyage_id' => __('The selected voyage is invalid.'),
             ]);
         }
 
@@ -142,7 +142,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 
             if ($nextVoyage === null) {
                 throw ValidationException::withMessages([
-                    'voyage_id' => __('The selected departure is invalid.'),
+                    'voyage_id' => __('The selected voyage is invalid.'),
                 ]);
             }
 
@@ -182,7 +182,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 
         if (ArrivedManifest::isClosedFor($voyage, $passenger)) {
             throw ValidationException::withMessages([
-                'voyage' => __('Passengers cannot be changed after the departure has arrived.'),
+                'voyage' => __('Passengers cannot be changed after the voyage has arrived.'),
             ]);
         }
     }
@@ -270,7 +270,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
     {
         if ($voyage->status === VoyageStatus::Cancelled) {
             $this->uploadWarnings->add(
-                __('This departure had been cancelled. This guest is on its manifest: check where they are.'),
+                __('This voyage had been cancelled. This guest is on its manifest: check where they are.'),
             );
 
             return;
@@ -285,7 +285,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 
         if (ArrivedManifest::wasAddedLate($voyage, $passenger)) {
             $this->uploadWarnings->add(
-                __('This departure had already arrived. This guest was added to its manifest: check that they were on board.'),
+                __('This voyage had already arrived. This guest was added to its manifest: check that they were on board.'),
             );
         }
     }

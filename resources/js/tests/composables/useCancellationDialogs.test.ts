@@ -197,7 +197,7 @@ describe('useCancellationDialogs', () => {
             await deleteProgram();
 
             expect(lines()).toEqual([
-                expect.stringMatching(/^Départ du 1 juin 2026, 22\D+30 : marquez son arrivée/),
+                expect.stringMatching(/^Voyage du 1 juin 2026, 22\D+30 : marquez son arrivée/),
             ]);
             buttons()[1].click();
             await flushPromises();
@@ -210,7 +210,7 @@ describe('useCancellationDialogs', () => {
             mocks.rows.voyages = [departure('late', 'ready'), departure('early', 'underway')];
             await deleteProgram();
 
-            expect(lines()).toEqual([expect.stringMatching(/^2 départs, le premier du 1 juin 2026, 22\D+30 : /)]);
+            expect(lines()).toEqual([expect.stringMatching(/^2 voyages, le premier du 1 juin 2026, 22\D+30 : /)]);
             buttons()[1].click();
             await flushPromises();
 
@@ -223,7 +223,7 @@ describe('useCancellationDialogs', () => {
             ];
             await deleteProgram();
 
-            expect(lines()).toEqual([expect.stringMatching(/^Départ du 3 juin 2026, 10\D+00 : /)]);
+            expect(lines()).toEqual([expect.stringMatching(/^Voyage du 3 juin 2026, 10\D+00 : /)]);
             buttons()[1].click();
             await flushPromises();
 

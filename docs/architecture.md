@@ -47,9 +47,9 @@ After selecting a program, staff use **two** contexts:
 | Context     | URL                               | Purpose                                                                                      |
 | ----------- | --------------------------------- | -------------------------------------------------------------------------------------------- |
 | **Edit**    | `/app/programs/:id/edit-context/` | Catalog & schedule: program, boats, products, **guides**, ticket types, template days, trips |
-| **Control** | `…/control-context/control`       | Day ops: board, _Départs_, **check-in**, manifest, walk-ins                                  |
+| **Control** | `…/control-context/control`       | Day ops: board, departures, **check-in**, manifest, walk-ins                                 |
 
-Check-in happens only inside Control. Old `checkin-context` links redirect to the control panel. Staff start each _Départ_ by hand.
+Check-in happens only inside Control. Old `checkin-context` links redirect to the control panel. Staff start each departure by hand.
 
 Each context layout adds its own navigation to the shell.
 
@@ -59,7 +59,7 @@ Each context layout adds its own navigation to the shell.
 - **Product** — sellable offering: links `boat_type_id` + `water_route_id` (+ banner), and sets the capacity. **Trip** references `product_id` (not boat type directly).
 - **Trip** (_Sortie_) — concrete departure: `scheduled_departure_at`; optional `ticket_setup`, copied from the template day slot when the trip is created from one: online bookings must respect it, and staff are only warned.
 - **WaterRoute** (_Parcours_) — reusable PostGIS `LineString` + `duration_minutes`.
-- **Voyage** (_Départ_) — on-water execution, one per trip and sharing its id ([why](adr/0001-seats-derived-from-manifest.md)); optional `trip_id`; required `water_route_id` (may differ from trip’s planned route).
+- **Voyage** (_Voyage_) — on-water execution, one per trip and sharing its id ([why](adr/0001-seats-derived-from-manifest.md)); optional `trip_id`; required `water_route_id` (may differ from trip’s planned route).
 - **Booking** / **booking_tickets** — reservation + line items; ticket dependency rules on `ticket_types`.
 
 **Bilingual UI terms (code stays English; labels in `resources/js/utilities/locales/`):**
@@ -70,7 +70,7 @@ Each context layout adds its own navigation to the shell.
 | `BoatType`   | Type d'embarcation |
 | `WaterRoute` | Parcours           |
 | `Trip`       | Sortie             |
-| `Voyage`     | Départ             |
+| `Voyage`     | Voyage             |
 
 ## Ticket dependency ratio
 

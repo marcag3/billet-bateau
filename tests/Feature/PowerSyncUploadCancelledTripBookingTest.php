@@ -30,7 +30,7 @@ class PowerSyncUploadCancelledTripBookingTest extends TestCase
 
     private const string WARNING = 'Let Marie Tremblay know: the 2:00 PM trip had been cancelled, and this booking with it.';
 
-    private const string BOARDED = 'This departure had been cancelled. This guest is on its manifest: check where they are.';
+    private const string BOARDED = 'This voyage had been cancelled. This guest is on its manifest: check where they are.';
 
     private User $staff;
 

@@ -240,7 +240,7 @@ class PowerSyncUploadVoyageCancelTest extends TestCase
             ],
         ])->assertOk()
             ->assertJsonPath('results.*.status', ['applied', 'rejected'])
-            ->assertJsonPath('results.1.errors.voyage', ['This departure was cancelled and cannot start. Restore it first.']);
+            ->assertJsonPath('results.1.errors.voyage', ['This voyage was cancelled and cannot start. Restore it first.']);
 
         $voyage->refresh();
         $this->assertSame(VoyageStatus::Cancelled, $voyage->status);
@@ -259,7 +259,7 @@ class PowerSyncUploadVoyageCancelTest extends TestCase
                 ->assertOk()
                 ->assertJsonPath('results.0.status', 'rejected')
                 ->assertJsonPath('results.0.errors.voyage', [
-                    'This departure was cancelled and cannot be deleted: its trip would open to bookings again. To go back, restore the trip.',
+                    'This voyage was cancelled and cannot be deleted: its trip would open to bookings again. To go back, restore the trip.',
                 ]);
         }
 
@@ -285,7 +285,7 @@ class PowerSyncUploadVoyageCancelTest extends TestCase
             ])->assertOk()
                 ->assertJsonPath('results.0.status', 'rejected')
                 ->assertJsonPath('results.0.errors.voyage', [
-                    'This departure was cancelled and cannot move to another trip. Restore it first.',
+                    'This voyage was cancelled and cannot move to another trip. Restore it first.',
                 ]);
         }
 

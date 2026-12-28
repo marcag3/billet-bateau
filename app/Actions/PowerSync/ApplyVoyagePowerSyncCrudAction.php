@@ -150,7 +150,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         // Devices give a departure the id of its trip. Taken by another one, that trip could not depart.
         if ($id !== $tripId && Trip::query()->whereKey($id)->exists()) {
             throw ValidationException::withMessages([
-                'trip_id' => __('The selected departure is invalid.'),
+                'trip_id' => __('The selected voyage is invalid.'),
             ]);
         }
 
@@ -184,7 +184,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($departure->passengers()->exists()) {
             $this->uploadWarnings->add(
-                __('Guests had boarded this departure from another device. They stay on its manifest: check where they are.'),
+                __('Guests had boarded this voyage from another device. They stay on its manifest: check where they are.'),
             );
         }
     }
@@ -254,7 +254,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($derived === null) {
             throw ValidationException::withMessages([
-                'program_id' => __('Could not resolve the program for this departure.'),
+                'program_id' => __('Could not resolve the program for this voyage.'),
             ]);
         }
 

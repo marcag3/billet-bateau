@@ -79,7 +79,7 @@ describe('AppUploadNoticesDialog', () => {
         await flushPromises();
 
         expect(document.querySelector('[role="listitem"]')?.textContent).toMatch(
-            /^Departure.*Not deleted.*Guests had boarded\..*Kept on /,
+            /^Voyage.*Not deleted.*Guests had boarded\..*Kept on /,
         );
         expect(document.querySelector('[role="dialog"]')?.textContent).not.toMatch(/are saved|saved (on|with)/i);
         wrapper.unmount();

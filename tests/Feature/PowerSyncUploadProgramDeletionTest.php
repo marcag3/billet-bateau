@@ -28,7 +28,7 @@ class PowerSyncUploadProgramDeletionTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const string REFUSED = 'Guests are on board the departure of June 1 at 10:30 AM. In “Voyages”, mark its arrival, or delete it if it never left. Then delete the program again.';
+    private const string REFUSED = 'Guests are on board the voyage of June 1 at 10:30 AM. In “Voyages”, mark its arrival, or delete it if it never left. Then delete the program again.';
 
     private User $owner;
 
@@ -132,8 +132,8 @@ class PowerSyncUploadProgramDeletionTest extends TestCase
         ];
     }
 
-    #[TestWith(['en-CA', 'Guests are on board 2 departures, the first on June 1 at 10:30 AM. In “Voyages”, mark their arrival, or delete those that never left. Then delete the program again.'])]
-    #[TestWith(['fr-CA', 'Des clients sont à bord de 2 départs, le premier du 1er juin à 10 h 30. Dans « Voyages », marquez leur arrivée, ou supprimez ceux qui ne sont jamais partis. Supprimez ensuite le programme de nouveau.'])]
+    #[TestWith(['en-CA', 'Guests are on board 2 voyages, the first on June 1 at 10:30 AM. In “Voyages”, mark their arrival, or delete those that never left. Then delete the program again.'])]
+    #[TestWith(['fr-CA', 'Des clients sont à bord de 2 voyages, le premier du 1er juin à 10 h 30. Dans « Voyages », marquez leur arrivée, ou supprimez ceux qui ne sont jamais partis. Supprimez ensuite le programme de nouveau.'])]
     public function test_several_departures_are_counted_and_the_earliest_is_named(string $locale, string $reason): void
     {
         $program = $this->program();
@@ -159,7 +159,7 @@ class PowerSyncUploadProgramDeletionTest extends TestCase
         Passenger::factory()->forVoyage($this->departure($program, VoyageStatus::Underway))->create();
 
         $this->deleteProgram($program, 'fr-CA')->assertJsonPath('results.0.errors.program', [
-            "Des clients sont à bord du départ du 1er juin à 10 h 30. Dans « Voyages », marquez son arrivée, ou supprimez-le s'il n'est jamais parti. Supprimez ensuite le programme de nouveau.",
+            "Des clients sont à bord du voyage du 1er juin à 10 h 30. Dans « Voyages », marquez son arrivée, ou supprimez-le s'il n'est jamais parti. Supprimez ensuite le programme de nouveau.",
         ]);
     }
 

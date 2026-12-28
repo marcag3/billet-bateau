@@ -25,7 +25,7 @@ class PowerSyncUploadSharedBoardingTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const string ARRIVED = 'This departure had already arrived. This guest was added to its manifest: check that they were on board.';
+    private const string ARRIVED = 'This voyage had already arrived. This guest was added to its manifest: check that they were on board.';
 
     private User $staff;
 

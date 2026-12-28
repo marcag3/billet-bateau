@@ -100,7 +100,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
 
         throw ValidationException::withMessages([
             'program' => [trans_choice(
-                'Guests are on board the departure of :day at :time. In “Voyages”, mark its arrival, or delete it if it never left. Then delete the program again.|Guests are on board :count departures, the first on :day at :time. In “Voyages”, mark their arrival, or delete those that never left. Then delete the program again.',
+                'Guests are on board the voyage of :day at :time. In “Voyages”, mark its arrival, or delete it if it never left. Then delete the program again.|Guests are on board :count voyages, the first on :day at :time. In “Voyages”, mark their arrival, or delete those that never left. Then delete the program again.',
                 $departures->count(),
                 [
                     'day' => ProgramTimezone::formatDay($first, app()->getLocale(), $program),

@@ -123,9 +123,9 @@ final class VoyageLifecycle
     public static function deletionBlock(Voyage $voyage): ?string
     {
         return match (true) {
-            $voyage->status === VoyageStatus::Underway, $voyage->status === VoyageStatus::Completed => __('This departure cannot be deleted while underway or completed.'),
+            $voyage->status === VoyageStatus::Underway, $voyage->status === VoyageStatus::Completed => __('This voyage cannot be deleted while underway or completed.'),
             // Without its trip, a cancelled departure has nothing left to reopen or to restore.
-            $voyage->status === VoyageStatus::Cancelled && $voyage->trip_id !== null => __('This departure was cancelled and cannot be deleted: its trip would open to bookings again. To go back, restore the trip.'),
+            $voyage->status === VoyageStatus::Cancelled && $voyage->trip_id !== null => __('This voyage was cancelled and cannot be deleted: its trip would open to bookings again. To go back, restore the trip.'),
             default => null,
         };
     }
@@ -157,10 +157,10 @@ final class VoyageLifecycle
                 VoyageStatus::Cancelled => $this->cancellationOutcome($voyage),
             },
             VoyageStatus::Underway => match ($requested) {
-                VoyageStatus::Draft => $this->refuse(__('An underway departure cannot return to draft.'), 'status'),
+                VoyageStatus::Draft => $this->refuse(__('An underway voyage cannot return to draft.'), 'status'),
                 VoyageStatus::Ready => $this->undoesDeparture($change)
                     ? $applied
-                    : $this->refuse(__('This departure left before this change: it stays under way.')),
+                    : $this->refuse(__('This voyage left before this change: it stays under way.')),
                 VoyageStatus::Underway => $this->hasStartTime($voyage, $change) ? $alreadyDone : $this->refuseWithoutStartTime(),
                 VoyageStatus::Completed => $this->hasArrivalTime($voyage, $change) ? $applied : $this->refuseWithoutArrivalTime(),
                 VoyageStatus::Cancelled => $this->cancellationOutcome($voyage),
@@ -168,12 +168,12 @@ final class VoyageLifecycle
             VoyageStatus::Completed => match (true) {
                 $this->undoesArrival($change) => $this->hasStartTime($voyage, $change) ? $applied : $this->refuseWithoutStartTime(),
                 $this->isSentAgainAfterArrival($voyage, $change) => $alreadyDone,
-                default => $this->refuse(__('A completed departure cannot be modified.')),
+                default => $this->refuse(__('A completed voyage cannot be modified.')),
             },
             VoyageStatus::Cancelled => match ($requested) {
                 VoyageStatus::Draft, VoyageStatus::Ready => $applied,
                 VoyageStatus::Underway => $this->hasStartTime($voyage, $change)
-                    ? $this->refuse(__('This departure was cancelled and cannot start. Restore it first.'))
+                    ? $this->refuse(__('This voyage was cancelled and cannot start. Restore it first.'))
                     : $this->refuseWithoutStartTime(),
                 VoyageStatus::Completed => $this->refuseArrivalOnLand($voyage, $change),
                 VoyageStatus::Cancelled => $alreadyDone,
@@ -238,7 +238,7 @@ final class VoyageLifecycle
 
         // Undoing a departure is not restoring its trip, which would email the guests.
         if ($this->undoesDeparture($change)) {
-            $this->refuse(__('This departure was cancelled meanwhile: it stays cancelled.'));
+            $this->refuse(__('This voyage was cancelled meanwhile: it stays cancelled.'));
         }
 
         // The trip that it leaves would open to bookings again.
@@ -247,7 +247,7 @@ final class VoyageLifecycle
             && $voyage->trip_id !== null
             && $voyage->trip_id !== $change->trip_id
         ) {
-            $this->refuse(__('This departure was cancelled and cannot move to another trip. Restore it first.'));
+            $this->refuse(__('This voyage was cancelled and cannot move to another trip. Restore it first.'));
         }
     }
 
@@ -363,7 +363,7 @@ final class VoyageLifecycle
             $this->refuseWithoutArrivalTime();
         }
 
-        $this->refuse(__('Only an underway departure can be marked as arrived.'));
+        $this->refuse(__('Only an underway voyage can be marked as arrived.'));
     }
 
     /**
@@ -398,7 +398,7 @@ final class VoyageLifecycle
     private function cancelTrip(Voyage $voyage, ?string $reason, bool $isCreatedForIt = false): void
     {
         if ($voyage->trip_id === null) {
-            $this->refuse(__('This departure is not linked to a trip and cannot be cancelled.'));
+            $this->refuse(__('This voyage is not linked to a trip and cannot be cancelled.'));
         }
 
         DB::transaction(function () use ($voyage, $reason, $isCreatedForIt): void {
@@ -423,7 +423,7 @@ final class VoyageLifecycle
         $trip = $voyage->trip;
 
         if ($trip === null) {
-            $this->refuse(__('This departure is not linked to a trip and cannot be uncancelled.'));
+            $this->refuse(__('This voyage is not linked to a trip and cannot be uncancelled.'));
         }
 
         if (! $trip->isRestorable()) {

@@ -65,7 +65,7 @@ final class ApplyVoyageBoatPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ($voyage === null) {
             throw ValidationException::withMessages([
-                'voyage_id' => __('The selected departure is invalid.'),
+                'voyage_id' => __('The selected voyage is invalid.'),
             ]);
         }
 
@@ -97,7 +97,7 @@ final class ApplyVoyageBoatPowerSyncCrudAction extends PowerSyncCrudAction
 
         if ((string) $boat->program_id !== (string) $voyage->program_id) {
             throw ValidationException::withMessages([
-                'boat_id' => __('The boat must belong to the same program as the departure.'),
+                'boat_id' => __('The boat must belong to the same program as the voyage.'),
             ]);
         }
 

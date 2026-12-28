@@ -282,7 +282,7 @@ final class BookingLifecycle
         if ($voyageId !== null
             && Voyage::query()->whereKey($voyageId)->where('program_id', $booking->program_id)->doesntExist()) {
             throw ValidationException::withMessages([
-                'data.cancelled_by_voyage_id' => __('The selected departure is invalid.'),
+                'data.cancelled_by_voyage_id' => __('The selected voyage is invalid.'),
             ]);
         }
 

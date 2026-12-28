@@ -27,7 +27,7 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const string ARRIVED = 'This departure had already arrived. This guest was added to its manifest: check that they were on board.';
+    private const string ARRIVED = 'This voyage had already arrived. This guest was added to its manifest: check that they were on board.';
 
     private User $staff;
 
@@ -167,7 +167,7 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
             $this->entry('DELETE', 'passengers', $passenger['id'], []),
         ])
             ->assertJsonPath('results.*.status', ['rejected', 'rejected', 'rejected'])
-            ->assertJsonPath('results.2.errors.voyage', ['Passengers cannot be changed after the departure has arrived.']);
+            ->assertJsonPath('results.2.errors.voyage', ['Passengers cannot be changed after the voyage has arrived.']);
 
         $this->assertDatabaseHas('passengers', [
             'id' => $passenger['id'],
@@ -211,7 +211,7 @@ class PowerSyncUploadArrivedDepartureTest extends TestCase
             $this->start($this->voyage->getKey()),
         ])
             ->assertJsonPath('results.*.status', array_fill(0, 5, 'rejected'))
-            ->assertJsonPath('results.4.errors.voyage', ['A completed departure cannot be modified.']);
+            ->assertJsonPath('results.4.errors.voyage', ['A completed voyage cannot be modified.']);
 
         $this->voyage->refresh();
         $this->assertSame(VoyageStatus::Completed, $this->voyage->status);

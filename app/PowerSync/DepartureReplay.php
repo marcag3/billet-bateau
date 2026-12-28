@@ -153,7 +153,7 @@ final class DepartureReplay
 
         if ($isUnseenOnBoard) {
             $this->uploadWarnings->add(
-                __('Guests had boarded this departure from another device. It is not deleted, and only they stay on its manifest. If nobody is on board, delete it again.'),
+                __('Guests had boarded this voyage from another device. It is not deleted, and only they stay on its manifest. If nobody is on board, delete it again.'),
             );
         }
 

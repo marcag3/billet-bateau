@@ -153,7 +153,7 @@ class PowerSyncUploadSharedDepartureTest extends TestCase
         $replayed = $this->upload($cancellation);
 
         $first->assertJsonPath('results.0.status', 'applied')->assertJsonPath('results.0.warnings', [
-            'Guests had boarded this departure from another device. They stay on its manifest: check where they are.',
+            'Guests had boarded this voyage from another device. They stay on its manifest: check where they are.',
         ]);
         $this->assertSame($first->json(), $replayed->json());
         $voyage = Voyage::query()->sole();

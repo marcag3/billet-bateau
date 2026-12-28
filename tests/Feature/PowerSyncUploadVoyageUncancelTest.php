@@ -279,7 +279,7 @@ class PowerSyncUploadVoyageUncancelTest extends TestCase
             ),
         ])->assertOk()
             ->assertJsonPath('results.*.status', ['rejected', 'rejected'])
-            ->assertJsonPath('results.1.errors.voyage', ['This departure was cancelled meanwhile: it stays cancelled.']);
+            ->assertJsonPath('results.1.errors.voyage', ['This voyage was cancelled meanwhile: it stays cancelled.']);
 
         $this->assertSame(VoyageStatus::Cancelled, $voyage->refresh()->status);
         $this->assertSoftDeleted($booking);
