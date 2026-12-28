@@ -6,6 +6,7 @@ import { useTripCardRows } from '../../composables/useTripCardRows';
 import { cardSeats } from '../mocks/card-seats';
 import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, notify: vi.fn() }));
 
@@ -18,7 +19,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 }));
 vi.mock('quasar', () => ({ useQuasar: () => ({ notify: mocks.notify }) }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => mocks.context,
+    getAppPowerSyncContext: () => powerSyncContext(mocks.context),
 }));
 
 type Row = Record<string, unknown>;
@@ -45,7 +46,6 @@ function onDevice(rows: Partial<Record<Table, Row[]>> = {}) {
     }
     writes.length = 0;
     mocks.context = {
-        powerSyncDbRef: shallowRef({}),
         collections: Object.fromEntries(TABLES.map((table) => [table, shallowRef(collections[table])])),
     };
     const column = (table: Table, name: string) => collections[table].toArray.map((row) => row[name]).sort();

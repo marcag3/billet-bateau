@@ -9,10 +9,11 @@ import en from '../../utilities/locales/en';
 import fr from '../../utilities/locales/fr';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 
 enableAutoUnmount(afterEach);
 
@@ -38,7 +39,6 @@ async function openModal({
     const row = editing === undefined ? null : { ...storedTicketType(editing), ...limits };
     const ticketTypes = localCollection(row ? [row] : []);
     mocks.context = {
-        powerSyncDbRef: { value: {} },
         activeProgramIdRef: ref('program-1'),
         collections: { ticket_types: shallowRef(ticketTypes) },
     };

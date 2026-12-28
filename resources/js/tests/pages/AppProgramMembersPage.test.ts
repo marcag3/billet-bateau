@@ -4,6 +4,7 @@ import { ref, shallowRef } from 'vue';
 import AppProgramMembersPage from '../../pages/AppProgramMembersPage.vue';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -13,7 +14,7 @@ vi.mock('vue-router', async (importOriginal) => ({
     useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => mocks.context,
+    getAppPowerSyncContext: () => powerSyncContext(mocks.context),
 }));
 
 const NEEDS_CONNECTION = 'This page needs a connection';

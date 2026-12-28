@@ -3,6 +3,7 @@ import { ref, shallowRef } from 'vue';
 import { useDayTripsActions } from '../../composables/useDayTripsActions';
 import type { ConfirmDialogOptions } from '../../composables/useConfirmDialog';
 import { localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({
     collections: {} as Record<string, { value: unknown }>,
@@ -26,7 +27,7 @@ vi.mock('quasar', async (importOriginal) => ({
     useQuasar: () => ({ notify: mocks.notify }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ collections: mocks.collections, powerSyncDbRef: { value: {} } }),
+    getAppPowerSyncContext: () => powerSyncContext({ collections: mocks.collections }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: mocks.confirm }),

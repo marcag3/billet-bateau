@@ -5,10 +5,11 @@ import { createMemoryHistory, createRouter, useRoute } from 'vue-router';
 import { useControlPanelDayBoard } from '../../composables/useControlPanelDayBoard';
 import * as controlPanelQueries from '../../powersync/control-panel-queries';
 import { localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 vi.mock('../../powersync/control-panel-queries', { spy: true });
 
 enableAutoUnmount(afterEach);

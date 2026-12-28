@@ -9,10 +9,11 @@ import { resetAppMediaConfig, setAppMediaConfig } from '../../utilities/media-co
 import { PROGRAM_BANNER_FALLBACK_URL } from '../../utilities/program-banner-url';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
     useRoute: () => route,

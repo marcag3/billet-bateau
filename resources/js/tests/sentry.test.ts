@@ -23,6 +23,13 @@ async function reported(): Promise<string> {
     return sent.join("\n");
 }
 
+/** What a report says around this text, else null: a whole report would fill the screen when a test fails. */
+function around(report: string, text: string): string | null {
+    const start = report.indexOf(text);
+
+    return start === -1 ? null : report.slice(Math.max(0, start - 100), start + text.length + 100);
+}
+
 beforeEach(() => {
     sent = [];
     vi.stubEnv("VITE_SENTRY_DSN", "https://public@sentry.invalid/1");
@@ -70,12 +77,12 @@ describe("addresses that carry a token", () => {
 
         const report = await reported();
 
-        expect(report).toContain('"type":"event"');
-        expect(report).toContain(`"url":"${window.location.origin}${masked}"`);
-        expect(report).not.toContain(TOKEN);
-        expect(report).not.toContain(EMAIL);
-        expect(report).not.toContain(encodeURIComponent(EMAIL));
-        expect(report).not.toContain(encodeURIComponent(encodeURIComponent(EMAIL)));
+        expect(around(report, '"type":"event"')).not.toBeNull();
+        expect(around(report, `"url":"${window.location.origin}${masked}"`)).not.toBeNull();
+        expect(around(report, TOKEN)).toBeNull();
+        expect(around(report, EMAIL)).toBeNull();
+        expect(around(report, encodeURIComponent(EMAIL))).toBeNull();
+        expect(around(report, encodeURIComponent(encodeURIComponent(EMAIL)))).toBeNull();
     });
 
     it("keeps the release and the names of the built files", async () => {
@@ -88,8 +95,8 @@ describe("addresses that carry a token", () => {
 
         const report = await reported();
 
-        expect(report).toContain(release);
-        expect(report).toContain("auth.store-SNjKHijX.js");
+        expect(around(report, release)).not.toBeNull();
+        expect(around(report, "auth.store-SNjKHijX.js")).not.toBeNull();
     });
 });
 
@@ -121,14 +128,12 @@ describe("the signed address of an upload", () => {
 
         const report = await reported();
 
-        expect(report).toContain(
-            `{"method":"PUT","url":"${STORAGE}/[Filtered]","status_code":403}`,
-        );
-        expect(report).toContain("The storage refused the image: HTTP 403 AccessDenied");
-        expect(report).toContain('"returnTo":"/app/login?redirect=[Filtered]"');
-        expect(report).not.toContain("AKIAEXAMPLE");
-        expect(report).not.toContain("X-Amz-Credential");
-        expect(report).not.toMatch(/programs\/lighthouse/);
+        expect(around(report, `{"method":"PUT","url":"${STORAGE}/[Filtered]","status_code":403}`)).not.toBeNull();
+        expect(around(report, "The storage refused the image: HTTP 403 AccessDenied")).not.toBeNull();
+        expect(around(report, '"returnTo":"/app/login?redirect=[Filtered]"')).not.toBeNull();
+        expect(around(report, "AKIAEXAMPLE")).toBeNull();
+        expect(around(report, "X-Amz-Credential")).toBeNull();
+        expect(around(report, "programs/lighthouse")).toBeNull();
     });
 });
 

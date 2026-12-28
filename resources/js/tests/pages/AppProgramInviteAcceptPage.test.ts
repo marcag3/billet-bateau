@@ -5,8 +5,9 @@ import AppProgramInviteAcceptPage from '../../pages/AppProgramInviteAcceptPage.v
 import fr from '../../utilities/locales/fr';
 import { button } from '../mocks/dialogs';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => ({ teardownAppPowerSync: async () => {} }) }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext({ teardownAppPowerSync: async () => {} }) }));
 
 enableAutoUnmount(afterEach);
 

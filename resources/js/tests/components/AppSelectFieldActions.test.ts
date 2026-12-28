@@ -9,11 +9,12 @@ import { quasarOptions } from '../../quasar.options';
 import { i18n } from '../../utilities/i18n';
 import en from '../../utilities/locales/en';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ collections: {} as Record<string, { value: unknown }> }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ collections: mocks.collections, powerSyncDbRef: { value: {} } }),
+    getAppPowerSyncContext: () => powerSyncContext({ collections: mocks.collections }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: ({ onOk }: { onOk: () => void }) => onOk() }),

@@ -48,8 +48,7 @@ const mockCollectionRef = ref<{
 } | null>(null);
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({
-        powerSyncDbRef: { value: {} },
+    getAppPowerSyncContext: () => powerSyncContext({
         collections: {
             boat_types: mockCollectionRef,
         },
@@ -77,6 +76,7 @@ vi.mock('ulid', () => ({
 import { requestFormData, requestJson } from '../../services/http.client';
 import AppBoatTypeForm from '../../components/molecules/AppBoatTypeForm.vue';
 import { button } from '../mocks/dialogs';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 describe('AppBoatTypeForm', () => {
     let wrapper: VueWrapper<InstanceType<typeof AppBoatTypeForm>> | null = null;

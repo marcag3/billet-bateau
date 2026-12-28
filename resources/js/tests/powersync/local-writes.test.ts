@@ -4,11 +4,12 @@ import { readyCollection, writeLocally, writeTogether, type WriteRow } from '../
 import { setLocale } from '../../utilities/i18n';
 import { InMemoryTransactor, saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 import { createTestDatabase } from '../mocks/powersync-database';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 
 const guide = { id: 'guide-1', program_id: 'program-1', name: 'Marie', staff_user_id: null };
 

@@ -3,11 +3,12 @@ import { shallowRef } from 'vue';
 import { applyTemplateDay, clearDay } from '../../powersync/day-trips';
 import { LocalDataNotReadyError } from '../../powersync/local-writes';
 import { localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ collections: {} as Record<string, { value: unknown }> }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ collections: mocks.collections, powerSyncDbRef: { value: {} } }),
+    getAppPowerSyncContext: () => powerSyncContext({ collections: mocks.collections }),
 }));
 
 type Row = { id: string } & Record<string, unknown>;

@@ -6,11 +6,12 @@ import AppControlBookingsPage from '../../pages/AppControlBookingsPage.vue';
 import AppControlVoyagesPage from '../../pages/AppControlVoyagesPage.vue';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => mocks.context,
+    getAppPowerSyncContext: () => powerSyncContext(mocks.context),
 }));
 
 /** One booking and one voyage of the same name. Today is December 24. */

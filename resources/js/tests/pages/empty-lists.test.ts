@@ -17,6 +17,7 @@ import AppTicketTypesPage from '../../pages/AppTicketTypesPage.vue';
 import AppTripsPage from '../../pages/AppTripsPage.vue';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -30,17 +31,14 @@ vi.mock('vue-router', async (importOriginal) => ({
     onBeforeRouteLeave: vi.fn(),
     onBeforeRouteUpdate: vi.fn(),
 }));
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 
 const program = { id: 'program-1', timezone: 'America/Toronto', start_date: '2026-01-01', end_date: '2026-12-31' };
 
 function openPage(page: object, table: string, collection: ReturnType<typeof shallowRef<unknown>>) {
-    const others: Record<string, unknown> = { programs: shallowRef(localCollection([program])) };
     mocks.context = {
         activeProgramIdRef: ref(program.id),
-        collections: new Proxy({} as Record<string, unknown>, {
-            get: (_, name: string) => (name === table ? collection : (others[name] ??= shallowRef(localCollection()))),
-        }),
+        collections: { programs: shallowRef(localCollection([program])), [table]: collection },
     };
 
     return mountPage(page, { locale: 'en' });

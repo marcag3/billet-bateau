@@ -1,6 +1,8 @@
 import { enableAutoUnmount } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
+// Before the page: its model asks for the context while it is imported.
+import { powerSyncContext } from '../mocks/powersync-context';
 import AppTemplateDayCreatePage from '../../pages/AppTemplateDayCreatePage.vue';
 import fr from '../../utilities/locales/fr';
 import { button } from '../mocks/dialogs';
@@ -9,7 +11,7 @@ import { mountPage } from '../mocks/mount-page';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, push: vi.fn() }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
     useRoute: () => ({ params: { programId: 'program-1' } }),
@@ -22,7 +24,6 @@ it('asks for a name at the field, then creates the template day and opens it', a
     const templateDays = localCollection([]);
     // The model keeps the context that it gets first.
     Object.assign(mocks.context, {
-        powerSyncDbRef: { value: {} },
         activeProgramIdRef: ref('program-1'),
         collections: { template_days: shallowRef(templateDays) },
     });

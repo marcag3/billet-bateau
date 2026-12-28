@@ -9,10 +9,11 @@ import AppProgramEditPage from '../../pages/AppProgramEditPage.vue';
 import fr from '../../utilities/locales/fr';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, route: { params: {} } }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
     useRoute: () => mocks.route,
@@ -48,7 +49,6 @@ async function mountForm(form: Component, props: Record<string, unknown> = {}) {
         activeProgramIdRef: ref(program_id),
         hasBootstrappedCollection: ref(true),
         currentUserIdRef: ref('user'),
-        powerSyncDbRef: shallowRef({}),
         collections: Object.fromEntries(Object.entries(collections).map(([name, rows]) => [name, shallowRef(rows)])),
     };
     const wrapper = mountPage(form, { props, stubs: { [AppPolylineTraceField.__name ?? '']: true } });

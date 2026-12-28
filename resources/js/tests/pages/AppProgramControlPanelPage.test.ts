@@ -8,6 +8,7 @@ import { button, question } from '../mocks/dialogs';
 import { mockLaneLayout } from '../mocks/lane-layout';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({
     board: {} as Record<string, unknown>,
@@ -24,8 +25,8 @@ vi.mock('vue-router', async (importOriginal) => ({
 }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({
-        collections: new Proxy(mocks.collections, { get: (target, name: string) => (target[name] ??= shallowRef(localCollection())) }),
+    getAppPowerSyncContext: () => powerSyncContext({
+        collections: mocks.collections,
     }),
 }));
 

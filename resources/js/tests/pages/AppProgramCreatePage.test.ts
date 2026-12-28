@@ -6,17 +6,17 @@ import AppProgramCreatePage from '../../pages/AppProgramCreatePage.vue';
 import AppProgramsPage from '../../pages/AppProgramsPage.vue';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 
 enableAutoUnmount(afterEach);
 
 /** Fills the form in, sends it, and gives the list on which the person arrives. */
 async function createProgram(values: { endDate: string; isActive: boolean }) {
     mocks.context = {
-        powerSyncDbRef: { value: {} },
         hasBootstrappedCollection: ref(true),
         persistenceUnavailable: ref(false),
         isStartScriptMissing: ref(false),

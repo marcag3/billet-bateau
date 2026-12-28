@@ -28,6 +28,11 @@ const dateOptions = '/^(dateStyle|timeStyle|weekday|era|year|month|day|dayPeriod
 const deviceTimezoneMessage =
     'This uses the timezone of the device. Use `useProgramToday()` or `utilities/program-timezone-datetime.ts`, and UTC to calculate on a date without a time.';
 
+const testContextSyntax = {
+    selector: 'Property[key.name="getAppPowerSyncContext"] > ArrowFunctionExpression:not([body.callee.name="powerSyncContext"])',
+    message: 'Give the context to `powerSyncContext()` of `tests/mocks/powersync-context.ts`, which adds what the app reads and the test does not set.',
+};
+
 const restrictedSyntax = [
     'error',
     {
@@ -569,7 +574,7 @@ export default tseslint.config(
         files: ['resources/js/tests/**/*.ts'],
         rules: {
             // The rows of the tests are in memory: they are always loaded.
-            'no-restricted-syntax': restrictedSyntax,
+            'no-restricted-syntax': [...restrictedSyntax, testContextSyntax],
             'no-restricted-globals': [
                 'error',
                 {

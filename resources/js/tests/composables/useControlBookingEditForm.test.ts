@@ -8,6 +8,7 @@ import { useTripCardRows } from '../../composables/useTripCardRows';
 import { inSeatTurn } from '../../utilities/turn-queue';
 import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({
     /** The writes behind the mocks. */
@@ -29,7 +30,7 @@ vi.mock('quasar', async (importOriginal) => ({
     useQuasar: () => ({ notify: mocks.notify }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => mocks.context,
+    getAppPowerSyncContext: () => powerSyncContext(mocks.context),
 }));
 vi.mock('../../composables/useBookingAdminCrud', async (importOriginal) => {
     const original = await importOriginal<typeof import('../../composables/useBookingAdminCrud')>();
@@ -87,7 +88,6 @@ describe('useControlBookingEditForm', () => {
         // Both trips are full: two seats, two tickets each.
         mocks.context = {
             activeProgramIdRef: ref('program-1'),
-            powerSyncDbRef: shallowRef({}),
             collections: {
                 programs: collectionOf([{ id: 'program-1', booking_questions: null }]),
                 bookings: collectionOf([booking('booking-1', 'trip-1'), booking('booking-2', 'trip-2')]),

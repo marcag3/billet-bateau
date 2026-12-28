@@ -4,13 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppUserMenu from '../../components/AppUserMenu.vue';
 import { quasarOptions } from '../../quasar.options';
 import { i18n } from '../../utilities/i18n';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const signedIn = { isAuthenticated: true, offlineOwnerId: null, user: { name: 'Marie-Christine Tremblay' } };
 const auth = vi.hoisted(() => ({ store: {} as Record<string, unknown> }));
 
 vi.mock('../../store/auth.store', () => ({ useAuthStore: () => auth.store }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ outboxPendingCount: { value: 0 } }),
+    getAppPowerSyncContext: () => powerSyncContext({ outboxPendingCount: { value: 0 } }),
 }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),

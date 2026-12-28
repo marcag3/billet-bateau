@@ -9,6 +9,7 @@ import type { SyncObstacle } from "../../powersync/sync-health";
 import { quasarOptions } from "../../quasar.options";
 import { i18n } from "../../utilities/i18n";
 import { loadingCollection, localCollection } from "../mocks/local-collection";
+import { powerSyncContext } from "../mocks/powersync-context";
 
 const obstacle = ref<SyncObstacle | null>(null);
 const programLoadState = ref<ProgramLoadState>("missing");
@@ -20,7 +21,7 @@ const sync = reactive({
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock("../../powersync/app-powersync.runtime", () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock("../../powersync/app-powersync.runtime", () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 vi.mock("vue-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("vue-router")>()),
     useRoute: () => ({ params: { programId: "new" } }),

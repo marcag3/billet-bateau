@@ -7,6 +7,7 @@ import { configure } from 'vee-validate';
 import { Quasar } from 'quasar';
 import { quasarOptions } from '../../quasar.options';
 import lang from 'quasar/lang/en-US';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const { notifyError } = vi.hoisted(() => ({
     notifyError: vi.fn(),
@@ -46,8 +47,7 @@ const mockCollectionRef = ref<{
 } | null>(null);
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({
-        powerSyncDbRef: { value: {} },
+    getAppPowerSyncContext: () => powerSyncContext({
         collections: {
             water_routes: mockCollectionRef,
         },

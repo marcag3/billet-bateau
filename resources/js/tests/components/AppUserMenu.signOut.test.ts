@@ -7,6 +7,7 @@ import { quasarOptions } from '../../quasar.options';
 import { ServerUnreachableError } from '../../services/http.client';
 import { i18n } from '../../utilities/i18n';
 import { button, question, settleDialogs } from '../mocks/dialogs';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const { logout, replace, outboxPendingCount, countOutboxWrites } = vi.hoisted(() => ({
     logout: vi.fn<() => Promise<void>>(),
@@ -25,7 +26,7 @@ const authStore = reactive({
 
 vi.mock('../../store/auth.store', () => ({ useAuthStore: () => authStore }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ outboxPendingCount, countOutboxWrites }),
+    getAppPowerSyncContext: () => powerSyncContext({ outboxPendingCount, countOutboxWrites }),
 }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),

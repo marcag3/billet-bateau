@@ -6,6 +6,7 @@ import AppTripsPage from '../../pages/AppTripsPage.vue';
 import en from '../../utilities/locales/en';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const PROGRAM_ID = 'program-1';
 const HOUR_HEIGHT = 44;
@@ -25,7 +26,7 @@ vi.mock('vue-router', async (importOriginal) => ({
     }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => mocks.context,
+    getAppPowerSyncContext: () => powerSyncContext(mocks.context),
 }));
 
 /** QCalendar draws its hours once it knows its width. */
@@ -58,7 +59,6 @@ async function openPage(
     const trips = collection(rows.trips);
     const voyages = collection(rows.voyages);
     mocks.context = {
-        powerSyncDbRef: { value: {} },
         activeProgramIdRef: ref(PROGRAM_ID),
         collections: {
             programs: collection([

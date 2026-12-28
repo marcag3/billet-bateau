@@ -10,10 +10,11 @@ import fr from '../../utilities/locales/fr';
 import { button } from '../mocks/dialogs';
 import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 
 const guide: GuideOutput = { id: 'guide-1', program_id: 'program-1', name: 'Marie', staff_user_id: null };
 
@@ -31,7 +32,7 @@ async function submitName(name: string): Promise<void> {
 }
 
 async function renameTo(name: string, guides: unknown): Promise<void> {
-    mocks.context = { powerSyncDbRef: { value: {} }, activeProgramIdRef: ref('program-1'), collections: { guides: shallowRef(guides) } };
+    mocks.context = { activeProgramIdRef: ref('program-1'), collections: { guides: shallowRef(guides) } };
     wrapper = mount(AppGuideUpsertModal, {
         attachTo: document.body,
         global: { plugins: [[Quasar, quasarOptions], i18n] },
@@ -60,7 +61,7 @@ it.each([
 });
 
 async function openCreation(programId: string, guides: unknown): Promise<void> {
-    mocks.context = { powerSyncDbRef: { value: {} }, activeProgramIdRef: ref(programId), collections: { guides: shallowRef(guides) } };
+    mocks.context = { activeProgramIdRef: ref(programId), collections: { guides: shallowRef(guides) } };
     wrapper = mount(AppGuideUpsertModal, {
         attachTo: document.body,
         global: { plugins: [[Quasar, quasarOptions], i18n] },

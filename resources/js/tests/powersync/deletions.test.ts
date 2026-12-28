@@ -5,11 +5,12 @@ import { LocalDataNotReadyError } from '../../powersync/local-writes';
 import { setLocale } from '../../utilities/i18n';
 import { UserFacingError } from '../../utilities/user-facing-error';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ collections: {} as Record<string, { value: unknown }> }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ collections: mocks.collections, powerSyncDbRef: { value: {} } }),
+    getAppPowerSyncContext: () => powerSyncContext({ collections: mocks.collections }),
 }));
 
 type Row = { id: string } & Record<string, unknown>;

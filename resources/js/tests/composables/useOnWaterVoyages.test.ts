@@ -6,10 +6,11 @@ import { useOnWaterVoyages } from '../../composables/useOnWaterVoyages';
 import en from '../../utilities/locales/en';
 import fr from '../../utilities/locales/fr';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 
 enableAutoUnmount(afterEach);
 

@@ -9,6 +9,7 @@ import type { ControlPanelTripCardModel } from '../../composables/useControlPane
 import { button, question } from '../mocks/dialogs';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { cardSeats } from '../mocks/card-seats';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
@@ -29,7 +30,7 @@ vi.mock('quasar', async (importOriginal) => ({
     useQuasar: () => ({ notify: vi.fn() }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => mocks.context,
+    getAppPowerSyncContext: () => powerSyncContext(mocks.context),
 }));
 vi.mock('../../composables/useProgramTripSelectOptions', () => ({
     useProgramTripSelectOptions: () => ({

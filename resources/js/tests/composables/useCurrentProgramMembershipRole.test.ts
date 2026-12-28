@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref } from 'vue';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mockCollectionRef = ref<unknown>({ table: 'program_user' });
 const mockCurrentUserIdRef = ref('user-owner');
@@ -9,7 +10,7 @@ let lastQueryFn: (queryBuilder: {
 }) => unknown;
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({
+    getAppPowerSyncContext: () => powerSyncContext({
         collections: {
             program_user: mockCollectionRef,
         },

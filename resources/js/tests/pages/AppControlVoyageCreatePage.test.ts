@@ -7,10 +7,11 @@ import fr from '../../utilities/locales/fr';
 import { button } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, push: vi.fn() }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
     useRoute: () => ({ params: { programId: 'program-1' }, query: {} }),
@@ -33,7 +34,7 @@ async function openPage() {
     const collections = Object.fromEntries(
         [...Object.keys(rows), ...names].map((name) => [name, shallowRef(localCollection(rows[name] ?? []))]),
     );
-    mocks.context = { activeProgramIdRef: ref('program-1'), powerSyncDbRef: shallowRef({}), collections };
+    mocks.context = { activeProgramIdRef: ref('program-1'), collections };
     const page = mountPage(AppControlVoyageCreatePage);
     await flushPromises();
 

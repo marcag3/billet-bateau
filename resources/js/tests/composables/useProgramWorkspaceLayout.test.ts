@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, afterEach, beforeEach } from "vitest";
 import { effectScope, reactive, ref, nextTick, type EffectScope } from "vue";
+import { powerSyncContext } from "../mocks/powersync-context";
 
 // Fresh router fns for each test — created inside mock factories
 let currentRouterReplace = vi.fn();
@@ -60,7 +61,7 @@ vi.mock("quasar", () => ({
 }));
 
 vi.mock("../../powersync/app-powersync.runtime", () => ({
-    getAppPowerSyncContext: () => ({
+    getAppPowerSyncContext: () => powerSyncContext({
         collections: {
             programs: ref(null),
         },

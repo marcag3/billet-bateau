@@ -6,6 +6,7 @@ import { createCollection } from '@tanstack/db';
 import AppControlBookingsPage from '../../pages/AppControlBookingsPage.vue';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
@@ -14,7 +15,7 @@ vi.mock('vue-router', async (importOriginal) => ({
     useRoute: () => ({ params: { programId: 'program-1' }, query: { allDates: '1' } }),
     useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 
 enableAutoUnmount(afterEach);
 

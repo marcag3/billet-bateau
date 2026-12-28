@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, ref, shallowRef } from 'vue';
 import { useTripsCalendar } from '../../composables/useTripsCalendar';
 import { localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
@@ -27,7 +28,7 @@ vi.mock('quasar', async (importOriginal) => ({
     useQuasar: () => ({ screen: { lt: { sm: false } } }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => mocks.context,
+    getAppPowerSyncContext: () => powerSyncContext(mocks.context),
 }));
 
 function collectionOf(rows: Record<string, unknown>[]) {

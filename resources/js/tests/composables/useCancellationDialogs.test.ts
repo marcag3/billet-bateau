@@ -8,6 +8,7 @@ import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import type { VoyageOutput } from '../../powersync/voyages.collection';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({
     rows: {} as Record<string, Record<string, unknown>[]>,
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({
+    getAppPowerSyncContext: () => powerSyncContext({
         collections: new Proxy({}, { get: (_target, name: string) => ({
                 value: {
                     // The rows are not loaded: only a read that waits finds them.

@@ -5,6 +5,7 @@ import AppControlBookingCreatePage from '../../pages/AppControlBookingCreatePage
 import { inSeatTurn } from '../../utilities/turn-queue';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, push: vi.fn(), notify: vi.fn() }));
 
@@ -14,7 +15,7 @@ vi.mock('vue-router', async (importOriginal) => ({
     useRouter: () => ({ push: mocks.push }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => mocks.context,
+    getAppPowerSyncContext: () => powerSyncContext(mocks.context),
 }));
 vi.mock('quasar', async (importOriginal) => {
     const quasar = await importOriginal<typeof import('quasar')>();
@@ -53,7 +54,6 @@ async function openPage(questions: string[], rows: Record<string, (Record<string
     };
     mocks.context = {
         activeProgramIdRef: ref('program-1'),
-        powerSyncDbRef: shallowRef({}),
         collections,
     };
     const wrapper = mountPage(AppControlBookingCreatePage);

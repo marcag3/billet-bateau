@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { quasarOptions } from '../../quasar.options';
 import { setLocale } from '../../utilities/i18n';
 import fr from '../../utilities/locales/fr';
+import { powerSyncContext } from '../mocks/powersync-context';
 import { tripDialog } from '../mocks/trip-dialog';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
 import { saveAction } from '../mocks/in-memory-transactor';
@@ -14,7 +15,7 @@ import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 
 enableAutoUnmount(afterEach);
 
@@ -46,7 +47,6 @@ async function openTrip(
     ]);
     const voyages = collection(voyageRows.map(({ id, status }) => row(id, { trip_id: 'trip-1', status })));
     mocks.context = {
-        powerSyncDbRef: { value: {} },
         activeProgramIdRef: ref(PROGRAM_ID),
         collections: {
             programs: collection([row(PROGRAM_ID, { timezone: 'America/Toronto' })]),

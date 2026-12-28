@@ -8,9 +8,10 @@ import { createEmptyProgramEditFormValues } from '../../models/programs/programs
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { settleDialogs } from '../mocks/dialogs';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ collections: { programs: shallowRef(null) }, isServerOutOfReach: ref(false) }),
+    getAppPowerSyncContext: () => powerSyncContext({ collections: { programs: shallowRef(null) } }),
 }));
 vi.mock('../../composables/useServerOutOfReach', () => ({ useServerOutOfReach: () => ref(false) }));
 

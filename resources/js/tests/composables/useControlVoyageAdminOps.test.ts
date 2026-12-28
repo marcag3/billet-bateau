@@ -5,6 +5,7 @@ import { appPowerSyncSchema } from '../../powersync/app.powersync-schema';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, notify: vi.fn() }));
 
@@ -14,7 +15,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 }));
 vi.mock('quasar', () => ({ useQuasar: () => ({ notify: mocks.notify }) }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => mocks.context,
+    getAppPowerSyncContext: () => powerSyncContext(mocks.context),
 }));
 
 type Row = Record<string, unknown>;
@@ -28,7 +29,6 @@ function useCollections(rows: { voyages?: Row[]; voyage_boat?: Row[]; voyage_gui
         voyage_guide: localCollection(rows.voyage_guide),
     };
     mocks.context = {
-        powerSyncDbRef: shallowRef({}),
         collections: Object.fromEntries(
             Object.entries(collections).map(([name, collection]) => [name, shallowRef(collection)]),
         ),

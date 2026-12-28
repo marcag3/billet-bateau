@@ -22,6 +22,7 @@ import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { cropper } from '../mocks/cropper';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
+import { powerSyncContext } from '../mocks/powersync-context';
 import { tripDialog } from '../mocks/trip-dialog';
 import { localCollection } from '../mocks/local-collection';
 
@@ -29,7 +30,7 @@ const mocks = vi.hoisted(() => ({
     context: { collections: {} } as Record<string, unknown>,
 }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 
 vi.mock('cropperjs', async () => (await import('../mocks/cropper')).cropperModule);
 

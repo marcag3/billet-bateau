@@ -6,10 +6,11 @@ import fr from '../../utilities/locales/fr';
 import { button } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
     useRoute: () => ({ params: { programId: 'program-1' } }),
@@ -21,7 +22,6 @@ enableAutoUnmount(afterEach);
 function openPage() {
     const boats = localCollection([]);
     mocks.context = {
-        powerSyncDbRef: { value: {} },
         activeProgramIdRef: ref('program-1'),
         collections: { boats: shallowRef(boats), boat_types: shallowRef(localCollection([])) },
     };

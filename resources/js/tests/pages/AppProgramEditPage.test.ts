@@ -5,6 +5,7 @@ import AppForm from '../../components/ui/AppForm.vue';
 import AppProgramEditPage from '../../pages/AppProgramEditPage.vue';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
+import { powerSyncContext } from '../mocks/powersync-context';
 
 type Membership = { id: string; program_id: string; user_id: string; role: string };
 
@@ -16,7 +17,7 @@ vi.mock('vue-router', async (importOriginal) => ({
     useRouter: () => ({ push: mocks.push }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => mocks.context,
+    getAppPowerSyncContext: () => powerSyncContext(mocks.context),
 }));
 
 const membership = (programId: string, role: string): Membership => ({
