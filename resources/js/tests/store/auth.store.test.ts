@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootstrapAppPowerSync, teardownAppPowerSync } from "../../powersync/bootstrap";
 import { ServerUnreachableError } from "../../services/http.client";
-import { SESSION_TIMEOUT_MS, SIGN_OUT_TIMEOUT_MS, useAuthStore } from "../../store/auth.store";
+import { AUTH_MARKER_STORAGE_KEY, SESSION_TIMEOUT_MS, SIGN_OUT_TIMEOUT_MS, useAuthStore } from "../../store/auth.store";
 
 vi.mock("../../powersync/bootstrap", () => ({
     bootstrapAppPowerSync: vi.fn(async () => undefined),
@@ -242,6 +242,79 @@ describe("the network comes back", () => {
 
         expect(auth.localUserId()).toBe("user-a");
         expect(auth.requiresReauthentication).toBe(false);
+    });
+});
+
+describe("another tab", () => {
+    /** What the other tab leaves in the storage, which this tab then hears of. */
+    const setMarker = (userId: string | null): void =>
+        userId === null
+            ? window.localStorage.removeItem(AUTH_MARKER_STORAGE_KEY)
+            : window.localStorage.setItem(AUTH_MARKER_STORAGE_KEY, userId);
+
+    async function openTabOf(id: string) {
+        await useDeviceAs(id);
+
+        return coldStart(signedInAs(id));
+    }
+
+    it.each([
+        ["the server confirms it", status(401)],
+        ["the server does not answer this tab", noNetwork],
+    ])("learned that the session expired, and this one asks to sign in again too: %s", async (_name, answer) => {
+        const auth = await openTabOf("user-a");
+
+        session = answer;
+        setMarker(null);
+        await auth.followOtherTabs();
+
+        expect(auth.requiresReauthentication).toBe(true);
+        expect(teardownAppPowerSync).not.toHaveBeenCalled();
+    });
+
+    it("signed in again: this one no longer asks", async () => {
+        const auth = await openTabOf("user-a");
+        auth.markAuthExpired();
+
+        session = signedInAs("user-a");
+        setMarker("user-a");
+        await auth.followOtherTabs();
+
+        expect(auth.requiresReauthentication).toBe(false);
+        expect(auth.localUserId()).toBe("user-a");
+        expect(bootstrapAppPowerSync).toHaveBeenCalledOnce();
+    });
+
+    it("signed in as someone else: this one sends nothing before it has opened the data of that person", async () => {
+        const auth = await openTabOf("user-a");
+        let answer: (response: Response) => void = () => undefined;
+
+        session = () => new Promise((resolve) => (answer = resolve));
+        setMarker("user-b");
+        const following = auth.followOtherTabs();
+        // The connector asks the server before each exchange while this holds.
+        expect(auth.isAuthenticated).toBe(false);
+        expect(auth.offlineOwnerId).toBe("user-a");
+
+        answer(await signedInAs("user-b")());
+        await following;
+
+        expect(auth.localUserId()).toBe("user-b");
+        expect(bootstrapAppPowerSync).toHaveBeenCalledOnce();
+    });
+
+    it("changes nothing for a tab where nobody is signed in, or for the same person", async () => {
+        const auth = await openTabOf("user-a");
+        vi.mocked(fetch).mockClear();
+        await auth.followOtherTabs();
+
+        const signedOut = await coldStart(status(401));
+        vi.mocked(fetch).mockClear();
+        setMarker("user-b");
+        await signedOut.followOtherTabs();
+
+        expect(fetch).not.toHaveBeenCalled();
+        expect(signedOut.requiresReauthentication).toBe(false);
     });
 });
 

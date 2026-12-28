@@ -24,8 +24,11 @@ import {
     timeSinceSessionConfirmation,
 } from "./session-confirmation";
 
-/** Holds the id of the last user who signed in on this device, until a sign-out or an expired session. */
-const AUTH_MARKER_STORAGE_KEY = "app.hasAuthenticatedOnce";
+/**
+ * Holds the id of the last user who signed in on this device, until a sign-out or an expired session. The other
+ * tabs learn both from it: see `watchOtherTabsSession()`.
+ */
+export const AUTH_MARKER_STORAGE_KEY = "app.hasAuthenticatedOnce";
 
 /** Past this, the app starts with the local data and checks the session in the background. */
 export const SESSION_TIMEOUT_MS = 5_000;
@@ -314,6 +317,37 @@ export const useAuthStore = defineStore("auth", {
             }
 
             return true;
+        },
+        /**
+         * Another tab signed in or out, or learned that the session expired: the browser has one session for all
+         * of them.
+         */
+        async followOtherTabs() {
+            const userId = this.localUserId();
+            const sessionUserId = readAuthMarker();
+
+            if (
+                sessionUserId === userId ||
+                (userId === null && !this.requiresReauthentication)
+            ) {
+                return;
+            }
+
+            if (sessionUserId !== null) {
+                // Until the server says who is signed in, nothing leaves under the name of someone else.
+                this.isAuthenticated = false;
+                this.user = null;
+                this.offlineOwnerId = userId;
+            }
+
+            try {
+                await this.verifySession();
+            } catch {
+                // The server answered the other tab.
+                if (readAuthMarker() === null) {
+                    this.markAuthExpired();
+                }
+            }
         },
         /** Whose local data the app may open: the signed-in user, or the remembered one while the server is out of reach. */
         localUserId(): string | null {

@@ -13,6 +13,7 @@ import AppLayout from "./layouts/AppLayout.vue";
 import router from "./router";
 import { quasarOptions } from "./quasar.options";
 import { useAuthStore } from "./store/auth.store";
+import { watchOtherTabsSession } from "./store/other-tabs-session.watcher";
 import { watchSessionLimit } from "./store/session-limit.watcher";
 import { bootstrapDomainModels } from "./models/model.registry";
 import { i18n, syncQuasarLanguageWithI18n } from "./utilities/i18n";
@@ -64,6 +65,7 @@ watchAuthenticatedServiceWorkerRegistration(authStore);
 
 app.mount("#app-root");
 
+watchOtherTabsSession(authStore);
 watchSessionLimit(authStore);
 
 if (authStore.canAccessProtectedRoute()) {
