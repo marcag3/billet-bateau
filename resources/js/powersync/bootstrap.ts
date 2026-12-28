@@ -88,10 +88,13 @@ async function resolveAuthenticatedUserId(): Promise<string> {
 
 /**
  * Nothing goes to or comes from the server unless the session belongs to the user whose data is open.
- * After a start without the server, this is what checks the session: PowerSync calls it on each attempt.
+ * After a start without the server, this is what checks the session: PowerSync calls it on each attempt. It also reads
+ * who signed in last on the device, as a tab that slept may have missed a change of person.
  */
 async function requireSessionOf(userId: string): Promise<void> {
     const authStore = useAuthStore();
+
+    await authStore.followOtherTabs();
 
     if (
         authStore.offlineOwnerId !== null ||

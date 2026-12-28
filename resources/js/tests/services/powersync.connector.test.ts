@@ -333,6 +333,32 @@ describe("an undone or corrected departure or arrival", () => {
     });
 });
 
+test("a long queue stops between two batches when someone else signs in", async () => {
+    const queue = Array.from({ length: 101 }, (_, index) => ({
+        op: "PATCH" as const,
+        type: "bookings",
+        id: `booking-${index}`,
+        data: { contact_name: "Julie Roy" },
+    }));
+    const { db, complete } = createTestDatabase(queue);
+    let isSessionOfOwner = true;
+    requestJson.mockImplementation(async (_url: string, { body }: { body: string }) => {
+        isSessionOfOwner = false;
+
+        return { results: (JSON.parse(body) as { crud: unknown[] }).crud.map(() => applied) };
+    });
+    const connector = createAppPowerSyncConnector(async () => {
+        if (!isSessionOfOwner) {
+            throw new Error("Someone else signed in.");
+        }
+    });
+
+    await expect(connector.uploadData(db)).rejects.toThrow("Someone else signed in.");
+
+    expect(requestJson).toHaveBeenCalledOnce();
+    expect(complete).toHaveBeenCalledExactlyOnceWith(100);
+});
+
 describe("a batch sent again after an answer that was lost", () => {
     test("names the device and gives each write its number, both the same as before", async () => {
         const database = createTestDatabase([

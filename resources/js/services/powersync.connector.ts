@@ -98,8 +98,15 @@ async function nextBatch(
  *
  * The server knows a change by the device and its number (`op_id`), which PowerSync never gives twice: sent again after
  * an answer that was lost, it is not applied again.
+ *
+ * @param database
+ * @param requireSession before each batch: someone else may sign in while a long queue leaves
  */
-async function uploadQueue(database: CommonPowerSyncDatabase): Promise<void> {
+async function uploadQueue(
+    database: CommonPowerSyncDatabase,
+    requireSession: () => Promise<void>,
+): Promise<void> {
+    await requireSession();
     const clientId = await database.getClientId();
     let batch = await nextBatch(database);
 
@@ -133,6 +140,7 @@ async function uploadQueue(database: CommonPowerSyncDatabase): Promise<void> {
         await recordUploadNotices(database, batch.crud, results);
         await batch.complete();
         await clearUploadBlock(database);
+        await requireSession();
         batch = await nextBatch(database);
     }
 }
@@ -166,9 +174,9 @@ export function createAppPowerSyncConnector(
         },
 
         async uploadData(database: CommonPowerSyncDatabase) {
-            await requireSession()
-                .then(() => uploadQueue(database))
-                .catch(rethrowForPowerSync);
+            await uploadQueue(database, requireSession).catch(
+                rethrowForPowerSync,
+            );
         },
     };
 }

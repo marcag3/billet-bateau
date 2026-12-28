@@ -44,3 +44,13 @@ export function recordExpiredSession(): void {
 export function recordSignOut(): void {
     persistAuthMarker(SIGNED_OUT);
 }
+
+/**
+ * Whether this user signed out, or someone else signed in, perhaps in another tab. The local data is then no longer
+ * theirs. An expired session leaves it to them.
+ */
+export function hasLostLocalData(userId: string): boolean {
+    const marker = readAuthMarker();
+
+    return marker !== null && marker !== userId;
+}

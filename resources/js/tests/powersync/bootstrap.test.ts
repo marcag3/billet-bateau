@@ -25,6 +25,7 @@ import {
 } from "../../powersync/powersync-runtime-state";
 import { wirePowerSyncCollections } from "../../powersync/collections.registry";
 import { programLoadState } from "../../powersync/program-load-state";
+import { AUTH_MARKER_STORAGE_KEY } from "../../store/auth-marker";
 import { useAuthStore } from "../../store/auth.store";
 
 const OWNER_KEY = "billbateau.powersync.owner";
@@ -105,6 +106,7 @@ vi.mock("../../models/auth.api", async (importOriginal) => ({
 }));
 
 function signIn(id: string): void {
+    window.localStorage.setItem(AUTH_MARKER_STORAGE_KEY, id);
     useAuthStore().$patch({ user: { id } as never, isAuthenticated: true });
 }
 
@@ -401,6 +403,22 @@ describe("a start without the server", () => {
         expect(Notify.create).toHaveBeenCalledWith(
             expect.objectContaining({ type: "warning", message: expect.stringContaining("were erased from this device") }),
         );
+    });
+});
+
+describe("a tab that did not hear of another person", () => {
+    it("sends nothing of the first person under the session of the second one", async () => {
+        vi.stubGlobal("fetch", vi.fn(async () => Response.json({ user: { id: "user-b" } })));
+        await bootstrapAppPowerSync();
+        const [db] = databases;
+        const connector = db.connect.mock.calls[0][0];
+
+        window.localStorage.setItem(AUTH_MARKER_STORAGE_KEY, "user-b");
+        await expect(connector.uploadData(db as never)).rejects.toThrow();
+
+        expect(db.getCrudTransactions).not.toHaveBeenCalled();
+        expect(useAuthStore().localUserId()).toBe("user-b");
+        vi.unstubAllGlobals();
     });
 });
 

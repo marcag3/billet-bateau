@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { shallowRef } from 'vue';
+import { ref, shallowRef } from 'vue';
 import { readyCollection, writeLocally, writeTogether, type WriteRow } from '../../powersync/local-writes';
+import { AUTH_MARKER_STORAGE_KEY } from '../../store/auth-marker';
 import { setLocale } from '../../utilities/i18n';
 import { InMemoryTransactor, saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
@@ -80,6 +81,24 @@ describe('writeLocally()', () => {
         const write = writeLocally('guides', (guides) => guides.delete('unknown'));
 
         await expect(write).rejects.toThrow();
+    });
+
+    it.each([
+        ['their session expired', null, true],
+        ['they are still signed in', 'user-a', true],
+        ['they signed out in another tab', 'signed-out', false],
+        ['someone else signed in in another tab', 'user-b', false],
+    ])('saves a change of the owner of the local data only: %s', async (_case, marker, isSaved) => {
+        mocks.context.currentUserIdRef = ref('user-a');
+        if (marker !== null) {
+            window.localStorage.setItem(AUTH_MARKER_STORAGE_KEY, marker);
+        }
+
+        const write = writeLocally('guides', (guides) => guides.delete('guide-1'));
+
+        await (isSaved ? expect(write).resolves.toBeDefined() : expect(write).rejects.toThrow('is not ready'));
+        expect(saveAction).toHaveBeenCalledTimes(isSaved ? 1 : 0);
+        window.localStorage.removeItem(AUTH_MARKER_STORAGE_KEY);
     });
 
     it.each([

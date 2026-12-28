@@ -1,6 +1,7 @@
 import type { CommonPowerSyncDatabase, Transaction as LocalTransaction } from "@powersync/common";
 import { createTransaction, type OperationConfig, type Transaction } from "@tanstack/db";
 import { PowerSyncTransactor } from "@tanstack/powersync-db-collection";
+import { hasLostLocalData } from "../store/auth-marker";
 import { translate } from "../utilities/i18n";
 import { UserFacingError } from "../utilities/user-facing-error";
 import { getAppPowerSyncContext } from "./app-powersync.runtime";
@@ -9,7 +10,7 @@ import type {
     PowerSyncCollections,
 } from "./collection-factories";
 
-/** The local database is closed, or not open yet. */
+/** The local database is closed, not open yet, or already the one of someone else. */
 export class LocalDataNotReadyError extends UserFacingError {
     public constructor() {
         super(translate("sync.dataNotReady"));
@@ -107,13 +108,15 @@ async function saveInQueue(
  * Read and check the rows before: the changes are made at once, without an `await` between them. They show at once too,
  * except the deletions, which show once they are saved.
  *
- * It throws `LocalDataNotReadyError` when the database is closed, and says nothing to staff.
+ * It throws `LocalDataNotReadyError` when the database is closed or no longer theirs, and says nothing to staff.
  *
  * @returns What the action returns, once the device has saved it.
  */
 export async function writeTogether<T>(action: (write: WriteRow) => T): Promise<SavedChange<T>> {
-    const database = getAppPowerSyncContext().powerSyncDbRef.value;
-    if (!database) {
+    const { powerSyncDbRef, currentUserIdRef } = getAppPowerSyncContext();
+    const database = powerSyncDbRef.value;
+    // The tabs share the queue: the one of the next person would send this change under their name.
+    if (!database || hasLostLocalData(currentUserIdRef.value)) {
         throw new LocalDataNotReadyError();
     }
 
