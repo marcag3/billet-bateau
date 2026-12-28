@@ -63,6 +63,7 @@ import type { ProgramFormSubmitPayload } from "../models/programs/program-form";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
 import { describeError } from "../utilities/describe-error";
+import { withControlDayView } from "../utilities/control-context-route";
 import { programBannerPreviewUrlFromObjectKey } from "../utilities/program-banner-url";
 import { parseProgramBookingQuestions } from "../utilities/program-booking-questions";
 import { UserFacingError } from "../utilities/user-facing-error";
@@ -70,21 +71,23 @@ import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppProgramForm from "../components/molecules/AppProgramForm.vue";
-import { useConfirmDialog } from "../composables/useConfirmDialog";
+import { useCancellationDialogs } from "../composables/useCancellationDialogs";
 import { useCurrentProgramMembershipRole } from "../composables/useCurrentProgramMembershipRole";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { useProgramQuery } from "../composables/useProgram";
+import { useProgramTimezone } from "../composables/useProgramTimezone";
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const $q = useQuasar();
-const { confirm } = useConfirmDialog();
+const { confirmDeleteProgram } = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
 const powersync = getAppPowerSyncContext();
 const programId = computed(() => String(route.params.programId ?? "").trim());
 
 const { program: currentProgram, isReady: isProgramReady } = useProgramQuery(programId);
+const programTimezone = useProgramTimezone(programId);
 /** The rule of the server. */
 const { isOwner: canDelete } = useCurrentProgramMembershipRole(programId);
 
@@ -183,14 +186,16 @@ function confirmDelete(): void {
         return;
     }
 
-    confirm({
-        title: t("programsEdit.deleteConfirmTitle"),
-        message: t("programsEdit.deleteConfirmMessage", {
-            name: String(program.name ?? ""),
-        }),
-        okLabel: t("common.delete"),
-        cancelLabel: t("common.keep"),
-        isDestructive: true,
+    void confirmDeleteProgram({
+        program: { id: programId.value, name: String(program.name ?? "") },
+        timezone: programTimezone.value,
+        onOpenVoyages: (dateYmd) => {
+            void router.push({
+                name: "control.voyages.list",
+                params: { programId: programId.value },
+                query: withControlDayView({}, { dateYmd, showAllDates: dateYmd === null, showFinishedTrips: false }),
+            });
+        },
         onOk: async () => {
             const id = programId.value;
             if (id.length === 0) {

@@ -3,6 +3,7 @@
 namespace App\Support\Bookings;
 
 use App\Models\Booking;
+use App\Models\Program;
 use App\Models\Trip;
 use App\Models\Voyage;
 use Illuminate\Validation\ValidationException;
@@ -19,6 +20,19 @@ final class BookingLock
     public static function trips(?string ...$tripIds): void
     {
         Trip::query()->whereKey(array_values(array_filter($tripIds)))->orderBy('id')->lockForUpdate()->get(['id']);
+    }
+
+    /**
+     * Nobody can board any departure of the program meanwhile, nor create one. The departures come last: some have no
+     * trip to lock, and boarding someone waits for theirs. Null when the program is gone.
+     */
+    public static function program(string $programId): ?Program
+    {
+        Trip::query()->where('program_id', $programId)->orderBy('id')->lockForUpdate()->get(['id']);
+        $program = Program::query()->whereKey($programId)->lockForUpdate()->first();
+        Voyage::query()->where('program_id', $programId)->orderBy('id')->lockForUpdate()->get(['id']);
+
+        return $program;
     }
 
     /**

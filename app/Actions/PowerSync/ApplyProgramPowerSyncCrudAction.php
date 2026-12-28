@@ -9,10 +9,15 @@ use App\Data\PowerSync\Programs\ProgramPutPayloadResolver;
 use App\Data\PowerSync\Programs\ProgramResolvedPutData;
 use App\Data\PowerSync\Values\SlugNormalizer;
 use App\Enums\ProgramRole;
+use App\Enums\VoyageStatus;
 use App\Models\Program;
 use App\Models\User;
+use App\Models\Voyage;
 use App\Support\BookingQuestions;
+use App\Support\Bookings\BookingLock;
+use App\Support\ProgramTimezone;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -57,9 +62,52 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
+        $program = BookingLock::program($id);
+
+        if ($program === null) {
+            return;
+        }
+
+        $this->assertNobodyOnBoard($program);
+
         $previousBannerKey = $program->banner_object_key;
         $program->delete();
         $this->deleteBanner($previousBannerKey);
+    }
+
+    /**
+     * Another device may have boarded guests without the owner knowing. Must run under the lock of the program.
+     *
+     * @throws ValidationException
+     */
+    private function assertNobodyOnBoard(Program $program): void
+    {
+        $departures = Voyage::query()
+            ->whereBelongsTo($program)
+            ->whereNotIn('status', [VoyageStatus::Completed, VoyageStatus::Cancelled])
+            ->has('passengers')
+            ->with('trip')
+            ->get();
+
+        if ($departures->isEmpty()) {
+            return;
+        }
+
+        $first = $departures->map(static fn (Voyage $voyage): ?CarbonInterface => $voyage->trip->scheduled_departure_at
+            ?? $voyage->scheduled_departure_at
+            ?? $voyage->started_at
+            ?? $voyage->created_at)->min();
+
+        throw ValidationException::withMessages([
+            'program' => [trans_choice(
+                'Guests are on board the departure of :day at :time. In “Voyages”, mark its arrival, or delete it if it never left. Then delete the program again.|Guests are on board :count departures, the first on :day at :time. In “Voyages”, mark their arrival, or delete those that never left. Then delete the program again.',
+                $departures->count(),
+                [
+                    'day' => ProgramTimezone::formatDay($first, app()->getLocale(), $program),
+                    'time' => ProgramTimezone::formatTime($first, app()->getLocale(), $program),
+                ],
+            )],
+        ]);
     }
 
     /**

@@ -35,6 +35,7 @@
     "Name is required.": "Le nom est requis.",
     "One or more ticket types are not valid for this program.": "Un ou plusieurs types de billet ne sont pas valides pour ce programme.",
     "Only the owner of the program can delete it.": "Seul le propriétaire du programme peut le supprimer.",
+    "Guests are on board the departure of :day at :time. In “Voyages”, mark its arrival, or delete it if it never left. Then delete the program again.|Guests are on board :count departures, the first on :day at :time. In “Voyages”, mark their arrival, or delete those that never left. Then delete the program again.": "Des clients sont à bord du départ du :day à :time. Dans « Voyages », marquez son arrivée, ou supprimez-le s'il n'est jamais parti. Supprimez ensuite le programme de nouveau.|Des clients sont à bord de :count départs, le premier du :day à :time. Dans « Voyages », marquez leur arrivée, ou supprimez ceux qui ne sont jamais partis. Supprimez ensuite le programme de nouveau.",
     "Only an underway departure can be marked as arrived.": "Seul un départ sur l'eau peut être marqué comme arrivé.",
     "Passenger voyage and name are required.": "Le départ et le nom du passager sont requis.",
     "Passengers cannot be changed after the departure has arrived.": "Les passagers ne peuvent plus être modifiés après l'arrivée du départ.",

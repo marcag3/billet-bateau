@@ -162,6 +162,93 @@ describe('useCancellationDialogs', () => {
         expect(onOk).toHaveBeenCalledExactlyOnceWith(['p1', 'p2', 'p4']);
     });
 
+    describe('of a program', () => {
+        const onOpenVoyages = vi.fn();
+        const deleteProgram = () =>
+            open(({ confirmDeleteProgram }) =>
+                confirmDeleteProgram({
+                    program: { id: 'program-1', name: 'Été' },
+                    timezone: 'America/Toronto',
+                    onOk,
+                    onOpenVoyages,
+                }),
+            );
+        const departure = (id: string, status: string, overrides: Record<string, unknown> = {}) => ({
+            id,
+            program_id: 'program-1',
+            trip_id: id,
+            status,
+            ...overrides,
+        });
+
+        beforeEach(() => {
+            onOpenVoyages.mockReset();
+            mocks.rows = {
+                trips: [
+                    { id: 'late', scheduled_departure_at: '2026-06-15T18:00:00Z' },
+                    { id: 'early', scheduled_departure_at: '2026-06-02T02:30:00Z' },
+                ],
+                passengers: ['late', 'early', 'without-trip'].map((id) => ({ id: `guest-${id}`, voyage_id: id })),
+            };
+        });
+
+        it.each(['draft', 'ready', 'underway'])('says who holds it back instead of asking: %s', async (status) => {
+            mocks.rows.voyages = [departure('early', status)];
+            await deleteProgram();
+
+            expect(lines()).toEqual([
+                expect.stringMatching(/^Départ du 1 juin 2026, 22\D+30 : marquez son arrivée/),
+            ]);
+            buttons()[1].click();
+            await flushPromises();
+
+            expect(onOpenVoyages).toHaveBeenCalledExactlyOnceWith('2026-06-01');
+            expect(onOk).not.toHaveBeenCalled();
+        });
+
+        it('counts the departures and opens the day of the earliest', async () => {
+            mocks.rows.voyages = [departure('late', 'ready'), departure('early', 'underway')];
+            await deleteProgram();
+
+            expect(lines()).toEqual([expect.stringMatching(/^2 départs, le premier du 1 juin 2026, 22\D+30 : /)]);
+            buttons()[1].click();
+            await flushPromises();
+
+            expect(onOpenVoyages).toHaveBeenCalledExactlyOnceWith('2026-06-01');
+        });
+
+        it('opens no day for a departure whose trip was deleted, which the list shows under none', async () => {
+            mocks.rows.voyages = [
+                departure('without-trip', 'underway', { trip_id: null, started_at: '2026-06-03T14:00:00Z' }),
+            ];
+            await deleteProgram();
+
+            expect(lines()).toEqual([expect.stringMatching(/^Départ du 3 juin 2026, 10\D+00 : /)]);
+            buttons()[1].click();
+            await flushPromises();
+
+            expect(onOpenVoyages).toHaveBeenCalledExactlyOnceWith(null);
+        });
+
+        it.each([
+            { state: 'has arrived', voyages: [departure('early', 'completed')] },
+            { state: 'was cancelled', voyages: [departure('early', 'cancelled')] },
+            { state: 'is empty', voyages: [departure('empty', 'underway')] },
+            { state: 'is of another program', voyages: [departure('early', 'underway', { program_id: 'program-2' })] },
+        ])('asks as before when the departure $state', async ({ voyages }) => {
+            mocks.rows.voyages = voyages;
+            await deleteProgram();
+
+            expect(lines()).toEqual([
+                'Supprimer « Été » et toutes ses données ? Cette action est irréversible.',
+            ]);
+            buttons()[1].click();
+            await flushPromises();
+
+            expect(onOk).toHaveBeenCalledOnce();
+        });
+    });
+
     it('gives the planned departure too when it is not the time of the trip', async () => {
         await open(({ confirmCancelTrip }) =>
             confirmCancelTrip({

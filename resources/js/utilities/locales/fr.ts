@@ -159,6 +159,10 @@ export default {
         deleteConfirmTitle: "Supprimer le programme ?",
         deleteConfirmMessage:
             'Supprimer « {name} » et toutes ses données ? Cette action est irréversible.',
+        deleteBlockedTitle: "Des clients sont à bord",
+        deleteBlockedMessage:
+            "Départ du {departure} : marquez son arrivée, ou supprimez-le s'il n'est jamais parti. Vous pourrez ensuite supprimer le programme. | {count} départs, le premier du {departure} : marquez leur arrivée, ou supprimez ceux qui ne sont jamais partis. Vous pourrez ensuite supprimer le programme.",
+        openVoyages: "Ouvrir les voyages",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         notFound:
             "Impossible de charger ce programme. Il a peut-être été supprimé ou vous n'y avez pas accès.",

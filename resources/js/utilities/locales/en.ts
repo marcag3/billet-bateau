@@ -153,6 +153,10 @@ export default {
         deleteConfirmTitle: "Delete program?",
         deleteConfirmMessage:
             'Remove "{name}" and all of its data? This cannot be undone.',
+        deleteBlockedTitle: "Guests are on board",
+        deleteBlockedMessage:
+            "Departure of {departure}: mark its arrival, or delete it if it never left. You can then delete the program. | {count} departures, the first on {departure}: mark their arrival, or delete those that never left. You can then delete the program.",
+        openVoyages: "Open voyages",
         errorGeneric: "Something went wrong. Please try again.",
         notFound:
             "This program could not be loaded. It may have been removed or you may not have access.",

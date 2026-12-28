@@ -7,12 +7,12 @@ import { mountPage } from '../mocks/mount-page';
 
 type Membership = { id: string; program_id: string; user_id: string; role: string };
 
-const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, route: {} as { params: { programId: string } } }));
+const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, route: {} as { params: { programId: string } }, push: vi.fn() }));
 
 vi.mock('vue-router', async (importOriginal) => ({
     ...(await importOriginal<typeof import('vue-router')>()),
     useRoute: () => mocks.route,
-    useRouter: () => ({ push: vi.fn() }),
+    useRouter: () => ({ push: mocks.push }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => mocks.context,
@@ -52,6 +52,7 @@ enableAutoUnmount(afterEach);
 
 beforeEach(() => {
     mocks.route = reactive({ params: { programId: 'program-1' } });
+    mocks.push.mockReset();
     mocks.context = {
         hasBootstrappedCollection: ref(true),
         currentUserIdRef: ref('me'),
@@ -116,5 +117,30 @@ describe('AppProgramEditPage', () => {
         await flushPromises();
 
         expect(page.remove()).toBe(false);
+    });
+
+    it('shows the owner the departure with guests on board, on its day', async () => {
+        setMemberships([membership('program-1', 'owner')]);
+        Object.assign(mocks.context.collections as Record<string, unknown>, {
+            trips: shallowRef(localCollection([{ id: 'trip-1', scheduled_departure_at: '2026-06-02T02:30:00Z' }])),
+            voyages: shallowRef(
+                localCollection([{ id: 'voyage-1', program_id: 'program-1', trip_id: 'trip-1', status: 'underway' }]),
+            ),
+            passengers: shallowRef(localCollection([{ id: 'passenger-1', voyage_id: 'voyage-1' }])),
+        });
+        await openPage();
+        const click = async (label: string) => {
+            [...document.querySelectorAll<HTMLElement>('.q-btn')].find((button) => button.textContent.includes(label))!.click();
+            await flushPromises();
+        };
+
+        await click('Delete');
+        await click('Open voyages');
+
+        expect(mocks.push).toHaveBeenCalledExactlyOnceWith({
+            name: 'control.voyages.list',
+            params: { programId: 'program-1' },
+            query: { date: '2026-06-01' },
+        });
     });
 });
