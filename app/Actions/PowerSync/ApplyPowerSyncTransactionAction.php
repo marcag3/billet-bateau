@@ -9,6 +9,7 @@ use App\Models\BookingTicket;
 use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\Voyage;
+use App\PowerSync\ChangedProgram;
 use App\PowerSync\DeletedDepartures;
 use App\PowerSync\DeletedPrograms;
 use App\PowerSync\ModifiedBookings;
@@ -59,9 +60,10 @@ final class ApplyPowerSyncTransactionAction
         return DB::transaction(function () use ($changes, $userId, $crud, $deletedDepartures): array {
             $outcomes = [];
             $newChanges = [];
+            $programIds = ChangedProgram::ofEach($changes);
 
             foreach ($changes as $change) {
-                if ($change->entry === null || $change->key === null || UploadJournal::claim($change->key, $change->entry, $change->transactionId())) {
+                if ($change->entry === null || $change->key === null || UploadJournal::claim($change->key, $change->entry, $change->transactionId(), $programIds[$change->position])) {
                     $newChanges[] = $change;
 
                     continue;

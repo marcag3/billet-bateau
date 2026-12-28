@@ -139,8 +139,8 @@ class CustomerBookingConcurrencyTest extends TestCase
         $this->assertSame([true, true, true], $this->race([$sale, $sale, $sale]));
 
         $this->assertSame(1, Booking::withTrashed()->whereBelongsTo($trip)->count());
-        $answers = DB::table('upload_journal')->orderBy('op_id')->pluck('answer')->map(static fn (string $answer): int => count(json_decode($answer, true)['warnings'] ?? []));
-        $this->assertSame([1, 0], $answers->all());
+        $warnings = DB::table('upload_journal')->orderBy('op_id')->pluck('warnings')->map(static fn (?string $warnings): int => count(json_decode($warnings ?? '[]')));
+        $this->assertSame([1, 0], $warnings->all());
     }
 
     public function test_sales_arriving_while_staff_cancel_the_trip_are_all_cancelled_with_it(): void

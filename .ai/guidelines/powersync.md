@@ -23,7 +23,7 @@ The entries of one action of staff share a `tx_id`, because the client writes th
 - **Rejected**, when retrying can never succeed (validation, authorization, constraint violation, PATCH on a missing row). The client drops the entry and keeps a notice of it on the device, with its name and reason, until staff dismiss it. The last refusal of a deletion replaces the reason of the one before. Word the reason with `__()`: staff read it.
 - **Failed**, on any other exception (database down, deadlock, bug). The request returns a 5xx, and the client keeps its queue and sends the whole batch again. Staff see since when the queue is blocked.
 
-`App\PowerSync\UploadJournal` keeps the answer to each change, by user, device (`client_id`) and number (`op_id`). A change sent again gets the same answer without reaching its applier, so an applier never guesses whether it saw the change before. When a device can send something new, add it to the scenarios of `PowerSyncUploadReplayTest`.
+`App\PowerSync\UploadJournal` keeps the answer to each change, by user, device (`client_id`) and number (`op_id`). A change sent again gets the same answer without reaching its applier, so an applier never guesses whether it saw the change before. The deletion of a program empties the text of its answers, which may name a guest: `ChangedProgram` tells the program of each change, and a trigger does the rest. When a device can send something new, add it to the scenarios of `PowerSyncUploadReplayTest`.
 
 Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send turns a mail outage into a failed upload.
 

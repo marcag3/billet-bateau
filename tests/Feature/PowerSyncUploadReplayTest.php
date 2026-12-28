@@ -24,7 +24,8 @@ use Tests\TestCase;
 
 /**
  * A device whose upload got no answer sends all of it again. Whatever it did, wherever the first upload stopped, and
- * whatever another device did meanwhile, what the server had received changes nothing any more and gets the same answer.
+ * whatever another device did meanwhile, what the server had received changes nothing any more and gets the same answer,
+ * without its text once the program is deleted.
  *
  * Add what a device can newly send to {@see self::scenarios()}, rather than a test of its own.
  */
@@ -97,7 +98,7 @@ class PowerSyncUploadReplayTest extends TestCase
 
             $answer = $this->upload($crud);
 
-            $this->assertSame($firstAnswer, array_slice($answer, 0, $received), $where);
+            $this->assertSameAnswers($firstAnswer, array_slice($answer, 0, $received), $where);
 
             if ($received === $count) {
                 $this->assertSame($before, $this->state(), $where);
@@ -106,7 +107,7 @@ class PowerSyncUploadReplayTest extends TestCase
             $after = $this->state();
             $this->travel(1)->minutes();
 
-            $this->assertSame($answer, $this->upload($crud), $where);
+            $this->assertSameAnswers($answer, $this->upload($crud), $where);
             $this->assertSame($after, $this->state(), $where);
         }
     }
@@ -120,10 +121,11 @@ class PowerSyncUploadReplayTest extends TestCase
             'wholeDay', 'boardingUndoneThenDoneAgain', 'departureDeletedThenCreatedAgain', 'departureDeletedWithItsGuests',
             'departureUndone', 'correctedTimes', 'arrivalUndone', 'tripCancelledThenRestored', 'bookingChanged',
             'bookingCancelledThenRestored', 'tripRescheduled', 'announcedTooLate', 'refusals', 'actions', 'configuration',
+            'programDeletedAtTheEnd',
         ];
 
         foreach ($scenarios as $scenario) {
-            foreach (['nothing', 'everythingTakenBack', 'tripCancelled', 'tripDone', 'bookingMoved', 'bookingCancelledByGuest'] as $interference) {
+            foreach (['nothing', 'everythingTakenBack', 'tripCancelled', 'tripDone', 'bookingMoved', 'bookingCancelledByGuest', 'programDeleted'] as $interference) {
                 yield "{$scenario}, {$interference}" => [$scenario, $interference];
             }
         }
@@ -415,6 +417,14 @@ class PowerSyncUploadReplayTest extends TestCase
     }
 
     /**
+     * @return list<array<string, mixed>>
+     */
+    private function programDeletedAtTheEnd(): array
+    {
+        return [...$this->announcedTooLate(), $this->entry('DELETE', 'programs', $this->program->getKey())];
+    }
+
+    /**
      * What another device does between the two uploads. The server may refuse it.
      *
      * @param  list<array<string, mixed>>  $received
@@ -433,7 +443,7 @@ class PowerSyncUploadReplayTest extends TestCase
                 $this->bookingPatch(['contact_name' => 'Julie', 'trip_id' => $this->otherTrip->getKey()]),
                 $this->entry('PATCH', 'booking_tickets', $this->ticket->getKey(), ['name' => 'Julie']),
             ],
-            'bookingCancelledByGuest' => [],
+            'bookingCancelledByGuest', 'programDeleted' => [],
         };
 
         if ($crud !== []) {
@@ -444,6 +454,11 @@ class PowerSyncUploadReplayTest extends TestCase
 
         if ($interference === 'bookingCancelledByGuest' && $booking !== null && ! $booking->trashed()) {
             rescue(static fn () => app(CancelPublicBookingAction::class)->cancelBooking($booking, 'booking'), report: false);
+        }
+
+        if ($interference === 'programDeleted') {
+            // Whoever is on board: the app would refuse it.
+            DB::table('programs')->where('id', $this->program->getKey())->delete();
         }
     }
 
@@ -465,7 +480,7 @@ class PowerSyncUploadReplayTest extends TestCase
 
     /**
      * @param  list<array<string, mixed>>  $crud
-     * @return list<array<string, mixed>> The answer about each change, without its id.
+     * @return list<list<mixed>> The answer about each change, without its id.
      */
     private function upload(array $crud, string $clientId = 'device'): array
     {
@@ -474,6 +489,20 @@ class PowerSyncUploadReplayTest extends TestCase
         return array_map(static fn (array $result): array => [
             $result['type'], $result['op'], $result['status'], $result['errors'], $result['warnings'],
         ], $results);
+    }
+
+    /**
+     * The deletion of the program empties the text of the answers: what became of the changes stays the same.
+     *
+     * @param  list<list<mixed>>  $expected
+     * @param  list<list<mixed>>  $actual
+     */
+    private function assertSameAnswers(array $expected, array $actual, string $where): void
+    {
+        $isDeleted = $this->program->fresh() === null;
+        $toCompare = static fn (array $answer): array => $isDeleted ? array_slice($answer, 0, 3) : $answer;
+
+        $this->assertSame(array_map($toCompare, $expected), array_map($toCompare, $actual), $where);
     }
 
     /**

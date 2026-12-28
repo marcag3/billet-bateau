@@ -16,7 +16,9 @@ use Illuminate\Support\Facades\Log;
  * when the local data is cleared. A device restored from a backup may use a number twice, though: the fingerprint
  * tells the two changes apart, so that none is lost.
  *
- * Kept forever: a device may reconnect very late.
+ * Kept forever: a device may reconnect very late. Only the text of the answers goes with the program, because it may name
+ * a guest: the trigger `empty_upload_answers` of the database empties it, whatever deletes the program. A device that
+ * sends the change again then only learns whether it was accepted.
  *
  * @phpstan-type Key array{user_id: string, client_id: string, op_id: int, fingerprint: string}
  */
@@ -67,8 +69,9 @@ final readonly class UploadJournal
      * moment then waits for the end of this transaction, before it learns that it is known.
      *
      * @param  Key  $key
+     * @param  ?string  $programId  Whose deletion empties the answer: see {@see ChangedProgram}.
      */
-    public static function claim(array $key, PowerSyncCrudEntryData $entry, mixed $txId): bool
+    public static function claim(array $key, PowerSyncCrudEntryData $entry, mixed $txId, ?string $programId): bool
     {
         $isNew = DB::table(self::TABLE)->insertOrIgnore([
             ...$key,
@@ -76,6 +79,7 @@ final readonly class UploadJournal
             'type' => $entry->type->value,
             'op' => $entry->op,
             'row_id' => $entry->id,
+            'program_id' => $programId,
         ]) === 1;
 
         if ($isNew && DB::table(self::TABLE)
@@ -98,19 +102,18 @@ final readonly class UploadJournal
      */
     public static function find(array $key, bool $isLocked = false): UploadOutcome
     {
-        /** @var object{type: string, op: string, row_id: string, answer: string, follow_up: ?string} $row */
+        /** @var object{type: string, op: string, row_id: string, status: string, errors: ?string, warnings: ?string, follow_up: ?string} $row */
         $row = DB::table(self::TABLE)->where($key)->when($isLocked, static fn ($query) => $query->lockForUpdate())->sole();
-        /** @var array{status: string, errors: ?array<string, list<string>>, warnings: ?list<string>} $answer */
-        $answer = json_decode($row->answer, true, flags: JSON_THROW_ON_ERROR);
+        $decode = static fn (?string $json): ?array => $json === null ? null : json_decode($json, true, flags: JSON_THROW_ON_ERROR);
 
         return new UploadOutcome(
             new PowerSyncUploadEntryResultData(
                 id: $row->row_id,
                 type: $row->type,
                 op: $row->op,
-                status: PowerSyncUploadEntryStatus::from($answer['status']),
-                errors: $answer['errors'],
-                warnings: $answer['warnings'],
+                status: PowerSyncUploadEntryStatus::from($row->status),
+                errors: $decode($row->errors),
+                warnings: $decode($row->warnings),
             ),
             $row->follow_up === null ? null : UploadFollowUp::fromJson($row->follow_up),
             $key,
@@ -118,7 +121,8 @@ final readonly class UploadJournal
     }
 
     /**
-     * Keeps the answer, and what is left to do before it is final. A change without a number leaves no trace.
+     * Keeps the answer, and what is left to do before it is final. A change without a number leaves no trace. Must run
+     * last in its transaction.
      */
     public static function record(UploadOutcome $outcome): void
     {
@@ -127,14 +131,26 @@ final readonly class UploadJournal
         }
 
         $result = $outcome->result;
+        $line = DB::table(self::TABLE)->where($outcome->key);
+        $isTextKept = ($result->errors ?? $result->warnings) !== null && self::holdProgram($line->clone()->value('program_id'));
+        $encode = static fn (?array $text): ?string => $isTextKept && $text !== null ? json_encode($text, JSON_THROW_ON_ERROR) : null;
 
-        DB::table(self::TABLE)->where($outcome->key)->update([
-            'answer' => json_encode([
-                'status' => $result->status->value,
-                'errors' => $result->errors,
-                'warnings' => $result->warnings,
-            ], JSON_THROW_ON_ERROR),
+        $line->update([
+            'status' => $result->status->value,
+            'errors' => $encode($result->errors),
+            'warnings' => $encode($result->warnings),
             'follow_up' => $outcome->followUp?->toJson(),
         ]);
+    }
+
+    /**
+     * Whether a text about the program may be written: a deletion then waits for the end of the transaction, and empties it.
+     * False when the program is deleted, or being deleted. Not waiting to know which avoids a deadlock, as the deletion may
+     * itself wait for the rows that this transaction changed. If it is refused in the end, the journal only lacks a text.
+     */
+    private static function holdProgram(?string $programId): bool
+    {
+        return $programId === null
+            || DB::table('programs')->where('id', $programId)->lock('for key share skip locked')->exists();
     }
 }
