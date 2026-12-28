@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Refuses a commit whose frontend does not pass the typecheck or ESLint. It takes about 15 seconds, and nothing for a
+# commit without a TypeScript or Vue file.
+#
+# It checks a copy of what is committed, so the changes of another session in the working tree count for nothing.
+# Turn it on once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+
+changed=$(git diff --cached --name-only --diff-filter=ACMRD | grep -E '^(resources/js/.*\.(ts|vue)|tsconfig\.json|eslint\.config\.js|package(-lock)?\.json)$' || true)
+[ -n "$changed" ] || exit 0
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+if ! docker compose ps --status running --services 2>/dev/null | grep -qx laravel.test; then
+    echo "pre-commit: the containers are stopped, so the typecheck and ESLint did not run. Run \`composer check\` before the push."
+    exit 0
+fi
+
+copy=$(mktemp -d)
+trap 'rm -rf "$copy"' EXIT
+git checkout-index --all --prefix="$copy/"
+mkdir -p "$copy/node_modules"
+
+in_copy() {
+    docker compose run --rm --no-deps -T -v "$copy:/var/www/html" -v "$root/node_modules:/var/www/html/node_modules" \
+        laravel.test "$@" </dev/null 2>&1
+}
+
+mapfile -t files < <(git diff --cached --name-only --diff-filter=ACMR -- 'resources/js/*.ts' 'resources/js/*.vue')
+# A change of the settings can break any file.
+if grep -qvE '^resources/js/' <<<"$changed"; then files=(resources/js); fi
+
+in_copy npx vue-tsc --pretty false >"$copy.types" &
+types=$!
+lint=0
+if [ ${#files[@]} -gt 0 ]; then in_copy npx eslint "${files[@]}" >"$copy.lint" || lint=$?; fi
+status=0
+wait "$types" || { status=1; echo "pre-commit: the typecheck fails"; grep -E 'error TS' "$copy.types" | cut -c1-400 | head -40 || tail -n 20 "$copy.types"; }
+if [ "$lint" != 0 ]; then status=1; echo "pre-commit: ESLint fails"; head -c 6000 "$copy.lint"; fi
+rm -f "$copy.types" "$copy.lint"
+exit $status
