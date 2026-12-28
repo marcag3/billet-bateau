@@ -3,6 +3,7 @@
 namespace App\Data\PowerSync\Guides;
 
 use App\Data\PowerSync\Casts\TrimmedStringCast;
+use App\Data\PowerSync\Support\ColumnRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
@@ -23,10 +24,6 @@ final class GuidePatchData extends Data
      */
     public static function rules(): array
     {
-        return [
-            'program_id' => ['sometimes', 'nullable', 'ulid'],
-            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'staff_user_id' => ['sometimes', 'nullable', 'ulid', 'exists:users,id'],
-        ];
+        return ColumnRules::forChange(GuidePutData::rules());
     }
 }

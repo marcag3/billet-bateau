@@ -17,11 +17,11 @@ use Spatie\LaravelData\Optional;
 use Spatie\LaravelData\Support\Validation\ValidationContext;
 
 /**
- * Validated payload for PowerSync programs PUT (inner {@code data} object).
+ * Validated payload of a PowerSync programs PUT that creates a row (inner {@code data} object).
  *
- * Omitted keys remain {@see Optional} so PUT can merge with an existing row.
+ * Omitted keys remain {@see Optional}: the row is created with its defaults, then takes the columns sent like a change.
  */
-final class ProgramPutData extends Data
+class ProgramPutData extends Data
 {
     public function __construct(
         #[WithCast(TrimmedStringCast::class)]
@@ -64,32 +64,36 @@ final class ProgramPutData extends Data
     public static function rules(?ValidationContext $context = null): array
     {
         return [
-            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:'.Program::DESCRIPTION_MAX_LENGTH],
-            'theme_color' => ['sometimes', 'nullable', 'string', 'regex:/^#([0-9a-fA-F]{6})$/'],
-            'is_active' => ['sometimes', 'nullable', 'boolean'],
-            'slug' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'start_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
-            'end_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
-            'line_1' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'line_2' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'city' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'postal_code' => ['sometimes', 'nullable', 'string', 'max:32'],
-            'country' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'timezone' => ['sometimes', 'nullable', 'string', Rule::in(timezone_identifiers_list())],
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:'.Program::DESCRIPTION_MAX_LENGTH],
+            'theme_color' => ['sometimes', 'required', 'string', 'regex:/^#([0-9a-fA-F]{6})$/'],
+            'is_active' => ['sometimes', 'required', 'boolean'],
+            'slug' => ['sometimes', 'required', 'string', 'max:255', 'regex:/[\p{L}\p{N}]/u'],
+            'start_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
+            'end_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
+            'line_1' => ['nullable', 'string', 'max:255'],
+            'line_2' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:120'],
+            'postal_code' => ['nullable', 'string', 'max:32'],
+            'country' => ['nullable', 'string', 'max:120'],
+            'timezone' => ['sometimes', 'required', 'string', Rule::in(timezone_identifiers_list())],
             'booking_questions' => ['sometimes'],
-            'email_signature' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'email_signature' => ['nullable', 'string', 'max:1000'],
             'banner_object_key' => [
-                'sometimes',
                 'nullable',
                 'string',
                 'max:1024',
                 ImageUpload::objectKeyValidationRule(),
             ],
-            'banner_mime_type' => ['sometimes', 'nullable', 'string', Rule::in(ImageUpload::ALLOWED_MIME_TYPES)],
-            'banner_size_bytes' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.ImageUpload::MAX_SIZE_BYTES],
-            'banner_etag' => ['sometimes', 'nullable', 'string', 'max:128'],
-            'banner_uploaded_at' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'banner_mime_type' => [
+                'nullable',
+                'string',
+                Rule::in(ImageUpload::ALLOWED_MIME_TYPES),
+                'required_with:banner_object_key',
+            ],
+            'banner_size_bytes' => ['nullable', 'integer', 'min:1', 'max:'.ImageUpload::MAX_SIZE_BYTES, 'required_with:banner_object_key'],
+            'banner_etag' => ['nullable', 'string', 'max:128'],
+            'banner_uploaded_at' => ['nullable', 'string', 'max:64', 'required_with:banner_object_key'],
         ];
     }
 }

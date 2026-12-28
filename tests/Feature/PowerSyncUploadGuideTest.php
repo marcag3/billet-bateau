@@ -124,7 +124,7 @@ class PowerSyncUploadGuideTest extends TestCase
             ],
         ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
 
-        $this->assertSame(['Program is required.'], $response->json('results.0.errors')['data.program_id'] ?? null);
+        $this->assertSame(['The program id field is required.'], $response->json('results.0.errors.program_id'));
         $this->assertDatabaseMissing('guides', ['id' => $guideId]);
     }
 

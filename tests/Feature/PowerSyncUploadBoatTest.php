@@ -263,7 +263,7 @@ class PowerSyncUploadBoatTest extends TestCase
             ],
         ])->assertOk()
             ->assertJsonPath('results.0.status', 'rejected')
-            ->assertJsonPath('results.0.errors', ['data.name' => ['Name is required.']]);
+            ->assertJsonPath('results.0.errors', ['name' => ['The name field is required.']]);
 
         $this->assertDatabaseHas('boat_types', ['id' => $boatType->getKey(), 'name' => 'Zodiac']);
     }

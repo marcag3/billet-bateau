@@ -303,9 +303,12 @@ class PowerSyncUploadBatchTest extends TestCase
         ], ['Accept-Language' => 'fr'])
             ->assertOk()
             ->assertJsonPath('results.*.errors', [
-                ['data.program_id' => ['Le programme est requis.']],
+                ['program_id' => ['Le champ programme est obligatoire.']],
                 ['row' => ['Cet élément est introuvable sur le serveur. Il a peut-être été supprimé.']],
-                ['contact_email' => ['Le champ courriel doit être une adresse courriel valide.']],
+                [
+                    'trip_id' => ['Le champ sortie est obligatoire.'],
+                    'contact_email' => ['Le champ courriel doit être une adresse courriel valide.'],
+                ],
             ]);
     }
 

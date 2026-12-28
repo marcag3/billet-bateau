@@ -2,7 +2,7 @@
 
 namespace App\Data\PowerSync\TemplateDaySlots;
 
-use App\Support\NumberLimits;
+use App\Data\PowerSync\Support\ColumnRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Data;
@@ -11,6 +11,7 @@ use Spatie\LaravelData\Optional;
 final class TemplateDaySlotPatchData extends Data
 {
     public function __construct(
+        public string|Optional|null $template_day_id = new Optional,
         public int|Optional|null $sort_order = new Optional,
         public string|Optional|null $departure_time = new Optional,
         public int|Optional|null $capacity = new Optional,
@@ -27,15 +28,6 @@ final class TemplateDaySlotPatchData extends Data
      */
     public static function rules(): array
     {
-        return [
-            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:'.NumberLimits::INTEGER_COLUMN],
-            'departure_time' => ['sometimes', 'nullable', 'string', 'regex:/^([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d$/'],
-            'capacity' => ['sometimes', 'integer', 'min:1', 'max:'.NumberLimits::INTEGER_COLUMN],
-            'boat_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:boat_types,id'],
-            'water_route_id' => ['sometimes', 'nullable', 'ulid', 'exists:water_routes,id'],
-            'internal_notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
-            'ticket_setup' => ['sometimes', 'nullable'],
-            'product_id' => ['sometimes', 'nullable', 'ulid'],
-        ];
+        return ColumnRules::forChange(TemplateDaySlotPutData::rules());
     }
 }

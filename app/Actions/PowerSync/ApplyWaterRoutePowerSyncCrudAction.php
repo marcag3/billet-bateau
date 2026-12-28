@@ -2,7 +2,6 @@
 
 namespace App\Actions\PowerSync;
 
-use App\Data\PowerSync\Support\PowerSyncDisplayName;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePatchData;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePreparation;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePutData;
@@ -63,16 +62,13 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
-        $this->assertFilled('trace', $dto->trace, __('Trace geometry is required.'));
-
         $this->assertProgramManaged($dto->program_id, $userId);
 
         WaterRoute::query()->updateOrCreate(
             ['id' => $id],
             [
                 'program_id' => $dto->program_id,
-                'name' => PowerSyncDisplayName::resolve((string) $dto->name, null),
+                'name' => $dto->name ?? __('Untitled'),
                 'duration_minutes' => $dto->duration_minutes,
                 'preparation_minutes' => WaterRoutePreparation::resolve(
                     $dto->preparation_minutes,
@@ -101,11 +97,7 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($patch->name instanceof Optional)) {
-            if ($patch->name === null) {
-                // Explicit null: keep existing name.
-            } else {
-                $route->name = $patch->name !== '' ? $patch->name : (string) $route->name;
-            }
+            $route->name = $patch->name;
         }
 
         if (! ($patch->duration_minutes instanceof Optional)) {

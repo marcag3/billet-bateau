@@ -65,9 +65,6 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
-        $this->assertFilled('title', $dto->title, __('Title is required.'));
-
         $minPerPurchase = $dto->min_per_purchase ?? 0;
 
         $this->assertProgramManaged($dto->program_id, $userId);
@@ -110,11 +107,6 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($dto->title instanceof Optional)) {
-            if ($dto->title === null || $dto->title === '') {
-                throw ValidationException::withMessages([
-                    'data.title' => __('Title is required.'),
-                ]);
-            }
             $ticketType->title = $dto->title;
         }
 

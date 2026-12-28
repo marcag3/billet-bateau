@@ -3,7 +3,7 @@
 namespace App\Data\PowerSync\Bookings;
 
 use App\Data\PowerSync\Casts\TrimmedStringCast;
-use App\Rules\CallablePhoneNumber;
+use App\Data\PowerSync\Support\ColumnRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
@@ -38,11 +38,7 @@ final class BookingPatchData extends Data
     public static function rules(): array
     {
         return [
-            'program_id' => ['sometimes', 'nullable', 'ulid'],
-            'trip_id' => ['sometimes', 'nullable', 'ulid', 'exists:trips,id'],
-            'contact_name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'contact_email' => ['sometimes', 'nullable', 'email:rfc', 'max:255'],
-            'contact_phone' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:'.CallablePhoneNumber::CHARACTERS],
+            ...ColumnRules::forChange(BookingPutData::rules()),
             'deleted_at' => ['sometimes', 'nullable', 'date'],
             'cancelled_by_voyage_id' => ['sometimes', 'nullable', 'ulid', 'exists:voyages,id'],
             'confirmation_expires_at' => ['sometimes', 'nullable', 'string'],

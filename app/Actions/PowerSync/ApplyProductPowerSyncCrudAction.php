@@ -66,9 +66,6 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
-        $this->assertFilled('name', $dto->name, __('Name is required.'));
-
         $this->assertProgramManaged($dto->program_id, $userId);
         $this->assertBoatTypeBelongsToProgram($dto->boat_type_id, $dto->program_id);
         $this->assertWaterRouteBelongsToProgram($dto->water_route_id, $dto->program_id);
@@ -105,11 +102,6 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($patch->name instanceof Optional)) {
-            if ($patch->name === null || $patch->name === '') {
-                throw ValidationException::withMessages([
-                    'data.name' => __('Name is required.'),
-                ]);
-            }
             $product->name = $patch->name;
         }
 

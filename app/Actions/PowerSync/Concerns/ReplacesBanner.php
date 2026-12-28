@@ -4,11 +4,10 @@ namespace App\Actions\PowerSync\Concerns;
 
 use App\Actions\Media\TryDeleteUnusedBannerAction;
 use App\Data\PowerSync\BoatTypes\BoatTypePatchData;
-use App\Data\PowerSync\BoatTypes\BoatTypeResolvedPutData;
+use App\Data\PowerSync\BoatTypes\BoatTypePutData;
 use App\Data\PowerSync\Products\ProductPatchData;
 use App\Data\PowerSync\Products\ProductPutData;
-use App\Data\PowerSync\Programs\ProgramPatchData;
-use App\Data\PowerSync\Programs\ProgramResolvedPutData;
+use App\Data\PowerSync\Programs\ProgramPutData;
 use App\Models\BoatType;
 use App\Models\Product;
 use App\Models\Program;
@@ -29,13 +28,12 @@ trait ReplacesBanner
      * @throws ValidationException
      */
     private function bannerAttributes(
-        ProgramResolvedPutData|ProductPutData|BoatTypeResolvedPutData $data,
+        ProductPutData|BoatTypePutData $data,
         string $programId,
-        ?string $previousKey = null,
     ): array {
         $hasBanner = filled($data->banner_object_key);
 
-        $this->assertBannerAvailable($data->banner_object_key, $programId, $previousKey);
+        $this->assertBannerAvailable($data->banner_object_key, $programId, null);
 
         return [
             'banner_object_key' => $hasBanner ? $data->banner_object_key : null,
@@ -51,7 +49,7 @@ trait ReplacesBanner
      */
     private function patchBanner(
         Program|Product|BoatType $row,
-        ProgramPatchData|ProductPatchData|BoatTypePatchData $patch,
+        ProgramPutData|ProductPatchData|BoatTypePatchData $patch,
     ): void {
         if (! ($patch->banner_object_key instanceof Optional)) {
             $this->assertBannerAvailable(

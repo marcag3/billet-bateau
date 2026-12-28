@@ -4,6 +4,7 @@ namespace App\Data\PowerSync\BookingTickets;
 
 use App\Data\PowerSync\Casts\TrimmedNullableStringCast;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
+use App\Data\PowerSync\Support\ColumnRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
@@ -39,13 +40,7 @@ final class BookingTicketPatchData extends Data
     public static function rules(): array
     {
         return [
-            'booking_id' => ['sometimes', 'nullable', 'ulid', 'exists:bookings,id'],
-            'ticket_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:ticket_types,id'],
-            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'email' => ['sometimes', 'nullable', 'email:rfc', 'max:255'],
-            'country' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'custom_fields' => ['sometimes', 'nullable'],
-            'waiver_confirmation_id' => ['sometimes', 'nullable', 'ulid'],
+            ...ColumnRules::forChange(BookingTicketPutData::rules()),
             'released_at' => ['sometimes', 'nullable', 'date'],
         ];
     }

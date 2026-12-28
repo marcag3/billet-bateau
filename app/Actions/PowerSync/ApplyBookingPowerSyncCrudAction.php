@@ -4,7 +4,6 @@ namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\Bookings\BookingPatchData;
 use App\Data\PowerSync\Bookings\BookingPutData;
-use App\Data\PowerSync\Support\PowerSyncOptional;
 use App\Models\Booking;
 use App\Models\Trip;
 use App\Notifications\BookingConfirmationNotification;
@@ -81,7 +80,7 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
         $existing = Booking::withTrashed()->whereKey($id)->first();
-        $programId = $dto->program_id instanceof Optional ? null : $dto->program_id;
+        $programId = $dto->program_id;
 
         if ($existing !== null) {
             $this->assertProgramUnchanged((string) $existing->program_id, $programId);
@@ -91,15 +90,9 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $tripId = PowerSyncOptional::resolve($dto->trip_id, null);
-        $contactName = PowerSyncOptional::resolve($dto->contact_name, null);
-
-        $this->assertFilled('program_id', $programId, __('Program is required.'));
         $this->assertProgramManaged($programId, $userId);
-        $this->assertFilled('trip_id', $tripId, __('Trip is required.'));
-        $this->assertFilled('contact_name', $contactName, __('Contact name is required.'));
 
-        $trip = $this->resolveTripForBooking($tripId, $programId);
+        $trip = $this->resolveTripForBooking($dto->trip_id, $programId);
 
         // The first upload may still have been running.
         $existing = BookingLock::acquire($id, $trip->getKey());
@@ -116,9 +109,9 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
             'id' => $id,
             'program_id' => $programId,
             'trip_id' => $trip->getKey(),
-            'contact_name' => $contactName,
-            'contact_email' => PowerSyncOptional::resolve($dto->contact_email, null) ?: null,
-            'contact_phone' => PowerSyncOptional::resolve($dto->contact_phone, null) ?: null,
+            'contact_name' => $dto->contact_name,
+            'contact_email' => $dto->contact_email,
+            'contact_phone' => $dto->contact_phone,
         ]);
 
         if ($this->lifecycle->cancelIfTripIsCancelled($booking)) {
@@ -160,22 +153,12 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         );
 
         if (! ($patch->trip_id instanceof Optional)) {
-            if ($patch->trip_id === null || $patch->trip_id === '') {
-                throw ValidationException::withMessages([
-                    'data.trip_id' => __('Trip is required.'),
-                ]);
-            }
 
             $this->resolveTripForBooking($patch->trip_id, (string) $booking->program_id);
         }
 
         if (! ($patch->contact_name instanceof Optional)) {
-            if ($patch->contact_name === null || trim($patch->contact_name) === '') {
-                throw ValidationException::withMessages([
-                    'data.contact_name' => __('Contact name is required.'),
-                ]);
-            }
-            $booking->contact_name = trim($patch->contact_name);
+            $booking->contact_name = $patch->contact_name;
         }
 
         if (! ($patch->contact_email instanceof Optional)) {

@@ -11,14 +11,14 @@ use Spatie\LaravelData\Optional;
 final class TemplateDaySlotPutData extends Data
 {
     public function __construct(
-        public string|Optional|null $template_day_id = new Optional,
-        public int|Optional|null $sort_order = new Optional,
-        public string|Optional|null $departure_time = new Optional,
-        public int|Optional|null $capacity = new Optional,
-        public string|Optional|null $boat_type_id = new Optional,
-        public string|Optional|null $water_route_id = new Optional,
-        public string|Optional|null $internal_notes = new Optional,
-        public string|array|Optional|null $ticket_setup = new Optional,
+        public string $template_day_id,
+        public string $departure_time,
+        public int $capacity,
+        public int $sort_order = 0,
+        public ?string $boat_type_id = null,
+        public ?string $water_route_id = null,
+        public ?string $internal_notes = null,
+        public string|array|null $ticket_setup = null,
         /** Left out by the writes queued before slots had a product. */
         public string|Optional|null $product_id = new Optional,
     ) {}
@@ -29,14 +29,14 @@ final class TemplateDaySlotPutData extends Data
     public static function rules(): array
     {
         return [
-            'template_day_id' => ['sometimes', 'nullable', 'ulid', 'exists:template_days,id'],
-            'sort_order' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:'.NumberLimits::INTEGER_COLUMN],
-            'departure_time' => ['sometimes', 'nullable', 'string', 'regex:/^([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d$/'],
-            'capacity' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.NumberLimits::INTEGER_COLUMN],
-            'boat_type_id' => ['sometimes', 'nullable', 'ulid', 'exists:boat_types,id'],
-            'water_route_id' => ['sometimes', 'nullable', 'ulid', 'exists:water_routes,id'],
-            'internal_notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
-            'ticket_setup' => ['sometimes', 'nullable'],
+            'template_day_id' => ['required', 'ulid', 'exists:template_days,id'],
+            'sort_order' => ['sometimes', 'required', 'integer', 'min:0', 'max:'.NumberLimits::INTEGER_COLUMN],
+            'departure_time' => ['required', 'string', 'regex:/^([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d$/'],
+            'capacity' => ['required', 'integer', 'min:1', 'max:'.NumberLimits::INTEGER_COLUMN],
+            'boat_type_id' => ['nullable', 'ulid', 'exists:boat_types,id'],
+            'water_route_id' => ['nullable', 'ulid', 'exists:water_routes,id'],
+            'internal_notes' => ['nullable', 'string', 'max:2000'],
+            'ticket_setup' => ['nullable'],
             'product_id' => ['sometimes', 'nullable', 'ulid'],
         ];
     }

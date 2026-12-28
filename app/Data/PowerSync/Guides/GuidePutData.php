@@ -13,9 +13,9 @@ use Spatie\LaravelData\Data;
 final class GuidePutData extends Data
 {
     public function __construct(
-        public ?string $program_id = null,
+        public string $program_id,
         #[WithCast(TrimmedStringCast::class)]
-        public ?string $name = null,
+        public string $name,
         public ?string $staff_user_id = null,
     ) {}
 
@@ -25,8 +25,8 @@ final class GuidePutData extends Data
     public static function rules(): array
     {
         return [
-            'program_id' => ['nullable', 'ulid'],
-            'name' => ['nullable', 'string', 'max:255'],
+            'program_id' => ['required', 'ulid'],
+            'name' => ['required', 'string', 'max:255'],
             'staff_user_id' => ['nullable', 'ulid', 'exists:users,id'],
         ];
     }

@@ -4,8 +4,6 @@ namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\BookingTickets\BookingTicketPatchData;
 use App\Data\PowerSync\BookingTickets\BookingTicketPutData;
-use App\Data\PowerSync\BookingTickets\BookingTicketPutPayloadResolver;
-use App\Data\PowerSync\BookingTickets\BookingTicketResolvedPutData;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Models\Booking;
 use App\Models\BookingTicket;
@@ -91,9 +89,9 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $resolved = BookingTicketResolvedPutData::validateAndCreate(BookingTicketPutPayloadResolver::resolve($dto));
+        $customFields = $this->normalizeCustomFields($dto->custom_fields);
 
-        $booking = Booking::withTrashed()->whereKey($resolved->booking_id)->first();
+        $booking = Booking::withTrashed()->whereKey($dto->booking_id)->first();
         if ($booking === null) {
             throw ValidationException::withMessages([
                 'data.booking_id' => __('Booking not found.'),
@@ -109,7 +107,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertBookingNotCancelled($booking);
 
-        $ticketType = TicketType::query()->whereKey($resolved->ticket_type_id)->first();
+        $ticketType = TicketType::query()->whereKey($dto->ticket_type_id)->first();
         if ($ticketType === null) {
             throw ValidationException::withMessages([
                 'data.ticket_type_id' => __('Ticket type not found.'),
@@ -123,20 +121,20 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $program = Program::query()->whereKey($booking->program_id)->first();
-        $this->assertCustomQuestionAnswers($program, $resolved->custom_fields);
+        $this->assertCustomQuestionAnswers($program, $customFields);
 
         $this->modifiedBookings->rememberBefore((string) $booking->getKey());
 
         $write = static fn (): BookingTicket => BookingTicket::query()->firstOrCreate(
             ['id' => $id],
             [
-                'booking_id' => $resolved->booking_id,
-                'ticket_type_id' => $resolved->ticket_type_id,
-                'name' => $resolved->name,
-                'email' => $resolved->email,
-                'country' => $resolved->country,
-                'custom_fields' => $resolved->custom_fields,
-                'waiver_confirmation_id' => $resolved->waiver_confirmation_id,
+                'booking_id' => $dto->booking_id,
+                'ticket_type_id' => $dto->ticket_type_id,
+                'name' => $dto->name,
+                'email' => $dto->email,
+                'country' => $dto->country ?? '',
+                'custom_fields' => $customFields,
+                'waiver_confirmation_id' => $dto->waiver_confirmation_id,
             ],
         );
 
@@ -172,11 +170,6 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         $this->modifiedBookings->rememberBefore((string) $booking->getKey());
 
         if (! ($dto->booking_id instanceof Optional)) {
-            if ($dto->booking_id === null || $dto->booking_id === '') {
-                throw ValidationException::withMessages([
-                    'data.booking_id' => __('Booking is required.'),
-                ]);
-            }
 
             $nextBooking = Booking::withTrashed()->whereKey($dto->booking_id)->first();
             if ($nextBooking === null) {
@@ -193,11 +186,6 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($dto->ticket_type_id instanceof Optional)) {
-            if ($dto->ticket_type_id === null || $dto->ticket_type_id === '') {
-                throw ValidationException::withMessages([
-                    'data.ticket_type_id' => __('Ticket type is required.'),
-                ]);
-            }
 
             $ticketType = TicketType::query()->whereKey($dto->ticket_type_id)->first();
             if ($ticketType === null) {
@@ -216,11 +204,6 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($dto->name instanceof Optional)) {
-            if ($dto->name === null || $dto->name === '') {
-                throw ValidationException::withMessages([
-                    'data.name' => __('Name is required.'),
-                ]);
-            }
             $bookingTicket->name = $dto->name;
         }
 
@@ -231,12 +214,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($dto->country instanceof Optional)) {
-            if ($dto->country === null) {
-                throw ValidationException::withMessages([
-                    'data.country' => __('Country is required.'),
-                ]);
-            }
-            $bookingTicket->country = $dto->country;
+            $bookingTicket->country = $dto->country ?? '';
         }
 
         if (! ($dto->custom_fields instanceof Optional)) {

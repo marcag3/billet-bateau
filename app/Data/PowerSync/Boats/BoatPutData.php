@@ -32,7 +32,7 @@ final class BoatPutData extends Data
         return [
             'program_id' => ['required', 'ulid', 'exists:programs,id'],
             'capacity' => ['required', 'integer', 'min:0', 'max:'.NumberLimits::WHOLE_NUMBER],
-            'name' => ['nullable', 'string', 'max:255'],
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
             'boat_type_id' => ['nullable', 'ulid', 'exists:boat_types,id'],
         ];

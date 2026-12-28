@@ -11,8 +11,8 @@ use Spatie\LaravelData\Data;
 final class TemplateDayDatePutData extends Data
 {
     public function __construct(
-        public ?string $template_day_id = null,
-        public ?string $service_date = null,
+        public string $template_day_id,
+        public string $service_date,
         public ?string $program_id = null,
     ) {}
 
@@ -22,8 +22,8 @@ final class TemplateDayDatePutData extends Data
     public static function rules(): array
     {
         return [
-            'template_day_id' => ['nullable', 'ulid', 'exists:template_days,id'],
-            'service_date' => ['nullable', 'date'],
+            'template_day_id' => ['required', 'ulid', 'exists:template_days,id'],
+            'service_date' => ['required', 'date'],
             'program_id' => ['nullable', 'ulid'],
         ];
     }

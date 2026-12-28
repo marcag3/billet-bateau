@@ -6,20 +6,17 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Data;
-use Spatie\LaravelData\Optional;
 
 /**
- * Validated payload for PowerSync trips PUT (inner {@code data} object).
- *
- * Omitted keys remain {@see Optional} so PUT can merge with an existing row; invalid present values fail validation.
+ * Validated payload of a PowerSync trips PUT that creates a row (inner {@code data} object).
  */
 final class TripPutData extends Data
 {
     public function __construct(
-        public string|Optional|null $program_id = new Optional,
-        public CarbonImmutable|Optional|null $scheduled_departure_at = new Optional,
-        public string|Optional|null $product_id = new Optional,
-        public string|array|Optional|null $ticket_setup = new Optional,
+        public string $program_id,
+        public CarbonImmutable $scheduled_departure_at,
+        public string $product_id,
+        public string|array|null $ticket_setup = null,
     ) {}
 
     /**
@@ -28,10 +25,10 @@ final class TripPutData extends Data
     public static function rules(): array
     {
         return [
-            'program_id' => ['sometimes', 'nullable', 'ulid'],
-            'scheduled_departure_at' => ['sometimes', 'nullable', 'date'],
-            'product_id' => ['sometimes', 'nullable', 'ulid', 'exists:products,id'],
-            'ticket_setup' => ['sometimes', 'nullable'],
+            'program_id' => ['required', 'ulid'],
+            'scheduled_departure_at' => ['required', 'date'],
+            'product_id' => ['required', 'ulid', 'exists:products,id'],
+            'ticket_setup' => ['nullable'],
         ];
     }
 }

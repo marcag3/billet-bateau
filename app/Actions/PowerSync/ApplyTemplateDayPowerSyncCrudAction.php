@@ -52,8 +52,6 @@ final class ApplyTemplateDayPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
-
         $this->assertProgramManaged($dto->program_id, $userId);
 
         TemplateDay::query()->updateOrCreate(
@@ -82,9 +80,7 @@ final class ApplyTemplateDayPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($patch->name instanceof Optional)) {
-            if ($patch->name !== null && $patch->name !== '') {
-                $templateDay->name = $patch->name;
-            }
+            $templateDay->name = $patch->name;
         }
 
         $templateDay->save();

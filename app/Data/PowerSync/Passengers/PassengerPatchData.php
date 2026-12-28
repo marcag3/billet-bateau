@@ -4,6 +4,7 @@ namespace App\Data\PowerSync\Passengers;
 
 use App\Data\PowerSync\Casts\TrimmedNullableStringCast;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
+use App\Data\PowerSync\Support\ColumnRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
@@ -27,12 +28,6 @@ final class PassengerPatchData extends Data
      */
     public static function rules(): array
     {
-        return [
-            'voyage_id' => ['sometimes', 'nullable', 'ulid', 'exists:voyages,id'],
-            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'booking_id' => ['sometimes', 'nullable', 'ulid', 'exists:bookings,id'],
-            'booking_ticket_id' => ['sometimes', 'nullable', 'ulid'],
-            'notes' => ['sometimes', 'nullable', 'string'],
-        ];
+        return ColumnRules::forChange(PassengerPutData::rules());
     }
 }

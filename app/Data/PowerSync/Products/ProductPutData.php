@@ -18,9 +18,9 @@ final class ProductPutData extends Data
 {
     public function __construct(
         public int $capacity,
-        public ?string $program_id = null,
+        public string $program_id,
         #[WithCast(TrimmedStringCast::class)]
-        public ?string $name = null,
+        public string $name,
         public ?string $description = null,
         public ?string $boat_type_id = null,
         public ?string $water_route_id = null,
@@ -38,8 +38,8 @@ final class ProductPutData extends Data
     public static function rules(): array
     {
         return [
-            'program_id' => ['nullable', 'ulid', 'exists:programs,id'],
-            'name' => ['nullable', 'string', 'max:255'],
+            'program_id' => ['required', 'ulid', 'exists:programs,id'],
+            'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:65535'],
             'capacity' => ['required', 'integer', 'min:1', 'max:'.NumberLimits::WHOLE_NUMBER],
             'boat_type_id' => ['nullable', 'ulid', 'exists:boat_types,id'],

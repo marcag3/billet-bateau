@@ -8,7 +8,6 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
-use Spatie\LaravelData\Optional;
 
 /**
  * Validated payload for PowerSync booking_tickets PUT (inner {@code data} object).
@@ -16,20 +15,20 @@ use Spatie\LaravelData\Optional;
 final class BookingTicketPutData extends Data
 {
     /**
-     * @param  array<string, mixed>|string|Optional|null  $custom_fields
+     * @param  array<string, mixed>|string|null  $custom_fields
      */
     public function __construct(
-        public string|Optional|null $booking_id = new Optional,
-        public string|Optional|null $ticket_type_id = new Optional,
+        public string $booking_id,
+        public string $ticket_type_id,
         #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $name = new Optional,
-        #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $email = new Optional,
-        #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $country = new Optional,
-        public array|string|Optional|null $custom_fields = new Optional,
+        public string $name,
         #[WithCast(TrimmedNullableStringCast::class)]
-        public string|Optional|null $waiver_confirmation_id = new Optional,
+        public ?string $email = null,
+        #[WithCast(TrimmedStringCast::class)]
+        public ?string $country = null,
+        public array|string|null $custom_fields = null,
+        #[WithCast(TrimmedNullableStringCast::class)]
+        public ?string $waiver_confirmation_id = null,
     ) {}
 
     /**
@@ -38,13 +37,13 @@ final class BookingTicketPutData extends Data
     public static function rules(): array
     {
         return [
-            'booking_id' => ['sometimes', 'nullable', 'ulid', 'exists:bookings,id'],
-            'ticket_type_id' => ['sometimes', 'nullable', 'ulid'],
-            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'email' => ['sometimes', 'nullable', 'email:rfc', 'max:255'],
-            'country' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'custom_fields' => ['sometimes', 'nullable'],
-            'waiver_confirmation_id' => ['sometimes', 'nullable', 'ulid'],
+            'booking_id' => ['required', 'ulid', 'exists:bookings,id'],
+            'ticket_type_id' => ['required', 'ulid'],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['nullable', 'email:rfc', 'max:255'],
+            'country' => ['nullable', 'string', 'max:255'],
+            'custom_fields' => ['nullable'],
+            'waiver_confirmation_id' => ['nullable', 'ulid'],
         ];
     }
 }

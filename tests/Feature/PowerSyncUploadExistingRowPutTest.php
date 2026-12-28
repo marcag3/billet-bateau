@@ -3,12 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\Boat;
+use App\Models\BoatType;
 use App\Models\Guide;
 use App\Models\Product;
 use App\Models\Program;
 use App\Models\TemplateDay;
 use App\Models\TemplateDayDate;
+use App\Models\TemplateDaySlot;
 use App\Models\TicketType;
+use App\Models\Trip;
 use App\Models\User;
 use App\Models\WaterRoute;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -77,7 +81,7 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
     {
         return [
             'boats' => ['boats', ['capacity' => 4], ['name' => 'Untitled', 'notes' => null, 'boat_type_id' => null]],
-            'boats with a blank name' => ['boats', ['name' => ' ', 'capacity' => 4], ['name' => 'Untitled']],
+            'boat_types' => ['boat_types', [], ['name' => 'Untitled', 'banner_object_key' => null]],
             'guides' => ['guides', ['name' => 'Marie'], ['staff_user_id' => null]],
             'template_days' => ['template_days', ['name' => 'Weekend'], []],
             'template_day_dates' => ['template_day_dates', ['service_date' => '2026-07-01'], []],
@@ -102,14 +106,7 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
                 'is_active' => false,
                 'timezone' => 'America/Toronto',
             ]],
-            'programs with blank values' => ['programs', [
-                'name' => '',
-                'slug' => '',
-                'theme_color' => null,
-                'is_active' => null,
-                'timezone' => null,
-                'booking_questions' => null,
-            ], ['name' => 'Untitled', 'slug' => 'untitled', 'theme_color' => '#000000']],
+            'programs whose name leaves nothing of a slug' => ['programs', ['name' => '🚤', 'booking_questions' => null], ['slug' => 'program']],
         ];
     }
 
@@ -164,6 +161,7 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
     {
         return [
             'boats' => ['boats', ['name' => 'Old', 'notes' => 'Old'], ['name' => 'New', 'notes' => null], ['capacity' => 7]],
+            'boat_types' => ['boat_types', ['name' => 'Old'], ['name' => 'New'], ['banner_object_key' => 'uploads/01ARZ3NDEKTSV4RRFFQ69G5FAV.png']],
             'guides' => ['guides', ['name' => 'Old'], ['name' => 'New'], []],
             'template_days' => ['template_days', ['name' => 'Old'], ['name' => 'New'], []],
             'template_day_dates' => ['template_day_dates', ['service_date' => '2026-07-01'], ['service_date' => '2026-07-02'], []],
@@ -192,6 +190,21 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
                 ['theme_color' => '#ABCDEF', 'timezone' => 'Europe/Paris', 'is_active' => true],
             ],
         ];
+    }
+
+    #[TestWith(['PUT'])]
+    #[TestWith(['PATCH'])]
+    public function test_a_slot_moves_to_another_day_of_its_program_only(string $op): void
+    {
+        $slot = $this->existingRow('template_day_slots', []);
+        $sibling = TemplateDay::factory()->forProgram($this->program)->create();
+
+        $this->upload($op, 'template_day_slots', $slot->getKey(), ['template_day_id' => $sibling->getKey()])
+            ->assertJsonPath('results.0.status', 'applied');
+        $this->upload($op, 'template_day_slots', $slot->getKey(), ['template_day_id' => $this->otherTemplateDay->getKey()])
+            ->assertJsonPath('results.0.status', 'rejected');
+
+        $this->assertDatabaseHas('template_day_slots', ['id' => $slot->getKey(), 'template_day_id' => $sibling->getKey()]);
     }
 
     #[DataProvider('typesOfAProgram')]
@@ -233,6 +246,7 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
     {
         return [
             'boats' => ['boats'],
+            'boat_types' => ['boat_types'],
             'guides' => ['guides'],
             'template_days' => ['template_days'],
             'template_day_dates' => ['template_day_dates'],
@@ -267,42 +281,58 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
         return [
             'boats: program' => ['boats', [...$noProgram, 'capacity' => 4], 'The program id field is required.'],
             'boats: capacity' => ['boats', [], 'The capacity field is required.'],
-            'guides: program' => ['guides', [...$noProgram, 'name' => 'Marie'], 'Program is required.'],
-            'guides: name' => ['guides', [], 'Guide name is required.'],
-            'template_days: program' => ['template_days', [...$noProgram, 'name' => 'Weekend'], 'Program is required.'],
+            'guides: program' => ['guides', [...$noProgram, 'name' => 'Marie'], 'The program id field is required.'],
+            'guides: name' => ['guides', [], 'The name field is required.'],
+            'template_days: program' => ['template_days', [...$noProgram, 'name' => 'Weekend'], 'The program id field is required.'],
             'template_days: name' => ['template_days', [], 'The name field is required.'],
-            'template_day_dates: template day' => ['template_day_dates', ['template_day_id' => null, 'service_date' => '2026-07-01'], 'Template day is required.'],
-            'template_day_dates: date' => ['template_day_dates', [], 'Service date is required.'],
-            'ticket_types: program' => ['ticket_types', [...$noProgram, 'title' => 'Adult'], 'Program is required.'],
-            'ticket_types: title' => ['ticket_types', [], 'Title is required.'],
-            'water_routes: program' => ['water_routes', [...$noProgram, 'duration_minutes' => 60, 'trace' => self::TRACE], 'Program is required.'],
-            'water_routes: trace' => ['water_routes', ['duration_minutes' => 60], 'Trace geometry is required.'],
+            'template_day_dates: template day' => ['template_day_dates', ['template_day_id' => null, 'service_date' => '2026-07-01'], 'The template day id field is required.'],
+            'template_day_dates: date' => ['template_day_dates', [], 'The service date field is required.'],
+            'ticket_types: program' => ['ticket_types', [...$noProgram, 'title' => 'Adult'], 'The program id field is required.'],
+            'ticket_types: title' => ['ticket_types', [], 'The title field is required.'],
+            'water_routes: program' => ['water_routes', [...$noProgram, 'duration_minutes' => 60, 'trace' => self::TRACE], 'The program id field is required.'],
+            'water_routes: trace' => ['water_routes', ['duration_minutes' => 60], 'The trace field is required.'],
             'water_routes: duration' => ['water_routes', ['trace' => self::TRACE], 'The duration minutes field is required.'],
-            'products: program' => ['products', [...$noProgram, 'name' => 'Sunset', 'capacity' => 8], 'Program is required.'],
-            'products: name' => ['products', ['capacity' => 8], 'Name is required.'],
+            'products: program' => ['products', [...$noProgram, 'name' => 'Sunset', 'capacity' => 8], 'The program id field is required.'],
+            'products: name' => ['products', ['capacity' => 8], 'The name field is required.'],
             'products: capacity' => ['products', ['name' => 'Sunset'], 'The capacity field is required.'],
         ];
     }
 
-    #[DataProvider('numbersThatCannotBeEmpty')]
-    public function test_a_number_that_cannot_be_empty_is_never_emptied(string $op, string $type, string $column): void
+    #[DataProvider('valuesThatCannotBeEmpty')]
+    public function test_a_value_that_cannot_be_empty_is_never_emptied(string $op, string $type, string $column, mixed $value): void
     {
-        $row = $this->existingRow($type, [$column => 30]);
+        $row = $this->existingRow($type, [$column => $value]);
 
         $this->upload($op, $type, $row->getKey(), [...$this->parent($type), $column => null])
-            ->assertJsonPath('results.0.status', 'rejected');
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonStructure(['results' => [['errors' => [$column]]]]);
 
-        $this->assertDatabaseHas($type, ['id' => $row->getKey(), $column => 30]);
+        $this->assertDatabaseHas($type, ['id' => $row->getKey(), $column => $value]);
     }
 
     /**
-     * @return iterable<string, array{string, string, string}>
+     * @return iterable<string, array{string, string, string, mixed}>
      */
-    public static function numbersThatCannotBeEmpty(): iterable
+    public static function valuesThatCannotBeEmpty(): iterable
     {
-        foreach (['boats' => 'capacity', 'products' => 'capacity', 'water_routes' => 'duration_minutes'] as $type => $column) {
-            yield "PUT {$type}" => ['PUT', $type, $column];
-            yield "PATCH {$type}" => ['PATCH', $type, $column];
+        $values = [
+            ['boats', 'capacity', 30],
+            ['products', 'capacity', 30],
+            ['water_routes', 'duration_minutes', 30],
+            ['trips', 'product_id', '01ARZ3NDEKTSV4RRFFQ69G5FAV'],
+            ['trips', 'scheduled_departure_at', '2026-07-01 14:00:00'],
+            ['template_day_slots', 'departure_time', '09:30:00'],
+            ['template_day_slots', 'sort_order', 3],
+            ['programs', 'slug', 'quai'],
+            ['programs', 'theme_color', '#ABCDEF'],
+            ['programs', 'is_active', true],
+            ['programs', 'timezone', 'Europe/Paris'],
+            ['programs', 'start_date', '2026-05-01'],
+            ['programs', 'end_date', '2099-09-01'],
+        ];
+        foreach ($values as [$type, $column, $value]) {
+            yield "PUT {$type}.{$column}" => ['PUT', $type, $column, $value];
+            yield "PATCH {$type}.{$column}" => ['PATCH', $type, $column, $value];
         }
     }
 
@@ -313,7 +343,7 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
     {
         return match ($type) {
             'programs' => [],
-            'template_day_dates' => ['template_day_id' => $this->templateDay->getKey()],
+            'template_day_dates', 'template_day_slots' => ['template_day_id' => $this->templateDay->getKey()],
             default => ['program_id' => $this->program->getKey()],
         };
     }
@@ -331,13 +361,19 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
 
         $factory = match ($type) {
             'boats' => Boat::factory(),
+            'boat_types' => BoatType::factory(),
             'guides' => Guide::factory(),
             'template_days' => TemplateDay::factory(),
             'template_day_dates' => TemplateDayDate::factory(),
             'ticket_types' => TicketType::factory(),
             'water_routes' => WaterRoute::factory(),
             'products' => Product::factory(),
+            'trips' => Trip::factory(),
+            'template_day_slots' => TemplateDaySlot::factory(),
         };
+        if ($type === 'trips' && isset($attributes['product_id'])) {
+            Product::factory()->create(['id' => $attributes['product_id'], ...$this->parent('products')]);
+        }
 
         return $factory->create([...$this->parent($type), ...$attributes]);
     }

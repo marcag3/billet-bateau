@@ -15,9 +15,9 @@ use Spatie\LaravelData\Data;
 final class TicketTypePutData extends Data
 {
     public function __construct(
-        public ?string $program_id = null,
+        public string $program_id,
         #[WithCast(TrimmedStringCast::class)]
-        public ?string $title = null,
+        public string $title,
         public ?int $price_cents = null,
         public ?bool $is_pay_what_you_can = null,
         public ?int $min_per_purchase = null,
@@ -32,8 +32,8 @@ final class TicketTypePutData extends Data
     public static function rules(): array
     {
         return [
-            'program_id' => ['nullable', 'ulid', 'exists:programs,id'],
-            'title' => ['nullable', 'string', 'max:255'],
+            'program_id' => ['required', 'ulid', 'exists:programs,id'],
+            'title' => ['required', 'string', 'max:255'],
             'price_cents' => ['nullable', 'integer', 'min:0', 'max:'.NumberLimits::PRICE_CENTS],
             'is_pay_what_you_can' => ['nullable', 'boolean'],
             'min_per_purchase' => ['nullable', 'integer', 'min:0', 'max:'.NumberLimits::WHOLE_NUMBER],

@@ -2,10 +2,9 @@
 
 namespace App\Data\PowerSync\Voyages;
 
-use App\Models\Voyage;
+use App\Data\PowerSync\Support\ColumnRules;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -37,14 +36,7 @@ final class VoyagePatchData extends Data
     public static function rules(): array
     {
         return [
-            'program_id' => ['sometimes', 'nullable', 'ulid', 'exists:programs,id'],
-            'trip_id' => ['sometimes', 'nullable', 'ulid', 'exists:trips,id'],
-            'water_route_id' => ['sometimes', 'nullable', 'ulid', 'exists:water_routes,id'],
-            'scheduled_departure_at' => ['sometimes', 'nullable', 'date'],
-            'started_at' => ['sometimes', 'nullable', 'date'],
-            'arrived_at' => ['sometimes', 'nullable', 'date'],
-            'status' => ['sometimes', 'nullable', 'string', Rule::in(['draft', 'ready', 'underway', 'completed', 'cancelled'])],
-            'cancellation_reason' => ['sometimes', 'nullable', 'string', 'max:'.Voyage::CANCELLATION_REASON_MAX_LENGTH],
+            ...ColumnRules::forChange(VoyagePutData::rules()),
             'undone_started_at' => ['sometimes', 'nullable', 'date'],
             'undone_arrived_at' => ['sometimes', 'nullable', 'date'],
             'replaced_started_at' => ['sometimes', 'nullable', 'date'],

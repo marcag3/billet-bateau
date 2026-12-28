@@ -52,9 +52,6 @@ final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $this->assertFilled('program_id', $dto->program_id, __('Program is required.'));
-        $this->assertFilled('name', $dto->name, __('Guide name is required.'));
-
         $this->assertProgramManaged($dto->program_id, $userId);
         $this->assertStaffUserBelongsToProgram($dto->staff_user_id, $dto->program_id);
 
@@ -83,12 +80,7 @@ final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($dto->name instanceof Optional)) {
-            if ($dto->name === null || trim($dto->name) === '') {
-                throw ValidationException::withMessages([
-                    'data.name' => __('Guide name is required.'),
-                ]);
-            }
-            $guide->name = trim($dto->name);
+            $guide->name = $dto->name;
         }
 
         if (! ($dto->staff_user_id instanceof Optional)) {

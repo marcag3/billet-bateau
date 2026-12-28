@@ -4,14 +4,11 @@ namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotPatchData;
 use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotPutData;
-use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotPutPayloadResolver;
-use App\Data\PowerSync\TemplateDaySlots\TemplateDaySlotResolvedPutData;
 use App\Data\PowerSync\Values\TicketSetupParser;
 use App\Models\Product;
 use App\Models\TemplateDay;
 use App\Models\TemplateDaySlot;
 use App\PowerSync\UploadWarnings;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -52,68 +49,37 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
         $slot->delete();
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return TemplateDaySlot::query()->whereKey($id)->exists();
+    }
+
     /**
      * @param  TemplateDaySlotPutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $existing = TemplateDaySlot::query()->whereKey($id)->first();
-
-        $templateDayIdFromData = $dto->template_day_id instanceof Optional
-            ? null
-            : $dto->template_day_id;
-
-        if ($existing !== null) {
-            $templateDayId = (string) $existing->template_day_id;
-            if ($templateDayIdFromData !== null && $templateDayIdFromData !== $templateDayId) {
-                $this->assertTemplateDayMoveAllowed($templateDayId, $templateDayIdFromData);
-                $templateDayId = $templateDayIdFromData;
-            }
-        } else {
-            $templateDayId = $templateDayIdFromData;
-            if ($templateDayId === null) {
-                throw ValidationException::withMessages([
-                    'data.template_day_id' => __('Template day is required.'),
-                ]);
-            }
-        }
-
-        $programId = $this->programIdForTemplateDayId($templateDayId);
-        if ($programId === null) {
-            throw ValidationException::withMessages([
-                'data.template_day_id' => __('Template day is required.'),
-            ]);
-        }
-
+        $programId = $this->programIdForTemplateDayId($dto->template_day_id);
         $this->assertProgramManaged($programId, $userId);
-
-        $merged = TemplateDaySlotPutPayloadResolver::resolve($dto, $existing);
-        $resolved = TemplateDaySlotResolvedPutData::validateAndCreate($merged);
-
-        $this->assertWaterRouteBelongsToProgram($resolved->water_route_id, $programId);
-        $this->assertBoatTypeBelongsToProgram($resolved->boat_type_id, $programId);
+        $this->assertWaterRouteBelongsToProgram($dto->water_route_id, $programId);
+        $this->assertBoatTypeBelongsToProgram($dto->boat_type_id, $programId);
 
         $productId = $dto->product_id instanceof Optional
-            ? $existing->product_id ?? $this->matchingProductId(
-                $programId,
-                $resolved->capacity,
-                $resolved->boat_type_id,
-                $resolved->water_route_id,
-            )
+            ? $this->matchingProductId($programId, $dto->capacity, $dto->boat_type_id, $dto->water_route_id)
             : $this->chosenProductId($dto->product_id, $programId);
 
         TemplateDaySlot::query()->updateOrCreate(
             ['id' => $id],
             [
-                'template_day_id' => $templateDayId,
+                'template_day_id' => $dto->template_day_id,
                 'product_id' => $productId,
-                'sort_order' => $resolved->sort_order,
-                'departure_time' => $resolved->departure_time,
-                'capacity' => $resolved->capacity,
-                'boat_type_id' => $resolved->boat_type_id,
-                'water_route_id' => $resolved->water_route_id,
-                'internal_notes' => $resolved->internal_notes,
-                'ticket_setup' => $resolved->ticket_setup,
+                'sort_order' => $dto->sort_order,
+                'departure_time' => $dto->departure_time,
+                'capacity' => $dto->capacity,
+                'boat_type_id' => $dto->boat_type_id,
+                'water_route_id' => $dto->water_route_id,
+                'internal_notes' => $dto->internal_notes,
+                'ticket_setup' => TicketSetupParser::parse($dto->ticket_setup),
             ],
         );
     }
@@ -126,11 +92,13 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
         $slot = TemplateDaySlot::query()->whereKey($id)->firstOrFail();
 
         $programId = $this->programIdForTemplateDayId((string) $slot->template_day_id);
-        if ($programId === null) {
-            throw new AuthorizationException;
-        }
 
         $this->assertProgramManaged($programId, $userId);
+
+        if (! ($patch->template_day_id instanceof Optional)) {
+            $this->assertProgramUnchanged($programId, $this->programIdForTemplateDayId($patch->template_day_id));
+            $slot->template_day_id = $patch->template_day_id;
+        }
 
         if (! ($patch->sort_order instanceof Optional)) {
             $slot->sort_order = $patch->sort_order;
@@ -176,21 +144,9 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
         $slot->save();
     }
 
-    private function assertTemplateDayMoveAllowed(string $fromTemplateDayId, string $toTemplateDayId): void
+    private function programIdForTemplateDayId(string $templateDayId): string
     {
-        $fromProgram = $this->programIdForTemplateDayId($fromTemplateDayId);
-        $toProgram = $this->programIdForTemplateDayId($toTemplateDayId);
-
-        if ($fromProgram === null || $toProgram === null || $fromProgram !== $toProgram) {
-            throw new AuthorizationException;
-        }
-    }
-
-    private function programIdForTemplateDayId(string $templateDayId): ?string
-    {
-        $programId = TemplateDay::query()->whereKey($templateDayId)->value('program_id');
-
-        return $programId !== null ? (string) $programId : null;
+        return (string) TemplateDay::query()->whereKey($templateDayId)->valueOrFail('program_id');
     }
 
     /**

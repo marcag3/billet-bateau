@@ -2,13 +2,13 @@
 
 namespace App\Data\PowerSync\Bookings;
 
+use App\Data\PowerSync\Casts\TrimmedNullableStringCast;
 use App\Data\PowerSync\Casts\TrimmedStringCast;
 use App\Rules\CallablePhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
-use Spatie\LaravelData\Optional;
 
 /**
  * Validated payload for PowerSync bookings PUT (inner {@code data} object).
@@ -16,14 +16,14 @@ use Spatie\LaravelData\Optional;
 final class BookingPutData extends Data
 {
     public function __construct(
-        public string|Optional|null $program_id = new Optional,
-        public string|Optional|null $trip_id = new Optional,
+        public string $program_id,
+        public string $trip_id,
         #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $contact_name = new Optional,
-        #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $contact_email = new Optional,
-        #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $contact_phone = new Optional,
+        public string $contact_name,
+        #[WithCast(TrimmedNullableStringCast::class)]
+        public ?string $contact_email = null,
+        #[WithCast(TrimmedNullableStringCast::class)]
+        public ?string $contact_phone = null,
     ) {}
 
     /**
@@ -32,11 +32,11 @@ final class BookingPutData extends Data
     public static function rules(): array
     {
         return [
-            'program_id' => ['sometimes', 'nullable', 'ulid'],
-            'trip_id' => ['sometimes', 'nullable', 'ulid', 'exists:trips,id'],
-            'contact_name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'contact_email' => ['sometimes', 'nullable', 'email:rfc', 'max:255'],
-            'contact_phone' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:'.CallablePhoneNumber::CHARACTERS],
+            'program_id' => ['required', 'ulid'],
+            'trip_id' => ['required', 'ulid', 'exists:trips,id'],
+            'contact_name' => ['required', 'string', 'max:255'],
+            'contact_email' => ['nullable', 'email:rfc', 'max:255'],
+            'contact_phone' => ['nullable', 'string', 'max:40', 'regex:'.CallablePhoneNumber::CHARACTERS],
         ];
     }
 }

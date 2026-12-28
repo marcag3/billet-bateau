@@ -55,9 +55,6 @@ final class ApplyTemplateDayDatePowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $this->assertFilled('template_day_id', $dto->template_day_id, __('Template day is required.'));
-        $this->assertFilled('service_date', $dto->service_date, __('Service date is required.'));
-
         $programId = (string) TemplateDay::query()->whereKey($dto->template_day_id)->value('program_id');
 
         if ($dto->program_id !== null && $dto->program_id !== $programId) {
@@ -98,7 +95,7 @@ final class ApplyTemplateDayDatePowerSyncCrudAction extends PowerSyncCrudAction
 
         if (! ($patch->template_day_id instanceof Optional)) {
             $incoming = $patch->template_day_id;
-            if ($incoming !== null && $incoming !== $templateDayId) {
+            if ($incoming !== $templateDayId) {
                 $templateDay = TemplateDay::query()->whereKey($incoming)->first();
 
                 if ($templateDay === null || (string) $templateDay->program_id !== (string) $dateRow->program_id) {
@@ -112,14 +109,12 @@ final class ApplyTemplateDayDatePowerSyncCrudAction extends PowerSyncCrudAction
         $serviceDate = CarbonImmutable::parse((string) $dateRow->service_date)->startOfDay();
 
         if (! ($patch->service_date instanceof Optional)) {
-            if ($patch->service_date !== null) {
-                $serviceDate = CarbonImmutable::parse((string) $patch->service_date)->startOfDay();
-            }
+            $serviceDate = CarbonImmutable::parse((string) $patch->service_date)->startOfDay();
         }
 
         $this->assertUniqueTemplateDayDate($id, $templateDayId, $serviceDate);
 
-        if (! ($patch->template_day_id instanceof Optional) && $patch->template_day_id !== null) {
+        if (! ($patch->template_day_id instanceof Optional)) {
             $dateRow->template_day_id = $templateDayId;
         }
 

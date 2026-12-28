@@ -5,9 +5,7 @@ namespace App\Actions\PowerSync;
 use App\Actions\PowerSync\Concerns\ReplacesBanner;
 use App\Data\PowerSync\BoatTypes\BoatTypePatchData;
 use App\Data\PowerSync\BoatTypes\BoatTypePutData;
-use App\Data\PowerSync\BoatTypes\BoatTypeResolvedPutData;
 use App\Models\BoatType;
-use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -50,6 +48,11 @@ final class ApplyBoatTypePowerSyncCrudAction extends PowerSyncCrudAction
         $this->deleteBanner($previousBannerKey);
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return BoatType::query()->whereKey($id)->exists();
+    }
+
     /**
      * @param  BoatTypePutData  $data
      */
@@ -57,27 +60,14 @@ final class ApplyBoatTypePowerSyncCrudAction extends PowerSyncCrudAction
     {
         $this->assertProgramManaged($data->program_id, $userId);
 
-        $existing = BoatType::query()->whereKey($id)->first();
-
-        if ($existing !== null) {
-            $this->assertProgramManaged($existing->program_id, $userId);
-            $this->assertProgramUnchanged($existing->program_id, $data->program_id);
-        }
-
-        $previousBannerKey = $existing?->banner_object_key;
-
-        $resolved = BoatTypeResolvedPutData::fromPut($data);
-
         BoatType::query()->updateOrCreate(
             ['id' => $id],
             [
-                'program_id' => $resolved->program_id,
-                'name' => $resolved->name,
-                ...$this->bannerAttributes($resolved, $resolved->program_id, $previousBannerKey),
+                'program_id' => $data->program_id,
+                'name' => $data->name ?? __('Untitled'),
+                ...$this->bannerAttributes($data, $data->program_id),
             ],
         );
-
-        $this->deleteReplacedBanner($previousBannerKey, $resolved->banner_object_key);
     }
 
     /**
@@ -91,12 +81,11 @@ final class ApplyBoatTypePowerSyncCrudAction extends PowerSyncCrudAction
 
         $previousBannerKey = $boatType->banner_object_key;
 
+        if (! ($data->program_id instanceof Optional)) {
+            $this->assertProgramUnchanged($boatType->program_id, $data->program_id);
+        }
+
         if (! ($data->name instanceof Optional)) {
-            if ($data->name === null || $data->name === '') {
-                throw ValidationException::withMessages([
-                    'data.name' => __('Name is required.'),
-                ]);
-            }
             $boatType->name = $data->name;
         }
 

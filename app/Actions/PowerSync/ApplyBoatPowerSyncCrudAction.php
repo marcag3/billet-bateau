@@ -4,7 +4,6 @@ namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\Boats\BoatPatchData;
 use App\Data\PowerSync\Boats\BoatPutData;
-use App\Data\PowerSync\Support\PowerSyncDisplayName;
 use App\Models\Boat;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -60,7 +59,7 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
         Boat::query()->updateOrCreate(
             ['id' => $id],
             [
-                'name' => PowerSyncDisplayName::resolve((string) $data->name, null),
+                'name' => $data->name ?? __('Untitled'),
                 'capacity' => $data->capacity,
                 'notes' => $data->notes,
                 'boat_type_id' => $data->boat_type_id,
@@ -79,9 +78,7 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
         $this->assertProgramManaged($boat->program_id, $userId);
 
         if (! ($data->name instanceof Optional)) {
-            if ($data->name !== null && $data->name !== '') {
-                $boat->name = $data->name;
-            }
+            $boat->name = $data->name;
         }
 
         if (! ($data->notes instanceof Optional)) {

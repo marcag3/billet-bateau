@@ -8,18 +8,17 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
-use Spatie\LaravelData\Optional;
 
 final class PassengerPutData extends Data
 {
     public function __construct(
-        public string|Optional|null $voyage_id = new Optional,
+        public string $voyage_id,
         #[WithCast(TrimmedStringCast::class)]
-        public string|Optional|null $name = new Optional,
-        public string|Optional|null $booking_id = new Optional,
-        public string|Optional|null $booking_ticket_id = new Optional,
+        public string $name,
+        public ?string $booking_id = null,
+        public ?string $booking_ticket_id = null,
         #[WithCast(TrimmedNullableStringCast::class)]
-        public string|Optional|null $notes = new Optional,
+        public ?string $notes = null,
     ) {}
 
     /**
@@ -28,11 +27,11 @@ final class PassengerPutData extends Data
     public static function rules(): array
     {
         return [
-            'voyage_id' => ['sometimes', 'nullable', 'ulid', 'exists:voyages,id'],
-            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'booking_id' => ['sometimes', 'nullable', 'ulid', 'exists:bookings,id'],
-            'booking_ticket_id' => ['sometimes', 'nullable', 'ulid'],
-            'notes' => ['sometimes', 'nullable', 'string'],
+            'voyage_id' => ['required', 'ulid', 'exists:voyages,id'],
+            'name' => ['required', 'string', 'max:255'],
+            'booking_id' => ['nullable', 'ulid', 'exists:bookings,id'],
+            'booking_ticket_id' => ['nullable', 'ulid'],
+            'notes' => ['nullable', 'string'],
         ];
     }
 }

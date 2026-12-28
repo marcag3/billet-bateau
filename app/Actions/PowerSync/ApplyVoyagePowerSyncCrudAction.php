@@ -69,7 +69,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
             $merged['trip_id'] ?? null,
             (string) ($merged['water_route_id'] ?? ''),
         );
-        $resolved = VoyageResolvedPutData::validateAndCreate($merged);
+        $resolved = VoyageResolvedPutData::from($merged);
 
         $this->assertTripAndRouteBelongToProgram(
             $resolved->trip_id,

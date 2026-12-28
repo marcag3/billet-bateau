@@ -2,6 +2,7 @@
 
 namespace App\Data\PowerSync\Trips;
 
+use App\Data\PowerSync\Support\ColumnRules;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
@@ -28,10 +29,7 @@ final class TripPatchData extends Data
     public static function rules(): array
     {
         return [
-            'program_id' => ['sometimes', 'nullable', 'ulid'],
-            'scheduled_departure_at' => ['sometimes', 'date'],
-            'product_id' => ['sometimes', 'nullable', 'ulid', 'exists:products,id'],
-            'ticket_setup' => ['sometimes', 'nullable'],
+            ...ColumnRules::forChange(TripPutData::rules()),
             'announced_previous_departure_at' => ['sometimes', 'nullable', 'date'],
         ];
     }

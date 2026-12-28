@@ -2,6 +2,7 @@
 
 namespace App\Data\PowerSync\TemplateDays;
 
+use App\Data\PowerSync\Support\ColumnRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rules\Enum;
 use Spatie\LaravelData\Data;
@@ -22,9 +23,6 @@ final class TemplateDayPatchData extends Data
      */
     public static function rules(): array
     {
-        return [
-            'program_id' => ['sometimes', 'nullable', 'ulid'],
-            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-        ];
+        return ColumnRules::forChange(TemplateDayPutData::rules());
     }
 }

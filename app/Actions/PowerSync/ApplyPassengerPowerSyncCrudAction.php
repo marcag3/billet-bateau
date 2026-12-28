@@ -60,16 +60,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $voyageId = $dto->voyage_id instanceof Optional ? null : $dto->voyage_id;
-        $name = $dto->name instanceof Optional ? null : $dto->name;
-
-        if ($voyageId === null || $name === null || trim($name) === '') {
-            throw ValidationException::withMessages([
-                'data' => __('Passenger voyage and name are required.'),
-            ]);
-        }
-
-        $voyage = Voyage::query()->whereKey($voyageId)->first();
+        $voyage = Voyage::query()->whereKey($dto->voyage_id)->first();
 
         if ($voyage === null) {
             throw ValidationException::withMessages([
@@ -86,12 +77,11 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $bookingId = $dto->booking_id instanceof Optional ? null : $dto->booking_id;
-        $keptBookingId = $this->resolveBookingId($bookingId, $voyage);
-        $hasLostBooking = $bookingId !== null && $keptBookingId === null;
+        $keptBookingId = $this->resolveBookingId($dto->booking_id, $voyage);
+        $hasLostBooking = $dto->booking_id !== null && $keptBookingId === null;
 
         $bookingTicketId = $this->resolveBookingTicketId(
-            $hasLostBooking || $dto->booking_ticket_id instanceof Optional ? null : $dto->booking_ticket_id,
+            $hasLostBooking ? null : $dto->booking_ticket_id,
             $keptBookingId,
         );
 
@@ -103,11 +93,11 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $passenger->fill([
-            'voyage_id' => $voyageId,
-            'name' => trim($name),
+            'voyage_id' => $dto->voyage_id,
+            'name' => $dto->name,
             'booking_id' => $keptBookingId,
             'booking_ticket_id' => $bookingTicketId,
-            'notes' => $dto->notes instanceof Optional ? null : $dto->notes,
+            'notes' => $dto->notes,
         ]);
 
         if ($passenger->exists && $passenger->isDirty()) {
@@ -137,7 +127,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertCanChange($passenger, $voyage, $userId);
 
-        if (! ($patch->voyage_id instanceof Optional) && $patch->voyage_id !== null) {
+        if (! ($patch->voyage_id instanceof Optional)) {
             $nextVoyage = Voyage::query()->whereKey($patch->voyage_id)->first();
 
             if ($nextVoyage === null) {
@@ -152,8 +142,8 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
             $voyage = $nextVoyage;
         }
 
-        if (! ($patch->name instanceof Optional) && $patch->name !== null) {
-            $passenger->name = trim($patch->name);
+        if (! ($patch->name instanceof Optional)) {
+            $passenger->name = $patch->name;
         }
 
         if (! ($patch->booking_id instanceof Optional)) {

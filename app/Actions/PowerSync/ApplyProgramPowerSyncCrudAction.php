@@ -5,8 +5,6 @@ namespace App\Actions\PowerSync;
 use App\Actions\PowerSync\Concerns\ReplacesBanner;
 use App\Data\PowerSync\Programs\ProgramPatchData;
 use App\Data\PowerSync\Programs\ProgramPutData;
-use App\Data\PowerSync\Programs\ProgramPutPayloadResolver;
-use App\Data\PowerSync\Programs\ProgramResolvedPutData;
 use App\Data\PowerSync\Values\SlugNormalizer;
 use App\Enums\ProgramRole;
 use App\Enums\VoyageStatus;
@@ -110,61 +108,37 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
         ]);
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return Program::query()->whereKey($id)->exists();
+    }
+
     /**
+     * Creates the program with its defaults, then changes it like any other: each column is read in one place.
+     *
      * @param  ProgramPutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $existing = Program::query()->whereKey($id)->first();
+        $name = $dto->name instanceof Optional ? __('Untitled') : $dto->name;
 
-        if ($existing !== null) {
-            $this->ensureUserManagesProgram($existing, $userId);
+        $program = Program::query()->createOrFirst(['id' => $id], [
+            'name' => $name,
+            'slug' => $this->assignUniqueSlug($id, $this->baseSlug($dto->slug, $name)),
+            'theme_color' => '#000000',
+            'start_date' => CarbonImmutable::today(),
+            'end_date' => CarbonImmutable::today()->addYear(),
+        ]);
+
+        if ($program->wasRecentlyCreated) {
+            $program->users()->attach($userId, ['role' => ProgramRole::Owner->value]);
         }
 
-        $previousBannerKey = $existing?->banner_object_key;
-
-        $merged = ProgramPutPayloadResolver::resolve($dto, $existing);
-        $resolved = ProgramResolvedPutData::validateAndCreate($merged);
-        BookingQuestions::ensureWithinLimits(
-            $resolved->booking_questions,
-            ProgramPutPayloadResolver::normalizeBookingQuestions($existing?->booking_questions),
-        );
-
-        $attributes = [
-            'name' => $resolved->name,
-            'description' => $resolved->description,
-            'theme_color' => $resolved->theme_color,
-            'is_active' => $resolved->is_active,
-            'slug' => $this->assignUniqueSlug((string) $id, $resolved->base_slug),
-            'start_date' => $resolved->start_date,
-            'end_date' => $resolved->end_date,
-            'line_1' => $resolved->line_1,
-            'line_2' => $resolved->line_2,
-            'city' => $resolved->city,
-            'postal_code' => $resolved->postal_code,
-            'country' => $resolved->country,
-            'timezone' => $resolved->timezone,
-            'email_signature' => $resolved->email_signature,
-            'booking_questions' => $resolved->booking_questions,
-            ...$this->bannerAttributes($resolved, $id, $previousBannerKey),
-        ];
-
-        Program::query()->updateOrCreate(
-            ['id' => $id],
-            $attributes,
-        );
-
-        if ($existing === null) {
-            Program::query()->whereKey($id)->first()?->users()->syncWithoutDetaching([
-                $userId => ['role' => ProgramRole::Owner->value],
-            ]);
-        }
-
-        $this->deleteReplacedBanner($previousBannerKey, $resolved->banner_object_key);
+        $this->applyPatch($id, $dto, $userId);
     }
 
     /**
-     * @param  ProgramPatchData  $patch
+     * @param  ProgramPutData  $patch
      */
     protected function applyPatch(string $id, Data $patch, string $userId): void
     {
@@ -174,7 +148,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
 
         $previousBannerKey = $program->banner_object_key;
 
-        if (! ($patch->name instanceof Optional) && $patch->name !== null && $patch->name !== '') {
+        if (! ($patch->name instanceof Optional)) {
             $program->name = $patch->name;
         }
 
@@ -182,18 +156,16 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             $program->description = $patch->description;
         }
 
-        if (! ($patch->theme_color instanceof Optional) && $patch->theme_color !== null) {
+        if (! ($patch->theme_color instanceof Optional)) {
             $program->theme_color = $patch->theme_color;
         }
 
-        if (! ($patch->is_active instanceof Optional) && $patch->is_active !== null) {
+        if (! ($patch->is_active instanceof Optional)) {
             $program->is_active = (bool) $patch->is_active;
         }
 
-        if (! ($patch->slug instanceof Optional) && $patch->slug !== null) {
-            $proposed = $patch->slug;
-            $base = $proposed !== '' ? $proposed : (SlugNormalizer::normalize($program->name) ?? 'program');
-            $program->slug = $this->assignUniqueSlug((string) $id, $base);
+        if (! ($patch->slug instanceof Optional)) {
+            $program->slug = $this->assignUniqueSlug($id, $this->baseSlug($patch->slug, $program->name));
         }
 
         if (! ($patch->line_1 instanceof Optional)) {
@@ -216,15 +188,15 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             $program->country = $patch->country;
         }
 
-        if (! ($patch->timezone instanceof Optional) && $patch->timezone !== null && $patch->timezone !== '') {
+        if (! ($patch->timezone instanceof Optional)) {
             $program->timezone = $patch->timezone;
         }
 
         if (! ($patch->booking_questions instanceof Optional)) {
-            $bookingQuestions = ProgramPutPayloadResolver::normalizeBookingQuestions($patch->booking_questions);
+            $bookingQuestions = $this->normalizeBookingQuestions($patch->booking_questions);
             BookingQuestions::ensureWithinLimits(
                 $bookingQuestions,
-                ProgramPutPayloadResolver::normalizeBookingQuestions($program->booking_questions),
+                $this->normalizeBookingQuestions($program->booking_questions),
             );
             $program->booking_questions = $bookingQuestions;
         }
@@ -233,11 +205,11 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             $program->email_signature = $patch->email_signature;
         }
 
-        if (! ($patch->start_date instanceof Optional) && $patch->start_date !== null && $patch->start_date !== '') {
+        if (! ($patch->start_date instanceof Optional)) {
             $program->start_date = CarbonImmutable::parse($patch->start_date)->startOfDay();
         }
 
-        if (! ($patch->end_date instanceof Optional) && $patch->end_date !== null && $patch->end_date !== '') {
+        if (! ($patch->end_date instanceof Optional)) {
             $program->end_date = CarbonImmutable::parse($patch->end_date)->startOfDay();
         }
 
@@ -252,6 +224,36 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
         $program->save();
 
         $this->deleteReplacedBanner($previousBannerKey, $program->banner_object_key);
+    }
+
+    /**
+     * @param  list<string>|string|array<array-key, mixed>|null  $rawQuestions
+     * @return list<string>
+     */
+    private function normalizeBookingQuestions(array|string|null $rawQuestions): array
+    {
+        if ($rawQuestions === null || $rawQuestions === '') {
+            return [];
+        }
+
+        $decoded = is_string($rawQuestions) ? json_decode($rawQuestions, true) : $rawQuestions;
+        if (! is_array($decoded)) {
+            throw ValidationException::withMessages([
+                'data.booking_questions' => __('Booking questions must be a valid JSON array.'),
+            ]);
+        }
+
+        return array_values(collect($decoded)
+            ->map(static fn (mixed $question): string => trim((string) $question))
+            ->filter(static fn (string $question): bool => $question !== '')
+            ->unique()
+            ->all());
+    }
+
+    /** Some alphabets leave nothing of a slug, or of a name. */
+    private function baseSlug(string|Optional|null $slug, string $name): string
+    {
+        return ($slug instanceof Optional ? null : $slug) ?? SlugNormalizer::normalize($name) ?? 'program';
     }
 
     private function ensureUserManagesProgram(Program $program, string $userId): void

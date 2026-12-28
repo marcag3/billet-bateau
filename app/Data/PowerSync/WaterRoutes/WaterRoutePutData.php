@@ -18,9 +18,9 @@ final class WaterRoutePutData extends Data
 {
     public function __construct(
         public int $duration_minutes,
-        public ?string $program_id = null,
+        public string $program_id,
         #[WithCast(GeoJsonLineStringCast::class)]
-        public ?LineString $trace = null,
+        public LineString $trace,
         #[WithCast(TrimmedStringCast::class)]
         public ?string $name = null,
         public ?int $preparation_minutes = null,
@@ -32,10 +32,10 @@ final class WaterRoutePutData extends Data
     public static function rules(): array
     {
         return [
-            'program_id' => ['nullable', 'ulid'],
+            'program_id' => ['required', 'ulid'],
             'duration_minutes' => ['required', 'integer', 'min:1', 'max:'.NumberLimits::WHOLE_NUMBER],
-            'trace' => ['nullable', 'string', new GeoJsonLineStringRule],
-            'name' => ['nullable', 'string', 'max:255'],
+            'trace' => ['required', 'string', new GeoJsonLineStringRule],
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
             'preparation_minutes' => ['nullable', 'integer', 'min:0', 'max:'.NumberLimits::WHOLE_NUMBER],
         ];
     }

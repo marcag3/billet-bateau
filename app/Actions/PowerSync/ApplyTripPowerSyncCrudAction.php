@@ -4,8 +4,6 @@ namespace App\Actions\PowerSync;
 
 use App\Data\PowerSync\Trips\TripPatchData;
 use App\Data\PowerSync\Trips\TripPutData;
-use App\Data\PowerSync\Trips\TripPutPayloadResolver;
-use App\Data\PowerSync\Trips\TripResolvedPutData;
 use App\Data\PowerSync\Values\TicketSetupParser;
 use App\Models\Product;
 use App\Models\Trip;
@@ -64,47 +62,28 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
         $trip->delete();
     }
 
+    protected function patchesExistingRow(string $id): bool
+    {
+        return Trip::query()->whereKey($id)->exists();
+    }
+
     /**
      * @param  TripPutData  $dto
      */
     protected function applyPut(string $id, Data $dto, string $userId): void
     {
-        $existing = Trip::query()->whereKey($id)->first();
+        $this->assertProgramManaged($dto->program_id, $userId);
+        $this->assertProductBelongsToProgram($dto->product_id, $dto->program_id);
 
-        $programIdFromData = $dto->program_id instanceof Optional
-            ? null
-            : $dto->program_id;
-
-        if ($existing !== null) {
-            $programId = (string) $existing->program_id;
-            if ($programIdFromData !== null && $programIdFromData !== $programId) {
-                throw new AuthorizationException;
-            }
-        } else {
-            $programId = $programIdFromData;
-            if ($programId === null) {
-                throw ValidationException::withMessages([
-                    'data.program_id' => __('Program is required.'),
-                ]);
-            }
-        }
-
-        $this->assertProgramManaged($programId, $userId);
-
-        $merged = TripPutPayloadResolver::resolve($dto, $existing);
-        $resolved = TripResolvedPutData::validateAndCreate($merged);
-
-        $this->assertProductBelongsToProgram($resolved->product_id, $programId);
-
-        $trip = $existing ?? new Trip(['id' => $id]);
-        $trip->fill([
-            'program_id' => $programId,
-            'product_id' => $resolved->product_id,
-            'scheduled_departure_at' => $resolved->scheduled_departure_at,
-            'ticket_setup' => $resolved->ticket_setup,
-        ]);
-
-        $this->save($trip);
+        Trip::query()->updateOrCreate(
+            ['id' => $id],
+            [
+                'program_id' => $dto->program_id,
+                'product_id' => $dto->product_id,
+                'scheduled_departure_at' => $dto->scheduled_departure_at,
+                'ticket_setup' => TicketSetupParser::parse($dto->ticket_setup),
+            ],
+        );
     }
 
     /**
