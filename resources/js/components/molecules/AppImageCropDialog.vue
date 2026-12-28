@@ -27,7 +27,7 @@
             </q-card-section>
 
             <q-card-section>
-                <div class="text-caption text-grey-9 mb-1">
+                <div id="image-crop-zoom" class="text-caption text-grey-9 mb-1">
                     {{ t('imageUploadField.cropZoom') }}
                 </div>
                 <q-slider
@@ -37,6 +37,8 @@
                     :step="zoomStep"
                     color="primary"
                     label
+                    :label-value="zoomLabel"
+                    aria-labelledby="image-crop-zoom"
                     :disable="!isReady"
                     @update:model-value="onZoomUpdated"
                 />
@@ -64,7 +66,7 @@
 <script setup lang="ts">
 import * as Sentry from '@sentry/vue';
 import type { QCardActions } from 'quasar';
-import { nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useImageCropper } from '../../composables/useImageCropper';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
@@ -87,7 +89,7 @@ const emit = defineEmits<{
     unreadable: [];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const cropContainerRef = useTemplateRef<HTMLElement>('cropContainerRef');
 const actionsRef = useTemplateRef<QCardActions>('actionsRef');
@@ -108,6 +110,9 @@ const {
     refit,
     getSelection,
 } = useImageCropper();
+
+/** « 135 % », which a screen reader says too. */
+const zoomLabel = computed(() => new Intl.NumberFormat(locale.value, { style: 'percent' }).format(zoom.value));
 
 function releaseLocalImageUrl(): void {
     if (localImageUrl.value.length === 0) {

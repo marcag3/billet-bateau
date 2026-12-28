@@ -60,6 +60,14 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
+it('gives the slider a name and a value that a screen reader can say', async () => {
+    await openDialog();
+    const slider = document.querySelector('[role="slider"]')!;
+
+    expect(document.getElementById(slider.getAttribute('aria-labelledby') ?? '')?.textContent?.trim()).toBe(texts.cropZoom);
+    expect(slider.getAttribute('aria-valuetext')?.replace(/\s/g, ' ')).toBe('100 %');
+});
+
 describe('when the cropped image cannot be made', () => {
     it.each([
         { reason: 'the browser encodes nothing', fail: () => cropper.toCanvas.mockResolvedValueOnce(canvasOf(null)) },
