@@ -40,8 +40,8 @@ final class OnlyReadableAnswersRule implements Rule
 
         [$content, $status] = [...$node->getArgs(), null, null];
 
-        if ($status !== null && (new ConstantIntegerType(204))->isSuperTypeOf($scope->getType($status->value))->yes()
-            || $content !== null && $this->isAlwaysAnObject($scope->getType($content->value))) {
+        if (($status !== null && (new ConstantIntegerType(204))->isSuperTypeOf($scope->getType($status->value))->yes())
+            || ($content !== null && $this->isAlwaysAnObject($scope->getType($content->value)))) {
             return [];
         }
 
@@ -72,6 +72,6 @@ final class OnlyReadableAnswersRule implements Rule
     private function isAlwaysAnObject(Type $content): bool
     {
         return (new ObjectType(Data::class))->isSuperTypeOf($content)->yes()
-            || $content->isArray()->yes() && $content->isIterableAtLeastOnce()->yes() && $content->isList()->no();
+            || ($content->isArray()->yes() && $content->isIterableAtLeastOnce()->yes() && $content->isList()->no());
     }
 }
