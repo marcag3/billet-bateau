@@ -984,6 +984,8 @@ export default {
         selectBoats: "Boats",
         selectGuides: "Guides",
         boatsRequired: "Select at least one boat.",
+        boatNotFound: "Boat not found",
+        guideNotFound: "Guide not found",
         onWater: "on the water",
         onWaterSince: "on the water since {time}",
         onWaterSinceDay: "on the water since {date}, {time}",

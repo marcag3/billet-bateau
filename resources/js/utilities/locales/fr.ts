@@ -1010,6 +1010,8 @@ export default {
         selectBoats: "Bateaux",
         selectGuides: "Guides",
         boatsRequired: "Sélectionnez au moins un bateau.",
+        boatNotFound: "Bateau introuvable",
+        guideNotFound: "Guide introuvable",
         onWater: "sur l'eau",
         onWaterSince: "sur l'eau depuis {time}",
         onWaterSinceDay: "sur l'eau depuis le {date}, {time}",

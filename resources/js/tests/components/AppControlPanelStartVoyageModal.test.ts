@@ -48,6 +48,7 @@ async function openDialog(props = {}) {
 }
 
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]') as HTMLElement;
+const chips = () => [...dialog().querySelectorAll('.q-chip')].map((chip) => chip.querySelector('.ellipsis')?.textContent);
 const boats = () =>
     dialog().querySelector(`[role="combobox"][aria-label="${fr.programsControl.selectBoats}"]`) as HTMLElement;
 
@@ -107,5 +108,37 @@ describe('AppControlPanelStartVoyageModal', () => {
         await confirm();
 
         expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: [] }]]);
+    });
+
+    it('shows no id while the boats and the guides load, and keeps the chosen ones', async () => {
+        const { wrapper } = await openDialog({
+            boatOptions: null,
+            guideOptions: null,
+            initialBoatIds: ['boat-1'],
+            initialGuideIds: ['guide-1'],
+        });
+        expect(chips()).toEqual(['…', '…']);
+        expect(dialog().outerHTML).not.toMatch(/(boat|guide)-1/);
+
+        await wrapper.setProps({
+            boatOptions: [{ label: 'Alouette', value: 'boat-1' }],
+            guideOptions: [{ label: 'Marie', value: 'guide-1' }],
+        });
+        expect(chips()).toEqual(['Alouette', 'Marie']);
+
+        await confirm();
+        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: ['guide-1'] }]]);
+    });
+
+    it('says that a chosen boat or guide is gone, without its id, and lets staff remove it', async () => {
+        const { wrapper } = await openDialog({ initialBoatIds: ['boat-1', 'boat-9'], initialGuideIds: ['guide-9'] });
+        const { boatNotFound, guideNotFound } = fr.programsControl;
+        expect(chips()).toEqual(['Alouette', boatNotFound, guideNotFound]);
+        expect(dialog().outerHTML).not.toMatch(/(boat|guide)-9/);
+
+        dialog().querySelectorAll<HTMLElement>('.q-chip__icon--remove')[1]?.click();
+        await flushPromises();
+        await confirm();
+        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: ['guide-9'] }]]);
     });
 });

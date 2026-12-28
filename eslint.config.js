@@ -230,6 +230,10 @@ const restrictedTemplateSyntax = [
         message: 'The browser then shows its own errors, one at a time, and nobody goes to the field to correct. Use `AppForm`.',
     },
     {
+        selector: `VElement[name=/^q-?select$/] > VStartTag${withAttribute('"use-chips"')}`,
+        message: 'Quasar shows the id of a chosen row that is not among the options, because it loads or is gone. Use `AppMultiSelect`.',
+    },
+    {
         selector: `VElement[name=/^(q-?btn|button)$/] > VStartTag :matches(${inTemplateAttribute('/^submit$/', 'type')})`,
         message: 'Use `AppSubmitButton`: it shows that the form is sent, and keeps the focus meanwhile.',
     },

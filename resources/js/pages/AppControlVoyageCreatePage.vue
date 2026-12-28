@@ -29,27 +29,19 @@
                         :label="t('programsControlAdmin.waterRoute')"
                         :disable="isSubmitting"
                     />
-                    <q-select
+                    <AppMultiSelect
                         v-model="boatIds"
                         outlined
-                        multiple
-                        use-chips
-                        emit-value
-                        map-options
-                        :options="boatOptions ?? []"
-                        :loading="boatOptions === null"
+                        :options="boatOptions"
+                        :missing-label="t('programsControl.boatNotFound')"
                         :label="t('programsControl.selectBoats')"
                         :disable="isSubmitting"
                     />
-                    <q-select
+                    <AppMultiSelect
                         v-model="guideIds"
                         outlined
-                        multiple
-                        use-chips
-                        emit-value
-                        map-options
-                        :options="guideOptions ?? []"
-                        :loading="guideOptions === null"
+                        :options="guideOptions"
+                        :missing-label="t('programsControl.guideNotFound')"
                         :label="t('programsControl.selectGuides')"
                         :disable="isSubmitting"
                     />
@@ -84,6 +76,7 @@ import { useOnWaterVoyages } from '../composables/useOnWaterVoyages';
 import { useChangeAnnouncement } from '../composables/useChangeAnnouncement';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
+import AppMultiSelect from '../components/molecules/AppMultiSelect.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
 import AppForm from '../components/ui/AppForm.vue';
 import AppSubmitButton from '../components/ui/AppSubmitButton.vue';

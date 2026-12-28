@@ -19,31 +19,19 @@
             <AppForm @submit="onSubmit">
                 <!-- Quasar keeps room for an error under the boats, so a small gap is enough. -->
                 <q-card-section class="column no-wrap gap-1">
-                    <q-select
+                    <AppMultiSelect
                         v-model="selectedBoatIds"
-                        :options="boatOptions ?? []"
-                        :loading="boatOptions === null"
+                        :options="boatOptions"
+                        :missing-label="t('programsControl.boatNotFound')"
                         :label="t('programsControl.selectBoats')"
                         :error="isBoatMissing"
                         :error-message="t('programsControl.boatsRequired')"
-                        multiple
-                        use-chips
-                        emit-value
-                        map-options
-                        option-value="value"
-                        option-label="label"
                     />
-                    <q-select
+                    <AppMultiSelect
                         v-model="selectedGuideIds"
-                        :options="guideOptions ?? []"
-                        :loading="guideOptions === null"
+                        :options="guideOptions"
+                        :missing-label="t('programsControl.guideNotFound')"
                         :label="t('programsControl.selectGuides')"
-                        multiple
-                        use-chips
-                        emit-value
-                        map-options
-                        option-value="value"
-                        option-label="label"
                     />
                 </q-card-section>
 
@@ -65,6 +53,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useFormBaseline } from '../../composables/useFormBaseline';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
+import AppMultiSelect from '../molecules/AppMultiSelect.vue';
 import AppForm from '../ui/AppForm.vue';
 import AppSubmitButton from '../ui/AppSubmitButton.vue';
 

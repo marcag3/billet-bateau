@@ -59,25 +59,19 @@
                         :label="t('programsControlAdmin.arrivedAt')"
                         :disable="isSubmitting || isDeleting || !timestampsEditable"
                     />
-                    <q-select
+                    <AppMultiSelect
                         v-model="boatIds"
                         outlined
-                        multiple
-                        use-chips
-                        emit-value
-                        map-options
                         :options="boatOptions"
+                        :missing-label="t('programsControl.boatNotFound')"
                         :label="t('programsControl.selectBoats')"
                         :disable="isSubmitting || isDeleting || !fieldsEditable"
                     />
-                    <q-select
+                    <AppMultiSelect
                         v-model="guideIds"
                         outlined
-                        multiple
-                        use-chips
-                        emit-value
-                        map-options
                         :options="guideOptions"
+                        :missing-label="t('programsControl.guideNotFound')"
                         :label="t('programsControl.selectGuides')"
                         :disable="isSubmitting || isDeleting || !fieldsEditable"
                     />
@@ -213,6 +207,7 @@ import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
 import AppForm from '../ui/AppForm.vue';
 import AppSubmitButton from '../ui/AppSubmitButton.vue';
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
+import AppMultiSelect from '../molecules/AppMultiSelect.vue';
 import AppProgramTimezoneNotice from '../molecules/AppProgramTimezoneNotice.vue';
 import AppControlVoyagePassengerRow from './AppControlVoyagePassengerRow.vue';
 import AppOnWaterConflictDialog from './AppOnWaterConflictDialog.vue';

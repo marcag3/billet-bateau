@@ -18,15 +18,11 @@
         />
 
         <template v-if="modelValue.ticketPolicy === 'custom'">
-            <q-select
+            <AppMultiSelect
                 :model-value="modelValue.allowedTicketTypeIds"
                 outlined
-                multiple
-                use-chips
-                emit-value
-                map-options
                 :options="allowedTypeOptions"
-                :loading="ticketTypes === null"
+                :missing-label="t('common.unknownTicketType')"
                 :label="t('templateDaysList.allowedTicketTypes')"
                 :rules="rules.allowedTicketTypeIds"
                 :disable="disable"
@@ -80,6 +76,7 @@ import {
 } from "../../models/template-day-slots/template-day-slot-form";
 import { liveQueryRows } from "../../powersync/live-query-casts";
 import type { TicketTypeOutput } from "../../powersync/ticket-types.collection";
+import AppMultiSelect from "./AppMultiSelect.vue";
 import AppWholeNumberField from "../ui/AppWholeNumberField.vue";
 
 const props = defineProps<{
@@ -104,22 +101,13 @@ const ticketPolicyOptions = computed(() => [
     { label: t("templateDaysList.ticketPolicyCustom"), value: "custom" as const },
 ]);
 
-/** With the allowed types deleted since, or not loaded yet: they would otherwise show as an id. */
-const allowedTypeOptions = computed(() => {
-    const types = liveQueryRows<TicketTypeOutput>(ticketTypes.value);
-    if (types === null) {
-        return props.modelValue.allowedTicketTypeIds.map((value) => ({ label: "…", value }));
-    }
-    const options = types.map((type) => ({
-        label: String(type.title ?? ""),
-        value: String(type.id),
-    }));
-    const deletedIds = props.modelValue.allowedTicketTypeIds.filter(
-        (id) => !options.some(({ value }) => value === id),
-    );
-
-    return [...options, ...deletedIds.map((value) => ({ label: t("common.unknownTicketType"), value }))];
-});
+const allowedTypeOptions = computed(
+    () =>
+        liveQueryRows<TicketTypeOutput>(ticketTypes.value)?.map((type) => ({
+            label: String(type.title ?? ""),
+            value: String(type.id),
+        })) ?? null,
+);
 
 const rules = computed(() => {
     const form = props.modelValue;
