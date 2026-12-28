@@ -148,9 +148,10 @@ describe('useControlPanelDayBoard', () => {
         const { board, tables, router, activeProgramIdRef, cards } = await openBoard(TRIP_ROWS);
         vi.clearAllMocks();
 
-        // The router guard sets the active program before the address changes.
-        activeProgramIdRef.value = 'prog-2';
-        await flushPromises();
+        // As the router of the app does: the active program changes with the address.
+        router.afterEach(() => {
+            activeProgramIdRef.value = 'prog-2';
+        });
         await router.push('/prog-2?date=2026-07-04');
         await flushPromises();
         expect(cards()).toEqual([]);

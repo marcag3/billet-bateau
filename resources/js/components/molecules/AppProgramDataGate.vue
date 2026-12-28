@@ -43,7 +43,6 @@ const { t } = useI18n();
 const sync = useSyncReadiness();
 const route = useRoute();
 
-/** Not the active program: it changes before the page leaves, which would open the program for a moment. */
 const programId = computed(() => String(route.params.programId ?? "").trim());
 const { role } = useCurrentProgramMembershipRole(programId);
 

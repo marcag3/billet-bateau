@@ -1,5 +1,6 @@
-import { flushPromises } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useRoute } from 'vue-router';
 
 const auth = vi.hoisted(() => ({ isSignedIn: true }));
 
@@ -12,7 +13,7 @@ vi.mock('../../store/auth.store', () => ({
     }),
 }));
 vi.mock('../../models/model.registry', () => ({ bootstrapDomainModels: vi.fn() }));
-vi.mock('../../powersync/app-powersync.runtime', () => ({ setActiveProgramId: vi.fn() }));
+vi.mock('../../powersync/app-powersync.runtime', async () => await import('../../powersync/powersync-runtime-state'));
 vi.mock('../../layouts/AppProgramScopeLayout.vue', () => ({ default: {} }));
 vi.mock('../../layouts/AppProgramControlContextLayout.vue', () => ({ default: {} }));
 vi.mock('../../pages/AppProgramControlPanelPage.vue', () => ({ default: {} }));
@@ -22,7 +23,7 @@ vi.mock('../../pages/AppProfilePage.vue', () => {
     throw new Error('Failed to fetch dynamically imported module');
 });
 
-import { setActiveProgramId } from '../../powersync/app-powersync.runtime';
+import { activeProgramIdRef } from '../../powersync/powersync-runtime-state';
 import router from '../../router';
 
 const controlPanel = '/programs/p1/control-context/control';
@@ -75,16 +76,64 @@ describe('old check-in context links', () => {
 });
 
 describe('the program whose data are synced', () => {
-    it('follows the page that opens, and stays when the script of the next page is missing', async () => {
+    beforeEach(() => {
         auth.isSignedIn = true;
+    });
+
+    it('follows the page that opens, and stays when the script of the next page is missing', async () => {
         await router.push('/programs');
-        expect(setActiveProgramId).toHaveBeenLastCalledWith('');
+        expect(activeProgramIdRef.value).toBe('');
         await router.push(controlPanel);
-        expect(setActiveProgramId).toHaveBeenLastCalledWith('p1');
+        expect(activeProgramIdRef.value).toBe('p1');
 
         await expect(router.push('/profile')).rejects.toThrow();
 
         expect(router.currentRoute.value.path).toBe(controlPanel);
-        expect(setActiveProgramId).toHaveBeenLastCalledWith('p1');
+        expect(activeProgramIdRef.value).toBe('p1');
+    });
+
+    it('changes with the address: no page ever renders with the program of another one', async () => {
+        await router.push('/programs');
+        const renders: string[] = [];
+        const wrapper = mount(
+            {
+                setup() {
+                    const route = useRoute();
+
+                    return () => {
+                        renders.push(`address ${route.params.programId ?? 'none'}, data ${activeProgramIdRef.value || 'none'}`);
+
+                        return null;
+                    };
+                },
+            },
+            { global: { plugins: [router] } },
+        );
+
+        for (const address of [controlPanel, '/programs/p2/control-context/control', '/programs', controlPanel]) {
+            await router.push(address);
+            await flushPromises();
+        }
+        router.back();
+        await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/programs'));
+        await flushPromises();
+        await router.push(controlPanel);
+        await flushPromises();
+        // Signing out, which closes the program too.
+        auth.isSignedIn = false;
+        await router.push('/login');
+        await flushPromises();
+        wrapper.unmount();
+
+        expect(renders).toEqual([
+            'address none, data none',
+            'address p1, data p1',
+            'address p2, data p2',
+            'address none, data none',
+            'address p1, data p1',
+            'address none, data none',
+            'address p1, data p1',
+            'address none, data none',
+        ]);
     });
 });

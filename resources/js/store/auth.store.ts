@@ -7,7 +7,6 @@ import {
     logout as logoutRequest,
 } from "../models/auth.api";
 import { translate } from "../utilities/i18n";
-import { setActiveProgramId } from "../powersync/app-powersync.runtime";
 import {
     bootstrapAppPowerSync,
     teardownAppPowerSync,
@@ -225,8 +224,6 @@ export const useAuthStore = defineStore("auth", {
                 passwordConfirmation,
             });
 
-            setActiveProgramId("");
-
             this.isAuthenticated = false;
             this.user = null;
             this.offlineOwnerId = null;
@@ -266,7 +263,6 @@ export const useAuthStore = defineStore("auth", {
             persistAuthMarker(null);
             forgetSessionConfirmation();
 
-            setActiveProgramId("");
             await teardownAppPowerSync({ clearLocalData: true });
         },
         async revalidateAfterReconnect() {
@@ -378,7 +374,6 @@ export const useAuthStore = defineStore("auth", {
                 this.requiresReauthentication = false;
                 this.authErrorMessage = "";
 
-                setActiveProgramId("");
                 await teardownAppPowerSync();
             }
         },

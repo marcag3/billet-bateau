@@ -364,9 +364,12 @@ router.beforeEach(async (to) => {
     };
 });
 
-/** Once the script of the page is here: when it is missing, the page that stays keeps its program. */
-router.beforeResolve((to) => {
-    if (to.meta.requiresAuth === true) {
+/**
+ * The only place that chooses the program whose data are synced, in the same tick as the route: a page that leaves would
+ * otherwise show empty lists. A navigation that fails, as when the script of the page is missing, keeps both.
+ */
+router.afterEach((to, _from, failure) => {
+    if (failure === undefined) {
         setActiveProgramId(
             to.meta.requiresSelectedProgram === true ? String(to.params.programId) : "",
         );

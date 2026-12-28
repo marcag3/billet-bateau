@@ -17,7 +17,6 @@ import {
     persistenceUnavailable,
     powerSyncDbRef,
     programsDeserializationError,
-    setActiveProgramId,
     getActiveProgramIdRef,
     type PowerSyncCollectionRefs,
 } from "./powersync-runtime-state";
@@ -28,7 +27,6 @@ import { useSyncHealth } from "../composables/useSyncHealth";
 export type AppPowerSyncContext = {
     collections: PowerSyncCollectionRefs;
     activeProgramIdRef: Ref<string>;
-    setActiveProgramId: typeof setActiveProgramId;
     getActiveProgramIdRef: typeof getActiveProgramIdRef;
     bootstrapAppPowerSync: typeof bootstrapAppPowerSync;
     teardownAppPowerSync: typeof teardownAppPowerSync;
@@ -53,7 +51,6 @@ export type AppPowerSyncContext = {
 const appPowerSyncContext: AppPowerSyncContext = {
     collections: collectionRefs,
     activeProgramIdRef,
-    setActiveProgramId,
     getActiveProgramIdRef,
     bootstrapAppPowerSync,
     teardownAppPowerSync,
