@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cleanPhone, cleanText } from '../utilities/clean-text';
 
 /**
  * Normalize unknown UI/input values to string before Zod parsing.
@@ -12,7 +13,7 @@ export function coerceStringInput(raw: unknown): string {
  * Past `Number.MAX_SAFE_INTEGER`, where digits get lost, it gives that one.
  */
 export function parseWholeNumber(raw: unknown): number | null {
-    const text = String(raw ?? '').trim();
+    const text = cleanText(String(raw ?? ''));
     if (text === '') {
         return null;
     }
@@ -65,10 +66,17 @@ export function zRequiredWholeNumber(
 }
 
 /**
+ * A text as it is saved, for the rules that follow: see `cleanText()`.
+ */
+export function zTrimmedString(): z.ZodString {
+    return z.string().overwrite(cleanText);
+}
+
+/**
  * Required non-empty string after trim.
  */
 export function zRequiredTrimmedString(requiredMessage: string): z.ZodString {
-    return z.string().trim().min(1, requiredMessage);
+    return zTrimmedString().min(1, requiredMessage);
 }
 
 /** Same limit as the server, for the names that staff give: a guest who books online has `GUEST_NAME_MAX_LENGTH`. */
@@ -112,16 +120,14 @@ export const EMAIL_MAX_LENGTH = 255;
  * Required trimmed email.
  */
 export function zTrimmedEmail(requiredMessage: string, emailMessage: string, tooLongMessage: string) {
-    return z.string().trim().min(1, requiredMessage).max(EMAIL_MAX_LENGTH, tooLongMessage).pipe(z.email(emailMessage));
+    return zRequiredTrimmedString(requiredMessage).max(EMAIL_MAX_LENGTH, tooLongMessage).pipe(z.email(emailMessage));
 }
 
 /**
  * Optional trimmed email: empty or missing input becomes null; non-empty must be valid.
  */
 export function zOptionalTrimmedEmail(invalidMessage: string, tooLongMessage: string) {
-    return z
-        .string()
-        .trim()
+    return zTrimmedString()
         .max(EMAIL_MAX_LENGTH, tooLongMessage)
         .superRefine((value, context) => {
             if (value !== '' && !isValidEmail(value)) {
@@ -162,13 +168,6 @@ const PHONE_PATTERN = /^[+\d\s().-]{1,40}$/;
  */
 function isCallablePhone(value: string): boolean {
     return PHONE_PATTERN.test(value) && value.replace(/\D/g, '').length >= (value.includes('+') ? 8 : 10);
-}
-
-/**
- * A phone number as it is saved: without the spaces around it, nor the invisible U+FEFF that a pasted one may hold.
- */
-export function cleanPhone(phone: string): string {
-    return phone.replace(/\uFEFF/g, '').trim();
 }
 
 /**

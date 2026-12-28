@@ -13,6 +13,7 @@ use App\Models\Trip;
 use App\Notifications\BookingConfirmationNotification;
 use App\Support\AppLocale;
 use App\Support\BookingMail;
+use App\Support\BookingQuestions;
 use App\Support\Bookings\GuestBookingLimit;
 use App\Support\Bookings\TicketTypeDependencies;
 use App\Support\Bookings\TripTicketConstraints;
@@ -134,11 +135,7 @@ final class CreatePublicBookingAction
 
             TicketTypeDependencies::assertSatisfied($normalizedQuantities, $ticketTypes);
 
-            $configuredQuestions = collect($program->booking_questions ?? [])
-                ->map(static fn ($question): string => trim((string) $question))
-                ->filter(static fn (string $question): bool => $question !== '')
-                ->values()
-                ->all();
+            $configuredQuestions = BookingQuestions::list($program->booking_questions);
 
             $providedAnswers = collect($data->custom_answers ?? [])
                 ->map(static fn ($answer): string => trim((string) $answer))

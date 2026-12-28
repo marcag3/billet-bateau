@@ -1,5 +1,6 @@
 import { computed, ref, toValue, watch, type MaybeRefOrGetter } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { cleanText } from '../utilities/clean-text';
 import {
     customAnswersFromFieldMap,
     validateBookingCustomAnswers,
@@ -28,7 +29,7 @@ export function useBookingCustomAnswers(
 
     const hasChangedAnswers = computed(() =>
         customAnswersFromFieldMap(toValue(bookingQuestions), toValue(savedAnswers)).some(
-            (savedAnswer, index) => savedAnswer !== (customAnswers.value[index] ?? '').trim(),
+            (savedAnswer, index) => savedAnswer !== cleanText(customAnswers.value[index] ?? ''),
         ),
     );
 
@@ -44,7 +45,7 @@ export function useBookingCustomAnswers(
             customAnswers.value = customAnswersFromFieldMap(questions, saved).map((savedAnswer, index) => {
                 const question = questions[index];
                 const answer = answers[previousQuestions.indexOf(question)] ?? '';
-                return answer.trim() === (previousSaved[question] ?? '') ? savedAnswer : answer;
+                return cleanText(answer) === (previousSaved[question] ?? '') ? savedAnswer : answer;
             });
         },
         { immediate: true },

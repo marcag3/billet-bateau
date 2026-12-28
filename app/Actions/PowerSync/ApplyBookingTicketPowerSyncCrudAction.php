@@ -14,6 +14,7 @@ use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\UploadWarnings;
 use App\Support\ArrivalDeadline;
+use App\Support\BookingQuestions;
 use App\Support\Trips\TripSeatOccupancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
@@ -281,13 +282,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
             return;
         }
 
-        $configuredQuestions = collect($program->booking_questions ?? [])
-            ->map(static fn ($question): string => trim((string) $question))
-            ->filter(static fn (string $question): bool => $question !== '')
-            ->values()
-            ->all();
-
-        foreach ($configuredQuestions as $question) {
+        foreach (BookingQuestions::list($program->booking_questions) as $question) {
             $answer = trim((string) ($customFields[$question] ?? ''));
             if ($answer === '') {
                 throw ValidationException::withMessages([
@@ -313,7 +308,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
     private function normalizeCustomFields(array|string|null $rawFields): array
     {
         if (is_array($rawFields)) {
-            return $rawFields;
+            return BookingQuestions::answers($rawFields);
         }
 
         if ($rawFields === null || $rawFields === '') {
@@ -327,6 +322,6 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
-        return $decoded;
+        return BookingQuestions::answers($decoded);
     }
 }

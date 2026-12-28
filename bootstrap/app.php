@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Middleware\AddContentSecurityPolicy;
+use App\Http\Middleware\CleanStrings;
 use App\Http\Middleware\SetRequestLocale;
 use App\Models\CustomerLink;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Sentry\Laravel\Integration;
@@ -22,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // The proxies themselves are in config/trustedproxy.php.
         $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
+        $middleware->replace(TrimStrings::class, CleanStrings::class);
         $middleware->append(AddContentSecurityPolicy::class);
         $middleware->statefulApi();
         $middleware->redirectGuestsTo('/app/login');

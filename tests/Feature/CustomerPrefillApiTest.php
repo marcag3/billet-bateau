@@ -55,6 +55,17 @@ class CustomerPrefillApiTest extends TestCase
         ]]);
     }
 
+    public function test_reads_what_was_saved_with_invisible_marks(): void
+    {
+        $program = $this->program(["Allergies\u{200E}?"]);
+        $this->booking($program, 1, "\u{202A}514 555-0100\u{202C}", [['CA', ["Allergies?\u{202C}" => 'Nuts']]]);
+        $this->signIn();
+
+        $this->getJson($this->url($program))
+            ->assertJsonPath('data.phone', '514 555-0100')
+            ->assertJsonPath('data.answers', ['Allergies?' => 'Nuts']);
+    }
+
     public function test_keeps_the_answers_of_another_program_to_itself(): void
     {
         $program = $this->program(['Allergies?']);

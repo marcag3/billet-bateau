@@ -1,5 +1,6 @@
 import type { FormContext, GenericObject, Path, PathValue } from 'vee-validate';
 import { watch, type Ref } from 'vue';
+import { cleanText } from '../utilities/clean-text';
 
 /** A saved row, as its form edits it. */
 export type SavedRow<T> = {
@@ -24,10 +25,10 @@ function asShown(value: unknown): string {
     );
 }
 
-/** Spaces around a text make no difference once saved. */
-function trimmed(value: unknown): unknown {
+/** What `cleanText()` removes makes no difference once saved. */
+function cleaned(value: unknown): unknown {
     return JSON.parse(JSON.stringify(value ?? ''), (_key, part: unknown) =>
-        typeof part === 'string' ? part.trim() : part,
+        typeof part === 'string' ? cleanText(part) : part,
     );
 }
 
@@ -49,7 +50,7 @@ export function useFollowedRow<T extends object>(
 
     function isSame<K extends keyof T>(field: K, one: T[K], other: T[K]): boolean {
         const convert = asSaved[field] ?? ((value: T[K]): unknown => value);
-        return asShown(trimmed(convert(one))) === asShown(trimmed(convert(other)));
+        return asShown(cleaned(convert(one))) === asShown(cleaned(convert(other)));
     }
 
     watch(

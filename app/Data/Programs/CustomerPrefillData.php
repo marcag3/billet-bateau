@@ -6,6 +6,8 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Customer;
 use App\Models\Program;
+use App\Support\BookingQuestions;
+use App\Support\CleanText;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
 use Spatie\LaravelData\Data;
@@ -40,11 +42,10 @@ final class CustomerPrefillData extends Data
         $programTickets = $bookings->where('program_id', $program->getKey())->flatMap->bookingTickets;
 
         $answers = [];
-        foreach ($program->booking_questions ?? [] as $question) {
-            $question = trim((string) $question);
+        foreach (BookingQuestions::list($program->booking_questions) as $question) {
             $answer = self::firstAccepted(
                 'custom_answers.*',
-                $programTickets->map(static fn (BookingTicket $ticket): mixed => $ticket->custom_fields[$question] ?? null),
+                $programTickets->map(static fn (BookingTicket $ticket): mixed => BookingQuestions::answers($ticket->custom_fields)[$question] ?? null),
             );
             if ($answer !== null) {
                 $answers[$question] = $answer;
@@ -66,9 +67,10 @@ final class CustomerPrefillData extends Data
     private static function firstAccepted(string $field, Collection $values): ?string
     {
         $rules = ['value' => PublicBookingStoreData::rules()[$field]];
+        $clean = $field === 'contact_phone' ? CleanText::phone(...) : CleanText::clean(...);
 
         return $values
-            ->map(static fn (mixed $value): string => is_string($value) ? trim($value) : '')
+            ->map(static fn (mixed $value): string => is_string($value) ? $clean($value) : '')
             ->first(static fn (string $value): bool => $value !== '' && Validator::make(['value' => $value], $rules)->passes());
     }
 }

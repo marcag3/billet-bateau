@@ -1,9 +1,10 @@
+import { cleanText } from '../utilities/clean-text';
+
 /**
- * Counted like the server does: without the spaces around the text, and an emoji is one character, while it is two in
- * `length`.
+ * Counted like the server does: once the text is clean, and an emoji is one character, while it is two in `length`.
  */
 export function characterCount(text: string): number {
-    return Array.from(text.trim()).length;
+    return Array.from(cleanText(text)).length;
 }
 
 /**

@@ -244,11 +244,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
-        return array_values(collect($decoded)
-            ->map(static fn (mixed $question): string => trim((string) $question))
-            ->filter(static fn (string $question): bool => $question !== '')
-            ->unique()
-            ->all());
+        return BookingQuestions::list($decoded);
     }
 
     /** Some alphabets leave nothing of a slug, or of a name. */

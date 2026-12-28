@@ -128,6 +128,7 @@ import {
     type ChangePasswordFormValues,
     type ProfileFormValues,
 } from '../models/profile.validation';
+import { cleanText } from '../utilities/clean-text';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { useServerLoad } from '../composables/useServerLoad';
@@ -169,8 +170,8 @@ const [profileCurrentPassword, profileCurrentPasswordProps] = profileField('curr
 
 const isChangingEmail = computed(
     () =>
-        String(profileEmail.value ?? '').trim().toLowerCase() !==
-        String(authStore.user?.email ?? '').trim().toLowerCase(),
+        cleanText(String(profileEmail.value ?? '')).toLowerCase() !==
+        String(authStore.user?.email ?? '').toLowerCase(),
 );
 
 // The password field comes and goes with the change: an earlier refusal does not make it red when it appears.

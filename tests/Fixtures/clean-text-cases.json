@@ -1,0 +1,16 @@
+{
+    "description": "What is left of a pasted text once saved, and of the same text in a phone field. PHPUnit sends each case to the server, and Vitest gives it to the forms: both must save the same.",
+    "cases": [
+        { "name": "direction marks around a number", "pasted": "\u202a+1 514 555-1234\u202c", "text": "+1 514 555-1234", "phone": "+1 514 555-1234" },
+        { "name": "direction marks inside a number", "pasted": "\u200e514\u2068 555\u2069-\u200f1234", "text": "514 555-1234", "phone": "514 555-1234" },
+        { "name": "other invisible characters", "pasted": "514\ufeff 555\u00ad-\u200b12\u206034", "text": "514 555-1234", "phone": "514 555-1234" },
+        { "name": "spaces that the marks hide", "pasted": "\u202a 514 555-1234\u00a0\u202c", "text": "514 555-1234", "phone": "514 555-1234" },
+        { "name": "a no-break space, which is visible", "pasted": "514\u00a0555-1234", "text": "514\u00a0555-1234", "phone": "514\u00a0555-1234" },
+        { "name": "a joiner, which only a text needs", "pasted": "514\u200d 555\u200c-1234", "text": "514\u200d 555\u200c-1234", "phone": "514 555-1234" },
+        { "name": "a Persian name", "pasted": "\u202b\u0639\u0644\u06cc\u200c\u0631\u0636\u0627\u202c", "text": "\u0639\u0644\u06cc\u200c\u0631\u0636\u0627", "phone": "\u0639\u0644\u06cc\u0631\u0636\u0627" },
+        { "name": "an emoji made of two", "pasted": "\ud83d\udc69\u200d\ud83d\ude80 Zo\u00e9", "text": "\ud83d\udc69\u200d\ud83d\ude80 Zo\u00e9", "phone": "\ud83d\udc69\ud83d\ude80 Zo\u00e9" },
+        { "name": "the flag of Scotland", "pasted": "Isla \ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f", "text": "Isla \ud83c\udff4\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f", "phone": "Isla \ud83c\udff4" },
+        { "name": "nothing but marks", "pasted": "\u202a\u200b\u00a0\u202c", "text": "", "phone": "" },
+        { "name": "nothing but joiners and blank letters", "pasted": "\u200d\u3164\u2800\u200c", "text": "", "phone": "" }
+    ]
+}

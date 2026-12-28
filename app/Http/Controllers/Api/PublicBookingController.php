@@ -9,6 +9,7 @@ use App\Data\Programs\PublicBookingTicketTypeOptionData;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Program;
+use App\Support\BookingQuestions;
 use App\Support\Trips\PublicTripOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -26,11 +27,7 @@ class PublicBookingController extends Controller
         $payload = new PublicBookingOptionsData(
             trips: PublicTripOptions::forProgram($program),
             ticket_types: $ticketTypeOptions,
-            booking_questions: collect($program->booking_questions ?? [])
-                ->map(static fn ($question): string => trim((string) $question))
-                ->filter(static fn (string $question): bool => $question !== '')
-                ->values()
-                ->all(),
+            booking_questions: BookingQuestions::list($program->booking_questions),
         );
 
         return response()->json([

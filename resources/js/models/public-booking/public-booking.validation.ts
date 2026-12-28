@@ -8,6 +8,7 @@ import {
     zOptionalTrimmedPhone,
     zRequiredName,
     zTrimmedEmail,
+    zTrimmedString,
 } from '../../validation/zod-fields';
 
 export type Translator = (key: string, named?: Record<string, unknown>) => string;
@@ -25,9 +26,7 @@ export function createPublicBookingContactZodSchema(t: Translator) {
             t('common.tooLong', { max: EMAIL_MAX_LENGTH }),
         ),
         contact_phone: zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid')),
-        country: z
-            .string()
-            .trim()
+        country: zTrimmedString()
             .min(1, t('publicBooking.countryRequired'))
             .length(2, t('publicBooking.countryRequired'))
             .regex(/^[A-Za-z]{2}$/, t('publicBooking.countryRequired'))
@@ -58,9 +57,7 @@ export function createWalkInBookingContactZodSchema(t: Translator) {
         contact_name: zRequiredName(t('publicBooking.contactNameRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH })),
         contact_email: zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid'), t('common.tooLong', { max: EMAIL_MAX_LENGTH })),
         contact_phone: zOptionalTrimmedPhone(t('publicBooking.contactPhoneInvalid')),
-        country: z
-            .string()
-            .trim()
+        country: zTrimmedString()
             .min(1, t('publicBooking.countryRequired'))
             .length(2, t('publicBooking.countryRequired'))
             .regex(/^[A-Za-z]{2}$/, t('publicBooking.countryRequired'))

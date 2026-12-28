@@ -5,20 +5,17 @@ import { composeLocalDatetimeFromParts } from '../../utilities/datetime-input';
 import { isValidCalendarDateYmd } from '../../utilities/program-timezone-datetime';
 import { ticketSetupErrors, type TicketSetupFormState } from '../template-day-slots/template-day-slot-form';
 import { isValidTimeHm } from '../../utilities/trip-departure-query';
+import { zTrimmedString } from '../../validation/zod-fields';
 
 export type Translator = (key: string, named?: Record<string, unknown>) => string;
 
 function buildTripUpsertZodSchema(t: Translator, savedTicketSetup?: () => TicketSetupFormState | undefined) {
     return z
         .object({
-            scheduledDepartureDate: z
-                .string()
-                .trim()
+            scheduledDepartureDate: zTrimmedString()
                 .min(1, t('tripsList.scheduledDepartureDateRequired'))
                 .refine((s) => isValidCalendarDateYmd(s), t('tripsList.scheduledDepartureInvalid')),
-            scheduledDepartureTime: z
-                .string()
-                .trim()
+            scheduledDepartureTime: zTrimmedString()
                 .min(1, t('tripsList.scheduledDepartureTimeRequired'))
                 .refine((s) => isValidTimeHm(s), t('tripsList.scheduledDepartureInvalid')),
             productId: z.preprocess(

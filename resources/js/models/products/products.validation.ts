@@ -6,6 +6,7 @@ import {
     WHOLE_NUMBER_MAX,
     zRequiredName,
     zRequiredWholeNumber,
+    zTrimmedString,
     type SavedNumbers,
 } from "../../validation/zod-fields";
 
@@ -24,7 +25,7 @@ function createProductUpsertFormZodSchema(t: Translator, saved?: SavedNumbers<"c
         name: zRequiredName(t("productsList.nameRequired"), t("common.tooLong", { max: NAME_MAX_LENGTH })),
         description: z.preprocess(
             coerceStringInput,
-            z.string().trim().max(DESCRIPTION_MAX_LENGTH, t("common.tooLong", { max: DESCRIPTION_MAX_LENGTH })),
+            zTrimmedString().max(DESCRIPTION_MAX_LENGTH, t("common.tooLong", { max: DESCRIPTION_MAX_LENGTH })),
         ),
         capacity: zRequiredWholeNumber(
             1,

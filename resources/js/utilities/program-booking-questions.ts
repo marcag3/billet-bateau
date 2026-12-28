@@ -1,13 +1,12 @@
 import { characterCount } from '../validation/text-length';
+import { cleanText } from './clean-text';
 
 /**
  * Parses program booking_questions from PowerSync JSON text or array storage.
  */
 export function parseProgramBookingQuestions(raw: unknown): string[] {
     if (Array.isArray(raw)) {
-        return raw
-            .map((question) => (typeof question === 'string' ? question.trim() : ''))
-            .filter((question) => question.length > 0);
+        return parseBookingQuestionsInput(raw.filter((question) => typeof question === 'string'));
     }
 
     if (typeof raw !== 'string' || raw.trim().length === 0) {
@@ -16,26 +15,21 @@ export function parseProgramBookingQuestions(raw: unknown): string[] {
 
     try {
         const parsed = JSON.parse(raw) as unknown;
-        if (!Array.isArray(parsed)) {
-            return [];
-        }
 
-        return parsed
-            .map((question) => (typeof question === 'string' ? question.trim() : ''))
-            .filter((question) => question.length > 0);
+        return Array.isArray(parsed) ? parseProgramBookingQuestions(parsed) : [];
     } catch {
         return [];
     }
 }
 
 /**
- * Normalizes repeater rows into a unique, trimmed question list for persistence.
+ * Normalizes repeater rows into a unique, clean question list, as `App\Support\BookingQuestions::list()` does.
  */
 export function parseBookingQuestionsInput(raw: string[]): string[] {
     return Array.from(
         new Set(
             raw
-                .map((line) => line.trim())
+                .map(cleanText)
                 .filter((line) => line.length > 0),
         ),
     );
@@ -66,7 +60,7 @@ export function findBookingQuestionIssues(rows: string[], savedQuestions: string
     }
 
     rows.forEach((row, index) => {
-        const question = row.trim();
+        const question = cleanText(row);
         if (questions.indexOf(question) >= MAX_BOOKING_QUESTIONS) {
             issues[index] = 'tooMany';
         } else if (characterCount(question) > MAX_BOOKING_QUESTION_LENGTH) {
@@ -102,12 +96,12 @@ export function parseBookingTicketCustomFields(raw: unknown): Record<string, str
 
     const result: Record<string, string> = {};
     for (const [key, value] of Object.entries(parsed)) {
-        const question = String(key).trim();
+        const question = cleanText(key);
         if (question.length === 0) {
             continue;
         }
 
-        result[question] = String(value ?? '').trim();
+        result[question] = cleanText(String(value ?? ''));
     }
 
     return result;
@@ -134,7 +128,7 @@ export function validateBookingCustomAnswers(input: {
     const customFieldMap: Record<string, string> = {};
 
     questions.forEach((question, index) => {
-        const answer = String(answers[index] ?? '').trim();
+        const answer = cleanText(String(answers[index] ?? ''));
         if (answer.length === 0) {
             errors[index] = t('publicBooking.customAnswerRequired', { question });
         } else if (characterCount(answer) > maxLength) {
@@ -162,5 +156,5 @@ export function customAnswersFromFieldMap(
     questions: string[],
     customFieldMap: Record<string, string>,
 ): string[] {
-    return questions.map((question) => String(customFieldMap[question] ?? '').trim());
+    return questions.map((question) => customFieldMap[question] ?? '');
 }

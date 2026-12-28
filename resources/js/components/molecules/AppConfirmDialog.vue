@@ -31,6 +31,7 @@
 import { useDialogPluginComponent } from 'quasar';
 import { computed, ref, useTemplateRef } from 'vue';
 import type { ConfirmDialogTextField } from '../../composables/useConfirmDialog';
+import { cleanText } from '../../utilities/clean-text';
 import { keepFocusNear } from '../../utilities/focus-after-removal';
 import AppLimitedInput from '../ui/AppLimitedInput.vue';
 
@@ -70,7 +71,7 @@ function onOkClick(): void {
         return;
     }
     if (textFieldRef.value?.validate() ?? true) {
-        onDialogOK(text.value.trim());
+        onDialogOK(cleanText(text.value));
     }
 }
 </script>

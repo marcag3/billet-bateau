@@ -64,7 +64,7 @@
                     :label="t('programsInvite.yourName')"
                     :disable="isSubmitting"
                     :rules="[
-                        (val) => (val && String(val).trim().length > 0) || t('programsInvite.fieldRequired'),
+                        (val) => (val && cleanText(String(val)) !== '') || t('programsInvite.fieldRequired'),
                         maxLengthRule(NAME_MAX_LENGTH, t),
                     ]"
                     lazy-rules
@@ -131,6 +131,7 @@ import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import AppLoadFailureNotice from "../components/molecules/AppLoadFailureNotice.vue";
 import { useServerLoad } from "../composables/useServerLoad";
 import { useSignOut } from "../composables/useSignOut";
+import { cleanText } from "../utilities/clean-text";
 import { describeError } from "../utilities/describe-error";
 import { useAuthStore } from "../store/auth.store";
 import { maxLengthRule } from "../validation/text-length";
@@ -339,7 +340,7 @@ async function acceptAsGuest() {
                 { includeRequestedWith: true },
             ),
             body: JSON.stringify({
-                name: guestName.value.trim(),
+                name: cleanText(guestName.value),
                 password: guestPassword.value,
                 password_confirmation: guestPasswordConfirmation.value,
             }),

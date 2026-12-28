@@ -126,6 +126,11 @@ const unionSyntax = {
     message: 'In a form, the error of a union crashes vee-validate, and people see no message. Use `.nullable()`, or a helper of `validation/zod-fields.ts`.',
 };
 
+const trimmedStringSyntax = {
+    selector: 'CallExpression[callee.property.name="trim"][callee.object.callee.object.name="z"]',
+    message: 'This leaves the invisible characters of a pasted text. Use `zTrimmedString()` of `validation/zod-fields.ts`.',
+};
+
 const zodRule = 'CallExpression:not([callee.object.name="Math"])';
 const ruleWithoutMessageSyntax = {
     selector: [
@@ -399,7 +404,7 @@ export default tseslint.config(
         files: ['resources/js/{models,utilities,validation}/**/*.ts'],
         ignores: ['resources/js/utilities/locales/**'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, writtenErrorSyntax, unionSyntax, ruleWithoutMessageSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, writtenErrorSyntax, unionSyntax, trimmedStringSyntax, ruleWithoutMessageSyntax],
         },
     },
     {

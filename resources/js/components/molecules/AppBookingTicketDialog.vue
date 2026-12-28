@@ -56,6 +56,7 @@ import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 import { createBookingTicketRowSchema, type BookingTicketRowValues } from '../../models/bookings/bookings.validation';
+import { cleanText } from '../../utilities/clean-text';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import AppCountrySelect from './AppCountrySelect.vue';
 import AppForm from '../ui/AppForm.vue';
@@ -97,7 +98,7 @@ const [country, countryProps] = quasarField('country');
 
 const hasChanges = computed(() =>
     (Object.keys(props.initialValues) as (keyof BookingTicketRowValues)[]).some(
-        (field) => (values[field] ?? '').trim() !== (props.initialValues[field] ?? '').trim(),
+        (field) => cleanText(values[field] ?? '') !== cleanText(props.initialValues[field] ?? ''),
     ),
 );
 

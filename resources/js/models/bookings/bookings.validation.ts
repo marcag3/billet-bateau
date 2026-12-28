@@ -8,6 +8,7 @@ import {
     zOptionalTrimmedPhone,
     zRequiredName,
     zRequiredTrimmedString,
+    zTrimmedString,
 } from '../../validation/zod-fields';
 
 export type Translator = (key: string, named?: Record<string, unknown>) => string;
@@ -52,9 +53,7 @@ export function createBookingTicketRowZodSchema(t: Translator) {
         ticketTypeId: zRequiredTrimmedString(t('programsControl.ticketTypeRequired')),
         name: zRequiredName(t('programsControl.passengerNameRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH })),
         email: zOptionalTrimmedEmail(t('publicBooking.contactEmailInvalid'), t('common.tooLong', { max: EMAIL_MAX_LENGTH })),
-        country: z
-            .string()
-            .trim()
+        country: zTrimmedString()
             .min(1, t('publicBooking.countryRequired'))
             .length(2, t('publicBooking.countryRequired'))
             .regex(/^[A-Za-z]{2}$/, t('publicBooking.countryRequired'))

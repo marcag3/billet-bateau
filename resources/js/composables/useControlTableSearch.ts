@@ -1,6 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
-import { filterRowsBySearch, findHiddenRows } from '../utilities/control-admin-table-filters';
+import { findHiddenRows } from '../utilities/control-admin-table-filters';
+import { filterRowsBySearch } from '../utilities/text-search';
 import type { useControlDayDateRoute } from './useControlDayDateRoute';
 
 type ControlTableRow = { id: string; departureAt: string | null };

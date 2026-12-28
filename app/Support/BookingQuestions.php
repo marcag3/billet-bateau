@@ -17,9 +17,37 @@ final class BookingQuestions
     public const int MAX_LENGTH = 255;
 
     /**
+     * The questions as they are asked: cleaned, without empty ones or repeats.
+     *
+     * @param  array<array-key, mixed>|null  $questions
+     * @return list<string>
+     */
+    public static function list(?array $questions): array
+    {
+        return array_values(collect($questions)
+            ->map(static fn (mixed $question): string => CleanText::clean((string) $question))
+            ->filter(static fn (string $question): bool => $question !== '')
+            ->unique()
+            ->all());
+    }
+
+    /**
+     * Answers by question, as {@see self::list()} gives the questions.
+     *
+     * @param  array<array-key, mixed>|null  $answers
+     * @return array<string, mixed>
+     */
+    public static function answers(?array $answers): array
+    {
+        return collect($answers)
+            ->mapWithKeys(static fn (mixed $answer, int|string $question): array => [CleanText::clean((string) $question) => $answer])
+            ->all();
+    }
+
+    /**
      * Questions left as they were saved are accepted: they may be older than the limits.
      *
-     * @param  list<string>  $questions  Trimmed, without empty ones or repeats.
+     * @param  list<string>  $questions  From {@see self::list()}.
      * @param  list<string>  $savedQuestions
      *
      * @throws ValidationException

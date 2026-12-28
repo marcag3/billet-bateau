@@ -37,17 +37,17 @@ describe('zOptionalTrimmedPhone', () => {
         expect(() => editSchema.parse('1234')).toThrow();
     });
 
-    it('drops the invisible U+FEFF of a pasted number', () => {
-        expect(schema.parse('\uFEFF514\uFEFF 555-1234\uFEFF')).toBe('514 555-1234');
-        expect(schema.parse('\uFEFF')).toBeNull();
-        expect(schema.parse(`${'1'.repeat(40)}\uFEFF`)).toBe('1'.repeat(40));
-        expect(schema.safeParse('514\uFEFF555').success).toBe(false);
+    it('drops the invisible marks of a pasted number', () => {
+        expect(schema.parse('\u202A514\uFEFF 555-1234\u202C')).toBe('514 555-1234');
+        expect(schema.parse('\u202A\u202C')).toBeNull();
+        expect(schema.parse(`${'1'.repeat(40)}\u202C`)).toBe('1'.repeat(40));
+        expect(schema.safeParse('\u202A514 555\u202C').success).toBe(false);
     });
 
-    it('keeps a saved number that is too short, with or without U+FEFF', () => {
-        const editSchema = zOptionalTrimmedPhone('invalid phone', () => '12\uFEFF3');
+    it('keeps a saved number that is too short, with or without its marks', () => {
+        const editSchema = zOptionalTrimmedPhone('invalid phone', () => '\u202A123\u202C');
 
-        expect(editSchema.parse('12\uFEFF3')).toBe('123');
+        expect(editSchema.parse('\u202A123\u202C')).toBe('123');
         expect(editSchema.parse('123')).toBe('123');
     });
 });

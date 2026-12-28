@@ -112,6 +112,7 @@ import { useCustomerPrefill } from '../composables/useCustomerPrefill';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
+import { cleanText } from '../utilities/clean-text';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { GUEST_ANSWER_MAX_LENGTH, validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
@@ -528,7 +529,7 @@ const book = handleSubmit(async (values) => {
     };
 
     if (customQuestions.value.length > 0) {
-        payload.custom_answers = customQuestions.value.map((_, index) => String(customAnswers.value[index]).trim());
+        payload.custom_answers = customQuestions.value.map((_, index) => cleanText(String(customAnswers.value[index])));
     }
 
     try {
@@ -575,7 +576,7 @@ async function onContactSubmit(event?: Event): Promise<void> {
 }
 
 function normalizeEmail(email: string): string {
-    return email.trim().toLowerCase();
+    return cleanText(email).toLowerCase();
 }
 
 /** The guest may have left the page, or gone back, before the answer. */

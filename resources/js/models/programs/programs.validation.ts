@@ -7,7 +7,9 @@ import {
     zHexColorSix,
     zLowercaseSlug,
     zRequiredName,
+    zTrimmedString,
 } from '../../validation/zod-fields';
+import { cleanText } from '../../utilities/clean-text';
 import { defaultProgramDateRange, normalizeThemeColor } from '../../utilities/program-helpers';
 import { foldUnicodeForProgramSlug } from '../../utilities/program-slug';
 import { DEFAULT_PROGRAM_TIMEZONE, isSupportedTimezone } from '../../composables/useTimezoneOptions';
@@ -34,11 +36,9 @@ const DESCRIPTION_MAX_LENGTH = 1000;
 const description = (t: Translator, savedDescription: () => string = () => '') =>
     z.preprocess(
         coerceStringInput,
-        z
-            .string()
-            .trim()
+        zTrimmedString()
             .refine(
-                (value) => value.length <= DESCRIPTION_MAX_LENGTH || value === savedDescription().trim(),
+                (value) => value.length <= DESCRIPTION_MAX_LENGTH || value === cleanText(savedDescription()),
                 t('common.tooLong', { max: DESCRIPTION_MAX_LENGTH }),
             ),
     );
@@ -49,7 +49,7 @@ const EMAIL_SIGNATURE_MAX_LENGTH = 1000;
 const emailSignature = (t: Translator) =>
     z.preprocess(
         coerceStringInput,
-        z.string().trim().max(EMAIL_SIGNATURE_MAX_LENGTH, t('common.tooLong', { max: EMAIL_SIGNATURE_MAX_LENGTH })),
+        zTrimmedString().max(EMAIL_SIGNATURE_MAX_LENGTH, t('common.tooLong', { max: EMAIL_SIGNATURE_MAX_LENGTH })),
     );
 
 /**
@@ -63,7 +63,7 @@ function programSlugSchema(t: Translator) {
 const ADDRESS_MAX_LENGTHS = { line: 255, city: 120, postalCode: 32, country: 120 };
 
 const addressText = (t: Translator, max: number) =>
-    z.preprocess(coerceStringInput, z.string().trim().max(max, t('common.tooLong', { max })));
+    z.preprocess(coerceStringInput, zTrimmedString().max(max, t('common.tooLong', { max })));
 
 const programAddress = (t: Translator) =>
     z.object({

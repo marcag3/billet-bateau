@@ -10,7 +10,6 @@ import {
     type BookingTicketRowValues,
 } from '../models/bookings/bookings.validation';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
-import { cleanPhone } from '../validation/zod-fields';
 import { DEFAULT_COUNTRY_CODE } from './useCountryOptions';
 import { useTripSeats } from './useTripSeats';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
@@ -45,6 +44,7 @@ import { boardedPeople } from '../utilities/boarded-people';
 import { isSeatReleased } from '../utilities/booking-attendance';
 import { bookingConfirmationState } from '../utilities/booking-confirmation';
 import type { BookingDisplayStatus } from '../utilities/booking-display-status';
+import { cleanPhone, cleanText } from '../utilities/clean-text';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { distinctNames, manifestPersonMark, type ManifestMark } from '../utilities/control-panel-manifest';
 import {
@@ -412,7 +412,7 @@ export function useControlBookingEditForm(
 
     function isFieldAt(field: (typeof FIELDS)[number], saved: BookingEditFormValues): boolean {
         const asSaved = (value: unknown): string =>
-            field === 'contact_phone' ? cleanPhone(String(value ?? '')) : String(value ?? '').trim();
+            field === 'contact_phone' ? cleanPhone(String(value ?? '')) : cleanText(String(value ?? ''));
 
         return asSaved(formValues[field]) === asSaved(saved[field]);
     }

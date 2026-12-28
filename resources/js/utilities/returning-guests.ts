@@ -1,7 +1,8 @@
 import { isBookingCancelled } from './booking-actions';
 import { bookingConfirmationState } from './booking-confirmation';
-import { filterRowsBySearch, foldForSearch } from './control-admin-table-filters';
+import { cleanText } from './clean-text';
 import { programTodayYmd, toIsoOrNull, toTimezoneDateYmd } from './program-timezone-datetime';
+import { filterRowsBySearch, foldForSearch } from './text-search';
 
 type GuestBooking = {
     id: string;
@@ -34,7 +35,7 @@ const MIN_DIGITS = 3;
 const MAX_FOUND = 5;
 
 function textOrNull(value: string | null): string | null {
-    return String(value ?? '').trim().replace(/\s+/g, ' ') || null;
+    return cleanText(String(value ?? '')).replace(/\s+/g, ' ') || null;
 }
 
 function isSamePerson(a: Guest, b: Guest): boolean {
@@ -122,7 +123,7 @@ export function guestPresence({ departures }: Guest, timezone: string, nowMs: nu
 
 /** The guests whose name or phone has this text: first those with a name or surname that starts with it. */
 export function findGuests(guests: Guest[], searchText: string): Guest[] {
-    const needle = foldForSearch(searchText.trim());
+    const needle = foldForSearch(searchText);
     if (needle.length < MIN_LETTERS) {
         return [];
     }
