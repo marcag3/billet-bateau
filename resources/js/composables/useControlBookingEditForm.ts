@@ -18,7 +18,7 @@ import {
     mapControlPanelTripCardRow,
 } from '../powersync/control-panel-queries';
 import { liveQueryRows, rowsSoFar } from '../powersync/live-query-casts';
-import { writeTogether, type WriteRow } from '../powersync/write-together';
+import { writeTogether, type WriteRow } from '../powersync/local-writes';
 import type { BookingOutput } from '../powersync/bookings.collection';
 import type { BookingTicketOutput } from '../powersync/booking-tickets.collection';
 import type { PassengerOutput } from '../powersync/passengers.collection';
@@ -31,7 +31,7 @@ import { useProgramTripSelectOptions } from './useProgramTripSelectOptions';
 import { useCancellationDialogs, type BookingScope } from './useCancellationDialogs';
 import { useConfirmDialog } from './useConfirmDialog';
 import { useControlBookingCheckIn } from './useControlBookingCheckIn';
-import { useNotifyAsyncAction } from './useNotifyAsyncAction';
+import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
 import { useSavedValues } from './useSavedValues';
 import {
@@ -98,7 +98,7 @@ export function useControlBookingEditForm(
     const { confirm } = useConfirmDialog();
     const { bookingLabel, confirmCancelBooking: openCancelBookingDialog } = useCancellationDialogs();
     const { notifyError } = useNotifyErrorFromCatch();
-    const { runWithNotify } = useNotifyAsyncAction();
+    const { saveAndAnnounce } = useChangeAnnouncement();
     const {
         updateBooking,
         confirmBooking,
@@ -550,7 +550,7 @@ export function useControlBookingEditForm(
             }
         };
 
-        await runWithNotify(
+        await saveAndAnnounce(
             async () => {
                 const tripId = chosenTripId ?? savedTripId();
                 const changes = {
@@ -560,7 +560,7 @@ export function useControlBookingEditForm(
                     contactPhone: values.contact_phone,
                 };
                 if (tripId !== savedTripId()) {
-                    await takeSeats(
+                    return takeSeats(
                         () => {
                             assertUnlocked(tripLockReason.value);
                             assertUnlocked(tripBlockedReason.value);
@@ -576,15 +576,16 @@ export function useControlBookingEditForm(
                                 saveAnswers(write);
                             }),
                     );
-                } else {
-                    await writeTogether((write) => {
-                        updateBooking(write, bookingId.value, changes);
-                        saveAnswers(write);
-                    });
                 }
+
+                return writeTogether((write) => {
+                    updateBooking(write, bookingId.value, changes);
+                    saveAnswers(write);
+                });
             },
             {
-                successMessage: isRebooking
+                kind: 'saved',
+                done: isRebooking
                     ? t('programsControlAdmin.bookingRebooked')
                     : t('programsControlAdmin.bookingSaved'),
                 errorGeneric: t('programsControl.errorGeneric'),
@@ -600,9 +601,9 @@ export function useControlBookingEditForm(
     async function onConfirmBooking(): Promise<void> {
         isConfirming.value = true;
         try {
-            await runWithNotify(
-                async () => {
-                    await takeSeats(
+            await saveAndAnnounce(
+                () =>
+                    takeSeats(
                         () => {
                             const tripId = savedTripId();
                             const block = confirmBlock(tripBlock(tripRows.value, tripId, 0));
@@ -613,10 +614,10 @@ export function useControlBookingEditForm(
                             return { tripId, count: confirmBlock('programsControl.capacityFull') === null ? 0 : ownSeatCount.value };
                         },
                         () => writeTogether((write) => confirmBooking(write, bookingId.value)),
-                    );
-                },
+                    ),
                 {
-                    successMessage: t('programsControlAdmin.bookingConfirmed'),
+                    kind: 'saved',
+                    done: t('programsControlAdmin.bookingConfirmed'),
                     errorGeneric: t('programsControl.errorGeneric'),
                 },
             );
@@ -655,16 +656,16 @@ export function useControlBookingEditForm(
             onOk: async () => {
                 isRestoring.value = true;
                 try {
-                    await runWithNotify(
-                        async () => {
+                    await saveAndAnnounce(
+                        () =>
                             // Another device may have sold the seats while the question was open.
-                            await takeSeats(
+                            takeSeats(
                                 () => ({ tripId: savedTripId(), count: ownSeatCount.value }),
                                 () => writeTogether((write) => updateBooking(write, bookingId.value, { deletedAt: null })),
-                            );
-                        },
+                            ),
                         {
-                            successMessage: t('programsControlAdmin.bookingRestored'),
+                            kind: 'saved',
+                            done: t('programsControlAdmin.bookingRestored'),
                             errorGeneric: t('programsControl.errorGeneric'),
                         },
                     );
@@ -678,8 +679,9 @@ export function useControlBookingEditForm(
     async function cancelWholeBooking(announced: { isEmailAnnounced: boolean }): Promise<void> {
         isCancelling.value = true;
         try {
-            await runWithNotify(() => cancelBooking(bookingId.value, announced), {
-                successMessage: t('programsControl.bookingCancelled'),
+            await saveAndAnnounce(() => cancelBooking(bookingId.value, announced), {
+                kind: 'cancelled',
+                done: t('programsControl.bookingCancelled'),
                 errorGeneric: t('programsControl.errorGeneric'),
             });
         } finally {
@@ -705,16 +707,20 @@ export function useControlBookingEditForm(
             isDestructive: true,
             onOk: async () => {
                 isDeleting.value = true;
-                try {
-                    await deleteBooking(bookingId.value);
-                    isDeleted.value = true;
-                    $q.notify({ type: 'positive', message: t('programsControlAdmin.bookingDeleted') });
-                    onDeleted();
-                } catch (error) {
-                    notifyError(error, t('programsControl.errorGeneric'));
-                } finally {
-                    isDeleting.value = false;
-                }
+                await saveAndAnnounce(
+                    async () => {
+                        const saved = await deleteBooking(bookingId.value);
+                        isDeleted.value = true;
+                        onDeleted();
+                        return saved;
+                    },
+                    {
+                        kind: 'deleted',
+                        done: t('programsControlAdmin.bookingDeleted'),
+                        errorGeneric: t('programsControl.errorGeneric'),
+                    },
+                );
+                isDeleting.value = false;
             },
         });
     }
@@ -771,12 +777,13 @@ export function useControlBookingEditForm(
         }
 
         isSavingTicket.value = true;
-        await runWithNotify(
+        await saveAndAnnounce(
             async () => {
+                let saved;
                 if (ticketId !== null) {
-                    await writeTogether((write) => updateBookingTicket(write, ticketId, values));
+                    saved = await writeTogether((write) => updateBookingTicket(write, ticketId, values));
                 } else {
-                    await takeSeats(
+                    saved = await takeSeats(
                         () => {
                             assertUnlocked(ticketsLockReason.value);
                             return { tripId: savedTripId(), count: takesSeatForTicket() ? 1 : 0 };
@@ -792,9 +799,11 @@ export function useControlBookingEditForm(
                     );
                 }
                 ticketDialogOpen.value = false;
+                return saved;
             },
             {
-                successMessage:
+                kind: 'saved',
+                done:
                     ticketId === null
                         ? t('programsControlAdmin.ticketAdded')
                         : t('programsControlAdmin.ticketSaved'),
@@ -824,8 +833,9 @@ export function useControlBookingEditForm(
     }
 
     async function deleteTicket(ticketId: string): Promise<void> {
-        await runWithNotify(() => removeBookingTicket(ticketId), {
-            successMessage: t('programsControlAdmin.ticketRemoved'),
+        await saveAndAnnounce(() => removeBookingTicket(ticketId), {
+            kind: 'deleted',
+            done: t('programsControlAdmin.ticketRemoved'),
             errorGeneric: t('programsControl.errorGeneric'),
         });
     }

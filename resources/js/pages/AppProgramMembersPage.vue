@@ -226,7 +226,6 @@
 import { useForm } from "vee-validate";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { useQuasar } from "quasar";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useCurrentProgramMembershipRole } from "../composables/useCurrentProgramMembershipRole";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
@@ -248,6 +247,7 @@ import {
     type ProgramPendingInvitation,
 } from "../models/programs/program-membership.api";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
+import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { useServerLoad } from "../composables/useServerLoad";
 import { describeError } from "../utilities/describe-error";
@@ -257,8 +257,8 @@ import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const $q = useQuasar();
 const { confirm } = useConfirmDialog();
+const { notifyDone } = useNotifyAsyncAction();
 const { notifyError } = useNotifyErrorFromCatch();
 const powersync = getAppPowerSyncContext();
 const programId = computed(() => String(route.params.programId ?? "").trim());
@@ -383,10 +383,7 @@ function confirmRevokeInvite(invitation: ProgramPendingInvitation): void {
             try {
                 await revokeProgramInvitation(id, invitation.id);
                 forget({ invitationId: invitation.id });
-                $q.notify({
-                    type: "positive",
-                    message: t("programsMembers.revokeInviteSuccess"),
-                });
+                notifyDone(t("programsMembers.revokeInviteSuccess"));
                 await load();
             } catch (error) {
                 notifyError(error, t("programsMembers.revokeInviteFailed"));
@@ -414,10 +411,7 @@ function confirmRemove(member: ProgramMember): void {
             try {
                 await removeProgramMember(id, member.user_id);
                 forget({ userId: member.user_id });
-                $q.notify({
-                    type: "positive",
-                    message: t("programsMembers.removeSuccess"),
-                });
+                notifyDone(t("programsMembers.removeSuccess"));
                 await load();
             } catch (error) {
                 notifyError(error, t("programsMembers.removeFailed"));
@@ -447,10 +441,7 @@ function confirmTransfer(member: ProgramMember): void {
             actionType.value = "transfer";
             try {
                 await transferProgramOwnership(id, member.user_id);
-                $q.notify({
-                    type: "positive",
-                    message: t("programsMembers.transferSuccess"),
-                });
+                notifyDone(t("programsMembers.transferSuccess"));
                 await router.push({
                     name: "programs.edit",
                     params: { programId: id },

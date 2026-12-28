@@ -81,7 +81,7 @@ import { useProgramGuides } from '../composables/useProgramGuides';
 import { useProgramTripSelectOptions } from '../composables/useProgramTripSelectOptions';
 import { useProgramWaterRoutes } from '../composables/useProgramWaterRoutes';
 import { useOnWaterVoyages } from '../composables/useOnWaterVoyages';
-import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
+import { useChangeAnnouncement } from '../composables/useChangeAnnouncement';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
@@ -93,7 +93,7 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const { createVoyage } = useControlVoyageAdminOps();
-const { runWithNotify } = useNotifyAsyncAction();
+const { saveAndAnnounce } = useChangeAnnouncement();
 
 const programId = computed(() => String(route.params.programId ?? '').trim());
 
@@ -158,9 +158,9 @@ const guideOptions = computed(() =>
 );
 
 const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
-    await runWithNotify(
+    await saveAndAnnounce(
         async () => {
-            const voyageId = await createVoyage(
+            const saved = await createVoyage(
                 {
                     programId: programId.value,
                     tripId: values.tripId,
@@ -177,12 +177,14 @@ const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
             );
             await router.push(
                 controlContextNamedRoute(route, 'control.voyages.edit', {
-                    voyageId,
+                    voyageId: saved.value,
                 }),
             );
+            return saved;
         },
         {
-            successMessage: t('programsControlAdmin.voyageCreated'),
+            kind: 'saved',
+            done: t('programsControlAdmin.voyageCreated'),
             errorGeneric: t('programsControl.errorGeneric'),
         },
     );

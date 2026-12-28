@@ -73,12 +73,12 @@ import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
 import { formatPriceInput, parsePriceInput } from "../../utilities/price-input";
 import { UserFacingError } from "../../utilities/user-facing-error";
-import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
+import { useChangeAnnouncement } from "../../composables/useChangeAnnouncement";
 import { useProgramTicketTypes } from "../../composables/useProgramTicketTypes";
 
 const { t, locale } = useI18n();
 const powersync = getAppPowerSyncContext();
-const { runWithNotify } = useNotifyAsyncAction();
+const { saveAndAnnounce } = useChangeAnnouncement();
 
 const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
@@ -180,10 +180,11 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
     const wasEditing = idSnapshot.length > 0;
     const priceCents = parsePriceInput(values.price) ?? null;
 
-    await runWithNotify(
+    await saveAndAnnounce(
         async () => {
+            let saved;
             if (wasEditing) {
-                await writeLocally("ticket_types", (ticketTypes) =>
+                saved = await writeLocally("ticket_types", (ticketTypes) =>
                     ticketTypes.update(idSnapshot, (draft) => {
                         draft.title = values.title;
                         draft.price_cents = priceCents;
@@ -200,7 +201,7 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
                     throw new UserFacingError(t("common.selectProgramFirst"));
                 }
                 const id = ulid();
-                await writeLocally("ticket_types", (ticketTypes) =>
+                saved = await writeLocally("ticket_types", (ticketTypes) =>
                     ticketTypes.insert({
                         id,
                         program_id: programId,
@@ -215,9 +216,11 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
                 );
             }
             closeModal();
+            return saved;
         },
         {
-            successMessage: wasEditing
+            kind: "saved",
+            done: wasEditing
                 ? t("ticketTypesList.changesSaved")
                 : t("ticketTypesList.created"),
             errorGeneric: t("ticketTypesList.errorGeneric"),

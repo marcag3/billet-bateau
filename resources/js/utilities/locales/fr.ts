@@ -370,6 +370,15 @@ export default {
         diagnosticsUploadError: "Erreur d'envoi",
         lostWrites:
             "Des changements pas encore envoyés du compte précédent ont été effacés de cet appareil.",
+        // What staff read after a change that the server has not accepted yet. See `useChangeAnnouncement()`.
+        announcements: {
+            savedOffline: "Enregistré sur cet appareil. À envoyer au retour du réseau.",
+            deletedOffline: "Supprimé sur cet appareil. À envoyer au retour du réseau.",
+            cancelledOffline: "Annulé sur cet appareil. À envoyer au retour du réseau.",
+            savedUnanswered: "Enregistré sur cet appareil. Le serveur n'a pas encore répondu.",
+            deletedUnanswered: "Supprimé sur cet appareil. Le serveur n'a pas encore répondu.",
+            cancelledUnanswered: "Annulé sur cet appareil. Le serveur n'a pas encore répondu.",
+        },
         notices: {
             title: "Changements à vérifier",
             intro:
@@ -757,6 +766,7 @@ export default {
         deleteConfirmTitle: "Supprimer la sortie ?",
         deleteConfirmMessage:
             "Supprimer cette sortie ? Cette action est définitive.",
+        deleteBlocked: "Cette sortie a des réservations, annulées ou non. Elle ne peut pas être supprimée.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         notFound:
             "Cette sortie ne figure pas à ce programme ou a été supprimée.",
@@ -797,7 +807,7 @@ export default {
         clearTripsCancel: "Garder les sorties",
         clearTripsSuccess: "{count} sortie supprimée. | {count} sorties supprimées.",
         clearTripsSomeFailed:
-            "{deleted} sortie(s) supprimée(s), {failed} en échec. Veuillez réessayer.",
+            "{count} sortie n'a pas pu être supprimée. Veuillez réessayer. | {count} sorties n'ont pas pu être supprimées. Veuillez réessayer.",
         clearTripsNothingToDo: "Aucune sortie à supprimer pour ce jour.",
         clearTripsError: "Impossible de supprimer les sorties. Veuillez réessayer.",
         applyTemplateDay: "Appliquer une journée type",
@@ -806,7 +816,7 @@ export default {
             "Cette journée type n'a pas de créneaux utilisables.",
         applyTemplateDaySuccess: "{created} sortie(s) créée(s).",
         applyTemplateDaySkipped:
-            "{date} : {created} sortie(s) créée(s), {skipped} créneau(x) ignoré(s).",
+            "{date} : {skipped} créneau(x) ignoré(s).",
         applyTemplateDayNoProduct:
             "Sans produit : {times}. Choisissez un produit pour ces créneaux dans la journée type «\u00a0{name}\u00a0».",
         applyTemplateDayNotSaved: "Non enregistré sur cet appareil : {times}.",
@@ -853,7 +863,8 @@ export default {
         deleted: "Produit supprimé.",
         deleteConfirmTitle: "Supprimer le produit ?",
         deleteConfirmMessage:
-            "Supprimer « {name} » ? Impossible si des sorties l'utilisent encore.",
+            "Supprimer « {name} » ? Cette action est définitive.",
+        deleteBlocked: "Des sorties utilisent ce produit. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
     },
     waterRoutesList: {
@@ -879,7 +890,8 @@ export default {
         deleted: "Parcours supprimé.",
         deleteConfirmTitle: "Supprimer le parcours ?",
         deleteConfirmMessage:
-            "Supprimer « {name} » ? Impossible si un voyage l'utilise. Les produits qui l'utilisent n'auront plus de parcours.",
+            "Supprimer « {name} » ? Cette action est définitive.",
+        deleteBlocked: "Un voyage utilise ce parcours. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         invalidGeoJson:
             "Le tracé doit être vide ou un GeoJSON LineString valide avec au moins deux coordonnées.",
@@ -908,7 +920,9 @@ export default {
         deleted: "Type de billet supprimé.",
         deleteConfirmTitle: "Supprimer le type de billet ?",
         deleteConfirmMessage:
-            "Supprimer « {title} » ? Impossible si des lignes de réservation l'utilisent encore.",
+            "Supprimer « {title} » ? Cette action est définitive.",
+        deleteBlocked:
+            "Des réservations, annulées ou non, utilisent ce type de billet. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         validationTitleRequired: "Le titre est obligatoire.",
         validationPrice:
@@ -1365,6 +1379,7 @@ export default {
         empty: "Aucune journée type pour le moment. Utilisez Ajouter une journée type pour en créer une.",
         created: "Journée type enregistrée.",
         changesSaved: "Journée type mise à jour.",
+        deleted: "Journée type supprimée.",
         deleteConfirmTitle: "Supprimer la journée type ?",
         deleteConfirmMessage:
             'Supprimer « {name} » ? Cette action est définitive.',

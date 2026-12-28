@@ -26,6 +26,8 @@ export function createTestDatabase(queue: QueuedWrite[] = []) {
         sqlite.exec(`CREATE TABLE "${table}" (${names.map((name) => `"${name}"`).join(', ')})`);
     }
 
+    sqlite.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT, tx_id INTEGER)');
+
     const all = (sql: string, params: unknown[] = []) =>
         sqlite.prepare(sql).all(...(params as SQLInputValue[])) as Record<string, unknown>[];
     /** @param count How many writes leave the queue. */
@@ -56,13 +58,44 @@ export function createTestDatabase(queue: QueuedWrite[] = []) {
             yield { crud: writes.slice(start, count).map(toCrudEntry), complete: () => complete(count) };
         }
     }
+    const watchers = new Set<() => void>();
+    /** Like PowerSync, after a change of the tables. */
+    let isInTransaction = false;
+    const tellWatchers = () => {
+        if (!isInTransaction) {
+            watchers.forEach((read) => queueMicrotask(read));
+        }
+    };
     const db = {
         execute: async (sql: string, params: unknown[] = []) => {
             sqlite.prepare(sql).run(...(params as SQLInputValue[]));
+            tellWatchers();
+        },
+        watch: (
+            sql: string,
+            params: unknown[],
+            { onResult }: { onResult: (result: { array: Record<string, unknown>[] }) => void },
+            { signal }: { signal: AbortSignal },
+        ) => {
+            const read = () => {
+                if (!signal.aborted) {
+                    onResult({ array: all(sql, params) });
+                }
+            };
+            watchers.add(read);
+            queueMicrotask(read);
         },
         getOptional: async (sql: string, params: unknown[] = []) => all(sql, params)[0] ?? null,
         getClientId: async () => 'device',
-        writeTransaction: async (callback: (tx: unknown) => Promise<unknown>) => callback(db),
+        writeTransaction: async (callback: (tx: unknown) => Promise<unknown>) => {
+            isInTransaction = true;
+            try {
+                return await callback(db);
+            } finally {
+                isInTransaction = false;
+                tellWatchers();
+            }
+        },
         getCrudTransactions,
     };
 

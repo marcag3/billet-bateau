@@ -21,6 +21,7 @@ enableAutoUnmount(afterEach);
 function openPage() {
     const boats = localCollection([]);
     mocks.context = {
+        powerSyncDbRef: { value: {} },
         activeProgramIdRef: ref('program-1'),
         collections: { boats: shallowRef(boats), boat_types: shallowRef(localCollection([])) },
     };

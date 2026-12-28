@@ -16,6 +16,8 @@
                 :key="String(row.id)"
                 :title="String(row.title ?? '')"
                 :caption="summaryLine(row)"
+                :no-delete="deletionBlockOf(String(row.id)) === undefined"
+                :deletion-block="deletionReason(String(row.id))"
                 @open="ticketTypeModalRef?.openEditModal(row)"
                 @delete="confirmDelete(row)"
             />
@@ -28,15 +30,15 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import { writeLocally } from "../powersync/local-writes";
+import { deleteUnused } from "../powersync/deletions";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import type { TicketTypeOutput } from "../powersync/ticket-types.collection";
 import { formatTicketTypePrice } from "../utilities/ticket-type-display";
 
 import { useConfirmDialog } from "../composables/useConfirmDialog";
-import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
+import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
+import { useDeletionBlocks } from "../composables/useDeletionBlocks";
 import { useProgramTicketTypes } from "../composables/useProgramTicketTypes";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
@@ -48,9 +50,14 @@ import AppTicketTypeUpsertModal from "../components/organisms/AppTicketTypeUpser
 const powersync = getAppPowerSyncContext();
 
 const { t, locale } = useI18n();
-const $q = useQuasar();
 const { confirm } = useConfirmDialog();
-const { notifyError } = useNotifyErrorFromCatch();
+const { saveAndAnnounce } = useChangeAnnouncement();
+const { deletionBlockOf } = useDeletionBlocks("ticket_types");
+
+function deletionReason(id: string): string | undefined {
+    const block = deletionBlockOf(id);
+    return block ? t(block) : undefined;
+}
 
 const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
@@ -114,15 +121,11 @@ function confirmDelete(row: TicketTypeOutput): void {
         cancelLabel: t("common.keep"),
         isDestructive: true,
         onOk: async () => {
-            try {
-                await writeLocally("ticket_types", (ticketTypes) => ticketTypes.delete(String(row.id ?? "")));
-                $q.notify({
-                    type: "positive",
-                    message: t("ticketTypesList.deleted"),
-                });
-            } catch (e) {
-                notifyError(e, t("ticketTypesList.errorGeneric"));
-            }
+            await saveAndAnnounce(() => deleteUnused("ticket_types", String(row.id)), {
+                kind: "deleted",
+                done: t("ticketTypesList.deleted"),
+                errorGeneric: t("ticketTypesList.errorGeneric"),
+            });
         },
     });
 }

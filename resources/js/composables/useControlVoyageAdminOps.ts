@@ -1,8 +1,14 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
-import { readyCollection, writeLocally } from '../powersync/local-writes';
-import { writeTogether, type WriteRow } from '../powersync/write-together';
-import { useNotifyAsyncAction } from './useNotifyAsyncAction';
+import {
+    NOTHING_TO_SAVE,
+    readyCollection,
+    writeLocally,
+    writeTogether,
+    type SavedChange,
+    type WriteRow,
+} from '../powersync/local-writes';
+import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
@@ -36,7 +42,7 @@ export type VoyageUndoInput = {
 
 export function useControlVoyageAdminOps() {
     const { t, locale } = useI18n();
-    const { runWithNotify } = useNotifyAsyncAction();
+    const { saveAndAnnounce } = useChangeAnnouncement();
 
     /** The departures as they are now: another device may have changed them since the page or the dialog opened. */
     async function savedVoyages(): Promise<VoyageOutput[]> {
@@ -172,7 +178,7 @@ export function useControlVoyageAdminOps() {
     async function createVoyage(
         input: Parameters<typeof insertVoyage>[2],
         pivots: VoyagePivotInput,
-    ): Promise<string> {
+    ): Promise<SavedChange<string>> {
         const [voyages, saved] = await Promise.all([savedVoyages(), savedPivots()]);
 
         return writeTogether((write) => {
@@ -219,10 +225,10 @@ export function useControlVoyageAdminOps() {
         voyageId: string,
         input: Partial<VoyageUpsertInput>,
         pivots: VoyagePivotInput,
-    ): Promise<void> {
+    ): Promise<SavedChange> {
         const saved = await savedPivots();
 
-        await writeTogether((write) => {
+        return writeTogether((write) => {
             changeVoyage(write, voyageId, input);
             syncVoyagePivots(write, voyageId, pivots, saved);
         });
@@ -232,13 +238,13 @@ export function useControlVoyageAdminOps() {
      * @param seenPassengerIds The boardings that staff were told about. The server keeps the departure for any other,
      *                         which another device sent.
      */
-    async function deleteVoyage(voyageId: string, seenPassengerIds: string[]): Promise<void> {
+    async function deleteVoyage(voyageId: string, seenPassengerIds: string[]): Promise<SavedChange> {
         const voyage = await savedVoyage(voyageId);
         if (voyage === null) {
-            return; // Another device deleted it.
+            return NOTHING_TO_SAVE; // Another device deleted it.
         }
         assertPossible(voyageActionBlock(voyage, 'delete'));
-        await writeLocally('voyages', (voyages) =>
+        return writeLocally('voyages', (voyages) =>
             voyages.delete(voyageId, { metadata: { seen_passenger_ids: seenPassengerIds } }),
         );
     }
@@ -253,7 +259,7 @@ export function useControlVoyageAdminOps() {
         undo?: VoyageUndoInput;
     }): Promise<boolean> {
         const { undo } = input;
-        const startedVoyageId = await runWithNotify(
+        const startedVoyageId = await saveAndAnnounce(
             async () => {
                 const voyageFields = voyageFieldsOf(input.trip);
 
@@ -278,8 +284,9 @@ export function useControlVoyageAdminOps() {
                 });
             },
             {
-                successMessage: t('programsControl.departSuccess'),
-                successAction: undo && {
+                kind: 'saved',
+                done: t('programsControl.departSuccess'),
+                action: undo && {
                     label: t('programsControlAdmin.revertDepart'),
                     caption: undo.caption,
                     handler: (voyageId) => void revertDeparture(voyageId).then(undo.showTrip),
@@ -293,19 +300,20 @@ export function useControlVoyageAdminOps() {
 
     /** Returns whether the arrival is saved. If not, staff were told why. */
     async function markArrival(voyageId: string, undo?: VoyageUndoInput): Promise<boolean> {
-        const isArrived = await runWithNotify(
+        const isArrived = await saveAndAnnounce(
             async () => {
                 assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'arrive'));
 
-                await writeTogether((write) =>
-                    changeVoyage(write, voyageId, { status: 'completed', arrivedAt: new Date().toISOString() }),
-                );
+                return writeTogether((write) => {
+                    changeVoyage(write, voyageId, { status: 'completed', arrivedAt: new Date().toISOString() });
 
-                return true;
+                    return true;
+                });
             },
             {
-                successMessage: t('programsControl.arriveSuccess'),
-                successAction: undo && {
+                kind: 'saved',
+                done: t('programsControl.arriveSuccess'),
+                action: undo && {
                     label: t('programsControlAdmin.revertArrive'),
                     caption: undo.caption,
                     handler: () => void revertArrival(voyageId).then(undo.showTrip),
@@ -318,28 +326,30 @@ export function useControlVoyageAdminOps() {
     }
 
     async function revertDeparture(voyageId: string): Promise<void> {
-        await runWithNotify(
+        await saveAndAnnounce(
             async () => {
                 assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'revertDeparture'));
 
-                await writeTogether((write) => changeVoyage(write, voyageId, { status: 'ready', startedAt: null }));
+                return writeTogether((write) => changeVoyage(write, voyageId, { status: 'ready', startedAt: null }));
             },
             {
-                successMessage: t('programsControlAdmin.revertDepartSuccess'),
+                kind: 'saved',
+                done: t('programsControlAdmin.revertDepartSuccess'),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
     }
 
     async function revertArrival(voyageId: string): Promise<void> {
-        await runWithNotify(
+        await saveAndAnnounce(
             async () => {
                 assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'revertArrival'));
 
-                await writeTogether((write) => changeVoyage(write, voyageId, { status: 'underway', arrivedAt: null }));
+                return writeTogether((write) => changeVoyage(write, voyageId, { status: 'underway', arrivedAt: null }));
             },
             {
-                successMessage: t('programsControlAdmin.revertArriveSuccess'),
+                kind: 'saved',
+                done: t('programsControlAdmin.revertArriveSuccess'),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
@@ -361,7 +371,7 @@ export function useControlVoyageAdminOps() {
             String(locale.value),
         );
 
-        await runWithNotify(
+        await saveAndAnnounce(
             async () => {
                 const voyageFields = voyageFieldsOf(trip);
 
@@ -373,20 +383,22 @@ export function useControlVoyageAdminOps() {
                 if (voyage == null) {
                     // The server deletes this voyage once the trip is restored. Until then, a draft shows
                     // the trip as scheduled, like before.
-                    const voyageId = await writeTogether((write) =>
-                        insertVoyage(write, voyages, { ...voyageFields, status: 'cancelled', cancellationReason }),
-                    );
-                    return { voyageId, restoredStatus: 'draft' };
+                    return writeTogether((write) => ({
+                        voyageId: insertVoyage(write, voyages, { ...voyageFields, status: 'cancelled', cancellationReason }),
+                        restoredStatus: 'draft' as string | undefined,
+                    }));
                 }
 
-                await writeTogether((write) =>
-                    changeVoyage(write, voyage.id, { status: 'cancelled', cancellationReason }),
-                );
-                return { voyageId: voyage.id, restoredStatus: voyage.status ?? undefined };
+                return writeTogether((write) => {
+                    changeVoyage(write, voyage.id, { status: 'cancelled', cancellationReason });
+
+                    return { voyageId: voyage.id, restoredStatus: voyage.status ?? undefined };
+                });
             },
             {
-                successMessage: t('programsControl.cancelTripSuccess'),
-                successAction: {
+                kind: 'cancelled',
+                done: t('programsControl.cancelTripSuccess'),
+                action: {
                     label: t('programsControl.uncancelTrip'),
                     caption: `${departureTime}, ${controlPanelProductTitle(trip)}`,
                     handler: (cancelled) => void uncancelTrip({ trip, timezone, ...cancelled }),
@@ -403,13 +415,13 @@ export function useControlVoyageAdminOps() {
         /** The server knows it once the cancellation is synced. */
         restoredStatus?: string;
     }): Promise<void> {
-        await runWithNotify(
+        await saveAndAnnounce(
             async () => {
                 const voyage = await savedVoyage(input.voyageId);
                 const moment = { trip: input.trip, timezone: input.timezone, nowMs: Date.now() };
                 assertPossible(voyageActionBlock(voyage, 'uncancel', moment));
 
-                await writeTogether((write) =>
+                return writeTogether((write) =>
                     changeVoyage(write, input.voyageId, {
                         status: input.restoredStatus || voyage?.cancelled_from_status || 'ready',
                         // The server clears it too, but this device may cancel again before it syncs.
@@ -418,7 +430,8 @@ export function useControlVoyageAdminOps() {
                 );
             },
             {
-                successMessage: t('programsControl.uncancelTripSuccess'),
+                kind: 'saved',
+                done: t('programsControl.uncancelTripSuccess'),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );

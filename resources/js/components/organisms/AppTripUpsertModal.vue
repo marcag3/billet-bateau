@@ -160,6 +160,7 @@
                                     :disable="isDeleting"
                                 />
                                 <q-btn
+                                    v-if="deletionBlock === null"
                                     flat
                                     color="negative"
                                     icon="delete"
@@ -168,6 +169,7 @@
                                     @click="confirmDelete"
                                 />
                             </div>
+                            <p v-if="deletionBlock" class="text-body2 mb-0!">{{ t(deletionBlock) }}</p>
                         </template>
                     </AppTripForm>
                 </AppCardSection>
@@ -220,6 +222,7 @@ const {
     goNext,
     showNotFound,
     isDeleting,
+    deletionBlock,
     submitCreateTrip,
     submitUpdateTrip,
     confirmDelete,

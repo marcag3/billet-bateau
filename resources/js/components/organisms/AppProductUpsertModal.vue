@@ -73,12 +73,12 @@ import type { ProductUpsertFormSeed, ProductUpsertFormValues } from "../../model
 import type { ProductOutput } from "../../powersync/products.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
-import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
+import { useChangeAnnouncement } from "../../composables/useChangeAnnouncement";
 import { UserFacingError } from "../../utilities/user-facing-error";
 
 const { t } = useI18n();
 const powersync = getAppPowerSyncContext();
-const { runWithNotify } = useNotifyAsyncAction();
+const { saveAndAnnounce } = useChangeAnnouncement();
 
 const dialogModel = ref(false);
 const formRef = useTemplateRef<InstanceType<typeof AppProductForm>>("formRef");
@@ -155,10 +155,10 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
     const idSnapshot = editingId.value.trim();
     const wasEditing = idSnapshot.length > 0;
 
-    const savedId = await runWithNotify(
+    const savedId = await saveAndAnnounce(
         async () => {
             if (wasEditing) {
-                await writeLocally("products", (products) =>
+                const saved = await writeLocally("products", (products) =>
                     products.update(idSnapshot, (draft) => {
                         draft.name = values.name;
                         draft.description = descriptionForPersistence(
@@ -169,7 +169,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
                         draft.water_route_id = values.waterRouteId;
                     }),
                 );
-                return idSnapshot;
+                return { ...saved, value: idSnapshot };
             }
 
             const programId = activeProgramId.value;
@@ -178,7 +178,7 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
             }
 
             const id = ulid();
-            await writeLocally("products", (products) =>
+            const saved = await writeLocally("products", (products) =>
                 products.insert({
                     id,
                     program_id: programId,
@@ -194,10 +194,11 @@ async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string 
                     banner_uploaded_at: null,
                 }),
             );
-            return id;
+            return { ...saved, value: id };
         },
         {
-            successMessage: wasEditing
+            kind: "saved",
+            done: wasEditing
                 ? t("productsList.changesSaved")
                 : t("productsList.created"),
             errorGeneric: t("productsList.errorGeneric"),

@@ -107,8 +107,7 @@ import { formatIsoInTimezone } from "../utilities/program-timezone-datetime";
 import { formatSlotTime, slotProduct, slotTimeHm } from "../utilities/template-day-slot";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useFormBaseline } from "../composables/useFormBaseline";
-import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
-import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
+import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import { useProgramProductDetails } from "../composables/useProgramProductDetails";
 import { useSavedValues } from "../composables/useSavedValues";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
@@ -135,8 +134,7 @@ const { t, locale } = useI18n();
 const $q = useQuasar();
 const route = useRoute();
 const { confirm } = useConfirmDialog();
-const { runWithNotify } = useNotifyAsyncAction();
-const { notifyError } = useNotifyErrorFromCatch();
+const { saveAndAnnounce } = useChangeAnnouncement();
 
 // --- Collections ---
 
@@ -199,16 +197,16 @@ useSavedValues(nameForm, () => {
 const saveName = nameForm.handleSubmit(async ({ name }) => {
     const td = currentTemplateDay.value;
     if (!td) return;
-    await runWithNotify(
-        async () => {
-            await writeLocally("template_days", (templateDays) =>
+    await saveAndAnnounce(
+        () =>
+            writeLocally("template_days", (templateDays) =>
                 templateDays.update(String(td.id), (draft) => {
                     draft.name = name;
                 }),
-            );
-        },
+            ),
         {
-            successMessage: t("templateDaysList.changesSaved"),
+            kind: "saved",
+            done: t("templateDaysList.changesSaved"),
             errorGeneric: t("templateDaysList.errorGeneric"),
         },
     );
@@ -475,18 +473,19 @@ function confirmDeleteSlotFromDialog(): void {
         isDestructive: true,
         onOk: async () => {
             isDeletingSlot.value = true;
-            try {
-                await deleteTemplateDaySlotRow(id);
-                closeSlotDialog();
-                $q.notify({
-                    type: "positive",
-                    message: t("templateDaysList.slotDeleted"),
-                });
-            } catch (e) {
-                notifyError(e, t("templateDaysList.errorGeneric"));
-            } finally {
-                isDeletingSlot.value = false;
-            }
+            await saveAndAnnounce(
+                async () => {
+                    const saved = await deleteTemplateDaySlotRow(id);
+                    closeSlotDialog();
+                    return saved;
+                },
+                {
+                    kind: "deleted",
+                    done: t("templateDaysList.slotDeleted"),
+                    errorGeneric: t("templateDaysList.errorGeneric"),
+                },
+            );
+            isDeletingSlot.value = false;
         },
     });
 }
@@ -531,10 +530,10 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
     const isEdit = editingSlotId.value != null;
 
     isSavingSlot.value = true;
-    await runWithNotify(
+    await saveAndAnnounce(
         async () => {
             if (isEdit && editingSlotId.value) {
-                await patchTemplateDaySlotRow(editingSlotId.value, {
+                const saved = await patchTemplateDaySlotRow(editingSlotId.value, {
                     departureTime: normalizedTime,
                     product,
                     ticketSetup: ticketSetupJson,
@@ -544,8 +543,9 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
                             : null,
                 });
                 closeSlotDialog();
+                return saved;
             } else {
-                await createTemplateDaySlotRow({
+                const saved = await createTemplateDaySlotRow({
                     templateDayId: templateDayId.value,
                     sortOrder: getNextSortOrder(),
                     departureTime: normalizedTime,
@@ -563,10 +563,12 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
                     markSlotUnchanged();
                     templateDaySlotFormRef.value?.prepareAddModeFocus();
                 }
+                return saved;
             }
         },
         {
-            successMessage: isEdit
+            kind: "saved",
+            done: isEdit
                 ? t("templateDaysList.slotUpdated")
                 : t("templateDaysList.slotCreated"),
             errorGeneric: t("templateDaysList.errorGeneric"),

@@ -1,10 +1,9 @@
 import { useI18n } from 'vue-i18n';
 import { monotonicFactory, ulid } from 'ulid';
-import { readyCollection, writeLocally } from '../powersync/local-writes';
-import type { WriteRow } from '../powersync/write-together';
+import { readyCollection, writeLocally, type SavedChange, type WriteRow } from '../powersync/local-writes';
 import { bookingActionBlock, bookingSituation } from '../utilities/booking-actions';
 import { UserFacingError } from '../utilities/user-facing-error';
-import { useNotifyAsyncAction } from './useNotifyAsyncAction';
+import { useChangeAnnouncement } from './useChangeAnnouncement';
 
 export type BookingUpsertInput = {
     programId: string;
@@ -70,7 +69,7 @@ const nextTicketId = monotonicFactory();
 
 export function useBookingAdminCrud() {
     const { t } = useI18n();
-    const { runWithNotify } = useNotifyAsyncAction();
+    const { saveAndAnnounce } = useChangeAnnouncement();
 
     function updateBooking(write: WriteRow, bookingId: string, input: Partial<BookingUpsertInput>): void {
         write('bookings', (bookings) =>
@@ -141,11 +140,11 @@ export function useBookingAdminCrud() {
     async function cancelBooking(
         bookingId: string,
         { isEmailAnnounced }: { isEmailAnnounced: boolean },
-    ): Promise<void> {
+    ): Promise<SavedChange> {
         await assertCanCancel(bookingId, 'cancel');
 
         const metadata = isEmailAnnounced ? { is_email_announced: true } : undefined;
-        await writeLocally('bookings', (bookings) =>
+        return writeLocally('bookings', (bookings) =>
             bookings.update(bookingId, { metadata }, (draft) => {
                 draft.deleted_at = softDeleteTimestamp();
                 draft.cancelled_by = 'staff';
@@ -154,20 +153,15 @@ export function useBookingAdminCrud() {
     }
 
     /** A booking without a ticket. */
-    async function deleteBooking(bookingId: string): Promise<void> {
+    async function deleteBooking(bookingId: string): Promise<SavedChange> {
         await assertCanCancel(bookingId, 'delete');
-        await cancelBooking(bookingId, { isEmailAnnounced: false });
+        return cancelBooking(bookingId, { isEmailAnnounced: false });
     }
 
-    async function insertBookingTicket(
-        bookingId: string,
-        input: BookingTicketUpsertInput,
-    ): Promise<string> {
-        const ticketId = nextTicketId();
-        await writeLocally('booking_tickets', (bookingTickets) =>
-            bookingTickets.insert(newBookingTicket(ticketId, bookingId, input)),
+    async function insertBookingTicket(bookingId: string, input: BookingTicketUpsertInput): Promise<SavedChange> {
+        return writeLocally('booking_tickets', (bookingTickets) =>
+            bookingTickets.insert(newBookingTicket(nextTicketId(), bookingId, input)),
         );
-        return ticketId;
     }
 
     function updateBookingTicket(write: WriteRow, ticketId: string, input: Partial<BookingTicketUpsertInput>): void {
@@ -208,8 +202,8 @@ export function useBookingAdminCrud() {
     }
 
     /** Not the last ticket: cancel the booking instead, which keeps it, so the cancelled seat is still counted. */
-    async function removeBookingTicket(ticketId: string): Promise<void> {
-        await writeLocally('booking_tickets', (bookingTickets) => bookingTickets.delete(ticketId));
+    async function removeBookingTicket(ticketId: string): Promise<SavedChange> {
+        return writeLocally('booking_tickets', (bookingTickets) => bookingTickets.delete(ticketId));
     }
 
     function createWalkInBooking(write: WriteRow, input: WalkInBookingUpsertInput): WalkInBookingIds {
@@ -243,12 +237,11 @@ export function useBookingAdminCrud() {
     }
 
     async function cancelWalkInBooking(...args: Parameters<typeof cancelBooking>): Promise<void> {
-        await runWithNotify(
-            async () => {
-                await cancelBooking(...args);
-            },
+        await saveAndAnnounce(
+            () => cancelBooking(...args),
             {
-                successMessage: t('programsControl.bookingCancelled'),
+                kind: 'cancelled',
+                done: t('programsControl.bookingCancelled'),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );

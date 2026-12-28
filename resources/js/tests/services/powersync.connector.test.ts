@@ -1,6 +1,7 @@
+import { flushPromises } from "@vue/test-utils";
 import { Notify } from "quasar";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { MAX_UPLOAD_NOTICES } from "../../powersync/upload-notices";
+import { isUploadNoticesDialogOpen, MAX_UPLOAD_NOTICES, watchUploadNotices } from "../../powersync/upload-notices";
 import { createAppPowerSyncConnector } from "../../services/powersync.connector";
 import { readSyncError } from "../../powersync/sync-error";
 import { JsonRequestError, ServerUnreachableError } from "../../services/http.client";
@@ -30,6 +31,16 @@ const warned = (...warnings: string[]) => ({ ...applied, warnings });
 
 const upload = ({ db }: TestDatabase) =>
     createAppPowerSyncConnector(async () => undefined).uploadData(db as never);
+
+/** Uploads while the tab follows the notices, as the app does. */
+async function uploadAndAnnounce(database: TestDatabase): Promise<void> {
+    const end = new AbortController();
+    watchUploadNotices(database.db, end.signal);
+    await flushPromises();
+    await upload(database);
+    await flushPromises();
+    end.abort();
+}
 
 const notices = ({ all }: TestDatabase) =>
     all("SELECT * FROM upload_notices ORDER BY id");
@@ -153,6 +164,37 @@ describe("refused writes", () => {
         ]);
     });
 
+    test("tell their actions, for the announcement that waits for them", async () => {
+        const database = createTestDatabase([
+            { tx_id: 7, op: "PATCH", type: "guides", id: "guide" },
+            { tx_id: 9, op: "PATCH", type: "guides", id: "guide" },
+        ]);
+        requestJson.mockResolvedValue({ results: [rejected("One."), rejected("Two.")] });
+
+        await upload(database);
+
+        expect(notices(database)).toMatchObject([{ action_ids: "[7,9]" }]);
+    });
+
+    test("of a deletion keep only the last reason, apart from those of the changes", async () => {
+        const queue = [
+            { op: "PATCH", type: "programs", id: "program", data: { name: "Tours" } },
+            { op: "DELETE", type: "programs", id: "program" },
+        ] as Parameters<typeof createTestDatabase>[0] & object;
+        const database = createTestDatabase(queue);
+        requestJson.mockResolvedValueOnce({ results: [rejected("Too long."), rejected("Guests are on board.")] });
+        await upload(database);
+
+        queue.push({ op: "DELETE", type: "programs", id: "program" });
+        requestJson.mockResolvedValueOnce({ results: [rejected("A trip is on the water.")] });
+        await upload(database);
+
+        expect(notices(database)).toMatchObject([
+            { op: "DELETE", reasons: '["A trip is on the water."]' },
+            { op: "PATCH", reasons: '["Too long."]' },
+        ]);
+    });
+
     test("push out the oldest notices past the limit", async () => {
         const database = createTestDatabase([{ op: "PATCH", type: "guides", id: "new" }]);
         for (let index = 0; index < MAX_UPLOAD_NOTICES; index++) {
@@ -185,7 +227,7 @@ describe("an action of several writes", () => {
         const refused = rejected("Trip is full.", "The 2 guests stay on the manifest.");
         requestJson.mockResolvedValue({ results: [...Array(5).fill(refused), applied, applied] });
 
-        await upload(database);
+        await uploadAndAnnounce(database);
 
         expect(notices(database)).toMatchObject([
             {
@@ -214,7 +256,7 @@ describe("an action of several writes", () => {
         insertDeparture(database);
         requestJson.mockResolvedValue({ results: writes.map(() => rejected("Not found.")) });
 
-        await upload(database);
+        await uploadAndAnnounce(database);
 
         expect(notices(database)).toMatchObject([notice]);
     });
@@ -361,11 +403,11 @@ describe("writes accepted with a warning", () => {
         const queue = [{ op: "PUT", type: "voyages", id: "voyage", data: { status: "cancelled" } }] as Parameters<typeof createTestDatabase>[0] & object;
         const database = createTestDatabase(queue);
         requestJson.mockResolvedValueOnce({ results: [warned("Check where they are.")] });
-        await upload(database);
+        await uploadAndAnnounce(database);
 
         queue.push({ op: "DELETE", type: "voyages", id: "voyage" });
         requestJson.mockResolvedValueOnce({ results: [warned("It is not deleted.")] });
-        await upload(database);
+        await uploadAndAnnounce(database);
 
         expect(notices(database)).toMatchObject([
             { outcome: "kept", op: "DELETE", reasons: '["It is not deleted."]' },
@@ -384,17 +426,51 @@ describe("the message after an upload", () => {
             results: [rejected("One."), rejected("Two."), rejected("One."), warned("One."), warned("Two."), applied],
         });
 
-        await upload(database);
+        await uploadAndAnnounce(database);
 
         expect(notices(database)).toHaveLength(3);
         expect(announcements()).toEqual(["2 changes were refused", "1 change was saved with a warning"]);
+    });
+
+    test("opens the list", async () => {
+        const database = createTestDatabase([guide("a")]);
+        requestJson.mockResolvedValue({ results: [rejected("One.")] });
+        await uploadAndAnnounce(database);
+
+        const { actions } = vi.mocked(Notify.create).mock.calls[0]![0] as { actions: { handler: () => void }[] };
+        actions[0]!.handler();
+
+        expect(isUploadNoticesDialogOpen.value).toBe(true);
+        isUploadNoticesDialogOpen.value = false;
+    });
+
+    test("leaves out the notices that were there before the app opened, and those dismissed", async () => {
+        const database = createTestDatabase([guide("a")]);
+        database.insert("upload_notices", { id: "rejected:guides:b", outcome: "rejected", recorded_at: "2026-07-01T14:00:00Z" });
+        database.insert("upload_notices", { id: "rejected:guides:c", outcome: "rejected", recorded_at: "2026-07-01T14:00:00Z" });
+        requestJson.mockResolvedValue({ results: [applied] });
+        await uploadAndAnnounce(database);
+        await database.db.execute("DELETE FROM upload_notices WHERE id = ?", ["rejected:guides:b"]);
+
+        expect(announcements()).toEqual([]);
+    });
+
+    test("comes in every tab, also in the one that did not upload", async () => {
+        const database = createTestDatabase([guide("a")]);
+        const otherTab = new AbortController();
+        watchUploadNotices(database.db, otherTab.signal);
+        requestJson.mockResolvedValue({ results: [rejected("One.")] });
+        await uploadAndAnnounce(database);
+        otherTab.abort();
+
+        expect(announcements()).toEqual(["1 change was refused", "1 change was refused"]);
     });
 
     test("counts a row with a refusal and a warning once in each", async () => {
         const database = createTestDatabase([guide("a"), guide("a")]);
         requestJson.mockResolvedValue({ results: [warned("One."), rejected("Two.")] });
 
-        await upload(database);
+        await uploadAndAnnounce(database);
 
         expect(announcements()).toEqual(["1 change was refused", "1 change was saved with a warning"]);
     });
@@ -409,7 +485,7 @@ describe("the message after an upload", () => {
         });
         requestJson.mockResolvedValue({ results: [rejected("Two.")] });
 
-        await upload(database);
+        await uploadAndAnnounce(database);
 
         expect(announcements()).toEqual(["1 change was refused"]);
     });
@@ -422,7 +498,7 @@ describe("the message after an upload", () => {
         }
         requestJson.mockResolvedValue({ results: [rejected("One.")] });
 
-        await upload(database);
+        await uploadAndAnnounce(database);
 
         expect(announcements()).toEqual(["1 change was refused"]);
         const ids = notices(database).map(({ id }) => id);

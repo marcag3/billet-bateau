@@ -34,7 +34,7 @@ import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
 
 const powersync = getAppPowerSyncContext();
-import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
+import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import AppEntityCreatePageLayout from "../layouts/AppEntityCreatePageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue";
@@ -47,7 +47,7 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const activeProgramIdRef = powersync.activeProgramIdRef;
-const { runWithNotify } = useNotifyAsyncAction();
+const { saveAndAnnounce } = useChangeAnnouncement();
 
 const programId = computed(() => String(route.params.programId ?? "").trim());
 
@@ -76,7 +76,7 @@ const [createNotes, createNotesProps] = quasarField("notes");
 const [createBoatTypeId, createBoatTypeIdProps] = quasarField("boatTypeId");
 
 const submit = handleSubmit(async (values: BoatCreateFormValues) => {
-    await runWithNotify(
+    await saveAndAnnounce(
         async () => {
             const pid = activeProgramIdRef.value.trim();
             if (pid.length === 0) {
@@ -89,7 +89,7 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
                     String(values.boatTypeId).length > 0
                     ? String(values.boatTypeId)
                     : null;
-            await writeLocally("boats", (boats) =>
+            const saved = await writeLocally("boats", (boats) =>
                 boats.insert({
                     id,
                     boat_type_id: boatTypeId,
@@ -104,9 +104,11 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
                 name: "boats.list",
                 params: { programId: programId.value },
             });
+            return saved;
         },
         {
-            successMessage: t("boatsList.created"),
+            kind: "saved",
+            done: t("boatsList.created"),
             errorGeneric: t("boatsList.errorGeneric"),
         },
     );

@@ -7,12 +7,13 @@ import AppWaterRouteSelectField from '../../components/organisms/AppWaterRouteSe
 import AppBoatTypeSelectField from '../../components/ui/AppBoatTypeSelectField.vue';
 import { quasarOptions } from '../../quasar.options';
 import { i18n } from '../../utilities/i18n';
+import en from '../../utilities/locales/en';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ collections: {} as Record<string, { value: unknown }> }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ collections: mocks.collections }),
+    getAppPowerSyncContext: () => ({ collections: mocks.collections, powerSyncDbRef: { value: {} } }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: ({ onOk }: { onOk: () => void }) => onOk() }),
@@ -30,6 +31,7 @@ beforeEach(() => {
     Object.assign(mocks.collections, {
         water_routes: shallowRef(localCollection(records)),
         products: shallowRef(localCollection([{ id: 'product-1', program_id: programId, water_route_id: 'used' }])),
+        voyages: shallowRef(localCollection([{ id: 'voyage-1', program_id: programId, water_route_id: 'sailed' }])),
         boat_types: shallowRef(localCollection(records)),
         boats: shallowRef(localCollection([{ id: 'boat-1', program_id: programId, boat_type_id: 'used' }])),
     });
@@ -140,4 +142,20 @@ describe.each([
         expect(wrapper.get('.q-select').element.contains(document.activeElement)).toBe(true);
         expect(document.activeElement?.getAttribute('role')).toBe('combobox');
     });
+});
+
+it('says why a route that only a voyage uses cannot be deleted, in place of its button', async () => {
+    const { value } = mocks.collections.voyages as { value: ReturnType<typeof localCollection<Record<string, unknown>>> };
+    const wrapper = mount(AppWaterRouteSelectField, {
+        props: { modelValue: 'unused', programId, label: 'Field', hint: 'A hint' },
+        global: { plugins: [[Quasar, quasarOptions], i18n] },
+    });
+    await flushPromises();
+    expect(wrapper.find('[aria-label="Delete: Harbour"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('A hint');
+
+    value.insert({ id: 'voyage-2', program_id: programId, water_route_id: 'unused' });
+    await flushPromises();
+    expect(wrapper.find('[aria-label="Delete: Harbour"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain(en.waterRoutesList.deleteBlocked);
 });

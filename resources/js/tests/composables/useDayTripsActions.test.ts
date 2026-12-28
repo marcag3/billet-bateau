@@ -26,7 +26,7 @@ vi.mock('quasar', async (importOriginal) => ({
     useQuasar: () => ({ notify: mocks.notify }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ collections: mocks.collections }),
+    getAppPowerSyncContext: () => ({ collections: mocks.collections, powerSyncDbRef: { value: {} } }),
 }));
 vi.mock('../../composables/useConfirmDialog', () => ({
     useConfirmDialog: () => ({ confirm: mocks.confirm }),
@@ -84,6 +84,12 @@ const notice = () => {
     expect(mocks.notify).toHaveBeenCalledOnce();
     return mocks.notify.mock.calls[0][0];
 };
+/** The first of two: what was done, apart from what was not. */
+const takeDone = () => {
+    const [{ type, message }] = mocks.notify.mock.calls.shift() as [{ type: string; message: string }];
+    expect(type).toBe('positive');
+    return message;
+};
 const captionLines = () => notice().caption.replace(/[\u00a0\u202f]/g, ' ').split('\n');
 
 beforeEach(() => {
@@ -110,10 +116,11 @@ describe('the notice of an applied template day', () => {
 
         await actions.applyTemplateDay(TEMPLATE_DAY, DATE);
 
+        expect(takeDone()).toBe('tripsCalendar.applyTemplateDaySuccess(created=1)');
         expect(notice()).toMatchObject({
             type: 'warning',
             timeout: 0,
-            message: 'tripsCalendar.applyTemplateDaySkipped(date=<2026-07-01> created=1 skipped=2)',
+            message: 'tripsCalendar.applyTemplateDaySkipped(date=<2026-07-01> skipped=2)',
         });
         expect(captionLines()).toEqual([
             'tripsCalendar.applyTemplateDayNoProduct(times=9:00 a.m., 3:30 p.m. name=Busy day)',
@@ -141,7 +148,8 @@ describe('the notice of an applied template day', () => {
 
         await actions.applyTemplateDay(TEMPLATE_DAY, DATE);
 
-        expect(notice().message).toContain('created=2 skipped=2');
+        expect(takeDone()).toBe('tripsCalendar.applyTemplateDaySuccess(created=2)');
+        expect(notice().message).toContain('skipped=2');
         expect(captionLines()).toEqual([
             'tripsCalendar.applyTemplateDayNoProduct(times=11:00 a.m. name=Busy day)',
             'tripsCalendar.applyTemplateDayNotSaved(times=10:00 a.m.)',
@@ -224,10 +232,8 @@ describe('clearing a day', () => {
         actions.confirmClearDay(DATE, clearable(['a', 'b', 'c']));
         await accept();
 
-        expect(notice()).toEqual({
-            type: 'warning',
-            message: 'tripsCalendar.clearTripsSomeFailed(deleted=2 failed=1)',
-        });
+        expect(takeDone()).toBe('tripsCalendar.clearTripsSuccess(count=2)');
+        expect(notice()).toEqual({ type: 'warning', message: 'tripsCalendar.clearTripsSomeFailed(count=1)' });
     });
 
     it('says that nothing is left to delete', async () => {

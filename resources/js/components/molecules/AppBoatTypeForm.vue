@@ -57,6 +57,7 @@ import {
     type BoatTypeFormValues,
 } from '../../models/boat-types/boat-types.validation';
 import { useSavedValues } from '../../composables/useSavedValues';
+import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import { presignUpload } from '../../actions/App/Http/Controllers/Api/PresignUploadController';
@@ -77,6 +78,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const { announce } = useChangeAnnouncement();
 const { notifyError } = useNotifyErrorFromCatch();
 
 const boatTypesCollection = powersync.collections.boat_types;
@@ -177,11 +179,12 @@ const submit = handleSubmit(async (values: BoatTypeFormValues) => {
     try {
         if (isEditMode.value) {
             const id = String(props.boatTypeId);
-            await writeLocally('boat_types', (boatTypes) =>
+            const saved = await writeLocally('boat_types', (boatTypes) =>
                 boatTypes.update(id, (draft) => {
                     draft.name = values.name;
                 }),
             );
+            announce(saved, { kind: 'saved', done: t('boatTypesList.updated') });
             emit('success', { id, mode: 'edit' });
             try {
                 await uploadBannerIfNeeded(id);
@@ -192,7 +195,7 @@ const submit = handleSubmit(async (values: BoatTypeFormValues) => {
         }
 
         const id = ulid();
-        await writeLocally('boat_types', (boatTypes) =>
+        const saved = await writeLocally('boat_types', (boatTypes) =>
             boatTypes.insert({
                 id,
                 program_id: props.programId,
@@ -204,6 +207,7 @@ const submit = handleSubmit(async (values: BoatTypeFormValues) => {
                 banner_uploaded_at: null,
             }),
         );
+        announce(saved, { kind: 'saved', done: t('boatTypesList.created') });
         emit('success', { id, mode: 'create' });
         try {
             await uploadBannerIfNeeded(id);

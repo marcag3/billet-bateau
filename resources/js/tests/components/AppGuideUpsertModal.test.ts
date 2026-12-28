@@ -8,6 +8,7 @@ import { quasarOptions } from '../../quasar.options';
 import { i18n, setLocale } from '../../utilities/i18n';
 import fr from '../../utilities/locales/fr';
 import { button } from '../mocks/dialogs';
+import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
@@ -30,7 +31,7 @@ async function submitName(name: string): Promise<void> {
 }
 
 async function renameTo(name: string, guides: unknown): Promise<void> {
-    mocks.context = { activeProgramIdRef: ref('program-1'), collections: { guides: shallowRef(guides) } };
+    mocks.context = { powerSyncDbRef: { value: {} }, activeProgramIdRef: ref('program-1'), collections: { guides: shallowRef(guides) } };
     wrapper = mount(AppGuideUpsertModal, {
         attachTo: document.body,
         global: { plugins: [[Quasar, quasarOptions], i18n] },
@@ -47,7 +48,10 @@ afterEach(() => wrapper.unmount());
 
 it.each([
     ['the data is not ready', () => null, 'Les données de cet appareil ne sont pas prêtes.'],
-    ['the device refuses the write', () => localCollection([guide], () => Promise.reject(new Error('disk full'))), "Une erreur s'est produite. Veuillez réessayer."],
+    ['the device refuses the write', () => {
+        saveAction.mockRejectedValueOnce(new Error('disk full'));
+        return localCollection([guide]);
+    }, "Une erreur s'est produite. Veuillez réessayer."],
 ])('keeps the form open and says why when %s', async (_name, guides, reason) => {
     await renameTo('Luc', guides());
 
@@ -56,7 +60,7 @@ it.each([
 });
 
 async function openCreation(programId: string, guides: unknown): Promise<void> {
-    mocks.context = { activeProgramIdRef: ref(programId), collections: { guides: shallowRef(guides) } };
+    mocks.context = { powerSyncDbRef: { value: {} }, activeProgramIdRef: ref(programId), collections: { guides: shallowRef(guides) } };
     wrapper = mount(AppGuideUpsertModal, {
         attachTo: document.body,
         global: { plugins: [[Quasar, quasarOptions], i18n] },

@@ -57,6 +57,18 @@ describe('AppEntityListItem', () => {
         expect(document.getElementById(open.attributes('aria-describedby') ?? '')?.textContent).toBe('June 15');
     });
 
+    it('says why the record cannot be deleted in place of the button, to a screen reader too', () => {
+        const wrapper = mount(AppEntityListItem, {
+            props: { title: 'Rabaska', caption: '10 seats', deletionBlock: 'Trips use this product.' },
+            global,
+            attachTo: document.body,
+        });
+        const [open, ...others] = wrapper.findAll('button');
+
+        expect(others).toHaveLength(0);
+        expect(document.getElementById(open.attributes('aria-describedby') ?? '')?.textContent).toBe('10 seatsTrips use this product.');
+    });
+
     it('moves the focus of a deleted row to the next one, else to the one before, else to the empty list', async () => {
         const wrapper = mount(List, { props: { names: ['A', 'B', 'C'] }, global, attachTo: document.body });
         const deleteRow = async (name: string, names: string[]) => {

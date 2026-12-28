@@ -37,11 +37,11 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
-import { useQuasar } from "quasar";
 import { ulid } from "ulid";
 import { ref } from "vue";
 import type { ProgramCreateFormValues } from "../models/programs/programs.validation";
 import type { ProgramFormSubmitPayload } from "../models/programs/program-form";
+import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import { useServerOutOfReach } from "../composables/useServerOutOfReach";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
@@ -60,7 +60,7 @@ import AppProgramForm from "../components/molecules/AppProgramForm.vue";
 
 const { t } = useI18n();
 const router = useRouter();
-const $q = useQuasar();
+const { announce } = useChangeAnnouncement();
 const powersync = getAppPowerSyncContext();
 
 const isServerOutOfReach = useServerOutOfReach();
@@ -96,7 +96,7 @@ async function onCreateProgram({
         const themeColor = normalizeThemeColor(formValues.themeColor);
         const addressFields = normalizeAddressRowFields({ ...formValues.address });
 
-        await writeLocally("programs", (programs) =>
+        const saved = await writeLocally("programs", (programs) =>
             programs.insert({
                 id,
                 name: formValues.name.trim(),
@@ -126,6 +126,10 @@ async function onCreateProgram({
                 banner_uploaded_at: null,
             }),
         );
+        announce(saved, {
+            kind: "saved",
+            done: t("programsCreate.success"),
+        });
 
         return id;
     } catch (error) {
@@ -139,7 +143,6 @@ function onProgramCreated(programId: string): void {
     const program = powersync.collections.programs.value?.get(programId);
     const isArchived = isProgramArchivedByEndDateYmd(program?.end_date, program?.timezone);
 
-    $q.notify({ type: "positive", message: t("programsCreate.success") });
     void router.push({ name: "programs.list", query: isArchived ? { tab: "archived" } : {} });
 }
 </script>

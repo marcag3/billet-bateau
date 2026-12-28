@@ -1,4 +1,6 @@
-import type { Transaction } from "@tanstack/db";
+import type { CommonPowerSyncDatabase, Transaction as LocalTransaction } from "@powersync/common";
+import { createTransaction, type Transaction } from "@tanstack/db";
+import { PowerSyncTransactor } from "@tanstack/powersync-db-collection";
 import { translate } from "../utilities/i18n";
 import { UserFacingError } from "../utilities/user-facing-error";
 import { getAppPowerSyncContext } from "./app-powersync.runtime";
@@ -28,8 +30,121 @@ export function readyCollection<K extends PowerSyncCollectionKey>(
 }
 
 /**
- * Saves one change on this device, and queues it for the server. Rejects when the device refuses it, or when the
- * data is not ready. Says nothing to staff: that is up to the caller.
+ * What this device saved, and the server may still refuse: `useChangeAnnouncement()` tells staff what becomes of it.
+ */
+export type SavedChange<T = void> = {
+    /** What the action returns. */
+    value: T;
+    /**
+     * The numbers of the transactions that wait for the server. Empty when nothing had to change, as when another
+     * device had already deleted the row.
+     */
+    actionIds: number[];
+};
+
+/** Nothing had to change. */
+export const NOTHING_TO_SAVE: SavedChange = { value: undefined, actionIds: [] };
+
+/**
+ * Makes one change of an action. A function that changes rows for several actions takes it as its first parameter: it
+ * then cannot save anything on its own.
+ */
+export type WriteRow = <K extends PowerSyncCollectionKey>(
+    name: K,
+    change: (collection: PowerSyncCollections[K]) => Transaction,
+) => void;
+
+/** What PowerSync gives a transaction in the queue: the same number for all its changes. */
+async function lastQueued(tx: LocalTransaction): Promise<{ id: number; tx_id: number } | null> {
+    return tx.getOptional("SELECT id, tx_id FROM ps_crud ORDER BY id DESC LIMIT 1");
+}
+
+/**
+ * Saves these changes in one transaction, and returns its number in the queue. Null when they leave nothing for the
+ * server.
+ */
+async function saveInQueue(
+    database: CommonPowerSyncDatabase,
+    changes: Transaction[],
+): Promise<number | null> {
+    let actionId: number | null = null;
+    // The transactor uses nothing else of it. Read before the lock is free: another action may follow at once.
+    const numbered = {
+        logger: database.logger,
+        writeTransaction: <T>(save: (tx: LocalTransaction) => Promise<T>) =>
+            database.writeTransaction(async (tx) => {
+                const before = await lastQueued(tx);
+                const result = await save(tx);
+                const after = await lastQueued(tx);
+                actionId = after === null || after.id === before?.id ? null : after.tx_id;
+
+                return result;
+            }),
+    } as unknown as CommonPowerSyncDatabase;
+    const mutations = changes.flatMap((transaction) => transaction.mutations);
+    await new PowerSyncTransactor({ database: numbered }).applyTransaction({ mutations } as unknown as Transaction);
+
+    return actionId;
+}
+
+/**
+ * Saves everything that one action of staff changes: all of it, or nothing when it throws, even if the app closes
+ * meanwhile. The changes leave for the server with the same number, and it accepts or refuses them together, in their
+ * order: a row comes before its children, and a departure starts after it got its boats.
+ *
+ * Read and check the rows before: the changes are made at once, without an `await` between them.
+ *
+ * It throws `LocalDataNotReadyError` when the database is closed, and says nothing to staff.
+ *
+ * @returns What the action returns, once the device has saved it.
+ */
+export async function writeTogether<T>(action: (write: WriteRow) => T): Promise<SavedChange<T>> {
+    const database = getAppPowerSyncContext().powerSyncDbRef.value;
+    if (!database) {
+        throw new LocalDataNotReadyError();
+    }
+
+    let save!: () => void;
+    let refuse!: (reason: unknown) => void;
+    const saved = new Promise<void>((resolve, reject) => {
+        save = resolve;
+        refuse = reject;
+    });
+
+    // One for each change: TanStack DB merges the changes that a transaction makes to the same row, and the server would
+    // receive the start of a departure with its creation, before its boats.
+    const changes: Transaction[] = [];
+    let isOver = false;
+    const write: WriteRow = (name, change) => {
+        if (isOver) {
+            throw new Error("This change comes after its action was saved: remove the `await` before it.");
+        }
+        const transaction = createTransaction({ autoCommit: false, mutationFn: () => saved });
+        changes.push(transaction);
+        transaction.mutate(() => void change(readyCollection(name)));
+    };
+
+    let value: T;
+    try {
+        value = action(write);
+    } catch (error: unknown) {
+        changes.forEach((transaction) => transaction.rollback());
+        throw error;
+    } finally {
+        isOver = true;
+    }
+
+    const shown = Promise.all(changes.map((transaction) => transaction.commit()));
+    const queued = saveInQueue(database, changes);
+    queued.then(save, refuse);
+    await shown;
+    const actionId = await queued;
+
+    return { value, actionIds: actionId === null ? [] : [actionId] };
+}
+
+/**
+ * Saves one change on this device, and queues it for the server, like `writeTogether()`.
  *
  * An action that changes several rows uses `writeTogether()`: the server applies each call of this one separately, and
  * may refuse only one of them.
@@ -39,7 +154,6 @@ export function readyCollection<K extends PowerSyncCollectionKey>(
 export async function writeLocally<K extends PowerSyncCollectionKey>(
     name: K,
     change: (collection: PowerSyncCollections[K]) => Transaction,
-): Promise<void> {
-    // eslint-disable-next-line no-restricted-syntax -- The one place that knows it.
-    await change(readyCollection(name)).isPersisted.promise;
+): Promise<SavedChange> {
+    return writeTogether((write) => write(name, change));
 }

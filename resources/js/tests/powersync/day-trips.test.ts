@@ -7,7 +7,7 @@ import { localCollection } from '../mocks/local-collection';
 const mocks = vi.hoisted(() => ({ collections: {} as Record<string, { value: unknown }> }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ collections: mocks.collections }),
+    getAppPowerSyncContext: () => ({ collections: mocks.collections, powerSyncDbRef: { value: {} } }),
 }));
 
 type Row = { id: string } & Record<string, unknown>;
@@ -76,7 +76,7 @@ describe('applying a template day', () => {
 
         const result = await applyTemplateDay('template-day-1', DAY);
 
-        expect(result).toEqual({ createdCount: 2, withoutProduct: [], notSaved: [] });
+        expect(result).toEqual({ createdCount: 2, actionIds: [], withoutProduct: [], notSaved: [] });
         expect(createdTrips()).toMatchObject([
             {
                 program_id: 'program-1',
@@ -159,7 +159,7 @@ describe('applying a template day', () => {
 
         const result = await applyTemplateDay('template-day-1', DAY);
 
-        expect(result).toEqual({ createdCount: 0, withoutProduct: [], notSaved: [] });
+        expect(result).toEqual({ createdCount: 0, actionIds: [], withoutProduct: [], notSaved: [] });
         expect(createdTrips()).toEqual([]);
     });
 
@@ -181,7 +181,7 @@ describe('clearing a day', () => {
     it('deletes only the trips given, also late in the evening of the program', async () => {
         const { tripIds } = open({ trips: [trip('a'), trip('late', '2026-07-02T03:30:00Z'), trip('synced-since')] });
 
-        await expect(clearDay(['a', 'late'], DAY)).resolves.toEqual({ deletedCount: 2, failedCount: 0 });
+        await expect(clearDay(['a', 'late'], DAY)).resolves.toEqual({ deletedCount: 2, failedCount: 0, actionIds: [] });
         expect(tripIds()).toEqual(['synced-since']);
     });
 
@@ -196,7 +196,7 @@ describe('clearing a day', () => {
 
         const result = await clearDay(['free', 'booked', 'cancelled-booking', 'moved', 'gone'], DAY);
 
-        expect(result).toEqual({ deletedCount: 1, failedCount: 0 });
+        expect(result).toEqual({ deletedCount: 1, failedCount: 0, actionIds: [] });
         expect(tripIds()).toEqual(['booked', 'cancelled-booking', 'moved']);
     });
 
@@ -208,7 +208,7 @@ describe('clearing a day', () => {
             return remove(id, config);
         });
 
-        await expect(clearDay(['a', 'b'], DAY)).resolves.toEqual({ deletedCount: 1, failedCount: 0 });
+        await expect(clearDay(['a', 'b'], DAY)).resolves.toEqual({ deletedCount: 1, failedCount: 0, actionIds: [] });
         expect(tripIds()).toEqual(['b']);
     });
 
@@ -222,7 +222,7 @@ describe('clearing a day', () => {
             return remove(id, config);
         });
 
-        await expect(clearDay(['a', 'b', 'c'], DAY)).resolves.toEqual({ deletedCount: 2, failedCount: 1 });
+        await expect(clearDay(['a', 'b', 'c'], DAY)).resolves.toEqual({ deletedCount: 2, failedCount: 1, actionIds: [] });
         expect(tripIds()).toEqual(['b']);
     });
 

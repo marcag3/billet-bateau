@@ -177,7 +177,6 @@
 import { useForm } from 'vee-validate';
 import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useQuasar } from 'quasar';
 import { useLiveQuery } from '../../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import {
@@ -206,7 +205,7 @@ import { useCancellationDialogs } from '../../composables/useCancellationDialogs
 import { useCurrentTime } from '../../composables/useCurrentTime';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useOnWaterVoyages } from '../../composables/useOnWaterVoyages';
-import { useNotifyAsyncAction } from '../../composables/useNotifyAsyncAction';
+import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
 import { useFollowedRow, useSavedValues } from '../../composables/useSavedValues';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import AppCardSection from '../ui/AppCardSection.vue';
@@ -229,7 +228,6 @@ const emit = defineEmits<{
 
 const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
-const $q = useQuasar();
 const { confirm } = useConfirmDialog();
 const {
     confirmCancelTrip,
@@ -239,7 +237,7 @@ const {
     confirmDeleteVoyage,
 } = useCancellationDialogs();
 const { notifyError } = useNotifyErrorFromCatch();
-const { runWithNotify } = useNotifyAsyncAction();
+const { saveAndAnnounce } = useChangeAnnouncement();
 const {
     updateVoyage,
     deleteVoyage,
@@ -501,9 +499,9 @@ const guideOptions = computed(() =>
 const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
     const voyage = currentVoyage.value;
     const timezone = programTimezone.value;
-    await runWithNotify(
-        async () => {
-            await updateVoyage(
+    await saveAndAnnounce(
+        () =>
+            updateVoyage(
                 voyageId.value,
                 {
                     tripId: values.tripId,
@@ -520,10 +518,10 @@ const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
                     boatIds: values.boatIds,
                     guideIds: values.guideIds,
                 },
-            );
-        },
+            ),
         {
-            successMessage: t('programsControlAdmin.voyageSaved'),
+            kind: 'saved',
+            done: t('programsControlAdmin.voyageSaved'),
             errorGeneric: t('programsControl.errorGeneric'),
         },
     );
@@ -534,15 +532,19 @@ function confirmDelete(): void {
         voyageId: voyageId.value,
         onOk: async (seenPassengerIds) => {
             isDeleting.value = true;
-            try {
-                await deleteVoyage(voyageId.value, seenPassengerIds);
-                $q.notify({ type: 'positive', message: t('programsControlAdmin.voyageDeleted') });
-                emit('deleted');
-            } catch (error) {
-                notifyError(error, t('programsControl.errorGeneric'));
-            } finally {
-                isDeleting.value = false;
-            }
+            await saveAndAnnounce(
+                async () => {
+                    const saved = await deleteVoyage(voyageId.value, seenPassengerIds);
+                    emit('deleted');
+                    return saved;
+                },
+                {
+                    kind: 'deleted',
+                    done: t('programsControlAdmin.voyageDeleted'),
+                    errorGeneric: t('programsControl.errorGeneric'),
+                },
+            );
+            isDeleting.value = false;
         },
     });
 }

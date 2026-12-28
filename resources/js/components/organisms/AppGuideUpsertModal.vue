@@ -65,12 +65,12 @@ import type { GuideFormValues } from "../../models/guides/guides.validation";
 import type { GuideOutput } from "../../powersync/guides.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
-import { useNotifyAsyncAction } from "../../composables/useNotifyAsyncAction";
+import { useChangeAnnouncement } from "../../composables/useChangeAnnouncement";
 import { UserFacingError } from "../../utilities/user-facing-error";
 
 const { t } = useI18n();
 const powersync = getAppPowerSyncContext();
-const { runWithNotify } = useNotifyAsyncAction();
+const { saveAndAnnounce } = useChangeAnnouncement();
 
 const dialogModel = ref(false);
 const formRef = useTemplateRef<InstanceType<typeof AppGuideForm>>("formRef");
@@ -116,10 +116,11 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
     const idSnapshot = editingId.value.trim();
     const wasEditing = idSnapshot.length > 0;
 
-    await runWithNotify(
+    await saveAndAnnounce(
         async () => {
+            let saved;
             if (wasEditing) {
-                await writeLocally("guides", (guides) =>
+                saved = await writeLocally("guides", (guides) =>
                     guides.update(idSnapshot, (draft) => {
                         draft.name = values.name;
                     }),
@@ -129,7 +130,7 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
                 if (programId.length === 0) {
                     throw new UserFacingError(t("common.selectProgramFirst"));
                 }
-                await writeLocally("guides", (guides) =>
+                saved = await writeLocally("guides", (guides) =>
                     guides.insert({
                         id: ulid(),
                         program_id: programId,
@@ -139,9 +140,11 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
                 );
             }
             closeModal();
+            return saved;
         },
         {
-            successMessage: wasEditing
+            kind: "saved",
+            done: wasEditing
                 ? t("guidesList.changesSaved")
                 : t("guidesList.created"),
             errorGeneric: t("guidesList.errorGeneric"),

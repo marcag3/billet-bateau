@@ -26,7 +26,7 @@ import {
     type TemplateDayFormValues,
 } from "../models/template-days/template-days.validation";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
-import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
+import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import AppEntityCreatePageLayout from "../layouts/AppEntityCreatePageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppForm from "../components/ui/AppForm.vue";
@@ -34,7 +34,7 @@ import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const { runWithNotify } = useNotifyAsyncAction();
+const { saveAndAnnounce } = useChangeAnnouncement();
 
 const programId = computed(() => String(route.params.programId ?? "").trim());
 
@@ -50,16 +50,18 @@ const { handleSubmit, defineField, isSubmitting } = useForm<TemplateDayFormValue
 const [name, nameProps] = createQuasarFieldBinder(defineField)("name");
 
 const submit = handleSubmit(async (values) => {
-    await runWithNotify(
+    await saveAndAnnounce(
         async () => {
-            const id = await createTemplateDayRow(values);
+            const saved = await createTemplateDayRow(values);
             await router.push({
                 name: "template-days.edit",
-                params: { programId: programId.value, templateDayId: id },
+                params: { programId: programId.value, templateDayId: saved.value },
             });
+            return saved;
         },
         {
-            successMessage: t("templateDaysList.created"),
+            kind: "saved",
+            done: t("templateDaysList.created"),
             errorGeneric: t("templateDaysList.errorGeneric"),
         },
     );

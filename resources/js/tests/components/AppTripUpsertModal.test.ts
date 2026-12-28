@@ -5,9 +5,11 @@ import { ref, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { quasarOptions } from '../../quasar.options';
+import { setLocale } from '../../utilities/i18n';
 import fr from '../../utilities/locales/fr';
 import { tripDialog } from '../mocks/trip-dialog';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
+import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
@@ -22,9 +24,6 @@ const PRODUCT_ID = '01HZY7R5TS4QXF58T1TEF0C8WX';
 const STORED =
     '{"notes": "Groupe scolaire", "policy": "custom", "max_per_booking": 6, "min_per_booking": 2, "allowed_ticket_type_ids": ["adult", "deleted"]}';
 
-type Update = { transaction: { mutations: { metadata: unknown }[] } };
-const beforeUpdate = vi.fn<(update?: Update) => Promise<void>>(async () => {});
-
 async function openTrip(
     ticketSetup: string | null,
     voyageRows: { id: string; status: string }[] = [],
@@ -35,7 +34,7 @@ async function openTrip(
         minutes?: number;
     } = {},
 ) {
-    const collection = (rows: { id: string }[] = []) => shallowRef(localCollection(rows, beforeUpdate));
+    const collection = (rows: { id: string }[] = []) => shallowRef(localCollection(rows));
     const row = (id: string, rest: object) => ({ id, program_id: PROGRAM_ID, ...rest });
     const trips = collection([
         row('trip-1', {
@@ -47,6 +46,7 @@ async function openTrip(
     ]);
     const voyages = collection(voyageRows.map(({ id, status }) => row(id, { trip_id: 'trip-1', status })));
     mocks.context = {
+        powerSyncDbRef: { value: {} },
         activeProgramIdRef: ref(PROGRAM_ID),
         collections: {
             programs: collection([row(PROGRAM_ID, { timezone: 'America/Toronto' })]),
@@ -365,7 +365,7 @@ it('leaves the changes that were given up out of the next trip', async () => {
 it('keeps what is typed, and says so, when the device cannot save it', async () => {
     const { trip } = await openTrip(null);
     await type(fr.tripsList.scheduledDepartureTime, '16:30');
-    beforeUpdate.mockRejectedValueOnce(new Error('disk full'));
+    saveAction.mockRejectedValueOnce(new Error('disk full'));
     await submit();
 
     expect(trip().scheduled_departure_at).toBe('2026-06-15T15:00:00Z');
@@ -423,7 +423,7 @@ it.each([
     button(fr.tripsList.reschedule).click();
     await settleDialogs();
 
-    expect(beforeUpdate.mock.lastCall?.[0]?.transaction.mutations[0].metadata).toEqual(metadata);
+    expect(saveAction.mock.lastCall?.[0][0]?.metadata).toEqual(metadata);
 });
 
 it('leaves the form as it was when the new time is given up', async () => {
@@ -463,4 +463,25 @@ it('keeps the seconds of a time that nobody changed, and asks nothing', async ()
     expect(question()).toBeNull();
     expect(JSON.parse(trip().ticket_setup!)).toMatchObject({ min_per_booking: 3 });
     expect(trip().scheduled_departure_at).toBe('2026-06-15T15:00:42Z');
+});
+
+it('says that a trip with a cancelled booking cannot be deleted, in place of the button', async () => {
+    await openTrip(null, [], { bookings: [guest('cancelled@example.com', { deleted_at: '2026-06-14T15:00:00Z' })] });
+
+    expect(button(fr.tripsList.delete)).toBeUndefined();
+    expect(document.body.textContent).toContain(fr.tripsList.deleteBlocked);
+});
+
+it('keeps a trip that another device booked while staff read the question', async () => {
+    setLocale('fr');
+    const { trips } = await openTrip(null);
+    button(fr.tripsList.delete).click();
+    await settleDialogs();
+    const { bookings } = mocks.context.collections as Record<string, { value: ReturnType<typeof localCollection> }>;
+    bookings!.value.insert({ id: 'booking-new', ...guest('new@example.com') });
+    [...question()!.querySelectorAll('button')].at(-1)!.click();
+    await settleDialogs();
+
+    expect(trips.has('trip-1')).toBe(true);
+    expect([...document.querySelectorAll('.q-notification')].map(({ textContent }) => textContent).join()).toContain(fr.tripsList.deleteBlocked);
 });

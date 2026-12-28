@@ -63,7 +63,6 @@
 import { useForm } from "vee-validate";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useQuasar } from "quasar";
 import { useRoute, useRouter } from "vue-router";
 import {
     createBoatCreateFormSchema,
@@ -78,9 +77,8 @@ import { writeLocally } from "../powersync/local-writes";
 
 const powersync = getAppPowerSyncContext();
 import { useConfirmDialog } from "../composables/useConfirmDialog";
-import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
+import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import { useSavedValues } from "../composables/useSavedValues";
-import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue";
@@ -89,12 +87,10 @@ import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import AppWholeNumberField from "../components/ui/AppWholeNumberField.vue";
 
 const { t } = useI18n();
-const $q = useQuasar();
 const route = useRoute();
 const router = useRouter();
 const { confirm } = useConfirmDialog();
-const { runWithNotify } = useNotifyAsyncAction();
-const { notifyError } = useNotifyErrorFromCatch();
+const { saveAndAnnounce } = useChangeAnnouncement();
 const boatsCollection = powersync.collections.boats;
 
 const programId = computed(() => String(route.params.programId ?? "").trim());
@@ -234,7 +230,7 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
     if (id.length === 0) {
         return;
     }
-    await runWithNotify(
+    await saveAndAnnounce(
         async () => {
             const notes = String(values.notes ?? "").trim();
             const nextType = values.boatTypeId;
@@ -242,7 +238,7 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
                 nextType != null && String(nextType).length > 0
                     ? String(nextType)
                     : null;
-            await writeLocally("boats", (boats) =>
+            return writeLocally("boats", (boats) =>
                 boats.update(id, (draft) => {
                     draft.name = String(values.name).trim();
                     draft.capacity = values.capacity;
@@ -252,7 +248,8 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
             );
         },
         {
-            successMessage: t("boatsList.changesSaved"),
+            kind: "saved",
+            done: t("boatsList.changesSaved"),
             errorGeneric: t("boatsList.errorGeneric"),
         },
     );
@@ -273,21 +270,22 @@ function confirmDelete() {
         isDestructive: true,
         onOk: async () => {
             isDeleting.value = true;
-            try {
-                await writeLocally("boats", (boats) => boats.delete(String(b.id)));
-                $q.notify({
-                    type: "positive",
-                    message: t("boatsList.deleted"),
-                });
-                await router.push({
-                    name: "boats.list",
-                    params: { programId: programId.value },
-                });
-            } catch (e) {
-                notifyError(e, t("boatsList.errorGeneric"));
-            } finally {
-                isDeleting.value = false;
-            }
+            await saveAndAnnounce(
+                async () => {
+                    const saved = await writeLocally("boats", (boats) => boats.delete(String(b.id)));
+                    await router.push({
+                        name: "boats.list",
+                        params: { programId: programId.value },
+                    });
+                    return saved;
+                },
+                {
+                    kind: "deleted",
+                    done: t("boatsList.deleted"),
+                    errorGeneric: t("boatsList.errorGeneric"),
+                },
+            );
+            isDeleting.value = false;
         },
     });
 }

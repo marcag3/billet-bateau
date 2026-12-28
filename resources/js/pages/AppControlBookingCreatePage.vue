@@ -98,13 +98,13 @@ import { useBookingCustomAnswers } from '../composables/useBookingCustomAnswers'
 import { DEFAULT_COUNTRY_CODE } from '../composables/useCountryOptions';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows, rowsSoFar } from '../powersync/live-query-casts';
-import { writeTogether } from '../powersync/write-together';
+import { writeTogether } from '../powersync/local-writes';
 import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useProgram } from '../composables/useProgram';
 import { useProgramTicketTypes } from '../composables/useProgramTicketTypes';
 import { useProgramTripSelectOptions } from '../composables/useProgramTripSelectOptions';
 import { useTripSeats } from '../composables/useTripSeats';
-import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
+import { useChangeAnnouncement } from '../composables/useChangeAnnouncement';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
 import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
@@ -122,7 +122,7 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const { createWalkInBooking } = useBookingAdminCrud();
-const { runWithNotify } = useNotifyAsyncAction();
+const { saveAndAnnounce } = useChangeAnnouncement();
 
 const wasSubmitted = ref(false);
 
@@ -209,7 +209,7 @@ async function createBooking(
     values: BookingAdminFormValues,
     customFieldMap: Record<string, string>,
 ): Promise<void> {
-    const booking = await runWithNotify(
+    const booking = await saveAndAnnounce(
         () =>
             takeSeats(
                 () => {
@@ -233,7 +233,8 @@ async function createBooking(
                     ),
             ),
         {
-            successMessage: t('programsControlAdmin.bookingCreated'),
+            kind: 'saved',
+            done: t('programsControlAdmin.bookingCreated'),
             errorGeneric: t('programsControl.errorGeneric'),
         },
     );

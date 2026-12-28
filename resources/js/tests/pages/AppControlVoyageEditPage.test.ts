@@ -5,6 +5,7 @@ import { ref, shallowRef } from 'vue';
 import AppControlVoyageEditPage from '../../pages/AppControlVoyageEditPage.vue';
 import fr from '../../utilities/locales/fr';
 import { button } from '../mocks/dialogs';
+import { saveAction } from '../mocks/in-memory-transactor';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 
@@ -47,9 +48,10 @@ async function openPage(voyage: Parameters<typeof rowsOf>[0], loadingTable: stri
         }
         await flushPromises();
     };
+    // The rows that still load arrive at the latest while the device saves the voyage.
+    saveAction.mockReset().mockImplementation(finish);
     const collections: Record<string, unknown> = {
-        // The rows that still load arrive at the latest while the device saves the voyage.
-        voyages: shallowRef(localCollection<Row>(rows.voyages, finish)),
+        voyages: shallowRef(localCollection<Row>(rows.voyages)),
         [loadingTable]: shallowRef(loading),
     };
     mocks.context = {

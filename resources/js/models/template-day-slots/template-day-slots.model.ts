@@ -1,6 +1,6 @@
 import { ulid } from "ulid";
 import type { ProductOutput } from "../../powersync/products.collection";
-import { writeLocally } from "../../powersync/local-writes";
+import { writeLocally, type SavedChange } from "../../powersync/local-writes";
 
 /** What a slot keeps of its product. */
 type SlotProduct = Pick<ProductOutput, "id" | "capacity" | "boat_type_id" | "water_route_id">;
@@ -40,11 +40,10 @@ function productColumns(product: SlotProduct) {
  */
 export async function createTemplateDaySlotRow(
     params: CreateTemplateDaySlotParams,
-): Promise<string> {
-    const id = ulid();
-    await writeLocally("template_day_slots", (templateDaySlots) =>
+): Promise<SavedChange> {
+    return writeLocally("template_day_slots", (templateDaySlots) =>
         templateDaySlots.insert({
-            id,
+            id: ulid(),
             template_day_id: params.templateDayId,
             sort_order: params.sortOrder,
             departure_time: params.departureTime,
@@ -53,7 +52,6 @@ export async function createTemplateDaySlotRow(
             internal_notes: params.internalNotes,
         }),
     );
-    return id;
 }
 
 /**
@@ -62,8 +60,8 @@ export async function createTemplateDaySlotRow(
 export async function patchTemplateDaySlotRow(
     id: string,
     params: PatchTemplateDaySlotParams,
-): Promise<void> {
-    await writeLocally("template_day_slots", (templateDaySlots) =>
+): Promise<SavedChange> {
+    return writeLocally("template_day_slots", (templateDaySlots) =>
         templateDaySlots.update(id, (draft) => {
             if (params.departureTime !== undefined) {
                 draft.departure_time = params.departureTime;
@@ -88,6 +86,6 @@ export async function patchTemplateDaySlotRow(
 /**
  * Delete a template day slot row.
  */
-export async function deleteTemplateDaySlotRow(id: string): Promise<void> {
-    await writeLocally("template_day_slots", (templateDaySlots) => templateDaySlots.delete(id));
+export async function deleteTemplateDaySlotRow(id: string): Promise<SavedChange> {
+    return writeLocally("template_day_slots", (templateDaySlots) => templateDaySlots.delete(id));
 }

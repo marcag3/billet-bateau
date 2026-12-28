@@ -4,6 +4,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import { configure } from 'vee-validate';
 import { Quasar } from 'quasar';
+import { quasarOptions } from '../../quasar.options';
 import lang from 'quasar/lang/en-US';
 
 const { notifyError } = vi.hoisted(() => ({
@@ -48,6 +49,7 @@ const mockCollectionRef = ref<{
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => ({
+        powerSyncDbRef: { value: {} },
         collections: {
             boat_types: mockCollectionRef,
         },
@@ -130,7 +132,7 @@ describe('AppBoatTypeForm', () => {
             props,
             attachTo: attachEl,
             global: {
-                plugins: [[Quasar, { lang }]],
+                plugins: [[Quasar, { ...quasarOptions, lang }]],
             },
         });
         return wrapper;
@@ -166,6 +168,7 @@ describe('AppBoatTypeForm', () => {
                 banner_uploaded_at: null,
             }),
         );
+        await vi.waitFor(() => expect(wrapper!.emitted('success')).toHaveLength(1));
         expect(wrapper!.emitted('success')?.[0]).toEqual([
             { id: 'test-ulid-new', mode: 'create' },
         ]);

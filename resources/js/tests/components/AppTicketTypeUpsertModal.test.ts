@@ -38,6 +38,7 @@ async function openModal({
     const row = editing === undefined ? null : { ...storedTicketType(editing), ...limits };
     const ticketTypes = localCollection(row ? [row] : []);
     mocks.context = {
+        powerSyncDbRef: { value: {} },
         activeProgramIdRef: ref('program-1'),
         collections: { ticket_types: shallowRef(ticketTypes) },
     };

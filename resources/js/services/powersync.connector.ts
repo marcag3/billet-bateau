@@ -13,10 +13,7 @@ import {
     clearUploadBlock,
     recordUploadFailure,
 } from "../powersync/upload-queue-block";
-import {
-    announceUploadNotices,
-    parseUploadResults,
-} from "../powersync/upload-results";
+import { parseUploadResults } from "../powersync/upload-results";
 import { toIsoOrNull } from "../utilities/program-timezone-datetime";
 
 /**
@@ -133,11 +130,10 @@ async function uploadQueue(database: CommonPowerSyncDatabase): Promise<void> {
         }
 
         // Before the queue moves on: PowerSync then restores the server state, and a row
-        // created offline disappears with its name.
-        const counts = await recordUploadNotices(database, batch.crud, results);
+        // created offline disappears with its name. A change that left the queue without a notice was accepted.
+        await recordUploadNotices(database, batch.crud, results);
         await batch.complete();
         await clearUploadBlock(database);
-        announceUploadNotices(counts);
         batch = await nextBatch(database);
     }
 }

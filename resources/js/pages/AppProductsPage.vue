@@ -16,6 +16,8 @@
                 :key="String(row.id)"
                 :title="productTitle(row)"
                 :caption="productSummary(row)"
+                :no-delete="deletionBlockOf(String(row.id)) === undefined"
+                :deletion-block="deletionReason(String(row.id))"
                 @open="productModalRef?.openEditModal(row)"
                 @delete="confirmDelete(row)"
             >
@@ -34,16 +36,16 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useQuasar } from "quasar";
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import { writeLocally } from "../powersync/local-writes";
+import { deleteUnused } from "../powersync/deletions";
 import type { ProductOutput } from "../powersync/products.collection";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
-import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
+import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
+import { useDeletionBlocks } from "../composables/useDeletionBlocks";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
@@ -58,9 +60,14 @@ interface ProductListRow extends ProductOutput {
 
 const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
-const $q = useQuasar();
 const { confirm } = useConfirmDialog();
-const { notifyError } = useNotifyErrorFromCatch();
+const { saveAndAnnounce } = useChangeAnnouncement();
+const { deletionBlockOf } = useDeletionBlocks("products");
+
+function deletionReason(id: string): string | undefined {
+    const block = deletionBlockOf(id);
+    return block ? t(block) : undefined;
+}
 
 const productsCollection = powersync.collections.products;
 const boatTypesCollection = powersync.collections.boat_types;
@@ -151,15 +158,11 @@ function confirmDelete(row: ProductListRow): void {
         cancelLabel: t("common.keep"),
         isDestructive: true,
         onOk: async () => {
-            try {
-                await writeLocally("products", (products) => products.delete(String(row.id ?? "")));
-                $q.notify({
-                    type: "positive",
-                    message: t("productsList.deleted"),
-                });
-            } catch (e) {
-                notifyError(e, t("productsList.errorGeneric"));
-            }
+            await saveAndAnnounce(() => deleteUnused("products", String(row.id)), {
+                kind: "deleted",
+                done: t("productsList.deleted"),
+                errorGeneric: t("productsList.errorGeneric"),
+            });
         },
     });
 }

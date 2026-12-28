@@ -1,6 +1,6 @@
 import { ulid } from "ulid";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
-import { writeLocally } from "../../powersync/local-writes";
+import { writeTogether, type SavedChange } from "../../powersync/local-writes";
 import { translate } from "../../utilities/i18n";
 import { UserFacingError } from "../../utilities/user-facing-error";
 
@@ -11,22 +11,25 @@ export interface CreateTemplateDayParams {
 }
 
 /**
- * Insert a new template day row into the local PowerSync collection.
+ * Insert a new template day row into the local PowerSync collection, and return its id.
  */
 export async function createTemplateDayRow(
     params: CreateTemplateDayParams,
-): Promise<string> {
+): Promise<SavedChange<string>> {
     const pid = powersync.activeProgramIdRef.value.trim();
     if (pid.length === 0) {
         throw new UserFacingError(translate("common.selectProgramFirst"));
     }
     const id = ulid();
-    await writeLocally("template_days", (templateDays) =>
-        templateDays.insert({
-            id,
-            program_id: pid,
-            name: params.name,
-        }),
-    );
-    return id;
+    return writeTogether((write) => {
+        write("template_days", (templateDays) =>
+            templateDays.insert({
+                id,
+                program_id: pid,
+                name: params.name,
+            }),
+        );
+
+        return id;
+    });
 }

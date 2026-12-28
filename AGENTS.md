@@ -23,12 +23,18 @@ Client mutations are batched to `POST /api/powersync/upload`. `PowerSyncUploadRo
 The entries of one action of staff share a `tx_id`, because the client writes them with `writeTogether()`. The server applies all of them or none (`ApplyPowerSyncTransactionAction`), and staff read one notice. Only whoever boarded stays, without the rest of the action. Each entry ends one of three ways:
 
 - **Applied**, sometimes with `warnings`: accepted, but staff should know something, such as a guest who boarded with a cancelled booking. Add them to `App\PowerSync\UploadWarnings`. The client keeps a notice of them, like for a refusal. On a deletion, a warning means that the row stays: the notice says « Non supprimé ».
-- **Rejected**, when retrying can never succeed (validation, authorization, constraint violation, PATCH on a missing row). The client drops the entry and keeps a notice of it on the device, with its name and reason, until staff dismiss it. Word the reason with `__()`: staff read it.
+- **Rejected**, when retrying can never succeed (validation, authorization, constraint violation, PATCH on a missing row). The client drops the entry and keeps a notice of it on the device, with its name and reason, until staff dismiss it. The last refusal of a deletion replaces the reason of the one before. Word the reason with `__()`: staff read it.
 - **Failed**, on any other exception (database down, deadlock, bug). The request returns a 5xx, and the client keeps its queue and sends the whole batch again. Staff see since when the queue is blocked.
 
 `App\PowerSync\UploadJournal` keeps the answer to each change, by user, device (`client_id`) and number (`op_id`). A change sent again gets the same answer without reaching its applier, so an applier never guesses whether it saw the change before. When a device can send something new, add it to the scenarios of `PowerSyncUploadReplayTest`.
 
 Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send turns a mail outage into a failed upload.
+
+## Telling staff
+
+`useChangeAnnouncement()` is the only way to announce a change that the device saves: « Supprimé. » shows once the server accepted it, a sentence says before that it waits for the network, and the notice of a refusal takes its place. It knows the change by its number in the queue, which `writeLocally()` and `writeTogether()` return in a `SavedChange`. `useNotifyAsyncAction()` is for the pages that wait for an answer of the server. ESLint refuses the rest.
+
+What the server never deletes because another row uses it is in `DELETION_RULES`, on the device too: a page says why in place of its button (`useDeletionBlocks()`), and `deleteUnused()` checks again at the click. Keep it like the appliers.
 
 ## Runtime
 
@@ -40,9 +46,10 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 
 | Concern                    | File                                                     |
 | -------------------------- | -------------------------------------------------------- |
-| Local writes (`writeLocally()`) | `resources/js/powersync/local-writes.ts`                |
-| Several writes of one action (`writeTogether()`) | `resources/js/powersync/write-together.ts` |
+| Local writes (`writeLocally()`, and `writeTogether()` for several of one action) | `resources/js/powersync/local-writes.ts` |
 | Connector (client upload)  | `resources/js/services/powersync.connector.ts`           |
+| Announcement of a change, and its answer | `resources/js/composables/useChangeAnnouncement.ts`, `resources/js/powersync/action-answers.ts` |
+| Deletions that the device knows are refused | `resources/js/powersync/deletions.ts` |
 | Refused writes, warnings, blocked queue | `resources/js/powersync/upload-{notices,queue-block}.ts` |
 | Upload controller          | `app/Http/Controllers/Api/PowerSyncUploadController.php` |
 | Per-entity CRUD appliers   | `app/Actions/PowerSync/Apply*PowerSyncCrudAction.php`    |

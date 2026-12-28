@@ -11,7 +11,7 @@ import fr from '../../utilities/locales/fr';
 import { button, question, settleDialogs } from '../mocks/dialogs';
 import { localCollection } from '../mocks/local-collection';
 
-const context = vi.hoisted(() => ({ collections: {} }) as Record<string, unknown>);
+const context = vi.hoisted(() => ({ collections: {}, powerSyncDbRef: { value: {} } }) as Record<string, unknown>);
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => context }));
 

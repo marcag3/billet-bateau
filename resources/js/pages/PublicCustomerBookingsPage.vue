@@ -83,6 +83,7 @@ import { useConfirmDialog } from '../composables/useConfirmDialog';
 import { useCustomerBookings, type CustomerBooking } from '../composables/useCustomerBookings';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { useHoldRefresh } from '../composables/useHoldRefresh';
+import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import type { BookingTripOption } from '../models/public-booking/public-booking.types';
 import { JsonRequestError, requestErrorStatus } from '../services/http.client';
@@ -97,6 +98,7 @@ const SAME_RETURN_MS = 100;
 
 const { t, locale } = useI18n();
 const $q = useQuasar();
+const { notifyDone } = useNotifyAsyncAction();
 const router = useRouter();
 const { confirm: askToConfirm } = useConfirmDialog();
 const { customer, setFromPayload } = useCustomerSession();
@@ -294,7 +296,7 @@ async function save(
     try {
         await change();
         isDialogOpen.value = false;
-        $q.notify({ type: 'positive', message: successMessage });
+        notifyDone(successMessage);
         await refresh();
     } catch (error) {
         if (!leaveIfSignedOut(error)) {

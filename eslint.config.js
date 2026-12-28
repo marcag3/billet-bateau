@@ -104,6 +104,15 @@ const localWriteSyntax = {
     message: 'Write with `writeLocally()` of `powersync/local-writes.ts`: it also says when the data is not ready.',
 };
 
+const announcedChangeSyntax = {
+    // Another color than the one of the type counts too, but only in a notification: icons and chips are green as well.
+    selector: [
+        'Property[key.name="type"] > Literal[value="positive"]',
+        'CallExpression:matches([callee.name="notify"], [callee.property.name="notify"], [callee.object.name="Notify"]) Property[key.name="color"] > Literal[value="positive"]',
+    ].join(', '),
+    message: 'The server may still refuse this change. Tell what becomes of it with `useChangeAnnouncement()`, or with `useNotifyAsyncAction()` when the server has already answered.',
+};
+
 // By its name, or under any name when it is tested with `instanceof`. The rules do not know the types.
 const errorName = '/^(e|err|cause|reason|failure)$|[eE]rror$/';
 const shownErrorSyntax = {
@@ -296,6 +305,16 @@ const restrictedTemplateSyntax = [
     },
 ];
 
+const liveQueryImport = {
+    name: '@tanstack/vue-db',
+    importNames: ['useLiveQuery'],
+    message: 'Its `isReady` is also true before the query can run, and a list then looks empty. Use `composables/useLiveQuery.ts`.',
+};
+const serverAnswerImport = {
+    group: ['**/useNotifyAsyncAction'],
+    message: 'It announces what the server has already answered. For a change that this device saves, use `useChangeAnnouncement()`.',
+};
+
 /** `a || b || c` gives a, b and c. */
 const alternatives = (node) =>
     node?.type === 'LogicalExpression' && node.operator === '||' ? [node.left, node.right].flatMap(alternatives) : node ? [node] : [];
@@ -458,9 +477,9 @@ export default tseslint.config(
         rules: {
             // `npm run typecheck` finds unknown names, in templates too. This rule does not know the types of the browser.
             'no-undef': 'off',
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, searchSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax],
             // The core rule does not read Vue templates.
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, searchSyntax, ...restrictedTemplateSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, ...restrictedTemplateSyntax],
             'vue/no-bare-strings-in-template': bareStringsInTemplate,
             'no-restricted-properties': [
                 'error',
@@ -482,15 +501,21 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
         },
     },
     {
         files: ['resources/js/{models,utilities,validation}/**/*.ts'],
         ignores: ['resources/js/utilities/locales/**'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, searchSyntax, writtenErrorSyntax, unionSyntax, trimmedStringSyntax, ruleWithoutMessageSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, writtenErrorSyntax, unionSyntax, trimmedStringSyntax, ruleWithoutMessageSyntax],
+        },
+    },
+    {
+        files: ['resources/js/composables/{useChangeAnnouncement,useNotifyAsyncAction}.ts'],
+        rules: {
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, voyageStatusSyntax],
         },
     },
     {
@@ -509,16 +534,17 @@ export default tseslint.config(
     {
         files: ['resources/js/**/*.{ts,vue}'],
         ignores: ['resources/js/composables/useLiveQuery.ts', 'resources/js/tests/**'],
-        rules: {
-            'no-restricted-imports': [
-                'error',
-                {
-                    name: '@tanstack/vue-db',
-                    importNames: ['useLiveQuery'],
-                    message: 'Its `isReady` is also true before the query can run, and a list then looks empty. Use `composables/useLiveQuery.ts`.',
-                },
-            ],
-        },
+        rules: { 'no-restricted-imports': ['error', liveQueryImport] },
+    },
+    {
+        files: ['resources/js/**/*.{ts,vue}'],
+        // These pages save on the server, and wait for its answer.
+        ignores: [
+            'resources/js/composables/useLiveQuery.ts',
+            'resources/js/pages/{AppProfilePage,AppProgramMembersPage,PublicCustomerBookingsPage}.vue',
+            'resources/js/tests/**',
+        ],
+        rules: { 'no-restricted-imports': ['error', { paths: [liveQueryImport], patterns: [serverAnswerImport] }] },
     },
     {
         files: ['resources/js/tests/**/*.ts'],

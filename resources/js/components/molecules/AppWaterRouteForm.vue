@@ -73,6 +73,7 @@ import { writeLocally } from '../../powersync/local-writes';
 import type { WaterRouteOutput } from '../../powersync/water-routes.collection';
 import { liveQueryRow } from '../../powersync/live-query-casts';
 import { useSavedValues } from '../../composables/useSavedValues';
+import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import { isPersistableLineStringGeoJson } from '../../utilities/geojson-line-string';
 import { formatWaterRouteDurationLabel } from '../../utilities/public-booking-trip-display';
@@ -95,6 +96,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const $q = useQuasar();
+const { announce } = useChangeAnnouncement();
 const { notifyError } = useNotifyErrorFromCatch();
 
 const powersync = getAppPowerSyncContext();
@@ -226,7 +228,7 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
             // Shown by default, but the server may have another one that this device has not received.
             const isPreparationUnknown =
                 editedRoute.value?.preparation_minutes == null && !isFieldDirty('preparationMinutes');
-            await writeLocally('water_routes', (waterRoutes) =>
+            const saved = await writeLocally('water_routes', (waterRoutes) =>
                 waterRoutes.update(id, (draft) => {
                     draft.name = submitted.name;
                     draft.duration_minutes = submitted.durationMinutes;
@@ -236,12 +238,13 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
                     draft.trace = traceResolved;
                 }),
             );
+            announce(saved, { kind: 'saved', done: t('waterRoutesList.updated') });
             emit('success', { id, mode: 'edit' });
             return;
         }
 
         const id = ulid();
-        await writeLocally('water_routes', (waterRoutes) =>
+        const saved = await writeLocally('water_routes', (waterRoutes) =>
             waterRoutes.insert({
                 id,
                 program_id: programId,
@@ -252,6 +255,7 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
             }),
         );
         resetForm({ values: createEmptyWaterRouteFormValues() });
+        announce(saved, { kind: 'saved', done: t('waterRoutesList.created') });
         emit('success', { id, mode: 'create' });
     } catch (e) {
         notifyError(e, t('waterRoutesList.errorGeneric'));

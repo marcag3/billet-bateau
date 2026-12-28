@@ -10,6 +10,7 @@ import {
 } from "../powersync/day-trips";
 import type { TemplateDaySlotOutput } from "../powersync/template-day-slots.collection";
 import { formatSlotTime, slotTimeHm } from "../utilities/template-day-slot";
+import { useChangeAnnouncement } from "./useChangeAnnouncement";
 import { useConfirmDialog } from "./useConfirmDialog";
 import type { ClearableTrips } from "./useTripsCalendar";
 
@@ -35,6 +36,7 @@ export function useDayTripsActions({
     const $q = useQuasar();
     const router = useRouter();
     const { confirm } = useConfirmDialog();
+    const { announce } = useChangeAnnouncement();
 
     function programDay(date: string): ProgramDay {
         return { programId: programId.value, timezone: timezone.value, date };
@@ -50,15 +52,19 @@ export function useDayTripsActions({
             return;
         }
 
-        if (result.withoutProduct.length + result.notSaved.length > 0) {
-            notifySkippedSlots(templateDay, day, result);
-        } else if (result.createdCount === 0) {
-            $q.notify({ type: "info", message: t("tripsCalendar.applyTemplateDayEmptySlots") });
-        } else {
-            $q.notify({
-                type: "positive",
-                message: t("tripsCalendar.applyTemplateDaySuccess", { created: result.createdCount }),
+        const { createdCount, actionIds } = result;
+        const skippedCount = result.withoutProduct.length + result.notSaved.length;
+        if (createdCount > 0) {
+            announce({ value: createdCount, actionIds }, {
+                kind: "saved",
+                done: (created, refused) =>
+                    t("tripsCalendar.applyTemplateDaySuccess", { created: created - refused }),
             });
+        }
+        if (skippedCount > 0) {
+            notifySkippedSlots(templateDay, day, result);
+        } else if (createdCount === 0) {
+            $q.notify({ type: "info", message: t("tripsCalendar.applyTemplateDayEmptySlots") });
         }
     }
 
@@ -84,7 +90,6 @@ export function useDayTripsActions({
             multiLine: true,
             message: t("tripsCalendar.applyTemplateDaySkipped", {
                 date: dayLabel(day.date),
-                created: createdCount,
                 skipped: withoutProduct.length + notSaved.length,
             }),
             caption: [
@@ -162,18 +167,20 @@ export function useDayTripsActions({
             return;
         }
 
-        const { deletedCount: deleted, failedCount: failed } = result;
-        if (failed > 0) {
+        const { deletedCount, failedCount, actionIds } = result;
+        if (deletedCount > 0) {
+            announce({ value: deletedCount, actionIds }, {
+                kind: "deleted",
+                done: (deleted, refused) =>
+                    t("tripsCalendar.clearTripsSuccess", { count: deleted - refused }, deleted - refused),
+            });
+        }
+        if (failedCount > 0) {
             $q.notify({
                 type: "warning",
-                message: t("tripsCalendar.clearTripsSomeFailed", { deleted, failed }),
+                message: t("tripsCalendar.clearTripsSomeFailed", { count: failedCount }, failedCount),
             });
-        } else if (deleted > 0) {
-            $q.notify({
-                type: "positive",
-                message: t("tripsCalendar.clearTripsSuccess", { count: deleted }, deleted),
-            });
-        } else {
+        } else if (deletedCount === 0) {
             $q.notify({ type: "info", message: t("tripsCalendar.clearTripsNothingToDo") });
         }
     }

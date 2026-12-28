@@ -41,13 +41,14 @@ async function mountForm(form: Component, props: Record<string, unknown> = {}) {
         boat_types: localCollection([]),
         products: localCollection([]),
         program_user: localCollection([]),
+        voyages: localCollection([]),
     };
     mocks.route = reactive({ params: { programId: program_id, boatId: 'one' } });
     mocks.context = {
         activeProgramIdRef: ref(program_id),
         hasBootstrappedCollection: ref(true),
         currentUserIdRef: ref('user'),
-        powerSyncDbRef: shallowRef(null),
+        powerSyncDbRef: shallowRef({}),
         collections: Object.fromEntries(Object.entries(collections).map(([name, rows]) => [name, shallowRef(rows)])),
     };
     const wrapper = mountPage(form, { props, stubs: { [AppPolylineTraceField.__name ?? '']: true } });

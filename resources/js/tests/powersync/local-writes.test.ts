@@ -1,71 +1,197 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
-import { readyCollection, writeLocally } from '../../powersync/local-writes';
+import { readyCollection, writeLocally, writeTogether, type WriteRow } from '../../powersync/local-writes';
 import { setLocale } from '../../utilities/i18n';
+import { InMemoryTransactor, saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
+import { createTestDatabase } from '../mocks/powersync-database';
 
-const mocks = vi.hoisted(() => ({ collections: {} as Record<string, unknown> }));
+const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
-vi.mock('../../powersync/app-powersync.runtime', () => ({
-    getAppPowerSyncContext: () => ({ collections: mocks.collections }),
-}));
+vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => mocks.context }));
 
 const guide = { id: 'guide-1', program_id: 'program-1', name: 'Marie', staff_user_id: null };
 
-let saveUpdate: () => Promise<void>;
-
 beforeEach(() => {
-    saveUpdate = async () => undefined;
-    mocks.collections = { guides: shallowRef(localCollection([guide], () => saveUpdate())) };
+    saveAction.mockReset().mockResolvedValue();
 });
 
-it('waits until the device has saved the write', async () => {
-    let finish: () => void = () => undefined;
-    saveUpdate = () => new Promise((resolve) => (finish = resolve));
-    const onSaved = vi.fn();
+describe('writeLocally()', () => {
+    beforeEach(() => {
+        mocks.context = { powerSyncDbRef: shallowRef({}), collections: { guides: shallowRef(localCollection([guide])) } };
+    });
 
-    const write = writeLocally('guides', (guides) =>
-        guides.update('guide-1', (draft) => {
-            draft.name = 'Luc';
-        }),
-    ).then(onSaved);
-    await vi.waitFor(() => expect(readyCollection('guides').get('guide-1')?.name).toBe('Luc'));
-    expect(onSaved).not.toHaveBeenCalled();
+    it('waits until the device has saved the write', async () => {
+        let finish!: () => void;
+        saveAction.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+        const onSaved = vi.fn();
 
-    finish();
-    await write;
-    expect(onSaved).toHaveBeenCalledOnce();
-});
-
-it('gives the refusal of the device to the caller, and puts the row back', async () => {
-    saveUpdate = () => Promise.reject(new Error('disk full'));
-
-    await expect(
-        writeLocally('guides', (guides) =>
+        const write = writeLocally('guides', (guides) =>
             guides.update('guide-1', (draft) => {
                 draft.name = 'Luc';
             }),
-        ),
-    ).rejects.toThrow('disk full');
+        ).then(onSaved);
+        await vi.waitFor(() => expect(readyCollection('guides').get('guide-1')?.name).toBe('Luc'));
+        expect(onSaved).not.toHaveBeenCalled();
 
-    expect(readyCollection('guides').get('guide-1')?.name).toBe('Marie');
+        finish();
+        await write;
+        expect(onSaved).toHaveBeenCalledOnce();
+    });
+
+    it('gives the refusal of the device to the caller, and puts the row back', async () => {
+        saveAction.mockRejectedValue(new Error('disk full'));
+
+        await expect(
+            writeLocally('guides', (guides) =>
+                guides.update('guide-1', (draft) => {
+                    draft.name = 'Luc';
+                }),
+            ),
+        ).rejects.toThrow('disk full');
+
+        expect(readyCollection('guides').get('guide-1')?.name).toBe('Marie');
+    });
+
+    it('rejects, rather than throws, when the change itself is refused', async () => {
+        const write = writeLocally('guides', (guides) => guides.delete('unknown'));
+
+        await expect(write).rejects.toThrow();
+    });
+
+    it.each([
+        ['fr', 'Les données de cet appareil ne sont pas prêtes. Réessayez dans un instant.'],
+        ['en', 'The data on this device is not ready. Try again in a moment.'],
+    ])('says in %s that the data is not ready', async (locale, message) => {
+        setLocale(locale);
+        mocks.context = { powerSyncDbRef: shallowRef({}), collections: { guides: shallowRef(null) } };
+        const write = vi.fn();
+
+        await expect(writeLocally('guides', write)).rejects.toThrow(message);
+
+        expect(write).not.toHaveBeenCalled();
+    });
 });
 
-it('rejects, rather than throws, when the change itself is refused', async () => {
-    const write = writeLocally('guides', (guides) => guides.delete('unknown'));
+describe('writeTogether()', () => {
+    function onDevice() {
+        const voyages = localCollection<Record<string, unknown>>([{ id: 'other', status: 'ready' }]);
+        const boats = localCollection<Record<string, unknown>>([{ id: 'old-boat', voyage_id: 'other' }]);
+        mocks.context = {
+            powerSyncDbRef: shallowRef({}),
+            collections: { voyages: shallowRef(voyages), voyage_boat: shallowRef(boats) },
+        };
 
-    await expect(write).rejects.toThrow();
+        return { voyages, boats };
+    }
+
+    /** Creates a departure, gives it a boat, takes off another one, then starts it. */
+    function depart(write: WriteRow): string {
+        write('voyages', (voyages) => voyages.insert({ id: 'voyage', status: 'ready' } as never));
+        write('voyage_boat', (boats) => boats.insert({ id: 'boat', voyage_id: 'voyage' } as never));
+        write('voyage_boat', (boats) => boats.delete('old-boat'));
+        write('voyages', (voyages) =>
+            voyages.update('voyage', (draft) => {
+                draft.status = 'underway';
+            }),
+        );
+
+        return 'voyage';
+    }
+
+    it('saves the changes of an action in one transaction, each in its place, and returns its result', async () => {
+        const { voyages, boats } = onDevice();
+        const applyTransaction = vi.spyOn(InMemoryTransactor.prototype, 'applyTransaction');
+
+        expect(await writeTogether(depart)).toEqual({ value: 'voyage', actionIds: [] });
+
+        expect(applyTransaction).toHaveBeenCalledOnce();
+        // The start stays apart from the creation: the server refuses a start before the boats.
+        expect(saveAction.mock.calls[0]![0].map(({ type, key, changes }) => [type, key, (changes as { status?: string }).status])).toEqual([
+            ['insert', 'voyage', 'ready'],
+            ['insert', 'boat', undefined],
+            ['delete', 'old-boat', undefined],
+            ['update', 'voyage', 'underway'],
+        ]);
+        expect(voyages.get('voyage')).toMatchObject({ status: 'underway' });
+        expect(boats.toArray.map(({ id }) => id)).toEqual(['boat']);
+    });
+
+    it('shows the changes at once, and takes all of them back when the device refuses them', async () => {
+        const { voyages, boats } = onDevice();
+        let refuse!: (error: Error) => void;
+        saveAction.mockReturnValue(new Promise((_resolve, reject) => (refuse = reject)));
+
+        const action = writeTogether(depart);
+        expect(voyages.get('voyage')).toMatchObject({ status: 'underway' });
+        refuse(new Error('disk full'));
+
+        await expect(action).rejects.toThrow('disk full');
+        expect(voyages.toArray.map(({ id }) => id)).toEqual(['other']);
+        expect(boats.toArray.map(({ id }) => id)).toEqual(['old-boat']);
+    });
+
+    it('saves nothing when the action stops in the middle', async () => {
+        const { voyages, boats } = onDevice();
+
+        await expect(
+            writeTogether((write) => {
+                depart(write);
+                throw new Error('no boat');
+            }),
+        ).rejects.toThrow('no boat');
+
+        expect(saveAction).not.toHaveBeenCalled();
+        expect(voyages.toArray.map(({ id }) => id)).toEqual(['other']);
+        expect(boats.toArray.map(({ id }) => id)).toEqual(['old-boat']);
+    });
+
+    it('refuses a change made after the action was saved', async () => {
+        onDevice();
+        let late!: WriteRow;
+
+        await writeTogether((write) => {
+            late = write;
+        });
+
+        expect(() => depart(late)).toThrow('remove the `await`');
+    });
+
+    it('says that the data is not ready without a database', async () => {
+        mocks.context = { powerSyncDbRef: shallowRef(null), collections: {} };
+
+        await expect(writeTogether(depart)).rejects.toThrow('The data on this device is not ready.');
+    });
 });
 
-it.each([
-    ['fr', 'Les données de cet appareil ne sont pas prêtes. Réessayez dans un instant.'],
-    ['en', 'The data on this device is not ready. Try again in a moment.'],
-])('says in %s that the data is not ready', async (locale, message) => {
-    setLocale(locale);
-    mocks.collections = { guides: shallowRef(null) };
-    const write = vi.fn();
+describe('the number of an action', () => {
+    /** Queues these rows, like PowerSync does with a trigger on each table. */
+    function open(...queued: number[]) {
+        const { db, all } = createTestDatabase();
+        mocks.context = { powerSyncDbRef: shallowRef(db), collections: { guides: shallowRef(localCollection([guide])) } };
+        vi.spyOn(InMemoryTransactor.prototype, 'applyTransaction').mockImplementation(async function (this: InMemoryTransactor) {
+            await this.options.database.writeTransaction(async (tx) => {
+                for (const txId of queued) {
+                    await tx.execute('INSERT INTO ps_crud (data, tx_id) VALUES (?, ?)', ['{}', txId]);
+                }
+            });
+        });
 
-    await expect(writeLocally('guides', write)).rejects.toThrow(message);
+        return { db, all };
+    }
+    const deleteGuide = () => writeLocally('guides', (guides) => guides.delete('guide-1'));
 
-    expect(write).not.toHaveBeenCalled();
+    it('is the one that its changes have in the queue', async () => {
+        const { db } = open(7, 7);
+        await db.execute('INSERT INTO ps_crud (data, tx_id) VALUES (?, ?)', ['{}', 6]);
+
+        await expect(deleteGuide()).resolves.toEqual({ value: undefined, actionIds: [7] });
+    });
+
+    it('is missing when nothing goes to the server, even while others wait', async () => {
+        const { db } = open();
+        await db.execute('INSERT INTO ps_crud (data, tx_id) VALUES (?, ?)', ['{}', 6]);
+
+        await expect(deleteGuide()).resolves.toEqual({ value: undefined, actionIds: [] });
+    });
 });

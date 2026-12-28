@@ -21,7 +21,6 @@
                 :booking-question-seed="bookingQuestionSeed"
                 :existing-banner-url="currentProgramBannerUrl"
                 :submit-fn="onUpdateProgram"
-                @submitted="onProgramUpdated"
                 @banner-uploaded="onBannerUploaded"
             >
                 <template #actions="{ isSubmitting: formSubmitting, fieldsDisabled }">
@@ -49,7 +48,6 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { useQuasar } from "quasar";
 import { computed, ref, watch } from "vue";
 import type { ProgramEditFormValues } from "../models/programs/programs.validation";
 import {
@@ -69,18 +67,17 @@ import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
 import AppProgramForm from "../components/molecules/AppProgramForm.vue";
+import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import { useCancellationDialogs } from "../composables/useCancellationDialogs";
 import { useCurrentProgramMembershipRole } from "../composables/useCurrentProgramMembershipRole";
-import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { useProgramQuery } from "../composables/useProgram";
 import { useProgramTimezone } from "../composables/useProgramTimezone";
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const $q = useQuasar();
+const { announce, saveAndAnnounce } = useChangeAnnouncement();
 const { confirmDeleteProgram } = useCancellationDialogs();
-const { notifyError } = useNotifyErrorFromCatch();
 const powersync = getAppPowerSyncContext();
 const programId = computed(() => String(route.params.programId ?? "").trim());
 
@@ -161,21 +158,21 @@ async function onUpdateProgram({
     try {
         const formValues = values as ProgramEditFormValues;
 
-        await writeLocally("programs", (programs) =>
+        const saved = await writeLocally("programs", (programs) =>
             programs.update(id, (draft) => {
                 Object.assign(draft, toProgramDraftPatch(formValues, bookingQuestions, draft.booking_questions ?? null));
             }),
         );
+        announce(saved, {
+            kind: "saved",
+            done: t("programsEdit.success"),
+        });
 
         return id;
     } catch (error) {
         errorMessage.value = describeError(error, t("programsEdit.errorGeneric"));
         throw error;
     }
-}
-
-function onProgramUpdated(): void {
-    $q.notify({ type: "positive", message: t("programsEdit.success") });
 }
 
 function confirmDelete(): void {
@@ -201,19 +198,19 @@ function confirmDelete(): void {
             }
 
             isDeleting.value = true;
-            try {
-                await writeLocally("programs", (programs) => programs.delete(id));
-
-                $q.notify({
-                    type: "positive",
-                    message: t("programsEdit.deleted"),
-                });
-                await router.push({ name: "programs.list" });
-            } catch (error) {
-                notifyError(error, t("programsEdit.errorGeneric"));
-            } finally {
-                isDeleting.value = false;
-            }
+            await saveAndAnnounce(
+                async () => {
+                    const saved = await writeLocally("programs", (programs) => programs.delete(id));
+                    await router.push({ name: "programs.list" });
+                    return saved;
+                },
+                {
+                    kind: "deleted",
+                    done: t("programsEdit.deleted"),
+                    errorGeneric: t("programsEdit.errorGeneric"),
+                },
+            );
+            isDeleting.value = false;
         },
     });
 }

@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
     context: {} as Record<string, unknown>,
     programTimezone: { value: '' },
     tripRows: [] as Record<string, unknown>[],
-    updateVoyage: vi.fn(),
+    updateVoyage: vi.fn(async (..._args: unknown[]) => ({ value: undefined, actionIds: [] })),
     remove: vi.fn(),
     startDeparture: vi.fn(),
     confirm: vi.fn(),
@@ -114,7 +114,7 @@ async function chooseBoats(form: VueWrapper, ids: string[]): Promise<void> {
 async function save(form: VueWrapper) {
     await form.find('form').trigger('submit');
     await vi.waitFor(() => expect(mocks.updateVoyage).toHaveBeenCalledOnce());
-    return mocks.updateVoyage.mock.calls[0][1];
+    return mocks.updateVoyage.mock.calls[0][1] as Record<string, string>;
 }
 
 function departureTimeOnPanel(iso: string): string {
@@ -209,6 +209,7 @@ describe('AppControlVoyageEditForm on a device in Tokyo', () => {
         const form = await mountForm({}, [], { voyage_boat: voyageBoats });
         mocks.updateVoyage.mockImplementationOnce(async () => {
             voyageBoats.value.insert({ id: 'pivot-1', voyage_id: 'voyage-1', boat_id: 'boat-1' });
+            return { value: undefined, actionIds: [] };
         });
         await chooseBoats(form, ['boat-1']);
         expect(form.vm.hasChanges).toBe(true);

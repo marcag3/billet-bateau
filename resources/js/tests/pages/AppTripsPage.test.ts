@@ -58,6 +58,7 @@ async function openPage(
     const trips = collection(rows.trips);
     const voyages = collection(rows.voyages);
     mocks.context = {
+        powerSyncDbRef: { value: {} },
         activeProgramIdRef: ref(PROGRAM_ID),
         collections: {
             programs: collection([

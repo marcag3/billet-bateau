@@ -53,10 +53,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, toRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useQuasar } from 'quasar';
 import { writeLocally } from '../../powersync/local-writes';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
-import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
+import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
 import { useProgramBoats } from '../../composables/useProgramBoats';
 import { useProgramBoatTypes } from '../../composables/useProgramBoatTypes';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
@@ -86,9 +85,8 @@ function onModelValueUpdate(
 }
 
 const { t } = useI18n();
-const $q = useQuasar();
 const { confirm } = useConfirmDialog();
-const { notifyError } = useNotifyErrorFromCatch();
+const { saveAndAnnounce } = useChangeAnnouncement();
 
 const programIdRef = toRef(props, 'programId');
 const { data: boatTypes } = useProgramBoatTypes(programIdRef);
@@ -145,13 +143,6 @@ function closeBoatTypeFormDialog(): void {
 
 function onBoatTypeFormSuccess(payload: { id: string; mode: 'create' | 'edit' }): void {
     closeBoatTypeFormDialog();
-    $q.notify({
-        type: 'positive',
-        message:
-            payload.mode === 'create'
-                ? t('boatTypesList.created')
-                : t('boatTypesList.updated'),
-    });
     if (payload.mode === 'create') {
         emit('update:modelValue', payload.id);
     }
@@ -172,18 +163,20 @@ function onDelete(option: { value: string; label: string }) {
         cancelLabel: t('common.keep'),
         isDestructive: true,
         onOk: async () => {
-            try {
-                await writeLocally('boat_types', (boatTypes) => boatTypes.delete(option.value));
-                emit('update:modelValue', null);
-                // The button that had the focus is gone.
-                void nextTick(() => selectRef.value?.focus());
-                $q.notify({
-                    type: 'positive',
-                    message: t('boatTypesList.deleted'),
-                });
-            } catch (e) {
-                notifyError(e, t('boatTypesList.errorGeneric'));
-            }
+            await saveAndAnnounce(
+                async () => {
+                    const saved = await writeLocally('boat_types', (boatTypes) => boatTypes.delete(option.value));
+                    emit('update:modelValue', null);
+                    // The button that had the focus is gone.
+                    void nextTick(() => selectRef.value?.focus());
+                    return saved;
+                },
+                {
+                    kind: 'deleted',
+                    done: t('boatTypesList.deleted'),
+                    errorGeneric: t('boatTypesList.errorGeneric'),
+                },
+            );
         },
     });
 }

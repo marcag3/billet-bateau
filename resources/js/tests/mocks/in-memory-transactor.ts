@@ -1,3 +1,4 @@
+import type { CommonPowerSyncDatabase } from '@powersync/common';
 import type { PendingMutation } from '@tanstack/db';
 import { vi } from 'vitest';
 
@@ -11,6 +12,8 @@ export const saveAction = vi.fn<(mutations: PendingMutation[]) => Promise<void>>
 
 /** Saves what `writeTogether()` changes in the collections of `localCollection()`: all of it, or nothing. */
 export class InMemoryTransactor {
+    constructor(public readonly options: { database: CommonPowerSyncDatabase }) {}
+
     async applyTransaction({ mutations }: { mutations: PendingMutation[] }): Promise<void> {
         await saveAction(mutations);
         for (const collection of new Set(mutations.map((mutation) => mutation.collection))) {

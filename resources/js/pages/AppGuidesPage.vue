@@ -34,7 +34,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useQuasar } from "quasar";
+import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
@@ -42,7 +42,6 @@ import { writeLocally } from "../powersync/local-writes";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import type { GuideOutput } from "../powersync/guides.collection";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
-import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
@@ -52,9 +51,8 @@ import AppGuideUpsertModal from "../components/organisms/AppGuideUpsertModal.vue
 
 const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
-const $q = useQuasar();
+const { saveAndAnnounce } = useChangeAnnouncement();
 const { confirm } = useConfirmDialog();
-const { notifyError } = useNotifyErrorFromCatch();
 const guidesCollection = powersync.collections.guides;
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
@@ -97,15 +95,11 @@ function confirmDelete(row: GuideOutput): void {
         cancelLabel: t("common.keep"),
         isDestructive: true,
         onOk: async () => {
-            try {
-                await writeLocally("guides", (guides) => guides.delete(String(row.id)));
-                $q.notify({
-                    type: "positive",
-                    message: t("guidesList.deleted"),
-                });
-            } catch (e) {
-                notifyError(e, t("guidesList.errorGeneric"));
-            }
+            await saveAndAnnounce(() => writeLocally("guides", (guides) => guides.delete(String(row.id))), {
+                kind: "deleted",
+                done: t("guidesList.deleted"),
+                errorGeneric: t("guidesList.errorGeneric"),
+            });
         },
     });
 }

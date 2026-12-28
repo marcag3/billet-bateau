@@ -4,7 +4,7 @@
         :model-value="modelValue"
         :options="optionItems"
         :label="label"
-        :hint="hint"
+        :hint="deletionReason ?? hint"
         :disable="disable"
         v-bind="$attrs"
         @update:model-value="onModelValueUpdate"
@@ -21,7 +21,7 @@
                     @click="onEdit(selectedOption)"
                 />
                 <q-btn
-                    v-if="selectedOption.unused"
+                    v-if="selectedDeletionBlock === null"
                     flat
                     round
                     dense
@@ -64,10 +64,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, toRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { useQuasar } from "quasar";
-import { writeLocally } from "../../powersync/local-writes";
+import { deleteUnused } from "../../powersync/deletions";
 import { useConfirmDialog } from "../../composables/useConfirmDialog";
-import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
+import { useChangeAnnouncement } from "../../composables/useChangeAnnouncement";
+import { useDeletionBlocks } from "../../composables/useDeletionBlocks";
 import { useProgramProducts } from "../../composables/useProgramProducts";
 import { useProgramWaterRoutes } from "../../composables/useProgramWaterRoutes";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
@@ -97,9 +97,9 @@ function onModelValueUpdate(
 }
 
 const { t } = useI18n();
-const $q = useQuasar();
 const { confirm } = useConfirmDialog();
-const { notifyError } = useNotifyErrorFromCatch();
+const { saveAndAnnounce } = useChangeAnnouncement();
+const { deletionBlockOf } = useDeletionBlocks("water_routes");
 
 const programIdRef = toRef(props, "programId");
 const { data: waterRoutes } = useProgramWaterRoutes(programIdRef);
@@ -131,6 +131,16 @@ const optionItems = computed(() =>
 const selectedOption = computed(() =>
     optionItems.value?.find((option) => option.value === props.modelValue),
 );
+/**
+ * As `deletionBlockOf()`, for the chosen route. The deletion takes a route off its products, so it is only offered,
+ * and only refused in words, when none has it.
+ */
+const selectedDeletionBlock = computed(() =>
+    selectedOption.value?.unused ? deletionBlockOf(selectedOption.value.value) : undefined,
+);
+const deletionReason = computed(() =>
+    selectedDeletionBlock.value ? t(selectedDeletionBlock.value) : undefined,
+);
 const selectRef = useTemplateRef("selectRef");
 const formRef = useTemplateRef<InstanceType<typeof AppWaterRouteForm>>("formRef");
 
@@ -158,13 +168,6 @@ function onWaterRouteFormSuccess(payload: {
     mode: "create" | "edit";
 }): void {
     closeWaterRouteFormDialog();
-    $q.notify({
-        type: "positive",
-        message:
-            payload.mode === "create"
-                ? t("waterRoutesList.created")
-                : t("waterRoutesList.updated"),
-    });
     if (payload.mode === "create") {
         emit("update:modelValue", payload.id);
     }
@@ -183,18 +186,20 @@ function onDelete(option: { value: string; label: string }): void {
         cancelLabel: t("common.keep"),
         isDestructive: true,
         onOk: async () => {
-            try {
-                await writeLocally("water_routes", (waterRoutes) => waterRoutes.delete(option.value));
-                emit("update:modelValue", null);
-                // The button that had the focus is gone.
-                void nextTick(() => selectRef.value?.focus());
-                $q.notify({
-                    type: "positive",
-                    message: t("waterRoutesList.deleted"),
-                });
-            } catch (e) {
-                notifyError(e, t("waterRoutesList.errorGeneric"));
-            }
+            await saveAndAnnounce(
+                async () => {
+                    const saved = await deleteUnused("water_routes", option.value);
+                    emit("update:modelValue", null);
+                    // The button that had the focus is gone.
+                    void nextTick(() => selectRef.value?.focus());
+                    return saved;
+                },
+                {
+                    kind: "deleted",
+                    done: t("waterRoutesList.deleted"),
+                    errorGeneric: t("waterRoutesList.errorGeneric"),
+                },
+            );
         },
     });
 }

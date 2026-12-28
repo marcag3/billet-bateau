@@ -31,6 +31,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
+import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
@@ -38,7 +39,6 @@ import { writeLocally } from "../powersync/local-writes";
 
 const powersync = getAppPowerSyncContext();
 import { useConfirmDialog } from "../composables/useConfirmDialog";
-import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import type { TemplateDayOutput } from "../powersync/template-days.collection";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
@@ -50,7 +50,7 @@ import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
 const { t } = useI18n();
 const route = useRoute();
 const { confirm } = useConfirmDialog();
-const { notifyError } = useNotifyErrorFromCatch();
+const { saveAndAnnounce } = useChangeAnnouncement();
 const templateDaysCollection = powersync.collections.template_days;
 
 const { data: templateDays } = useLiveQuery(
@@ -81,11 +81,14 @@ function confirmDeleteTemplateDay(td: TemplateDayOutput) {
         cancelLabel: t("common.keep"),
         isDestructive: true,
         onOk: async () => {
-            try {
-                await writeLocally("template_days", (templateDays) => templateDays.delete(String(td.id)));
-            } catch (e) {
-                notifyError(e, t("templateDaysList.errorGeneric"));
-            }
+            await saveAndAnnounce(
+                () => writeLocally("template_days", (templateDays) => templateDays.delete(String(td.id))),
+                {
+                    kind: "deleted",
+                    done: t("templateDaysList.deleted"),
+                    errorGeneric: t("templateDaysList.errorGeneric"),
+                },
+            );
         },
     });
 }

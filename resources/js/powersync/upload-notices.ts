@@ -1,4 +1,5 @@
 import type { CommonPowerSyncDatabase, CrudEntry } from "@powersync/common";
+import { Notify } from "quasar";
 import { ref, shallowRef } from "vue";
 import { i18n } from "../utilities/i18n";
 import { powerSyncDbRef } from "./powersync-runtime-state";
@@ -17,9 +18,6 @@ export const MAX_UPLOAD_NOTICES = 500;
  */
 export type UploadNoticeOutcome = "rejected" | "warning" | "kept";
 
-/** How many notices of each outcome an upload added or completed. */
-export type UploadNoticeCounts = Record<UploadNoticeOutcome, number>;
-
 export type UploadNotice = UploadNoticeSubject & {
     id: string;
     outcome: UploadNoticeOutcome;
@@ -30,7 +28,11 @@ export type UploadNotice = UploadNoticeSubject & {
     recorded_at: string;
 };
 
-type UploadNoticeRow = Omit<UploadNotice, "reasons"> & { reasons: string };
+type UploadNoticeRow = Omit<UploadNotice, "reasons"> & {
+    reasons: string;
+    /** The actions that it answers, for `watchActionAnswer()`: their numbers in the queue, in JSON. */
+    action_ids: string;
+};
 
 const COLUMNS = [
     "id",
@@ -44,23 +46,29 @@ const COLUMNS = [
     "timezone",
     "details",
     "reasons",
+    "action_ids",
     "recorded_at",
-] as const satisfies readonly (keyof UploadNotice)[];
+] as const satisfies readonly (keyof UploadNoticeRow)[];
 
 /** Newest first. Follows the local table, so every tab of the device shows the same list. */
 export const uploadNotices = shallowRef<UploadNotice[]>([]);
 
 export const isUploadNoticesDialogOpen = ref(false);
 
-function parseReasons(value: string | null): string[] {
+function parseList(value: string | null | undefined): unknown[] {
     try {
-        const reasons: unknown = JSON.parse(value ?? "[]");
+        const list: unknown = JSON.parse(value ?? "[]");
 
-        return Array.isArray(reasons) ? reasons.map(String) : [];
+        return Array.isArray(list) ? list : [];
     } catch {
         return [];
     }
 }
+
+const parseReasons = (value: string | null | undefined): string[] => parseList(value).map(String);
+
+const mergeLists = (previous: string | null | undefined, added: unknown[]): string =>
+    JSON.stringify([...new Set([...parseList(previous), ...added])]);
 
 /** Null when there is nothing to tell. */
 function toOutcome(
@@ -140,8 +148,18 @@ function changesToNotice(entries: CrudEntry[], results: PowerSyncUploadEntryResu
 }
 
 /**
+ * The deletion of a row has a notice of its own: its last answer replaces the one before, whose reason may be settled.
+ * Two refused changes are two losses, and both reasons stay.
+ */
+function noticeId(outcome: UploadNoticeOutcome, { op, table, id }: CrudEntry): string {
+    const kind = outcome === "rejected" && op === "DELETE" ? "rejected-deletion" : outcome;
+
+    return `${kind}:${table}:${id}`;
+}
+
+/**
  * Keeps one notice for each action that was refused, and one for each row with a warning: a write sent again, or
- * several actions on the same row, add their reasons to it.
+ * several changes of the same row, add their reasons to it.
  *
  * @param db
  * @param entries the batch as it was sent
@@ -151,8 +169,8 @@ export async function recordUploadNotices(
     db: CommonPowerSyncDatabase,
     entries: CrudEntry[],
     results: PowerSyncUploadEntryResult[],
-): Promise<UploadNoticeCounts> {
-    const notices: UploadNotice[] = [];
+): Promise<void> {
+    const notices: (UploadNotice & { actionIds: number[] })[] = [];
 
     for (const { subject, details, outcome, reasons } of changesToNotice(entries, results)) {
         const description = await describeUploadSubject(db, subject);
@@ -160,30 +178,22 @@ export async function recordUploadNotices(
         notices.push({
             ...description,
             details: [description.details, details].filter((detail) => detail !== "").join(" · "),
-            id: `${outcome}:${subject.table}:${subject.id}`,
+            id: noticeId(outcome, subject),
             outcome,
             entity_type: subject.table,
             op: subject.op,
             reasons,
+            actionIds: subject.transactionId === undefined ? [] : [subject.transactionId],
             recorded_at: new Date().toISOString(),
         });
     }
 
-    const outcomeById = new Map(notices.map(({ id, outcome }) => [id, outcome]));
-    const ids = [...outcomeById.keys()];
-    const outcomes = [...outcomeById.values()];
-    const counts: UploadNoticeCounts = {
-        rejected: outcomes.filter((outcome) => outcome === "rejected").length,
-        warning: outcomes.filter((outcome) => outcome === "warning").length,
-        kept: outcomes.filter((outcome) => outcome === "kept").length,
-    };
-
-    if (ids.length === 0) {
-        return counts;
+    if (notices.length === 0) {
+        return;
     }
 
     await db.writeTransaction(async (tx) => {
-        for (const notice of notices) {
+        for (const { actionIds, ...notice } of notices) {
             const previous = await tx.getOptional<UploadNoticeRow>(
                 "SELECT * FROM upload_notices WHERE id = ?",
                 [notice.id],
@@ -192,12 +202,8 @@ export async function recordUploadNotices(
                 ...notice,
                 // Nothing else can apply to a row whose creation was refused.
                 op: previous?.op === "PUT" ? previous.op : notice.op,
-                reasons: JSON.stringify([
-                    ...new Set([
-                        ...parseReasons(previous?.reasons ?? null),
-                        ...notice.reasons,
-                    ]),
-                ]),
+                reasons: mergeLists(notice.op === "DELETE" ? null : previous?.reasons, notice.reasons),
+                action_ids: mergeLists(previous?.action_ids, actionIds),
             };
 
             await tx.execute("DELETE FROM upload_notices WHERE id = ?", [
@@ -210,6 +216,7 @@ export async function recordUploadNotices(
         }
 
         // The notices of this upload stay, even when the clock of the device went back since the others.
+        const ids = [...new Set(notices.map(({ id }) => id))];
         await tx.execute(
             `DELETE FROM upload_notices WHERE id NOT IN (
                 SELECT id FROM upload_notices
@@ -218,11 +225,41 @@ export async function recordUploadNotices(
             [...ids, MAX_UPLOAD_NOTICES],
         );
     });
+}
 
-    return counts;
+const MESSAGES = {
+    rejected: { type: "negative", key: "sync.notices.rejected" },
+    warning: { type: "warning", key: "sync.notices.warned" },
+    kept: { type: "warning", key: "sync.notices.kept" },
+} as const;
+
+/** Says at once what became of changes. The list keeps the details, and each message counts what it shows. */
+function announceNotices(notices: UploadNotice[]): void {
+    for (const [outcome, { type, key }] of Object.entries(MESSAGES)) {
+        const count = notices.filter((notice) => notice.outcome === outcome).length;
+        if (count === 0) {
+            continue;
+        }
+
+        Notify.create({
+            type,
+            message: i18n.global.t(key, { count }, count),
+            actions: [
+                {
+                    label: i18n.global.t("sync.notices.view"),
+                    color: type === "negative" ? "white" : "dark",
+                    handler: () => {
+                        isUploadNoticesDialogOpen.value = true;
+                    },
+                },
+            ],
+        });
+    }
 }
 
 /**
+ * Every tab announces the new notices: PowerSync may have sent the changes of this one from another.
+ *
  * @param db
  * @param signal stops following the table and empties the list
  */
@@ -230,6 +267,9 @@ export function watchUploadNotices(
     db: CommonPowerSyncDatabase,
     signal: AbortSignal,
 ): void {
+    /** Those already announced, or older than this start. A notice that gets a new answer has a new date. */
+    let known: ReadonlySet<string> | null = null;
+
     signal.addEventListener("abort", () => {
         uploadNotices.value = [];
         isUploadNoticesDialogOpen.value = false;
@@ -244,9 +284,16 @@ export function watchUploadNotices(
                     return;
                 }
 
-                uploadNotices.value = (
+                const notices = (
                     result.array as unknown as UploadNoticeRow[]
-                ).map((row) => ({ ...row, reasons: parseReasons(row.reasons) }));
+                ).map(({ action_ids: _, ...row }) => ({ ...row, reasons: parseReasons(row.reasons) }));
+                const versionOf = ({ id, recorded_at }: UploadNotice) => `${id} ${recorded_at}`;
+                const announced = known;
+                known = new Set(notices.map(versionOf));
+                uploadNotices.value = notices;
+                if (announced !== null) {
+                    announceNotices(notices.filter((notice) => !announced.has(versionOf(notice))));
+                }
             },
             onError: (error) => {
                 console.error("Upload notices could not be read:", error);

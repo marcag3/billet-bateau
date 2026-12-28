@@ -360,6 +360,15 @@ export default {
         diagnosticsUploadError: "Upload error",
         lostWrites:
             "Unsent changes of the previous account were erased from this device.",
+        // What staff read after a change that the server has not accepted yet. See `useChangeAnnouncement()`.
+        announcements: {
+            savedOffline: "Saved on this device. To be sent once the network is back.",
+            deletedOffline: "Deleted on this device. To be sent once the network is back.",
+            cancelledOffline: "Cancelled on this device. To be sent once the network is back.",
+            savedUnanswered: "Saved on this device. The server has not answered yet.",
+            deletedUnanswered: "Deleted on this device. The server has not answered yet.",
+            cancelledUnanswered: "Cancelled on this device. The server has not answered yet.",
+        },
         notices: {
             title: "Changes to check",
             intro:
@@ -741,6 +750,7 @@ export default {
         delete: "Delete",
         deleteConfirmTitle: "Delete trip?",
         deleteConfirmMessage: "Remove this trip? This cannot be undone.",
+        deleteBlocked: "This trip has bookings, cancelled or not. It cannot be deleted.",
         errorGeneric: "Something went wrong. Please try again.",
         notFound: "This trip is not in this program or may have been removed.",
         quickNavLabel: "Open another trip",
@@ -779,7 +789,7 @@ export default {
         clearTripsConfirm: "Delete {count} trip | Delete {count} trips",
         clearTripsCancel: "Keep the trips",
         clearTripsSuccess: "{count} trip deleted. | {count} trips deleted.",
-        clearTripsSomeFailed: "{deleted} trip(s) deleted, {failed} failed. Please try again.",
+        clearTripsSomeFailed: "{count} trip could not be deleted. Please try again. | {count} trips could not be deleted. Please try again.",
         clearTripsNothingToDo: "No trips to delete for this day.",
         clearTripsError: "Could not delete the trips. Please try again.",
         applyTemplateDay: "Apply template day",
@@ -787,7 +797,7 @@ export default {
         applyTemplateDayEmptySlots: "This template day has no usable slots.",
         applyTemplateDaySuccess: "Created {created} trip(s).",
         applyTemplateDaySkipped:
-            "{date}: {created} trip(s) created, {skipped} slot(s) skipped.",
+            "{date}: {skipped} slot(s) skipped.",
         applyTemplateDayNoProduct:
             'Without a product: {times}. Choose a product for these slots in the template day "{name}".',
         applyTemplateDayNotSaved: "Not saved on this device: {times}.",
@@ -830,8 +840,8 @@ export default {
         changesSaved: "Product updated.",
         deleted: "Product removed.",
         deleteConfirmTitle: "Delete product?",
-        deleteConfirmMessage:
-            'Remove "{name}"? Not possible while trips still use it.',
+        deleteConfirmMessage: 'Remove "{name}"? This cannot be undone.',
+        deleteBlocked: "Trips use this product. It cannot be deleted.",
         errorGeneric: "Something went wrong. Please try again.",
     },
     waterRoutesList: {
@@ -856,8 +866,8 @@ export default {
         created: "Water route saved.",
         deleted: "Water route removed.",
         deleteConfirmTitle: "Delete water route?",
-        deleteConfirmMessage:
-            'Remove "{name}"? Not possible if a voyage uses it. The products that use it will have no water route.',
+        deleteConfirmMessage: 'Remove "{name}"? This cannot be undone.',
+        deleteBlocked: "A voyage uses this water route. It cannot be deleted.",
         errorGeneric: "Something went wrong. Please try again.",
         invalidGeoJson:
             "Trace must be empty or a valid GeoJSON LineString with at least two coordinates.",
@@ -885,8 +895,8 @@ export default {
         changesSaved: "Ticket type updated.",
         deleted: "Ticket type removed.",
         deleteConfirmTitle: "Delete ticket type?",
-        deleteConfirmMessage:
-            'Remove "{title}"? This cannot be undone if no booking lines use it.',
+        deleteConfirmMessage: 'Remove "{title}"? This cannot be undone.',
+        deleteBlocked: "Bookings, cancelled or not, use this ticket type. It cannot be deleted.",
         errorGeneric: "Something went wrong. Please try again.",
         validationTitleRequired: "Title is required.",
         validationPrice:
@@ -1340,6 +1350,7 @@ export default {
         empty: "No template days yet. Use Add template day to create one.",
         created: "Template day saved.",
         changesSaved: "Template day updated.",
+        deleted: "Template day removed.",
         deleteConfirmTitle: "Delete template day?",
         deleteConfirmMessage: 'Remove "{name}"? This cannot be undone.',
         notFound:

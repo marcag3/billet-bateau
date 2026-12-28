@@ -1,7 +1,6 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
-import { readyCollection, writeLocally } from '../powersync/local-writes';
-import { writeTogether, type WriteRow } from '../powersync/write-together';
+import { readyCollection, writeTogether, type SavedChange, type WriteRow } from '../powersync/local-writes';
 import {
     ticketBoardingBlock,
     type ControlPanelBookingTicketRow,
@@ -14,7 +13,7 @@ import { UserFacingError } from '../utilities/user-facing-error';
 import { useBookingAdminCrud, type WalkInBookingUpsertInput } from './useBookingAdminCrud';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
 import { useControlVoyageAdminOps } from './useControlVoyageAdminOps';
-import { useNotifyAsyncAction } from './useNotifyAsyncAction';
+import { useChangeAnnouncement } from './useChangeAnnouncement';
 
 type CurrentCard = {
     /** Reads the card of the trip as it is now: null when the trip is gone since staff opened the dialog. */
@@ -31,11 +30,11 @@ const boardingTicketIds = new Set<string>();
  */
 export function useManifest() {
     const { t } = useI18n();
-    const { runWithNotify } = useNotifyAsyncAction();
+    const { saveAndAnnounce } = useChangeAnnouncement();
     const { confirmBooking, createWalkInBooking } = useBookingAdminCrud();
     const { voyageFieldsOf, insertVoyage } = useControlVoyageAdminOps();
 
-    const notifyInTurn: typeof runWithNotify = (work, notices) => inSeatTurn(() => runWithNotify(work, notices));
+    const saveInTurn: typeof saveAndAnnounce = (save, announcement) => inSeatTurn(() => saveAndAnnounce(save, announcement));
 
     /** @param block Of `voyageActionBlock()`. */
     function assertPossible(block: string | null): void {
@@ -73,7 +72,7 @@ export function useManifest() {
                         booking_id: bookingId,
                         booking_ticket_id: ticket.id,
                         notes: null,
-                    }),
+                    }, { metadata: { program_id: voyageFields.programId } }),
                 );
             }
 
@@ -90,7 +89,7 @@ export function useManifest() {
         card: ControlPanelTripCardModel,
         bookingId: string,
         chosenTickets: ControlPanelBookingTicketRow[],
-    ): Promise<void> {
+    ): Promise<SavedChange> {
         const passengers = await readyCollection('passengers').toArrayWhenReady();
         const writeBoarding = await boardingOn(card);
 
@@ -106,7 +105,7 @@ export function useManifest() {
             throw new UserFacingError(t(isPartFitting ? 'programsControl.notEnoughSeats' : 'programsControl.capacityFull'));
         }
 
-        await writeTogether((write) => writeBoarding(write, bookingId, tickets));
+        return writeTogether((write) => writeBoarding(write, bookingId, tickets));
     }
 
     /**
@@ -126,17 +125,19 @@ export function useManifest() {
         }
 
         chosen.forEach((ticket) => boardingTicketIds.add(ticket.id));
-        await notifyInTurn(
+        await saveInTurn(
             async () => {
                 const card = await input.currentCard();
                 const tickets = chosen.filter((ticket) => ticketBoardingBlock(ticket.id, card) !== 'unlisted');
                 if (card === null || (tickets.length === 0 && canDoVoyageAction(card.voyage, 'board'))) {
                     throw new UserFacingError(t('programsControl.checkInNoLongerListed'));
                 }
-                await boardTickets(card, bookingId, tickets);
+                return boardTickets(card, bookingId, tickets);
             },
             {
-                successMessage: t('programsControl.checkInSuccess'),
+                kind: 'saved',
+                done: t('programsControl.checkInSuccess'),
+                isTrueAtOnce: true,
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         ).finally(() => chosen.forEach((ticket) => boardingTicketIds.delete(ticket.id)));
@@ -151,7 +152,7 @@ export function useManifest() {
      *     may be gone: the guest is the one of this boarding or of this ticket.
      */
     async function remove(who: { passenger: Boarding } | { bookingId: string }): Promise<void> {
-        await notifyInTurn(
+        await saveInTurn(
             async () => {
                 const [passengers, voyages] = await Promise.all([
                     readyCollection('passengers').toArrayWhenReady(),
@@ -182,12 +183,15 @@ export function useManifest() {
                     );
                 }
 
-                await writeLocally('passengers', (rows) => rows.delete(leaving.map(({ id }) => id)));
+                return writeTogether((write) => {
+                    write('passengers', (rows) => rows.delete(leaving.map(({ id }) => id)));
 
-                return leaving.some((passenger) => passenger.booking_id !== null);
+                    return leaving.some((passenger) => passenger.booking_id !== null);
+                });
             },
             {
-                successMessage: (hadBooking) =>
+                kind: 'saved',
+                done: (hadBooking) =>
                     t(hadBooking ? 'programsControl.checkInUndone' : 'programsControl.passengerRemoved'),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
@@ -203,7 +207,7 @@ export function useManifest() {
             return;
         }
 
-        await notifyInTurn(
+        await saveInTurn(
             async () => {
                 const card = await currentCard();
                 if (card !== null) {
@@ -223,18 +227,21 @@ export function useManifest() {
                 }
 
                 const releasedAt = new Date().toISOString();
-                await writeLocally('booking_tickets', (bookingTickets) =>
-                    bookingTickets.update(expectedIds, (drafts) => {
-                        for (const draft of drafts) {
-                            draft.released_at = releasedAt;
-                        }
-                    }),
-                );
+                return writeTogether((write) => {
+                    write('booking_tickets', (bookingTickets) =>
+                        bookingTickets.update(expectedIds, (drafts) => {
+                            for (const draft of drafts) {
+                                draft.released_at = releasedAt;
+                            }
+                        }),
+                    );
 
-                return expectedIds.length;
+                    return expectedIds.length;
+                });
             },
             {
-                successMessage: (count) => t('programsControl.seatsReleased', { count }),
+                kind: 'saved',
+                done: (count) => t('programsControl.seatsReleased', { count }),
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
@@ -246,7 +253,7 @@ export function useManifest() {
         boards,
         ...sale
     }: Omit<WalkInBookingUpsertInput, 'tripId'> & CurrentCard & { boards: boolean }): Promise<void> {
-        await notifyInTurn(
+        await saveInTurn(
             async () => {
                 const card = await currentCard();
                 if (card === null) {
@@ -262,7 +269,7 @@ export function useManifest() {
 
                 // A seat to sell is also a seat to board.
                 const writeBoarding = boards ? await boardingOn(card) : null;
-                await writeTogether((write) => {
+                return writeTogether((write) => {
                     const { bookingId, ticketIds } = createWalkInBooking(write, { ...sale, tripId });
                     const tickets = ticketIds.map((id) => ({
                         id,
@@ -274,7 +281,9 @@ export function useManifest() {
                 });
             },
             {
-                successMessage: t(boards ? 'programsControl.walkInCheckedIn' : 'programsControl.walkInAdded'),
+                kind: 'saved',
+                done: t(boards ? 'programsControl.walkInCheckedIn' : 'programsControl.walkInAdded'),
+                isTrueAtOnce: boards,
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );

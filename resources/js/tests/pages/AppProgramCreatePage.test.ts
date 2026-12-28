@@ -16,6 +16,7 @@ enableAutoUnmount(afterEach);
 /** Fills the form in, sends it, and gives the list on which the person arrives. */
 async function createProgram(values: { endDate: string; isActive: boolean }) {
     mocks.context = {
+        powerSyncDbRef: { value: {} },
         hasBootstrappedCollection: ref(true),
         persistenceUnavailable: ref(false),
         isStartScriptMissing: ref(false),

@@ -1,6 +1,5 @@
 import { computed, ref, toValue, type MaybeRefOrGetter } from "vue";
 import { useI18n } from "vue-i18n";
-import { useQuasar } from "quasar";
 import { onBeforeRouteUpdate, useRoute, useRouter, type LocationQuery } from "vue-router";
 import { ulid } from "ulid";
 import { parseTicketSetup, serializeTicketSetup } from "../models/template-day-slots/template-day-slot-form";
@@ -16,11 +15,12 @@ import {
 import { UserFacingError } from "../utilities/user-facing-error";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { rowsSoFar } from "../powersync/live-query-casts";
+import { deleteUnused } from "../powersync/deletions";
 import { writeLocally } from "../powersync/local-writes";
 import { useCancellationDialogs } from "./useCancellationDialogs";
 import { useConfirmDialog } from "./useConfirmDialog";
-import { useNotifyAsyncAction } from "./useNotifyAsyncAction";
-import { useNotifyErrorFromCatch } from "./useNotifyErrorFromCatch";
+import { useChangeAnnouncement } from "./useChangeAnnouncement";
+import { useDeletionBlocks } from "./useDeletionBlocks";
 import { useProgramTimezone } from "./useProgramTimezone";
 import type { ProgramTrip } from "./useProgramTrips";
 
@@ -53,12 +53,11 @@ export function useTripModalUpsert(
     const route = useRoute();
     const router = useRouter();
     const { t, locale } = useI18n();
-    const $q = useQuasar();
     const powersync = getAppPowerSyncContext();
-    const { runWithNotify } = useNotifyAsyncAction();
+    const { saveAndAnnounce } = useChangeAnnouncement();
+    const { deletionBlockOf } = useDeletionBlocks("trips");
     const { confirm } = useConfirmDialog();
     const { confirmReschedule } = useCancellationDialogs();
-    const { notifyError } = useNotifyErrorFromCatch();
 
     const isDeleting = ref(false);
 
@@ -305,7 +304,7 @@ export function useTripModalUpsert(
     async function submitCreateTrip(
         values: TripUpsertFormValues,
     ): Promise<void> {
-        await runWithNotify(
+        await saveAndAnnounce(
             async () => {
                 const pid = powersync.activeProgramIdRef.value.trim();
                 if (pid.length === 0) {
@@ -318,7 +317,7 @@ export function useTripModalUpsert(
                     programTimezone.value,
                 );
 
-                await writeLocally("trips", (trips) =>
+                const saved = await writeLocally("trips", (trips) =>
                     trips.insert({
                         id: tripId,
                         program_id: pid,
@@ -328,9 +327,11 @@ export function useTripModalUpsert(
                     }),
                 );
                 await closeModal();
+                return saved;
             },
             {
-                successMessage: t("tripsList.created"),
+                kind: "saved",
+                done: t("tripsList.created"),
                 errorGeneric: t("tripsList.errorGeneric"),
             },
         );
@@ -362,13 +363,13 @@ export function useTripModalUpsert(
         const metadata = isEmailAnnounced
             ? { announced_previous_departure_at: toIsoOrNull(tr.scheduled_departure_at) }
             : undefined;
-        await runWithNotify(
+        await saveAndAnnounce(
             async () => {
                 const ticketSetup = serializeTicketSetup(values.ticketSetup);
                 // The server writes the same JSON in another order: that is not a change to upload.
                 const isTicketSetupChanged =
                     ticketSetup !== serializeTicketSetup(parseTicketSetup(tr.ticket_setup));
-                await writeLocally("trips", (trips) =>
+                return writeLocally("trips", (trips) =>
                     trips.update(id, { metadata }, (draft) => {
                         if (newDepartureAt !== null) {
                             draft.scheduled_departure_at = newDepartureAt;
@@ -381,11 +382,15 @@ export function useTripModalUpsert(
                 );
             },
             {
-                successMessage: t("tripsList.changesSaved"),
+                kind: "saved",
+                done: t("tripsList.changesSaved"),
                 errorGeneric: t("tripsList.errorGeneric"),
             },
         );
     }
+
+    /** As `deletionBlockOf()`, for the trip of the form. */
+    const deletionBlock = computed(() => deletionBlockOf(editTripId.value));
 
     function confirmDelete(): void {
         const tr = currentTrip.value;
@@ -400,18 +405,19 @@ export function useTripModalUpsert(
             isDestructive: true,
             onOk: async () => {
                 isDeleting.value = true;
-                try {
-                    await writeLocally("trips", (trips) => trips.delete(String(tr.id)));
-                    $q.notify({
-                        type: "positive",
-                        message: t("tripsList.deleted"),
-                    });
-                    await closeModal();
-                } catch (e) {
-                    notifyError(e, t("tripsList.errorGeneric"));
-                } finally {
-                    isDeleting.value = false;
-                }
+                await saveAndAnnounce(
+                    async () => {
+                        const saved = await deleteUnused("trips", String(tr.id));
+                        await closeModal();
+                        return saved;
+                    },
+                    {
+                        kind: "deleted",
+                        done: t("tripsList.deleted"),
+                        errorGeneric: t("tripsList.errorGeneric"),
+                    },
+                );
+                isDeleting.value = false;
             },
         });
     }
@@ -455,6 +461,7 @@ export function useTripModalUpsert(
         goNext,
         showNotFound,
         isDeleting,
+        deletionBlock,
         submitCreateTrip,
         submitUpdateTrip,
         confirmDelete,

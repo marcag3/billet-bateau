@@ -8,7 +8,7 @@
                 :is="to ? 'RouterLink' : 'button'"
                 class="entity-open text-h6 text-left wrap-anywhere"
                 :aria-labelledby="$slots.status ? `${titleId} ${statusId}` : undefined"
-                :aria-describedby="caption ? captionId : undefined"
+                :aria-describedby="caption || deletionBlock ? captionId : undefined"
                 v-bind="to ? { to } : { type: 'button' }"
                 @click="emit('open')"
             >
@@ -17,11 +17,12 @@
             <div v-if="$slots.status" :id="statusId">
                 <slot name="status" />
             </div>
-            <q-item-label v-if="caption" caption class="wrap-anywhere">
-                <span :id="captionId">{{ caption }}</span>
-            </q-item-label>
+            <div v-if="caption || deletionBlock" :id="captionId">
+                <q-item-label v-if="caption" caption class="wrap-anywhere">{{ caption }}</q-item-label>
+                <q-item-label v-if="deletionBlock" caption class="wrap-anywhere">{{ deletionBlock }}</q-item-label>
+            </div>
         </q-item-section>
-        <q-item-section v-if="!noDelete" side>
+        <q-item-section v-if="!noDelete && !deletionBlock" side>
             <q-btn
                 flat
                 dense
@@ -48,8 +49,10 @@ defineProps<{
     caption?: string;
     /** The page of the record. Without it, the row emits `open`. */
     to?: RouteLocationRaw;
-    /** For a record that is deleted from its own form. */
+    /** For a record that is deleted from its own form, or while nobody knows whether it can be. */
     noDelete?: boolean;
+    /** Why the record cannot be deleted. It takes the place of the button. */
+    deletionBlock?: string;
 }>();
 
 const emit = defineEmits<{

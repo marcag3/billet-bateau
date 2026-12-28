@@ -6,14 +6,10 @@ import { eq } from "@tanstack/db";
 import { useQuasar } from "quasar";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { liveQueryRows, rowsSoFar } from "../powersync/live-query-casts";
-import {
-    buildProgramBookedTripIdsQuery,
-    reduceBookedTripIds,
-    type BookedTripIdRow,
-} from "../powersync/trips-queries";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
 import { useProgram } from "./useProgram";
 import { useProgramToday } from "./useProgramToday";
+import { useDeletionBlocks } from "./useDeletionBlocks";
 import { useProgramTrips, type ProgramTrip } from "./useProgramTrips";
 import type { TemplateDayOutput } from "../powersync/template-days.collection";
 import { addDaysToYmd } from "../utilities/control-panel-day-board";
@@ -99,7 +95,6 @@ export function useTripsCalendar() {
     const route = useRoute();
     const router = useRouter();
 
-    const bookingsCollection = powersync.collections.bookings;
     const templateDaysCollection = powersync.collections.template_days;
 
     const program = useProgram(powersync.activeProgramIdRef);
@@ -115,22 +110,7 @@ export function useTripsCalendar() {
 
     const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
 
-    const { data: bookedTripIdRows } = useLiveQuery(
-        (queryBuilder) => {
-            const col = bookingsCollection.value;
-            const pid = powersync.activeProgramIdRef.value.trim();
-            if (!col || pid.length === 0) {
-                return undefined;
-            }
-            return buildProgramBookedTripIdsQuery(queryBuilder, col, pid);
-        },
-        [bookingsCollection, powersync.activeProgramIdRef],
-    );
-
-    const bookedTripIds = computed(() => {
-        const rows = liveQueryRows<BookedTripIdRow>(bookedTripIdRows.value);
-        return rows && reduceBookedTripIds(rows);
-    });
+    const { deletionBlockOf } = useDeletionBlocks("trips");
 
     const { trips: programTrips } = useProgramTrips(powersync.activeProgramIdRef);
 
@@ -564,12 +544,11 @@ export function useTripsCalendar() {
     /** `null` until the trips, their bookings and their voyages are known. */
     function clearableTrips(date: string): ClearableTrips | null {
         const loadedTrips = trips.value;
-        const bookedIds = bookedTripIds.value;
-        if (loadedTrips === null || bookedIds === null) {
+        const dayIds = (eventsByDate.value.get(date) ?? []).map((ev) => ev.id);
+        if (loadedTrips === null || dayIds.some((id) => deletionBlockOf(id) === undefined)) {
             return null;
         }
-        const dayIds = (eventsByDate.value.get(date) ?? []).map((ev) => ev.id);
-        const ids = dayIds.filter((id) => !bookedIds.has(id));
+        const ids = dayIds.filter((id) => deletionBlockOf(id) === null);
 
         return {
             ids,

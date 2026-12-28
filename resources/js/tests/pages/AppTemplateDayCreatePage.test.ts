@@ -22,6 +22,7 @@ it('asks for a name at the field, then creates the template day and opens it', a
     const templateDays = localCollection([]);
     // The model keeps the context that it gets first.
     Object.assign(mocks.context, {
+        powerSyncDbRef: { value: {} },
         activeProgramIdRef: ref('program-1'),
         collections: { template_days: shallowRef(templateDays) },
     });

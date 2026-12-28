@@ -125,6 +125,7 @@ import { computed, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useRoute } from 'vue-router';
+import { useChangeAnnouncement } from '../composables/useChangeAnnouncement';
 import { useLiveQuery } from '../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import type { QTableProps } from 'quasar';
@@ -134,7 +135,6 @@ import type { PassengerOutput } from '../powersync/passengers.collection';
 import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useCurrentTime } from '../composables/useCurrentTime';
 import { useCancellationDialogs } from '../composables/useCancellationDialogs';
-import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
 import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { useProgram } from '../composables/useProgram';
@@ -194,10 +194,10 @@ const CONFIRMATION_LABEL_KEYS: Record<BookingConfirmationState, string> = {
 const nowMs = useCurrentTime();
 const powersync = getAppPowerSyncContext();
 const { t, locale } = useI18n();
+const { saveAndAnnounce } = useChangeAnnouncement();
 const $q = useQuasar();
 const route = useRoute();
 const { confirmCancelBooking: openCancelBookingDialog } = useCancellationDialogs();
-const { notifyError } = useNotifyErrorFromCatch();
 const { cancelBooking } = useBookingAdminCrud();
 const showCancelledBookings = ref(false);
 const selectedCheckInStates = ref<string[]>([]);
@@ -516,12 +516,11 @@ function confirmCancelBooking(row: BookingTableRow): void {
         ticketCount: row.ticketCount ?? 0,
         departure: row.departure,
         onOk: async (announced) => {
-            try {
-                await cancelBooking(String(row.id), announced);
-                $q.notify({ type: 'positive', message: t('programsControlAdmin.bookingCancelled') });
-            } catch (error) {
-                notifyError(error, t('programsControl.errorGeneric'));
-            }
+            await saveAndAnnounce(() => cancelBooking(String(row.id), announced), {
+                kind: 'cancelled',
+                done: t('programsControlAdmin.bookingCancelled'),
+                errorGeneric: t('programsControl.errorGeneric'),
+            });
         },
     });
 }

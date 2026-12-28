@@ -104,7 +104,7 @@ import { canDoVoyageAction } from '../utilities/trip-voyage';
 import { filterRowsByVoyageStatus } from '../utilities/control-admin-table-filters';
 import { useControlVoyageAdminOps } from '../composables/useControlVoyageAdminOps';
 import { useCancellationDialogs } from '../composables/useCancellationDialogs';
-import { useNotifyErrorFromCatch } from '../composables/useNotifyErrorFromCatch';
+import { useChangeAnnouncement } from '../composables/useChangeAnnouncement';
 import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
 import AppTripStatusChip from '../components/ui/AppTripStatusChip.vue';
@@ -136,7 +136,7 @@ const { t, locale } = useI18n();
 const $q = useQuasar();
 const route = useRoute();
 const { confirmDeleteVoyage } = useCancellationDialogs();
-const { notifyError } = useNotifyErrorFromCatch();
+const { saveAndAnnounce } = useChangeAnnouncement();
 const { deleteVoyage } = useControlVoyageAdminOps();
 const selectedStatuses = ref<string[]>([]);
 const voyageEditDialogOpen = ref(false);
@@ -352,12 +352,11 @@ function confirmDelete(row: VoyageTableRow): void {
     void confirmDeleteVoyage({
         voyageId: String(row.id),
         onOk: async (seenPassengerIds) => {
-            try {
-                await deleteVoyage(String(row.id), seenPassengerIds);
-                $q.notify({ type: 'positive', message: t('programsControlAdmin.voyageDeleted') });
-            } catch (error) {
-                notifyError(error, t('programsControl.errorGeneric'));
-            }
+            await saveAndAnnounce(() => deleteVoyage(String(row.id), seenPassengerIds), {
+                kind: 'deleted',
+                done: t('programsControlAdmin.voyageDeleted'),
+                errorGeneric: t('programsControl.errorGeneric'),
+            });
         },
     });
 }

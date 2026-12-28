@@ -173,7 +173,7 @@ const passengersTable = new Table({
     booking_id: column.text,
     booking_ticket_id: column.text,
     notes: column.text,
-}, keepPrevious('voyage_id', 'name', 'booking_id', 'notes'));
+}, { ...keepPrevious('voyage_id', 'name', 'booking_id', 'notes'), ...WITH_METADATA });
 
 const voyageBoatTable = new Table({
     voyage_id: column.text,
@@ -200,6 +200,7 @@ const uploadNoticesTable = new Table({
     timezone: column.text,
     details: column.text,
     reasons: column.text,
+    action_ids: column.text,
     recorded_at: column.text,
 }, { localOnly: true });
 
