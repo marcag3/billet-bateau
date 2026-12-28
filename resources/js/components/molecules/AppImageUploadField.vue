@@ -25,6 +25,8 @@
                 role="button"
                 tabindex="0"
                 :aria-label="dropzoneAriaLabel"
+                :aria-invalid="isToCorrect || undefined"
+                :aria-describedby="fieldError.length > 0 ? errorId : undefined"
                 @click="onDropzoneClick"
                 @keydown.enter.prevent="onDropzoneKeydown"
                 @keydown.space.prevent="onDropzoneKeydown"
@@ -78,7 +80,7 @@
             </q-card-section>
         </q-card>
 
-        <div v-if="fieldError.length > 0" class="text-negative text-caption" role="alert">
+        <div v-if="fieldError.length > 0" :id="errorId" class="text-negative text-caption" role="alert">
             {{ fieldError }}
         </div>
         <div v-else-if="isServerOutOfReach" class="text-caption text-grey-9" role="status">
@@ -112,7 +114,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue';
+import { computed, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { QFile } from 'quasar';
 import { useServerOutOfReach } from '../../composables/useServerOutOfReach';
@@ -175,7 +177,10 @@ const pendingUploadFile = ref<File | null>(null);
 const pendingPreviewUrl = ref<string | null>(null);
 const isUploading = ref(false);
 const isDragOver = ref(false);
+const errorId = useId();
 const fieldError = ref('');
+/** Until the form is saved without the refused image: else it would come back here after each save. */
+const isToCorrect = ref(false);
 const cropDialogOpen = ref(false);
 const cropSourceFile = ref<File | null>(null);
 const cropSourceFileName = ref('image.jpg');
@@ -261,11 +266,13 @@ const removeActionLabel = computed(() => {
 
 function setFieldError(message: string): void {
     fieldError.value = message;
+    isToCorrect.value = true;
     emit('error', message);
 }
 
 function clearFieldError(): void {
     fieldError.value = '';
+    isToCorrect.value = false;
 }
 
 function revokePendingPreview(): void {
@@ -404,6 +411,7 @@ async function runUpload(presignUrl: string): Promise<ImageDirectUploadResult | 
 
     const file = pendingUploadFile.value;
     if (!(file instanceof File)) {
+        isToCorrect.value = false;
         return null;
     }
 

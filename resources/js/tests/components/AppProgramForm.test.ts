@@ -3,9 +3,11 @@ import { Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
+import AppImageCropDialog from '../../components/molecules/AppImageCropDialog.vue';
 import AppProgramForm from '../../components/molecules/AppProgramForm.vue';
 import { createEmptyProgramEditFormValues } from '../../models/programs/programs.validation';
 import { quasarOptions } from '../../quasar.options';
+import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
 import fr from '../../utilities/locales/fr';
 import { settleDialogs } from '../mocks/dialogs';
 import { powerSyncContext } from '../mocks/powersync-context';
@@ -14,6 +16,7 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => powerSyncContext({ collections: { programs: shallowRef(null) } }),
 }));
 vi.mock('../../composables/useServerOutOfReach', () => ({ useServerOutOfReach: () => ref(false) }));
+vi.mock('../../utilities/image-uploader', () => ({ uploadImageViaPresignedPut: vi.fn() }));
 
 enableAutoUnmount(afterEach);
 
@@ -248,5 +251,53 @@ describe('the limits of the address and of the slug of a program', () => {
         expect(submitFn).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({ values: expect.objectContaining({ slug: 'e'.repeat(255) }) }),
         );
+    });
+});
+
+describe('the image of a program', () => {
+    const image = (wrapper: VueWrapper) => wrapper.get<HTMLElement>(`[role="button"][aria-label="${fr.programsCreate.images}"]`);
+
+    /** With the focus where the person sends the form from. */
+    async function submitFromName(wrapper: VueWrapper): Promise<void> {
+        nameInput(wrapper).element.focus();
+        await submit(wrapper);
+    }
+
+    async function chooseTextFile(wrapper: VueWrapper): Promise<void> {
+        wrapper.findComponent({ name: 'QFile' }).vm.$emit('rejected', []);
+        await flushPromises();
+        expect(wrapper.text()).toContain(fr.imageUploadField.invalidType);
+    }
+
+    it('takes the focus when the server refuses it during the submit', async () => {
+        vi.mocked(uploadImageViaPresignedPut).mockRejectedValueOnce(new Error('413'));
+        const { wrapper, submitFn } = await mountForm([]);
+        wrapper.findComponent(AppImageCropDialog).vm.$emit('apply', new File(['x'], 'photo.jpg', { type: 'image/jpeg' }));
+        await submitFromName(wrapper);
+
+        expect(submitFn).toHaveBeenCalledOnce();
+        expect(wrapper.text()).toContain(fr.imageUploadField.uploadFailed);
+        expect(document.activeElement).toBe(image(wrapper).element);
+    });
+
+    it('leaves the focus to a field before it that is to correct too', async () => {
+        const { wrapper, submitFn } = await mountForm([]);
+        await chooseTextFile(wrapper);
+        await nameInput(wrapper).setValue('');
+        await submit(wrapper);
+
+        expect(submitFn).not.toHaveBeenCalled();
+        expect(image(wrapper).attributes('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(nameInput(wrapper).element);
+    });
+
+    it('leaves the focus alone when the program is saved without the image that was refused before', async () => {
+        const { wrapper, submitFn } = await mountForm([]);
+        await chooseTextFile(wrapper);
+        await submitFromName(wrapper);
+
+        expect(submitFn).toHaveBeenCalledOnce();
+        expect(document.activeElement).toBe(nameInput(wrapper).element);
+        expect(wrapper.text()).toContain(fr.imageUploadField.invalidType);
     });
 });

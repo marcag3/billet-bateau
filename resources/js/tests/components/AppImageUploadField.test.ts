@@ -139,6 +139,38 @@ describe('AppImageUploadField', () => {
         expect(mounted.get('[role="alert"]').text()).toBe('imageUploadField.invalidType');
     });
 
+    it.each([
+        ['no image', ''],
+        ['an image', 'https://cdn.test/existing.webp'],
+    ])('ties the error to the control while the field shows %s', async (_shown, existingImageUrl) => {
+        const mounted = mountField({ existingImageUrl });
+        const control = mounted.get('[role="button"][aria-label="Upload"]');
+        expect(control.attributes()).not.toHaveProperty('aria-invalid');
+        expect(control.attributes()).not.toHaveProperty('aria-describedby');
+
+        await choose(mounted, new File(['binary'], 'notes.txt', { type: 'text/plain' }));
+
+        expect(control.attributes('aria-invalid')).toBe('true');
+        expect(mounted.get(`[id="${control.attributes('aria-describedby')}"]`).text()).toBe('imageUploadField.invalidType');
+
+        await choose(mounted, new File(['binary'], 'photo.jpg', { type: 'image/jpeg' }));
+
+        expect(control.attributes()).not.toHaveProperty('aria-invalid');
+        expect(control.attributes()).not.toHaveProperty('aria-describedby');
+    });
+
+    it('no longer counts as an error to correct once the form is saved without the refused image, but still says why', async () => {
+        const mounted = mountField();
+        const control = mounted.get('[role="button"][aria-label="Upload"]');
+        await choose(mounted, new File(['binary'], 'notes.txt', { type: 'text/plain' }));
+
+        await mounted.vm.uploadIfNeeded();
+        await flushPromises();
+
+        expect(control.attributes()).not.toHaveProperty('aria-invalid');
+        expect(mounted.get(`[id="${control.attributes('aria-describedby')}"]`).text()).toBe('imageUploadField.invalidType');
+    });
+
     it('refuses an empty file', async () => {
         const mounted = mountField({ croppable: true });
 
