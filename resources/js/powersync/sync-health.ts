@@ -95,19 +95,20 @@ function hasOnlyNetworkErrors(facts: SyncFacts): boolean {
 }
 
 /**
- * Whether to ask the app server if it answers: the exchange is cut for a reason that its errors cannot tell, as
- * the network may be missing or only the sync service, or changes wait without the sync service.
+ * Whether to ask the app server if it answers: the exchange is cut, and its errors cannot tell why. The network may be
+ * missing, only the sync service may be down, or the page of a Wi-Fi may answer in their place.
  */
 export function needsServerAnswer(facts: SyncFacts): boolean {
-    const isUploadCut = facts.uploadError !== null;
-    const isDownloadCut =
+    const isReceptionCut =
         !facts.isConnected &&
-        (facts.isConnecting || facts.downloadError !== null);
-    const isInDoubt =
-        hasOnlyNetworkErrors(facts) && (isUploadCut || isDownloadCut);
-    const hasUploadToTry = facts.waitingSinceMs != null && !facts.isConnected;
+        (facts.isConnecting ||
+            facts.downloadError !== null ||
+            facts.waitingSinceMs !== null);
+    const isUploadCut =
+        facts.uploadError?.cause === "network" ||
+        facts.uploadError?.cause === "gateway";
 
-    return facts.isBrowserOnline && (isInDoubt || hasUploadToTry);
+    return facts.isBrowserOnline && (isReceptionCut || isUploadCut);
 }
 
 /** The browser may believe that it is online: a Wi-Fi without Internet, or a network that never answers. */
@@ -148,6 +149,7 @@ const HARMLESS_UPLOAD_CAUSES: readonly SyncErrorCause[] = ["network", "token"];
 export function hasUploadFault(facts: SyncFacts): boolean {
     return (
         facts.isBrowserOnline &&
+        facts.serverAnswers !== false &&
         !facts.isSessionExpired &&
         facts.waitingSinceMs != null &&
         facts.uploadError !== null &&

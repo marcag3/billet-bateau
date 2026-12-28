@@ -322,7 +322,6 @@ export default {
                 "Elle n'arrive pas. L'état de la synchronisation, en haut de la page, dit pourquoi.",
         },
         signInToLoad: "Reconnectez-vous pour continuer le chargement.",
-        unableLoadSync: "Impossible de charger la synchronisation locale.",
         persistenceLimited:
             "Le stockage du navigateur (OPFS/SQLite) n'est pas disponible. L'espace de travail ne fonctionne qu'en ligne avec ce navigateur.",
         outboxCommitFailed: {

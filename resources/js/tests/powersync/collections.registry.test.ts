@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wirePowerSyncCollections } from '../../powersync/collections.registry';
 import {
     collectionRefs,
-    errorMessage,
     failedLists,
+    hasUnreadableRows,
     powerSyncDbRef,
     programsDeserializationError,
 } from '../../powersync/powersync-runtime-state';
@@ -46,7 +46,7 @@ afterEach(() => {
     for (const collection of Object.values(collectionRefs)) {
         collection.value = null;
     }
-    errorMessage.value = '';
+    hasUnreadableRows.value = false;
     failedLists.value = new Set();
     powerSyncDbRef.value = null;
     vi.mocked(Sentry.captureException).mockClear();
@@ -94,7 +94,7 @@ it('reads the rows of the local database through the schema', async () => {
     await vi.waitFor(() => expect(collectionRefs.trips.value?.isReady()).toBe(true));
 
     expect(collectionRefs.trips.value?.get('trip-1')?.scheduled_departure_at).toEqual(new Date('2026-07-01T14:00:00Z'));
-    expect(errorMessage.value).toBe('');
+    expect(hasUnreadableRows.value).toBe(false);
 });
 
 it.each([
@@ -103,7 +103,7 @@ it.each([
 ])('reports a row of $table that cannot be read', async ({ table, isProgramsError }) => {
     wirePowerSyncCollections(fakeDatabase({ [table]: [{ id: 'row-1', name: 12 }] }));
 
-    await vi.waitFor(() => expect(errorMessage.value).not.toBe(''));
+    await vi.waitFor(() => expect(hasUnreadableRows.value).toBe(true));
 
     expect(programsDeserializationError.value !== null).toBe(isProgramsError);
 });

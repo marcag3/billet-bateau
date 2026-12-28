@@ -8,6 +8,7 @@ import AppSyncPendingNotice from '../../components/molecules/AppSyncPendingNotic
 import { useServerOutOfReach } from '../../composables/useServerOutOfReach';
 import { hasBootstrappedCollection, outboxPendingCount } from '../../powersync/powersync-runtime-state';
 import { watchServerAnswer } from '../../powersync/server-answer';
+import { AppServerSyncError } from '../../powersync/sync-error';
 import { recordSyncStatus, resetSyncFacts, trackBrowserOnline } from '../../powersync/sync-health-state';
 import { quasarOptions } from '../../quasar.options';
 import { useAuthStore } from '../../store/auth.store';
@@ -20,7 +21,7 @@ const NOT_ARRIVING = 'A technical problem keeps the server data from arriving.';
 
 let wrapper: VueWrapper;
 let isOnline: boolean;
-let server: 'answers' | 'fails' | 'refuses' | 'hangs';
+let server: 'answers' | 'fails' | 'refuses' | 'hangs' | 'wifi';
 let status: Partial<SyncStatus>;
 let watching: AbortController;
 const requestUpload = vi.fn();
@@ -80,7 +81,11 @@ beforeEach(() => {
             return new Promise(() => undefined);
         }
 
-        return Promise.resolve(new Response(null, { status: server === 'fails' ? 503 : 200 }));
+        if (server === 'wifi') {
+            return Promise.resolve(new Response('<html>Sign in to the Wi-Fi</html>'));
+        }
+
+        return Promise.resolve(Response.json({}, { status: server === 'fails' ? 503 : 200 }));
     }));
     useAuthStore().$patch({ user: { id: 'user' } as never, isAuthenticated: true });
     trackBrowserOnline();
@@ -144,8 +149,8 @@ describe.each([
         expect(wrapper.find('.needs-server').exists()).toBe(false);
     });
 
-    it('says calmly that the network is missing when the app server does not answer either', async () => {
-        server = 'refuses';
+    it.each(['refuses', 'wifi'] as const)('says calmly that the network is missing when the app server does not answer either (%s)', async (state) => {
+        server = state;
         await failFor(5);
         expect(notice()).toContain('NETWORK');
         expect(header()).toBe('Sync status. Offline');
@@ -239,6 +244,49 @@ it('does not tell that changes wait for the network when only the sync service i
     const menu = await openMenu();
     expect(menu).toContain('Changes are waiting to be sent');
     expect(menu).not.toMatch(/when the network is back|not leaving this device/);
+});
+
+describe('when something answers our own requests in place of the app server', () => {
+    const intercepted = new AppServerSyncError('gateway', 'Failed to fetch /api');
+
+    async function receiveFor(seconds: number, errors: Partial<SyncStatus>): Promise<void> {
+        for (let elapsed = 0; elapsed < seconds; elapsed += 5) {
+            await report({ connecting: true });
+            await report({ connecting: false, ...errors });
+            await vi.advanceTimersByTimeAsync(5_000);
+        }
+        await settleDialogs();
+    }
+
+    beforeEach(() => report({ hasSynced: true }));
+
+    it.each([
+        ['and nothing waits', 0, { downloadError: intercepted }],
+        ['in place of the sync service too', 0, { downloadError: new Error('Unexpected token < in JSON') }],
+        ['and changes wait', 1, { downloadError: CUT, uploadError: intercepted }],
+    ])('the page of a Wi-Fi is a missing network, not a failure, %s', async (_case, waiting, errors) => {
+        outboxPendingCount.value = waiting;
+        server = 'wifi';
+        await receiveFor(60, errors);
+
+        expect(header()).toMatch(/^Sync status\. Offline/);
+        expect(redMark()).toBe(false);
+        expect(await openMenu()).not.toContain(NOT_ARRIVING);
+        expect(requestUpload).not.toHaveBeenCalled();
+
+        // Not at once: PowerSync has not tried again yet.
+        server = 'answers';
+        await receiveFor(10, errors);
+        expect(redMark()).toBe(false);
+    });
+
+    it('its proxy is a failure once it lasts', async () => {
+        server = 'fails';
+        await receiveFor(30, { downloadError: intercepted });
+
+        expect(header()).toContain('Saved data only');
+        expect(await openMenu()).toContain(NOT_ARRIVING);
+    });
 });
 
 describe('changes that wait while the sync service is down', () => {

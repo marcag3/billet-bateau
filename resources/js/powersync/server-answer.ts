@@ -1,5 +1,5 @@
 import { watch } from "vue";
-import { fetchFromServer } from "../services/http.client";
+import { probeServer, ServerUnreachableError } from "../services/http.client";
 import { needsServerAnswer } from "./sync-health";
 import { recordSyncFacts, syncFacts } from "./sync-health-state";
 
@@ -11,18 +11,17 @@ const ASK_INTERVAL_MS = 5_000;
 
 const ANSWER_TIMEOUT_MS = 10_000;
 
-/** Whether anything answers, even with an error: the network is then there. */
+/**
+ * Whether the app server answers, even with an error: the network is then there. The login page of a Wi-Fi is no
+ * network for the app.
+ */
 async function doesServerAnswer(): Promise<boolean> {
     try {
-        await fetchFromServer(HEALTH_URL, {
-            method: "HEAD",
-            cache: "no-store",
-            signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
-        });
+        await probeServer(HEALTH_URL, ANSWER_TIMEOUT_MS);
 
         return true;
-    } catch {
-        return false;
+    } catch (error) {
+        return !(error instanceof ServerUnreachableError);
     }
 }
 

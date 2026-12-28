@@ -211,7 +211,7 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
 
     runtimeState.persistenceUnavailable.value = false;
     runtimeState.isStartScriptMissing.value = false;
-    runtimeState.errorMessage.value = "";
+    runtimeState.hasUnreadableRows.value = false;
     resetSyncFacts();
 }
 
@@ -294,14 +294,14 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     await attachProgramScopeStreamSubscription();
 
     runtimeState.hasBootstrappedCollection.value = true;
-    runtimeState.errorMessage.value = "";
+    runtimeState.hasUnreadableRows.value = false;
     applyCurrentPowerSyncStatus(db);
 }
 
 async function startAppPowerSync(): Promise<void> {
     runtimeState.persistenceUnavailable.value = false;
     runtimeState.isStartScriptMissing.value = false;
-    runtimeState.errorMessage.value = "";
+    runtimeState.hasUnreadableRows.value = false;
 
     try {
         const authenticatedUserId = await resolveAuthenticatedUserId();
@@ -325,10 +325,6 @@ async function startAppPowerSync(): Promise<void> {
         await closeAppPowerSync(false);
         runtimeState.persistenceUnavailable.value = true;
         runtimeState.isStartScriptMissing.value = isMissingScriptError(error);
-        runtimeState.errorMessage.value =
-            error instanceof Error
-                ? error.message
-                : runtimeState.loadFailedMessage;
     } finally {
         runtimeState.isLoading.value = false;
     }

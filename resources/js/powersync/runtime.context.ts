@@ -6,7 +6,6 @@ import {
     activeProgramIdRef,
     collectionRefs,
     currentUserIdRef,
-    errorMessage,
     failedLists,
     hasBootstrappedCollection,
     initialUserScopeSyncComplete,
@@ -29,7 +28,6 @@ export type AppPowerSyncContext = {
     teardownAppPowerSync: typeof teardownAppPowerSync;
     countOutboxWrites: typeof countOutboxWrites;
     isLoading: Ref<boolean>;
-    errorMessage: Ref<string>;
     failedLists: typeof failedLists;
     programsDeserializationError: Ref<unknown>;
     hasBootstrappedCollection: Ref<boolean>;
@@ -50,7 +48,6 @@ const appPowerSyncContext: AppPowerSyncContext = {
     teardownAppPowerSync,
     countOutboxWrites,
     isLoading,
-    errorMessage,
     failedLists,
     programsDeserializationError,
     hasBootstrappedCollection,

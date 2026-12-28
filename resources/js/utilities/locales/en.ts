@@ -313,7 +313,6 @@ export default {
                 "It is not arriving. The sync status, at the top of the page, tells why.",
         },
         signInToLoad: "Sign in again to continue loading.",
-        unableLoadSync: "Unable to load local sync.",
         persistenceLimited:
             "Browser storage (OPFS/SQLite) is unavailable. The workspace works online only until you use a supported browser.",
         outboxCommitFailed: {

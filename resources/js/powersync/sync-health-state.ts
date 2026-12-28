@@ -2,8 +2,8 @@ import type { SyncStatus } from "@powersync/common";
 import { computed, shallowRef, watch } from "vue";
 import { useAuthStore } from "../store/auth.store";
 import {
-    errorMessage,
     hasBootstrappedCollection,
+    hasUnreadableRows,
     outboxPendingCount,
     persistenceUnavailable,
 } from "./powersync-runtime-state";
@@ -60,7 +60,7 @@ function completeFacts(reported: ReportedFacts): SyncFacts {
         ...reported,
         hasStarted: hasBootstrappedCollection.value,
         hasStartFailed:
-            persistenceUnavailable.value || errorMessage.value.length > 0,
+            persistenceUnavailable.value || hasUnreadableRows.value,
         isSessionExpired: useAuthStore().requiresReauthentication,
         queueBlockedSince:
             uploadQueueBlock.value?.serverAnswered === true
@@ -131,7 +131,11 @@ function hasDownloadFault(facts: SyncFacts): boolean {
     const isSyncServiceDown =
         !facts.isConnected && facts.serverAnswers === true;
 
-    return facts.isBrowserOnline && (!isCut || isSyncServiceDown);
+    return (
+        facts.isBrowserOnline &&
+        facts.serverAnswers !== false &&
+        (!isCut || isSyncServiceDown)
+    );
 }
 
 function hasTrouble(facts: SyncFacts): boolean {

@@ -9,7 +9,6 @@ import { translate } from "../utilities/i18n";
 
 export const DB_FILENAME = "billbateau-app-v26.db";
 
-export const loadFailedMessage = translate("sync.unableLoadSync");
 export const persistenceLimitedMessage = translate("sync.persistenceLimited");
 
 export type PowerSyncCollectionRefs = {
@@ -21,8 +20,8 @@ export const collectionRefs = Object.fromEntries(
 ) as PowerSyncCollectionRefs;
 
 export const isLoading = ref(true);
-/** Technical detail, not worded for the screen. */
-export const errorMessage = ref("");
+/** True when a list received a row that it cannot read. The console has the error. */
+export const hasUnreadableRows = ref(false);
 export const programsDeserializationError = ref<unknown>(null);
 export const hasBootstrappedCollection = ref(false);
 /**

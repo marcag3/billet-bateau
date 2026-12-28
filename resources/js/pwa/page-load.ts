@@ -1,7 +1,7 @@
 import { shallowRef } from "vue";
 import type { RouteLocationNormalized, Router } from "vue-router";
 import { swConfig } from "../routes/app";
-import { fetchFromServer, ServerUnreachableError } from "../services/http.client";
+import { probeServer, ServerUnreachableError } from "../services/http.client";
 import {
     clearChunkReloadGuard,
     isChunkStored,
@@ -31,15 +31,9 @@ export const pageLoadFailure = shallowRef<PageLoadFailure | null>(null);
  */
 async function isServerAnswering(): Promise<boolean> {
     try {
-        const response = await fetchFromServer(swConfig.url(), {
-            cache: "no-store",
-            signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-        });
+        await probeServer(swConfig.url(), PROBE_TIMEOUT_MS);
 
-        return (
-            response.ok &&
-            response.headers.get("Content-Type")?.includes("json") === true
-        );
+        return true;
     } catch {
         return false;
     }

@@ -6,9 +6,8 @@ import {
 } from "./collection-factories";
 import {
     collectionRefs,
-    errorMessage,
     failedLists,
-    loadFailedMessage,
+    hasUnreadableRows,
     powerSyncDbRef,
     programsDeserializationError,
 } from "./powersync-runtime-state";
@@ -43,8 +42,7 @@ export function wirePowerSyncCollections(db: PowerSyncDatabase): void {
                     programsDeserializationError.value = error;
                 }
                 console.error("PowerSync collection deserialization failed:", error);
-                errorMessage.value =
-                    error instanceof Error ? error.message : loadFailedMessage;
+                hasUnreadableRows.value = true;
             },
             onLoadFailed: (error) => {
                 if (isOpen()) {
