@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { send as sendLink } from '../actions/App/Http/Controllers/Api/CustomerLinkController';
@@ -23,6 +23,7 @@ import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
 import AppForm from '../components/ui/AppForm.vue';
 import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
+import { useSentence } from '../composables/useSentence';
 import { createForgotPasswordFormSchema, type ForgotPasswordFormValues } from '../models/auth.validation';
 import { postPublicJson } from '../services/publicApi';
 import { describeError } from '../utilities/describe-error';
@@ -31,11 +32,11 @@ import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 const { t, locale } = useI18n();
 usePublicPageTitle(() => t('publicCustomerLogin.title'));
 
-const errorMessage = ref('');
+const errorMessage = useSentence();
 const sentTo = ref('');
 
 const { handleSubmit, defineField, isSubmitting } = useForm<ForgotPasswordFormValues>({
-    validationSchema: createForgotPasswordFormSchema(t),
+    validationSchema: computed(() => createForgotPasswordFormSchema(t)),
     initialValues: { email: '' },
 });
 const [email, emailProps] = createQuasarFieldBinder(defineField)('email');
@@ -50,7 +51,7 @@ const onSubmit = handleSubmit(async (values) => {
         });
         sentTo.value = values.email.trim();
     } catch (error) {
-        errorMessage.value = describeError(error, t('publicCustomerLogin.failed'));
+        errorMessage.value = () => describeError(error, t('publicCustomerLogin.failed'));
     }
 });
 </script>

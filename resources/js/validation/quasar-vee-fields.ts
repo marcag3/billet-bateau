@@ -1,5 +1,11 @@
 import type { FormContext, GenericObject, Path } from 'vee-validate';
-import type { MaybeRefOrGetter } from 'vue';
+import { ref, toValue, type MaybeRefOrGetter, type Ref } from 'vue';
+
+/**
+ * What the server refused, by field. The error shows while the field holds that value: `setErrors()` of vee-validate
+ * would lose it as soon as the form is checked again, when another field or the language changes.
+ */
+export type RefusedFields = Record<string, { value: unknown; message: string }>;
 
 /**
  * Bind vee-validate `defineField` to Quasar input props (`error`, `errorMessage`).
@@ -9,13 +15,18 @@ import type { MaybeRefOrGetter } from 'vue';
 export function createQuasarFieldBinder<
     TValues extends GenericObject = GenericObject,
     TOutput extends GenericObject = TValues,
->(defineField: FormContext<TValues, TOutput>['defineField']) {
+>(defineField: FormContext<TValues, TOutput>['defineField'], refusedFields: Ref<RefusedFields> = ref({})) {
     return function quasarField<TPath extends Path<TValues>>(path: MaybeRefOrGetter<TPath>) {
-        return defineField(path, (state) => ({
-            props: {
-                error: state.touched && state.errors.length > 0,
-                errorMessage: state.errors[0] ?? '',
-            },
-        }));
+        return defineField(path, (state) => {
+            const refused = refusedFields.value[toValue(path)];
+            const refusal = refused?.value === state.value ? refused?.message : undefined;
+
+            return {
+                props: {
+                    error: (state.touched && state.errors.length > 0) || refusal !== undefined,
+                    errorMessage: state.errors[0] ?? refusal ?? '',
+                },
+            };
+        });
     };
 }

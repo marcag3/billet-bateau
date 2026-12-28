@@ -141,7 +141,7 @@ async function onConfirmCancel(): Promise<void> {
                     : { name: 'public.home' },
         };
     } catch (error) {
-        errorMessage.value = describeError(error, t('publicBookingCancel.cancelFailed'));
+        errorMessage.value = () => describeError(error, t('publicBookingCancel.cancelFailed'));
     } finally {
         isSubmitting.value = false;
     }

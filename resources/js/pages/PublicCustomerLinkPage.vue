@@ -60,6 +60,7 @@ import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { toPublicBookingPreview, type PublicBookingPreview } from '../composables/usePublicBookingPreview';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
+import { useSentence } from '../composables/useSentence';
 import { requestErrorStatus } from '../services/http.client';
 import { postPublicJson } from '../services/publicApi';
 import { describeError } from '../utilities/describe-error';
@@ -90,7 +91,7 @@ const isDone = ref(false);
 const isLoadFailed = ref(false);
 const link = ref<LinkPreview | null>(null);
 const reason = ref('');
-const errorMessage = ref('');
+const errorMessage = useSentence();
 
 /** After the `#`, which the browser never sends to the server. */
 const token = computed(() => route.hash.replace(/^#/, ''));
@@ -109,7 +110,7 @@ function refuse(refusal: string): void {
     link.value = null;
     isLoadFailed.value = false;
     reason.value = refusal;
-    errorMessage.value = t(REASON_KEYS[refusal] ?? 'publicCustomerLink.invalidLink');
+    errorMessage.value = () => t(REASON_KEYS[refusal] ?? 'publicCustomerLink.invalidLink');
 }
 
 /** Too many requests say nothing about the link: it works again a minute later. */
@@ -147,7 +148,7 @@ async function load(): Promise<void> {
         link.value = null;
         isLoadFailed.value = true;
         reason.value = '';
-        errorMessage.value = failureMessage(error, t('publicCustomerLink.loadFailed'));
+        errorMessage.value = () => failureMessage(error, t('publicCustomerLink.loadFailed'));
     } finally {
         isLoading.value = false;
     }
@@ -165,7 +166,7 @@ async function onUse(): Promise<void> {
             // The delay passed while the page was open: read the reason again. The card, with its button, stays meanwhile.
             await load();
         } else {
-            errorMessage.value = failureMessage(error, t('publicCustomerLink.useFailed'));
+            errorMessage.value = () => failureMessage(error, t('publicCustomerLink.useFailed'));
         }
     } finally {
         isSubmitting.value = false;

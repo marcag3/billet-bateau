@@ -29,13 +29,14 @@ import type { QBtn, QInput } from 'quasar';
 import { useForm } from 'vee-validate';
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useSentence } from '../../composables/useSentence';
 import {
     createPublicBookingEmailFormSchema,
     type PublicBookingEmailFormValues,
 } from '../../models/public-booking/public-booking.validation';
 import { JsonRequestError } from '../../services/http.client';
 import { describeError } from '../../utilities/describe-error';
-import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
+import { createQuasarFieldBinder, type RefusedFields } from '../../validation/quasar-vee-fields';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
 import AppForm from '../ui/AppForm.vue';
 import AppSubmitButton from '../ui/AppSubmitButton.vue';
@@ -56,19 +57,21 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const isCorrecting = ref(false);
-const errorMessage = ref('');
-const statusMessage = ref('');
+const errorMessage = useSentence();
+const statusMessage = useSentence();
+const refusedFields = ref<RefusedFields>({});
 const inputRef = useTemplateRef<QInput>('inputRef');
 const correctButtonRef = useTemplateRef<QBtn>('correctButtonRef');
 
-const { handleSubmit, defineField, resetForm, setErrors } = useForm<PublicBookingEmailFormValues>({
+const { handleSubmit, defineField, resetForm } = useForm<PublicBookingEmailFormValues>({
     validationSchema: computed(() => createPublicBookingEmailFormSchema(t)),
 });
-const [newEmail, newEmailProps] = createQuasarFieldBinder(defineField)('contact_email');
+const [newEmail, newEmailProps] = createQuasarFieldBinder(defineField, refusedFields)('contact_email');
 
 function clearMessages(): void {
     errorMessage.value = '';
     statusMessage.value = '';
+    refusedFields.value = {};
 }
 
 async function openForm(): Promise<void> {
@@ -88,11 +91,12 @@ async function closeForm(): Promise<void> {
 
 async function onResend(): Promise<void> {
     clearMessages();
+    const { email } = props;
     try {
         await props.resend();
-        statusMessage.value = t('publicBooking.emailResent', { email: props.email });
+        statusMessage.value = () => t('publicBooking.emailResent', { email });
     } catch (error) {
-        errorMessage.value = describeError(error, t('publicBooking.emailRequestFailed'));
+        errorMessage.value = () => describeError(error, t('publicBooking.emailRequestFailed'));
         emit('refused');
     }
 }
@@ -101,14 +105,15 @@ const send = handleSubmit(async ({ contact_email: email }) => {
     const isSameAddress = email.toLowerCase() === props.email.trim().toLowerCase();
     try {
         await props.correct(email);
-        statusMessage.value = t(isSameAddress ? 'publicBooking.emailResent' : 'publicBooking.emailCorrected', { email });
+        statusMessage.value = () =>
+            t(isSameAddress ? 'publicBooking.emailResent' : 'publicBooking.emailCorrected', { email });
         await closeForm();
     } catch (error) {
         const refusedEmail = error instanceof JsonRequestError ? error.fieldErrors.contact_email?.[0] : undefined;
         if (refusedEmail !== undefined) {
-            setErrors({ contact_email: refusedEmail });
+            refusedFields.value = { contact_email: { value: newEmail.value, message: refusedEmail } };
         } else {
-            errorMessage.value = describeError(error, t('publicBooking.emailRequestFailed'));
+            errorMessage.value = () => describeError(error, t('publicBooking.emailRequestFailed'));
             emit('refused');
         }
     }

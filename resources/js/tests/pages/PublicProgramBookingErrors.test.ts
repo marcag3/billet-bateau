@@ -238,6 +238,38 @@ describe('errors of a public booking', () => {
         await vi.waitFor(() => expect(errorsOf(wrapper)).toEqual([]));
     });
 
+    it('keeps the refusal of the server at its field when the guest changes the language', async () => {
+        const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });
+        const errors = { contact_email: ['Trop de réservations.'], 'custom_answers.0': ['Réponse trop longue.'] };
+        mocks.postPublicJson.mockRejectedValue(new JsonRequestError('Trop de réservations.', 422, errors));
+        await book(wrapper);
+        // Its new sentence tells when the form was checked again.
+        await wrapper.get('[aria-label="Nom du contact"]').setValue('');
+        await vi.waitFor(() => expect(errorsOf(wrapper)).toContain('Le nom du contact est requis.'));
+
+        i18n.global.locale.value = 'en';
+
+        await vi.waitFor(() =>
+            expect(errorsOf(wrapper)).toEqual(['Contact name is required.', 'Trop de réservations.', 'Réponse trop longue.']),
+        );
+        expect(wrapper.get('input[type="email"]').attributes('aria-invalid')).toBe('true');
+
+        await wrapper.get('input[type="email"]').setValue('other@example.com');
+        await vi.waitFor(() => expect(errorsOf(wrapper)).toEqual(['Contact name is required.', 'Réponse trop longue.']));
+    });
+
+    it('says again in the new language why the booking failed', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });
+        mocks.postPublicJson.mockRejectedValue(new JsonRequestError('Server Error', 500));
+        await book(wrapper);
+
+        i18n.global.locale.value = 'en';
+        await flushPromises();
+
+        expect(wrapper.get('form .q-banner[role="alert"]').text()).toBe(en.publicBooking.bookFailed);
+    });
+
     it('shows a refusal that has no field above the buttons', async () => {
         const wrapper = await openStep(3, { contact: CONTACT, answer: 'Non' });
         const errors = { ticket_quantities: ['Plus assez de places.'] };

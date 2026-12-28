@@ -201,6 +201,42 @@ describe('a booking on hold', () => {
         expect(emailField(wrapper).element.value).toBe('julie@example.com');
     });
 
+    it('says again in the new language what became of the email', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const wrapper = await openBooking();
+        onServer = { ...pending, contact_email: 'julie@example.com' };
+        await correctTo(wrapper, 'julie@example.com');
+        await vi.waitFor(() => expect(status(wrapper)).toContain('Adresse corrigée'));
+
+        wrapper.vm.$i18n.locale = 'en';
+        await flushPromises();
+        expect(status(wrapper)).toBe(en.publicBooking.emailCorrected.replace('{email}', 'julie@example.com'));
+
+        answers[RESEND] = () => {
+            throw new JsonRequestError('Server Error', 500);
+        };
+        await press(wrapper, 'Send the email again');
+        wrapper.vm.$i18n.locale = 'fr';
+        await flushPromises();
+        expect(wrapper.findAll('[role="alert"]').map((alert) => alert.text())).toContain(fr.publicBooking.emailRequestFailed);
+    });
+
+    it('keeps the refusal of an address at its field when the guest changes the language', async () => {
+        const wrapper = await openBooking();
+        answers[CORRECT] = () => {
+            throw refusal({ contact_email: ['Cette adresse courriel a déjà 2 réservations à venir.'] });
+        };
+        await correctTo(wrapper, 'julie@example.com');
+        await vi.waitFor(() => expect(wrapper.text()).toContain('a déjà 2 réservations'));
+
+        wrapper.vm.$i18n.locale = 'en';
+        await vi.waitFor(() => expect(button(wrapper, 'Save and send')).toBeDefined());
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('a déjà 2 réservations');
+        expect(emailField(wrapper).attributes('aria-invalid')).toBe('true');
+    });
+
     it('gives the focus back when the guest gives up the correction', async () => {
         const wrapper = await openBooking();
         await press(wrapper, "Corriger l'adresse");

@@ -85,6 +85,7 @@ import { useCustomerSession } from '../composables/useCustomerSession';
 import { useHoldRefresh } from '../composables/useHoldRefresh';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
+import { useSentence } from '../composables/useSentence';
 import type { BookingTripOption } from '../models/public-booking/public-booking.types';
 import { JsonRequestError, requestErrorStatus } from '../services/http.client';
 import { describeError } from '../utilities/describe-error';
@@ -106,7 +107,7 @@ const { bookings, load, loadTrips, changeTrip, reduce, confirm, cancel } = useCu
 usePublicPageTitle(() => t('publicCustomerBookings.title'));
 
 const isLoading = ref(true);
-const loadError = ref('');
+const loadError = useSentence();
 const isSaving = ref(false);
 const confirmingId = ref('');
 /** The time to confirm a booking passed while the page was open. */
@@ -123,7 +124,7 @@ let dialogOpener: FocusedPlace | null = null;
 const selected = ref<CustomerBooking | null>(null);
 const selectedId = computed(() => selected.value?.summary.id ?? '');
 const trips = ref<BookingTripOption[] | null>(null);
-const dialogError = ref('');
+const dialogError = useSentence();
 
 /** The one that runs out first on top. */
 const onHold = computed(() =>
@@ -166,7 +167,7 @@ async function refresh(): Promise<void> {
         await load();
     } catch (error) {
         if (!leaveIfSignedOut(error)) {
-            loadError.value = describeError(error, t('publicCustomerBookings.loadFailed'));
+            loadError.value = () => describeError(error, t('publicCustomerBookings.loadFailed'));
         }
     } finally {
         isLoading.value = false;
@@ -320,7 +321,7 @@ function holdRefusalMessage(error: unknown): string {
 
 async function showRefusal(error: unknown, refusalMessage: (error: unknown) => string): Promise<void> {
     if (error instanceof JsonRequestError && error.fieldErrors.trip_id !== undefined) {
-        dialogError.value = t('publicCustomerBookings.tripRefused');
+        dialogError.value = () => t('publicCustomerBookings.tripRefused');
         selected.value = bookings.value.find(({ summary }) => summary.id === selectedId.value) ?? selected.value;
         await refreshTrips();
         return;
@@ -357,8 +358,8 @@ async function refreshTrips(): Promise<void> {
     try {
         trips.value = await loadTrips(selectedId.value);
     } catch (error) {
-        if (!leaveIfSignedOut(error)) {
-            dialogError.value ||= describeError(error, t('publicCustomerBookings.tripsFailed'));
+        if (!leaveIfSignedOut(error) && dialogError.value === '') {
+            dialogError.value = () => describeError(error, t('publicCustomerBookings.tripsFailed'));
         }
     }
 }

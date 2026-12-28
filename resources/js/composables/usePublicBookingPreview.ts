@@ -2,6 +2,7 @@ import { onMounted, ref, watch, type Ref } from 'vue';
 import { requestErrorStatus } from '../services/http.client';
 import { fetchPublicJson } from '../services/publicApi';
 import { describeError } from '../utilities/describe-error';
+import { useSentence } from './useSentence';
 
 export type PublicBookingPreview = {
     id: string;
@@ -50,7 +51,7 @@ export function usePublicBookingPreview(options: {
     const loading = ref(true);
     /** The booking may load on another try, unlike one that the server refuses. Kept until the next answer. */
     const isLoadFailed = ref(false);
-    const errorMessage = ref('');
+    const errorMessage = useSentence();
     const preview = ref<PublicBookingPreview | null>(null);
 
     async function loadPreview(): Promise<void> {
@@ -60,7 +61,7 @@ export function usePublicBookingPreview(options: {
         const token = options.token.value;
         if (token.length !== PUBLIC_BOOKING_TOKEN_LENGTH) {
             isLoadFailed.value = false;
-            errorMessage.value = options.reasonToMessage('invalid');
+            errorMessage.value = () => options.reasonToMessage('invalid');
             loading.value = false;
             return;
         }
@@ -75,16 +76,16 @@ export function usePublicBookingPreview(options: {
             isLoadFailed.value = false;
             errorMessage.value = '';
             if (payload.valid !== true) {
-                errorMessage.value = options.reasonToMessage(String(payload.reason ?? 'invalid'));
+                errorMessage.value = () => options.reasonToMessage(String(payload.reason ?? 'invalid'));
                 return;
             }
 
             preview.value = toPublicBookingPreview(payload.data ?? {});
         } catch (error) {
-            isLoadFailed.value = requestErrorStatus(error) !== 404;
-            errorMessage.value = isLoadFailed.value
-                ? describeError(error, options.loadFailedMessage())
-                : options.reasonToMessage('invalid');
+            const isMissing = requestErrorStatus(error) === 404;
+            isLoadFailed.value = !isMissing;
+            errorMessage.value = () =>
+                isMissing ? options.reasonToMessage('invalid') : describeError(error, options.loadFailedMessage());
         } finally {
             loading.value = false;
         }

@@ -279,3 +279,116 @@ describe('the title of the tab', () => {
         expect(document.title).toBe('Billet Bateau');
     });
 });
+
+describe.each([
+    ['fr', 'en'],
+    ['en', 'fr'],
+] as const)('an error already shown when the guest goes from %s to %s', (from, to) => {
+    const before = pages[from] as typeof fr;
+    const after = pages[to] as typeof fr;
+
+    beforeEach(() => {
+        setLocale(from);
+        document.head.innerHTML = '<meta name="application-name" content="Billet Bateau">';
+    });
+
+    async function changeLanguage(locale: 'fr' | 'en'): Promise<void> {
+        setLocale(locale);
+        await flushPromises();
+    }
+
+    it.each(loads)('follows the language, and is reported once: %s', async (_name, page, failure, props) => {
+        serverAnswers({ read: outage });
+        const wrapper = await open(page, props);
+        expect(wrapper.text()).toContain(failure(before));
+        const retry = wrapper.findAll('button').find((button) => button.text() === before.publicCustomerBookings.retry)!;
+        retry.element.focus();
+
+        await changeLanguage(to);
+
+        expect(wrapper.text()).toContain(failure(after));
+        expect(wrapper.text()).not.toContain(failure(before));
+        expect(document.title).not.toContain(failure(before));
+        expect(document.activeElement).toBe(retry.element);
+        expect(retry.text()).toBe(after.publicCustomerBookings.retry);
+
+        await changeLanguage(from);
+        await changeLanguage(to);
+
+        expect(wrapper.text()).toContain(failure(after));
+        expect(Sentry.captureException).toHaveBeenCalledOnce();
+    });
+
+    it.each(loads)('says again that the server is out of reach instead of %s', async (_name, page, _failure, props) => {
+        serverAnswers({ read: noNetwork });
+        const wrapper = await open(page, props);
+
+        await changeLanguage(to);
+
+        expect(wrapper.text()).toContain(after.connection.serverUnreachable);
+    });
+
+    it.each(changes)('follows the language after a button: %s', async (_name, page, textsOf) => {
+        serverAnswers({ read: booking, change: outage });
+        const wrapper = await open(page);
+        await press(wrapper, textsOf(before)[0]);
+
+        await changeLanguage(to);
+
+        expect(wrapper.text()).toContain(textsOf(after)[1]);
+        expect(wrapper.text()).not.toContain(textsOf(before)[1]);
+    });
+
+    it.each(changes)('keeps a sentence of the server, which only the server can translate: %s', async (_name, page, textsOf) => {
+        serverAnswers({ read: booking, change: refusal });
+        const wrapper = await open(page);
+        await press(wrapper, textsOf(before)[0]);
+
+        await changeLanguage(to);
+
+        expect(wrapper.text()).toContain('This trip has already departed.');
+    });
+
+    it.each<[string, Component, string, (texts: typeof fr) => string]>([
+        ['a used link', PublicCustomerLinkPage, 'used', (texts) => texts.publicCustomerLink.linkUsed],
+        ['an unknown link', PublicCustomerLinkPage, 'invalid', (texts) => texts.publicCustomerLink.invalidLink],
+        ['a cancellation too late', PublicBookingCancelPage, 'past_departure', (texts) => texts.publicBookingCancel.pastDeparture],
+        ['a confirmation too late', PublicBookingConfirmPage, 'past_deadline', (texts) => texts.publicBookingConfirm.pastDeadline],
+    ])('changes with the title of the tab: %s', async (_name, page, reason, sentence) => {
+        serverAnswers({ read: () => Response.json({ valid: false, reason }) });
+        const wrapper = await open(page);
+
+        await changeLanguage(to);
+
+        expect(wrapper.get('h1').text()).toBe(sentence(after));
+        expect(document.title).toBe(`${sentence(after)} – Billet Bateau`);
+    });
+
+    it('says again why the link of a customer was not used', async () => {
+        serverAnswers({ read: outage, change: link });
+        const wrapper = await open(PublicCustomerLinkPage);
+        serverAnswers({ read: tooMany });
+        await press(wrapper, before.publicCustomerLink.signInButton);
+        expect(wrapper.text()).toContain(before.publicCustomerLink.tooMany);
+
+        await changeLanguage(to);
+
+        expect(wrapper.text()).toContain(after.publicCustomerLink.tooMany);
+    });
+
+    it('says again what is wrong in the sign-in form, then why the link is not sent', async () => {
+        serverAnswers({ read: outage });
+        const wrapper = await open(PublicCustomerLoginPage);
+        await wrapper.get('form').trigger('submit');
+        await vi.waitFor(() => expect(wrapper.text()).toContain(before.auth.validationRequired));
+
+        await changeLanguage(to);
+        await vi.waitFor(() => expect(wrapper.text()).toContain(after.auth.validationRequired));
+
+        await wrapper.get('input[type="email"]').setValue('marie@example.com');
+        await wrapper.get('form').trigger('submit');
+        await vi.waitFor(() => expect(wrapper.text()).toContain(after.publicCustomerLogin.failed));
+        await changeLanguage(from);
+        expect(wrapper.text()).toContain(before.publicCustomerLogin.failed);
+    });
+});

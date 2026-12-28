@@ -117,7 +117,7 @@ async function onConfirm(): Promise<void> {
         await postPublicJson(confirmAttendance.url(token.value), {});
         preview.value = { ...preview.value, attendanceConfirmed: true };
     } catch (error) {
-        errorMessage.value = describeError(error, t('publicBookingConfirm.confirmFailed'));
+        errorMessage.value = () => describeError(error, t('publicBookingConfirm.confirmFailed'));
     } finally {
         isSubmitting.value = false;
     }

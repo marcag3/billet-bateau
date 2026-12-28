@@ -60,6 +60,7 @@ import { onMounted, ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
+import { useSentence } from '../composables/useSentence';
 import { fetchPublicJson } from '../services/publicApi';
 import { describeError } from '../utilities/describe-error';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
@@ -82,7 +83,7 @@ const { t } = useI18n();
 usePublicPageTitle(() => null);
 
 const isLoading = ref(true);
-const errorMessage = ref('');
+const errorMessage = useSentence();
 const raw = ref<unknown>(null);
 
 const items = computed((): PublicProgramCard[] => {
@@ -125,7 +126,7 @@ function load(): void {
             raw.value = j;
         })
         .catch((error: unknown) => {
-            errorMessage.value = describeError(error, t('publicHome.loadError'));
+            errorMessage.value = () => describeError(error, t('publicHome.loadError'));
         })
         .finally(() => {
             isLoading.value = false;

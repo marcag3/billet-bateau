@@ -108,6 +108,7 @@ import { useCustomerPrefill } from '../composables/useCustomerPrefill';
 import { useCustomerSession } from '../composables/useCustomerSession';
 import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
+import { useSentence } from '../composables/useSentence';
 import { cleanText } from '../utilities/clean-text';
 import { describeError } from '../utilities/describe-error';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
@@ -129,7 +130,7 @@ import {
     createPublicBookingContactFormSchema,
     type PublicBookingContactFormValues,
 } from '../models/public-booking/public-booking.validation';
-import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
+import { createQuasarFieldBinder, type RefusedFields } from '../validation/quasar-vee-fields';
 import { DEFAULT_COUNTRY_CODE } from '../composables/useCountryOptions';
 import type {
     BookingOptionsPayload,
@@ -167,7 +168,7 @@ const {
 } = usePublicBookingSteps();
 
 const isLoading = ref(true);
-const errorMessage = ref('');
+const errorMessage = useSentence();
 /** Until the next answer: the card stays while the guest tries again. */
 const isLoadFailed = ref(false);
 const program = ref<PublicProgram | null>(null);
@@ -189,7 +190,7 @@ const selectedTripProductId = ref('');
 const selectedTripDateYmd = ref('');
 const ticketQuantities = ref<Record<string, TicketQuantityEntry>>({});
 const countedQuantities = computed(() => countedTicketQuantities(ticketQuantities.value));
-const submitError = ref('');
+const submitError = useSentence();
 const showsTicketErrors = ref(false);
 const noticeKey = ref<'' | 'publicBooking.tripNoLongerOffered' | 'publicBooking.bookingNoLongerShown'>('');
 const bookings = ref<CreatedBookingPayload[]>([]);
@@ -219,14 +220,15 @@ const {
     defineField,
     isSubmitting,
     resetForm,
-    setErrors,
+    values: contactValues,
     validateField,
 } = useForm<PublicBookingContactFormValues>({
     validationSchema: contactSchema,
     initialValues: BLANK_CONTACT,
 });
 
-const quasarField = createQuasarFieldBinder(defineField);
+const refusedFields = ref<RefusedFields>({});
+const quasarField = createQuasarFieldBinder(defineField, refusedFields);
 const [contactName, contactNameProps] = quasarField('contact_name');
 const [contactEmail, contactEmailProps] = quasarField('contact_email');
 const [contactPhone, contactPhoneProps] = quasarField('contact_phone');
@@ -386,15 +388,15 @@ async function load(): Promise<void> {
     errorMessage.value = '';
     isLoadFailed.value = false;
     if (programResult.status === 'rejected') {
-        isLoadFailed.value = requestErrorStatus(programResult.reason) !== 404;
-        errorMessage.value = isLoadFailed.value
-            ? describeError(programResult.reason, t('publicProgram.loadFailed'))
-            : t('publicProgram.notFound');
+        const isMissing = requestErrorStatus(programResult.reason) === 404;
+        isLoadFailed.value = !isMissing;
+        errorMessage.value = () =>
+            isMissing ? t('publicProgram.notFound') : describeError(programResult.reason, t('publicProgram.loadFailed'));
     } else if (!programResult.value.data) {
-        errorMessage.value = t('publicProgram.notFound');
+        errorMessage.value = () => t('publicProgram.notFound');
     } else if (optionsResult.status === 'rejected') {
         isLoadFailed.value = true;
-        errorMessage.value = describeError(optionsResult.reason, t('publicBooking.loadOptionsError'));
+        errorMessage.value = () => describeError(optionsResult.reason, t('publicBooking.loadOptionsError'));
     } else {
         program.value = programResult.value.data;
         restoreBooking(optionsResult.value);
@@ -509,7 +511,7 @@ const book = handleSubmit(async (values) => {
     const { identifier } = props;
     const trip = selectedTrip.value;
     if (trip === undefined) {
-        submitError.value = t('publicBooking.selectTripFirst');
+        submitError.value = () => t('publicBooking.selectTripFirst');
         return;
     }
 
@@ -538,12 +540,12 @@ const book = handleSubmit(async (values) => {
                 await finishBooking((j as { data: CreatedBookingPayload }).data);
             }
         } else {
-            submitError.value = t('publicBooking.bookFailed');
+            submitError.value = () => t('publicBooking.bookFailed');
         }
     } catch (error) {
         if (!(error instanceof JsonRequestError && showRefusedFields(error.fieldErrors))) {
             // Only the program can be missing: a trip or a ticket type that is gone is a refused field.
-            submitError.value =
+            submitError.value = () =>
                 requestErrorStatus(error) === 404
                     ? t('publicBooking.programClosed')
                     : describeError(error, t('publicBooking.bookFailed'));
@@ -558,7 +560,7 @@ function showRefusedFields(errors: Record<string, string[]>): boolean {
         const field = CONTACT_FIELDS.find((name) => name === key);
         const answerIndex = /^custom_answers\.(\d+)$/.exec(key)?.[1];
         if (field !== undefined) {
-            setErrors({ [field]: message });
+            refusedFields.value[field] = { value: contactValues[field], message };
         } else if (answerIndex !== undefined && Number(answerIndex) < customQuestions.value.length) {
             refusedAnswers.value[Number(answerIndex)] = message;
         } else {
@@ -571,6 +573,7 @@ function showRefusedFields(errors: Record<string, string[]>): boolean {
 /** Shows the errors of the contact and of the questions together. */
 async function onContactSubmit(event?: Event): Promise<void> {
     submitError.value = '';
+    refusedFields.value = {};
     refusedAnswers.value = {};
     showsAnswerErrors.value = true;
     await book(event);
