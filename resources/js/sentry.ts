@@ -1,5 +1,6 @@
 import type { App } from "vue";
 import * as Sentry from "@sentry/vue";
+import { addDebugImages } from "./sentry-debug-images";
 
 const sensitiveKeyDenyList = { deny: ["forwarded", "-ip", "remote-", "via", "-user"] };
 
@@ -95,7 +96,7 @@ export function initSentry(app: App): void {
             ? {}
             : { dataCollection: restrictedDataCollection }),
         environment: import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
-        beforeSend: scrubEvent,
+        beforeSend: (event) => addDebugImages(scrubEvent(event)),
         ignoreErrors: [
             // Facebook/Meta in-app browser injects scripts (e.g. sendDataToNative) that
             // assume window.webkit.messageHandlers exists outside a native WKWebView bridge.

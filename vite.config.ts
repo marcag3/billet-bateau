@@ -122,6 +122,17 @@ export default defineConfig(({ mode }) => {
         ],
         worker: {
             format: 'es',
+            // Vite builds the workers apart, without `plugins`. The plugin above sends their maps with the others, but
+            // only of the scripts that hold a debug ID.
+            plugins: () => sentryUploadEnabled
+                ? [
+                      sentryVitePlugin({
+                          telemetry: false,
+                          release: { inject: false, create: false, finalize: false },
+                          sourcemaps: { upload: false },
+                      }),
+                  ]
+                : [],
         },
         server: {
             watch: {

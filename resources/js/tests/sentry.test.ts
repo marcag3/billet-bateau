@@ -189,6 +189,40 @@ describe("an error of PowerSync", () => {
     });
 });
 
+describe("the debug id of a script of a worker", () => {
+    const DEBUG_ID = "3a21b64d-f48d-49f3-a349-da3a11625130";
+    let served = 0;
+
+    async function reportedImages(answer: () => Promise<Response>): Promise<{ address: string; images: unknown }> {
+        vi.stubGlobal("fetch", vi.fn(answer));
+        startSentry();
+        const address = `${window.location.origin}/build/assets/worker-${served++}.js`;
+        for (const failure of ["Sync error", "Upload error"]) {
+            reportPowerSyncError(failure, { message: "Closed", stack: `Error: Closed\n    at control (${address}:12:3)` });
+        }
+        await Sentry.flush();
+
+        expect(sent).toHaveLength(2);
+        expect(fetch).toHaveBeenCalledExactlyOnceWith(address, expect.anything());
+        const [, [[, event]]] = JSON.parse(sent[1]!) as [unknown, [[unknown, { debug_meta?: { images: unknown } }]]];
+
+        return { address, images: event.debug_meta?.images };
+    }
+
+    it("is read in the script, which the page did not run", async () => {
+        const { address, images } = await reportedImages(async () => new Response(`e="sentry-dbid-${DEBUG_ID}";`));
+
+        expect(images).toEqual([{ type: "sourcemap", code_file: address, debug_id: DEBUG_ID }]);
+    });
+
+    it.each([
+        ["does not load", () => Promise.reject(new TypeError("Failed to fetch"))],
+        ["is no longer on the server", async () => new Response("Not found", { status: 404 })],
+    ])("is left out when the script %s", async (_case, answer) => {
+        expect((await reportedImages(answer)).images).toBeUndefined();
+    });
+});
+
 describe("the environment", () => {
     it.each([
         ["is the one that the image was built for", "staging", "staging"],
