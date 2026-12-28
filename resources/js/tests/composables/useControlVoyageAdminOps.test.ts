@@ -454,6 +454,12 @@ describe('updateVoyage', () => {
     });
 });
 
+it('leaves nothing to answer about a trip that left while staff typed why they cancel it', async () => {
+    useCollections({ voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'underway' }] });
+
+    expect(await useControlVoyageAdminOps().cancelTrip({ trip, timezone: 'UTC', reason: 'Orage' })).toBe(true);
+});
+
 it('says whether the cancellation of a trip is saved', async () => {
     useCollections({ voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'ready' }] });
     const cancel = () => useControlVoyageAdminOps().cancelTrip({ trip, timezone: 'UTC', reason: 'Orage' });

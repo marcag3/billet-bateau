@@ -1,5 +1,5 @@
 import { useQuasar } from 'quasar';
-import { nextTick } from 'vue';
+import { nextTick, onScopeDispose } from 'vue';
 import AppConfirmDialog from '../components/molecules/AppConfirmDialog.vue';
 import { keepFocusNear } from '../utilities/focus-after-removal';
 
@@ -31,7 +31,7 @@ type Answer =
     | {
           /** An optional text to enter, that `onOk` receives trimmed. */
           textField: ConfirmDialogTextField;
-          /** Returns whether the device saved it: the question only closes then, with the text that staff typed. */
+          /** Returns whether the question can close, with the text that staff typed: it is saved, or of no use any more. */
           onOk: (text: string) => Promise<boolean>;
       };
 
@@ -40,19 +40,29 @@ export type ConfirmDialogOptions = Question & Answer;
 /** The buttons whose action is under way. A second Enter reaches them once the question is closed. */
 const busyButtons = new WeakSet<Element>();
 
-/** Escape, a click outside and leaving the page all give up the action. So does a button whose last action is not over. */
+/**
+ * Escape, a click outside and leaving the page all give up the action. So does a button whose last action is not over.
+ * A question goes with the component that asked it, even while its text is saved.
+ */
 export function useConfirmDialog() {
     const $q = useQuasar();
 
+    const closeOpen = new Set<() => void>();
+    let isGone = false;
+    onScopeDispose(() => {
+        isGone = true;
+        closeOpen.forEach((close) => close());
+    });
+
     function confirm(options: ConfirmDialogOptions): void {
-        const { onOk: _onOk, onCancel = () => {}, onClose = () => {}, ...question } = options;
+        const { onOk: _onOk, onCancel = () => {}, onClose: afterClose = () => {}, ...question } = options;
         // A typed text is sent before the question closes, and there is nothing left to do after.
-        const [send, action] =
+        const [onText, action] =
             options.textField === undefined ? [undefined, options.onOk] : [options.onOk, () => {}];
         const opener = document.activeElement ?? document.body;
-        if (busyButtons.has(opener)) {
+        if (isGone || busyButtons.has(opener)) {
             onCancel();
-            onClose();
+            afterClose();
             return;
         }
         const restoreFocus = keepFocusNear(opener);
@@ -73,7 +83,8 @@ export function useConfirmDialog() {
         }
 
         // eslint-disable-next-line no-restricted-properties -- The one place that opens it.
-        $q.dialog({ component: AppConfirmDialog, componentProps: { ...question, send } })
+        const dialog = $q
+            .dialog({ component: AppConfirmDialog, componentProps: { ...question, onText } })
             .onOk(() => {
                 onClose();
                 void act();
@@ -82,6 +93,12 @@ export function useConfirmDialog() {
                 onCancel();
                 onClose();
             });
+        const close = () => void dialog.hide();
+        closeOpen.add(close);
+        function onClose(): void {
+            closeOpen.delete(close);
+            afterClose();
+        }
     }
 
     return { confirm };

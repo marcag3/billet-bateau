@@ -9,7 +9,7 @@ import { isSamePerson, type Boarding } from '../utilities/boarded-people';
 import { hasSeatsForTickets, hasSeatsToBoard } from '../utilities/trip-seats';
 import { canDoVoyageAction, findTripVoyage, voyageActionBlock } from '../utilities/trip-voyage';
 import { inSeatTurn } from '../utilities/turn-queue';
-import { UserFacingError } from '../utilities/user-facing-error';
+import { NothingLeftToDoError, UserFacingError } from '../utilities/user-facing-error';
 import { useBookingAdminCrud, type WalkInBookingUpsertInput } from './useBookingAdminCrud';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
 import { useControlVoyageAdminOps } from './useControlVoyageAdminOps';
@@ -27,20 +27,22 @@ const boardingTicketIds = new Set<string>();
  * Everything that puts someone on the manifest of a departure or takes them off, and the seats that this
  * gives away. Each verb reads the rows again before it writes, since another device or the verb before may have
  * changed them, and tells staff the result or why nothing changed. None of them throws. Those that a dialog waits for
- * return whether the device saved it.
+ * return whether it can close.
  */
 export function useManifest() {
     const { t } = useI18n();
-    const { saveAndAnnounce } = useChangeAnnouncement();
+    const { saveAndAnnounce, saveUntilOver } = useChangeAnnouncement();
     const { confirmBooking, createWalkInBooking } = useBookingAdminCrud();
     const { voyageFieldsOf, insertVoyage } = useControlVoyageAdminOps();
 
     const saveInTurn: typeof saveAndAnnounce = (save, announcement) => inSeatTurn(() => saveAndAnnounce(save, announcement));
 
+    const saveInTurnUntilOver: typeof saveUntilOver = (save, announcement) => inSeatTurn(() => saveUntilOver(save, announcement));
+
     /** @param block Of `voyageActionBlock()`. */
     function assertPossible(block: string | null): void {
         if (block !== null) {
-            throw new UserFacingError(t(block));
+            throw new NothingLeftToDoError(t(block));
         }
     }
 
@@ -98,7 +100,7 @@ export function useManifest() {
         const onBoardTicketIds = new Set(passengers.map((passenger) => passenger.booking_ticket_id));
         const tickets = chosenTickets.filter((ticket) => !onBoardTicketIds.has(ticket.id));
         if (tickets.length === 0) {
-            throw new UserFacingError(t('programsControl.checkInAlreadyOnBoard'));
+            throw new NothingLeftToDoError(t('programsControl.checkInAlreadyOnBoard'));
         }
 
         if (!hasSeatsToBoard(card, tickets)) {
@@ -130,12 +132,12 @@ export function useManifest() {
         }
 
         chosen.forEach((ticket) => boardingTicketIds.add(ticket.id));
-        const isBoarded = await saveInTurn(
+        return saveInTurnUntilOver(
             async () => {
                 const card = await input.currentCard();
                 const tickets = chosen.filter((ticket) => ticketBoardingBlock(ticket.id, card) !== 'unlisted');
                 if (card === null || (tickets.length === 0 && canDoVoyageAction(card.voyage, 'board'))) {
-                    throw new UserFacingError(t('programsControl.checkInNoLongerListed'));
+                    throw new NothingLeftToDoError(t('programsControl.checkInNoLongerListed'));
                 }
                 return boardTickets(card, bookingId, tickets);
             },
@@ -146,8 +148,6 @@ export function useManifest() {
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         ).finally(() => chosen.forEach((ticket) => boardingTicketIds.delete(ticket.id)));
-
-        return isBoarded === true;
     }
 
     /**
@@ -214,7 +214,7 @@ export function useManifest() {
             return false;
         }
 
-        const releasedCount = await saveInTurn(
+        return saveInTurnUntilOver(
             async () => {
                 const card = await currentCard();
                 if (card !== null) {
@@ -230,7 +230,7 @@ export function useManifest() {
                     .map(({ id }) => id)
                     .filter((id) => ticketIds.includes(id));
                 if (expectedIds.length === 0) {
-                    throw new UserFacingError(t('programsControl.releaseSeatsNobodyLeft'));
+                    throw new NothingLeftToDoError(t('programsControl.releaseSeatsNobodyLeft'));
                 }
 
                 const releasedAt = new Date().toISOString();
@@ -252,11 +252,12 @@ export function useManifest() {
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
-
-        return releasedCount !== undefined;
     }
 
-    /** Sells seats to a guest without a booking, who boards at once if `boards`. One notice for both. */
+    /**
+     * Sells seats to a guest without a booking, who boards at once if `boards`. One notice for both. Its dialog only closes
+     * once the sale is saved: what staff typed can be of use for another trip.
+     */
     async function sellWalkIn({
         currentCard,
         boards,

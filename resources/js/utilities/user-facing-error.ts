@@ -8,3 +8,6 @@ export class UserFacingError extends Error {
         this.name = 'UserFacingError';
     }
 }
+
+/** Another try would change nothing: the trip no longer takes this change, or nobody whom staff chose is left. */
+export class NothingLeftToDoError extends UserFacingError {}

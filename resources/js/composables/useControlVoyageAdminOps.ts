@@ -12,7 +12,7 @@ import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
-import { UserFacingError } from '../utilities/user-facing-error';
+import { NothingLeftToDoError, UserFacingError } from '../utilities/user-facing-error';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
 
@@ -42,7 +42,7 @@ export type VoyageUndoInput = {
 
 export function useControlVoyageAdminOps() {
     const { t, locale } = useI18n();
-    const { saveAndAnnounce } = useChangeAnnouncement();
+    const { saveAndAnnounce, saveUntilOver } = useChangeAnnouncement();
 
     /** The departures as they are now: another device may have changed them since the page or the dialog opened. */
     async function savedVoyages(): Promise<VoyageOutput[]> {
@@ -56,7 +56,7 @@ export function useControlVoyageAdminOps() {
     /** @param block Of `voyageActionBlock()`. */
     function assertPossible(block: string | null): void {
         if (block !== null) {
-            throw new UserFacingError(t(block));
+            throw new NothingLeftToDoError(t(block));
         }
     }
 
@@ -362,7 +362,7 @@ export function useControlVoyageAdminOps() {
         );
     }
 
-    /** Returns whether the cancellation is saved. If not, staff were told why. */
+    /** Returns whether its question can close: it is saved, or the trip can no longer be cancelled. Staff were told which. */
     async function cancelTrip(input: {
         trip: TripWithRelationsRow;
         /** On the page of one departure, which may not be the current one of the trip. */
@@ -379,7 +379,7 @@ export function useControlVoyageAdminOps() {
             String(locale.value),
         );
 
-        const cancelled = await saveAndAnnounce(
+        return saveUntilOver(
             async () => {
                 const voyageFields = voyageFieldsOf(trip);
 
@@ -414,8 +414,6 @@ export function useControlVoyageAdminOps() {
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
-
-        return cancelled !== undefined;
     }
 
     async function uncancelTrip(input: {

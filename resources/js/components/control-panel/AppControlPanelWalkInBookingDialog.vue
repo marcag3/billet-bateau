@@ -111,6 +111,7 @@ import { useBookingCustomAnswers } from '../../composables/useBookingCustomAnswe
 import { DEFAULT_COUNTRY_CODE } from '../../composables/useCountryOptions';
 import type { GuestSuggestion } from '../../composables/useGuestSuggestions';
 import { useFormBaseline } from '../../composables/useFormBaseline';
+import { useSaveThenClose } from '../../composables/useSaveThenClose';
 import {
     countedTicketQuantities,
     defaultTicketQuantities,
@@ -194,9 +195,8 @@ const actions = computed(() => [
 ]);
 
 const wasSubmitted = ref(false);
-const isSaving = ref(false);
-/** From the click, unless the sale is refused: a second tap sends nothing, and the new booking is not counted against itself. */
-const isSent = ref(false);
+/** Once the sale is sent, the new booking is not counted against itself. */
+const { isSaving, isSent, send, reset } = useSaveThenClose(() => emit('update:open', false));
 
 const isUnavailable = computed(() => props.unavailableReason !== '' && !isSent.value);
 
@@ -306,7 +306,7 @@ function onNameTyped(name: string): void {
 function resetDialogState(): void {
     wasSubmitted.value = false;
     filledDetails = NO_DETAILS;
-    isSent.value = false;
+    reset();
     ticketQuantities.value = {
         ...Object.fromEntries(props.ticketTypeOptions.map(({ id }) => [id, 0])),
         ...defaultTicketQuantities(
@@ -336,7 +336,7 @@ watch(
 );
 
 async function sendSale(values: GenericObject, boards: boolean): Promise<void> {
-    if (isSent.value || isUnavailable.value) {
+    if (isUnavailable.value) {
         return;
     }
 
@@ -345,11 +345,8 @@ async function sendSale(values: GenericObject, boards: boolean): Promise<void> {
         return;
     }
 
-    let isSaved = false;
-    isSent.value = true;
-    isSaving.value = true;
-    try {
-        isSaved = await props.onConfirm({
+    await send(() =>
+        props.onConfirm({
             ticketQuantities: Object.fromEntries(
                 props.ticketTypeOptions.map(({ id }) => [id, countedQuantities.value[id] ?? 0]),
             ),
@@ -359,14 +356,8 @@ async function sendSale(values: GenericObject, boards: boolean): Promise<void> {
             country: String(values.country).trim().toUpperCase(),
             customFieldMap,
             boards,
-        });
-    } finally {
-        isSaving.value = false;
-        isSent.value = isSaved;
-    }
-    if (isSaved) {
-        emit('update:open', false);
-    }
+        }),
+    );
 }
 
 /** Shows the errors of the tickets, the contact and the questions together. */

@@ -5,6 +5,7 @@ import type { SavedChange } from '../powersync/local-writes';
 import { powerSyncDbRef } from '../powersync/powersync-runtime-state';
 import { syncState } from '../powersync/sync-health-state';
 import { describeError } from '../utilities/describe-error';
+import { NothingLeftToDoError } from '../utilities/user-facing-error';
 
 export type ChangeAnnouncement<T = unknown> = {
     /** How to name the change while the server has not answered: « Supprimé sur cet appareil. … » */
@@ -161,5 +162,30 @@ export function useChangeAnnouncement() {
         return change.value;
     }
 
-    return { announce, saveAndAnnounce };
+    /**
+     * The same for a dialog that stays open until its answer is saved.
+     *
+     * @returns Whether it can close: the device saved the change, or another try would change nothing.
+     */
+    async function saveUntilOver<T>(
+        save: () => Promise<SavedChange<T>>,
+        announcement: ChangeAnnouncement<T>,
+    ): Promise<boolean> {
+        let isOver = false;
+        await saveAndAnnounce(async () => {
+            try {
+                const change = await save();
+                isOver = true;
+
+                return change;
+            } catch (error: unknown) {
+                isOver = error instanceof NothingLeftToDoError;
+                throw error;
+            }
+        }, announcement);
+
+        return isOver;
+    }
+
+    return { announce, saveAndAnnounce, saveUntilOver };
 }

@@ -1,6 +1,6 @@
 <template>
     <!-- Every way to close it goes through `onOpenUpdate`, which may keep it open. -->
-    <q-dialog :model-value="isOpen" no-route-dismiss :maximized="maximized" :transition-show="transitionShow"
+    <q-dialog :model-value="isOpen" :no-route-dismiss="!closesOnRouteChange" :maximized="maximized" :transition-show="transitionShow"
         :transition-hide="transitionHide" :aria-labelledby="ariaLabelledby" @update:model-value="onOpenUpdate">
         <slot />
     </q-dialog>
@@ -21,6 +21,8 @@ const props = defineProps<{
     hasChanges: boolean;
     /** It stays open meanwhile. */
     isSaving: boolean;
+    /** For one that belongs to its page, once nothing is left to lose. Otherwise the page or the form decides. */
+    closesOnRouteChange?: boolean;
     maximized?: boolean;
     transitionShow?: string;
     transitionHide?: string;

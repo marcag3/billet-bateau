@@ -1,8 +1,8 @@
 <template>
-    <!-- eslint-disable-next-line vue/no-restricted-syntax -- Only while a typed text is saved, like `AppFormDialog`. -->
+    <!-- eslint-disable-next-line vue/no-restricted-syntax -- Only during a save: the device may still refuse the typed text. -->
     <q-dialog ref="dialogRef" role="alertdialog" aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-message" :persistent="isSaving" :no-backdrop-dismiss="!isShown"
-        @show="isShown = true" @hide="onHide">
+        @show="isShown = true" @before-hide="isClosing = true" @hide="onHide">
         <q-card class="q-dialog-plugin">
             <q-card-section>
                 <h2 id="confirm-dialog-title" class="text-h6 m-0">{{ title }}</h2>
@@ -31,8 +31,12 @@
 
 <script setup lang="ts">
 import { useDialogPluginComponent } from 'quasar';
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, onScopeDispose, ref, useTemplateRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import type { ConfirmDialogTextField } from '../../composables/useConfirmDialog';
+import { useSaveThenClose } from '../../composables/useSaveThenClose';
+import { useDiscardQuestion } from '../../composables/useUnsavedChanges';
 import { cleanText } from '../../utilities/clean-text';
 import { keepFocusNear } from '../../utilities/focus-after-removal';
 import AppLimitedInput from '../ui/AppLimitedInput.vue';
@@ -45,8 +49,8 @@ const props = defineProps<{
     isDestructive: boolean;
     startsOnCancel?: boolean;
     textField?: ConfirmDialogTextField;
-    /** Sends the text, and returns whether it is saved: the dialog only closes then. */
-    send?: (text: string) => Promise<boolean>;
+    /** Sends the text, and returns whether the question can close. */
+    onText?: (text: string) => Promise<boolean>;
 }>();
 
 defineEmits([...useDialogPluginComponent.emits]);
@@ -70,9 +74,20 @@ const isGuarded = computed(() => props.isDestructive || props.startsOnCancel);
 /** False while the dialog opens: the second tap of a double tap could land on a guarded button, or beside the dialog. */
 const isShown = ref(false);
 
-const isSaving = ref(false);
-/** The buttons stay a moment once the dialog closes: a double click counts once. */
-let isAnswered = false;
+/** From its first moment, for the page that follows: nobody can answer any more. */
+const isClosing = ref(false);
+
+const { isSaving, isRefused, send } = useSaveThenClose(onDialogOK);
+
+if (props.textField) {
+    const { t } = useI18n();
+    // The question is outside of the page, which cannot guard it. A text that was never sent goes with the page.
+    const { confirmDiscard } = useDiscardQuestion(
+        () => (!isClosing.value && (isSaving.value || isRefused.value) ? [t('unsavedChanges.form')] : []),
+        () => isSaving.value,
+    );
+    onScopeDispose(useRouter().beforeEach((to, from) => to.path === from.path || confirmDiscard()));
+}
 
 function onCancelClick(): void {
     if (!isSaving.value) {
@@ -80,23 +95,10 @@ function onCancelClick(): void {
     }
 }
 
-async function onOkClick(): Promise<void> {
-    if (isAnswered || (!isShown.value && isGuarded.value) || !(textFieldRef.value?.validate() ?? true)) {
+function onOkClick(): void {
+    if ((!isShown.value && isGuarded.value) || !(textFieldRef.value?.validate() ?? true)) {
         return;
     }
-    isAnswered = true;
-    if (props.send) {
-        let isSaved = false;
-        isSaving.value = true;
-        try {
-            isSaved = await props.send(cleanText(text.value));
-        } finally {
-            isSaving.value = false;
-            isAnswered = isSaved;
-        }
-    }
-    if (isAnswered) {
-        onDialogOK();
-    }
+    void send(async () => props.onText?.(cleanText(text.value)) ?? true);
 }
 </script>

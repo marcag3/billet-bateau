@@ -52,6 +52,8 @@ function tickets(bookingId: string, count: number) {
 const onOk = vi.fn<(text?: unknown) => Promise<boolean>>();
 let opener: HTMLElement;
 
+const emptyPage = { render: () => null };
+
 async function open(show: (dialogs: ReturnType<typeof useCancellationDialogs>) => unknown): Promise<VueWrapper> {
     const wrapper = mount(
         defineComponent({
@@ -63,7 +65,11 @@ async function open(show: (dialogs: ReturnType<typeof useCancellationDialogs>) =
         {
             attachTo: document.body,
             global: {
-                plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })],
+                plugins: [
+                    [Quasar, quasarOptions],
+                    createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: emptyPage }] }),
+                    createI18n({ legacy: false, locale: 'fr', messages: { fr } }),
+                ],
             },
         },
     );
@@ -384,7 +390,7 @@ describe('useCancellationDialogs', () => {
         });
         const router = createRouter({
             history: createMemoryHistory(),
-            routes: [{ path: '/', component: Page }, { path: '/elsewhere', component: { render: () => null } }],
+            routes: [{ path: '/', component: Page }, { path: '/elsewhere', component: emptyPage }],
         });
         await router.push('/');
         const page = mount(RouterView, {

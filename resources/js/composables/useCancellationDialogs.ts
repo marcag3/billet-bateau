@@ -1,4 +1,4 @@
-import { onScopeDispose, ref } from 'vue';
+import { onScopeDispose } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { readyCollection } from '../powersync/local-writes';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
@@ -16,7 +16,6 @@ import { formatDepartureParts, toIsoOrNull, toTimezoneDateYmd } from '../utiliti
 import { isTripFinished, voyageActionBlock } from '../utilities/trip-voyage';
 import { useConfirmDialog, type ConfirmDialogOptions } from './useConfirmDialog';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
-import { useUnsavedChanges } from './useUnsavedChanges';
 
 /** `Voyage::CANCELLATION_REASON_MAX_LENGTH` on the server, which refuses a longer one. */
 const CANCELLATION_REASON_MAX_LENGTH = 150;
@@ -157,14 +156,7 @@ export function useCancellationDialogs() {
         ];
     }
 
-    /** The reason of a cancellation, once staff sent it and while its question is open: another page would lose it. */
-    const sentReason = ref<'saving' | 'refused' | null>(null);
-    useUnsavedChanges(
-        () => (sentReason.value === null ? [] : [t('unsavedChanges.form')]),
-        () => sentReason.value === 'saving',
-    );
-
-    /** @param input.onOk Gets the reason, and returns whether the device saved the cancellation. */
+    /** @param input.onOk Gets the reason, and returns whether the question can close. */
     function confirmCancelTrip(input: TripActionInput<(reason: string) => Promise<boolean>>): Promise<void> {
         return confirmTripAction(input, {
             block: ({ voyage }) => voyageActionBlock(voyage, 'cancel'),
@@ -198,20 +190,7 @@ export function useCancellationDialogs() {
                         hint: t('programsControl.cancellationReasonHint'),
                         maxLength: CANCELLATION_REASON_MAX_LENGTH,
                     },
-                    onOk: async (reason) => {
-                        let isSaved = false;
-                        sentReason.value = 'saving';
-                        try {
-                            isSaved = await input.onOk(reason);
-                        } finally {
-                            sentReason.value = isSaved ? null : 'refused';
-                        }
-
-                        return isSaved;
-                    },
-                    onClose: () => {
-                        sentReason.value = null;
-                    },
+                    onOk: input.onOk,
                 };
             },
         });

@@ -1,8 +1,9 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
@@ -161,13 +162,15 @@ describe('with a text to type', () => {
     const send = vi.fn<(text: string) => Promise<boolean>>();
     const onClose = vi.fn();
     let answer: (isSaved: boolean) => void;
+    let page: VueWrapper;
+    const router = createRouter({ history: createMemoryHistory(), routes: ['/', '/login'].map((path) => ({ path, component: { render: () => null } })) });
     const field = () => question()!.querySelector('input')!;
 
     /** Asks why, types « Orage », and sends it: the device takes its time. */
     async function sendReason(): Promise<void> {
         send.mockReset().mockImplementation(() => new Promise((resolve) => (answer = resolve)));
         onClose.mockReset();
-        mount(
+        page = mount(
             defineComponent({
                 setup() {
                     const { confirm } = useConfirmDialog();
@@ -188,7 +191,7 @@ describe('with a text to type', () => {
             }),
             {
                 attachTo: document.body,
-                global: { plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })] },
+                global: { plugins: [[Quasar, quasarOptions], router, createI18n({ legacy: false, locale: 'fr', messages: { fr } })] },
             },
         );
         button('Cancel').focus();
@@ -237,4 +240,52 @@ describe('with a text to type', () => {
         expect(question()).toBeNull();
         expect(onClose).toHaveBeenCalledOnce();
     });
+
+    it.each([true, false])('goes with the page that asked, even while it is saved: %s', async (isSaved) => {
+        await sendReason();
+        page.unmount();
+        await settleDialogs();
+        expect(question()).toBeNull();
+        expect(onClose).toHaveBeenCalledOnce();
+
+        // Nothing is left to close.
+        answer(isSaved);
+        await settleDialogs();
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it.each(['saving', 'refused'])('does not keep the person from the sign-in page once its own page is gone: %s', async (state) => {
+        await router.push('/');
+        await sendReason();
+        if (state === 'refused') {
+            answer(false);
+            await settleDialogs();
+        }
+        page.unmount();
+        void router.push('/login');
+        await settleDialogs();
+
+        expect(router.currentRoute.value.path).toBe('/login');
+        expect(question()).toBeNull();
+    });
+});
+
+it('asks nothing once the page is gone', async () => {
+    const onCancel = vi.fn();
+    let ask!: () => void;
+    mount(
+        defineComponent({
+            setup() {
+                const { confirm } = useConfirmDialog();
+                ask = () => confirm({ title: '', message: '', okLabel: '', cancelLabel: '', isDestructive: false, onOk: () => {}, onCancel });
+                return () => null;
+            },
+        }),
+        { global: { plugins: [[Quasar, quasarOptions]] } },
+    ).unmount();
+    ask();
+    await settleDialogs();
+
+    expect(question()).toBeNull();
+    expect(onCancel).toHaveBeenCalledOnce();
 });

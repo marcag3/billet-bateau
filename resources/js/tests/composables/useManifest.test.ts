@@ -783,4 +783,25 @@ describe('what the dialogs wait for', () => {
         expect(await actions[action]()).toBe(true);
         expect(notices().map(([type]) => type)).toEqual(['negative', 'positive']);
     });
+
+    it.each([
+        { what: 'everyone boarded meanwhile', action: 'board', data: { passengers: [{ id: 'p1', booking_ticket_id: 'sam' }] }, isOver: true },
+        { what: 'the departure arrived', action: 'board', data: { voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'completed' }] }, isOver: true },
+        { what: 'the trip left', action: 'releaseSeats', data: { voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'underway' }] }, isOver: true },
+        // What staff typed can be of use for another trip.
+        { what: 'the trip left', action: 'sellWalkIn', data: { voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'underway' }] }, isOver: false },
+    ] as const)('leaves nothing to answer once $what, except a sale: $action', async ({ action, data, isOver }) => {
+        onDevice({ booking_tickets: [{ ...sam, released_at: null }], ...(data as unknown as Record<string, Row[]>) });
+
+        expect(await actions[action]()).toBe(isOver);
+        expect(notices().map(([type]) => type)).toEqual(['negative']);
+    });
+
+    it('leaves nothing to answer once nobody is left to release', async () => {
+        onDevice({});
+        const answer = useManifest().releaseSeats({ currentCard: async () => cardWith([]), ticketIds: ['sam'] });
+
+        expect(await answer).toBe(true);
+        expect(notices()).toEqual([['negative', 'programsControl.releaseSeatsNobodyLeft']]);
+    });
 });

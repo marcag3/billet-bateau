@@ -5,8 +5,7 @@ import { isWritingLocally } from '../powersync/writes-in-progress';
 import { useConfirmDialog } from './useConfirmDialog';
 
 /**
- * Asks before the changes of a form are lost. Leaving the page asks by itself, with the Back button of the
- * browser or of the phone too. Whatever else closes the form has to wait for `confirmDiscard()`.
+ * Asks before the changes of a form are lost, when something waits for `confirmDiscard()` before it closes the form.
  *
  * During a save, the question would be wrong: giving up the changes does not stop it, and the device may still refuse
  * it. The answer waits for its end: nothing is left to lose, or the form stays and asks.
@@ -14,7 +13,7 @@ import { useConfirmDialog } from './useConfirmDialog';
  * @param unsaved What would be lost, one text for each line. Empty when nothing would.
  * @param isSaving Whether the form is being saved.
  */
-export function useUnsavedChanges(unsaved: () => string[], isSaving: () => boolean) {
+export function useDiscardQuestion(unsaved: () => string[], isSaving: () => boolean) {
     const { t } = useI18n();
     const { confirm } = useConfirmDialog();
 
@@ -78,6 +77,16 @@ export function useUnsavedChanges(unsaved: () => string[], isSaving: () => boole
 
         return answer;
     }
+
+    return { confirmDiscard };
+}
+
+/**
+ * The same for a form in a page. Leaving the page asks by itself, with the Back button of the browser or of the phone
+ * too. Whatever else closes the form has to wait for `confirmDiscard()`.
+ */
+export function useUnsavedChanges(...form: Parameters<typeof useDiscardQuestion>) {
+    const { confirmDiscard } = useDiscardQuestion(...form);
 
     onBeforeRouteLeave(confirmDiscard);
     /** The same page for another day keeps its form, for another booking it does not. */

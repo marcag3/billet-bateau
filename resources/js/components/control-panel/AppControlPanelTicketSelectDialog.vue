@@ -6,7 +6,7 @@
         :aria-describedby="notice || message ? 'ticket-select-message' : undefined"
         :has-changes="hasUnsavedAnswer"
         :is-saving="isSaving"
-        :no-route-dismiss="false"
+        closes-on-route-change
         @show="isShown = true"
     >
         <q-card style="min-width: 320px; max-width: 480px">
@@ -62,6 +62,7 @@ import type { QBtn } from 'quasar';
 import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ControlPanelBookingTicketRow } from '../../utilities/control-panel-manifest';
+import { useSaveThenClose } from '../../composables/useSaveThenClose';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 
 const props = defineProps<{
@@ -75,7 +76,7 @@ const props = defineProps<{
     /** By ticket id, why someone can no longer be chosen. They stay in the list, unticked. */
     blockedLabels?: Readonly<Record<string, string>>;
     ticketTypeTitlesById: Readonly<Record<string, string>>;
-    /** Does it, and returns whether the device saved it: the dialog only closes then. */
+    /** Does it, and returns whether the dialog can close: it is saved, or nothing is left to answer. */
     onConfirm: (ticketIds: string[]) => Promise<boolean>;
 }>();
 
@@ -88,12 +89,12 @@ const selectedTicketIds = ref<string[]>([]);
 /** False while the dialog opens: the second tap of a double tap could land on the button that confirms. */
 const isShown = ref(false);
 
-const isSaving = ref(false);
-/** The answer that the device refused can be sent again, unless nobody is left to choose. */
-const isRefused = ref(false);
-/** From the answer, unless it is refused: whoever it boards is not marked as already on board. */
-const labelsOfAnswer = shallowRef<Readonly<Record<string, string>> | null>(null);
-const labels = computed(() => labelsOfAnswer.value ?? props.blockedLabels ?? {});
+const { isSaving, isSent, isRefused, send, reset } = useSaveThenClose(() => {
+    open.value = false;
+});
+/** Of the answer that was sent: whoever it boards is not marked as already on board. */
+const labelsOfAnswer = shallowRef<Readonly<Record<string, string>>>({});
+const labels = computed(() => (isSent.value ? labelsOfAnswer.value : (props.blockedLabels ?? {})));
 
 const ticketOptions = computed(() =>
     props.tickets.map((ticket) => {
@@ -130,28 +131,14 @@ const isConfirmDisabled = computed(
     () => selectedTicketIds.value.length === 0 || (Boolean(props.notice) && !isShown.value),
 );
 
+/** A refused answer can be sent again, unless nobody is left to choose. */
 const hasUnsavedAnswer = computed(() => isSaving.value || (isRefused.value && selectedTicketIds.value.length > 0));
 
-async function answer(): Promise<void> {
-    // The button stays a moment once the dialog closes: a double click counts once.
-    if (labelsOfAnswer.value !== null) {
-        return;
+function answer(): Promise<void> {
+    if (!isSent.value) {
+        labelsOfAnswer.value = labels.value;
     }
-    let isSaved = false;
-    labelsOfAnswer.value = labels.value;
-    isSaving.value = true;
-    try {
-        isSaved = await props.onConfirm(selectedTicketIds.value);
-    } finally {
-        isSaving.value = false;
-        isRefused.value = !isSaved;
-        if (!isSaved) {
-            labelsOfAnswer.value = null;
-        }
-    }
-    if (isSaved) {
-        open.value = false;
-    }
+    return send(() => props.onConfirm(selectedTicketIds.value));
 }
 
 const cancelRef = useTemplateRef<QBtn>('cancelRef');
@@ -167,8 +154,7 @@ watch(isConfirmDisabled, (isDisabled) => {
 watch(open, (isOpen) => {
     if (isOpen) {
         isShown.value = false;
-        isRefused.value = false;
-        labelsOfAnswer.value = null;
+        reset();
         selectedTicketIds.value = props.tickets.map((ticket) => ticket.id);
     }
 });
