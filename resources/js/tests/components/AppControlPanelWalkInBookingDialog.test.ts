@@ -148,6 +148,19 @@ describe('AppControlPanelWalkInBookingDialog', () => {
         expect(wrapper.emitted('confirm')?.[0]).toMatchObject([{ ticketQuantities: { adult: 1, child: 1 } }]);
     });
 
+    it.each([
+        { typed: ' ', asks: false },
+        { typed: 'Julie', asks: true },
+    ])('asks before it closes only when it would lose something: « $typed » as the name', async ({ typed, asks }) => {
+        await openDialog();
+        await type('Nom du contact', typed);
+
+        pressEscape();
+        await flushPromises();
+
+        expect(question() !== null).toBe(asks);
+    });
+
     it('sends one booking for a double tap', async () => {
         const wrapper = await openDialog();
         await type('Nom du contact', ' Sam ');

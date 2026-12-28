@@ -138,6 +138,43 @@ it('keeps the price of a ticket type saved with another change', async () => {
     expect(saved()).toEqual([{ title: 'Aîné', price_cents: 1999 }]);
 });
 
+it.each([
+    { label: /^Prix$/, typed: '25', asks: false },
+    { label: /^Prix$/, typed: '25.00', asks: false },
+    { label: /^Prix$/, typed: '', asks: true },
+    { label: /^Prix$/, typed: 'gratuit', asks: true },
+    { label: /^Minimum par achat$/, typed: '', asks: false },
+    { label: /^Minimum par achat$/, typed: '1', asks: true },
+])('asks before it closes only when saving would change the ticket type, or refuse: %o', async ({ label, typed, asks }) => {
+    await openModal({ editing: 2500 });
+    await type(field(label), typed);
+
+    pressEscape();
+    await settleDialogs();
+
+    expect(question() !== null).toBe(asks);
+});
+
+it('does not lose a price that nobody can read on a ticket type without one', async () => {
+    await openModal({ editing: null });
+    await type(price(), 'gratuit');
+
+    pressEscape();
+    await settleDialogs();
+
+    expect(question()).not.toBeNull();
+});
+
+it('keeps the error of a refused form whose price is typed another way', async () => {
+    await openModal({ editing: 2500 });
+    await type(price(), '25');
+    await type(field(/^Titre$/), '');
+
+    await click(fr.ticketTypesList.save);
+
+    expect(errorOf(field(/^Titre$/))).toBe(fr.ticketTypesList.validationTitleRequired);
+});
+
 describe('while the price is typed', () => {
     it.each(['12,', '12.5', '1 2'])('leaves « %s » as it is', async (typed) => {
         await openModal({ editing: 2500 });

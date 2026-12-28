@@ -98,6 +98,7 @@ import {
     type TicketTypeFormValues,
 } from "../../models/ticket-types/ticket-types.validation";
 import { useSavedValues } from "../../composables/useSavedValues";
+import { parsePriceInput } from "../../utilities/price-input";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import AppForm from "../ui/AppForm.vue";
 import AppWholeNumberField from "../ui/AppWholeNumberField.vue";
@@ -146,10 +147,23 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-const { hasChanges } = useSavedValues(form, () => ({
-    id: props.editingTicketTypeId ?? "",
-    values: { ...createEmptyTicketTypeFormValues(), ...props.seed },
-}));
+const { hasChanges } = useSavedValues(
+    form,
+    () => ({
+        id: props.editingTicketTypeId ?? "",
+        values: { ...createEmptyTicketTypeFormValues(), ...props.seed },
+    }),
+    {
+        asSaved: {
+            // A text that is not a price stays a change: the form refuses it.
+            price: (text) => {
+                const cents = parsePriceInput(text);
+                return cents === undefined ? text : cents;
+            },
+            minPerPurchase: (min: number | null) => min ?? 0,
+        },
+    },
+);
 
 defineExpose({ hasChanges, isSaving: isSubmitting });
 

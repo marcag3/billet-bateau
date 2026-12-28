@@ -122,6 +122,8 @@ it('leaves the errors of a refused form', async () => {
     const { form } = fillForm();
     await flushPromises();
     form.setFieldValue('name', '');
+    // Saved alike, so nothing to keep.
+    form.setFieldValue('tags', ['b', 'a']);
     await form.handleSubmit(() => {})();
     await flushPromises();
 

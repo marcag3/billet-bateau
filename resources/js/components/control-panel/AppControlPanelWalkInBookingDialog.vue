@@ -119,6 +119,7 @@ import {
     validateWalkInBookingTickets,
     type TicketQuantityEntry,
 } from '../../utilities/public-booking-validation';
+import { cleanText } from '../../utilities/clean-text';
 import { offeredTicketTypes, type StaffTripTicketConstraints } from '../../utilities/trip-ticket-constraints';
 import { seatsFreeLabel } from '../../utilities/seat-labels';
 import type { TripSeats } from '../../utilities/trip-seats';
@@ -177,9 +178,6 @@ const openModel = computed({
 
 const ticketQuantities = ref<Record<string, TicketQuantityEntry>>({});
 const countedQuantities = computed(() => countedTicketQuantities(ticketQuantities.value));
-const { hasChanges: hasChangedTickets, markUnchanged: markTicketsUnchanged } = useFormBaseline(
-    () => ticketQuantities.value,
-);
 const { customAnswers, answerValidation, hasChangedAnswers, resetCustomAnswers } = useBookingCustomAnswers(
     () => props.bookingQuestions,
 );
@@ -246,7 +244,7 @@ const maximumReasons = computed(() =>
 );
 
 const contactSchema = createWalkInBookingContactFormSchema(t);
-const { handleSubmit, defineField, meta, resetForm } = useForm({
+const { handleSubmit, defineField, resetForm } = useForm({
     validationSchema: contactSchema,
     initialValues: {
         contact_name: '',
@@ -256,13 +254,17 @@ const { handleSubmit, defineField, meta, resetForm } = useForm({
     },
 });
 
-const hasChanges = computed(() => meta.value.dirty || hasChangedTickets.value || hasChangedAnswers.value);
-
 const quasarField = createQuasarFieldBinder(defineField);
 const [contactName, contactNameProps] = quasarField('contact_name');
 const [contactEmail, contactEmailProps] = quasarField('contact_email');
 const [contactPhone, contactPhoneProps] = quasarField('contact_phone');
 const [country, countryProps] = quasarField('country');
+
+const { hasChanges: hasTypedChanges, markUnchanged } = useFormBaseline(() => [
+    ticketQuantities.value,
+    [contactName, contactEmail, contactPhone, country].map(({ value }) => cleanText(String(value ?? ''))),
+]);
+const hasChanges = computed(() => hasTypedChanges.value || hasChangedAnswers.value);
 
 type ContactDetails = { email: string; phone: string; country: string };
 
@@ -307,7 +309,6 @@ function resetDialogState(): void {
             freeSeats.value,
         ),
     };
-    markTicketsUnchanged();
     resetCustomAnswers();
     resetForm({
         values: {
@@ -317,6 +318,7 @@ function resetDialogState(): void {
             country: DEFAULT_COUNTRY_CODE,
         },
     });
+    markUnchanged();
 }
 
 watch(

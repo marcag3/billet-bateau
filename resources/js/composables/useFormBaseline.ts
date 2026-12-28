@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue';
 
 /**
- * Whether a form without vee-validate differs from its first values. With vee-validate, use `useSavedValues()`.
+ * Whether a form differs from its first values. One that edits a saved row asks `useSavedValues()` instead.
  *
  * @param values As they are saved: ids go through `inAnyOrder()`.
  */

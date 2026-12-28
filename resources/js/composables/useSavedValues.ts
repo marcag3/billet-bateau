@@ -80,7 +80,7 @@ export function useFollowedRow<T extends object>(
                 fields.every(
                     (field) =>
                         asShown(previous.values[field]) === asShown(row.values[field]) &&
-                        (field in kept || asShown(form.read(field)) === asShown(row.values[field])),
+                        (field in kept || isSame(field, form.read(field), row.values[field])),
                 );
             if (isUpToDate) {
                 return;

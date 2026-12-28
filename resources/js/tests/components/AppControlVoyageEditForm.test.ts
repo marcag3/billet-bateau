@@ -205,6 +205,19 @@ describe('AppControlVoyageEditForm on a device in Tokyo', () => {
         expect(saved.arrivedAt).toBeNull();
     });
 
+    it('has changes only while a time is not the saved one', async () => {
+        mocks.programTimezone = ref('America/Toronto');
+        const form = await mountForm({ scheduled_departure_at: '2026-06-15T18:00:42.000Z' });
+        expect(form.vm.hasChanges).toBe(false);
+
+        for (const typed of ['2026-06-15T09:45', '']) {
+            await timeInputs(form).scheduled.setValue(typed);
+            expect(form.vm.hasChanges).toBe(true);
+            await timeInputs(form).scheduled.setValue('2026-06-15T14:00');
+            expect(form.vm.hasChanges).toBe(false);
+        }
+    });
+
     it('has nothing left to lose once the boats are saved, which leaves the voyage as it is', async () => {
         const voyageBoats = collectionOf([]);
         const form = await mountForm({}, [], { voyage_boat: voyageBoats });

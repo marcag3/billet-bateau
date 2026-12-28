@@ -421,7 +421,7 @@ const { hasChanges: hasTypedChanges } = useSavedValues(
 
 const times = { scheduledDepartureAt, startedAt, arrivedAt };
 
-useFollowedRow(
+const { hasChanges: hasChangedTimes } = useFollowedRow(
     () => {
         const voyage = currentVoyage.value;
         const timezone = programTimezone.value;
@@ -448,15 +448,7 @@ useFollowedRow(
     { isLocked: () => !timestampsEditable.value },
 );
 
-const hasChanges = computed(
-    () =>
-        hasTypedChanges.value ||
-        [
-            [scheduledDepartureAt.value, currentVoyage.value?.scheduled_departure_at] as const,
-            [startedAt.value, currentVoyage.value?.started_at] as const,
-            [arrivedAt.value, currentVoyage.value?.arrived_at] as const,
-        ].some(([value, saved]) => changedProgramInputToIso(value, saved, programTimezone.value) !== undefined),
-);
+const hasChanges = computed(() => hasTypedChanges.value || hasChangedTimes.value);
 
 defineExpose({ hasChanges, isSaving: computed(() => isSubmitting.value || isDeleting.value) });
 
