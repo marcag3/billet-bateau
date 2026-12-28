@@ -3,7 +3,7 @@
         <q-item-section>
             <div class="row items-center no-wrap w-full">
                 <component :is="opensBooking ? 'button' : 'div'" v-bind="nameButtonAttrs"
-                    class="col flex flex-col no-wrap justify-center min-h-11 text-left wrap-break-word"
+                    class="col flex flex-col justify-center min-h-11 text-left wrap-break-word"
                     v-on="opensBooking ? { click: () => emit('open-booking') } : {}">
                     <span class="block text-body1">
                         <q-icon v-if="mark != null" :name="MANIFEST_MARKS[mark].icon" :color="MANIFEST_MARKS[mark].color" size="xs"

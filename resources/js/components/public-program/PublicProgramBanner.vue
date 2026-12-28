@@ -1,5 +1,5 @@
 <template>
-    <section class="public-program-banner relative column no-wrap justify-between text-white">
+    <section class="public-program-banner relative column justify-between text-white">
         <div class="absolute-full">
             <q-img :src="imageUrl" height="100%" />
         </div>

@@ -19,7 +19,7 @@
                 <AppAlertBanner v-if="errorMessage" variant="error" class="mb-0">
                     {{ errorMessage }}
                 </AppAlertBanner>
-                <p class="text-body1 mb-0!">
+                <p class="text-body1 mb-0! wrap-anywhere">
                     {{ t(isDone ? 'publicCustomerLink.signedInAs' : 'publicCustomerLink.willSignIn', { email: link.email }) }}
                 </p>
                 <AppArrivalNotice v-if="isDone && link.booking !== null" :departure-at="link.booking.departureAt"

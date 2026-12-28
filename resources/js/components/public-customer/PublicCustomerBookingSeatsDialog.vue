@@ -4,7 +4,7 @@
             <q-card-section class="pb-0!">
                 <h2 id="reduce-seats-title" class="text-h6 m-0">{{ t('publicCustomerBookings.reduceSeats') }}</h2>
             </q-card-section>
-            <q-card-section class="column no-wrap gap-4">
+            <q-card-section class="column gap-4">
                 <p class="mb-0!">{{ t('publicCustomerBookings.reduceHint') }}</p>
                 <AppTicketQuantityPicker ref="pickerRef" v-model:ticket-quantities="entries"
                     :ticket-type-options="booking.ticketTypes" :max-quantities="booking.ticketQuantities"

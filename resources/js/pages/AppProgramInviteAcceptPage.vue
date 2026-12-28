@@ -17,7 +17,7 @@
         </div>
 
         <template v-else-if="preview !== null && preview.valid">
-            <q-list bordered separator class="rounded-borders mb-4">
+            <q-list bordered separator class="rounded-borders mb-4 wrap-anywhere">
                 <q-item>
                     <q-item-section>
                         <q-item-label caption>{{

@@ -7,7 +7,7 @@
         <q-dialog v-model="dialogOpen" :position="isDesktopSidePanel ? 'right' : 'standard'"
             transition-show="slide-left" transition-hide="slide-right"
             aria-labelledby="date-filter-title">
-            <q-card class="column no-wrap" :class="isDesktopSidePanel
+            <q-card class="column" :class="isDesktopSidePanel
                 ? 'w-[min(440px,100vw)] max-w-screen h-screen max-h-screen'
                 : 'w-[min(420px,100vw)]'">
                 <q-card-section class="row items-center pb-0!">

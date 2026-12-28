@@ -254,8 +254,8 @@ const restrictedTemplateSyntax = [
         message: 'This color is too pale for an icon on white. Use `grey-7`, or `orange-10` for a warning.',
     },
     {
-        selector: inTemplateAttribute(`/^${withClass('flex')}${withClassOrVariant('flex-col')}${withoutClass('no-wrap')}/s`, 'class'),
-        message: 'Quasar makes `flex` wrap, so this column can push its content off the screen. Add `no-wrap`.',
+        selector: inTemplateAttribute(`/^${withClass('flex')}(?=.*:flex-col(?![\\w-]))${withoutClass('(flex-col|no-wrap)')}/s`, 'class'),
+        message: 'Quasar makes `flex` wrap, and `app.css` only corrects the columns of every size: this one can push its content off the screen. Add `no-wrap`.',
     },
     {
         selector: inTemplateAttribute(`/^${withClass('(flex|row|column)')}${withClassOrVariant('flex-nowrap')}/s`, 'class'),

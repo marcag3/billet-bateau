@@ -15,6 +15,12 @@ body {
     min-height: 100vh;
 }
 
+/* Quasar lets its columns wrap, and one that wraps grows as wide as its widest child, such as a long word: a form then
+   sticks out of a phone. Its `.flex` does it to the columns of Tailwind too. */
+:is(.column, .flex-col):not(.wrap, .reverse-wrap) {
+    flex-wrap: nowrap;
+}
+
 /* Quasar and its calendar draw these too pale to be read. */
 .q-item__label--caption,
 .q-item__label--header,

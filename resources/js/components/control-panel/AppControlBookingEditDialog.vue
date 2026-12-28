@@ -7,7 +7,7 @@
         aria-labelledby="booking-edit-title"
         @update:model-value="onOpenUpdate"
     >
-        <q-card class="column no-wrap full-width" :style="$q.screen.lt.sm ? undefined : { maxWidth: '640px' }">
+        <q-card class="column full-width" :style="$q.screen.lt.sm ? undefined : { maxWidth: '640px' }">
             <q-card-section class="row items-center no-wrap py-1! pr-1!">
                 <h2 id="booking-edit-title" class="text-subtitle1 m-0 col">
                     {{ t('programsControlAdmin.editBookingTitle') }}

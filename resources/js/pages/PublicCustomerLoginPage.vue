@@ -1,7 +1,7 @@
 <template>
     <AppAuthFormLayout :title="t('publicCustomerLogin.title')" :subtitle="t('publicCustomerLogin.subtitle')"
         :error-message="errorMessage">
-        <AppAlertBanner v-if="sentTo" variant="info">
+        <AppAlertBanner v-if="sentTo" variant="info" class="wrap-anywhere">
             {{ t('publicCustomerLogin.sent', { email: sentTo }) }}
         </AppAlertBanner>
 

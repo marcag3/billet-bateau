@@ -3,7 +3,7 @@
         :back-label="t('boatsList.backToList')">
         <AppCardSection :label="t('boatsList.addNew')">
             <AppForm @submit="submit">
-                <div class="column no-wrap gap-4">
+                <div class="column gap-4">
                     <q-input v-model="createName" v-bind="createNameProps" outlined :label="t('boatsList.name')"
                         :disable="isSubmitting" />
                     <AppWholeNumberField v-model="createCapacity" v-bind="createCapacityProps" outlined

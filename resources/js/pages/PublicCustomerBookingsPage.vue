@@ -41,7 +41,7 @@
 
             <template v-if="history.length > 0">
                 <h2 class="text-subtitle1 text-weight-medium mb-0">{{ t('publicCustomerBookings.history') }}</h2>
-                <q-list bordered separator class="bg-white rounded-borders" data-testid="history">
+                <q-list bordered separator class="bg-white rounded-borders wrap-anywhere" data-testid="history">
                     <q-item v-for="booking in history" :key="booking.summary.id">
                         <q-item-section>
                             <q-item-label>{{ booking.summary.productName || booking.summary.programName }}</q-item-label>

@@ -9,7 +9,7 @@
             </q-card-section>
 
             <q-card-section class="q-pt-none">
-                <div id="on-water-message" class="column no-wrap gap-4 wrap-break-word">
+                <div id="on-water-message" class="column gap-4 wrap-break-word">
                     <p v-if="hasConflict" class="m-0!">{{ t('programsControl.onWaterHint') }}</p>
                     <!-- A voyage that came back stays in place, so that a second tap does not land on the next one. -->
                     <div v-for="voyage in listedVoyages" :key="voyage.id">

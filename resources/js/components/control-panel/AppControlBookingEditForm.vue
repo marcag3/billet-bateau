@@ -4,7 +4,7 @@
             {{ t('programsControlAdmin.bookingNotFound') }}
         </q-banner>
 
-        <div v-else-if="currentBooking && isSituationLoaded" class="column no-wrap gap-4">
+        <div v-else-if="currentBooking && isSituationLoaded" class="column gap-4">
             <AppControlBookingSummary
                 :heading-tag="headingTag"
                 :name="contactNameSaved"
@@ -15,7 +15,7 @@
                 :attendance="attendanceLabel"
                 :blocked-reasons="blockedReasons"
             >
-                <div class="column no-wrap gap-2 mt-1">
+                <div class="column gap-2 mt-1">
                     <q-btn
                         v-if="boardLabel"
                         :unelevated="otherDayNotice === ''"
@@ -72,7 +72,7 @@
                     />
                     <AppForm ref="formRef" @submit="onSaveSubmit">
                         <!-- Quasar keeps room for an error under each field: a small gap is enough, and a text about the field goes up into that room. -->
-                        <div class="column no-wrap gap-1">
+                        <div class="column gap-1">
                             <q-select
                                 v-model="tripId"
                                 v-bind="tripIdProps"

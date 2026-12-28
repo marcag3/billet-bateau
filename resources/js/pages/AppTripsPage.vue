@@ -61,7 +61,7 @@
                 </template>
                 <template #day-body="{ scope }">
                     <div v-for="ev in eventsForDay(scope.timestamp.date)" :key="ev.id"
-                        class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
+                        class="pointer-events-auto overflow-hidden flex flex-col"
                         :title="ev.title" :style="eventPositionStyle(scope, ev)">
                         <AppTripsCalendarEvent :event="ev" :is-narrow="tripsViewMode === 'week'"
                             :height-px="parseFloat(eventPositionStyle(scope, ev).height)"
@@ -76,7 +76,7 @@
                 :weekdays="calendarWeekdays" :use-navigation="false" class="rounded overflow-hidden [&_.q-calendar-month\_\_day]:cursor-pointer [&_.q-calendar-month\_\_day.disabled]:cursor-default"
                 @click-day="onMonthCalendarClickDay">
                 <template #day="{ scope }">
-                    <div v-if="!scope.outside" class="min-h-12 max-h-[6.5rem] overflow-auto column no-wrap gap-1 p-1">
+                    <div v-if="!scope.outside" class="min-h-12 max-h-[6.5rem] overflow-auto column gap-1 p-1">
                         <q-btn v-for="ev in eventsForDay(scope.timestamp.date)" :key="ev.id" dense no-caps size="sm"
                             outline v-bind="tripEventLook(ev.isCancelled)" class="text-[0.7rem] full-width text-left"
                             @click.stop="tripModalRef?.openEditModal(ev.id)">

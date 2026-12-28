@@ -29,7 +29,7 @@
                     @click-time="openAddSlotDialog({ departureTime: $event.time })">
                     <template #day-body="{ scope }">
                         <div v-for="ev in slotCalendarEventsForScope(scope)" :key="ev.id"
-                            class="pointer-events-auto overflow-hidden flex flex-col no-wrap"
+                            class="pointer-events-auto overflow-hidden flex flex-col"
                             :style="slotEventPositionStyle(scope, ev)">
                             <q-btn dense no-caps align="left" padding="0 sm" outline :color="ev.isProductMissing ? 'deep-orange-10' : 'primary'"
                                 class="text-xs flex-1 min-h-0 w-full text-left items-start *:min-w-0"

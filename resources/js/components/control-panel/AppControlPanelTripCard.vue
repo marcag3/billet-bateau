@@ -1,6 +1,6 @@
 <template>
     <section :id="sectionId" :aria-labelledby="titleId"
-        class="trip-card relative isolate snap-start shrink-0 overflow-hidden flex flex-col no-wrap" :style="tripCardSizeStyle">
+        class="trip-card relative isolate snap-start shrink-0 overflow-hidden flex flex-col" :style="tripCardSizeStyle">
         <q-resize-observer :debounce="0" @resize="({ height }) => (cardHeightPx = height)" />
         <svg class="absolute inset-0 -z-10 pointer-events-none" :style="tripDisplayStatusStyle" :viewBox="hull.viewBox"
             xmlns="http://www.w3.org/2000/svg">

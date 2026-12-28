@@ -1,6 +1,6 @@
 <template>
-    <q-page :class="[pageClass, fillHeight && 'column no-wrap']">
-        <div class="column no-wrap gap-4" :class="fillHeight && 'flex-1'">
+    <q-page :class="[pageClass, fillHeight && 'column']">
+        <div class="column gap-4" :class="fillHeight && 'flex-1'">
             <slot name="header" />
             <div v-if="$slots.filters">
                 <slot name="filters" />

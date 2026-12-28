@@ -1,7 +1,7 @@
 <template>
     <!-- The caption is in the flow over the image, so the box grows with a long text instead of cutting its first lines.
          `overflow-hidden` would keep the ratio and cut them all the same. -->
-    <div class="relative-position full-width overflow-clip column no-wrap justify-end"
+    <div class="relative-position full-width overflow-clip column justify-end"
         :style="{ aspectRatio: ratio, minHeight: height }">
         <div class="absolute-full">
             <!-- The caption names the image, so a screen reader would read it twice with an `alt`. -->

@@ -1,6 +1,6 @@
 <template>
     <AppForm @submit="submit">
-        <div class="column no-wrap gap-4">
+        <div class="column gap-4">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <q-input v-model="name" v-bind="nameProps" outlined label-slot :disable="fieldsDisabled">
@@ -86,7 +86,7 @@
 
             <q-expansion-item v-model="isAddressOpen" :label="t('programsCreate.addressOptional')" icon="place"
                 class="bg-grey-1 rounded-borders" dense-toggle>
-                <div class="p-4 column no-wrap gap-4">
+                <div class="p-4 column gap-4">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <q-input v-model="line1" v-bind="line1Props" outlined :label="t('programsCreate.line1')"

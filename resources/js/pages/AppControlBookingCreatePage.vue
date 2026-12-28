@@ -6,7 +6,7 @@
     >
         <AppCardSection :label="t('programsControlAdmin.bookingDetails')">
             <AppForm @submit="onSubmit">
-                <div class="column no-wrap gap-4">
+                <div class="column gap-4">
                     <q-select
                         v-model="tripId"
                         v-bind="tripIdProps"

@@ -1,10 +1,10 @@
 <template>
-    <section aria-labelledby="booking-summary-name" class="column no-wrap gap-1">
+    <section aria-labelledby="booking-summary-name" class="column gap-1">
         <component :is="headingTag" id="booking-summary-name" class="text-h6 m-0 wrap-break-word" tabindex="-1" data-focus-anchor>
             {{ name }}
         </component>
         <div class="row items-center gap-x-2">
-            <span class="text-body1">{{ departure }}</span>
+            <span class="text-body1 wrap-anywhere">{{ departure }}</span>
             <AppTripStatusChip :voyage-status="voyageStatus" class="m-0" />
         </div>
         <div class="text-body1 text-weight-medium">

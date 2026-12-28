@@ -1,5 +1,5 @@
 <template>
-    <AppForm class="column no-wrap gap-4" @submit="submit">
+    <AppForm class="column gap-4" @submit="submit">
         <q-input
             v-model="name"
             outlined

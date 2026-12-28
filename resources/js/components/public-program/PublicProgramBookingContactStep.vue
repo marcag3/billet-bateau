@@ -1,5 +1,5 @@
 <template>
-    <AppForm class="column no-wrap gap-4 p-4" @submit="onSubmit">
+    <AppForm class="column gap-4 p-4" @submit="onSubmit">
         <p class="text-body2 m-0!">{{ t('publicBooking.requiredFields') }}</p>
         <q-input v-model="contactName" v-bind="{ ...contactNameProps, 'aria-required': 'true' }"
             outlined autocomplete="name" :disable="isSubmitting" :label="t('publicBooking.contactName')" />

@@ -1,6 +1,6 @@
 <template>
     <AppForm @submit="emit('submit', editingSlotId !== null)">
-        <div class="column no-wrap gap-4">
+        <div class="column gap-4">
             <q-input
                 ref="slotDepartureTimeInputRef"
                 :model-value="modelValue.departureTime"

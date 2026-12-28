@@ -26,7 +26,7 @@
             </q-toolbar>
         </q-header>
 
-        <q-drawer v-if="showSideNav" v-model="leftDrawerOpen" show-if-above bordered :width="260" class="bg-white column no-wrap">
+        <q-drawer v-if="showSideNav" v-model="leftDrawerOpen" show-if-above bordered :width="260" class="bg-white column">
             <AppCaptionedImage :src="workspaceProgramBannerUrl" height="150px" class="col-auto">
                 <div class="text-weight-bold text-base leading-tight">
                     {{ workspaceProgramName }}

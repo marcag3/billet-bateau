@@ -2,7 +2,7 @@
     <AppFormDialog :model-value="dialogOpen" aria-labelledby="image-crop-title" :has-changes="isAdjusted"
         :is-saving="isApplying" @update:model-value="close" @show="onDialogShow" @hide="onDialogHide">
         <!-- Never taller than the window: the crop surface takes the height that the rest leaves. -->
-        <q-card class="column no-wrap w-[min(920px,96vw)] max-w-full">
+        <q-card class="column w-[min(920px,96vw)] max-w-full">
             <q-card-section class="row items-center pb-0!">
                 <h2 id="image-crop-title" class="text-h6 m-0">{{ t('imageUploadField.cropTitle') }}</h2>
                 <q-space />
@@ -16,7 +16,7 @@
                 />
             </q-card-section>
 
-            <q-card-section class="column no-wrap shrink h-184 min-h-54 pb-0!">
+            <q-card-section class="column shrink h-184 min-h-54 pb-0!">
                 <div
                     ref="cropContainerRef"
                     class="col relative-position overflow-hidden [&_cropper-canvas]:absolute [&_cropper-canvas]:inset-0 rounded-borders bg-grey-9"
