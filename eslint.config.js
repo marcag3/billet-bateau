@@ -36,6 +36,10 @@ const testContextSyntax = {
 const restrictedSyntax = [
     'error',
     {
+        selector: 'Property[key.name="onOk"] > ArrowFunctionExpression > UnaryExpression[operator="void"]',
+        message: 'The confirmation gives the focus back once the action is over: return its promise.',
+    },
+    {
         selector: `LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/]${nameOrLookup}${idFallback}`,
         message: 'Do not show a technical id in place of a missing name or title. Show a neutral text instead.',
     },

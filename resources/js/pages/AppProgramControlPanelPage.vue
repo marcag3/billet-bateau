@@ -482,7 +482,7 @@ function confirmArrive(card: ControlPanelTripCardModel): void {
         okLabel: t("programsControl.arriveConfirmButton"),
         cancelLabel: t("programsControl.notArrived"),
         isDestructive: false,
-        onOk: () => void markArrival(voyageId, undoOf(card)),
+        onOk: () => markArrival(voyageId, undoOf(card)),
     });
 }
 

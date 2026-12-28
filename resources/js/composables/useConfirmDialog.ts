@@ -20,7 +20,7 @@ export type ConfirmDialogOptions = {
     /** An optional text to enter, that `onOk` receives trimmed. */
     textField?: ConfirmDialogTextField;
     /** Return the promise of the action: once it is over, the focus goes back to the button that asked. */
-    onOk: (text: string) => void | Promise<void>;
+    onOk: (text: string) => void | Promise<unknown>;
     onCancel?: () => void;
 };
 
