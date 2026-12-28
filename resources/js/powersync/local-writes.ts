@@ -1,5 +1,5 @@
 import type { CommonPowerSyncDatabase, Transaction as LocalTransaction } from "@powersync/common";
-import { createTransaction, type Transaction } from "@tanstack/db";
+import { createTransaction, type OperationConfig, type Transaction } from "@tanstack/db";
 import { PowerSyncTransactor } from "@tanstack/powersync-db-collection";
 import { translate } from "../utilities/i18n";
 import { UserFacingError } from "../utilities/user-facing-error";
@@ -54,6 +54,18 @@ export type WriteRow = <K extends PowerSyncCollectionKey>(
     change: (collection: PowerSyncCollections[K]) => Transaction,
 ) => void;
 
+/**
+ * The same rows, where a deletion shows only once the device has saved it. Shown before, a deletion that the device
+ * refuses would close the form or the row, and build it again without the focus.
+ */
+function deletedOnceSaved<K extends PowerSyncCollectionKey>(collection: PowerSyncCollections[K]): PowerSyncCollections[K] {
+    const rows = Object.create(collection) as PowerSyncCollections[K];
+    rows.delete = (keys: string | string[], config?: OperationConfig) =>
+        collection.delete(keys, { ...config, optimistic: false });
+
+    return rows;
+}
+
 /** What PowerSync gives a transaction in the queue: the same number for all its changes. */
 async function lastQueued(tx: LocalTransaction): Promise<{ id: number; tx_id: number } | null> {
     return tx.getOptional("SELECT id, tx_id FROM ps_crud ORDER BY id DESC LIMIT 1");
@@ -92,7 +104,8 @@ async function saveInQueue(
  * meanwhile. The changes leave for the server with the same number, and it accepts or refuses them together, in their
  * order: a row comes before its children, and a departure starts after it got its boats.
  *
- * Read and check the rows before: the changes are made at once, without an `await` between them.
+ * Read and check the rows before: the changes are made at once, without an `await` between them. They show at once too,
+ * except the deletions, which show once they are saved.
  *
  * It throws `LocalDataNotReadyError` when the database is closed, and says nothing to staff.
  *
@@ -121,7 +134,7 @@ export async function writeTogether<T>(action: (write: WriteRow) => T): Promise<
         }
         const transaction = createTransaction({ autoCommit: false, mutationFn: () => saved });
         changes.push(transaction);
-        transaction.mutate(() => void change(readyCollection(name)));
+        transaction.mutate(() => void change(deletedOnceSaved(readyCollection(name))));
     };
 
     let value: T;

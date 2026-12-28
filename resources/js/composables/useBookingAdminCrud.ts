@@ -144,8 +144,9 @@ export function useBookingAdminCrud() {
         await assertCanCancel(bookingId, 'cancel');
 
         const metadata = isEmailAnnounced ? { is_email_announced: true } : undefined;
+        // Shown once saved, like a deletion: the button that asked stays when the device refuses it.
         return writeLocally('bookings', (bookings) =>
-            bookings.update(bookingId, { metadata }, (draft) => {
+            bookings.update(bookingId, { metadata, optimistic: false }, (draft) => {
                 draft.deleted_at = softDeleteTimestamp();
                 draft.cancelled_by = 'staff';
             }),

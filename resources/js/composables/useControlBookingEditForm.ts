@@ -457,7 +457,6 @@ export function useControlBookingEditForm(
             removal.value === 'cancel' &&
             !isSubmitting.value &&
             !isDeleting.value &&
-            !isCancelling.value &&
             !isRestoring.value,
     );
 

@@ -54,6 +54,28 @@ describe('writeLocally()', () => {
         expect(readyCollection('guides').get('guide-1')?.name).toBe('Marie');
     });
 
+    it.each([
+        ['saved', undefined, []],
+        ['refused', new Error('disk full'), ['guide-1']],
+    ])('keeps a deleted row on screen until the device has %s its deletion', async (_answer, error, left) => {
+        let answer!: () => void;
+        saveAction.mockReturnValue(new Promise((resolve, reject) => (answer = () => (error ? reject(error) : resolve()))));
+        const guides = readyCollection('guides');
+        const onChange = vi.fn();
+        guides.subscribeChanges(onChange, { includeInitialState: true });
+        onChange.mockClear();
+
+        const deletion = writeLocally('guides', (rows) => rows.delete('guide-1')).catch((reason: unknown) => reason);
+        await vi.waitFor(() => expect(saveAction).toHaveBeenCalled());
+        expect(guides.has('guide-1')).toBe(true);
+
+        answer();
+        expect(await deletion).toEqual(error ?? { value: undefined, actionIds: [] });
+        expect(guides.toArray.map(({ id }) => id)).toEqual(left);
+        // A page would close the form of a row that leaves, even if it comes back at once.
+        expect(onChange).toHaveBeenCalledTimes(error ? 0 : 1);
+    });
+
     it('rejects, rather than throws, when the change itself is refused', async () => {
         const write = writeLocally('guides', (guides) => guides.delete('unknown'));
 

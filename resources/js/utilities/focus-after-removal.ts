@@ -27,17 +27,25 @@ export function moveFocusFromRow(row: HTMLElement): void {
 }
 
 /**
- * To call before a dialog opens. The dialog gives the focus back to the button that opened it, unless that button
- * left the page meanwhile, for example because a trip left. What this returns, once the dialog is closed, then
- * moves the focus to the button that opens the row of that button, or to the title of its section.
+ * To call before a confirmation opens. It gives the focus back to the button that opened it, but the browser refuses a
+ * button that is grey during the action, and one that left the page, for example because a trip left. Call what this
+ * returns once the confirmation is closed, and again once the action is over. Unless the person went elsewhere, the
+ * focus then goes to that button, else to the button that opens its row, or to the title of its section.
  */
 export function keepFocusNear(opener: Element | null): () => void {
     const place = opener?.closest('tr, article, section');
 
     return () => {
         const active = document.activeElement;
-        if (place?.isConnected && (active === null || active === document.body)) {
-            place.querySelector<HTMLElement>('[data-row-id], [data-focus-anchor]')?.focus({ preventScroll: true });
+        if (active !== null && active !== document.body) {
+            return;
+        }
+        const target = opener?.isConnected
+            ? opener
+            : place?.isConnected && place.querySelector('[data-row-id], [data-focus-anchor]');
+        // Nothing happens on a button that is still grey.
+        if (target instanceof HTMLElement) {
+            target.focus({ preventScroll: true });
         }
     };
 }
