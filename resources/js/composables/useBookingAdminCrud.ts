@@ -1,7 +1,7 @@
 import { useI18n } from 'vue-i18n';
 import { monotonicFactory, ulid } from 'ulid';
 import { readyCollection, writeLocally } from '../powersync/local-writes';
-import { writeTogether } from '../powersync/write-together';
+import type { WriteRow } from '../powersync/write-together';
 import { bookingActionBlock, bookingSituation } from '../utilities/booking-actions';
 import { UserFacingError } from '../utilities/user-facing-error';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
@@ -72,11 +72,8 @@ export function useBookingAdminCrud() {
     const { t } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
 
-    async function updateBooking(
-        bookingId: string,
-        input: Partial<BookingUpsertInput>,
-    ): Promise<void> {
-        await writeLocally('bookings', (bookings) =>
+    function updateBooking(write: WriteRow, bookingId: string, input: Partial<BookingUpsertInput>): void {
+        write('bookings', (bookings) =>
             bookings.update(bookingId, (draft) => {
                 const isMoved =
                     input.tripId != null && input.tripId.trim() !== String(draft.trip_id ?? '').trim();
@@ -108,8 +105,8 @@ export function useBookingAdminCrud() {
     }
 
     /** Staff confirm for a guest who has not confirmed their email address. */
-    async function confirmBooking(bookingId: string): Promise<void> {
-        await writeLocally('bookings', (bookings) =>
+    function confirmBooking(write: WriteRow, bookingId: string): void {
+        write('bookings', (bookings) =>
             bookings.update(bookingId, (draft) => {
                 draft.confirmation_expires_at = null;
             }),
@@ -173,11 +170,8 @@ export function useBookingAdminCrud() {
         return ticketId;
     }
 
-    async function updateBookingTicket(
-        ticketId: string,
-        input: Partial<BookingTicketUpsertInput>,
-    ): Promise<void> {
-        await writeLocally('booking_tickets', (bookingTickets) =>
+    function updateBookingTicket(write: WriteRow, ticketId: string, input: Partial<BookingTicketUpsertInput>): void {
+        write('booking_tickets', (bookingTickets) =>
             bookingTickets.update(ticketId, (draft) => {
                 if (input.ticketTypeId != null) {
                     draft.ticket_type_id = input.ticketTypeId.trim();
@@ -199,12 +193,12 @@ export function useBookingAdminCrud() {
     }
 
     /** A booking moved to another trip reserves its seats there again. */
-    async function clearSeatReleases(ticketIds: string[]): Promise<void> {
+    function clearSeatReleases(write: WriteRow, ticketIds: string[]): void {
         if (ticketIds.length === 0) {
             return;
         }
 
-        await writeLocally('booking_tickets', (bookingTickets) =>
+        write('booking_tickets', (bookingTickets) =>
             bookingTickets.update(ticketIds, (drafts) => {
                 for (const draft of drafts) {
                     draft.released_at = null;
@@ -218,11 +212,7 @@ export function useBookingAdminCrud() {
         await writeLocally('booking_tickets', (bookingTickets) => bookingTickets.delete(ticketId));
     }
 
-    /** Without a notice: it throws when the booking is not saved, and then nothing of it is. */
-    async function createWalkInBooking(input: WalkInBookingUpsertInput): Promise<WalkInBookingIds> {
-        const bookings = readyCollection('bookings');
-        const bookingTickets = readyCollection('booking_tickets');
-
+    function createWalkInBooking(write: WriteRow, input: WalkInBookingUpsertInput): WalkInBookingIds {
         const bookingId = ulid();
         const tickets = Object.entries(input.ticketQuantities).flatMap(([ticketTypeId, quantity]) =>
             Array.from({ length: Math.max(0, Math.floor(Number(quantity))) }, () =>
@@ -236,7 +226,7 @@ export function useBookingAdminCrud() {
             ),
         );
 
-        await writeTogether(() => [
+        write('bookings', (bookings) =>
             bookings.insert({
                 id: bookingId,
                 program_id: input.programId.trim(),
@@ -246,8 +236,8 @@ export function useBookingAdminCrud() {
                 contact_phone: normalizeOptionalPhone(input.contactPhone),
                 deleted_at: null,
             }),
-            bookingTickets.insert(tickets),
-        ]);
+        );
+        write('booking_tickets', (bookingTickets) => bookingTickets.insert(tickets));
 
         return { bookingId, ticketIds: tickets.map(({ id }) => id) };
     }

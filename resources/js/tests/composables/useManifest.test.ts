@@ -4,6 +4,7 @@ import type { ControlPanelTripCardModel } from '../../composables/useControlPane
 import { useManifest } from '../../composables/useManifest';
 import { useTripCardRows } from '../../composables/useTripCardRows';
 import { cardSeats } from '../mocks/card-seats';
+import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, notify: vi.fn() }));
@@ -18,9 +19,6 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 vi.mock('quasar', () => ({ useQuasar: () => ({ notify: mocks.notify }) }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => mocks.context,
-}));
-vi.mock('../../powersync/write-together', async () => ({
-    writeTogether: (await import('../mocks/write-together')).writeTogetherInMemory,
 }));
 
 type Row = Record<string, unknown>;
@@ -181,19 +179,25 @@ describe('boarding', () => {
         expect(notices()).toEqual([['negative', `programsControl.${reason}`]]);
     });
 
-    it('adds nobody twice when a second try follows a failure halfway', async () => {
+    it.each([
+        ['at the second guest', ({ passengers }: ReturnType<typeof onDevice>['collections']) => {
+            const { insert } = passengers;
+            vi.spyOn(passengers, 'insert')
+                .mockImplementationOnce(insert)
+                .mockImplementationOnce(() => {
+                    throw new Error('Disk full');
+                });
+        }],
+        ['once everyone was shown on board', () => void saveAction.mockRejectedValueOnce(new Error('Disk full'))],
+    ])('leaves nothing of a group on the device when it stops %s, and a second try boards everyone', async (_when, stop) => {
         const { collections, column } = onDevice();
-        const { insert } = collections.passengers;
-        vi.spyOn(collections.passengers, 'insert')
-            .mockImplementationOnce(insert)
-            .mockImplementationOnce(() => {
-                throw new Error('Disk full');
-            });
+        stop(collections);
 
         await board(cardWith([alex, sam]));
-        expect(column('passengers', 'booking_ticket_id')).toEqual(['alex']);
+        expect(column('passengers', 'id')).toEqual([]);
+        expect(column('voyages', 'id')).toEqual([]);
 
-        await board(cardWith([sam], { passengers: collections.passengers.toArray }));
+        await board(cardWith([alex, sam]));
 
         expect(column('passengers', 'booking_ticket_id')).toEqual(['alex', 'sam']);
         expect(column('voyages', 'id')).toEqual(['trip-1']);
@@ -525,8 +529,11 @@ describe('selling without a booking', () => {
         return device;
     }
 
-    it('boards every ticket of the sale on a trip without a departure, with one notice', async () => {
+    it('saves the sale and its boarding as one action, with one notice', async () => {
+        saveAction.mockClear();
         const { collections, column, writes } = await sell({ boards: true });
+
+        expect(saveAction).toHaveBeenCalledOnce();
 
         expect(column('booking_tickets', 'id')).toHaveLength(3);
         expect(collections.voyages.toArray).toMatchObject([{ id: 'trip-1', status: 'ready' }]);
@@ -554,20 +561,18 @@ describe('selling without a booking', () => {
         expect(notices()).toEqual([['positive', 'programsControl.walkInAdded']]);
     });
 
-    it('says that the sale exists when the boarding fails', async () => {
-        const { column } = await sell({ boards: true, trip: { water_route_id: null } });
+    it('sells nothing when nobody can board the trip', async () => {
+        const { writes } = await sell({ boards: true, trip: { water_route_id: null } });
 
-        expect(column('booking_tickets', 'id')).toHaveLength(3);
-        expect(column('passengers', 'id')).toEqual([]);
-        expect(notices()).toEqual([
-            ['negative', 'programsControl.walkInNotCheckedIn: programsControl.missingWaterRoute'],
-        ]);
+        expect(writes).toEqual([]);
+        expect(notices()).toEqual([['negative', 'programsControl.missingWaterRoute']]);
     });
 
-    it('does not ask to try again when the boarding fails for a reason that staff cannot read', async () => {
-        await sell({ boards: true, isDiskFull: true });
+    it('sells nothing when the device cannot save the boarding', async () => {
+        const { column } = await sell({ boards: true, isDiskFull: true });
 
-        expect(notices()).toEqual([['negative', 'programsControl.walkInNotCheckedIn: ']]);
+        expect([...column('bookings', 'id'), ...column('booking_tickets', 'id'), ...column('voyages', 'id')]).toEqual([]);
+        expect(notices()).toEqual([['negative', 'programsControl.errorGeneric']]);
     });
 
     it.each([true, false])('sells nothing when the last seats were taken meanwhile, boarding at once: %s', async (boards) => {
@@ -736,11 +741,9 @@ describe('several at the same time on this device', () => {
     });
 
     it('boards the next guests in turn after 10 seconds when a write never ends', async () => {
-        const { board, boarded, collections } = onTrips(1, { guests: ['alex', 'kim', 'lou'].map((name) => guest(name)) });
+        const { board, boarded } = onTrips(2, { guests: ['alex', 'kim', 'lou'].map((name) => guest(name)) });
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        vi.spyOn(collections.voyages, 'insert').mockReturnValueOnce({
-            isPersisted: { promise: new Promise(() => {}) },
-        } as never);
+        saveAction.mockReturnValueOnce(new Promise(() => {}));
 
         void board('alex');
         const others = Promise.all([board('kim'), board('lou')]);
@@ -749,7 +752,7 @@ describe('several at the same time on this device', () => {
         await vi.advanceTimersByTimeAsync(1_000);
         await others;
 
-        expect(boarded()).toEqual(['kim']);
+        expect(boarded()).toEqual(['alex', 'kim']);
         expect(notices()).toEqual([SUCCESS, FULL]);
     });
 });

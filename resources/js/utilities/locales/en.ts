@@ -363,7 +363,7 @@ export default {
         notices: {
             title: "Changes to check",
             intro:
-                "Refused changes are not saved: make them again if needed. The others need your attention too. Dismiss each one once it is settled.",
+                "Nothing of a refused change is saved, except the people already on board: make it again if needed. The others need your attention too. Dismiss each one once it is settled.",
             empty: "Nothing to check.",
             count: "No changes to check | 1 change to check | {count} changes to check",
             rejected:
@@ -1020,7 +1020,6 @@ export default {
         saveAndCheckIn: "Save and check in",
         walkInAdded: "Walk-in booking added.",
         walkInCheckedIn: "Walk-in booking added and checked in.",
-        walkInNotCheckedIn: "Sale saved, but the check-in failed. {reason} Do not sell again: the booking is in the list of the trip.",
         bookingCancelled: "Booking cancelled.",
         ticketType: "Ticket type",
         ticketTypeRequired: "Select a ticket type.",

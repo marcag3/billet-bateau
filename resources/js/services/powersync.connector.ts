@@ -2,6 +2,7 @@ import {
     UpdateType,
     type CommonPowerSyncDatabase,
     type CrudEntry,
+    type CrudTransaction,
     type PowerSyncBackendConnector,
 } from "@powersync/common";
 import { credentials, upload } from "../routes/api/powersync";
@@ -70,6 +71,31 @@ function rethrowForPowerSync(error: unknown): never {
     throw toAppServerSyncError(error);
 }
 
+/** How many writes an upload holds, unless one action has more. */
+const UPLOAD_SIZE = 100;
+
+/**
+ * The first actions of the queue, each of them whole: the server applies or refuses the writes of an action together.
+ * Null when the queue is empty.
+ */
+async function nextBatch(
+    database: CommonPowerSyncDatabase,
+): Promise<Pick<CrudTransaction, "crud" | "complete"> | null> {
+    const batch: CrudEntry[] = [];
+    let last: CrudTransaction | undefined;
+
+    for await (const action of database.getCrudTransactions()) {
+        if (last !== undefined && batch.length + action.crud.length > UPLOAD_SIZE) {
+            break;
+        }
+        batch.push(...action.crud);
+        last = action;
+    }
+
+    // The end of an action is also the end of those before it.
+    return last === undefined ? null : { crud: batch, complete: last.complete };
+}
+
 /**
  * Sends the queue, a batch at a time. Rejects when the rest of it stays on the device.
  *
@@ -78,7 +104,7 @@ function rethrowForPowerSync(error: unknown): never {
  */
 async function uploadQueue(database: CommonPowerSyncDatabase): Promise<void> {
     const clientId = await database.getClientId();
-    let batch = await database.getCrudBatch(100);
+    let batch = await nextBatch(database);
 
     while (batch !== null) {
         const body = JSON.stringify({
@@ -112,7 +138,7 @@ async function uploadQueue(database: CommonPowerSyncDatabase): Promise<void> {
         await batch.complete();
         await clearUploadBlock(database);
         announceUploadNotices(counts);
-        batch = await database.getCrudBatch(100);
+        batch = await nextBatch(database);
     }
 }
 

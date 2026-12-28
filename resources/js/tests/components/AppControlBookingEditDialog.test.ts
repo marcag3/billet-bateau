@@ -82,6 +82,7 @@ function useData(data: Data = {}): void {
         ),
     ];
     mocks.context = {
+        powerSyncDbRef: shallowRef({}),
         activeProgramIdRef: ref('program-1'),
         collections: Object.fromEntries(names.map((name) => [name, collectionOf(rows[name] ?? [])])),
     };

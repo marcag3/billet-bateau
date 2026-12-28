@@ -8,12 +8,14 @@ use App\Data\PowerSync\Voyages\VoyageDeletionData;
 use App\Enums\VoyageStatus;
 use App\Models\Trip;
 use App\Models\Voyage;
+use App\Models\WaterRoute;
 use App\Support\Bookings\BookingLock;
 use App\Support\Voyages\VoyageAlias;
 use App\Support\Voyages\VoyageCreation;
 use App\Support\Voyages\VoyageLifecycle;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Optional;
 
@@ -101,6 +103,44 @@ final class DeletedDepartures
         }
 
         return false;
+    }
+
+    /**
+     * Keeps the creation of a departure that is refused with the rest of its action, such as a start with a boat that is
+     * gone. A guest who boarded on it, in this action or a later one, then brings it back like a deleted one.
+     */
+    public function rememberRefusedCreation(int $position): void
+    {
+        $entry = $this->crud[$position];
+        $id = $entry['id'] ?? null;
+        $data = $entry['data'] ?? null;
+
+        if (! is_string($id) || ! is_array($data) || ! $this->isCreationOf($id, $entry)) {
+            return;
+        }
+
+        $trip = Str::isUlid($data['trip_id'] ?? null) ? Trip::query()->whereKey($data['trip_id'])->first() : null;
+        $route = Str::isUlid($data['water_route_id'] ?? null) ? WaterRoute::query()->whereKey($data['water_route_id'])->first() : null;
+
+        if (
+            $trip?->program?->userCanManage($this->userId) !== true
+            || $route?->program_id !== $trip->program_id
+            // The id belongs to the departure of another trip.
+            || ($id !== $trip->getKey() && Trip::query()->whereKey($id)->exists())
+        ) {
+            return;
+        }
+
+        $creationId = $data['creation_id'] ?? null;
+
+        BookingLock::trips($trip->getKey());
+        VoyageCreation::remember(
+            Str::isUlid($creationId) ? $creationId : (string) Str::ulid(),
+            $id,
+            $trip->getKey(),
+            $route->getKey(),
+            null,
+        );
     }
 
     /**

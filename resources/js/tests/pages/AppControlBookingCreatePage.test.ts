@@ -16,9 +16,6 @@ vi.mock('vue-router', async (importOriginal) => ({
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => mocks.context,
 }));
-vi.mock('../../powersync/write-together', async () => ({
-    writeTogether: (await import('../mocks/write-together')).writeTogetherInMemory,
-}));
 vi.mock('quasar', async (importOriginal) => {
     const quasar = await importOriginal<typeof import('quasar')>();
     return { ...quasar, useQuasar: () => ({ ...quasar.useQuasar(), notify: mocks.notify }) };

@@ -18,6 +18,7 @@ import {
     mapControlPanelTripCardRow,
 } from '../powersync/control-panel-queries';
 import { liveQueryRows, rowsSoFar } from '../powersync/live-query-casts';
+import { writeTogether, type WriteRow } from '../powersync/write-together';
 import type { BookingOutput } from '../powersync/bookings.collection';
 import type { BookingTicketOutput } from '../powersync/booking-tickets.collection';
 import type { PassengerOutput } from '../powersync/passengers.collection';
@@ -543,6 +544,11 @@ export function useControlBookingEditForm(
         }
 
         const isRebooking = isCancelled.value;
+        const saveAnswers = (write: WriteRow): void => {
+            if (changedAnswers && customFieldMap !== null) {
+                tickets.value.forEach((ticket) => updateBookingTicket(write, ticket.id, { customFieldMap }));
+            }
+        };
 
         await runWithNotify(
             async () => {
@@ -560,24 +566,21 @@ export function useControlBookingEditForm(
                             assertUnlocked(tripBlockedReason.value);
                             return { tripId, count: tickets.value.length };
                         },
-                        async () => {
-                            await updateBooking(bookingId.value, {
-                                ...changes,
-                                ...(isCancelled.value ? { deletedAt: null } : {}),
-                            });
-                            await clearSeatReleases(tickets.value.filter(isSeatReleased).map((ticket) => ticket.id));
-                        },
+                        () =>
+                            writeTogether((write) => {
+                                updateBooking(write, bookingId.value, {
+                                    ...changes,
+                                    ...(isCancelled.value ? { deletedAt: null } : {}),
+                                });
+                                clearSeatReleases(write, tickets.value.filter(isSeatReleased).map((ticket) => ticket.id));
+                                saveAnswers(write);
+                            }),
                     );
                 } else {
-                    await updateBooking(bookingId.value, changes);
-                }
-
-                if (changedAnswers && customFieldMap !== null) {
-                    for (const ticket of tickets.value) {
-                        await updateBookingTicket(String(ticket.id), {
-                            customFieldMap,
-                        });
-                    }
+                    await writeTogether((write) => {
+                        updateBooking(write, bookingId.value, changes);
+                        saveAnswers(write);
+                    });
                 }
             },
             {
@@ -609,7 +612,7 @@ export function useControlBookingEditForm(
                             // It lost its seats if it was not confirmed in time.
                             return { tripId, count: confirmBlock('programsControl.capacityFull') === null ? 0 : ownSeatCount.value };
                         },
-                        () => confirmBooking(bookingId.value),
+                        () => writeTogether((write) => confirmBooking(write, bookingId.value)),
                     );
                 },
                 {
@@ -657,7 +660,7 @@ export function useControlBookingEditForm(
                             // Another device may have sold the seats while the question was open.
                             await takeSeats(
                                 () => ({ tripId: savedTripId(), count: ownSeatCount.value }),
-                                () => updateBooking(bookingId.value, { deletedAt: null }),
+                                () => writeTogether((write) => updateBooking(write, bookingId.value, { deletedAt: null })),
                             );
                         },
                         {
@@ -771,7 +774,7 @@ export function useControlBookingEditForm(
         await runWithNotify(
             async () => {
                 if (ticketId !== null) {
-                    await updateBookingTicket(ticketId, values);
+                    await writeTogether((write) => updateBookingTicket(write, ticketId, values));
                 } else {
                     await takeSeats(
                         () => {

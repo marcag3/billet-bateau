@@ -71,7 +71,7 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         syncStream: () => ({ subscribe: async () => ({ unsubscribe: vi.fn() }) }),
         getUploadQueueStats: vi.fn(async () => ({ count: 0 })),
         getClientId: vi.fn(async () => "device"),
-        getCrudBatch: vi.fn(async () => null),
+        getCrudTransactions: vi.fn(async function* () {}),
     };
 
     return db;
@@ -240,7 +240,7 @@ it("exchanges data after a retry that found out who is signed in", async () => {
     vi.unstubAllGlobals();
 
     expect(currentUserIdRef.value).toBe("user-a");
-    expect(db.getCrudBatch).toHaveBeenCalled();
+    expect(db.getCrudTransactions).toHaveBeenCalled();
 });
 
 describe("a change of account during a start", () => {
@@ -352,13 +352,13 @@ describe("a start without the server", () => {
 
         await expect(connector.fetchCredentials()).rejects.toThrow("Failed to fetch");
         await expect(connector.uploadData(db as never)).rejects.toThrow("Failed to fetch");
-        expect(db.getCrudBatch).not.toHaveBeenCalled();
+        expect(db.getCrudTransactions).not.toHaveBeenCalled();
 
         session = signedInAs("user-a");
 
         expect(await connector.fetchCredentials()).toMatchObject({ token: "token" });
         await connector.uploadData(db as never);
-        expect(db.getCrudBatch).toHaveBeenCalled();
+        expect(db.getCrudTransactions).toHaveBeenCalled();
         expect(databases).toHaveLength(1);
     });
 
@@ -370,7 +370,7 @@ describe("a start without the server", () => {
         await expect(connectorOf(db).uploadData(db as never)).rejects.toThrow();
 
         expect(useAuthStore().requiresReauthentication).toBe(true);
-        expect(db.getCrudBatch).not.toHaveBeenCalled();
+        expect(db.getCrudTransactions).not.toHaveBeenCalled();
         expect(db.disconnectAndClear).not.toHaveBeenCalled();
         expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-a");
     });
@@ -384,7 +384,7 @@ describe("a start without the server", () => {
         await expect(connectorOf(first).uploadData(first as never)).rejects.toThrow();
         await bootstrapAppPowerSync();
 
-        expect(first.getCrudBatch).not.toHaveBeenCalled();
+        expect(first.getCrudTransactions).not.toHaveBeenCalled();
         expect(databases).toHaveLength(2);
         expect(databases[1].disconnectAndClear).toHaveBeenCalledOnce();
         expect(currentUserIdRef.value).toBe("user-b");
@@ -505,5 +505,5 @@ it("sends the writes that waited past the limit when the same person signs in ag
 
     expect(closed.disconnectAndClear).not.toHaveBeenCalled();
     expect(opened.disconnectAndClear).not.toHaveBeenCalled();
-    expect(opened.getCrudBatch).toHaveBeenCalled();
+    expect(opened.getCrudTransactions).toHaveBeenCalled();
 });

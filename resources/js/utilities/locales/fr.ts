@@ -373,7 +373,7 @@ export default {
         notices: {
             title: "Changements à vérifier",
             intro:
-                "Les changements refusés ne sont pas enregistrés : refaites-les au besoin. Les autres demandent aussi votre attention. Fermez chaque avis une fois réglé.",
+                "Rien d'un changement refusé n'est enregistré, sauf les personnes déjà à bord : refaites-le au besoin. Les autres demandent aussi votre attention. Fermez chaque avis une fois réglé.",
             empty: "Rien à vérifier.",
             count: "Aucun changement à vérifier | 1 changement à vérifier | {count} changements à vérifier",
             rejected:
@@ -1042,7 +1042,6 @@ export default {
         saveAndCheckIn: "Enregistrer et embarquer",
         walkInAdded: "Client sans réservation ajouté.",
         walkInCheckedIn: "Client sans réservation ajouté et embarqué.",
-        walkInNotCheckedIn: "Vente enregistrée, mais l'embarquement a échoué. {reason} Ne refaites pas la vente : la réservation est dans la liste de la sortie.",
         bookingCancelled: "Réservation annulée.",
         ticketType: "Type de billet",
         ticketTypeRequired: "Sélectionnez un type de billet.",

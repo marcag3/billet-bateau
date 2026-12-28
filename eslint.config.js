@@ -325,6 +325,80 @@ const noGreyWhileLoading = {
         }),
 };
 
+const WRITES = ['writeLocally', 'writeTogether'];
+const isFunction = (node) => /Function/.test(node.type);
+
+/** Whether the code around this function waits for the call that runs it, as in `await inSeatTurn(() => …)`. */
+const isAwaitedCallback = (node) =>
+    node.parent.type === 'CallExpression' &&
+    node.parent.arguments.includes(node) &&
+    (['AwaitExpression', 'ReturnStatement'].includes(node.parent.parent.type) ||
+        (isFunction(node.parent.parent) && node.parent.parent.body === node.parent));
+
+const isRepeated = (node) =>
+    node.parent.type === 'CallExpression' && ['forEach', 'map', 'flatMap'].includes(node.parent.callee.property?.name);
+
+/** A selector cannot tell two writes in a row from one in each branch of an `if`. */
+const oneWritePerAction = {
+    meta: {
+        type: 'problem',
+        messages: {
+            another: 'Another write of the same action comes before: the server may refuse only one of them, and an app that closes saves only the first. Put them in one `writeTogether()`.',
+            async: 'What comes after an `await` is not saved with the rest. Read the rows before, and make every change at once.',
+        },
+        schema: [],
+    },
+    create(context) {
+        /** The functions around the current node, each with the writes of each of its paths. */
+        const functions = [];
+        const record = (call) => {
+            let write = call;
+            for (const { node, segments, writes } of [...functions].reverse()) {
+                for (const segment of segments) {
+                    writes.set(segment, (writes.get(segment) ?? new Set()).add(write));
+                }
+                if (isRepeated(node)) {
+                    context.report({ node: write, messageId: 'another' });
+                }
+                if (!isFunction(node) || !isAwaitedCallback(node)) {
+                    break;
+                }
+                // Its branches count for one write in the code around it.
+                write = node.parent;
+            }
+        };
+
+        return {
+            onCodePathStart: (_path, node) => void functions.push({ node, segments: new Set(), writes: new Map() }),
+            onCodePathSegmentStart: (segment) => void functions.at(-1).segments.add(segment),
+            onCodePathSegmentEnd: (segment) => void functions.at(-1).segments.delete(segment),
+            onCodePathEnd() {
+                const { writes } = functions.pop();
+                const later = new Set([...writes.values()].flatMap((inRow) => [...inRow].slice(1)));
+                const next = [...writes.keys()].flatMap((segment) => segment.nextSegments);
+                for (const segment of new Set(next)) {
+                    // A set also gives what is added to it during the loop.
+                    const reached = new Set([segment]);
+                    for (const { nextSegments } of reached) {
+                        nextSegments.forEach((following) => reached.add(following));
+                    }
+                    [...reached].flatMap((following) => [...(writes.get(following) ?? [])]).forEach((write) => later.add(write));
+                }
+                later.forEach((node) => context.report({ node, messageId: 'another' }));
+            },
+            CallExpression(node) {
+                if (!WRITES.includes(node.callee.name)) {
+                    return;
+                }
+                record(node);
+                if (node.callee.name === 'writeTogether' && node.arguments[0]?.async) {
+                    context.report({ node: node.arguments[0], messageId: 'async' });
+                }
+            },
+        };
+    },
+};
+
 const bareStringsInTemplate = [
     'error',
     {
@@ -488,6 +562,12 @@ export default tseslint.config(
         files: ['resources/js/**/*.vue'],
         plugins: { app: { rules: { 'no-grey-while-loading': noGreyWhileLoading } } },
         rules: { 'app/no-grey-while-loading': 'error' },
+    },
+    {
+        files: ['resources/js/**/*.{ts,vue}'],
+        ignores: ['resources/js/tests/**'],
+        plugins: { writes: { rules: { 'one-per-action': oneWritePerAction } } },
+        rules: { 'writes/one-per-action': 'error' },
     },
     {
         files: ['resources/js/service-worker/app-sw.ts'],

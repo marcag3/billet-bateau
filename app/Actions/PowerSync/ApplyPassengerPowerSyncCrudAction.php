@@ -180,8 +180,8 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
-     * Resolves to null when the ticket no longer exists (or was rejected for capacity): someone who
-     * boarded must stay on the manifest even if their ticket did not make it to the server.
+     * Resolves to null when the ticket no longer exists, or never reached the server: someone who boarded must stay on
+     * the manifest without it.
      */
     private function resolveBookingTicketId(?string $bookingTicketId, ?string $bookingId): ?string
     {
@@ -209,7 +209,7 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
     }
 
     /**
-     * Resolves to null when the booking moved to another trip: its tickets and seats are over there.
+     * Resolves to null when the booking was refused, or moved to another trip: its tickets and seats are over there.
      * A cancelled booking stays cancelled, but keeps whoever boarded with it.
      */
     private function resolveBookingId(?string $bookingId, Voyage $voyage): ?string
@@ -219,6 +219,12 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $booking = BoardedBooking::lock($bookingId, $voyage);
+
+        if ($booking === null) {
+            $this->uploadWarnings->add(__('This booking is not saved: whoever boarded with it stays on the manifest without a booking.'));
+
+            return null;
+        }
 
         if ($booking->trip_id !== $voyage->trip_id) {
             $this->uploadWarnings->add(

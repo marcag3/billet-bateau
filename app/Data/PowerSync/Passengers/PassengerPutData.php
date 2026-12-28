@@ -29,7 +29,8 @@ final class PassengerPutData extends Data
         return [
             'voyage_id' => ['required', 'ulid', 'exists:voyages,id'],
             'name' => ['required', 'string', 'max:255'],
-            'booking_id' => ['nullable', 'ulid', 'exists:bookings,id'],
+            // Neither has to exist: someone who boarded stays on the manifest when their sale is refused.
+            'booking_id' => ['nullable', 'ulid'],
             'booking_ticket_id' => ['nullable', 'ulid'],
             'notes' => ['nullable', 'string'],
         ];

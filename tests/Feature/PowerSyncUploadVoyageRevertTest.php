@@ -341,8 +341,7 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
 
         $this->upload($user, $voyage, ...$this->routeAndTimeThenTimeAgain($this->otherRoute($voyage)))
             ->assertJsonPath('results.*.status', ['rejected', 'rejected'])
-            ->assertJsonPath('results.0.errors.voyage', [$timeReason, 'The other changes made at the same time were not saved either: route. Make them again if needed.'])
-            ->assertJsonPath('results.1.errors.voyage', [$timeReason]);
+            ->assertJsonPath('results.*.errors.voyage', [[$timeReason], [$timeReason]]);
 
         $this->assertTrue($voyage->refresh()->started_at->equalTo('2026-07-01T14:10:00Z'));
         $this->assertSame($routeId, $voyage->water_route_id);
@@ -416,8 +415,7 @@ class PowerSyncUploadVoyageRevertTest extends TestCase
 
         // A column that no longer exists changes nothing.
         $this->upload($user, $voyage, [...$first, 'scheduled_departure_at' => null, 'unknown' => 'x'], $second)
-            ->assertJsonPath('results.*.status', ['rejected', 'rejected'])
-            ->assertJsonPath('results.0.errors.voyage.1', 'The other changes made at the same time were not saved either: planned departure. Make them again if needed.');
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected']);
 
         $this->assertTrue($voyage->refresh()->scheduled_departure_at->equalTo('2026-07-01T13:45:00Z'));
     }

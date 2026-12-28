@@ -172,6 +172,68 @@ describe("refused writes", () => {
     });
 });
 
+describe("an action of several writes", () => {
+    const sale = [
+        { tx_id: 1, op: "PUT", type: "bookings", id: "sale", data: { contact_name: "Marie Tremblay", contact_phone: "555-0101", trip_id: "trip", program_id: "program" } },
+        ...["a", "b", "c", "d"].map((id) => ({ tx_id: 1, op: "PUT", type: "booking_tickets", id, data: { name: "Marie Tremblay", booking_id: "sale" } }) as const),
+        ...["e", "f"].map((id) => ({ tx_id: 1, op: "PUT", type: "passengers", id, data: { name: "Marie Tremblay", booking_id: "sale", voyage_id: "voyage" } }) as const),
+    ] as const;
+
+    test("that is refused leaves one notice, with the name of the guest and what they bought", async () => {
+        const database = createTestDatabase([...sale]);
+        insertDeparture(database);
+        const refused = rejected("Trip is full.", "The 2 guests stay on the manifest.");
+        requestJson.mockResolvedValue({ results: [...Array(5).fill(refused), applied, applied] });
+
+        await upload(database);
+
+        expect(notices(database)).toMatchObject([
+            {
+                entity_type: "bookings",
+                op: "PUT",
+                name: "Marie Tremblay",
+                trip_name: "Lake tour",
+                details: "555-0101 · 4 tickets",
+                reasons: '["Trip is full.","The 2 guests stay on the manifest."]',
+            },
+        ]);
+        expect(announcements()).toEqual(["1 change was refused"]);
+    });
+
+    test.each([
+        ["a boarding", [
+            { op: "PUT", type: "voyages", id: "new" },
+            { op: "PUT", type: "passengers", id: "passenger", data: { name: "Sam", booking_id: "booking" } },
+        ], { entity_type: "passengers", name: "Sam", booking_name: "Julie Roy" }],
+        ["a departure", [
+            { op: "PUT", type: "voyage_boat", id: "crew", data: { voyage_id: "voyage" } },
+            { op: "PATCH", type: "voyages", id: "voyage", data: { status: "underway" } },
+        ], { entity_type: "voyages", op: "PATCH", trip_name: "Lake tour" }],
+    ] as const)("that is %s is named after what staff know", async (_what, writes, notice) => {
+        const database = createTestDatabase(writes.map((write) => ({ ...write, tx_id: 1 })));
+        insertDeparture(database);
+        requestJson.mockResolvedValue({ results: writes.map(() => rejected("Not found.")) });
+
+        await upload(database);
+
+        expect(notices(database)).toMatchObject([notice]);
+    });
+
+    test("is never cut in two uploads", async () => {
+        const writes = (txId: number, count: number) =>
+            Array.from({ length: count }, (_, index) => ({ tx_id: txId, op: "PATCH", type: "guides", id: `${txId}-${index}` }) as const);
+        const database = createTestDatabase([...writes(1, 60), ...writes(2, 30), ...writes(3, 60), ...writes(4, 150), ...writes(5, 1)]);
+        requestJson.mockImplementation(async (_url: string, { body }: { body: string }) => ({
+            results: JSON.parse(body).crud.map(() => applied),
+        }));
+
+        await upload(database);
+
+        const sent = requestJson.mock.calls.map(([, { body }]) => JSON.parse(body).crud.map(({ tx_id }: { tx_id: number }) => tx_id));
+        expect(sent.map((ids) => [ids.length, ...new Set(ids)])).toEqual([[90, 1, 2], [60, 3], [150, 4], [1, 5]]);
+    });
+});
+
 describe("an undone or corrected departure or arrival", () => {
     const sentData = async (data: Record<string, unknown>, old?: Record<string, unknown>) => {
         requestJson.mockResolvedValue({ results: [applied] });

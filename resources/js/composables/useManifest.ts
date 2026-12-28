@@ -1,12 +1,12 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { readyCollection, writeLocally } from '../powersync/local-writes';
+import { writeTogether, type WriteRow } from '../powersync/write-together';
 import {
     ticketBoardingBlock,
     type ControlPanelBookingTicketRow,
 } from '../utilities/control-panel-manifest';
 import { isSamePerson, type Boarding } from '../utilities/boarded-people';
-import { describeError } from '../utilities/describe-error';
 import { hasSeatsForTickets, hasSeatsToBoard } from '../utilities/trip-seats';
 import { canDoVoyageAction, findTripVoyage, voyageActionBlock } from '../utilities/trip-voyage';
 import { inSeatTurn } from '../utilities/turn-queue';
@@ -15,12 +15,6 @@ import { useBookingAdminCrud, type WalkInBookingUpsertInput } from './useBooking
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
 import { useControlVoyageAdminOps } from './useControlVoyageAdminOps';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
-
-type BoardingInput = {
-    card: ControlPanelTripCardModel;
-    bookingId: string;
-    tickets: ControlPanelBookingTicketRow[];
-};
 
 type CurrentCard = {
     /** Reads the card of the trip as it is now: null when the trip is gone since staff opened the dialog. */
@@ -39,7 +33,7 @@ export function useManifest() {
     const { t } = useI18n();
     const { runWithNotify } = useNotifyAsyncAction();
     const { confirmBooking, createWalkInBooking } = useBookingAdminCrud();
-    const { voyageFieldsOf, createVoyage } = useControlVoyageAdminOps();
+    const { voyageFieldsOf, insertVoyage } = useControlVoyageAdminOps();
 
     const notifyInTurn: typeof runWithNotify = (work, notices) => inSeatTurn(() => runWithNotify(work, notices));
 
@@ -51,21 +45,54 @@ export function useManifest() {
     }
 
     /**
-     * The order matters: the departure, the passengers, then the confirmation. A try after a failure halfway
-     * finds what the first one wrote.
+     * What puts guests on the departure of this trip, created with the first of them. Throws when nobody can board it.
+     *
+     * The order matters: the departure, the passengers, then the confirmation.
      */
-    async function writeBoarding({ card, bookingId, tickets: chosenTickets }: BoardingInput): Promise<void> {
-        const { trip } = card;
-        const [voyages, passengers] = await Promise.all([
-            readyCollection('voyages').toArrayWhenReady(),
-            readyCollection('passengers').toArrayWhenReady(),
-        ]);
-
+    async function boardingOn({ trip }: ControlPanelTripCardModel) {
+        const voyages = await readyCollection('voyages').toArrayWhenReady();
         // The server would accept the guests on a departure that has arrived, for devices that boarded
         // them offline.
         const voyage = findTripVoyage(voyages, String(trip.id));
         assertPossible(voyageActionBlock(voyage, 'board'));
         const voyageFields = voyageFieldsOf(trip);
+
+        return (write: WriteRow, bookingId: string, tickets: ControlPanelBookingTicketRow[]): void => {
+            const voyageId = voyage?.id ?? insertVoyage(write, voyages, voyageFields);
+
+            for (const ticket of tickets) {
+                const name = ticket.name.trim();
+                if (name.length === 0) {
+                    continue;
+                }
+                write('passengers', (collection) =>
+                    collection.insert({
+                        id: ulid(),
+                        voyage_id: voyageId,
+                        name,
+                        booking_id: bookingId,
+                        booking_ticket_id: ticket.id,
+                        notes: null,
+                    }),
+                );
+            }
+
+            // Whoever boards is confirmed. Last: the server then sees them on board and does not email them a
+            // confirmation.
+            if (tickets.some((ticket) => ticket.awaiting_confirmation)) {
+                confirmBooking(write, bookingId);
+            }
+        };
+    }
+
+    /** Boards those of these tickets that nobody boarded yet, if they all have a seat. */
+    async function boardTickets(
+        card: ControlPanelTripCardModel,
+        bookingId: string,
+        chosenTickets: ControlPanelBookingTicketRow[],
+    ): Promise<void> {
+        const passengers = await readyCollection('passengers').toArrayWhenReady();
+        const writeBoarding = await boardingOn(card);
 
         // Before the seats are counted: someone on board already has one.
         const onBoardTicketIds = new Set(passengers.map((passenger) => passenger.booking_ticket_id));
@@ -79,37 +106,16 @@ export function useManifest() {
             throw new UserFacingError(t(isPartFitting ? 'programsControl.notEnoughSeats' : 'programsControl.capacityFull'));
         }
 
-        const voyageId = voyage?.id ?? (await createVoyage(voyageFields));
-
-        for (const ticket of tickets) {
-            const name = ticket.name.trim();
-            if (name.length === 0) {
-                continue;
-            }
-            await writeLocally('passengers', (collection) =>
-                collection.insert({
-                    id: ulid(),
-                    voyage_id: voyageId,
-                    name,
-                    booking_id: bookingId,
-                    booking_ticket_id: ticket.id,
-                    notes: null,
-                }),
-            );
-        }
-
-        // Whoever boards is confirmed. Sent last: the server then sees them on board and does
-        // not email them a confirmation.
-        if (tickets.some((ticket) => ticket.awaiting_confirmation)) {
-            await confirmBooking(bookingId);
-        }
+        await writeTogether((write) => writeBoarding(write, bookingId, tickets));
     }
 
     /**
      * Boards the given tickets of one booking, except those that another device boarded meanwhile, and
      * confirms the booking. The rest of it stays pending (absent after departure).
      */
-    async function board(input: Omit<BoardingInput, 'card'> & CurrentCard): Promise<void> {
+    async function board(
+        input: { bookingId: string; tickets: ControlPanelBookingTicketRow[] } & CurrentCard,
+    ): Promise<void> {
         const bookingId = input.bookingId.trim();
         const chosen = input.tickets.filter(
             (ticket) => String(ticket.booking_id).trim() === bookingId && !boardingTicketIds.has(ticket.id),
@@ -127,7 +133,7 @@ export function useManifest() {
                 if (card === null || (tickets.length === 0 && canDoVoyageAction(card.voyage, 'board'))) {
                     throw new UserFacingError(t('programsControl.checkInNoLongerListed'));
                 }
-                await writeBoarding({ card, bookingId, tickets });
+                await boardTickets(card, bookingId, tickets);
             },
             {
                 successMessage: t('programsControl.checkInSuccess'),
@@ -176,9 +182,7 @@ export function useManifest() {
                     );
                 }
 
-                for (const { id } of leaving) {
-                    await writeLocally('passengers', (rows) => rows.delete(id));
-                }
+                await writeLocally('passengers', (rows) => rows.delete(leaving.map(({ id }) => id)));
 
                 return leaving.some((passenger) => passenger.booking_id !== null);
             },
@@ -242,18 +246,12 @@ export function useManifest() {
         boards,
         ...sale
     }: Omit<WalkInBookingUpsertInput, 'tripId'> & CurrentCard & { boards: boolean }): Promise<void> {
-        /** Read again to board: the tickets of the sale are then on it. */
-        async function savedCard(): Promise<ControlPanelTripCardModel> {
-            const card = await currentCard();
-            if (card === null) {
-                throw new UserFacingError(t('programsControl.walkInTripGone'));
-            }
-            return card;
-        }
-
         await notifyInTurn(
             async () => {
-                const card = await savedCard();
+                const card = await currentCard();
+                if (card === null) {
+                    throw new UserFacingError(t('programsControl.walkInTripGone'));
+                }
                 const tripId = String(card.trip.id);
                 const voyages = await readyCollection('voyages').toArrayWhenReady();
                 assertPossible(voyageActionBlock(findTripVoyage(voyages, tripId), 'addBooking'));
@@ -262,23 +260,18 @@ export function useManifest() {
                     throw new UserFacingError(t('programsControl.capacityFull'));
                 }
 
-                const { bookingId, ticketIds } = await createWalkInBooking({ ...sale, tripId });
-                if (!boards) {
-                    return;
-                }
-                const tickets = ticketIds.map((id) => ({
-                    id,
-                    name: sale.contactName,
-                    booking_id: bookingId,
-                    ticket_type_id: null,
-                }));
-                try {
-                    await writeBoarding({ card: await savedCard(), bookingId, tickets });
-                } catch (error: unknown) {
-                    // Staff who read only the reason, or the general « try again », would sell a second time.
-                    const reason = describeError(error, '');
-                    throw new UserFacingError(t('programsControl.walkInNotCheckedIn', { reason }), { cause: error });
-                }
+                // A seat to sell is also a seat to board.
+                const writeBoarding = boards ? await boardingOn(card) : null;
+                await writeTogether((write) => {
+                    const { bookingId, ticketIds } = createWalkInBooking(write, { ...sale, tripId });
+                    const tickets = ticketIds.map((id) => ({
+                        id,
+                        name: sale.contactName,
+                        booking_id: bookingId,
+                        ticket_type_id: null,
+                    }));
+                    writeBoarding?.(write, bookingId, tickets);
+                });
             },
             {
                 successMessage: t(boards ? 'programsControl.walkInCheckedIn' : 'programsControl.walkInAdded'),

@@ -98,6 +98,7 @@ import { useBookingCustomAnswers } from '../composables/useBookingCustomAnswers'
 import { DEFAULT_COUNTRY_CODE } from '../composables/useCountryOptions';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { liveQueryRows, rowsSoFar } from '../powersync/live-query-casts';
+import { writeTogether } from '../powersync/write-together';
 import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useProgram } from '../composables/useProgram';
 import { useProgramTicketTypes } from '../composables/useProgramTicketTypes';
@@ -218,16 +219,18 @@ async function createBooking(
                     return { tripId: values.tripId, count: 1 };
                 },
                 () =>
-                    createWalkInBooking({
-                        programId: programId.value,
-                        tripId: values.tripId,
-                        ticketQuantities: { [values.ticketTypeId]: 1 },
-                        contactName: values.contact_name,
-                        contactEmail: values.contact_email,
-                        contactPhone: values.contact_phone,
-                        country: values.country,
-                        customFieldMap,
-                    }),
+                    writeTogether((write) =>
+                        createWalkInBooking(write, {
+                            programId: programId.value,
+                            tripId: values.tripId,
+                            ticketQuantities: { [values.ticketTypeId]: 1 },
+                            contactName: values.contact_name,
+                            contactEmail: values.contact_email,
+                            contactPhone: values.contact_phone,
+                            country: values.country,
+                            customFieldMap,
+                        }),
+                    ),
             ),
         {
             successMessage: t('programsControlAdmin.bookingCreated'),

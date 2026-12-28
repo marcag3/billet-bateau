@@ -53,6 +53,7 @@ async function openPage(voyage: Parameters<typeof rowsOf>[0], loadingTable: stri
         [loadingTable]: shallowRef(loading),
     };
     mocks.context = {
+        powerSyncDbRef: shallowRef({}),
         activeProgramIdRef: ref(program_id),
         collections: new Proxy(collections, {
             get: (_, name: string) => (collections[name] ??= shallowRef(localCollection<Row>(rows[name]))),

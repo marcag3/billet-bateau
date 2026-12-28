@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The booking of someone who boarded, whatever happened to it while their device was offline: it may
- * have been cancelled or moved to another trip. They stay on the manifest either way.
+ * have been cancelled or moved to another trip, or its sale refused. They stay on the manifest either way.
  */
 final class BoardedBooking
 {
@@ -19,9 +19,11 @@ final class BoardedBooking
      * order of {@see BookingLock}, so that a guest cancelling or moving at the same moment waits or
      * is waited for, then reads the voyage again.
      *
+     * @return ?Booking Null when the server does not have it: its creation was refused, such as for lack of seats.
+     *
      * @throws ValidationException
      */
-    public static function lock(string $bookingId, Voyage $voyage): Booking
+    public static function lock(string $bookingId, Voyage $voyage): ?Booking
     {
         if ($voyage->trip_id === null) {
             throw ValidationException::withMessages([
@@ -32,13 +34,7 @@ final class BoardedBooking
         $booking = BookingLock::acquire($bookingId, $voyage->trip_id);
         $voyage->refresh();
 
-        if ($booking === null) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('The selected booking is invalid.'),
-            ]);
-        }
-
-        if ((string) $booking->program_id !== (string) $voyage->program_id) {
+        if ($booking !== null && (string) $booking->program_id !== (string) $voyage->program_id) {
             throw ValidationException::withMessages([
                 'booking_id' => __('The booking must belong to the same program as this voyage.'),
             ]);

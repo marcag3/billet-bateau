@@ -1,5 +1,6 @@
 import type { CommonPowerSyncDatabase, CrudEntry } from "@powersync/common";
 import { ref, shallowRef } from "vue";
+import { i18n } from "../utilities/i18n";
 import { powerSyncDbRef } from "./powersync-runtime-state";
 import {
     describeUploadSubject,
@@ -80,9 +81,67 @@ function toOutcome(
         : null;
 }
 
+/** What an action is about, the best known to staff first. */
+const SUBJECT_TABLES = ["bookings", "passengers", "voyages"];
+
+/** The write of an action that names it to staff: the booking of a sale, rather than one of its tickets. */
+function subjectOf([first, ...others]: [CrudEntry, ...CrudEntry[]]): CrudEntry {
+    const rank = ({ table }: CrudEntry): number => {
+        const index = SUBJECT_TABLES.indexOf(table);
+        return index === -1 ? SUBJECT_TABLES.length : index;
+    };
+
+    return others.reduce((best, entry) => (rank(entry) < rank(best) ? entry : best), first);
+}
+
+type NoticedChange = {
+    subject: CrudEntry;
+    /** What the notice tells besides the subject. */
+    details: string;
+} & Pick<UploadNotice, "outcome" | "reasons">;
+
 /**
- * Keeps one notice per row and outcome: a write sent again, or several writes to the same row, add their
- * reasons to it.
+ * What to tell staff, in the order of the queue. The server refuses an action whole: its writes give one notice. A
+ * warning is about one row, such as a guest.
+ */
+function changesToNotice(entries: CrudEntry[], results: PowerSyncUploadEntryResult[]): NoticedChange[] {
+    const refusedActions = new Map<number, NoticedChange>();
+
+    return entries.flatMap((entry, index) => {
+        const result = results[index];
+        const notice = result && toOutcome(entry.op, result);
+        if (!notice) {
+            return [];
+        }
+
+        const actionId = entry.transactionId;
+        if (notice.outcome !== "rejected" || actionId === undefined) {
+            return [{ ...notice, subject: entry, details: "" }];
+        }
+
+        const known = refusedActions.get(actionId);
+        if (known !== undefined) {
+            known.reasons = [...new Set([...known.reasons, ...notice.reasons])];
+            return [];
+        }
+
+        const action = entries.filter(({ transactionId }) => transactionId === actionId);
+        const subject = subjectOf([entry, ...action]);
+        const ticketCount = action.filter(({ table, op }) => table === "booking_tickets" && op === "PUT").length;
+        const change: NoticedChange = {
+            ...notice,
+            subject,
+            details: subject.table !== "bookings" || ticketCount === 0 ? "" : i18n.global.t("programsControl.ticketCount", { count: ticketCount }, ticketCount),
+        };
+        refusedActions.set(actionId, change);
+
+        return [change];
+    });
+}
+
+/**
+ * Keeps one notice for each action that was refused, and one for each row with a warning: a write sent again, or
+ * several actions on the same row, add their reasons to it.
  *
  * @param db
  * @param entries the batch as it was sent
@@ -95,24 +154,17 @@ export async function recordUploadNotices(
 ): Promise<UploadNoticeCounts> {
     const notices: UploadNotice[] = [];
 
-    for (const [index, result] of results.entries()) {
-        const entry = entries[index];
-        if (entry === undefined) {
-            continue;
-        }
-
-        const notice = toOutcome(entry.op, result);
-        if (notice === null) {
-            continue;
-        }
+    for (const { subject, details, outcome, reasons } of changesToNotice(entries, results)) {
+        const description = await describeUploadSubject(db, subject);
 
         notices.push({
-            ...(await describeUploadSubject(db, entry)),
-            id: `${notice.outcome}:${entry.table}:${entry.id}`,
-            outcome: notice.outcome,
-            entity_type: entry.table,
-            op: entry.op,
-            reasons: notice.reasons,
+            ...description,
+            details: [description.details, details].filter((detail) => detail !== "").join(" · "),
+            id: `${outcome}:${subject.table}:${subject.id}`,
+            outcome,
+            entity_type: subject.table,
+            op: subject.op,
+            reasons,
             recorded_at: new Date().toISOString(),
         });
     }

@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import { readyCollection, writeLocally } from '../powersync/local-writes';
+import { writeTogether, type WriteRow } from '../powersync/write-together';
 import { useNotifyAsyncAction } from './useNotifyAsyncAction';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
@@ -53,24 +54,42 @@ export function useControlVoyageAdminOps() {
         }
     }
 
-    /** Writes only what differs from the device, so a try after a failure adds nothing twice. */
-    async function syncVoyagePivots(voyageId: string, pivots: VoyagePivotInput): Promise<void> {
-        const savedBoats = readyCollection('voyage_boat').toArray.filter((row) => row.voyage_id === voyageId);
-        const savedGuides = readyCollection('voyage_guide').toArray.filter((row) => row.voyage_id === voyageId);
+    async function savedPivots() {
+        const [boats, guides] = await Promise.all([
+            readyCollection('voyage_boat').toArrayWhenReady(),
+            readyCollection('voyage_guide').toArrayWhenReady(),
+        ]);
+
+        return { boats, guides };
+    }
+
+    /**
+     * Writes only what differs from the device: another one may have assigned the same boat or guide.
+     *
+     * @param saved Of `savedPivots()`.
+     */
+    function syncVoyagePivots(
+        write: WriteRow,
+        voyageId: string,
+        pivots: VoyagePivotInput,
+        saved: Awaited<ReturnType<typeof savedPivots>>,
+    ): void {
+        const savedBoats = saved.boats.filter((row) => row.voyage_id === voyageId);
+        const savedGuides = saved.guides.filter((row) => row.voyage_id === voyageId);
 
         for (const row of savedBoats.filter(({ boat_id }) => !pivots.boatIds.includes(String(boat_id)))) {
-            await writeLocally('voyage_boat', (voyageBoat) => voyageBoat.delete(row.id));
+            write('voyage_boat', (voyageBoat) => voyageBoat.delete(row.id));
         }
 
         for (const row of savedGuides.filter(({ guide_id }) => !pivots.guideIds.includes(String(guide_id)))) {
-            await writeLocally('voyage_guide', (voyageGuide) => voyageGuide.delete(row.id));
+            write('voyage_guide', (voyageGuide) => voyageGuide.delete(row.id));
         }
 
         for (const boatId of pivots.boatIds) {
             if (savedBoats.some((row) => row.boat_id === boatId)) {
                 continue;
             }
-            await writeLocally('voyage_boat', (voyageBoat) =>
+            write('voyage_boat', (voyageBoat) =>
                 voyageBoat.insert({
                     id: ulid(),
                     voyage_id: voyageId,
@@ -83,7 +102,7 @@ export function useControlVoyageAdminOps() {
             if (savedGuides.some((row) => row.guide_id === guideId)) {
                 continue;
             }
-            await writeLocally('voyage_guide', (voyageGuide) =>
+            write('voyage_guide', (voyageGuide) =>
                 voyageGuide.insert({
                     id: ulid(),
                     voyage_id: voyageId,
@@ -110,18 +129,23 @@ export function useControlVoyageAdminOps() {
         return { programId, tripId: String(trip.id), waterRouteId };
     }
 
-    /** Creates the departure of a trip, ready for its first guest unless `input` says otherwise. */
-    async function createVoyage(
+    /**
+     * Creates the departure of a trip, ready for its first guest unless `input` says otherwise.
+     *
+     * @param voyages Every departure that the device has.
+     * @returns Its id.
+     */
+    function insertVoyage(
+        write: WriteRow,
+        voyages: readonly VoyageOutput[],
         input: ReturnType<typeof voyageFieldsOf> & Partial<VoyageUpsertInput>,
-        pivots?: VoyagePivotInput,
-    ): Promise<string> {
-        const voyages = await savedVoyages();
+    ): string {
         if (findTripVoyage(voyages, input.tripId) != null) {
             throw new UserFacingError(t('programsControlAdmin.tripAlreadyHasVoyage'));
         }
 
         const voyageId = newTripVoyageId(voyages, input.tripId);
-        await writeLocally('voyages', (collection) =>
+        write('voyages', (collection) =>
             collection.insert(
                 {
                     id: voyageId,
@@ -141,19 +165,26 @@ export function useControlVoyageAdminOps() {
             ),
         );
 
-        if (pivots != null) {
-            await syncVoyagePivots(voyageId, pivots);
-        }
-
         return voyageId;
     }
 
-    async function updateVoyage(
-        voyageId: string,
-        input: Partial<VoyageUpsertInput>,
-        pivots?: VoyagePivotInput,
-    ): Promise<void> {
-        await writeLocally('voyages', (voyages) =>
+    /** Creates the departure of a trip with its boats and guides. */
+    async function createVoyage(
+        input: Parameters<typeof insertVoyage>[2],
+        pivots: VoyagePivotInput,
+    ): Promise<string> {
+        const [voyages, saved] = await Promise.all([savedVoyages(), savedPivots()]);
+
+        return writeTogether((write) => {
+            const voyageId = insertVoyage(write, voyages, input);
+            syncVoyagePivots(write, voyageId, pivots, saved);
+
+            return voyageId;
+        });
+    }
+
+    function changeVoyage(write: WriteRow, voyageId: string, input: Partial<VoyageUpsertInput>): void {
+        write('voyages', (voyages) =>
             voyages.update(voyageId, (draft) => {
                 if (input.programId != null) {
                     draft.program_id = input.programId;
@@ -181,10 +212,20 @@ export function useControlVoyageAdminOps() {
                 }
             }),
         );
+    }
 
-        if (pivots != null) {
-            await syncVoyagePivots(voyageId, pivots);
-        }
+    /** Saves a departure with its boats and guides. */
+    async function updateVoyage(
+        voyageId: string,
+        input: Partial<VoyageUpsertInput>,
+        pivots: VoyagePivotInput,
+    ): Promise<void> {
+        const saved = await savedPivots();
+
+        await writeTogether((write) => {
+            changeVoyage(write, voyageId, input);
+            syncVoyagePivots(write, voyageId, pivots, saved);
+        });
     }
 
     /**
@@ -220,28 +261,21 @@ export function useControlVoyageAdminOps() {
                     throw new UserFacingError(t('programsControl.boatsRequired'));
                 }
 
-                // Another device, or a first try that failed halfway, may have changed or created it since.
-                const voyage = findTripVoyage(await savedVoyages(), String(input.trip.id), input.voyageId);
+                const [voyages, saved] = await Promise.all([savedVoyages(), savedPivots()]);
+                // Another device may have changed or created it since.
+                const voyage = findTripVoyage(voyages, String(input.trip.id), input.voyageId);
                 assertPossible(voyageActionBlock(voyage, 'depart'));
 
-                let voyageId = voyage?.id ?? '';
-                if (voyageId.length === 0) {
-                    voyageId = await createVoyage(voyageFields);
-                } else {
-                    await updateVoyage(voyageId, voyageFields);
-                }
+                return writeTogether((write) => {
+                    const voyageId = voyage?.id ?? insertVoyage(write, voyages, voyageFields);
+                    if (voyage !== null) {
+                        changeVoyage(write, voyageId, voyageFields);
+                    }
+                    syncVoyagePivots(write, voyageId, input, saved);
+                    changeVoyage(write, voyageId, { status: 'underway', startedAt: new Date().toISOString() });
 
-                await syncVoyagePivots(voyageId, {
-                    boatIds: input.boatIds,
-                    guideIds: input.guideIds,
+                    return voyageId;
                 });
-
-                await updateVoyage(voyageId, {
-                    status: 'underway',
-                    startedAt: new Date().toISOString(),
-                });
-
-                return voyageId;
             },
             {
                 successMessage: t('programsControl.departSuccess'),
@@ -263,10 +297,9 @@ export function useControlVoyageAdminOps() {
             async () => {
                 assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'arrive'));
 
-                await updateVoyage(voyageId, {
-                    status: 'completed',
-                    arrivedAt: new Date().toISOString(),
-                });
+                await writeTogether((write) =>
+                    changeVoyage(write, voyageId, { status: 'completed', arrivedAt: new Date().toISOString() }),
+                );
 
                 return true;
             },
@@ -289,10 +322,7 @@ export function useControlVoyageAdminOps() {
             async () => {
                 assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'revertDeparture'));
 
-                await updateVoyage(voyageId, {
-                    status: 'ready',
-                    startedAt: null,
-                });
+                await writeTogether((write) => changeVoyage(write, voyageId, { status: 'ready', startedAt: null }));
             },
             {
                 successMessage: t('programsControlAdmin.revertDepartSuccess'),
@@ -306,10 +336,7 @@ export function useControlVoyageAdminOps() {
             async () => {
                 assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'revertArrival'));
 
-                await updateVoyage(voyageId, {
-                    status: 'underway',
-                    arrivedAt: null,
-                });
+                await writeTogether((write) => changeVoyage(write, voyageId, { status: 'underway', arrivedAt: null }));
             },
             {
                 successMessage: t('programsControlAdmin.revertArriveSuccess'),
@@ -339,21 +366,22 @@ export function useControlVoyageAdminOps() {
                 const voyageFields = voyageFieldsOf(trip);
 
                 // Another device may have created or changed it while the dialog was open.
-                const voyage = findTripVoyage(await savedVoyages(), String(input.trip.id), input.voyageId);
+                const voyages = await savedVoyages();
+                const voyage = findTripVoyage(voyages, String(input.trip.id), input.voyageId);
                 assertPossible(voyageActionBlock(voyage, 'cancel'));
 
                 if (voyage == null) {
                     // The server deletes this voyage once the trip is restored. Until then, a draft shows
                     // the trip as scheduled, like before.
-                    const voyageId = await createVoyage({
-                        ...voyageFields,
-                        status: 'cancelled',
-                        cancellationReason,
-                    });
+                    const voyageId = await writeTogether((write) =>
+                        insertVoyage(write, voyages, { ...voyageFields, status: 'cancelled', cancellationReason }),
+                    );
                     return { voyageId, restoredStatus: 'draft' };
                 }
 
-                await updateVoyage(voyage.id, { status: 'cancelled', cancellationReason });
+                await writeTogether((write) =>
+                    changeVoyage(write, voyage.id, { status: 'cancelled', cancellationReason }),
+                );
                 return { voyageId: voyage.id, restoredStatus: voyage.status ?? undefined };
             },
             {
@@ -381,11 +409,13 @@ export function useControlVoyageAdminOps() {
                 const moment = { trip: input.trip, timezone: input.timezone, nowMs: Date.now() };
                 assertPossible(voyageActionBlock(voyage, 'uncancel', moment));
 
-                await updateVoyage(input.voyageId, {
-                    status: input.restoredStatus || voyage?.cancelled_from_status || 'ready',
-                    // The server clears it too, but this device may cancel again before it syncs.
-                    cancellationReason: null,
-                });
+                await writeTogether((write) =>
+                    changeVoyage(write, input.voyageId, {
+                        status: input.restoredStatus || voyage?.cancelled_from_status || 'ready',
+                        // The server clears it too, but this device may cancel again before it syncs.
+                        cancellationReason: null,
+                    }),
+                );
             },
             {
                 successMessage: t('programsControl.uncancelTripSuccess'),
@@ -396,10 +426,10 @@ export function useControlVoyageAdminOps() {
 
     return {
         voyageFieldsOf,
+        insertVoyage,
         createVoyage,
         updateVoyage,
         deleteVoyage,
-        syncVoyagePivots,
         startDeparture,
         markArrival,
         revertDeparture,

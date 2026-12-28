@@ -3,6 +3,7 @@ import { shallowRef } from 'vue';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
 import { appPowerSyncSchema } from '../../powersync/app.powersync-schema';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
+import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, notify: vi.fn() }));
@@ -27,6 +28,7 @@ function useCollections(rows: { voyages?: Row[]; voyage_boat?: Row[]; voyage_gui
         voyage_guide: localCollection(rows.voyage_guide),
     };
     mocks.context = {
+        powerSyncDbRef: shallowRef({}),
         collections: Object.fromEntries(
             Object.entries(collections).map(([name, collection]) => [name, shallowRef(collection)]),
         ),
@@ -34,12 +36,8 @@ function useCollections(rows: { voyages?: Row[]; voyage_boat?: Row[]; voyage_gui
     return collections;
 }
 
-/** The device refuses the next write, once it was shown on screen. */
-function refuseNext(collection: ReturnType<typeof localCollection<Row>>, method: 'insert' | 'update'): void {
-    const refused = Promise.reject(new Error('disk full'));
-    refused.catch(() => {});
-    vi.spyOn(collection, method).mockReturnValueOnce({ isPersisted: { promise: refused } } as never);
-}
+/** The device refuses the next action, once it was shown on screen. */
+const refuseNext = () => saveAction.mockRejectedValueOnce(new Error('disk full'));
 
 const depart = (input: Partial<Parameters<ReturnType<typeof useControlVoyageAdminOps>['startDeparture']>[0]> = {}) =>
     useControlVoyageAdminOps().startDeparture({
@@ -77,21 +75,24 @@ describe('startDeparture', () => {
         expect(appPowerSyncSchema.props.voyages.trackMetadata).toBe(true);
     });
 
-    it.each(['insert', 'update'] as const)(
-        'says that it failed when the device refuses the %s of the voyage',
-        async (method) => {
-            refuseNext(useCollections().voyages, method);
-
-            expect(await depart()).toBe(false);
-
-            expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'programsControl.errorGeneric' }]]);
-        },
-    );
-
-    it('finishes on a second try what the first one began', async () => {
+    it.each([
+        ['at the second boat', ({ voyage_boat }: ReturnType<typeof useCollections>) => {
+            const { insert } = voyage_boat;
+            vi.spyOn(voyage_boat, 'insert')
+                .mockImplementationOnce(insert)
+                .mockImplementationOnce(() => {
+                    throw new Error('disk full');
+                });
+        }],
+        ['once everything was shown', refuseNext],
+    ])('leaves nothing on the device when it stops %s, and a second try starts over', async (_when, stop) => {
         const collections = useCollections();
-        refuseNext(collections.voyage_guide, 'insert');
+        stop(collections);
+
         expect(await depart()).toBe(false);
+
+        expect(Object.values(collections).map(({ size }) => size)).toEqual([0, 0, 0]);
+        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'programsControl.errorGeneric' }]]);
 
         expect(await depart({ boatIds: ['boat-2', 'boat-3'] })).toBe(true);
 
@@ -150,7 +151,8 @@ describe('markArrival', () => {
     });
 
     it('says that it failed when the device refuses it', async () => {
-        refuseNext(useCollections({ voyages: [{ id: 'voyage-1', status: 'underway' }] }).voyages, 'update');
+        useCollections({ voyages: [{ id: 'voyage-1', status: 'underway' }] });
+        refuseNext();
 
         expect(await useControlVoyageAdminOps().markArrival('voyage-1')).toBe(false);
 
@@ -303,7 +305,8 @@ describe('cancelTrip, then the button of its notice', () => {
     });
 
     it('offers nothing when the cancellation fails', async () => {
-        refuseNext(useCollections().voyages, 'insert');
+        useCollections();
+        refuseNext();
 
         const { notice } = await cancel();
 

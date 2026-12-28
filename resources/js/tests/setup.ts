@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
 import type { App } from 'vue';
-import { afterEach, beforeEach } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 
 type AppElement = Element & { __vue_app__?: App };
 
@@ -24,3 +24,9 @@ afterEach(() => {
         }
     }
 });
+
+// The collections of the tests are in memory: `writeTogether()` saves in them.
+vi.mock('@tanstack/powersync-db-collection', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    PowerSyncTransactor: (await import('./mocks/in-memory-transactor')).InMemoryTransactor,
+}));

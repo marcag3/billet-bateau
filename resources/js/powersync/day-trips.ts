@@ -49,6 +49,7 @@ export async function applyTemplateDay(templateDayId: string, day: ProgramDay): 
             continue;
         }
         try {
+            // eslint-disable-next-line writes/one-per-action -- Each trip is an action of its own: one that is refused leaves the others
             await writeLocally("trips", (trips) =>
                 trips.insert({
                     id: ulid(),
@@ -98,6 +99,7 @@ export async function clearDay(
             continue;
         }
         try {
+            // eslint-disable-next-line writes/one-per-action -- Each deletion is an action of its own: one that is refused leaves the others
             await writeLocally("trips", (collection) => collection.delete(id));
             result.deletedCount += 1;
         } catch {

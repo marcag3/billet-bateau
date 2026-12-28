@@ -42,6 +42,27 @@ final class ModifiedBookings
     }
 
     /**
+     * What to give to {@see self::backTo()} if the action that begins is refused.
+     *
+     * @return array<string, BookingSnapshot|null>
+     */
+    public function remembered(): array
+    {
+        return $this->beforeBatch;
+    }
+
+    /**
+     * Forgets everything that the entries of a refused action noted: they changed nothing.
+     *
+     * @param  array<string, BookingSnapshot|null>  $remembered
+     */
+    public function backTo(array $remembered): void
+    {
+        $this->discard();
+        $this->beforeBatch = $remembered;
+    }
+
+    /**
      * Takes up what an entry that was received before had remembered.
      *
      * @param  array<string, BookingSnapshot|null>  $before
@@ -103,10 +124,7 @@ final class ModifiedBookings
         $this->cancelledWithTripIds[(string) $booking->getKey()] = true;
     }
 
-    /**
-     * What an entry that was refused noted: it changed nothing.
-     */
-    public function discard(): void
+    private function discard(): void
     {
         $this->before = $this->ids = $this->rescheduledIds = $this->cancelledByStaffIds = $this->cancelledWithTripIds = [];
     }

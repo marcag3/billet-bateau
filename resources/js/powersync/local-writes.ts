@@ -31,7 +31,8 @@ export function readyCollection<K extends PowerSyncCollectionKey>(
  * Saves one change on this device, and queues it for the server. Rejects when the device refuses it, or when the
  * data is not ready. Says nothing to staff: that is up to the caller.
  *
- * The server applies each write separately, in the order of the queue: await a row before you write its children.
+ * An action that changes several rows uses `writeTogether()`: the server applies each call of this one separately, and
+ * may refuse only one of them.
  *
  * @param change Makes the change, and returns its transaction.
  */

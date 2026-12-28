@@ -76,9 +76,15 @@ class PowerSyncUploadReplayTest extends TestCase
     #[DataProvider('uploadsAndInterferences')]
     public function test_what_was_received_changes_nothing_when_it_is_sent_again(string $scenario, string $interference): void
     {
-        $count = count($this->prepare($scenario));
+        $actions = array_column($this->prepare($scenario), 'tx_id');
+        $count = count($actions);
 
         foreach (range(in_array($interference, self::WIDEST_INTERFERENCES, true) ? 1 : $count, $count) as $received) {
+            // The server receives an action whole, or nothing of it.
+            if (($actions[$received] ?? null) === $actions[$received - 1]) {
+                continue;
+            }
+
             $where = "{$scenario}, {$interference}, {$received} of {$count} received";
             $firstAnswer = $this->upload(array_slice($this->prepare($scenario), 0, $received));
 
@@ -113,7 +119,7 @@ class PowerSyncUploadReplayTest extends TestCase
         $scenarios = [
             'wholeDay', 'boardingUndoneThenDoneAgain', 'departureDeletedThenCreatedAgain', 'departureDeletedWithItsGuests',
             'departureUndone', 'correctedTimes', 'arrivalUndone', 'tripCancelledThenRestored', 'bookingChanged',
-            'bookingCancelledThenRestored', 'tripRescheduled', 'announcedTooLate', 'refusals', 'configuration',
+            'bookingCancelledThenRestored', 'tripRescheduled', 'announcedTooLate', 'refusals', 'actions', 'configuration',
         ];
 
         foreach ($scenarios as $scenario) {
@@ -352,6 +358,24 @@ class PowerSyncUploadReplayTest extends TestCase
             ...$this->sale(),
             $this->entry('PATCH', 'boats', (string) Str::ulid(), ['name' => 'Unknown']),
             $this->entry('PATCH', 'unknown', (string) Str::ulid(), ['name' => 'Unknown']),
+        ];
+    }
+
+    /**
+     * Two sales whose guests board at once, the second one refused for lack of seats, then the departure.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function actions(): array
+    {
+        [$sale, $refusedSale] = [$this->sale(), $this->sale()];
+        $refusedTickets = array_map(fn (): array => $this->ticketCreation($refusedSale[0]['id']), range(1, 2));
+
+        return [
+            ...$this->action($sale[0], $sale[1], $this->creation(), $this->boarding($sale[0]['id'], $sale[1]['id'])),
+            ...$this->action(...$refusedSale, ...$refusedTickets, ...[$this->boarding($refusedSale[0]['id'], $refusedSale[1]['id'])]),
+            ...$this->action($this->boarding(), $this->bookingPatch(['confirmation_expires_at' => null])),
+            ...$this->action(...$this->crew(), ...[$this->start('14:00')]),
         ];
     }
 
@@ -595,6 +619,17 @@ class PowerSyncUploadReplayTest extends TestCase
     private function at(string $time): string
     {
         return "2026-07-01T{$time}:00.123Z";
+    }
+
+    /**
+     * What staff did at once: a device gives its changes the same number.
+     *
+     * @param  array<string, mixed>  ...$entries
+     * @return list<array<string, mixed>>
+     */
+    private function action(array ...$entries): array
+    {
+        return array_map(static fn (array $entry): array => [...$entry, 'tx_id' => $entries[0]['tx_id']], array_values($entries));
     }
 
     /**

@@ -96,7 +96,7 @@ final class UploadWarnings
     }
 
     /**
-     * What an entry that was refused noted: it changed nothing.
+     * What the entries of a refused action noted: they changed nothing.
      */
     public function discard(): void
     {

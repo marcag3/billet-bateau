@@ -9,8 +9,8 @@ use App\Models\WaterRoute;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The creations of departures that the server has accepted: what brings a deleted departure back when a guest had boarded
- * on it, and whether the departure that a device created was in fact the one of another device. A departure has the id of
+ * The creations of departures that the server has accepted, or refused with the rest of their action: what brings a
+ * departure back when a guest had boarded on it, and whether the departure that a device created was in fact the one of another device. A departure has the id of
  * its trip, so the device gives each creation an id of its own. Kept forever: a device may reconnect very late.
  *
  * It belongs to a trip, so that an id used elsewhere hides nothing. A device not updated yet sends none.
@@ -23,7 +23,7 @@ final class VoyageCreation
      * Must run under the lock of the trip.
      *
      * @param  string  $voyageId  The id that the device gave the departure, maybe an alias.
-     * @param  ?Voyage  $created  Null when the departure existed already.
+     * @param  ?Voyage  $created  Null when the departure existed already, or was refused.
      */
     public static function remember(string $id, string $voyageId, string $tripId, string $waterRouteId, ?Voyage $created): void
     {
@@ -55,7 +55,7 @@ final class VoyageCreation
     }
 
     /**
-     * Creates a deleted departure again, ready for its guests. Null when its route is gone. Must run under the lock
+     * Creates a deleted or refused departure again, ready for its guests. Null when its route is gone. Must run under the lock
      * of the trip.
      *
      * @param  Creation  $creation
