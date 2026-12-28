@@ -35,6 +35,7 @@ import { presignUpload } from "../../actions/App/Http/Controllers/Api/PresignUpl
 import {
     createEmptyProductUpsertFormValues,
     createProductUpsertFormSchema,
+    type ProductUpsertFormSeed,
     type ProductUpsertFormValues,
 } from "../../models/products/products.validation";
 import { useSavedValues } from "../../composables/useSavedValues";
@@ -50,7 +51,7 @@ import AppImageUploadField from "./AppImageUploadField.vue";
 
 const props = defineProps<{
     programId: string;
-    seed: Partial<ProductUpsertFormValues> | null;
+    seed: Partial<ProductUpsertFormSeed> | null;
     persistedProductId?: string;
     existingBannerKey?: string | null;
     disabled?: boolean;
@@ -78,7 +79,7 @@ const existingBannerUrl = computed(() =>
 );
 
 const productSchema = createProductUpsertFormSchema(t, () => props.seed);
-const form = useForm<ProductUpsertFormValues>({
+const form = useForm<ProductUpsertFormSeed, ProductUpsertFormValues>({
     validationSchema: productSchema,
     initialValues: createEmptyProductUpsertFormValues(),
 });

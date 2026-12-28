@@ -7,8 +7,8 @@
         outlined
         :label="question"
         :disable="disabled"
-        :error="errors[index] !== undefined"
-        :error-message="errors[index] ?? ''"
+        :error="errors?.[index] !== undefined"
+        :error-message="errors?.[index] ?? ''"
         @update:model-value="(value) => onAnswerUpdate(index, value)"
     />
 </template>

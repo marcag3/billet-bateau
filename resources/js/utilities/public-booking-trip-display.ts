@@ -6,16 +6,7 @@ export type TripBannerSource = {
 };
 
 export function pickTripBannerUrl(trip: TripBannerSource): string | null {
-    const product = trip.product_banner_url?.trim() ?? '';
-    if (product.length > 0) {
-        return trip.product_banner_url;
-    }
-    const boat = trip.boat_type_banner_url?.trim() ?? '';
-    if (boat.length > 0) {
-        return trip.boat_type_banner_url;
-    }
-
-    return null;
+    return [trip.product_banner_url, trip.boat_type_banner_url].find((url) => url != null && url.trim() !== '') ?? null;
 }
 
 type TranslateDuration = (key: string, params?: Record<string, string | number>) => string;

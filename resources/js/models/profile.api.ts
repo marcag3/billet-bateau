@@ -19,7 +19,7 @@ type LaravelErrorPayload = {
     errors?: Record<string, string[] | undefined>;
 };
 
-type AuthUser = {
+export type AuthUser = {
     id: string;
     name: string;
     email: string;

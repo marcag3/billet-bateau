@@ -7,6 +7,7 @@
         "moduleResolution": "bundler",
         "skipLibCheck": true,
         "strict": false,
+        "strictNullChecks": true,
         "allowImportingTsExtensions": false,
         "resolveJsonModule": true,
         "isolatedModules": true,

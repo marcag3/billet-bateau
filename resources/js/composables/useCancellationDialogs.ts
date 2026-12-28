@@ -1,6 +1,6 @@
 import { onScopeDispose } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { readyCollection } from '../powersync/local-writes';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
 import {
@@ -35,7 +35,6 @@ export type BookingScope = { bookingId: string; name: string; ticketCount: numbe
 
 /** Confirmations that say how many bookings and tickets an action reaches, and who gets an email. */
 export function useCancellationDialogs() {
-    const { collections } = getAppPowerSyncContext();
     const { t, locale } = useI18n();
     const { confirm } = useConfirmDialog();
     const { notifyError } = useNotifyErrorFromCatch();
@@ -67,9 +66,9 @@ export function useCancellationDialogs() {
     /** Waits for the rows: a collection that no page has used for 5 minutes is emptied, and loads again here. */
     async function tripRows() {
         const [bookings, tickets, passengers] = await Promise.all([
-            collections.bookings.value?.toArrayWhenReady() ?? [],
-            collections.booking_tickets.value?.toArrayWhenReady() ?? [],
-            collections.passengers.value?.toArrayWhenReady() ?? [],
+            readyCollection('bookings').toArrayWhenReady(),
+            readyCollection('booking_tickets').toArrayWhenReady(),
+            readyCollection('passengers').toArrayWhenReady(),
         ]);
         return { bookings, tickets, passengers };
     }
@@ -139,9 +138,9 @@ export function useCancellationDialogs() {
     /** Waits for the rows, for the same reason as `tripRows()`. */
     async function guestEmailRows() {
         const [bookings, voyages, passengers] = await Promise.all([
-            collections.bookings.value?.toArrayWhenReady() ?? [],
-            collections.voyages.value?.toArrayWhenReady() ?? [],
-            collections.passengers.value?.toArrayWhenReady() ?? [],
+            readyCollection('bookings').toArrayWhenReady(),
+            readyCollection('voyages').toArrayWhenReady(),
+            readyCollection('passengers').toArrayWhenReady(),
         ]);
         return { bookings, voyages, passengers } satisfies GuestEmailRows;
     }
@@ -290,8 +289,8 @@ export function useCancellationDialogs() {
     ): Promise<void> {
         const load = async () => {
             const [trips, tickets, rows] = await Promise.all([
-                collections.trips.value?.toArrayWhenReady() ?? [],
-                collections.booking_tickets.value?.toArrayWhenReady() ?? [],
+                readyCollection('trips').toArrayWhenReady(),
+                readyCollection('booking_tickets').toArrayWhenReady(),
                 guestEmailRows(),
             ]);
             return { trips, tickets, rows };
@@ -372,9 +371,9 @@ export function useCancellationDialogs() {
     /** The departures not over yet with someone on board, earliest first. The server refuses to delete their program. */
     async function departuresOnBoard(programId: string) {
         const [voyages, trips, passengers] = await Promise.all([
-            collections.voyages.value?.toArrayWhenReady() ?? [],
-            collections.trips.value?.toArrayWhenReady() ?? [],
-            collections.passengers.value?.toArrayWhenReady() ?? [],
+            readyCollection('voyages').toArrayWhenReady(),
+            readyCollection('trips').toArrayWhenReady(),
+            readyCollection('passengers').toArrayWhenReady(),
         ]);
         const boardedIds = new Set(passengers.map(({ voyage_id }) => voyage_id));
         return voyages

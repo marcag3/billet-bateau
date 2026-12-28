@@ -42,7 +42,10 @@ export type ProductUpsertFormValues = z.infer<
     ReturnType<typeof createProductUpsertFormZodSchema>
 >;
 
-export function createEmptyProductUpsertFormValues(): ProductUpsertFormValues {
+/** What the form shows before someone fills it, or for a row without a capacity. */
+export type ProductUpsertFormSeed = Omit<ProductUpsertFormValues, "capacity"> & { capacity: number | null };
+
+export function createEmptyProductUpsertFormValues(): ProductUpsertFormSeed {
     return {
         name: "",
         description: "",

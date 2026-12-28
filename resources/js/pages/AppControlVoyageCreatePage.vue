@@ -127,7 +127,7 @@ const { onWaterMark } = useOnWaterVoyages(programTimezone);
 
 watch(tripId, (id) => {
     const match = tripOptions.value.find((opt) => opt.value === String(id ?? '').trim());
-    if (match != null && match.waterRouteId.length > 0) {
+    if (match?.waterRouteId) {
         setFieldValue('waterRouteId', match.waterRouteId);
     }
 });

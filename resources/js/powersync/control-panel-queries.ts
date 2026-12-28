@@ -457,7 +457,7 @@ export function buildProgramTripDepartureRowsQuery(
 }
 
 export function areControlPanelQueryCollectionsReady(
-    cols: Partial<ControlPanelQueryCollections>,
+    cols: { [Name in keyof ControlPanelQueryCollections]: ControlPanelQueryCollections[Name] | null },
     programId: string,
 ): cols is ControlPanelQueryCollections {
     const pid = programId.trim();

@@ -116,7 +116,7 @@ describe('AppBoatTypeForm', () => {
         vi.mocked(requestJson).mockReset();
         vi.mocked(requestJson).mockResolvedValue({ data: [] });
         vi.mocked(requestFormData).mockReset();
-        vi.mocked(requestFormData).mockResolvedValue(undefined);
+        vi.mocked(requestFormData).mockResolvedValue({});
     });
 
     function mountForm(props: {

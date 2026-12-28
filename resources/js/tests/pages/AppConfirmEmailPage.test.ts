@@ -58,7 +58,7 @@ it('changes the address only when the person presses the button', async () => {
 
     expect(sentTokens).toEqual(['the-token']);
     expect(page.text()).toContain('is now new@example.com');
-    expect(auth.user.email).toBe('new@example.com');
+    expect(auth.user?.email).toBe('new@example.com');
 });
 
 it('says why the server refused the link, and leads back to the profile', async () => {

@@ -165,7 +165,7 @@ async function onUpdateProgram({
 
         await writeLocally("programs", (programs) =>
             programs.update(id, (draft) => {
-                Object.assign(draft, toProgramDraftPatch(formValues, bookingQuestions, draft.booking_questions));
+                Object.assign(draft, toProgramDraftPatch(formValues, bookingQuestions, draft.booking_questions ?? null));
             }),
         );
 

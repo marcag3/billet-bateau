@@ -71,7 +71,7 @@ import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppProductForm from "../molecules/AppProductForm.vue";
-import type { ProductUpsertFormValues } from "../../models/products/products.validation";
+import type { ProductUpsertFormSeed, ProductUpsertFormValues } from "../../models/products/products.validation";
 import type { ProductOutput } from "../../powersync/products.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
@@ -87,7 +87,7 @@ const formRef = useTemplateRef<InstanceType<typeof AppProductForm>>("formRef");
 const modalMode = ref<"create" | "edit">("create");
 const editingId = ref("");
 const existingBannerKey = ref<string | null>(null);
-const formSeed = ref<Partial<ProductUpsertFormValues> | null>(null);
+const formSeed = ref<Partial<ProductUpsertFormSeed> | null>(null);
 
 const activeProgramId = computed(() => powersync.activeProgramIdRef.value.trim());
 
@@ -100,7 +100,7 @@ function descriptionForPersistence(value: string): string | null {
     return trimmed.length > 0 ? trimmed : null;
 }
 
-function rowToFormValues(row: ProductOutput): ProductUpsertFormValues {
+function rowToFormValues(row: ProductOutput): ProductUpsertFormSeed {
     return {
         name: String(row.name ?? ""),
         description: normalizeDescription(row.description),

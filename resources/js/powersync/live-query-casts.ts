@@ -15,6 +15,7 @@ export function liveQueryRow<T>(row: unknown): T | undefined {
 }
 
 /** Unwrap a TanStack DB ref proxy in query builder callbacks (0.6.9+). */
-export function queryRef<T extends Record<string, unknown>>(row: unknown): T {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- The columns of a generic collection have no type
+export function queryRef<T extends Record<string, unknown> = Record<string, any>>(row: unknown): T {
     return row as T;
 }

@@ -12,7 +12,7 @@
              This covers the cell and its top border. -->
         <template #day-interval="{ scope }">
             <!-- eslint-disable-next-line vue/no-restricted-syntax -- A shortcut for the pointer: a week would add 336 stops to the keyboard. -->
-            <div @click="emit('clickTime', { date: scope.timestamp.date, time: scope.timestamp.time })"
+            <div @click="emit('clickTime', { date: scope.timestamp.date, time: scope.timestamp.time! })"
                 class="absolute inset-x-0 -top-px bottom-0 cursor-pointer" />
         </template>
         <template #day-body="{ scope }">

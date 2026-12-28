@@ -8,6 +8,6 @@ const USER_SCOPE_SYNC_PRIORITY = 1;
  */
 export function isUserScopePrioritySynced(status: SyncStatus): boolean {
     return (
-        status.statusForPriority(USER_SCOPE_SYNC_PRIORITY).hasSynced === true
+        status.statusForPriority(USER_SCOPE_SYNC_PRIORITY)?.hasSynced === true
     );
 }

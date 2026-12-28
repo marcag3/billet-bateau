@@ -129,7 +129,7 @@ describe('boarding', () => {
     });
 
     it('gives the departure the same id on two offline devices', async () => {
-        const devices = [];
+        const devices: unknown[][] = [];
         for (const ticket of [ticketOf('alex'), ticketOf('kim', { booking_id: 'booking-2' })]) {
             const { column } = onDevice();
             await board(cardWith([ticket]), [ticket]);

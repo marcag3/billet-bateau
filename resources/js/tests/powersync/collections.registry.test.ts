@@ -40,9 +40,9 @@ it('gives each collection its name, its table and its indexes', () => {
 
     const wired = Object.entries(collectionRefs).map(([key, { value: collection }]) => [
         key,
-        collection.id,
-        collection.utils.getMeta().tableName,
-        [...collection.indexes.values()].map((index) => (index.expression as { path: string[] }).path.join('.')),
+        collection?.id,
+        collection?.utils.getMeta().tableName,
+        [...(collection?.indexes.values() ?? [])].map((index) => (index.expression as { path: string[] }).path.join('.')),
     ]);
 
     expect(wired).toEqual([
@@ -72,9 +72,9 @@ it('reads the rows of the local database through the schema', async () => {
         fakeDatabase({ trips: [{ id: 'trip-1', scheduled_departure_at: '2026-07-01T14:00:00Z' }] }),
     );
 
-    await vi.waitFor(() => expect(collectionRefs.trips.value.isReady()).toBe(true));
+    await vi.waitFor(() => expect(collectionRefs.trips.value?.isReady()).toBe(true));
 
-    expect(collectionRefs.trips.value.get('trip-1').scheduled_departure_at).toEqual(new Date('2026-07-01T14:00:00Z'));
+    expect(collectionRefs.trips.value?.get('trip-1')?.scheduled_departure_at).toEqual(new Date('2026-07-01T14:00:00Z'));
     expect(errorMessage.value).toBe('');
 });
 

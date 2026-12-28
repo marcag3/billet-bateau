@@ -6,6 +6,7 @@ import {
     login as loginRequest,
     logout as logoutRequest,
 } from "../models/auth.api";
+import type { AuthUser } from "../models/profile.api";
 import { translate } from "../utilities/i18n";
 import {
     bootstrapAppPowerSync,
@@ -62,8 +63,8 @@ export const useAuthStore = defineStore("auth", {
         isInitialized: false,
         isAuthenticated: false,
         hasAuthenticatedBefore: readAuthMarker() !== null,
-        installRequired: null,
-        user: null,
+        installRequired: null as boolean | null,
+        user: null as AuthUser | null,
         /** Whose local data is open while the server has not confirmed the session. */
         offlineOwnerId: null as string | null,
         requiresReauthentication: false,
@@ -284,12 +285,10 @@ export const useAuthStore = defineStore("auth", {
         /**
          * Asks the server again who is signed in, and follows its answer. Rejects when it gives none.
          */
-        verifySession() {
-            revalidation ??= this.followServerSession().finally(() => {
+        verifySession(): Promise<boolean> {
+            return (revalidation ??= this.followServerSession().finally(() => {
                 revalidation = null;
-            });
-
-            return revalidation;
+            }));
         },
         async followServerSession() {
             const previousUserId = this.localUserId();
@@ -337,12 +336,10 @@ export const useAuthStore = defineStore("auth", {
          * To call from time to time while the app is open. Asks the server to confirm the session when it was
          * long ago, and closes the local data past the limit. Nothing is erased.
          */
-        checkSessionLimit() {
-            sessionLimitCheck ??= this.enforceSessionLimit().finally(() => {
+        checkSessionLimit(): Promise<void> {
+            return (sessionLimitCheck ??= this.enforceSessionLimit().finally(() => {
                 sessionLimitCheck = null;
-            });
-
-            return sessionLimitCheck;
+            }));
         },
         async enforceSessionLimit() {
             if (this.isPastSessionLimit) {
