@@ -1,12 +1,11 @@
 <template>
     <q-select
-        :model-value="modelValue"
+        :model-value="selected"
         outlined
         emit-value
-        map-options
         use-input
         input-debounce="200"
-        :options="filteredOptions"
+        :options="shownOptions"
         :label="label"
         :hint="hint"
         :disable="disable"
@@ -18,11 +17,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import { useTimezoneOptions, type TimezoneOption } from '../../composables/useTimezoneOptions';
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { timezoneOption, useTimezoneOptions } from '../../composables/useTimezoneOptions';
 import { filterRowsBySearch } from '../../utilities/text-search';
 
-defineProps<{
+const props = defineProps<{
     modelValue: string;
     label: string;
     hint?: string;
@@ -35,15 +35,18 @@ const emit = defineEmits<{
     'update:modelValue': [value: string];
 }>();
 
+const { locale } = useI18n();
 const { options } = useTimezoneOptions();
-const filteredOptions = ref<TimezoneOption[]>([]);
 
-watch(
-    options,
-    (next) => {
-        filteredOptions.value = next;
-    },
-    { immediate: true },
+/** With its label, as the saved time zone may not be in the list. */
+const selected = computed(() => (props.modelValue === '' ? null : timezoneOption(props.modelValue, String(locale.value))));
+
+/** `null` until the menu opens. */
+const searchText = ref<string | null>(null);
+const shownOptions = computed(() =>
+    searchText.value === null
+        ? []
+        : filterRowsBySearch(options.value, searchText.value, [({ label }) => label, ({ value }) => value]),
 );
 
 function onFilter(
@@ -51,7 +54,7 @@ function onFilter(
     update: (callback: () => void) => void,
 ): void {
     update(() => {
-        filteredOptions.value = filterRowsBySearch(options.value, inputValue, [({ label }) => label, ({ value }) => value]);
+        searchText.value = inputValue;
     });
 }
 

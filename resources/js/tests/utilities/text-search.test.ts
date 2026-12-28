@@ -33,6 +33,14 @@ describe('text-search', () => {
         expect(filterRowsBySearch(rows, 'HÉLÈNE', [(row) => row.name])).toEqual([rows[0], rows[1]]);
     });
 
+    it('filterRowsBySearch reads a typographic apostrophe or dash as the one of the keyboard', () => {
+        const rows = [{ name: 'Anne-Marie L’Heureux' }, { name: "Anne\u2011Marie L'Heureux" }, { name: 'Bob' }];
+
+        for (const text of ["marie l'heureux", 'marie l’heureux', 'anne-marie', 'anne\u2013marie']) {
+            expect(filterRowsBySearch(rows, text, [(row) => row.name]), text).toEqual([rows[0], rows[1]]);
+        }
+    });
+
     it.each([
         ['a no-break space', '\u00a0'],
         ['a narrow no-break space', '\u202f'],

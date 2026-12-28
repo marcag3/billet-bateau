@@ -48,4 +48,12 @@ class ProgramTimezoneTest extends TestCase
         $this->assertStringContainsString('2:00 PM', $label);
         $this->assertStringNotContainsString('6:00 PM', $label);
     }
+
+    public function test_the_app_offers_no_timezone_that_the_server_refuses(): void
+    {
+        preg_match_all("~'(UTC|[A-Z]\\w+/[\\w/-]+)'~", (string) file_get_contents(resource_path('js/data/timezones.ts')), $offered);
+
+        $this->assertContains(ProgramTimezone::DEFAULT, $offered[1]);
+        $this->assertSame([], array_values(array_diff($offered[1], timezone_identifiers_list())));
+    }
 }

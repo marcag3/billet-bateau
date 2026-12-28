@@ -21,11 +21,14 @@ const isoYmd = (t: Translator) =>
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/, t('programsCreate.validationDateYmd'));
 
-const programTimezone = (t: Translator) =>
+/**
+ * @param savedTimezone Gives the one that the program already has, accepted as it is: this browser may not know it.
+ */
+const programTimezone = (t: Translator, savedTimezone: () => string = () => '') =>
     z
         .string()
         .min(1, t('programsCreate.validationRequired'))
-        .refine((value) => isSupportedTimezone(value), t('programsCreate.validationTimezone'));
+        .refine((value) => isSupportedTimezone(value) || value === savedTimezone(), t('programsCreate.validationTimezone'));
 
 /** Same limit as `App\Models\Program::DESCRIPTION_MAX_LENGTH`. */
 const DESCRIPTION_MAX_LENGTH = 1000;
@@ -142,12 +145,15 @@ export function createProgramCreateFormSchema(t: Translator) {
     return toTypedSchema(createProgramCreateZodSchema(t));
 }
 
-export function createProgramEditZodSchema(t: Translator, savedDescription?: () => string) {
+type SavedProgramValues = { description: string; timezone: string };
+
+/** @param saved Gives the values that the program already has: some may be older than a rule. */
+export function createProgramEditZodSchema(t: Translator, saved?: () => SavedProgramValues | null) {
     return withProgramDateOrder(
         t,
         z.object({
             name: zRequiredName(t('programsCreate.validationRequired'), t('common.tooLong', { max: NAME_MAX_LENGTH })),
-            description: description(t, savedDescription),
+            description: description(t, () => saved?.()?.description ?? ''),
             themeColor: z.preprocess(
                 coerceStringInput,
                 zHexColorSix(t('programsCreate.validationHex')).transform((hex) =>
@@ -164,7 +170,7 @@ export function createProgramEditZodSchema(t: Translator, savedDescription?: () 
             isActive: z.boolean(),
             startDate: isoYmd(t),
             endDate: isoYmd(t),
-            timezone: programTimezone(t),
+            timezone: programTimezone(t, () => saved?.()?.timezone ?? ''),
             emailSignature: emailSignature(t),
             address: programAddress(t),
         }),
@@ -185,6 +191,6 @@ export function createEmptyProgramEditFormValues(): ProgramEditFormValues {
 /**
  * Program edit form — aligns with updateProgramWithOptionalAddress.
  */
-export function createProgramEditFormSchema(t: Translator, savedDescription?: () => string) {
-    return toTypedSchema(createProgramEditZodSchema(t, savedDescription));
+export function createProgramEditFormSchema(t: Translator, saved?: () => SavedProgramValues | null) {
+    return toTypedSchema(createProgramEditZodSchema(t, saved));
 }

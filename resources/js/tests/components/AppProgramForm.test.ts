@@ -5,6 +5,7 @@ import { ref, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
 import AppImageCropDialog from '../../components/molecules/AppImageCropDialog.vue';
 import AppProgramForm from '../../components/molecules/AppProgramForm.vue';
+import AppTimezoneSelect from '../../components/molecules/AppTimezoneSelect.vue';
 import { createEmptyProgramEditFormValues } from '../../models/programs/programs.validation';
 import { quasarOptions } from '../../quasar.options';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
@@ -34,7 +35,7 @@ const ADD_STOPPED = '20 questions au maximum : retirez-en une pour en ajouter un
 
 const questions = (count: number): string[] => Array.from({ length: count }, (_, index) => `Question no ${index + 1} ?`);
 
-async function mountForm(savedQuestions: string[] | null = null, savedDescription = '') {
+async function mountForm(savedQuestions: string[] | null = null, savedDescription = '', savedTimezone = 'America/Toronto') {
     const submitFn = vi.fn().mockResolvedValue('program-1');
     const wrapper = mount(AppProgramForm, {
         attachTo: document.body,
@@ -50,6 +51,7 @@ async function mountForm(savedQuestions: string[] | null = null, savedDescriptio
                           name: 'Avant',
                           slug: 'avant',
                           description: savedDescription,
+                          timezone: savedTimezone,
                           startDate: '2026-06-01',
                           endDate: '2026-09-01',
                       },
@@ -178,6 +180,19 @@ describe('the limit of the description of a program', () => {
         await submit(wrapper);
         expect(submitFn).toHaveBeenCalledOnce();
         expect(wrapper.text()).toContain(TOO_LONG_DESCRIPTION);
+    });
+});
+
+describe('the time zone of a program', () => {
+    it('stays as it is, and shown, when it is not in the list, while the other fields are saved', async () => {
+        const { wrapper, submitFn } = await mountForm([], '', 'America/Montreal');
+        expect(wrapper.getComponent(AppTimezoneSelect).text()).toContain('Montreal · heure de l’Est (UTC−');
+
+        await nameInput(wrapper).setValue('Après');
+        await submit(wrapper);
+        expect(submitFn).toHaveBeenCalledWith(
+            expect.objectContaining({ values: expect.objectContaining({ name: 'Après', timezone: 'America/Montreal' }) }),
+        );
     });
 });
 

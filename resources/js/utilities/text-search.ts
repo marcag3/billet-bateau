@@ -3,11 +3,17 @@ import { cleanPhone, cleanText } from './clean-text';
 export type SearchableRow = Record<string, unknown>;
 
 /**
- * People type « helene » for « Hélène », and a normal space for the no-break one of a pasted number. Every search
- * compares its texts with it.
+ * People type « helene » for « Hélène », a normal space for the no-break one of a pasted number, and the apostrophe and
+ * the dash of the keyboard for the typographic ones. Every search compares its texts with it.
  */
 export function foldForSearch(text: string): string {
-    return cleanText(text).normalize('NFD').replace(/[\p{M}\p{Cf}]/gu, '').replace(/\s+/g, ' ').toLowerCase();
+    return cleanText(text)
+        .normalize('NFD')
+        .replace(/[\p{M}\p{Cf}]/gu, '')
+        .replace(/\s+/g, ' ')
+        .replace(/[\u2018\u2019\u02BC]/g, "'")
+        .replace(/[\p{Pd}\u2212]/gu, '-')
+        .toLowerCase();
 }
 
 /** A local number, without its area code. Fewer digits may be a time or a part of a date. */

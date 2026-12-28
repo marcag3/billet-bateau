@@ -197,7 +197,7 @@ function bookingQuestionError(index: number): string {
 
 const validationSchema = computed(() =>
     props.mode === "edit"
-        ? createProgramEditFormSchema(t, () => props.seed?.description ?? "")
+        ? createProgramEditFormSchema(t, () => props.seed)
         : createProgramCreateFormSchema(t),
 );
 

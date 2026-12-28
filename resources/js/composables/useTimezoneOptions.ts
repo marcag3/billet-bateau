@@ -1,92 +1,81 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { OTHER_CITIES, TIMEZONES } from '../data/timezones';
+import { toIntlLocale } from '../utilities/program-timezone-datetime';
 
 export const DEFAULT_PROGRAM_TIMEZONE = 'America/Toronto';
 
 export type TimezoneOption = {
     value: string;
     label: string;
-    offsetMinutes: number;
+    /** `null` when the browser does not give it. */
+    offsetMinutes: number | null;
 };
 
-function listSupportedTimezones(): string[] {
-    if (typeof Intl.supportedValuesOf === 'function') {
-        return Intl.supportedValuesOf('timeZone');
-    }
-
-    return [DEFAULT_PROGRAM_TIMEZONE, 'America/Toronto', 'UTC'];
-}
-
-function timezoneOffsetMinutes(timeZone: string, at: Date = new Date()): number {
+/** What the browser calls this time zone, or `null` when it does not know the zone or this style. */
+function browserName(timeZone: string, locale: string, style: 'longGeneric' | 'shortOffset', at: Date): string | null {
     try {
-        const formatter = new Intl.DateTimeFormat('en-US', {
-            timeZone,
-            timeZoneName: 'shortOffset',
-        });
-        const parts = formatter.formatToParts(at);
-        const offsetPart = parts.find((part) => part.type === 'timeZoneName')?.value ?? 'GMT';
-        const match = offsetPart.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
-        if (match == null) {
-            return 0;
-        }
+        const parts = new Intl.DateTimeFormat(toIntlLocale(locale), { timeZone, timeZoneName: style }).formatToParts(at);
 
-        const sign = match[1] === '-' ? -1 : 1;
-        const hours = Number(match[2]);
-        const minutes = match[3] != null ? Number(match[3]) : 0;
-
-        return sign * (hours * 60 + minutes);
+        return parts.find(({ type }) => type === 'timeZoneName')?.value ?? null;
     } catch {
-        return 0;
+        return null;
     }
 }
 
-function friendlyTimezoneName(timeZone: string): string {
-    const segment = timeZone.split('/').pop() ?? timeZone;
+function isKnownToBrowser(timeZone: string): boolean {
+    try {
+        new Intl.DateTimeFormat('en', { timeZone });
 
-    return segment.replaceAll('_', ' ');
+        return true;
+    } catch {
+        return false;
+    }
 }
 
-export function buildTimezoneOptions(at: Date = new Date()): TimezoneOption[] {
-    return listSupportedTimezones()
-        .map((value) => {
-            const offsetMinutes = timezoneOffsetMinutes(value, at);
-            const offsetLabel = new Intl.DateTimeFormat('en-US', {
-                timeZone: value,
-                timeZoneName: 'shortOffset',
-            })
-                .formatToParts(at)
-                .find((part) => part.type === 'timeZoneName')?.value ?? 'GMT';
+/** « UTC−3:30 » or « GMT-3:30 » → -210 */
+function offsetMinutes(offset: string): number {
+    const [, sign, hours, minutes] = offset.match(/([+\u2212-])(\d+)(?::(\d+))?/) ?? [];
 
-            const label = `${friendlyTimezoneName(value)} (${value}, ${offsetLabel})`;
+    return (sign === '+' ? 1 : -1) * (Number(hours ?? 0) * 60 + Number(minutes ?? 0));
+}
 
-            return { value, label, offsetMinutes };
-        })
-        .sort((a, b) => {
-            if (a.offsetMinutes !== b.offsetMinutes) {
-                return a.offsetMinutes - b.offsetMinutes;
-            }
+/** « Toronto, Montréal, Québec, Ottawa · heure de l’Est » */
+export function timezoneName(timeZone: string, locale: string, at: Date = new Date()): string {
+    const city = (timeZone.split('/').pop() ?? timeZone).replaceAll('_', ' ');
+    const cities = [city, ...(OTHER_CITIES[timeZone] ?? [])].join(', ');
+    const name = browserName(timeZone, locale, 'longGeneric', at);
 
-            return a.label.localeCompare(b.label);
-        });
+    // A zone without a name gets its offset instead: « UTC+00:00 ».
+    return name === null || /\d/.test(name) ? cities : `${cities} · ${name}`;
+}
+
+/** Works for a saved time zone that the list does not have too. */
+export function timezoneOption(value: string, locale: string, at: Date = new Date()): TimezoneOption {
+    const name = timezoneName(value, locale, at);
+    const offset = browserName(value, locale, 'shortOffset', at);
+
+    return offset === null
+        ? { value, label: name, offsetMinutes: null }
+        : { value, label: `${name} (${offset})`, offsetMinutes: offsetMinutes(offset) };
+}
+
+/** From west to east. */
+export function buildTimezoneOptions(locale: string, at: Date = new Date()): TimezoneOption[] {
+    const { compare } = new Intl.Collator(locale);
+
+    return TIMEZONES.map((value) => timezoneOption(value, locale, at))
+        .filter(({ value, offsetMinutes }) => offsetMinutes !== null || isKnownToBrowser(value))
+        .sort((a, b) => (a.offsetMinutes ?? 0) - (b.offsetMinutes ?? 0) || compare(a.label, b.label));
 }
 
 export function isSupportedTimezone(value: string): boolean {
-    const trimmed = value.trim();
-    if (trimmed.length === 0) {
-        return false;
-    }
-
-    return listSupportedTimezones().includes(trimmed);
+    return TIMEZONES.includes(value) && isKnownToBrowser(value);
 }
 
+/** The list takes a phone about 0.3 second to build: read it only once the menu opens. */
 export function useTimezoneOptions() {
     const { locale } = useI18n();
 
-    const options = computed(() => {
-        void locale.value;
-
-        return buildTimezoneOptions();
-    });
-
-    return { options };
+    return { options: computed(() => buildTimezoneOptions(String(locale.value))) };
 }
