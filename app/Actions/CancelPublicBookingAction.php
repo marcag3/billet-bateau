@@ -28,6 +28,13 @@ final class CancelPublicBookingAction
             ];
         }
 
+        if ($booking->trashed()) {
+            return [
+                'valid' => false,
+                'reason' => 'already_cancelled',
+            ];
+        }
+
         $blockReason = GuestBookingRights::blockReason($booking);
         if ($blockReason !== null) {
             return [
@@ -43,6 +50,8 @@ final class CancelPublicBookingAction
     }
 
     /**
+     * Does nothing more when the booking is cancelled already: the answer to a first request may have been lost.
+     *
      * @throws ValidationException
      */
     public function cancel(string $token): GuestBookingSummaryData
@@ -55,7 +64,9 @@ final class CancelPublicBookingAction
             ]);
         }
 
-        return $this->cancelBooking($booking, 'token');
+        return $booking->trashed()
+            ? GuestBookingSummaryData::forBooking($booking)
+            : $this->cancelBooking($booking, 'token');
     }
 
     /**

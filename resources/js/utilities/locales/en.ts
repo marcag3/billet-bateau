@@ -585,6 +585,7 @@ export default {
         successTitle: "Booking cancelled",
         successBody: "Your booking {id} has been cancelled.",
         seeOtherTrips: "See other trips",
+        alreadyCancelled: "This booking is already cancelled.",
         invalidLink: "This cancellation link is invalid.",
         pastDeparture: "This booking can no longer be cancelled because the trip has already departed.",
         checkedIn: "This booking can no longer be cancelled because check-in has already started.",

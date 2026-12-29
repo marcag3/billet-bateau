@@ -282,19 +282,30 @@ class PublicBookingCancelApiTest extends TestCase
         $this->assertNotSoftDeleted($booking);
     }
 
-    public function test_double_cancel_returns_invalid_after_first_cancel(): void
+    public function test_a_cancellation_sent_again_gets_the_same_answer_and_no_other_email(): void
     {
+        Notification::fake();
         [, $plainToken] = $this->createCancellableBooking();
-
-        $this->postJson('/api/public/bookings/cancel/'.$plainToken)->assertOk();
+        $first = $this->postJson('/api/public/bookings/cancel/'.$plainToken)->assertOk();
 
         $this->getJson('/api/public/bookings/cancel/'.$plainToken)
             ->assertOk()
             ->assertJsonPath('valid', false)
-            ->assertJsonPath('reason', 'invalid');
-
+            ->assertJsonPath('reason', 'already_cancelled');
         $this->postJson('/api/public/bookings/cancel/'.$plainToken)
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['token']);
+            ->assertOk()
+            ->assertExactJson($first->json());
+
+        Notification::assertSentOnDemandTimes(BookingCancellationNotification::class, 1);
+    }
+
+    public function test_a_booking_that_staff_cancelled_stays_cancelled_by_staff(): void
+    {
+        [$booking, $plainToken] = $this->createCancellableBooking();
+        $booking->forceFill(['cancelled_by' => BookingCancelledBy::Staff, 'deleted_at' => now()])->save();
+
+        $this->postJson('/api/public/bookings/cancel/'.$plainToken)->assertOk();
+
+        $this->assertSame(BookingCancelledBy::Staff, $booking->fresh()->cancelled_by);
     }
 }

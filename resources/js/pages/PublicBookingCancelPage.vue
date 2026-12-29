@@ -94,6 +94,9 @@ const { loading, isLoadFailed, errorMessage, preview, loadPreview } = usePublicB
 });
 
 function reasonToMessage(reason: string): string {
+    if (reason === 'already_cancelled') {
+        return t('publicBookingCancel.alreadyCancelled');
+    }
     if (reason === 'past_departure') {
         return t('publicBookingCancel.pastDeparture');
     }

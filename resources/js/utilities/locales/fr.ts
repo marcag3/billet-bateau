@@ -597,6 +597,7 @@ export default {
         successTitle: "Réservation annulée",
         successBody: "Votre réservation {id} a été annulée.",
         seeOtherTrips: "Voir les autres sorties",
+        alreadyCancelled: "Cette réservation est déjà annulée.",
         invalidLink: "Ce lien d'annulation est invalide.",
         pastDeparture: "Cette réservation ne peut plus être annulée car la sortie est déjà passée.",
         checkedIn: "Cette réservation ne peut plus être annulée car l'embarquement a déjà commencé.",

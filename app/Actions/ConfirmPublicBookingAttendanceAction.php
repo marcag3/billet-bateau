@@ -57,7 +57,7 @@ final class ConfirmPublicBookingAttendanceAction
 
     private function blockReason(?Booking $booking): ?string
     {
-        if ($booking === null || ! $booking->isConfirmed()) {
+        if ($booking === null || $booking->trashed() || ! $booking->isConfirmed()) {
             return 'invalid';
         }
 

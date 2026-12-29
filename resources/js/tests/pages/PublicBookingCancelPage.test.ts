@@ -59,6 +59,19 @@ describe('PublicBookingCancelPage', () => {
         expect(button('publicBookingCancel.seeOtherTrips')?.props('to')).toEqual(to);
     });
 
+    it('says that the booking is already cancelled when the page opens again', async () => {
+        fetchPublicJsonMock.mockResolvedValue({ valid: false, reason: 'already_cancelled' });
+        const wrapper = mount(PublicBookingCancelPage, {
+            global: {
+                plugins: [[Quasar, quasarOptions]],
+                stubs: { QPage: { template: '<main class="q-page"><slot /></main>' }, QBtn: ButtonStub },
+            },
+        });
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('publicBookingCancel.alreadyCancelled');
+    });
+
     describe('focus', () => {
         async function mountFocusedPage() {
             const wrapper = mount(PublicBookingCancelPage, {

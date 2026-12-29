@@ -229,7 +229,7 @@ class Booking extends Model
     }
 
     /**
-     * The booking of the links to cancel it and to answer a reminder, null once it is cancelled.
+     * The booking of the links to cancel it and to answer a reminder, cancelled or not.
      */
     public static function findByCancelToken(#[\SensitiveParameter] string $token): ?self
     {
@@ -237,7 +237,7 @@ class Booking extends Model
             return null;
         }
 
-        return self::query()->where('cancel_token_hash', self::hashCancelToken($token))->first();
+        return self::withTrashed()->where('cancel_token_hash', self::hashCancelToken($token))->first();
     }
 
     public function plainCancelToken(): ?string
