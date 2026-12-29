@@ -114,6 +114,15 @@ describe('with the network', () => {
         expect(onScreen()).toEqual([['positive', 'Bateau supprimé.']]);
     });
 
+    it('adds its note from the start, whatever the server takes to answer', async () => {
+        await save([4], { ...DELETION, note: () => 'Sans son moteur.' });
+        await vi.advanceTimersByTimeAsync(ANSWER_PATIENCE_MS);
+        expect(onScreen()).toEqual([['info', `${texts.deletedUnanswered} Sans son moteur.`]]);
+
+        await answer(4);
+        expect(onScreen()).toEqual([['positive', 'Bateau supprimé. Sans son moteur.']]);
+    });
+
     it.each(['rejected', 'kept'] as const)('leaves a change %s to the notice of the refusal', async (outcome) => {
         await save([4]);
         await answer(4, outcome);

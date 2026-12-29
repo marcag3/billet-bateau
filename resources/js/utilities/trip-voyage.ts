@@ -1,5 +1,6 @@
 import { ulid } from 'ulid';
 import { ARRIVAL_DEADLINE_MINUTES } from './arrival-deadline';
+import { goneIds } from './gone-ids';
 import { programTodayYmd, toIsoOrNull, toTimezoneDateYmd } from './program-timezone-datetime';
 
 type TripVoyage = { id: string; status?: string | null };
@@ -243,16 +244,33 @@ export function isDepartureOffered(voyage: Departure): boolean {
  * Why a trip cannot leave with these boats: the key of the text that tells staff. Null when it can: a departure leaves
  * out those that are gone, as long as one is left.
  *
- * @param existingIds The boats of the device, null when it has not loaded them.
+ * @param existingIds The boats of the device, none when it has not loaded them.
  */
-export function departureBoatsBlock(boatIds: readonly string[], existingIds: readonly string[] | null): string | null {
+export function departureBoatsBlock(
+    boatIds: readonly string[],
+    existingIds: readonly string[] | null | undefined,
+): string | null {
     if (boatIds.length === 0) {
         return 'programsControl.boatsRequired';
     }
-    return blockUnless(
-        existingIds === null || boatIds.some((id) => existingIds.includes(id)),
-        'programsControl.boatsGone',
-    );
+    return blockUnless(goneIds(boatIds, existingIds).length < boatIds.length, 'programsControl.boatsGone');
+}
+
+/** Tells staff how many boats and guides a departure left out. Empty when it has them all. */
+export function leftOutNote(
+    t: (key: string, named: Record<string, unknown>, count: number) => string,
+    boatCount: number,
+    guideCount: number,
+): string {
+    const count = boatCount + guideCount;
+    if (count === 0) {
+        return '';
+    }
+    const boats = t('programsControl.leftOutBoats', { count: boatCount }, boatCount);
+    const guides = t('programsControl.leftOutGuides', { count: guideCount }, guideCount);
+    const both = t('programsControl.leftOutBoth', { boats, guides }, count);
+
+    return t('programsControl.leftOut', { names: guideCount === 0 ? boats : boatCount === 0 ? guides : both }, count);
 }
 
 /** Why staff can neither move the trip forward nor take its last step back, null when they can. */

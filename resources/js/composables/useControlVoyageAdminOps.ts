@@ -11,7 +11,8 @@ import {
 import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
-import { departureBoatsBlock, findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
+import { goneIds } from '../utilities/gone-ids';
+import { departureBoatsBlock, findTripVoyage, leftOutNote, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
 import { NothingLeftToDoError, UserFacingError } from '../utilities/user-facing-error';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
@@ -60,6 +61,15 @@ export function useControlVoyageAdminOps() {
         }
     }
 
+    async function savedPivots() {
+        const [boats, guides] = await Promise.all([
+            readyCollection('voyage_boat').toArrayWhenReady(),
+            readyCollection('voyage_guide').toArrayWhenReady(),
+        ]);
+
+        return { boats, guides };
+    }
+
     /** Null when the device cannot load them: the server then has the last word. */
     async function existingIds(name: 'boats' | 'guides'): Promise<string[] | null> {
         const collection = readyCollection(name);
@@ -70,21 +80,25 @@ export function useControlVoyageAdminOps() {
         }
     }
 
-    async function savedPivots() {
-        const [boats, guides, existingBoatIds, existingGuideIds] = await Promise.all([
-            readyCollection('voyage_boat').toArrayWhenReady(),
-            readyCollection('voyage_guide').toArrayWhenReady(),
-            existingIds('boats'),
-            existingIds('guides'),
-        ]);
+    /**
+     * The chosen boats and guides that are gone: the server refuses the whole action for one. The form says it too, but
+     * one may go just after.
+     */
+    async function goneAssignments({ boatIds = [], guideIds = [] }: Partial<VoyagePivotInput>): Promise<VoyagePivotInput> {
+        const [existingBoatIds, existingGuideIds] = await Promise.all([existingIds('boats'), existingIds('guides')]);
 
-        return { boats, guides, existingBoatIds, existingGuideIds };
+        return { boatIds: goneIds(boatIds, existingBoatIds), guideIds: goneIds(guideIds, existingGuideIds) };
+    }
+
+    function assertNoneGone(gone: VoyagePivotInput): void {
+        if (gone.boatIds.length + gone.guideIds.length > 0) {
+            throw new UserFacingError(t('common.choicesGone'));
+        }
     }
 
     /**
      * Writes only what differs from the device: another one may have assigned the same boat or guide. Without a list, the
-     * boats or the guides stay as they are. A new one that is gone is left out: the server would refuse the whole action,
-     * and a departure would be lost for a guide.
+     * boats or the guides stay as they are.
      *
      * @param saved Of `savedPivots()`.
      */
@@ -108,7 +122,7 @@ export function useControlVoyageAdminOps() {
         }
 
         for (const boatId of boatIds) {
-            if (savedBoats.some((row) => row.boat_id === boatId) || saved.existingBoatIds?.includes(boatId) === false) {
+            if (savedBoats.some((row) => row.boat_id === boatId)) {
                 continue;
             }
             write('voyage_boat', (voyageBoat) =>
@@ -121,7 +135,7 @@ export function useControlVoyageAdminOps() {
         }
 
         for (const guideId of guideIds) {
-            if (savedGuides.some((row) => row.guide_id === guideId) || saved.existingGuideIds?.includes(guideId) === false) {
+            if (savedGuides.some((row) => row.guide_id === guideId)) {
                 continue;
             }
             write('voyage_guide', (voyageGuide) =>
@@ -195,7 +209,8 @@ export function useControlVoyageAdminOps() {
         input: Parameters<typeof insertVoyage>[2],
         pivots: VoyagePivotInput,
     ): Promise<SavedChange<string>> {
-        const [voyages, saved] = await Promise.all([savedVoyages(), savedPivots()]);
+        const [voyages, saved, gone] = await Promise.all([savedVoyages(), savedPivots(), goneAssignments(pivots)]);
+        assertNoneGone(gone);
 
         return writeTogether((write) => {
             const voyageId = insertVoyage(write, voyages, input);
@@ -245,8 +260,9 @@ export function useControlVoyageAdminOps() {
         input: Partial<VoyageUpsertInput>,
         pivots: Partial<VoyagePivotInput>,
     ): Promise<SavedChange> {
-        const saved = await savedPivots();
+        const [saved, gone] = await Promise.all([savedPivots(), goneAssignments(pivots)]);
         assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'edit'));
+        assertNoneGone(gone);
 
         return writeTogether((write) => {
             changeVoyage(write, voyageId, input);
@@ -269,7 +285,11 @@ export function useControlVoyageAdminOps() {
         );
     }
 
-    /** Returns whether the departure started. If not, staff were told why. */
+    /**
+     * Leaves without the boats and the guides that are gone, and says so: staff are on the dock. At least one boat is left.
+     *
+     * @returns Whether the departure started. If not, staff were told why.
+     */
     async function startDeparture(input: {
         trip: TripWithRelationsRow;
         /** On the page of one departure, which may not be the current one of the trip. */
@@ -279,43 +299,46 @@ export function useControlVoyageAdminOps() {
         undo?: VoyageUndoInput;
     }): Promise<boolean> {
         const { undo } = input;
-        const startedVoyageId = await saveAndAnnounce(
+        const started = await saveAndAnnounce(
             async () => {
                 const voyageFields = voyageFieldsOf(input.trip);
-
-                const [voyages, saved] = await Promise.all([savedVoyages(), savedPivots()]);
-                const boatsBlock = departureBoatsBlock(input.boatIds, saved.existingBoatIds);
-                if (boatsBlock !== null) {
-                    throw new UserFacingError(t(boatsBlock));
-                }
+                const [voyages, saved, gone] = await Promise.all([savedVoyages(), savedPivots(), goneAssignments(input)]);
                 // Another device may have changed or created it since.
                 const voyage = findTripVoyage(voyages, String(input.trip.id), input.voyageId);
                 assertPossible(voyageActionBlock(voyage, 'depart'));
+
+                const boatIds = input.boatIds.filter((id) => !gone.boatIds.includes(id));
+                const guideIds = input.guideIds.filter((id) => !gone.guideIds.includes(id));
+                const boatsBlock = departureBoatsBlock(input.boatIds, boatIds);
+                if (boatsBlock !== null) {
+                    throw new UserFacingError(t(boatsBlock));
+                }
 
                 return writeTogether((write) => {
                     const voyageId = voyage?.id ?? insertVoyage(write, voyages, voyageFields);
                     if (voyage !== null) {
                         changeVoyage(write, voyageId, voyageFields);
                     }
-                    syncVoyagePivots(write, voyageId, input, saved);
+                    syncVoyagePivots(write, voyageId, { boatIds, guideIds }, saved);
                     changeVoyage(write, voyageId, { status: 'underway', startedAt: new Date().toISOString() });
 
-                    return voyageId;
+                    return { voyageId, gone };
                 });
             },
             {
                 kind: 'saved',
                 done: t('programsControl.departSuccess'),
+                note: ({ gone }) => leftOutNote(t, gone.boatIds.length, gone.guideIds.length),
                 action: undo && {
                     label: t('programsControlAdmin.revertDepart'),
                     caption: undo.caption,
-                    handler: (voyageId) => void revertDeparture(voyageId).then(undo.showTrip),
+                    handler: ({ voyageId }) => void revertDeparture(voyageId).then(undo.showTrip),
                 },
                 errorGeneric: t('programsControl.errorGeneric'),
             },
         );
 
-        return startedVoyageId !== undefined;
+        return started !== undefined;
     }
 
     /** Returns whether the arrival is saved. If not, staff were told why. */

@@ -530,7 +530,7 @@ async function onDepart(): Promise<void> {
     if (trip == null || voyage == null || isDeparting.value) {
         return;
     }
-    const block = departureBoatsBlock(boatIds.value, boatOptions.value?.map(({ value }) => value) ?? null);
+    const block = departureBoatsBlock(boatIds.value, boatOptions.value?.map(({ value }) => value));
     if (block !== null) {
         notifyError(null, t(block));
         return;

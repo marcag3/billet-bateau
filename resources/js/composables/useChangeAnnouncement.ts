@@ -12,6 +12,8 @@ export type ChangeAnnouncement<T = unknown> = {
     kind: 'saved' | 'deleted' | 'cancelled';
     /** Once the server accepted it, or a part of it. */
     done: string | ((value: T, refusedCount: number) => string);
+    /** What staff should know besides, whether the server has answered or not. Empty when there is nothing. */
+    note?: (value: T) => string;
     /** When this device could not save it. */
     errorGeneric: string;
     /** A button on the announcement, which then stays longer. */
@@ -90,9 +92,11 @@ export function useChangeAnnouncement() {
     function announce<T>({ value, actionIds }: SavedChange<T>, announcement: Omit<ChangeAnnouncement<T>, 'errorGeneric'>): void {
         const { kind, done, isTrueAtOnce = false } = announcement;
         const buttons = actionButtons(value, announcement.action);
+        const note = announcement.note?.(value) ?? '';
+        const withNote = (message: string): string => (note === '' ? message : `${message} ${note}`);
         const doneNotice = (refusedCount: number) => ({
             type: 'positive',
-            message: typeof done === 'function' ? done(value, refusedCount) : done,
+            message: withNote(typeof done === 'function' ? done(value, refusedCount) : done),
         });
         const db = powerSyncDbRef.value;
         if (db === null || actionIds.length === 0 || isTrueAtOnce) {
@@ -109,7 +113,7 @@ export function useChangeAnnouncement() {
             isOnScreen = true;
             waitingNotice = $q.notify({
                 type: 'info',
-                message: t(`sync.announcements.${kind}${syncState.value.isNetworkMissing ? 'Offline' : 'Unanswered'}`),
+                message: withNote(t(`sync.announcements.${kind}${syncState.value.isNetworkMissing ? 'Offline' : 'Unanswered'}`)),
                 ...buttons,
                 // The answer changes this notification.
                 group: false,

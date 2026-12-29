@@ -94,7 +94,7 @@ const { hasChanges, markUnchanged } = useFormBaseline(() => [
 
 const wasSubmitted = ref(false);
 const boatsError = computed((): string | null => {
-    const block = departureBoatsBlock(selectedBoatIds.value, props.boatOptions?.map(({ value }) => value) ?? null);
+    const block = departureBoatsBlock(selectedBoatIds.value, props.boatOptions?.map(({ value }) => value));
     return wasSubmitted.value && block !== null ? t(block) : null;
 });
 

@@ -2,6 +2,7 @@ import type { QSelectProps, ValidationRule } from 'quasar';
 import { computed, inject } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { failedLists } from '../powersync/failed-lists';
+import { goneIds } from '../utilities/gone-ids';
 import { formSendingKey } from '../validation/form-sending';
 
 /** The value is a string, like every id: 12 and « 12 » would not match. */
@@ -82,11 +83,6 @@ export function useSelectChoices(
         return names.value.get(value) ?? choices.missingLabel ?? '—';
     }
 
-    /** Whether the rows are loaded, and none has this value. */
-    function isMissing(value: string): boolean {
-        return names.value !== null && !names.value.has(value);
-    }
-
     const isInForm = inject(formSendingKey, null) !== null;
 
     /**
@@ -99,7 +95,7 @@ export function useSelectChoices(
             return formRules;
         }
         // Read here, not in the rule: a new list makes `reactive-rules` check the field when its row leaves or comes back.
-        const isGone = chosenIds().some(isMissing);
+        const isGone = goneIds(chosenIds(), rows.value?.map(({ value }) => value)).length > 0;
 
         return [() => !isGone || t(goneMessage), ...formRules];
     });
