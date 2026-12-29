@@ -261,7 +261,7 @@ export function useTripModalUpsert(
     function formatSwitcherLabel(tr: ProgramTrip) {
         const raw = tr.scheduled_departure_at;
         if (raw == null || String(raw) === "") {
-            return String(tr.id ?? "");
+            return "—";
         }
         const d = new Date(String(raw));
         if (Number.isNaN(d.getTime())) {

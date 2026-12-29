@@ -73,18 +73,15 @@
                     <AppForm ref="formRef" @submit="onSaveSubmit">
                         <!-- Quasar keeps room for an error under each field: a small gap is enough, and a text about the field goes up into that room. -->
                         <div class="column gap-1">
-                            <q-select
+                            <AppSingleSelect
                                 v-model="tripId"
                                 v-bind="tripIdProps"
-                                outlined
-                                emit-value
-                                map-options
                                 :options="tripOptions"
+                                :missing-label="t('programsControl.tripNotAvailable')"
                                 :label="t('programsControlAdmin.trip')"
                                 :disable="isBusy || settledLocks.tripReason !== ''"
                                 :error="tripIdProps.error || tripBlockedReason !== ''"
                                 :error-message="tripIdProps.errorMessage || tripBlockedReason"
-                                :display-value="selectedTrip === null ? '' : undefined"
                                 :aria-describedby="settledLocks.tripReason ? 'booking-trip-lock' : undefined"
                             />
                             <p v-if="settledLocks.tripReason" id="booking-trip-lock" class="text-body2 -mt-4! mb-3!">
@@ -248,6 +245,7 @@ import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';
 import AppBookingTicketDialog from '../molecules/AppBookingTicketDialog.vue';
+import AppSingleSelect from '../molecules/AppSingleSelect.vue';
 import AppTicketConstraintNotice from '../molecules/AppTicketConstraintNotice.vue';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppForm from '../ui/AppForm.vue';
@@ -292,7 +290,6 @@ const {
     tripId,
     tripIdProps,
     tripOptions,
-    selectedTrip,
     tripBlockedReason,
     contactName,
     contactNameProps,

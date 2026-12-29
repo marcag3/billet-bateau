@@ -30,10 +30,6 @@ export const initialUserScopeSyncComplete = ref(false);
 export const persistenceUnavailable = ref(false);
 /** True when the last start failed for want of a script of the database: only a page load asks for it again. */
 export const isStartScriptMissing = ref(false);
-/** The lists whose last load from the local database failed: their rows are `null`, and stay so until they load. */
-export const failedLists = shallowRef<ReadonlySet<PowerSyncCollectionKey>>(
-    new Set(),
-);
 export const outboxPendingCount = ref(0);
 
 export const powerSyncDbRef = shallowRef<PowerSyncDatabase | null>(null);

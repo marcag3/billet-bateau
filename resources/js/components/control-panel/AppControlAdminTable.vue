@@ -49,14 +49,11 @@
                 </div>
                 <!-- The cards have no column header to sort with. -->
                 <div v-if="isPhone" class="col-12 row no-wrap items-center gap-2">
-                    <q-select
+                    <AppSingleSelect
                         v-model="pagination.sortBy"
                         class="col"
-                        outlined
-                        emit-value
-                        map-options
                         :label="t('common.sortBy')"
-                        :options="sortOptions"
+                        :fixed-options="sortOptions"
                     />
                     <q-btn
                         flat
@@ -125,6 +122,7 @@ import { computed, onUnmounted, ref, useSlots, useTemplateRef, watch } from 'vue
 import { useI18n } from 'vue-i18n';
 import { useQuasar, type QTableProps } from 'quasar';
 import type { HiddenMatch } from '../../composables/useControlTableSearch';
+import AppSingleSelect from '../molecules/AppSingleSelect.vue';
 import AppOpenRecordButton from '../ui/AppOpenRecordButton.vue';
 import AppControlHiddenMatches from './AppControlHiddenMatches.vue';
 

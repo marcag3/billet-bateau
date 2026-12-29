@@ -6,11 +6,11 @@ import {
 } from "./collection-factories";
 import {
     collectionRefs,
-    failedLists,
     hasUnreadableRows,
     powerSyncDbRef,
     programsDeserializationError,
 } from "./powersync-runtime-state";
+import { failedLists } from "./failed-lists";
 import { reportPowerSyncError } from "./sentry-report";
 
 function recordLoad(name: PowerSyncCollectionKey, hasFailed: boolean): void {

@@ -50,16 +50,14 @@
             @row-click="onBookingRowClick"
         >
             <template #filters>
-                <q-select
+                <AppMultiSelect
                     :model-value="selectedCheckInStates"
                     :dense="$q.screen.gt.xs"
                     outlined
-                    multiple
+                    :use-chips="false"
                     clearable
-                    emit-value
-                    map-options
                     :label="t('programsControlAdmin.filterByCheckIn')"
-                    :options="checkInFilterOptions"
+                    :fixed-options="checkInFilterOptions"
                     style="min-width: 220px"
                     @update:model-value="onCheckInFilterUpdate"
                 />
@@ -155,6 +153,7 @@ import {
 import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
 import AppControlDayDateToolbar from '../components/control-panel/AppControlDayDateToolbar.vue';
+import AppMultiSelect from '../components/molecules/AppMultiSelect.vue';
 import AppProgramTimezoneNotice from '../components/molecules/AppProgramTimezoneNotice.vue';
 import AppControlAdminTable from '../components/control-panel/AppControlAdminTable.vue';
 import AppControlBookingEditDialog from '../components/control-panel/AppControlBookingEditDialog.vue';

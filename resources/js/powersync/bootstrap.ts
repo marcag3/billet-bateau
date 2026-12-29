@@ -10,6 +10,7 @@ import {
 } from "./streams";
 import type { SyncStatus } from "@powersync/common";
 import * as runtimeState from "./powersync-runtime-state";
+import { failedLists } from "./failed-lists";
 import {
     applyProgramLoadFromStatus,
     resetProgramLoad,
@@ -210,7 +211,7 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     for (const ref of Object.values(runtimeState.collectionRefs)) {
         ref.value = null;
     }
-    runtimeState.failedLists.value = new Set();
+    failedLists.value = new Set();
 
     runtimeState.persistenceUnavailable.value = false;
     runtimeState.isStartScriptMissing.value = false;

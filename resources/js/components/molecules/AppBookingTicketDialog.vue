@@ -8,15 +8,11 @@
             <AppForm @submit="onSubmit">
                 <!-- Quasar keeps room for an error under each field, so a small gap is enough. -->
                 <q-card-section class="column gap-1">
-                    <q-select
+                    <AppSingleSelect
                         v-model="ticketTypeId"
                         v-bind="ticketTypeIdProps"
-                        outlined
-                        emit-value
-                        map-options
-                        :options="ticketTypeOptions ?? []"
-                        :loading="ticketTypeOptions === null"
-                        :display-value="ticketTypeOptions === null ? '' : undefined"
+                        :options="ticketTypeOptions"
+                        :missing-label="t('programsControl.ticketTypeNotFound')"
                         :label="t('programsControl.ticketType')"
                     />
                     <slot name="notice" :ticket-type-id="ticketTypeId" />
@@ -54,11 +50,13 @@
 import { useForm } from 'vee-validate';
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import type { SelectOption } from '../../composables/useSelectChoices';
 import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 import { createBookingTicketRowSchema, type BookingTicketRowValues } from '../../models/bookings/bookings.validation';
 import { cleanText } from '../../utilities/clean-text';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import AppCountrySelect from './AppCountrySelect.vue';
+import AppSingleSelect from './AppSingleSelect.vue';
 import AppForm from '../ui/AppForm.vue';
 import AppSubmitButton from '../ui/AppSubmitButton.vue';
 
@@ -70,7 +68,7 @@ const props = defineProps<{
     /** Read when the dialog opens. */
     initialValues: BookingTicketRowValues;
     /** Null while they load. */
-    ticketTypeOptions: { value: string; label: string }[] | null;
+    ticketTypeOptions: SelectOption[] | null;
 }>();
 
 defineSlots<{

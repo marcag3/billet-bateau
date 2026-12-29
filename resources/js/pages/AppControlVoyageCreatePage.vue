@@ -7,25 +7,19 @@
         <AppCardSection :label="t('programsControlAdmin.voyageDetails')">
             <AppForm @submit="submit">
                 <div class="column gap-4">
-                    <q-select
+                    <AppSingleSelect
                         v-model="tripId"
                         v-bind="tripIdProps"
-                        outlined
-                        emit-value
-                        map-options
-                        :options="tripOptions ?? []"
-                        :loading="tripOptions === null"
+                        :options="tripOptions"
+                        :missing-label="t('programsControl.tripNotFound')"
                         :label="t('programsControlAdmin.trip')"
                         :disable="isSubmitting"
                     />
-                    <q-select
+                    <AppSingleSelect
                         v-model="waterRouteId"
                         v-bind="waterRouteIdProps"
-                        outlined
-                        emit-value
-                        map-options
-                        :options="waterRouteOptions ?? []"
-                        :loading="waterRouteOptions === null"
+                        :options="waterRouteOptions"
+                        :missing-label="t('programsControl.waterRouteNotFound')"
                         :label="t('programsControlAdmin.waterRoute')"
                         :disable="isSubmitting"
                     />
@@ -77,6 +71,7 @@ import { useChangeAnnouncement } from '../composables/useChangeAnnouncement';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
 import AppMultiSelect from '../components/molecules/AppMultiSelect.vue';
+import AppSingleSelect from '../components/molecules/AppSingleSelect.vue';
 import AppCardSection from '../components/ui/AppCardSection.vue';
 import AppForm from '../components/ui/AppForm.vue';
 import AppSubmitButton from '../components/ui/AppSubmitButton.vue';

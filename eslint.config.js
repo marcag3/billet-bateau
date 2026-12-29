@@ -261,8 +261,9 @@ const restrictedTemplateSyntax = [
         message: 'The browser then shows its own errors, one at a time, and nobody goes to the field to correct. Use `AppForm`.',
     },
     {
-        selector: `VElement[name=/^q-?select$/] > VStartTag${withAttribute('"use-chips"')}`,
-        message: 'Quasar shows the id of a chosen row that is not among the options, because it loads or is gone. Use `AppMultiSelect`.',
+        // The parser gives `mapOptions` in lower case.
+        selector: `VElement[name=/^q-?select$/] > VStartTag${withAttribute('/^(use-?chips|map-?options)$/')}`,
+        message: 'Quasar shows the id of a chosen row that is not among the options, because it loads or is gone. Use `AppSingleSelect` or `AppMultiSelect`.',
     },
     {
         selector: `VElement[name=/^(q-?btn|button)$/] > VStartTag :matches(${inTemplateAttribute('/^submit$/', 'type')})`,

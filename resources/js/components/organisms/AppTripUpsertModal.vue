@@ -60,14 +60,12 @@
                                     @click="goPrev"
                                 />
                             </div>
-                            <q-select
+                            <AppSingleSelect
                                 class="col-12 col-sm"
                                 :model-value="editTripId"
                                 :options="tripSwitcherOptions"
-                                emit-value
-                                map-options
+                                :missing-label="t('programsControl.tripNotFound')"
                                 dense
-                                outlined
                                 :label="t('tripsList.scheduledDeparture')"
                                 @update:model-value="onSwitchTrip"
                             />
@@ -190,6 +188,7 @@ import AppSubmitButton from "../ui/AppSubmitButton.vue";
 import AppTripStatusChip from "../ui/AppTripStatusChip.vue";
 import AppCardSection from "../ui/AppCardSection.vue";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
+import AppSingleSelect from "../molecules/AppSingleSelect.vue";
 import AppTripForm from "../molecules/AppTripForm.vue";
 
 const props = defineProps<{

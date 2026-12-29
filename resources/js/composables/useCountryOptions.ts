@@ -65,8 +65,5 @@ export function useCountryOptions() {
 
     const options = computed((): CountryOption[] => buildCountryOptions(String(locale.value)));
 
-    return {
-        options,
-        loading: computed(() => false),
-    };
+    return { options };
 }

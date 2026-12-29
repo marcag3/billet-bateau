@@ -8,8 +8,8 @@
                         <q-btn flat round dense icon="chevron_left" :aria-label="t('boatsList.previousBoat')"
                             :disable="!neighbors.prev" @click="goPrev" />
                     </div>
-                    <q-select class="col-12 col-sm" :model-value="String(boatId)" :options="boatSwitcherOptions"
-                        emit-value map-options dense outlined :label="t('boatsList.name')"
+                    <AppSingleSelect class="col-12 col-sm" :model-value="boatId" :options="boatSwitcherOptions"
+                        :missing-label="t('programsControl.boatNotFound')" dense :label="t('boatsList.name')"
                         @update:model-value="onSwitchBoat" />
                     <div class="col-12 col-sm-auto">
                         <q-btn flat round dense icon="chevron_right" :aria-label="t('boatsList.nextBoat')"
@@ -80,6 +80,7 @@ import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import { useSavedValues } from "../composables/useSavedValues";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
+import AppSingleSelect from "../components/molecules/AppSingleSelect.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue";
 import AppForm from "../components/ui/AppForm.vue";

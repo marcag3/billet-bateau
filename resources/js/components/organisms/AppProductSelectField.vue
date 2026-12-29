@@ -1,12 +1,14 @@
 <template>
-    <AppMapSelect
+    <AppSingleSelect
         :model-value="modelValue"
         :options="optionItems"
+        :missing-label="t('programsControl.productNotFound')"
         :label="label"
         :disable="disable"
         filterable
+        clearable
         v-bind="$attrs"
-        @update:model-value="onModelValueUpdate"
+        @update:model-value="emit('update:modelValue', $event)"
     />
 </template>
 
@@ -14,7 +16,7 @@
 import { computed, toRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useProgramProducts } from "../../composables/useProgramProducts";
-import AppMapSelect from "../molecules/AppMapSelect.vue";
+import AppSingleSelect from "../molecules/AppSingleSelect.vue";
 
 const props = defineProps<{
     modelValue: string | null;
@@ -28,14 +30,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-
-function onModelValueUpdate(value: string | number | null | undefined): void {
-    if (value == null || value === "") {
-        emit("update:modelValue", null);
-        return;
-    }
-    emit("update:modelValue", String(value));
-}
 
 const programIdRef = toRef(props, "programId");
 const { data: products } = useProgramProducts(programIdRef);
@@ -59,6 +53,7 @@ const optionItems = computed(() =>
     }),
 );
 
+/** Every form that has this field needs a product: without the one that is gone, it asks for another before it saves. */
 watch(
     () => [props.modelValue, optionItems.value] as const,
     ([selected, options]) => {

@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { shallowRef } from 'vue';
+import { shallowRef, type Component } from 'vue';
 import AppProductSelectField from '../../components/organisms/AppProductSelectField.vue';
 import AppWaterRouteSelectField from '../../components/organisms/AppWaterRouteSelectField.vue';
 import AppBoatTypeSelectField from '../../components/ui/AppBoatTypeSelectField.vue';
@@ -61,6 +61,32 @@ describe.each([
         expect(wrapper.emitted('update:modelValue')).toBeUndefined();
         expect(wrapper.text()).toContain(label);
         expect(wrapper.find('.q-spinner').exists()).toBe(false);
+    });
+});
+
+describe('a chosen record that is gone', () => {
+    async function mountField(field: Component) {
+        const wrapper = mount(field, {
+            props: { modelValue: 'gone', programId, label: 'Field' },
+            global: { plugins: [[Quasar, quasarOptions], i18n] },
+        });
+        await flushPromises();
+        return wrapper;
+    }
+
+    it.each([
+        { field: AppWaterRouteSelectField, missing: en.programsControl.waterRouteNotFound },
+        { field: AppBoatTypeSelectField, missing: en.programsControl.boatTypeNotFound },
+    ])('stays chosen in a field that may be empty, which says « $missing »', async ({ field, missing }) => {
+        const wrapper = await mountField(field);
+        expect(wrapper.text()).toContain(missing);
+        expect(wrapper.find('[aria-label^="Edit"]').exists()).toBe(false);
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    });
+
+    it('leaves the field of the product, which is required, so that its form asks for another', async () => {
+        const wrapper = await mountField(AppProductSelectField);
+        expect(wrapper.emitted('update:modelValue')).toEqual([[null]]);
     });
 });
 

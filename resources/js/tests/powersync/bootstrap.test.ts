@@ -15,7 +15,6 @@ import {
     activeProgramIdRef,
     collectionRefs,
     currentUserIdRef,
-    failedLists,
     hasBootstrappedCollection,
     initialUserScopeSyncComplete,
     outboxPendingCount,
@@ -23,6 +22,7 @@ import {
     persistenceUnavailable,
     powerSyncDbRef,
 } from "../../powersync/powersync-runtime-state";
+import { failedLists } from "../../powersync/failed-lists";
 import { wirePowerSyncCollections } from "../../powersync/collections.registry";
 import { programLoadState } from "../../powersync/program-load-state";
 import { AUTH_MARKER_STORAGE_KEY } from "../../store/auth-marker";

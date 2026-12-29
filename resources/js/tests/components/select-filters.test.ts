@@ -3,7 +3,7 @@ import { Quasar, QSelect } from 'quasar';
 import { beforeEach, expect, it } from 'vitest';
 import type { Component } from 'vue';
 import AppCountrySelect from '../../components/molecules/AppCountrySelect.vue';
-import AppMapSelect from '../../components/molecules/AppMapSelect.vue';
+import AppSingleSelect from '../../components/molecules/AppSingleSelect.vue';
 import AppProgramTimezoneNotice from '../../components/molecules/AppProgramTimezoneNotice.vue';
 import AppTimezoneSelect from '../../components/molecules/AppTimezoneSelect.vue';
 import { quasarOptions } from '../../quasar.options';
@@ -29,7 +29,7 @@ it.each([
     ['a time zone', AppTimezoneSelect, { modelValue: '', label: 'Fuseau' }, ['bogota', 'Bogotá', 'america/bogota'], ['America/Bogota']],
     ['the time zone of Montréal', AppTimezoneSelect, { modelValue: '', label: 'Fuseau' }, ['Montréal', 'montreal', 'Québec', 'QUEBEC'], ['America/Toronto']],
     ['a time zone by its offset', AppTimezoneSelect, { modelValue: '', label: 'Fuseau' }, ['utc-9:30', 'UTC−9:30'], ['Pacific/Marquesas']],
-    ['a product', AppMapSelect, { modelValue: null, options: products, filterable: true }, ['croisiere', 'Croisière'], ['p1']],
+    ['a product', AppSingleSelect, { modelValue: null, options: products, filterable: true }, ['croisiere', 'Croisière'], ['p1']],
 ])('finds %s with or without accents', async (_name, select, props, texts, values) => {
     for (const typed of texts) {
         expect(await found(select, props, typed), typed).toEqual(values);

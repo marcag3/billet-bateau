@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wirePowerSyncCollections } from '../../powersync/collections.registry';
 import {
     collectionRefs,
-    failedLists,
     hasUnreadableRows,
     powerSyncDbRef,
     programsDeserializationError,
 } from '../../powersync/powersync-runtime-state';
+import { failedLists } from '../../powersync/failed-lists';
 
 vi.mock('@sentry/vue', () => ({ captureException: vi.fn() }));
 

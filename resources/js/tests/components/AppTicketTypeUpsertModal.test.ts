@@ -253,3 +253,15 @@ describe('limits per purchase', () => {
         expect(rows()).toMatchObject([{ min_per_purchase: 0, max_per_purchase: 4 }]);
     });
 });
+
+it('says that the ticket type it depends on is gone, and saves another change without touching it', async () => {
+    const dependency = { depends_on_ticket_type_id: 'deleted', max_per_reference_ticket: 2 };
+    const { rows } = await openModal({ editing: 2500, limits: dependency });
+    const reference = field(/^Dépend du type/);
+    expect(reference.value).toBe(fr.programsControl.ticketTypeNotFound);
+    expect(reference.closest('.q-field')!.textContent).not.toContain('deleted');
+
+    await type(field(/^Titre$/), 'Aîné');
+    await click(fr.ticketTypesList.save);
+    expect(rows()).toMatchObject([{ title: 'Aîné', ...dependency }]);
+});

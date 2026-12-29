@@ -37,16 +37,14 @@
             @row-click="onVoyageRowClick"
         >
             <template #filters>
-                <q-select
+                <AppMultiSelect
                     :model-value="selectedStatuses"
                     :dense="$q.screen.gt.xs"
                     outlined
-                    multiple
+                    :use-chips="false"
                     clearable
-                    emit-value
-                    map-options
                     :label="t('programsControlAdmin.filterByStatus')"
-                    :options="statusFilterOptions"
+                    :fixed-options="statusFilterOptions"
                     style="min-width: 220px"
                     @update:model-value="onStatusesFilterUpdate"
                 />
@@ -109,6 +107,7 @@ import AppEntityIndexPageLayout from '../layouts/AppEntityIndexPageLayout.vue';
 import AppPageHeader from '../components/ui/AppPageHeader.vue';
 import AppTripStatusChip from '../components/ui/AppTripStatusChip.vue';
 import AppControlDayDateToolbar from '../components/control-panel/AppControlDayDateToolbar.vue';
+import AppMultiSelect from '../components/molecules/AppMultiSelect.vue';
 import AppProgramTimezoneNotice from '../components/molecules/AppProgramTimezoneNotice.vue';
 import AppControlAdminTable from '../components/control-panel/AppControlAdminTable.vue';
 import AppControlVoyageEditDialog from '../components/control-panel/AppControlVoyageEditDialog.vue';

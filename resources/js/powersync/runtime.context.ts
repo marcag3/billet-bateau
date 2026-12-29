@@ -6,7 +6,6 @@ import {
     activeProgramIdRef,
     collectionRefs,
     currentUserIdRef,
-    failedLists,
     hasBootstrappedCollection,
     initialUserScopeSyncComplete,
     isLoading,
@@ -18,6 +17,7 @@ import {
     getActiveProgramIdRef,
     type PowerSyncCollectionRefs,
 } from "./powersync-runtime-state";
+import { failedLists } from "./failed-lists";
 
 export type AppPowerSyncContext = {
     collections: PowerSyncCollectionRefs;

@@ -1,60 +1,33 @@
 <template>
-    <q-select
+    <AppSingleSelect
         :model-value="modelValue"
-        outlined
-        emit-value
-        map-options
-        use-input
+        :fixed-options="options"
+        :missing-label="localizedCountryLabel(modelValue, locale)"
+        filterable
         input-debounce="200"
-        :options="filteredOptions"
-        :label="label"
-        :disable="disable"
-        :loading="loading"
-        :error="error"
-        :error-message="errorMessage"
-        @filter="onFilter"
-        @update:model-value="onModelValueUpdate"
+        @update:model-value="emit('update:modelValue', $event ?? '')"
     />
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import { useCountryOptions, type CountryOption } from '../../composables/useCountryOptions';
-import { filterRowsBySearch } from '../../utilities/text-search';
+import { useI18n } from 'vue-i18n';
+import { localizedCountryLabel, useCountryOptions } from '../../composables/useCountryOptions';
+import AppSingleSelect from './AppSingleSelect.vue';
 
-defineProps<{
-    modelValue: string;
-    label: string;
-    disable?: boolean;
-    error?: boolean;
-    errorMessage?: string;
-}>();
+/** The other ones go to the `AppSingleSelect`. */
+defineProps<
+    { modelValue: string } & /* @vue-ignore */ {
+        label: string;
+        disable?: boolean;
+        error?: boolean;
+        errorMessage?: string;
+    }
+>();
 
 const emit = defineEmits<{
     'update:modelValue': [value: string];
 }>();
 
-const { options, loading } = useCountryOptions();
-const filteredOptions = ref<CountryOption[]>([]);
-
-watch(
-    options,
-    (next) => {
-        filteredOptions.value = next;
-    },
-    { immediate: true },
-);
-
-function onFilter(
-    inputValue: string,
-    update: (callback: () => void) => void,
-): void {
-    update(() => {
-        filteredOptions.value = filterRowsBySearch(options.value, inputValue, [({ label }) => label]);
-    });
-}
-
-function onModelValueUpdate(value: string | null): void {
-    emit('update:modelValue', value != null ? String(value) : '');
-}
+const { locale } = useI18n();
+const { options } = useCountryOptions();
 </script>

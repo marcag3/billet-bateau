@@ -918,7 +918,6 @@ export function useControlBookingEditForm(
         tripId,
         tripIdProps,
         tripOptions,
-        selectedTrip,
         tripBlockedReason,
         contactName,
         contactNameProps,

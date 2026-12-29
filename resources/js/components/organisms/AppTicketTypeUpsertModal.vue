@@ -85,12 +85,8 @@ const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef
 const referenceTicketTypeOptions = computed(() => {
     const currentId = editingId.value.trim();
     return ticketTypes.value && ticketTypes.value
-        .filter((row) => String(row.id ?? "").trim() !== currentId)
-        .map((row) => ({
-            id: String(row.id ?? ""),
-            title: String(row.title ?? ""),
-        }))
-        .filter((row) => row.id.length > 0 && row.title.length > 0);
+        .filter((row) => row.id !== currentId)
+        .map((row) => ({ value: row.id, label: row.title || "—" }));
 });
 
 const dialogModel = ref(false);

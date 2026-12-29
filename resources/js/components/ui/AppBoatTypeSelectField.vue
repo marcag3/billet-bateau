@@ -1,6 +1,6 @@
 <template>
-    <AppMapSelect ref="selectRef" :model-value="modelValue" :options="optionItems" :label="label" :hint="hint" :disable="disable" v-bind="$attrs"
-        @update:model-value="onModelValueUpdate">
+    <AppSingleSelect ref="selectRef" :model-value="modelValue" :options="optionItems" :missing-label="t('programsControl.boatTypeNotFound')"
+        :label="label" :hint="hint" :disable="disable" clearable v-bind="$attrs" @update:model-value="emit('update:modelValue', $event)">
         <template #after>
             <template v-if="selectedOption">
                 <q-btn
@@ -33,7 +33,7 @@
                 @click="openBoatTypeFormCreate"
             />
         </template>
-    </AppMapSelect>
+    </AppSingleSelect>
 
     <AppFormDialog v-model="boatTypeFormDialogOpen" aria-labelledby="boat-type-form-title"
         :has-changes="formRef?.hasChanges ?? false" :is-saving="formRef?.isSaving ?? false">
@@ -59,7 +59,7 @@ import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
 import { useProgramBoats } from '../../composables/useProgramBoats';
 import { useProgramBoatTypes } from '../../composables/useProgramBoatTypes';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
-import AppMapSelect from '../molecules/AppMapSelect.vue';
+import AppSingleSelect from '../molecules/AppSingleSelect.vue';
 import AppBoatTypeForm from '../molecules/AppBoatTypeForm.vue';
 
 const props = defineProps<{
@@ -73,16 +73,6 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: 'update:modelValue', value: string | null): void;
 }>();
-
-function onModelValueUpdate(
-    value: string | number | null | undefined,
-): void {
-    if (value == null || value === '') {
-        emit('update:modelValue', null);
-        return;
-    }
-    emit('update:modelValue', String(value));
-}
 
 const { t } = useI18n();
 const { confirm } = useConfirmDialog();

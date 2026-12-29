@@ -7,19 +7,15 @@
         <AppCardSection :label="t('programsControlAdmin.bookingDetails')">
             <AppForm @submit="onSubmit">
                 <div class="column gap-4">
-                    <q-select
+                    <AppSingleSelect
                         v-model="tripId"
                         v-bind="tripIdProps"
-                        outlined
-                        emit-value
-                        map-options
-                        :options="tripOptions ?? []"
-                        :loading="tripOptions === null"
+                        :options="tripOptions"
+                        :missing-label="t('programsControl.tripNotAvailable')"
                         :label="t('programsControlAdmin.trip')"
                         :disable="isSubmitting"
                         :error="tripIdProps.error || shownTripBlockedReason !== ''"
                         :error-message="shownTripBlockedReason || tripIdProps.errorMessage"
-                        :display-value="selectedTrip === null ? '' : undefined"
                     />
                     <q-input
                         v-model="contactName"
@@ -57,14 +53,11 @@
                         :errors="wasSubmitted ? answerValidation.errors : {}"
                         :disabled="isSubmitting"
                     />
-                    <q-select
+                    <AppSingleSelect
                         v-model="ticketTypeId"
                         v-bind="ticketTypeIdProps"
-                        outlined
-                        emit-value
-                        map-options
-                        :options="ticketTypeOptions ?? []"
-                        :loading="ticketTypeOptions === null"
+                        :options="ticketTypeOptions"
+                        :missing-label="t('programsControl.ticketTypeNotFound')"
                         :label="t('programsControl.ticketType')"
                         :disable="isSubmitting"
                     />
@@ -114,6 +107,7 @@ import AppCardSection from '../components/ui/AppCardSection.vue';
 import AppForm from '../components/ui/AppForm.vue';
 import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
 import AppCountrySelect from '../components/molecules/AppCountrySelect.vue';
+import AppSingleSelect from '../components/molecules/AppSingleSelect.vue';
 import AppTicketConstraintNotice from '../components/molecules/AppTicketConstraintNotice.vue';
 import AppBookingCustomQuestionsFields from '../components/molecules/AppBookingCustomQuestionsFields.vue';
 

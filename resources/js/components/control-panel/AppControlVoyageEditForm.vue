@@ -16,24 +16,19 @@
 
             <AppForm @submit="submit">
                 <div class="column gap-4">
-                    <q-select
+                    <AppSingleSelect
                         v-model="tripId"
                         v-bind="tripIdProps"
-                        outlined
-                        emit-value
-                        map-options
                         :options="tripOptions"
+                        :missing-label="t('programsControl.tripNotFound')"
                         :label="t('programsControlAdmin.trip')"
-                        :display-value="selectedTrip === null ? '' : undefined"
                         :disable="isSubmitting || isDeleting || !fieldsEditable"
                     />
-                    <q-select
+                    <AppSingleSelect
                         v-model="waterRouteId"
                         v-bind="waterRouteIdProps"
-                        outlined
-                        emit-value
-                        map-options
                         :options="waterRouteOptions"
+                        :missing-label="t('programsControl.waterRouteNotFound')"
                         :label="t('programsControlAdmin.waterRoute')"
                         :disable="isSubmitting || isDeleting || !fieldsEditable"
                     />
@@ -210,6 +205,7 @@ import AppSubmitButton from '../ui/AppSubmitButton.vue';
 import AppTripStatusChip from '../ui/AppTripStatusChip.vue';
 import AppMultiSelect from '../molecules/AppMultiSelect.vue';
 import AppProgramTimezoneNotice from '../molecules/AppProgramTimezoneNotice.vue';
+import AppSingleSelect from '../molecules/AppSingleSelect.vue';
 import AppControlVoyagePassengerRow from './AppControlVoyagePassengerRow.vue';
 import AppOnWaterConflictDialog from './AppOnWaterConflictDialog.vue';
 

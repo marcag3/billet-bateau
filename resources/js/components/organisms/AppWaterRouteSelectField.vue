@@ -1,13 +1,15 @@
 <template>
-    <AppMapSelect
+    <AppSingleSelect
         ref="selectRef"
         :model-value="modelValue"
         :options="optionItems"
+        :missing-label="t('programsControl.waterRouteNotFound')"
         :label="label"
         :hint="deletionReason ?? hint"
         :disable="disable"
+        clearable
         v-bind="$attrs"
-        @update:model-value="onModelValueUpdate"
+        @update:model-value="emit('update:modelValue', $event)"
     >
         <template #after>
             <template v-if="selectedOption">
@@ -41,7 +43,7 @@
                 @click="openWaterRouteFormCreate"
             />
         </template>
-    </AppMapSelect>
+    </AppSingleSelect>
 
     <AppFormDialog v-model="waterRouteFormDialogOpen" aria-labelledby="water-route-form-title"
         :has-changes="formRef?.hasChanges ?? false" :is-saving="formRef?.isSaving ?? false">
@@ -62,7 +64,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, toRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, toRef, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { deleteUnused } from "../../powersync/deletions";
 import { useConfirmDialog } from "../../composables/useConfirmDialog";
@@ -71,7 +73,7 @@ import { useDeletionBlocks } from "../../composables/useDeletionBlocks";
 import { useProgramProducts } from "../../composables/useProgramProducts";
 import { useProgramWaterRoutes } from "../../composables/useProgramWaterRoutes";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
-import AppMapSelect from "../molecules/AppMapSelect.vue";
+import AppSingleSelect from "../molecules/AppSingleSelect.vue";
 import AppWaterRouteForm from "../molecules/AppWaterRouteForm.vue";
 
 const props = defineProps<{
@@ -85,16 +87,6 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: "update:modelValue", value: string | null): void;
 }>();
-
-function onModelValueUpdate(
-    value: string | number | null | undefined,
-): void {
-    if (value == null || value === "") {
-        emit("update:modelValue", null);
-        return;
-    }
-    emit("update:modelValue", String(value));
-}
 
 const { t } = useI18n();
 const { confirm } = useConfirmDialog();
@@ -203,20 +195,4 @@ function onDelete(option: { value: string; label: string }): void {
         },
     });
 }
-
-watch(
-    () => [props.modelValue, optionItems.value] as const,
-    ([selected, options]) => {
-        const selectedId = selected == null ? "" : String(selected).trim();
-        // Before the options are loaded, the choice is not gone.
-        if (selectedId.length === 0 || options === null) {
-            return;
-        }
-        const exists = options.some((opt) => String(opt.value) === selectedId);
-        if (!exists) {
-            emit("update:modelValue", null);
-        }
-    },
-    { immediate: true },
-);
 </script>

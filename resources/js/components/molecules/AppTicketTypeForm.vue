@@ -49,19 +49,13 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <q-select
+                    <AppSingleSelect
                         v-model="dependsOnTicketTypeId"
                         v-bind="dependsOnTicketTypeIdProps"
-                        outlined
                         dense
-                        emit-value
-                        map-options
                         clearable
-                        :options="referenceTicketTypeOptions ?? []"
-                        :loading="referenceTicketTypeOptions === null"
-                        :display-value="referenceTicketTypeOptions === null ? '' : undefined"
-                        option-value="id"
-                        option-label="title"
+                        :options="referenceTicketTypeOptions"
+                        :missing-label="t('programsControl.ticketTypeNotFound')"
                         :label="t('ticketTypesList.dependsOnTicketType')"
                         :hint="t('ticketTypesList.dependsOnTicketTypeHint')"
                         :disable="fieldsDisabled"
@@ -97,10 +91,12 @@ import {
     createTicketTypeFormSchema,
     type TicketTypeFormValues,
 } from "../../models/ticket-types/ticket-types.validation";
+import type { SelectOption } from "../../composables/useSelectChoices";
 import { useSavedValues } from "../../composables/useSavedValues";
 import { parsePriceInput } from "../../utilities/price-input";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import AppForm from "../ui/AppForm.vue";
+import AppSingleSelect from "./AppSingleSelect.vue";
 import AppWholeNumberField from "../ui/AppWholeNumberField.vue";
 
 const props = defineProps<{
@@ -112,7 +108,7 @@ const props = defineProps<{
     /** Disables fields while submitting or external busy state. */
     disabled?: boolean;
     /** Ticket types available as dependency references (same program). Null while they load. */
-    referenceTicketTypeOptions: Array<{ id: string; title: string }> | null;
+    referenceTicketTypeOptions: SelectOption[] | null;
     /** Current ticket type id when editing (excluded from reference options). */
     editingTicketTypeId?: string;
     submitFn: (values: TicketTypeFormValues) => Promise<void>;
