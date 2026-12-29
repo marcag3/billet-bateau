@@ -78,3 +78,16 @@ body {
 .q-select .q-chip .ellipsis {
     white-space: normal;
 }
+
+/* The cross that removes a choice is 18 px wide: a finger needs twice that. */
+.q-select .q-chip__icon--remove {
+    position: relative;
+}
+
+.q-select .q-chip__icon--remove::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
+    width: auto;
+    height: auto;
+}
