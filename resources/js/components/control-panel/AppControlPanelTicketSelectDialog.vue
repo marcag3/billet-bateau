@@ -9,7 +9,7 @@
         closes-on-route-change
         @show="isShown = true"
     >
-        <q-card tag="section" style="min-width: 320px; max-width: 480px">
+        <q-card style="min-width: 320px; max-width: 480px">
             <q-card-section>
                 <h2 id="ticket-select-title" class="text-h6 m-0">{{ title }}</h2>
             </q-card-section>
@@ -33,24 +33,27 @@
             </q-card-section>
 
             <q-card-actions align="right">
-                <q-btn
-                    v-close-popup
-                    data-focus-anchor
-                    flat
-                    no-caps
-                    class="min-h-11!"
-                    :data-autofocus="notice ? true : undefined"
-                    :label="cancelLabel"
-                />
-                <q-btn
-                    color="primary"
-                    no-caps
-                    class="min-h-11!"
-                    :disable="isConfirmDisabled"
-                    :label="confirmLabel(selectedTicketIds.length)"
-                    :loading="isSaving"
-                    @click="answer"
-                />
+                <!-- Once the second button turns grey, its focus goes to the first one, in the same section. -->
+                <section class="row justify-end gap-x-2">
+                    <q-btn
+                        v-close-popup
+                        data-focus-anchor
+                        flat
+                        no-caps
+                        class="min-h-11!"
+                        :data-autofocus="notice ? true : undefined"
+                        :label="cancelLabel"
+                    />
+                    <q-btn
+                        color="primary"
+                        no-caps
+                        class="min-h-11!"
+                        :disable="isConfirmDisabled"
+                        :label="confirmLabel(selectedTicketIds.length)"
+                        :loading="isSaving"
+                        @click="answer"
+                    />
+                </section>
             </q-card-actions>
         </q-card>
     </AppFormDialog>

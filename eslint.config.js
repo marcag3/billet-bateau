@@ -320,6 +320,13 @@ const restrictedTemplateSyntax = [
         message: 'Escape has to close every dialog. Use `AppFormDialog`, which asks before it loses changes.',
     },
     {
+        // Quasar styles `.q-dialog__inner > div`. The slot is the one of `AppFormDialog`, whose content is checked where it is used.
+        selector: ['> VElement:not([name=/^(q-?card|div|slot)$/])', `> VElement[name=/^q-?card$/]:has(> VStartTag${withAttribute('"tag"')})`]
+            .map((content) => `VElement[name=/^(q-?dialog|app-?form-?dialog)$/] ${content}`)
+            .join(', '),
+        message: 'Quasar only lets people tap a `div` placed directly in a dialog: a tap goes through anything else, and closes it. Put a `q-card` without `tag` here, and the rest inside.',
+    },
+    {
         selector: `VElement[name="q-btn"]:not(${withContent}) > VStartTag${withAttribute('"icon"')}:not(${withAttribute('/^(label|aria-label)$/')})`,
         message: 'A screen reader announces this button without a name. Add an `aria-label`, such as `common.actionNamed` for a button of a row.',
     },
