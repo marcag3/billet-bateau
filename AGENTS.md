@@ -28,7 +28,7 @@ The entries of one action of staff share a `tx_id`, because the client writes th
 
 `App\PowerSync\UploadJournal` keeps the answer to each change, by user, device (`client_id`) and number (`op_id`). A change sent again gets the same answer without reaching its applier, so an applier never guesses whether it saw the change before. The deletion of a program empties the text of its answers, which may name a guest: `ChangedProgram` tells the program of each change, and a trigger does the rest. When a device can send something new, add it to the scenarios of `PowerSyncUploadReplayTest`.
 
-Each exchange, upload and credentials alike, names the owner of the local data (`X-Local-Data-Owner`). `EnsureLocalDataOwner` refuses the whole request with a 409 when the session belongs to someone else, who may have signed in from another tab: the queue stays on the device, and the client follows the new session.
+Each request of the staff app, the exchanges of PowerSync included, names the owner of the local data (`X-Local-Data-Owner`). `EnsureLocalDataOwner` refuses the whole request with a 409 when the session belongs to someone else, who may have signed in from another tab: the queue stays on the device, and the client follows the new session.
 
 Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send turns a mail outage into a failed upload.
 

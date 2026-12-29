@@ -20,7 +20,6 @@ Dev: copy `.env.example` → `.env`, which works as it is, then run `composer se
 | `PRODUCTION_IMAGE`         |     | ✓          | `deploy/.env` only                  |
 | `APP_URL`                  |     | ✓          | HTTPS                               |
 | `TRUSTED_PROXIES`          |     | ✓          | Addresses or CIDR ranges of the proxies in front of the app, comma-separated (`config/trustedproxy.php`). Without it, all visitors share the same request limits |
-| `SANCTUM_STATEFUL_DOMAINS` |     | ✓          | SPA host(s), comma-separated        |
 | `POWERSYNC_PUBLIC_URL`     |     | ✓          | Browser PowerSync URL               |
 | `POWERSYNC_JWT_SECRET`     |     | ✓          | HS256; must match PowerSync service |
 | `POWERSYNC_ADMIN_API_TOKEN` |     | ✓          | **Required.** Bearer token for Diagnostics API; shared by Laravel and `service.yaml` `api.tokens` |
@@ -71,7 +70,6 @@ Dev: copy `.env.example` → `.env`, which works as it is, then run `composer se
 | `POWERSYNC_DIAGNOSTICS_CHECK_ENABLED` | `true`           | `config/powersync.php` (`false` disables scheduled poll) |
 | `POWERSYNC_COMPACT_NODE_OPTIONS` | `--max-old-space-size-percentage=80` | `config/powersync.php` (Node options of `powersync:compact`) |
 | `POSTGRES_MAX_SLOT_WAL_KEEP_SIZE` | `8GB`              | `deploy/compose.yaml` `pgsql` command (raise if `PSYNC_S1146` / slot invalidation) |
-| `SANCTUM_STATEFUL_DOMAINS`     | localhost + host        | `config/sanctum.php`     |
 | `MAIL_MAILER`                  | `log`                   | `config/mail.php`        |
 | `MAIL_FROM_ADDRESS`            | `hello@example.com`     | `config/mail.php`        |
 | `MAIL_FROM_NAME`               | `APP_NAME`              | `config/mail.php`        |
