@@ -23,11 +23,12 @@
 
 <script setup lang="ts">
 import type { QSelect, ValidationRule } from 'quasar';
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, inject, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useSelectChoices, type SelectChoices, type SelectFieldProps } from '../../composables/useSelectChoices';
 import { rowsSoFar } from '../../powersync/live-query-casts';
 import { filterRowsBySearch } from '../../utilities/text-search';
+import { formSendingKey } from '../../validation/form-sending';
 
 /** The other ones go to the `q-select`. */
 const props = defineProps<
@@ -49,11 +50,21 @@ const model = defineModel<string | null>({ required: true });
 const { t } = useI18n();
 const { rows, isLoading, labelOf, isMissing } = useSelectChoices(props);
 
-/** Made again when the row leaves or comes back: `reactive-rules` then checks the field again. */
-const allRules = computed((): ValidationRule[] => {
-    const isGone = !props.allowsMissing && Boolean(model.value) && isMissing(model.value!);
+const isInForm = inject(formSendingKey, null) !== null;
 
-    return [() => !isGone || t('common.choiceGone'), ...(props.rules ?? [])];
+/**
+ * Quasar keeps room for an error under a field with rules: only where a row that is gone can be refused. It stays there
+ * while no row is missing, as Quasar never clears the error of a field that has no more rules.
+ */
+const allRules = computed((): ValidationRule[] => {
+    const formRules = props.rules ?? [];
+    if (!isInForm || props.allowsMissing || props.fixedOptions !== undefined) {
+        return formRules;
+    }
+    // Read here, not in the rule: a new list makes `reactive-rules` check the field when its row leaves or comes back.
+    const isGone = Boolean(model.value) && isMissing(model.value!);
+
+    return [() => !isGone || t('common.choiceGone'), ...formRules];
 });
 
 const searchText = ref('');

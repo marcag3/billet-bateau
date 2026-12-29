@@ -3,7 +3,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { QInput, Quasar } from 'quasar';
 import { useForm } from 'vee-validate';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { defineComponent, ref } from 'vue';
+import { defineComponent, h, ref } from 'vue';
 import { z } from 'zod';
 import AppSingleSelect from '../../components/molecules/AppSingleSelect.vue';
 import AppForm from '../../components/ui/AppForm.vue';
@@ -119,4 +119,17 @@ it('keeps the rules that its form gives it', async () => {
     await send();
     expect(messages()).toEqual(['Parcours obligatoire']);
     expect(save).not.toHaveBeenCalled();
+});
+
+it.each([
+    { place: 'outside of a form', isInForm: false, props: { options: routes, missingLabel: 'Parcours introuvable' } },
+    { place: 'in a form, for choices written in the code', isInForm: true, props: { fixedOptions: routes } },
+    { place: 'in a form that decides about the missing rows', isInForm: true, props: { options: routes, missingLabel: '', allowsMissing: true } },
+])('keeps no room for an error that never comes: $place', ({ isInForm, props }) => {
+    const select = () => h(AppSingleSelect, { modelValue: 'gone', label: 'Parcours', ...props } as never);
+    const wrapper = mount(() => (isInForm ? h(AppForm, { onSubmit: () => {} }, select) : select()), {
+        global: { plugins: [[Quasar, quasarOptions], i18n] },
+    });
+
+    expect(wrapper.find('.q-field--with-bottom').exists()).toBe(false);
 });
