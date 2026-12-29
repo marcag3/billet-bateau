@@ -27,6 +27,7 @@ import { isDatabaseSilent, SILENCE_LIMIT_S } from "../../powersync/database-sile
 import { failedLists } from "../../powersync/failed-lists";
 import { wirePowerSyncCollections } from "../../powersync/collections.registry";
 import { programLoadState } from "../../powersync/program-load-state";
+import { syncFacts } from "../../powersync/sync-health-state";
 import { AUTH_MARKER_STORAGE_KEY } from "../../store/auth-marker";
 import { useAuthStore } from "../../store/auth.store";
 
@@ -52,7 +53,15 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         init: vi.fn(async () => undefined),
         close: vi.fn(async () => db.init()),
         disconnectAndClear: vi.fn(async () => undefined),
-        connect: vi.fn(async (_connector: PowerSyncBackendConnector) => undefined),
+        /** Like the real one, says that it has its sync client long before the server answers. */
+        createSyncClient: (): void => undefined,
+        connectionManager: {
+            registerListener: ({ syncStreamCreated }: { syncStreamCreated: () => void }) => {
+                db.createSyncClient = syncStreamCreated;
+                return () => undefined;
+            },
+        },
+        connect: vi.fn(async (_connector: PowerSyncBackendConnector) => db.createSyncClient()),
         database: {
             close: vi.fn(async () => undefined),
             readLock: vi.fn(async (): Promise<unknown> => null),
@@ -284,17 +293,17 @@ describe("a start that fails", () => {
         expect(powerSyncDbRef.value).toBeNull();
     });
 
-    it("leaves nothing running when the connection fails", async () => {
-        setUp.next = (db) => db.connect.mockRejectedValue(new Error("no worker"));
+    it("leaves nothing running when the local data cannot be read", async () => {
+        window.localStorage.setItem(OWNER_KEY, "user-b");
+        setUp.next = (db) => db.disconnectAndClear.mockRejectedValue(new Error("disk full"));
 
         await bootstrapAppPowerSync();
 
         const [db] = databases;
         expect(persistenceUnavailable.value).toBe(true);
-        expect(db.signals.map((signal) => signal.aborted)).toEqual([true, true, true, true]);
+        expect(db.connect).not.toHaveBeenCalled();
         expect(db.listeners).toBe(0);
         expect(db.close).toHaveBeenCalledOnce();
-        expect(db.disconnectAndClear).not.toHaveBeenCalled();
     });
 
     it("starts once more when it is retried twice at once", async () => {
@@ -428,6 +437,85 @@ describe("a change of account during a start", () => {
         expect(databases[0].close).toHaveBeenCalledOnce();
         expect(databases[1].disconnectAndClear).toHaveBeenCalledOnce();
         expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-b");
+    });
+});
+
+describe("the connection to the server", () => {
+    const never = () => new Promise<never>(() => undefined);
+
+    afterEach(() => {
+        activeProgramIdRef.value = "";
+    });
+
+    it("holds neither the local data nor a sign-out: another tab of a phone keeps it for as long as it is open", async () => {
+        vi.useFakeTimers();
+        setUp.next = (db) => db.connect.mockImplementation(never);
+
+        void bootstrapAppPowerSync();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(hasBootstrappedCollection.value).toBe(true);
+
+        void teardownAppPowerSync();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(databases[0].close).toHaveBeenCalledOnce();
+    });
+
+    it("lets PowerSync hear of the open program as soon as it has its sync client, and no sooner: it would forget that it is connected", async () => {
+        activeProgramIdRef.value = "paris";
+        setUp.next = (db) => db.connect.mockImplementation(never);
+        void bootstrapAppPowerSync();
+        await flushPromises();
+        const [db] = databases;
+        expect(db.connect).toHaveBeenCalledOnce();
+        expect(db.syncStream).not.toHaveBeenCalled();
+
+        activeProgramIdRef.value = "montreal";
+        db.createSyncClient();
+        await flushPromises();
+
+        expect(db.syncStream.mock.calls).toEqual([["program_scope", { program_id: "montreal" }]]);
+    });
+
+    it("asks a database that closed meanwhile for nothing", async () => {
+        activeProgramIdRef.value = "paris";
+        setUp.next = (db) => db.connect.mockImplementation(never);
+        void bootstrapAppPowerSync();
+        await flushPromises();
+        const [closed] = databases;
+
+        void teardownAppPowerSync();
+        setUp.next = (db) => db.connect.mockImplementation(never);
+        void bootstrapAppPowerSync();
+        await flushPromises();
+        closed.createSyncClient();
+        await flushPromises();
+
+        expect(databases).toHaveLength(2);
+        expect(databases[1].syncStream).not.toHaveBeenCalled();
+    });
+
+    it("leaves the local data open when it fails, and the sync state tells it", async () => {
+        setUp.next = (db) => db.connect.mockRejectedValue(new Error("no worker"));
+
+        await bootstrapAppPowerSync();
+        await flushPromises();
+
+        expect(hasBootstrappedCollection.value).toBe(true);
+        expect(persistenceUnavailable.value).toBe(false);
+        expect(syncFacts.value.downloadError?.message).toBe("no worker");
+    });
+
+    it("tells nothing when it fails because the local data closed", async () => {
+        let fail: (error: Error) => void = () => undefined;
+        setUp.next = (db) => db.connect.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)));
+        void bootstrapAppPowerSync();
+        await flushPromises();
+
+        await teardownAppPowerSync();
+        fail(new Error("closed"));
+        await flushPromises();
+
+        expect(syncFacts.value.downloadError).toBeNull();
     });
 });
 
@@ -681,12 +769,11 @@ describe("the count of the unsent writes", () => {
             db.connect.mockReturnValue(new Promise(() => undefined));
             db.getUploadQueueStats.mockResolvedValue({ count: 2 });
         };
-        vi.useFakeTimers();
         void bootstrapAppPowerSync();
-        await vi.waitFor(() => expect(databases[0]?.connect).toHaveBeenCalled());
+        await flushPromises();
 
-        await expect(Promise.race([countUnsentWrites(), Promise.resolve().then(flushPromises).then(() => "still waiting")])).resolves.toBe(2);
-        await vi.advanceTimersByTimeAsync(10_000);
+        expect(await countUnsentWrites()).toBe(2);
+        expect(databases).toHaveLength(1);
     });
 
     it("opens nothing on a device without local data", async () => {

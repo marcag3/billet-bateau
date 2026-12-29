@@ -1,10 +1,11 @@
+import type { PowerSyncDatabase } from "@powersync/web";
 import { watch } from "vue";
 import { SESSION_LIMIT_MS } from "../store/session-confirmation";
 import { PROGRAM_SCOPE_STREAM, readProgramLoad } from "./program-load-state";
 import {
     activeProgramIdRef,
     powerSyncDbRef,
-    powerSyncConnectorConnected,
+    isSyncClientReady,
 } from "./powersync-runtime-state";
 
 /**
@@ -29,28 +30,11 @@ export function detachProgramScopeStream(): void {
     }
 }
 
-/**
- * Subscribe to `program_scope` for the current active program (or tear down when none).
- * Safe to call repeatedly (e.g. after `db.connect()` when the router already set the program).
- * Resolves once the device has told whether it holds the data of the program.
- */
-export async function attachProgramScopeStreamSubscription(): Promise<void> {
-    if (typeof window === "undefined") {
-        return;
-    }
-
-    detachProgramScopeStream();
-
-    const db = powerSyncDbRef.value;
-    const newPid = activeProgramIdRef.value.trim();
-    if (newPid.length === 0 || !db || !powerSyncConnectorConnected) {
-        return;
-    }
-
+function subscribeToProgram(db: PowerSyncDatabase, programId: string): void {
     const attachSeq = ++programScopeAttachSeq;
 
     void db
-        .syncStream(PROGRAM_SCOPE_STREAM, { program_id: newPid })
+        .syncStream(PROGRAM_SCOPE_STREAM, { program_id: programId })
         .subscribe({ ttl: PROGRAM_SCOPE_TTL_SECONDS })
         .then((sub) => {
             if (attachSeq !== programScopeAttachSeq) {
@@ -65,6 +49,29 @@ export async function attachProgramScopeStreamSubscription(): Promise<void> {
         .catch((err) => {
             console.error("program_scope subscribe failed:", err);
         });
+}
+
+/**
+ * Subscribe to `program_scope` for the current active program (or tear down when none), once PowerSync can take it.
+ * Safe to call repeatedly (e.g. when the sync client is ready and the router already set the program).
+ * Resolves once the device has told whether it holds the data of the program.
+ */
+export async function attachProgramScopeStreamSubscription(): Promise<void> {
+    if (typeof window === "undefined") {
+        return;
+    }
+
+    detachProgramScopeStream();
+
+    const db = powerSyncDbRef.value;
+    const newPid = activeProgramIdRef.value.trim();
+    if (newPid.length === 0 || !db) {
+        return;
+    }
+
+    if (isSyncClientReady) {
+        subscribeToProgram(db, newPid);
+    }
 
     await readProgramLoad(db, newPid);
 }

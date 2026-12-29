@@ -25,7 +25,6 @@ function complete(given: object, createDefault: (name: string) => unknown): obje
 const STARTED_APP: Record<string, () => unknown> = {
     collections: () => ({}),
     activeProgramIdRef: () => ref(''),
-    isLoading: () => ref(false),
     failedLists: () => shallowRef(new Set()),
     programsDeserializationError: () => ref(null),
     hasBootstrappedCollection: () => ref(true),

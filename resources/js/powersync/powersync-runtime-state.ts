@@ -16,7 +16,6 @@ export const collectionRefs = Object.fromEntries(
     collectionKeys.map((name) => [name, shallowRef(null)]),
 ) as PowerSyncCollectionRefs;
 
-export const isLoading = ref(true);
 /** True when a list received a row that it cannot read. The console has the error. */
 export const hasUnreadableRows = ref(false);
 export const programsDeserializationError = ref<unknown>(null);
@@ -46,14 +45,11 @@ export function setPowerSyncStatusUnsubscribe(
     powerSyncStatusUnsubscribe = value;
 }
 
-/**
- * True only after `PowerSyncDatabase.connect()` resolves. Used so `program_scope`
- * is not subscribed before the connector is live.
- */
-export let powerSyncConnectorConnected = false;
+/** Whether PowerSync has its sync client, connected or not: from then on, it can be asked for a program. */
+export let isSyncClientReady = false;
 
-export function setPowerSyncConnectorConnected(value: boolean): void {
-    powerSyncConnectorConnected = value;
+export function setSyncClientReady(value: boolean): void {
+    isSyncClientReady = value;
 }
 
 /**

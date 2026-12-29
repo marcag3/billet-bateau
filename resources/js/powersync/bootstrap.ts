@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/vue";
-import type { PowerSyncDatabase } from "@powersync/web";
+import type { PowerSyncDatabase, WebPowerSyncDatabase } from "@powersync/web";
 import { useAuthStore } from "../store/auth.store";
 import {
     createAppPowerSyncConnector,
@@ -23,7 +23,9 @@ import {
 import { watchCreatedPrograms } from "./created-programs";
 import { waitForReceivedRows } from "./received-rows";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
+import { readSyncError } from "./sync-error";
 import {
+    recordSyncFacts,
     recordSyncStatus,
     resetSyncFacts,
     trackBrowserOnline,
@@ -35,9 +37,6 @@ import { readLocalDataOwner, writeLocalDataOwner } from "./local-data-owner";
 import { isMissingScriptError, needsPageLoad, openAppDatabase } from "./open-database";
 import { watchUploadNotices } from "./upload-notices";
 import { watchUploadQueueBlock } from "./upload-queue-block";
-
-/** Past this, the start stops waiting for the connection: PowerSync keeps trying in the background. */
-const CONNECT_TIMEOUT_MS = 10_000;
 
 /** The tables of `user_scope` in `deploy/config/powersync/sync-config.yaml`. */
 const USER_SCOPE_COLLECTIONS = ["programs", "program_user"] as const;
@@ -113,13 +112,24 @@ async function requireSessionOf(userId: string): Promise<void> {
 }
 
 /**
- * Connects without holding the start for longer than needed: the local data is usable before.
+ * Never waited for: the local data is enough to work, and the connection may never come. Without a shared worker, as on
+ * a phone, `connect()` only ends in the tab that syncs, and another one waits for its turn until that tab closes.
+ *
+ * The program is asked for as soon as PowerSync has its sync client, not when it is connected. Any sooner, PowerSync
+ * would put the status without connection over the one that the client has just received, and the tab that syncs would
+ * not hear of the program.
  */
 async function connectToServer(
     db: PowerSyncDatabase,
     userId: string,
     closing: AbortSignal,
 ): Promise<void> {
+    const clientCreated = new Promise<void>((resolve) => {
+        // Its public type leaves this out.
+        (db as WebPowerSyncDatabase).connectionManager.registerListener({
+            syncStreamCreated: () => resolve(),
+        });
+    });
     const connecting = db.connect(
         createAppPowerSyncConnector(
             {
@@ -131,25 +141,13 @@ async function connectToServer(
         ),
     );
 
-    if (useAuthStore().offlineOwnerId !== null) {
-        connecting.catch((error: unknown) => {
-            console.error("PowerSync connection failed:", error);
-            Sentry.captureException(error);
-        });
+    await Promise.race([clientCreated, connecting]);
 
-        return;
+    if (!closing.aborted) {
+        runtimeState.setSyncClientReady(true);
+        await attachProgramScopeStreamSubscription();
     }
-
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const patience = new Promise<void>((resolve) => {
-        timeout = setTimeout(resolve, CONNECT_TIMEOUT_MS);
-    });
-
-    try {
-        await Promise.race([connecting, patience]);
-    } finally {
-        clearTimeout(timeout);
-    }
+    await connecting;
 }
 
 async function showProgramsOnceRead(db: PowerSyncDatabase): Promise<void> {
@@ -187,7 +185,7 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     runtimeState.hasBootstrappedCollection.value = false;
     runtimeState.initialUserScopeSyncComplete.value = false;
     resetProgramLoad();
-    runtimeState.setPowerSyncConnectorConnected(false);
+    runtimeState.setSyncClientReady(false);
     runtimeState.currentUserIdRef.value = "";
 
     detachProgramScopeStream();
@@ -249,7 +247,7 @@ export async function countUnsentWrites(): Promise<number> {
         return 0;
     }
 
-    // Not in its turn: a start keeps it until the connection, which may never come.
+    // Not in its turn: a start keeps it while it asks the server who is signed in.
     const openDatabase = runtimeState.powerSyncDbRef.value;
     if (openDatabase !== null) {
         return (await openDatabase.getUploadQueueStats()).count;
@@ -302,17 +300,20 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     watchServerAnswer(() => requestUpload(db), watchers.signal);
     watchSyncFailures(watchers.signal);
 
-    await connectToServer(db, authenticatedUserId, watchers.signal);
-
-    applyCurrentPowerSyncStatus(db);
-
-    runtimeState.setPowerSyncConnectorConnected(true);
-
     await attachProgramScopeStreamSubscription();
 
     runtimeState.hasBootstrappedCollection.value = true;
     runtimeState.hasUnreadableRows.value = false;
     applyCurrentPowerSyncStatus(db);
+
+    const closing = watchers.signal;
+    connectToServer(db, authenticatedUserId, closing).catch((error: unknown) => {
+        if (!closing.aborted) {
+            console.error("PowerSync connection failed:", error);
+            // PowerSync does not try again. The sync state tells it, and reports it.
+            recordSyncFacts({ downloadError: readSyncError(error) });
+        }
+    });
 }
 
 async function startAppPowerSync(): Promise<void> {
@@ -345,13 +346,11 @@ async function startAppPowerSync(): Promise<void> {
         await closeAppPowerSync(false);
         runtimeState.persistenceUnavailable.value = true;
         runtimeState.isStartScriptMissing.value = needsPageLoad(error);
-    } finally {
-        runtimeState.isLoading.value = false;
     }
 }
 
 /**
- * Opens the local database and connects it for the signed-in user. Never rejects: a failure sets
+ * Opens the local database for the signed-in user, and starts to connect it. Never rejects: a failure to open sets
  * `persistenceUnavailable`, and calling this again retries.
  */
 export function bootstrapAppPowerSync(): Promise<void> {

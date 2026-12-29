@@ -13,8 +13,8 @@ import { recordListLoad } from "./failed-lists";
 import { reportPowerSyncError } from "./sentry-report";
 
 /**
- * Opens the collections on the local tables. The sync streams are attached later, in `streams.ts`
- * and `bootstrap.ts`, after `db.connect()`, so that the replication order stays correct.
+ * Opens the collections on the local tables. The open program is asked for later: see `connectToServer()` in
+ * `bootstrap.ts`.
  */
 export function wirePowerSyncCollections(db: PowerSyncDatabase): void {
     for (const name of collectionKeys) {
