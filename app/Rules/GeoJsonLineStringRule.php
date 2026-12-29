@@ -8,7 +8,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use InvalidArgumentException;
 
 /**
- * Validates that the value is a GeoJSON string that parses to a LineString. Staff read the refusal.
+ * Validates that the value is a GeoJSON string that parses to a line of two points or more. Staff read the refusal.
  */
 final class GeoJsonLineStringRule implements ValidationRule
 {

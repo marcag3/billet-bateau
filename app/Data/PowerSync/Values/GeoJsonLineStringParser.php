@@ -7,7 +7,7 @@ use Clickbar\Magellan\Facades\GeojsonParser;
 use InvalidArgumentException;
 
 /**
- * Parses a GeoJSON string into a {@see LineString}. Used by validation rules and DTO casts.
+ * Parses a GeoJSON string into a {@see LineString} of two points or more. Used by validation rules and DTO casts.
  */
 final class GeoJsonLineStringParser
 {
@@ -24,6 +24,10 @@ final class GeoJsonLineStringParser
 
         if (! $geometry instanceof LineString) {
             throw new InvalidArgumentException('The trace is not a GeoJSON LineString.');
+        }
+
+        if (count($geometry->getPoints()) < 2) {
+            throw new InvalidArgumentException('The trace has less than two points.');
         }
 
         return $geometry;

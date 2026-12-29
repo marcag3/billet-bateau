@@ -95,6 +95,8 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
                 'name' => 'Untitled',
                 'preparation_minutes' => 15,
             ]],
+            'water_routes whose trace is left out' => ['water_routes', ['duration_minutes' => 60], ['trace' => null]],
+            'water_routes whose trace is empty' => ['water_routes', ['duration_minutes' => 60, 'trace' => null], ['trace' => null]],
             'products' => ['products', ['name' => 'Sunset', 'capacity' => 8], [
                 'description' => null,
                 'banner_object_key' => null,
@@ -290,7 +292,6 @@ class PowerSyncUploadExistingRowPutTest extends TestCase
             'ticket_types: program' => ['ticket_types', [...$noProgram, 'title' => 'Adult'], 'The program field is required.'],
             'ticket_types: title' => ['ticket_types', [], 'The title field is required.'],
             'water_routes: program' => ['water_routes', [...$noProgram, 'duration_minutes' => 60, 'trace' => self::TRACE], 'The program field is required.'],
-            'water_routes: trace' => ['water_routes', ['duration_minutes' => 60], 'The trace field is required.'],
             'water_routes: duration' => ['water_routes', ['trace' => self::TRACE], 'The duration field is required.'],
             'products: program' => ['products', [...$noProgram, 'name' => 'Sunset', 'capacity' => 8], 'The program field is required.'],
             'products: name' => ['products', ['capacity' => 8], 'The name field is required.'],

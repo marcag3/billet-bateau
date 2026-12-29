@@ -58,7 +58,7 @@ Each context layout adds its own navigation to the shell.
 - **Program** — season/event container; `slug` for public URLs; `booking_questions` JSON for checkout.
 - **Product** — sellable offering: links `boat_type_id` + `water_route_id` (+ banner), and sets the capacity. **Trip** references `product_id` (not boat type directly).
 - **Trip** (_Sortie_) — concrete departure: `scheduled_departure_at`; optional `ticket_setup`, copied from the template day slot when the trip is created from one: online bookings must respect it, and staff are only warned.
-- **WaterRoute** (_Parcours_) — reusable PostGIS `LineString` + `duration_minutes`.
+- **WaterRoute** (_Parcours_) — reusable `duration_minutes` + optional PostGIS `LineString`.
 - **Voyage** (_Voyage_) — on-water execution, one per trip and sharing its id ([why](adr/0001-seats-derived-from-manifest.md)); optional `trip_id`; required `water_route_id` (may differ from trip’s planned route).
 - **Booking** / **booking_tickets** — reservation + line items; ticket dependency rules on `ticket_types`.
 

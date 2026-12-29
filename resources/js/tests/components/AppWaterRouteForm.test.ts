@@ -69,7 +69,7 @@ vi.mock('ulid', () => ({
 import AppWaterRouteForm from '../../components/molecules/AppWaterRouteForm.vue';
 import AppPolylineTraceField from '../../components/molecules/AppPolylineTraceField.vue';
 
-const DEFAULT_TRACE =
+const TRACE =
     '{"type":"LineString","coordinates":[[-73.5673,45.5017],[-73.5540,45.5080]]}';
 
 describe('AppWaterRouteForm', () => {
@@ -133,7 +133,7 @@ describe('AppWaterRouteForm', () => {
         });
     }
 
-    it('persists default trace when map trace is empty', async () => {
+    it('saves no trace for a new route when nobody drew one', async () => {
         mountForm({ programId: 'p1', waterRouteId: null });
         await flushPromises();
         const nameInput = wrapper!.find('input[type="text"]');
@@ -145,7 +145,7 @@ describe('AppWaterRouteForm', () => {
                 id: 'test-water-route-ulid',
                 program_id: 'p1',
                 name: 'Harbour loop',
-                trace: DEFAULT_TRACE,
+                trace: null,
                 duration_minutes: 60,
                 preparation_minutes: 15,
             }),
@@ -178,7 +178,7 @@ describe('AppWaterRouteForm', () => {
 
     async function openRoute(row: Record<string, unknown>): Promise<void> {
         vi.mocked(useLiveQuery).mockReturnValueOnce({
-            data: ref([{ id: 'route-1', name: 'Loop', trace: DEFAULT_TRACE, ...row }]),
+            data: ref([{ id: 'route-1', name: 'Loop', trace: TRACE, ...row }]),
             status: ref('ready'),
         } as never);
         mountForm({ programId: 'p1', waterRouteId: 'route-1' });
@@ -199,6 +199,37 @@ describe('AppWaterRouteForm', () => {
         expect(mockCollectionRef.value?.update).not.toHaveBeenCalled();
     });
 
+    /** What the form writes on the row. */
+    async function save(): Promise<Record<string, unknown>> {
+        await (wrapper!.findComponent({ name: 'QForm' }).vm as unknown as { submit: () => void }).submit();
+        await vi.waitFor(() => expect(mockCollectionRef.value?.update).toHaveBeenCalled());
+        const draft = {};
+        mockCollectionRef.value?.update.mock.calls[0][1](draft);
+        return draft;
+    }
+
+    it('empties the trace of an existing route', async () => {
+        await openRoute({ duration_minutes: 60, preparation_minutes: 15 });
+
+        await wrapper!.get('[data-testid="polyline-trace-clear"]').trigger('click');
+
+        expect(wrapper!.vm.hasChanges).toBe(true);
+        expect(await save()).toMatchObject({ trace: null });
+    });
+
+    it('takes a trace drawn then erased on a route without one for no change', async () => {
+        await openRoute({ duration_minutes: 60, preparation_minutes: 15, trace: null });
+        expect(wrapper!.vm.hasChanges).toBe(false);
+
+        wrapper!.findComponent(AppPolylineTraceField).vm.$emit('update:modelValue', TRACE);
+        await flushPromises();
+        expect(wrapper!.vm.hasChanges).toBe(true);
+
+        await wrapper!.get('[data-testid="polyline-trace-clear"]').trigger('click');
+        expect(wrapper!.vm.hasChanges).toBe(false);
+        expect(await save()).toMatchObject({ trace: null });
+    });
+
     describe('preparation time', () => {
         const input = (label: string) => wrapper!.get<HTMLInputElement>(`input[aria-label="${label}"]`);
 
@@ -207,15 +238,6 @@ describe('AppWaterRouteForm', () => {
             input(label).element.focus();
             await input(label).setValue(value);
             input(label).element.blur();
-        }
-
-        /** What the form writes on the row. */
-        async function save(): Promise<Record<string, unknown>> {
-            await (wrapper!.findComponent({ name: 'QForm' }).vm as unknown as { submit: () => void }).submit();
-            await vi.waitFor(() => expect(mockCollectionRef.value?.update).toHaveBeenCalled());
-            const draft = {};
-            mockCollectionRef.value?.update.mock.calls[0][1](draft);
-            return draft;
         }
 
         it('shows the time left on the water while it is typed', async () => {

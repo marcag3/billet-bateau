@@ -58,7 +58,6 @@
 import { computed } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
-import { useQuasar } from 'quasar';
 import { ulid } from 'ulid';
 import { useLiveQuery } from '../../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
@@ -75,7 +74,6 @@ import { liveQueryRow } from '../../powersync/live-query-casts';
 import { useSavedValues } from '../../composables/useSavedValues';
 import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
-import { isPersistableLineStringGeoJson } from '../../utilities/geojson-line-string';
 import { formatWaterRouteDurationLabel } from '../../utilities/public-booking-trip-display';
 import { defaultPreparationMinutes, timeOnWaterMinutes } from '../../utilities/water-route-times';
 import { UserFacingError } from '../../utilities/user-facing-error';
@@ -95,16 +93,11 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const $q = useQuasar();
 const { announce } = useChangeAnnouncement();
 const { notifyError } = useNotifyErrorFromCatch();
 
 const powersync = getAppPowerSyncContext();
 const waterRoutesCollection = powersync.collections.water_routes;
-
-/** Default LineString (Montreal area) as GeoJSON; matches server tests / upload applier. */
-const DEFAULT_WATER_ROUTE_TRACE_GEOJSON =
-    '{"type":"LineString","coordinates":[[-73.5673,45.5017],[-73.5540,45.5080]]}';
 
 const waterRouteFormSchema = computed(() => createWaterRouteFormSchema(t, () => ({
     durationMinutes: editedRoute.value?.duration_minutes,
@@ -173,17 +166,6 @@ const isEditMode = computed(
     () => props.waterRouteId != null && String(props.waterRouteId).length > 0,
 );
 
-function resolveTraceForPersist(traceRaw: string | undefined): string | null {
-    const trimmed = traceRaw != null ? String(traceRaw).trim() : '';
-    if (trimmed.length === 0) {
-        return DEFAULT_WATER_ROUTE_TRACE_GEOJSON;
-    }
-    if (!isPersistableLineStringGeoJson(trimmed)) {
-        return null;
-    }
-    return trimmed;
-}
-
 const { hasChanges } = useSavedValues(form, () => {
     const id = waterRouteIdRef.value;
     if (id.length === 0) {
@@ -213,14 +195,7 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
         if (programId.length === 0) {
             throw new UserFacingError(t('common.selectProgramFirst'));
         }
-        const traceResolved = resolveTraceForPersist(submitted.traceGeoJson);
-        if (traceResolved === null) {
-            $q.notify({
-                type: 'negative',
-                message: t('waterRoutesList.traceTooShort'),
-            });
-            return;
-        }
+        const trace = submitted.traceGeoJson.trim() || null;
 
         if (isEditMode.value) {
             const id = String(props.waterRouteId);
@@ -234,7 +209,7 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
                     if (!isPreparationUnknown) {
                         draft.preparation_minutes = submitted.preparationMinutes;
                     }
-                    draft.trace = traceResolved;
+                    draft.trace = trace;
                 }),
             );
             announce(saved, { kind: 'saved', done: t('waterRoutesList.updated') });
@@ -248,7 +223,7 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
                 id,
                 program_id: programId,
                 name: submitted.name,
-                trace: traceResolved,
+                trace,
                 duration_minutes: submitted.durationMinutes,
                 preparation_minutes: submitted.preparationMinutes,
             }),

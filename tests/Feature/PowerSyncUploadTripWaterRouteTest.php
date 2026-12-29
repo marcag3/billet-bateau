@@ -425,13 +425,36 @@ class PowerSyncUploadTripWaterRouteTest extends TestCase
         $user = User::factory()->create();
         $route = WaterRoute::factory()->for(Program::factory()->withOwner($user))->create();
 
-        foreach (['not a trace', '{"type":"Point","coordinates":[-73.5673,45.5017]}'] as $trace) {
+        foreach ([
+            'not a trace',
+            '{"type":"Point","coordinates":[-73.5673,45.5017]}',
+            '{"type":"LineString","coordinates":[[-73.5673,45.5017]]}',
+            '{"type":"LineString","coordinates":[]}',
+        ] as $trace) {
             $this->actingAs($user)->withHeader('Accept-Language', $locale)->postJson('/api/powersync/upload', [
                 'crud' => [
                     ['op' => 'PATCH', 'type' => 'water_routes', 'id' => $route->getKey(), 'data' => ['trace' => $trace]],
                 ],
             ])->assertOk()->assertJsonPath('results.0.errors.trace', [$reason]);
         }
+    }
+
+    public function test_only_a_trace_sent_empty_erases_the_one_of_the_route(): void
+    {
+        $user = User::factory()->create();
+        $route = WaterRoute::factory()->for(Program::factory()->withOwner($user))->create();
+        $patch = fn (array $data): TestResponse => $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => [['op' => 'PATCH', 'type' => 'water_routes', 'id' => $route->getKey(), 'data' => $data]],
+        ])->assertOk()->assertJsonPath('results.0.status', 'applied');
+
+        $patch(['name' => 'Canal']);
+        $this->assertCount(2, $route->refresh()->trace->getPoints());
+
+        $patch(['trace' => null]);
+        $this->assertNull($route->refresh()->trace);
+
+        $patch(['trace' => '{"type":"LineString","coordinates":[[-73.61,45.61],[-73.62,45.62],[-73.63,45.63]]}']);
+        $this->assertCount(3, $route->refresh()->trace->getPoints());
     }
 
     public function test_patch_updates_water_route_name(): void
