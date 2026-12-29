@@ -59,6 +59,8 @@ export default {
             "The session on this device changed before the server answered. Check whether the change was made.",
         signOutUnreachable:
             "Could not disconnect: the server is out of reach. You are still signed in on this device. Try again once the network is back.",
+        signOutSessionChanged:
+            "Could not disconnect: the session on this device changed meanwhile. You are still signed in. Try again.",
         signOutFailed:
             "Could not disconnect: the server had a problem. You are still signed in on this device. Try again in a few minutes.",
         unsentChangesKept:
@@ -461,6 +463,8 @@ export default {
         loadOptionsError: "Unable to load booking options. Please try again later.",
         programClosed: "This program no longer takes bookings.",
         bookFailed: "Unable to make this booking. Please try again later.",
+        sessionChanged:
+            "The session on this device changed before the server answered. Try again: you will not get a second booking.",
         noTrips: "No upcoming trips are available for booking yet.",
         noTicketTypes: "No ticket types are available for this program.",
         stepTrip: "Choose a trip",

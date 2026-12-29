@@ -30,9 +30,9 @@ const auth = reactive({
     isAuthenticated: true,
     requiresReauthentication: false,
     isPastSessionLimit: false,
-    isSignedOutElsewhere: false,
+    isClosedByOtherTab: false,
     sessionDeadline: null as number | null,
-    canAccessProtectedRoute: () => !auth.isPastSessionLimit && !auth.isSignedOutElsewhere,
+    canAccessProtectedRoute: () => !auth.isPastSessionLimit && !auth.isClosedByOtherTab,
 });
 const push = vi.fn();
 vi.mock('../../store/auth.store', () => ({ useAuthStore: () => auth }));
@@ -130,7 +130,7 @@ describe('AppLayout without the server', () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         Object.assign(auth, {
             isPastSessionLimit: false,
-            isSignedOutElsewhere: false,
+            isClosedByOtherTab: false,
             requiresReauthentication: false,
             sessionDeadline: null,
         });
@@ -174,7 +174,7 @@ describe('AppLayout without the server', () => {
 
     it.each([
         ['at the limit', 'isPastSessionLimit'],
-        ['after a sign-out in another tab', 'isSignedOutElsewhere'],
+        ['after a sign-out in another tab', 'isClosedByOtherTab'],
     ] as const)('takes the page off the screen %s, then asks to sign in', async (_name, reason) => {
         const wrapper = await mountLayout(false);
         expect(wrapper.find('router-view-stub').exists()).toBe(true);

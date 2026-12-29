@@ -2,7 +2,7 @@ import { useQuasar } from 'quasar';
 import { readonly, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import { isServerUnreachable } from '../services/http.client';
+import { isServerUnreachable, SessionChangedError } from '../services/http.client';
 import { useAuthStore } from '../store/auth.store';
 import { useConfirmDialog } from './useConfirmDialog';
 
@@ -26,7 +26,7 @@ export function useSignOut(onSignedOut: () => Promise<unknown>) {
         },
     );
 
-    function announceFailure(reasonKey: 'auth.signOutUnreachable' | 'auth.signOutFailed'): void {
+    function announceFailure(reasonKey: 'auth.signOutUnreachable' | 'auth.signOutSessionChanged' | 'auth.signOutFailed'): void {
         dismissFailure();
         dismissFailure = $q.notify({
             type: 'negative',
@@ -46,9 +46,11 @@ export function useSignOut(onSignedOut: () => Promise<unknown>) {
         try {
             await authStore.logout();
         } catch (error) {
-            announceFailure(
-                isServerUnreachable(error) ? 'auth.signOutUnreachable' : 'auth.signOutFailed',
-            );
+            if (error instanceof SessionChangedError) {
+                announceFailure('auth.signOutSessionChanged');
+            } else {
+                announceFailure(isServerUnreachable(error) ? 'auth.signOutUnreachable' : 'auth.signOutFailed');
+            }
             return;
         } finally {
             isSigningOut.value = false;

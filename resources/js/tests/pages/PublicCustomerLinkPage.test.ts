@@ -5,6 +5,7 @@ import PublicCustomerLinkPage from '../../pages/PublicCustomerLinkPage.vue';
 import { quasarOptions } from '../../quasar.options';
 import { useCustomerSession } from '../../composables/useCustomerSession';
 import { JsonRequestError } from '../../services/http.client';
+import { readSessionChange } from '../../store/auth-marker';
 
 const TOKEN = 'a'.repeat(64);
 const PREVIEW_URL = '/api/customer/link/preview';
@@ -62,6 +63,7 @@ describe('PublicCustomerLinkPage', () => {
             url === USE_URL ? { customer } : validPreview,
         );
 
+        const sessionBefore = readSessionChange();
         const wrapper = await mountPage();
         expect(postPublicJsonMock.mock.calls).toEqual([[PREVIEW_URL, { token: TOKEN }]]);
 
@@ -71,6 +73,8 @@ describe('PublicCustomerLinkPage', () => {
         expect(postPublicJsonMock).toHaveBeenLastCalledWith(USE_URL, { token: TOKEN });
         expect(wrapper.text()).toContain('publicCustomerLink.confirmedTitle');
         expect(useCustomerSession().customer.value).toEqual(customer);
+        // The session has another cookie: the other tabs drop what they wait for.
+        expect(readSessionChange()).not.toBe(sessionBefore);
     });
 
     it('explains that the delay passed while the page was open', async () => {

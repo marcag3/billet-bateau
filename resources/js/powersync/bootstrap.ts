@@ -235,6 +235,16 @@ function applyCurrentPowerSyncStatus(db: PowerSyncDatabase): void {
     handlePowerSyncStatusChanged(db.currentStatus);
 }
 
+/** Unless someone signs in from another tab meanwhile: they have the data opened, and erased first if it is not theirs. */
+async function eraseAfterSignOut(db: PowerSyncDatabase): Promise<void> {
+    let isErased = false;
+    await eraseLocalData(db, () => (isErased = hasSignedOut()));
+
+    if (isErased && hasSignedOut()) {
+        writeLocalDataOwner(null);
+    }
+}
+
 async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     runtimeState.hasBootstrappedCollection.value = false;
     runtimeState.initialUserScopeSyncComplete.value = false;
@@ -263,11 +273,7 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
         }
         if (clearLocalData) {
             try {
-                // Someone who signs in from another tab meanwhile has the data opened, and erased first if it is not theirs.
-                await eraseLocalData(dbToClose, hasSignedOut);
-                if (hasSignedOut()) {
-                    writeLocalDataOwner(null);
-                }
+                await eraseAfterSignOut(dbToClose);
             } catch (clearError) {
                 console.error("PowerSync clear failed during teardown:", clearError);
             }
@@ -301,7 +307,49 @@ export function teardownAppPowerSync(
     // A start asked for from now on must come after this teardown.
     pendingStart = null;
 
-    return runInTurn(() => closeAppPowerSync(options.clearLocalData === true));
+    const closing = runInTurn(() => closeAppPowerSync(options.clearLocalData === true));
+
+    return options.clearLocalData === true ? closing.then(eraseOwedLocalData) : closing;
+}
+
+/** Past this, the erasure goes on without holding the sign-out or the start. */
+export const ERASURE_PATIENCE_MS = 5_000;
+
+/** The person signed out, and the local data still has an owner: a session that only expired leaves another mark. */
+function isErasureOwed(): boolean {
+    return hasSignedOut() && readLocalDataOwner() !== null;
+}
+
+/**
+ * Erases what a sign-out left on the device: the database had not opened, the erasure failed, or the tab closed before
+ * its end. Never rejects: the next start tries again.
+ */
+export async function eraseOwedLocalData(): Promise<void> {
+    if (!isErasureOwed()) {
+        return;
+    }
+
+    const erasure = runInTurn(async () => {
+        if (!isErasureOwed()) {
+            return;
+        }
+
+        const db = await openAppDatabase();
+        try {
+            await eraseAfterSignOut(db);
+        } finally {
+            await db.close();
+        }
+    }).catch((error: unknown) => {
+        console.error("The local data of the last session is still on the device:", error);
+    });
+
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const patience = new Promise<void>((resolve) => {
+        timeout = setTimeout(resolve, ERASURE_PATIENCE_MS);
+    });
+    await Promise.race([erasure, patience]);
+    clearTimeout(timeout);
 }
 
 /**

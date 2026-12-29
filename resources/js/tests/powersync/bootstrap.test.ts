@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     bootstrapAppPowerSync,
     countUnsentWrites,
+    ERASURE_PATIENCE_MS,
+    eraseOwedLocalData,
     teardownAppPowerSync,
 } from "../../powersync/bootstrap";
 import { OPEN_TIMEOUT_MS } from "../../powersync/open-database";
@@ -366,6 +368,87 @@ it("knows that the database no longer answers, from the start to the sign-out", 
 
     await teardownAppPowerSync();
     expect(isDatabaseSilent.value).toBe(false);
+});
+
+describe("the erasure that a sign-out owes", () => {
+    const owner = () => window.localStorage.getItem(OWNER_KEY);
+
+    it("is done at the sign-out even when the database had not opened", async () => {
+        setUp.next = (db) => db.init.mockRejectedValue(new Error("The file is locked."));
+        window.localStorage.setItem(OWNER_KEY, "user-a");
+        await bootstrapAppPowerSync();
+        expect(persistenceUnavailable.value).toBe(true);
+
+        recordSignOut();
+        await teardownAppPowerSync({ clearLocalData: true });
+
+        expect(databases[1].erase).toHaveBeenCalledOnce();
+        expect(databases[1].close).toHaveBeenCalledOnce();
+        expect(owner()).toBeNull();
+    });
+
+    it("is done at the next start when the sign-out could not, or the tab closed before its end", async () => {
+        const fail = (db: FakeDatabase) => db.erase.mockRejectedValue(new Error("The disk failed."));
+        setUp.next = fail;
+        await bootstrapAppPowerSync();
+        setUp.next = fail;
+        recordSignOut();
+        await teardownAppPowerSync({ clearLocalData: true });
+        expect(owner()).toBe("user-a");
+        const before = databases.length;
+
+        await eraseOwedLocalData();
+        await eraseOwedLocalData();
+
+        expect(databases).toHaveLength(before + 1);
+        expect(databases[before].erase).toHaveBeenCalledOnce();
+        expect(owner()).toBeNull();
+    });
+
+    it.each([
+        ["someone whose session expired", null],
+        ["someone who signed in from another tab", "user-a"],
+    ])("never touches the data of %s", async (_who, marker) => {
+        window.localStorage.setItem(OWNER_KEY, "user-a");
+        window.localStorage.removeItem(AUTH_MARKER_STORAGE_KEY);
+        if (marker !== null) {
+            window.localStorage.setItem(AUTH_MARKER_STORAGE_KEY, marker);
+        }
+
+        await eraseOwedLocalData();
+
+        expect(databases).toHaveLength(0);
+        expect(owner()).toBe("user-a");
+    });
+
+    it("does not hold for long a sign-out or a start when the database does not open", async () => {
+        window.localStorage.setItem(OWNER_KEY, "user-a");
+        recordSignOut();
+        let open: () => void = () => undefined;
+        setUp.next = (db) => db.init.mockReturnValueOnce(new Promise((resolve) => (open = () => resolve(undefined))));
+        vi.useFakeTimers();
+
+        const erasure = eraseOwedLocalData();
+        await vi.advanceTimersByTimeAsync(ERASURE_PATIENCE_MS);
+        await erasure;
+        expect(owner()).toBe("user-a");
+
+        open();
+        await vi.waitFor(() => expect(owner()).toBeNull());
+    });
+
+    it("stops when someone signs in from another tab while the database opens", async () => {
+        window.localStorage.setItem(OWNER_KEY, "user-a");
+        recordSignOut();
+        setUp.next = (db) =>
+            db.init.mockImplementationOnce(async () => window.localStorage.setItem(AUTH_MARKER_STORAGE_KEY, "user-a") as undefined);
+
+        await eraseOwedLocalData();
+
+        expect(databases[0].erase).not.toHaveBeenCalled();
+        expect(databases[0].close).toHaveBeenCalledOnce();
+        expect(owner()).toBe("user-a");
+    });
 });
 
 describe("a change of account during a start", () => {

@@ -36,11 +36,43 @@ export function readSessionChange(): string | null {
     return readDeviceValue(SESSION_CHANGE_STORAGE_KEY) ?? unsavedChange;
 }
 
-/** To call once the mark says who is signed in. The other tabs hear of it: see `watchOtherTabsSession()`. */
+/**
+ * To call once the mark says who is signed in, or when a guest signs in or out: it is the same session. The other tabs
+ * hear of it: see `watchSessionChanges()`.
+ */
 export function recordSessionChange(): void {
     const change = `${Date.now()}-${Math.random()}`;
     unsavedChange = writeDeviceValue(SESSION_CHANGE_STORAGE_KEY, change) ? null : change;
     dropRequestsOfEndedSession();
+}
+
+/** In this tab only: it leaves for the page of Google, and the sign-in comes back as a page load. */
+const RETURN_STORAGE_KEY = "app.isSigningInElsewhere";
+
+/** To call before this tab leaves for a sign-in on another site. */
+export function expectSessionChangeAfterReturn(): void {
+    try {
+        window.sessionStorage.setItem(RETURN_STORAGE_KEY, "1");
+    } catch {
+        // The change is then recorded once the server says who is signed in, if it is someone else.
+    }
+}
+
+/**
+ * To call before the first request of a page load. The mark does not say yet who is signed in: the other tabs ask the
+ * server.
+ */
+export function recordSessionChangeAfterReturn(): void {
+    try {
+        if (window.sessionStorage.getItem(RETURN_STORAGE_KEY) === null) {
+            return;
+        }
+        window.sessionStorage.removeItem(RETURN_STORAGE_KEY);
+    } catch {
+        return;
+    }
+
+    recordSessionChange();
 }
 
 /** The last user who signed in here, unless they signed out or their session expired. */

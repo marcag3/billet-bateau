@@ -34,7 +34,6 @@ export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } =
     const url = sessionMe.url();
     const response = await fetchFromServer(url, {
         signal,
-        inSession: true,
         credentials: 'same-origin',
         headers: buildJsonHeaders({ 'Cache-Control': 'no-cache' }),
     });
@@ -88,7 +87,6 @@ export async function logout({ signal }: { signal?: AbortSignal } = {}): Promise
     const url = sessionDestroy.url();
     const response = await fetchFromServer(url, {
         signal,
-        inSession: true,
         method: 'POST',
         credentials: 'same-origin',
         headers: buildJsonHeaders({ ...owner, ...getCsrfHeaders() }, { includeRequestedWith: true }),

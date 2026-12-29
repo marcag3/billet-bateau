@@ -12,6 +12,7 @@ import "../css/app.css";
 import AppLayout from "./layouts/AppLayout.vue";
 import router from "./router";
 import { quasarOptions } from "./quasar.options";
+import { recordSessionChangeAfterReturn } from "./store/auth-marker";
 import { useAuthStore } from "./store/auth.store";
 import { watchOtherTabsSession } from "./store/other-tabs-session.watcher";
 import { watchSessionLimit } from "./store/session-limit.watcher";
@@ -49,6 +50,7 @@ app.use(pinia);
 const authStore = useAuthStore(pinia);
 watchOtherTabsSession(authStore);
 nameRequestsWith(() => authStore.localUserId());
+recordSessionChangeAfterReturn();
 
 app.use(router);
 app.use(Quasar, quasarOptions);

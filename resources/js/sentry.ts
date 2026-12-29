@@ -104,7 +104,7 @@ const SEND_TIMEOUT_MS = 5_000;
 
 const makeImpatientTransport: typeof Sentry.makeFetchTransport = (options) =>
     Sentry.makeFetchTransport(options, (url, init) =>
-        fetchFromServer(String(url), { ...init, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }),
+        fetchFromServer(String(url), { ...init, isSessionless: true, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }),
     );
 
 /**

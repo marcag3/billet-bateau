@@ -137,6 +137,24 @@ it('says that the session changed, not that the network is missing, for a reques
     vi.unstubAllGlobals();
 });
 
+it.each([
+    ['', {}, true],
+    [', unless it says that it has no session', { isSessionless: true }, false],
+])('drops the answer of any request once the session changed%s', async (_case, options, isDropped) => {
+    let signal: AbortSignal | null | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+        signal = init.signal;
+
+        return new Response('{}');
+    }));
+    await fetchFromServer('/anything', options);
+
+    dropRequestsOfEndedSession();
+
+    expect(signal?.aborted).toBe(isDropped);
+    vi.unstubAllGlobals();
+});
+
 describe('the answer to a request of staff', () => {
     const onSessionExpired = vi.fn();
     const serverAnswers = (answer: () => Response) =>

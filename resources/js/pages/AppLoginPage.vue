@@ -113,6 +113,7 @@ import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { countUnsentWrites } from '../powersync/bootstrap';
 import { syncFacts } from '../powersync/sync-health-state';
+import { expectSessionChangeAfterReturn, hasSignedOut, readSessionUserId } from '../store/auth-marker';
 import { useAuthStore } from '../store/auth.store';
 import { describeError } from '../utilities/describe-error';
 import { getAppAuthConfig } from '../utilities/auth-config';
@@ -180,8 +181,8 @@ async function forgetOutcome(): Promise<void> {
 watch(outboxPendingCount, () => void showUnsentWrites());
 
 async function showUnsentWrites(): Promise<void> {
-    // The other tab is erasing them, with the agreement of the person.
-    if (authStore.isSignedOutElsewhere) {
+    // The person agreed to lose them when they signed out, and they are being erased.
+    if (hasSignedOut()) {
         return;
     }
 
@@ -202,6 +203,9 @@ async function hasUnsentWrites(): Promise<boolean> {
     }
 }
 
+/** This tab closed because someone else signed in from another one: a sign-in here ends their session. */
+const isOpenForSomeoneElse = (): boolean => authStore.isClosedByOtherTab && readSessionUserId() !== null;
+
 let hasAcceptedLoss = false;
 
 /**
@@ -214,7 +218,9 @@ async function mayReplaceSession(emailInput?: string): Promise<boolean> {
     const isSamePerson =
         emailInput !== undefined && emailInput.trim().toLowerCase() === authStore.user?.email.toLowerCase();
 
-    if (hasAcceptedLoss || isSamePerson || authStore.localUserId() === null || !(await hasUnsentWrites())) {
+    const isNobodySignedIn = authStore.localUserId() === null && !isOpenForSomeoneElse();
+
+    if (hasAcceptedLoss || isSamePerson || isNobodySignedIn || !(await hasUnsentWrites())) {
         return true;
     }
 
@@ -269,6 +275,7 @@ function leaveForGoogle(): void {
             ? router.resolve(sanitizeRedirectPath(route.query.redirect)).href
             : undefined;
 
+    expectSessionChangeAfterReturn();
     window.location.assign(
         googleRedirect.url(
             redirectTarget

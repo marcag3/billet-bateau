@@ -11,7 +11,10 @@ const debugIds = new Map<string, Promise<string | undefined>>();
 
 async function readDebugId(script: string): Promise<string | undefined> {
     try {
-        const response = await fetchFromServer(script, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+        const response = await fetchFromServer(script, {
+            isSessionless: true,
+            signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+        });
         const debugId = response.ok ? DEBUG_ID.exec(await response.text())?.[1] : undefined;
         if (debugId !== undefined) {
             return debugId;

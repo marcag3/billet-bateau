@@ -102,7 +102,7 @@ import PublicProgramBanner from '../components/public-program/PublicProgramBanne
 import PublicProgramBookingContactStep from '../components/public-program/PublicProgramBookingContactStep.vue';
 import PublicProgramBookingTicketsStep from '../components/public-program/PublicProgramBookingTicketsStep.vue';
 import PublicProgramBookingTripStep from '../components/public-program/PublicProgramBookingTripStep.vue';
-import { JsonRequestError, requestErrorStatus } from '../services/http.client';
+import { JsonRequestError, requestErrorStatus, SessionChangedError } from '../services/http.client';
 import { fetchPublicJson, postPublicJson } from '../services/publicApi';
 import { useCustomerPrefill } from '../composables/useCustomerPrefill';
 import { useCustomerSession } from '../composables/useCustomerSession';
@@ -613,7 +613,9 @@ const book = handleSubmit(async (values) => {
             submitError.value = () =>
                 requestErrorStatus(error) === 404
                     ? t('publicBooking.programClosed')
-                    : describeError(error, t('publicBooking.bookFailed'));
+                    : error instanceof SessionChangedError
+                      ? t('publicBooking.sessionChanged')
+                      : describeError(error, t('publicBooking.bookFailed'));
         }
     }
 });

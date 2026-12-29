@@ -62,6 +62,7 @@ import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { useSentence } from '../composables/useSentence';
 import { requestErrorStatus } from '../services/http.client';
 import { postPublicJson } from '../services/publicApi';
+import { recordSessionChange } from '../store/auth-marker';
 import { describeError } from '../utilities/describe-error';
 
 /**
@@ -157,7 +158,9 @@ async function onUse(): Promise<void> {
     isSubmitting.value = true;
 
     try {
-        setFromPayload(await postPublicJson(consumeLink.url(), { token: token.value }));
+        const payload = await postPublicJson(consumeLink.url(), { token: token.value });
+        recordSessionChange();
+        setFromPayload(payload);
         isDone.value = true;
     } catch (error) {
         if (requestErrorStatus(error) === 422) {

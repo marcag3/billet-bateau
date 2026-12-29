@@ -6,7 +6,7 @@ import AppCountrySelect from '../../components/molecules/AppCountrySelect.vue';
 import { useCustomerSession } from '../../composables/useCustomerSession';
 import PublicProgramDetailPage from '../../pages/PublicProgramDetailPage.vue';
 import { quasarOptions } from '../../quasar.options';
-import { JsonRequestError, ServerUnreachableError } from '../../services/http.client';
+import { JsonRequestError, ServerUnreachableError, SessionChangedError } from '../../services/http.client';
 import { i18n } from '../../utilities/i18n';
 
 const { fetchPublicJsonMock, postPublicJsonMock } = vi.hoisted(() => ({
@@ -608,6 +608,22 @@ describe('booking steps in the history of the browser', () => {
             expect(document.activeElement?.id).toBe('booking-result-title');
             expect(document.activeElement?.hasAttribute('aria-describedby')).toBe(false);
             expect(wrapper.findAll('[role="alert"]').filter((notice) => notice.text().includes(ALREADY_MADE))).toHaveLength(1);
+        });
+
+        it('books once when someone else signs in or out on the device before the answer, and the guest tries again', async () => {
+            await reachContact();
+            respond = (_path, answer) => {
+                answer();
+                throw new SessionChangedError();
+            };
+            await submit();
+            expect(pageText()).toContain('Try again: you will not get a second booking.');
+
+            respond = up;
+            await submit();
+
+            expect(made.size).toBe(1);
+            expect(pageText()).toContain(ALREADY_MADE);
         });
 
         it('gives nothing of the booking to the next guest of the tab', async () => {

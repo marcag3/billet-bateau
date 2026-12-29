@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { requestJson, SessionChangedError } from '../../services/http.client';
+import { sendPublicJson } from '../../services/publicApi';
 import { AUTH_MARKER_STORAGE_KEY, SESSION_CHANGE_STORAGE_KEY } from '../../store/auth-marker';
-import { watchOtherTabsSession } from '../../store/other-tabs-session.watcher';
+import { watchOtherTabsSession, watchSessionChanges } from '../../store/other-tabs-session.watcher';
 
 const followOtherTabs = vi.fn(async () => undefined);
 const revalidateAfterReconnect = vi.fn(async () => true);
@@ -34,6 +35,19 @@ it('drops what waits under the session of before, and asks what the server did o
 
     await expect(request).rejects.toBeInstanceOf(SessionChangedError);
     expect(revalidateAfterReconnect).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+});
+
+it('drops what a page of guests waits for too, which has the same session as staff', async () => {
+    stop();
+    stop = watchSessionChanges();
+    vi.stubGlobal('fetch', vi.fn((_url: string, { signal }: RequestInit) =>
+        new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason as Error)))));
+    const booking = sendPublicJson('POST', '/api/public/programs/lake/bookings');
+
+    window.dispatchEvent(new StorageEvent('storage', { key: SESSION_CHANGE_STORAGE_KEY }));
+
+    await expect(booking).rejects.toBeInstanceOf(SessionChangedError);
     vi.unstubAllGlobals();
 });
 

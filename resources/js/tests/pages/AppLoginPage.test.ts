@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, reactive, ref } from 'vue';
 import AppLoginPage from '../../pages/AppLoginPage.vue';
 import { countUnsentWrites } from '../../powersync/bootstrap';
+import { persistAuthMarker, readSessionChange, recordSessionChangeAfterReturn, recordSignOut } from '../../store/auth-marker';
 import en from '../../utilities/locales/en';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
 import { mountPage } from '../mocks/mount-page';
@@ -13,7 +14,7 @@ type SignedInUser = { name: string; email: string };
 const noSession = {
     isAuthenticated: false,
     isPastSessionLimit: false,
-    isSignedOutElsewhere: false,
+    isClosedByOtherTab: false,
     user: null as SignedInUser | null,
     /** The app is open without the server. */
     isOpenOffline: false,
@@ -61,6 +62,7 @@ beforeEach(() => {
 afterEach(() => {
     vi.runOnlyPendingTimers();
     vi.useRealTimers();
+    window.localStorage.clear();
 });
 
 it('says nothing more than the form on an ordinary sign-in', async () => {
@@ -82,11 +84,30 @@ it('says why the app closed, and that unsent changes wait for the same person', 
 });
 
 it('leaves alone the local data that another tab erases while it signs out', async () => {
-    auth.isSignedOutElsewhere = true;
+    recordSignOut();
+    auth.isClosedByOtherTab = true;
     vi.mocked(countUnsentWrites).mockClear();
     const wrapper = await openPage();
 
     expect(countUnsentWrites).not.toHaveBeenCalled();
+    wrapper.unmount();
+});
+
+it('counts the unsent changes of whoever signed in from another tab, and asks before a sign-in erases them', async () => {
+    persistAuthMarker('luc');
+    auth.isClosedByOtherTab = true;
+    vi.mocked(countUnsentWrites).mockResolvedValue(2);
+    const wrapper = await openPage();
+    expect(wrapper.text()).toContain('not been sent yet');
+
+    await wrapper.get('input[type="email"]').setValue('marie@example.com');
+    await wrapper.get('input[type="password"]').setValue('password');
+    await wrapper.get('form').trigger('submit');
+    await vi.waitFor(() => expect(question()?.textContent).toContain(en.auth.openSession.unsentChanges));
+
+    expect(auth.login).not.toHaveBeenCalled();
+    pressEscape();
+    await settleDialogs();
     wrapper.unmount();
 });
 
@@ -296,6 +317,24 @@ describe('changes of the open session that are not sent yet', () => {
         onLine.mockRestore();
         wrapper.unmount();
     });
+});
+
+it('tells the other tabs that the session may have changed, once the page comes back from Google', async () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined);
+    const wrapper = await openPage();
+    recordSessionChangeAfterReturn();
+    const before = readSessionChange();
+
+    await wrapper.findAll('button').find((button) => button.text().includes('Google'))!.trigger('click');
+    expect(readSessionChange()).toBe(before);
+
+    recordSessionChangeAfterReturn();
+    const afterReturn = readSessionChange();
+    expect(afterReturn).not.toBe(before);
+    recordSessionChangeAfterReturn();
+    expect(readSessionChange()).toBe(afterReturn);
+    assign.mockRestore();
+    wrapper.unmount();
 });
 
 it('asks Google to return to the page inside the app', async () => {

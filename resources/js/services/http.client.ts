@@ -7,7 +7,13 @@ const API_HEADERS = {
     Accept: 'application/json',
 };
 
-type JsonRequestOptions = RequestInit & { withCsrf?: boolean };
+/**
+ * Each request belongs to the session of the browser, and a change of session drops its answer. `isSessionless` is for
+ * an address whose answer never sets the cookie of the session: no other answer can put an ended session back.
+ */
+type ServerRequestInit = RequestInit & { isSessionless?: boolean };
+
+type JsonRequestOptions = ServerRequestInit & { withCsrf?: boolean };
 
 /** Read by `EnsureLocalDataOwner` on the server. */
 export const OWNER_HEADER = 'X-Local-Data-Owner';
@@ -135,7 +141,6 @@ export async function refreshCsrfSource() {
     inflightCsrfRefreshPromise = (async () => {
         try {
             const sanctumResponse = await fetchFromServer(csrfCookie.url(), {
-                inSession: true,
                 method: 'GET',
                 credentials: 'same-origin',
                 headers: {
@@ -199,11 +204,11 @@ function anySignal(signals: AbortSignal[]): AbortSignal {
  * browser has another text in each one, and none for people.
  *
  * A network can accept a request and never answer: every request ends after a while, the reading of its answer
- * included. The signal of the caller can only end it earlier, and so does a change of session with `inSession`.
+ * included. The signal of the caller can only end it earlier, and so does a change of session, unless `isSessionless`.
  */
 export async function fetchFromServer(
     url: string,
-    { signal, inSession = false, ...init }: RequestInit & { inSession?: boolean } = {},
+    { signal, isSessionless = false, ...init }: ServerRequestInit = {},
 ): Promise<Response> {
     const limit = AbortSignal.timeout(ANSWER_LIMIT_MS + sendLimitMs(init.body));
 
@@ -211,7 +216,7 @@ export async function fetchFromServer(
         // eslint-disable-next-line no-restricted-globals -- The only one: it has the limit of time.
         return await fetch(url, {
             ...init,
-            signal: anySignal([limit, ...(signal ? [signal] : []), ...(inSession ? [session.signal] : [])]),
+            signal: anySignal([limit, ...(signal ? [signal] : []), ...(isSessionless ? [] : [session.signal])]),
         });
     } catch (cause) {
         throw unansweredError(url, cause);
@@ -222,7 +227,6 @@ export async function fetchFromServer(
 export async function ensureCsrfCookie({ signal }: { signal?: AbortSignal } = {}): Promise<void> {
     const response = await fetchFromServer(csrfCookie.url(), {
         signal,
-        inSession: true,
         method: 'GET',
         credentials: 'same-origin',
         headers: buildJsonHeaders({}, { includeRequestedWith: true }),
@@ -237,13 +241,13 @@ export async function ensureCsrfCookie({ signal }: { signal?: AbortSignal } = {}
  * Same-origin fetch with a single 419 CSRF retry (mirrors Sanctum / meta refresh flow).
  *
  * @param {string} url
- * @param {RequestInit & { inSession?: boolean }} [init]
+ * @param {ServerRequestInit} [init]
  * @param {boolean} [hasRetried]
  * @returns {Promise<Response>}
  */
 export async function fetchWith419Retry(
     url: string,
-    init: RequestInit & { inSession?: boolean } = {},
+    init: ServerRequestInit = {},
     hasRetried = false,
 ): Promise<Response> {
     const response = await fetchFromServer(url, {
@@ -274,7 +278,7 @@ function headersInitToRecord(headers: HeadersInit | undefined): Record<string, s
     return { ...headers };
 }
 
-function withFreshCsrfHeaders(init: RequestInit): RequestInit {
+function withFreshCsrfHeaders(init: ServerRequestInit): ServerRequestInit {
     const headers = headersInitToRecord(init.headers);
     delete headers['X-CSRF-TOKEN'];
     delete headers['X-XSRF-TOKEN'];
@@ -325,6 +329,19 @@ export class SessionChangedError extends ServerUnreachableError {
     constructor() {
         super('the app server: the session of the device changed');
         this.name = 'SessionChangedError';
+    }
+}
+
+/** For what only reads, whoever is signed in: a change of session drops the answer, and asks again. */
+export async function askUntilSessionStays<T>(ask: () => Promise<T>): Promise<T> {
+    for (;;) {
+        try {
+            return await ask();
+        } catch (error) {
+            if (!(error instanceof SessionChangedError)) {
+                throw error;
+            }
+        }
     }
 }
 
@@ -406,6 +423,7 @@ const HEALTH_URL = '/up';
  */
 export async function probeServer(timeoutMs: number): Promise<void> {
     const response = await fetchFromServer(HEALTH_URL, {
+        isSessionless: true,
         cache: 'no-store',
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(timeoutMs),
@@ -419,7 +437,6 @@ export async function requestJson(url: string, options: JsonRequestOptions = {})
 
     const response = await fetchWith419Retry(url, {
         ...fetchOptions,
-        inSession: true,
         headers: buildJsonHeaders({
             ...ownerHeaders(),
             ...headersInitToRecord(fetchOptions.headers),

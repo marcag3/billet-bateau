@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ServerUnreachableError, UnexplainedRequestError } from '../../services/http.client';
+import { dropRequestsOfEndedSession, ServerUnreachableError, SessionChangedError, UnexplainedRequestError } from '../../services/http.client';
 import { fetchPublicJson, sendPublicJson } from '../../services/publicApi';
 import { setLocale } from '../../utilities/i18n';
 
@@ -52,6 +52,24 @@ describe('public API requests', () => {
 
         await expect(fetchPublicJson(PATH)).rejects.toBeInstanceOf(ServerUnreachableError);
         await expect(sendPublicJson('DELETE', PATH)).rejects.toBeInstanceOf(ServerUnreachableError);
+    });
+
+    it('are dropped when the session changes: a page asks again, and a change is left to the guest', async () => {
+        const answers: Record<string, unknown>[] = [];
+        vi.stubGlobal('fetch', vi.fn((_url: string, { signal }: RequestInit) =>
+            new Promise((resolve, reject) => {
+                signal?.addEventListener('abort', () => reject(signal.reason as Error));
+                answers.push({ answer: () => resolve(Response.json({ data: 'the trips' })) });
+            })));
+        const page = fetchPublicJson(PATH);
+        const change = sendPublicJson('POST', PATH);
+
+        dropRequestsOfEndedSession();
+        await expect(change).rejects.toBeInstanceOf(SessionChangedError);
+        await vi.waitFor(() => expect(answers).toHaveLength(3));
+        (answers[2].answer as () => void)();
+
+        await expect(page).resolves.toEqual({ data: 'the trips' });
     });
 
     it('accept a change that the server answers without a text', async () => {

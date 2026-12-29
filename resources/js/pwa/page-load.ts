@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/vue";
 import { shallowRef } from "vue";
 import type { RouteLocationNormalized, Router } from "vue-router";
-import { fetchFromServer, isGatewayStatus, ServerUnreachableError } from "../services/http.client";
+import { askUntilSessionStays, fetchFromServer, isGatewayStatus, ServerUnreachableError } from "../services/http.client";
 import { APP_PAGE_HEADER } from "./constants";
 import {
     clearChunkReloadGuard,
@@ -35,11 +35,13 @@ export const pageLoadFailure = shallowRef<PageLoadFailure | null>(null);
  */
 async function askForPage(address: string): Promise<"page" | "other" | "nothing"> {
     try {
-        const answer = await fetchFromServer(address, {
-            cache: "no-store",
-            headers: { Accept: "text/html" },
-            signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-        });
+        const answer = await askUntilSessionStays(() =>
+            fetchFromServer(address, {
+                cache: "no-store",
+                headers: { Accept: "text/html" },
+                signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+            }),
+        );
 
         if (isGatewayStatus(answer.status)) {
             return "nothing";

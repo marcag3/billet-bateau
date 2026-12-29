@@ -1,4 +1,5 @@
 import {
+    askUntilSessionStays,
     buildJsonHeaders,
     fetchFromServer,
     fetchWith419Retry,
@@ -23,12 +24,16 @@ export function fetchPublicJson(
         return Promise.reject(new Error('[publicApi] path must be under /api/'));
     }
 
-    return fetchFromServer(path, {
-        method: 'GET',
-        credentials: 'same-origin',
-        headers: buildPublicHeaders(),
-        signal: options.signal,
-    }).then((response) => readServerAnswer(path, response));
+    return askUntilSessionStays(async () => {
+        const response = await fetchFromServer(path, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: buildPublicHeaders(),
+            signal: options.signal,
+        });
+
+        return readServerAnswer(path, response);
+    });
 }
 
 export function postPublicJson(

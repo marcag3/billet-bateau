@@ -77,6 +77,7 @@ export async function uploadImageViaPresignedPut(
     }
 
     const putResponse = await fetchFromServer(data.url, {
+        isSessionless: true,
         method: 'PUT',
         headers: putHeaders,
         body: file,

@@ -1,13 +1,14 @@
 import { flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootstrapAppPowerSync, teardownAppPowerSync } from "../../powersync/bootstrap";
-import { isServerUnreachable } from "../../services/http.client";
-import { AUTH_MARKER_STORAGE_KEY } from "../../store/auth-marker";
+import { bootstrapAppPowerSync, eraseOwedLocalData, teardownAppPowerSync } from "../../powersync/bootstrap";
+import { isServerUnreachable, SessionChangedError } from "../../services/http.client";
+import { AUTH_MARKER_STORAGE_KEY, recordSessionChange } from "../../store/auth-marker";
 import { SESSION_TIMEOUT_MS, SIGN_OUT_TIMEOUT_MS, useAuthStore } from "../../store/auth.store";
 
 vi.mock("../../powersync/bootstrap", () => ({
     bootstrapAppPowerSync: vi.fn(async () => undefined),
+    eraseOwedLocalData: vi.fn(async () => undefined),
     teardownAppPowerSync: vi.fn(async () => undefined),
 }));
 
@@ -163,6 +164,21 @@ describe("a cold start that does not reach the server", () => {
 
         expect(auth.localUserId()).toBeNull();
         expect(auth.canAccessProtectedRoute()).toBe(false);
+    });
+});
+
+describe("the erasure that a sign-out owes, at a start", () => {
+    it("comes before the app says who is signed in", async () => {
+        let erase: () => void = () => undefined;
+        vi.mocked(eraseOwedLocalData).mockReturnValueOnce(new Promise((resolve) => (erase = () => resolve())));
+        const start = coldStart(signedInAs("user-a"));
+        await flushPromises();
+        expect(useAuthStore().isInitialized).toBe(false);
+        expect(useAuthStore().isAuthenticated).toBe(false);
+
+        erase();
+
+        expect((await start).isAuthenticated).toBe(true);
     });
 });
 
@@ -331,7 +347,7 @@ describe("another tab", () => {
     }
 
     function expectClosedBySignOut(tab: ReturnType<typeof useAuthStore>): void {
-        expect(tab.isSignedOutElsewhere).toBe(true);
+        expect(tab.isClosedByOtherTab).toBe(true);
         expect(tab.requiresReauthentication).toBe(false);
         expect(tab.localUserId()).toBeNull();
         // The tab that signed out erases the data: this one could erase those of the next person.
@@ -345,7 +361,7 @@ describe("another tab", () => {
 
         expectClosedBySignOut(thisTab);
         expect(fetch).not.toHaveBeenCalled();
-        expect(otherTab.isSignedOutElsewhere).toBe(false);
+        expect(otherTab.isClosedByOtherTab).toBe(false);
         vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
         expect(thisTab.canAccessProtectedRoute()).toBe(false);
     });
@@ -390,7 +406,7 @@ describe("another tab", () => {
         await thisTab.followOtherTabs();
 
         expect(thisTab.localUserId()).toBe("user-b");
-        expect(thisTab.isSignedOutElsewhere).toBe(false);
+        expect(thisTab.isClosedByOtherTab).toBe(false);
         expect(bootstrapAppPowerSync).toHaveBeenCalledOnce();
     });
 
@@ -469,7 +485,7 @@ describe("an answer about the session before", () => {
 
         expect(auth.isAuthenticated).toBe(false);
         expect(auth.canAccessProtectedRoute()).toBe(false);
-        expect(auth.isSignedOutElsewhere).toBe(true);
+        expect(auth.isClosedByOtherTab).toBe(true);
         expect((await coldStart(status(401))).requiresReauthentication).toBe(false);
         expect(window.localStorage.getItem(AUTH_MARKER_STORAGE_KEY)).toBe("signed-out");
     });
@@ -555,16 +571,43 @@ describe("a sign-out that is still waiting when someone signs in from another ta
         expect(teardownAppPowerSync).not.toHaveBeenCalled();
     });
 
-    it("stays open for the same person, who is at work again", async () => {
+    it("says that it failed when the same person is at work again, and stays open", async () => {
         const { thisTab, otherTab, signOut, answer } = await signOutSlowly();
+        const failure = signOut.catch((error: unknown) => error);
 
         await signInElsewhere(otherTab, "user-a");
         await answer(noContent);
-        await signOut;
 
+        expect(await failure).toBeInstanceOf(SessionChangedError);
         expect(marker()).toBe("user-a");
         expect(thisTab.isAuthenticated).toBe(true);
         expect(teardownAppPowerSync).not.toHaveBeenCalled();
+    });
+
+    it("says that it failed when the server refuses for someone else, and the network goes before it says who", async () => {
+        const { thisTab, signOut, answer } = await signOutSlowly();
+        const failure = signOut.catch((error: unknown) => error);
+
+        session = noNetwork;
+        await answer(status(409));
+
+        expect(await failure).toSatisfy(isServerUnreachable);
+        expect(thisTab.localUserId()).toBe("user-a");
+        expect(teardownAppPowerSync).not.toHaveBeenCalled();
+    });
+
+    it("ends as a sign-out when a guest changed the session, and the server has nobody signed in", async () => {
+        const { thisTab, signOut, answer } = await signOutSlowly();
+
+        session = signOutServer({});
+        recordSessionChange();
+        await answer(noContent);
+        await signOut;
+
+        expect(marker()).toBe("signed-out");
+        expect(thisTab.localUserId()).toBeNull();
+        expect(thisTab.requiresReauthentication).toBe(false);
+        expect(teardownAppPowerSync).toHaveBeenCalledExactlyOnceWith({ clearLocalData: true });
     });
 
     it("closes what the person before had open when the server does not say who is signed in now", async () => {
@@ -577,7 +620,7 @@ describe("a sign-out that is still waiting when someone signs in from another ta
 
         expect(marker()).toBe("user-b");
         expect(thisTab.localUserId()).toBeNull();
-        expect(thisTab.isSignedOutElsewhere).toBe(true);
+        expect(thisTab.isClosedByOtherTab).toBe(true);
         expect(teardownAppPowerSync).toHaveBeenCalledExactlyOnceWith();
     });
 

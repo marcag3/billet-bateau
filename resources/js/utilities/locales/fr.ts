@@ -60,6 +60,8 @@ export default {
             "La session de cet appareil a changé avant la réponse du serveur. Vérifiez si le changement a été fait.",
         signOutUnreachable:
             "Déconnexion impossible : le serveur est hors d'atteinte. Votre session reste ouverte sur cet appareil. Réessayez quand le réseau sera revenu.",
+        signOutSessionChanged:
+            "Déconnexion impossible : la session de cet appareil a changé entre-temps. Vous êtes encore connecté. Réessayez.",
         signOutFailed:
             "Déconnexion impossible : le serveur a rencontré un problème. Votre session reste ouverte sur cet appareil. Réessayez dans quelques minutes.",
         unsentChangesKept:
@@ -471,6 +473,8 @@ export default {
             "Impossible de charger les options de réservation. Réessayez plus tard.",
         programClosed: "Ce programme ne prend plus de réservations.",
         bookFailed: "Impossible de faire cette réservation. Réessayez plus tard.",
+        sessionChanged:
+            "La session de cet appareil a changé avant la réponse du serveur. Réessayez : vous n'aurez pas une deuxième réservation.",
         noTrips: "Aucune sortie à venir n'est disponible pour le moment.",
         noTicketTypes: "Aucun type de billet n'est disponible pour ce programme.",
         stepTrip: "Choisir une sortie",

@@ -179,7 +179,7 @@ async function backToPrograms() {
 /** Without waiting for the sign-in page: its script may be slow to load, and a form may ask before it is left. */
 const isPageClosed = computed(
     () =>
-        (authStore.isPastSessionLimit || authStore.isSignedOutElsewhere) &&
+        (authStore.isPastSessionLimit || authStore.isClosedByOtherTab) &&
         router.currentRoute.value.meta.requiresAuth === true,
 );
 

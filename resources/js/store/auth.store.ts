@@ -9,10 +9,12 @@ import {
 import type { AuthUser } from "../models/profile.api";
 import {
     bootstrapAppPowerSync,
+    eraseOwedLocalData,
     teardownAppPowerSync,
 } from "../powersync/bootstrap";
 import { readLocalDataOwner } from "../powersync/local-data-owner";
 import {
+    askUntilSessionStays,
     isServerUnreachable,
     OTHER_OWNER_STATUS,
     requestErrorStatus,
@@ -66,18 +68,9 @@ async function askWhoIsSignedIn(
     for (;;) {
         const marker = readAuthMarker();
         const confirmation = readConfirmation();
-        const session = await fetchCurrentSession({ signal }).catch(
-            (error: unknown) => {
-                if (error instanceof SessionChangedError) {
-                    return null;
-                }
-
-                throw error;
-            },
+        const session = await askUntilSessionStays(() =>
+            fetchCurrentSession({ signal }),
         );
-        if (session === null) {
-            continue;
-        }
 
         // The same person may have signed out and in again: a refusal is then older than their last confirmation.
         const isOutdated =
@@ -114,8 +107,11 @@ export const useAuthStore = defineStore("auth", {
         isPastSessionLimit: false,
         /** When the local data closes without the server (ms), once it is close enough to tell. */
         sessionDeadline: null as number | null,
-        /** This tab closed because the person signed out in another one. It opens again if someone signs in there. */
-        isSignedOutElsewhere: false,
+        /**
+         * This tab closed because, in another one, the person signed out or someone else signed in: the mark says which. It
+         * opens again once the server says who is signed in.
+         */
+        isClosedByOtherTab: false,
     }),
     actions: {
         /**
@@ -130,7 +126,7 @@ export const useAuthStore = defineStore("auth", {
             this.requiresReauthentication = false;
             this.isPastSessionLimit = false;
             this.sessionDeadline = null;
-            this.isSignedOutElsewhere = false;
+            this.isClosedByOtherTab = false;
 
             const userId = user?.id == null ? null : String(user.id);
             const isSessionNew = hasJustSignedIn || readAuthMarker() !== userId;
@@ -184,7 +180,7 @@ export const useAuthStore = defineStore("auth", {
             this.requiresReauthentication = false;
             this.isPastSessionLimit = false;
             this.sessionDeadline = null;
-            this.isSignedOutElsewhere = false;
+            this.isClosedByOtherTab = false;
         },
         /** Several callers start the app at once: they share one check of the session. */
         async initialize() {
@@ -198,6 +194,8 @@ export const useAuthStore = defineStore("auth", {
             await initialization;
         },
         async checkSessionAtStart() {
+            // First: whoever signs in next, or the same person again, must not find what the sign-out left.
+            await eraseOwedLocalData();
             await this.refreshSession({ allowOfflineFallback: true });
 
             if (this.offlineOwnerId !== null || this.isPastSessionLimit) {
@@ -305,8 +303,9 @@ export const useAuthStore = defineStore("auth", {
             forgetSessionConfirmation();
         },
         /**
-         * Rejects when the server did not confirm: the person then stays signed in, with their local data. When someone
-         * signed in from another tab meanwhile, the session and the local data are theirs: this tab follows them.
+         * Resolves once the person is signed out, or once this tab left them: someone signed in from another tab
+         * meanwhile, and the session and the local data are theirs. Rejects otherwise: they stay signed in, with their
+         * local data.
          */
         async logout() {
             const userId = this.localUserId();
@@ -321,7 +320,7 @@ export const useAuthStore = defineStore("auth", {
                     readSessionChange() !== change ||
                     requestErrorStatus(error) === OTHER_OWNER_STATUS
                 ) {
-                    await this.leaveToNextSession(userId);
+                    await this.leaveChangedSession(userId);
 
                     return;
                 }
@@ -333,11 +332,14 @@ export const useAuthStore = defineStore("auth", {
             }
 
             if (readSessionChange() !== change) {
-                await this.leaveToNextSession(userId);
+                await this.leaveChangedSession(userId);
 
                 return;
             }
 
+            await this.finishSignOut();
+        },
+        async finishSignOut() {
             // Before the teardown: changing page meanwhile must not open the local data again.
             this.forgetSession();
 
@@ -346,16 +348,29 @@ export const useAuthStore = defineStore("auth", {
 
             await teardownAppPowerSync({ clearLocalData: true });
         },
-        /** Someone signed in or out from another tab while this one was signing out. */
-        async leaveToNextSession(leavingUserId: string | null) {
+        /** Someone, perhaps a guest, signed in or out from another tab while this one was signing out: see `logout()`. */
+        async leaveChangedSession(leavingUserId: string | null) {
             if (!hasSignedOut()) {
-                await this.revalidateAfterReconnect();
+                try {
+                    await this.verifySession();
+                } catch (error) {
+                    const nextUserId = readSessionUserId();
+
+                    // The server told the other tab who is signed in.
+                    if (nextUserId === null || nextUserId === leavingUserId) {
+                        throw error;
+                    }
+                }
             }
 
-            if (
-                this.localUserId() === leavingUserId &&
-                readSessionUserId() !== leavingUserId
-            ) {
+            if (hasSignedOut()) {
+                // The other tab erases the local data.
+                this.followSignOut();
+            } else if (readSessionUserId() === null) {
+                await this.finishSignOut();
+            } else if (readSessionUserId() === leavingUserId) {
+                throw new SessionChangedError();
+            } else if (this.localUserId() === leavingUserId) {
                 this.closeTab();
             }
         },
@@ -424,7 +439,7 @@ export const useAuthStore = defineStore("auth", {
                 sessionUserId === userId ||
                 (userId === null &&
                     !this.requiresReauthentication &&
-                    !this.isSignedOutElsewhere)
+                    !this.isClosedByOtherTab)
             ) {
                 return;
             }
@@ -459,7 +474,7 @@ export const useAuthStore = defineStore("auth", {
         /** Erases nothing. The tab opens again once someone is signed in. */
         closeTab() {
             this.forgetSession();
-            this.isSignedOutElsewhere = true;
+            this.isClosedByOtherTab = true;
 
             // Not awaited: it waits for the exchange with the server, which may be what noticed the sign-out.
             void teardownAppPowerSync();
