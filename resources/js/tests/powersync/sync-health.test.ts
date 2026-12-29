@@ -5,6 +5,7 @@ import {
     judgeSync,
     STUCK_CHANGES_MS,
     SYNC_ERROR_GRACE_MS,
+    type FailedTries,
     type SyncFacts,
     type SyncReception,
     type SyncSending,
@@ -22,6 +23,13 @@ const fault = (cause: SyncErrorCause, isFromAppServer = false): SyncError => ({
     isFromAppServer,
     message: cause,
     original: cause,
+});
+
+/** Tries that fail for this long, and for another reason than the network for that long. */
+const tries = (durationMs: number, faultMs: number | null = null): FailedTries => ({
+    firstMs: NOW - durationMs,
+    firstFaultMs: faultMs === null ? null : NOW - faultMs,
+    lastMs: NOW,
 });
 
 const judge = (facts: Partial<SyncFacts>): SyncState =>
@@ -44,7 +52,7 @@ const judge = (facts: Partial<SyncFacts>): SyncState =>
             queueBlockedSince: null,
             troubleSinceMs: null,
             downloadFaultSinceMs: null,
-            uploadFaultSinceMs: null,
+            failedTries: null,
             serverAnswers: null,
             ...facts,
         },
@@ -91,14 +99,18 @@ describe("the state", () => {
         ["the server refused the queue", { waitingSinceMs: NOW, uploadError: refused, isUploading: true }, "failing"],
         ["the server does not save the queue", { waitingSinceMs: NOW, uploadError: refused, queueBlockedSince: BLOCKED_SINCE }, "blocked"],
         ["the queue left after a refusal", { uploadError: refused, queueBlockedSince: BLOCKED_SINCE }, "nothing"],
-        ["the upload was cut", { waitingSinceMs: LONG_AGO, uploadError: fault("network", true) }, "waiting"],
-        ["the person has just signed in again", { waitingSinceMs: LONG_AGO, uploadError: fault("session", true), uploadFaultSinceMs: JUST_NOW }, "waiting"],
-        ["only the proxy of the server has just answered", { waitingSinceMs: LONG_AGO, uploadError: fault("gateway", true), uploadFaultSinceMs: JUST_NOW }, "waiting"],
-        ["only the proxy of the server answers for long", { waitingSinceMs: LONG_AGO, uploadError: fault("gateway", true), uploadFaultSinceMs: LONG_AGO }, "failing"],
+        ["a try was cut, and the next one comes", { waitingSinceMs: LONG_AGO, failedTries: tries(0) }, "sending"],
+        ["it was cut with the sync service, but the app server answers", { isConnected: false, serverAnswers: true, waitingSinceMs: LONG_AGO, failedTries: tries(0) }, "sending"],
+        ["everything was just cut", { isConnected: false, troubleSinceMs: JUST_NOW, waitingSinceMs: LONG_AGO, failedTries: tries(0) }, "waiting"],
+        ["nothing leaves, try after try", { waitingSinceMs: LONG_AGO, isUploading: true, failedTries: tries(STUCK_CHANGES_MS) }, "failing"],
+        ["the queue left after tries that failed", { failedTries: tries(STUCK_CHANGES_MS) }, "nothing"],
+        ["the person has just signed in again", { waitingSinceMs: LONG_AGO, uploadError: fault("session", true) }, "waiting"],
+        ["only the proxy of the server has just answered", { waitingSinceMs: LONG_AGO, uploadError: fault("gateway", true), failedTries: tries(0, 0) }, "sending"],
+        ["only the proxy of the server answers for long", { waitingSinceMs: LONG_AGO, uploadError: fault("gateway", true), failedTries: tries(20_000, SYNC_ERROR_GRACE_MS) }, "failing"],
         ["the server did not save the queue, and is now behind its proxy", { waitingSinceMs: LONG_AGO, uploadError: fault("gateway", true), queueBlockedSince: BLOCKED_SINCE }, "blocked"],
         ["the sync service failed after an upload that succeeded", { uploadError: fault("other"), troubleSinceMs: LONG_AGO }, "nothing"],
         ["a new change follows that failure", { waitingSinceMs: NOW, uploadError: fault("other"), troubleSinceMs: LONG_AGO }, "waiting"],
-        ["PowerSync cannot send for long", { waitingSinceMs: LONG_AGO, uploadError: fault("other"), uploadFaultSinceMs: LONG_AGO }, "failing"],
+        ["PowerSync cannot send for long", { waitingSinceMs: LONG_AGO, uploadError: fault("other"), troubleSinceMs: LONG_AGO }, "failing"],
         ["the tab that sent the changes just closed", { waitingSinceMs: JUST_NOW, uploadError: fault("tab_closed", true) }, "waiting"],
     ])("of the sending when %s", (_case, facts, kind) => {
         expect(judge(facts)).toMatchObject({ kind: "online", sending: { kind } });

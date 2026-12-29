@@ -204,10 +204,13 @@ const uploadNoticesTable = new Table({
     recorded_at: column.text,
 }, { localOnly: true });
 
-/** At most one row: the server keeps failing on the first writes of the queue, so all of them wait. */
+/** At most one row: what failed of the sending since something last left. Its first writes keep the others waiting. */
 const uploadBlocksTable = new Table({
+    /** Since when the server fails on them, if it does. */
     since: column.text,
     server_answered: column.integer,
+    /** `FailedTries`, in JSON. */
+    failed_tries: column.text,
 }, { localOnly: true });
 
 export const appPowerSyncSchema = new Schema({

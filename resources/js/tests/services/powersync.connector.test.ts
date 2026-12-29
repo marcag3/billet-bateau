@@ -402,7 +402,7 @@ describe("the local data of someone, under the session of someone else", () => {
         expect(follow).toHaveBeenCalledOnce();
         expect(requestJson).toHaveBeenCalledOnce();
         expect(database.complete).not.toHaveBeenCalled();
-        expect(database.all("SELECT * FROM upload_blocks")).toEqual([]);
+        expect(database.all("SELECT * FROM upload_blocks")).toMatchObject([{ since: null, server_answered: 0 }]);
         expect(notices(database)).toEqual([]);
     });
 });
@@ -633,7 +633,7 @@ describe("failed uploads", () => {
 
         await expect(upload(database)).rejects.toThrow(error.message);
 
-        expect(block(database)).toEqual([]);
+        expect(block(database)).toMatchObject([{ since: null, server_answered: 0 }]);
     });
 
     test.each([

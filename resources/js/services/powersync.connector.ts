@@ -8,9 +8,11 @@ import {
 import { credentials, upload } from "../routes/api/powersync";
 import { JsonRequestError, requestJson } from "./http.client";
 import { AppServerSyncError, toAppServerSyncError } from "../powersync/sync-error";
+import { syncState } from "../powersync/sync-health-state";
 import { recordUploadNotices } from "../powersync/upload-notices";
 import {
     clearUploadBlock,
+    isSendingHere,
     recordUploadFailure,
 } from "../powersync/upload-queue-block";
 import { parseUploadResults } from "../powersync/upload-results";
@@ -193,7 +195,7 @@ async function nextBatch(
  */
 async function uploadQueue(
     database: CommonPowerSyncDatabase,
-    { requireSession, request, hasEnded }: Exchange,
+    { requireSession, request }: Exchange,
 ): Promise<void> {
     await requireSession();
     const clientId = await database.getClientId();
@@ -210,12 +212,6 @@ async function uploadQueue(
                 "Content-Type": "application/json",
             },
             body,
-        }).catch(async (error: unknown) => {
-            // Ended by the app itself, it tells nothing about the network or the server.
-            if (!hasEnded()) {
-                await recordUploadFailure(database, error);
-            }
-            throw error;
         });
 
         // Keep the queue unless the server accounted for every entry we sent.
@@ -267,9 +263,24 @@ export function createAppPowerSyncConnector(
         },
 
         async uploadData(database: CommonPowerSyncDatabase) {
-            await uploadQueue(database, exchange).catch(
-                rethrowForPowerSync,
-            );
+            isSendingHere.value = true;
+
+            try {
+                await uploadQueue(database, exchange);
+            } catch (error) {
+                // Ended by the app itself, it tells nothing about the network or the server.
+                if (!exchange.hasEnded()) {
+                    const { kind, isNetworkMissing } = syncState.value;
+                    await recordUploadFailure(
+                        database,
+                        error,
+                        isNetworkMissing || kind === "session_expired",
+                    );
+                }
+                rethrowForPowerSync(error);
+            } finally {
+                isSendingHere.value = false;
+            }
         },
     };
 }

@@ -60,15 +60,28 @@ function describeContext(): Record<string, unknown> {
  */
 export function watchSyncFailures(signal: AbortSignal): void {
     const reports = [
-        { title: "Sync download failed", find: findDownloadFailure },
-        { title: "Sync upload failed", find: findUploadFailure },
+        {
+            title: "Sync download failed",
+            find: findDownloadFailure,
+            isOver: () => true,
+        },
+        {
+            title: "Sync upload failed",
+            find: findUploadFailure,
+            // The answer of a proxy or a cut, between two failures, does not end the trouble.
+            isOver: () => syncFacts.value.failedTries === null,
+        },
     ];
 
-    for (const { title, find } of reports) {
+    for (const { title, find, isOver } of reports) {
+        let isReported = false;
         const stop = watch(
-            () => find(syncState.value),
-            (failure, previous) => {
-                if (failure !== null && previous == null) {
+            () => find(syncState.value) ?? (isOver() ? null : "ongoing"),
+            (failure) => {
+                if (failure === null) {
+                    isReported = false;
+                } else if (failure !== "ongoing" && !isReported) {
+                    isReported = true;
                     reportPowerSyncError(title, failure.original, {
                         ...describeContext(),
                         error: failure.message,

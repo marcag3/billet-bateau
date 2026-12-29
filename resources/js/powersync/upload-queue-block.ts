@@ -1,61 +1,123 @@
 import type { CommonPowerSyncDatabase } from "@powersync/common";
 import { shallowRef } from "vue";
-import { JsonRequestError } from "../services/http.client";
+import {
+    InterceptedAnswerError,
+    JsonRequestError,
+} from "../services/http.client";
 import { findAppServerErrorCause } from "./sync-error";
+import { hasFailedForLong, type FailedTries } from "./sync-health";
 
 const BLOCK_ID = "current";
 
+/** No two tries are so far apart, even with a long time to send: the phone slept, or had no network. */
+const MAX_TRY_GAP_MS = 3 * 60_000;
+
 export type UploadQueueBlock = {
-    since: string;
+    /** Since when the server fails on the first writes of the queue, or null when it does not. */
+    since: string | null;
     /**
      * False when the network or the session stopped the last attempt: the device is offline or signed out, not
      * blocked.
      */
     serverAnswered: boolean;
+    failedTries: FailedTries | null;
+};
+
+type UploadBlockRow = {
+    since: string | null;
+    server_answered: number;
+    failed_tries: string | null;
 };
 
 export const uploadQueueBlock = shallowRef<UploadQueueBlock | null>(null);
 
+/** Whether this tab is sending. The tab that syncs may put its own status over the one of this tab, as on a phone. */
+export const isSendingHere = shallowRef(false);
+
+function readBlock(row: UploadBlockRow): UploadQueueBlock {
+    return {
+        since: row.since,
+        serverAnswered: Number(row.server_answered) === 1,
+        failedTries: JSON.parse(row.failed_tries ?? "null") as FailedTries | null,
+    };
+}
+
+/** A long time without any try starts them again, unless staff were already told. */
+function addFailedTry(
+    known: FailedTries | null,
+    isFault: boolean,
+    nowMs: number,
+): FailedTries {
+    const goesOn =
+        known !== null &&
+        (hasFailedForLong(known) || nowMs - known.lastMs < MAX_TRY_GAP_MS);
+    const { firstMs, firstFaultMs } = goesOn
+        ? known
+        : { firstMs: nowMs, firstFaultMs: null };
+
+    return {
+        firstMs,
+        firstFaultMs: firstFaultMs ?? (isFault ? nowMs : null),
+        lastMs: nowMs,
+    };
+}
+
 /**
- * Remembers since when the server fails on the first writes of the queue, across reloads and
- * network losses. Never throws: the upload error itself is what PowerSync must see.
+ * Remembers a try to send that failed, across reloads and for every tab. Never throws: the upload error itself is what
+ * PowerSync must see.
  *
- * When only the proxy answers, as during a deploy, or the page of a Wi-Fi, nothing changes: the server said nothing
- * new about the queue.
+ * When only the proxy answers, as during a deploy, or the page of a Wi-Fi, a blocked queue stays as it is: the server
+ * said nothing new about it.
  *
  * @param db
  * @param error
+ * @param isExplained whether staff already know why, from the network or the session: the try then proves nothing
  */
 export async function recordUploadFailure(
     db: CommonPowerSyncDatabase,
     error: unknown,
+    isExplained: boolean,
 ): Promise<void> {
     const cause = findAppServerErrorCause(error);
-    if (cause === "gateway") {
-        return;
-    }
-
     const isServerFailure =
         error instanceof JsonRequestError && cause === "other";
+    const isStopped = cause === "network" || cause === "session";
+    const isFault =
+        cause !== "network" && !(error instanceof InterceptedAnswerError);
 
     try {
-        await db.writeTransaction(async (tx) => {
-            const block = await tx.getOptional(
-                "SELECT id FROM upload_blocks WHERE id = ?",
+        // Shown before PowerSync says that the try is over: the table tells it a moment later.
+        uploadQueueBlock.value = await db.writeTransaction(async (tx) => {
+            const row = await tx.getOptional<UploadBlockRow>(
+                "SELECT * FROM upload_blocks WHERE id = ?",
                 [BLOCK_ID],
             );
+            const known = row === null ? null : readBlock(row);
+            const nowMs = Date.now();
+            const block: UploadQueueBlock = {
+                since:
+                    known?.since ??
+                    (isServerFailure ? new Date(nowMs).toISOString() : null),
+                serverAnswered:
+                    isServerFailure ||
+                    (!isStopped && known?.serverAnswered === true),
+                failedTries: isExplained
+                    ? (known?.failedTries ?? null)
+                    : addFailedTry(known?.failedTries ?? null, isFault, nowMs),
+            };
 
-            if (block !== null) {
-                await tx.execute(
-                    "UPDATE upload_blocks SET server_answered = ? WHERE id = ?",
-                    [isServerFailure ? 1 : 0, BLOCK_ID],
-                );
-            } else if (isServerFailure) {
-                await tx.execute(
-                    "INSERT INTO upload_blocks (id, since, server_answered) VALUES (?, ?, 1)",
-                    [BLOCK_ID, new Date().toISOString()],
-                );
-            }
+            await tx.execute("DELETE FROM upload_blocks");
+            await tx.execute(
+                "INSERT INTO upload_blocks (id, since, server_answered, failed_tries) VALUES (?, ?, ?, ?)",
+                [
+                    BLOCK_ID,
+                    block.since,
+                    block.serverAnswered ? 1 : 0,
+                    JSON.stringify(block.failedTries),
+                ],
+            );
+
+            return block;
         });
     } catch (storageError) {
         console.error("Upload failure could not be recorded:", storageError);
@@ -81,7 +143,7 @@ export function watchUploadQueueBlock(
     });
 
     db.watch(
-        "SELECT since, server_answered FROM upload_blocks LIMIT 1",
+        "SELECT * FROM upload_blocks LIMIT 1",
         [],
         {
             onResult: (result) => {
@@ -89,14 +151,8 @@ export function watchUploadQueueBlock(
                     return;
                 }
 
-                const row = result.array[0];
-                uploadQueueBlock.value =
-                    row === undefined
-                        ? null
-                        : {
-                              since: String(row.since),
-                              serverAnswered: Number(row.server_answered) === 1,
-                          };
+                const row = result.array[0] as UploadBlockRow | undefined;
+                uploadQueueBlock.value = row === undefined ? null : readBlock(row);
             },
             onError: (error) => {
                 console.error("Upload block could not be read:", error);

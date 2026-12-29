@@ -1,10 +1,18 @@
-import type { SyncError, SyncErrorCause } from "./sync-error";
+import type { SyncError } from "./sync-error";
 
 /** PowerSync tries again after 5 seconds: an error that outlives two attempts is not a short cut. */
 export const SYNC_ERROR_GRACE_MS = 15_000;
 
 /** Past this, staff should know that their changes do not leave, even if only the network is missing. */
 export const STUCK_CHANGES_MS = 5 * 60_000;
+
+/** The tries to send that failed one after the other since something last left, by the time each one ended. */
+export type FailedTries = {
+    firstMs: number;
+    /** The first one that failed for another reason than the network: it needs less time to be a failure. */
+    firstFaultMs: number | null;
+    lastMs: number;
+};
 
 /** What is known, before any judgement: only `judgeSync()` draws conclusions from it. */
 export type SyncFacts = {
@@ -31,8 +39,8 @@ export type SyncFacts = {
     troubleSinceMs: number | null;
     /** Since when the download fails for another reason than the network. */
     downloadFaultSinceMs: number | null;
-    /** Since when changes wait because the upload fails for another reason than the network or the sign-in. */
-    uploadFaultSinceMs: number | null;
+    /** Kept in the local database, for every tab and across reloads. */
+    failedTries: FailedTries | null;
     /** Whether the app server answers, or null while nobody asked. See `watchServerAnswer()`. */
     serverAnswers: boolean | null;
 };
@@ -49,6 +57,7 @@ export type SyncReception =
 /** What leaves for the app server. */
 export type SyncSending =
     | { kind: "nothing" }
+    /** Now, or again in a moment after a try that failed. */
     | { kind: "sending" }
     | { kind: "waiting" }
     | { kind: "failing" }
@@ -142,31 +151,41 @@ function judgeReception(facts: SyncFacts, nowMs: number): SyncReception {
     return facts.downloadError === null ? "up_to_date" : "connecting";
 }
 
-/** Causes that explain an upload error without a failure: each one is told, or repaired, elsewhere. */
-const HARMLESS_UPLOAD_CAUSES: readonly SyncErrorCause[] = ["network", "token"];
-
-/** Whether changes wait because of an error that would be a failure if it lasted. */
-export function hasUploadFault(facts: SyncFacts): boolean {
+/** Whether nothing leaves, whatever the errors. From one failure to another: a slow try may still succeed. */
+export function hasFailedForLong({
+    firstMs,
+    firstFaultMs,
+    lastMs,
+}: FailedTries): boolean {
     return (
-        facts.isBrowserOnline &&
-        facts.serverAnswers !== false &&
-        !facts.isSessionExpired &&
-        facts.waitingSinceMs != null &&
-        facts.uploadError !== null &&
-        !HARMLESS_UPLOAD_CAUSES.includes(facts.uploadError.cause)
+        hasLasted(firstMs, STUCK_CHANGES_MS, lastMs) ||
+        hasLasted(firstFaultMs, SYNC_ERROR_GRACE_MS, lastMs)
     );
 }
 
 function isSendingFailing(facts: SyncFacts, nowMs: number): boolean {
+    const isOther = facts.uploadError?.cause === "other";
     // The app server itself refused the changes. Anything else may pass: a deploy, a session that comes back, a
     // tab that has just closed, or what PowerSync also reports here after an upload that succeeded.
-    const isRefusal =
-        facts.uploadError?.isFromAppServer === true &&
-        facts.uploadError.cause === "other";
+    const isRefusal = isOther && facts.uploadError?.isFromAppServer === true;
+    // PowerSync itself cannot read the queue: it then never tries.
+    const isPowerSyncFailing =
+        isOther &&
+        hasLasted(facts.troubleSinceMs, SYNC_ERROR_GRACE_MS, nowMs) &&
+        hasLasted(facts.waitingSinceMs, SYNC_ERROR_GRACE_MS, nowMs);
 
     return (
         isRefusal ||
-        hasLasted(facts.uploadFaultSinceMs, SYNC_ERROR_GRACE_MS, nowMs)
+        isPowerSyncFailing ||
+        (facts.failedTries !== null && hasFailedForLong(facts.failedTries))
+    );
+}
+
+/** Whether the app is between two tries, although something shows that the network is there. */
+function isTryingAgain(facts: SyncFacts): boolean {
+    return (
+        facts.failedTries !== null &&
+        (facts.isConnected || facts.serverAnswers === true)
     );
 }
 
@@ -182,8 +201,11 @@ function judgeSending(facts: SyncFacts, nowMs: number): SyncSending {
     if (facts.isUploading) {
         return { kind: "sending" };
     }
+    if (facts.waitingSinceMs == null) {
+        return { kind: "nothing" };
+    }
 
-    return { kind: facts.waitingSinceMs == null ? "nothing" : "waiting" };
+    return { kind: isTryingAgain(facts) ? "sending" : "waiting" };
 }
 
 /** The only judge of the sync: what the app shows and reports comes from its answer. */

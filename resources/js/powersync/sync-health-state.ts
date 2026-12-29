@@ -10,14 +10,13 @@ import {
 import { readSyncError, type SyncError } from "./sync-error";
 import {
     describeSync,
-    hasUploadFault,
     judgeSync,
     needsServerAnswer,
     STUCK_CHANGES_MS,
     SYNC_ERROR_GRACE_MS,
     type SyncFacts,
 } from "./sync-health";
-import { uploadQueueBlock } from "./upload-queue-block";
+import { isSendingHere, uploadQueueBlock } from "./upload-queue-block";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
 
 /** What PowerSync, the browser and the app server say. The rest of `SyncFacts` has its own source. */
@@ -27,6 +26,7 @@ type ReportedFacts = Omit<
     | "hasStartFailed"
     | "isSessionExpired"
     | "queueBlockedSince"
+    | "failedTries"
 >;
 
 function readBrowserOnline(): boolean {
@@ -48,7 +48,6 @@ function createReportedFacts(): ReportedFacts {
         waitingSinceMs: null,
         troubleSinceMs: null,
         downloadFaultSinceMs: null,
-        uploadFaultSinceMs: null,
         serverAnswers: null,
     };
 }
@@ -66,11 +65,15 @@ function completeFacts(reported: ReportedFacts): SyncFacts {
             uploadQueueBlock.value?.serverAnswered === true
                 ? uploadQueueBlock.value.since
                 : null,
+        failedTries: uploadQueueBlock.value?.failedTries ?? null,
     };
 }
 
 /** For the technical details, and for what watches the exchange. The screens read `syncState`. */
-export const syncFacts = computed(() => completeFacts(reportedFacts.value));
+export const syncFacts = computed(() => ({
+    ...completeFacts(reportedFacts.value),
+    isUploading: reportedFacts.value.isUploading || isSendingHere.value,
+}));
 
 /** Judged once for the whole tab. Time alone changes it too: `recordSyncFacts()` runs again at each deadline. */
 export const syncState = computed(() => judgeSync(syncFacts.value, Date.now()));
@@ -87,13 +90,13 @@ let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleNextDeadline(nowMs: number): void {
     clearTimeout(deadlineTimer);
 
-    const { troubleSinceMs, downloadFaultSinceMs, uploadFaultSinceMs } =
+    const { troubleSinceMs, downloadFaultSinceMs, waitingSinceMs } =
         reportedFacts.value;
     const deadlines = [
         [troubleSinceMs, SYNC_ERROR_GRACE_MS],
         [troubleSinceMs, STUCK_CHANGES_MS],
         [downloadFaultSinceMs, SYNC_ERROR_GRACE_MS],
-        [uploadFaultSinceMs, SYNC_ERROR_GRACE_MS],
+        [waitingSinceMs, SYNC_ERROR_GRACE_MS],
     ].flatMap(([sinceMs, durationMs]) =>
         sinceMs != null && durationMs != null && sinceMs + durationMs > nowMs
             ? [sinceMs + durationMs]
@@ -174,11 +177,6 @@ export function recordSyncFacts(
         downloadFaultSinceMs: since(
             hasDownloadFault(facts),
             facts.downloadFaultSinceMs,
-            nowMs,
-        ),
-        uploadFaultSinceMs: since(
-            hasUploadFault(facts),
-            facts.uploadFaultSinceMs,
             nowMs,
         ),
     };

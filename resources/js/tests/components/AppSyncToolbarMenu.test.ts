@@ -212,7 +212,7 @@ describe('a server out of reach while the browser believes it is online', () => 
 describe('a real failure', () => {
     it('is red as soon as the server fails on the changes', async () => {
         outboxPendingCount.value = 6;
-        uploadQueueBlock.value = { since: '2026-07-01T14:00:00Z', serverAnswered: true };
+        uploadQueueBlock.value = { since: '2026-07-01T14:00:00Z', serverAnswered: true, failedTries: null };
         await report({ connected: true, uploadError: toAppServerSyncError(new Error('Server Error')) });
 
         expect(redMark()).toBe(true);
@@ -222,13 +222,18 @@ describe('a real failure', () => {
     });
 
     it('is not a short deploy, during which only the proxy of the server answers, but is one that lasts', async () => {
+        const failFor = (durationMs: number) => {
+            const firstMs = Date.now() - durationMs;
+            uploadQueueBlock.value = { since: null, serverAnswered: false, failedTries: { firstMs, firstFaultMs: firstMs, lastMs: Date.now() } };
+        };
         outboxPendingCount.value = 1;
+        failFor(14_000);
         await report({ connected: true, uploadError: toAppServerSyncError(new JsonRequestError('Bad Gateway', 502)) });
-        await vi.advanceTimersByTimeAsync(14_000);
         expect(redMark()).toBe(false);
-        expect(accessibleName()).toBe('Sync status. Live sync. Changes are waiting to be sent');
+        expect(accessibleName()).toBe('Sync status. Uploading changes…');
 
-        await vi.advanceTimersByTimeAsync(1_000);
+        failFor(15_000);
+        await report({});
         expect(redMark()).toBe(true);
         expect((await openMenu()).split('Technical details')[0]).toContain('Your changes could not be sent');
     });
