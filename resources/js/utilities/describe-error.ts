@@ -1,4 +1,6 @@
 import * as Sentry from '@sentry/vue';
+import { reportMissingScript } from '../pwa/page-load';
+import { isLazyChunkLoadError } from '../pwa/stale-chunks';
 import { isServerUnreachable, JsonRequestError, UnexplainedRequestError } from '../services/http.client';
 import { translate } from './i18n';
 import { UserFacingError } from './user-facing-error';
@@ -24,7 +26,11 @@ function reportHiddenError(error: unknown): void {
     }
 
     console.error('People read a general sentence in place of this error:', error);
-    Sentry.captureException(error);
+    if (isLazyChunkLoadError(error)) {
+        void reportMissingScript(error);
+    } else {
+        Sentry.captureException(error);
+    }
 }
 
 /**

@@ -42,8 +42,8 @@ async function start(base: string): Promise<void> {
     });
     const addListener = vi.spyOn(window, 'addEventListener');
     pwa.registerLazyChunkReloadHandlers(router);
-    const listeners = addListener.mock.calls.map(([type, listener]) => [type, listener] as const);
-    stopListening = () => listeners.forEach(([type, listener]) => window.removeEventListener(type, listener));
+    const listeners = [...addListener.mock.calls];
+    stopListening = () => listeners.forEach((listener) => window.removeEventListener(...listener));
     addListener.mockRestore();
     await open('/programs');
 }
@@ -230,10 +230,17 @@ describe('a page whose script does not load', () => {
         /** The SDK of Sentry listens like this, and reports what it hears. */
         const reportUnhandled = vi.fn();
 
-        async function rejectUnhandled(reason: unknown): Promise<void> {
+        // Before the app, the order that hides nothing from Sentry unless the app sees to it.
+        beforeEach(async () => {
+            stopListening();
             window.addEventListener('unhandledrejection', reportUnhandled);
+            await start('/');
+        });
+
+        afterEach(() => window.removeEventListener('unhandledrejection', reportUnhandled));
+
+        async function rejectUnhandled(reason: unknown): Promise<void> {
             window.dispatchEvent(Object.assign(new Event('unhandledrejection', { cancelable: true }), { reason }));
-            window.removeEventListener('unhandledrejection', reportUnhandled);
             await flushPromises();
         }
 

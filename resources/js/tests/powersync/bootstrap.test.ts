@@ -186,6 +186,74 @@ describe("a start that fails", () => {
         expect(isStartScriptMissing.value).toBe(true);
     });
 
+    describe("because a script of the database is missing", () => {
+        const failWorker = (db: FakeDatabase): void =>
+            db.logger.log({
+                level: 50,
+                message: "Error in database or sync worker, this likely disrupts PowerSync.",
+            } as never);
+
+        const cases: [string, boolean, (db: FakeDatabase) => void][] = [
+            [
+                "of its worker, which another start does not ask for again",
+                true,
+                (db) =>
+                    db.init.mockImplementation(() => {
+                        failWorker(db);
+                        return new Promise(() => undefined);
+                    }),
+            ],
+            [
+                "of SQLite, which another start asks for again",
+                false,
+                (db) =>
+                    db.init.mockRejectedValue(
+                        new Error(
+                            "Aborted(NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'https://app.test/build/assets/wa-sqlite-abc.wasm'.). Build with -sASSERTIONS for more info.",
+                        ),
+                    ),
+            ],
+        ];
+
+        it.each(cases)("is not reported without the server: %s", async (_which, needsReload, breakIt) => {
+            const askServer = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+            vi.stubGlobal("fetch", askServer);
+            setUp.next = breakIt;
+
+            await bootstrapAppPowerSync();
+            await flushPromises();
+
+            expect(isStartScriptMissing.value).toBe(needsReload);
+            expect(askServer).toHaveBeenCalledOnce();
+            expect(Sentry.captureException).not.toHaveBeenCalled();
+        });
+
+        it.each(cases)("is reported once when the server answers, after the start said so: %s", async (_which, _needsReload, breakIt) => {
+            let answer: (page: Response) => void = () => undefined;
+            vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))));
+            setUp.next = breakIt;
+
+            await bootstrapAppPowerSync();
+            expect(persistenceUnavailable.value).toBe(true);
+            expect(Sentry.captureException).not.toHaveBeenCalled();
+
+            answer(new Response("<html>", { headers: { "X-App-Page": "staff" } }));
+            await flushPromises();
+            expect(Sentry.captureException).toHaveBeenCalledOnce();
+        });
+
+        it("is not what a worker that crashes later says: that is reported without asking", async () => {
+            const askServer = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+            await bootstrapAppPowerSync();
+            vi.stubGlobal("fetch", askServer);
+
+            failWorker(databases[0]);
+
+            expect(Sentry.captureException).toHaveBeenCalledOnce();
+            expect(askServer).not.toHaveBeenCalled();
+        });
+    });
+
     it("gives up on a database that never answers, and closes it if it opens later", async () => {
         vi.useFakeTimers();
         let open: () => void = () => undefined;

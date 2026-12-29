@@ -44,10 +44,10 @@ const FAILED_LOAD_MESSAGE =
  * forwards warnings/errors to the console and reports errors to Sentry.
  *
  * @param options
- * @param options.onWorkerError
+ * @param options.onWorkerError answers whether it takes care of the report
  */
 export function createPowerSyncLogger(
-    options: { onWorkerError?: () => void } = {},
+    options: { onWorkerError?: () => boolean } = {},
 ): PowerSyncLogger {
     const minimumLevel = import.meta.env.PROD ? LogLevels.warn : LogLevels.debug;
 
@@ -79,8 +79,8 @@ export function createPowerSyncLogger(
 
             console.error("PowerSync ERROR:", mainMessage, extraData);
 
-            if (mainMessage.startsWith(WORKER_ERROR_MESSAGE)) {
-                options.onWorkerError?.();
+            if (mainMessage.startsWith(WORKER_ERROR_MESSAGE) && options.onWorkerError?.() === true) {
+                return;
             }
 
             // PowerSync gives the cause apart from the message, or in it.

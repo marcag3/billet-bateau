@@ -1,6 +1,7 @@
 import type { App } from "vue";
 import * as Sentry from "@sentry/vue";
 import { addDebugImages } from "./sentry-debug-images";
+import { fetchFromServer } from "./services/http.client";
 
 const sensitiveKeyDenyList = { deny: ["forwarded", "-ip", "remote-", "via", "-user"] };
 
@@ -50,8 +51,8 @@ function withoutPrivateParts(_address: string, scheme: string, host: string, res
 
 /**
  * Links sent by email carry their token in the path or in the parameters, uploads carry their signature, and the SDK
- * copies addresses in many places: request, referrer, breadcrumbs, messages, stack frames, props of the component.
- * The names of the parameters stay, never their values.
+ * copies addresses in many places: request, referrer, breadcrumbs, messages, stack frames. The names of the
+ * parameters stay, never their values.
  */
 function withoutSecrets(value: unknown): unknown {
     if (typeof value === "string") {
@@ -96,11 +97,22 @@ const integrationsWithoutNames = [
 ];
 
 /**
- * Keeps on the device the errors that the network refused, already scrubbed: the first 30, until they leave. A session
+ * An error is only on the device between two requests, and a network can hang until the app closes: short, for the app
+ * that closes during a request loses it.
+ */
+const SEND_TIMEOUT_MS = 5_000;
+
+const makeImpatientTransport: typeof Sentry.makeFetchTransport = (options) =>
+    Sentry.makeFetchTransport(options, (url, init) =>
+        fetchFromServer(String(url), { ...init, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }),
+    );
+
+/**
+ * Keeps on the device the errors that did not reach Sentry, already scrubbed: the first 30, until they leave. A session
  * says nothing about an error, and would take its place.
  */
 const keepErrorsOffline: ReturnType<typeof Sentry.makeBrowserOfflineTransport> = (options) =>
-    Sentry.makeBrowserOfflineTransport()({
+    Sentry.makeBrowserOfflineTransport(makeImpatientTransport)({
         ...options,
         flushAtStartup: true,
         shouldStore: ([, items]) => (items as [{ type?: string }, unknown][]).some(([{ type }]) => type === "event"),

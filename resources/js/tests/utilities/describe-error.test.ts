@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/vue';
 import { SchemaValidationError } from '@tanstack/db';
+import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { completeSetup, login, requestPasswordReset, resetPassword } from '../../models/auth.api';
 import { changePassword, confirmEmailChange, updateProfile } from '../../models/profile.api';
@@ -144,6 +145,20 @@ describe('describeError', () => {
 
         expect(vi.mocked(Sentry.captureException).mock.calls).toEqual([[error]]);
         expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), error);
+    });
+
+    it.each([
+        ['nothing when the network explains it', () => Promise.reject(new TypeError('Failed to fetch')), 0],
+        ['it once when the server answers', async () => new Response('<html>', { headers: { 'X-App-Page': 'staff' } }), 1],
+    ])('reports of a page whose script is missing %s', async (_what, answer, times) => {
+        vi.stubGlobal('fetch', vi.fn(answer));
+        const error = new TypeError('Failed to fetch dynamically imported module: https://app.test/build/assets/Page-abc.js');
+
+        expect(describeError(error, GENERIC)).toBe(GENERIC);
+        expect(describeError(error, GENERIC)).toBe(GENERIC);
+        await flushPromises();
+
+        expect(Sentry.captureException).toHaveBeenCalledTimes(times);
     });
 
     it('replaces an answer of the server without a sentence, and keeps it for the diagnosis', async () => {

@@ -31,7 +31,7 @@ import { watchServerAnswer } from "./server-answer";
 import { watchSyncFailures } from "./sync-failure-reports";
 import { announceLostWrites } from "./lost-writes";
 import { readLocalDataOwner, writeLocalDataOwner } from "./local-data-owner";
-import { isMissingScriptError, openAppDatabase } from "./open-database";
+import { isMissingScriptError, needsPageLoad, openAppDatabase } from "./open-database";
 import { watchUploadNotices } from "./upload-notices";
 import { watchUploadQueueBlock } from "./upload-queue-block";
 
@@ -334,14 +334,15 @@ async function startAppPowerSync(): Promise<void> {
         await openAppPowerSync(authenticatedUserId);
     } catch (error) {
         console.error("PowerSync bootstrap failed:", error);
-        if (!isServerUnreachable(error)) {
+        // `openAppDatabase()` reports a missing script.
+        if (!isServerUnreachable(error) && !isMissingScriptError(error)) {
             Sentry.captureException(error);
         }
 
         // Closes what was opened, without touching the rows nor the unsent writes.
         await closeAppPowerSync(false);
         runtimeState.persistenceUnavailable.value = true;
-        runtimeState.isStartScriptMissing.value = isMissingScriptError(error);
+        runtimeState.isStartScriptMissing.value = needsPageLoad(error);
     } finally {
         runtimeState.isLoading.value = false;
     }

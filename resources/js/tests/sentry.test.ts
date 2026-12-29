@@ -313,6 +313,34 @@ describe("an error without network", () => {
         expect(around(envelope, TOKEN)).toBeNull();
     });
 
+    it("stays on the device when Sentry never answers, soon enough for an app that closes", async () => {
+        const kept = stubIndexedDb();
+        const shortLimits: AbortController[] = [];
+        vi.spyOn(AbortSignal, "timeout").mockImplementation((delay) => {
+            const limit = new AbortController();
+            if (delay <= 5_000) {
+                shortLimits.push(limit);
+            }
+
+            return limit.signal;
+        });
+        browserFetch.mockImplementation(
+            (_url, options) =>
+                new Promise((_resolve, reject) => {
+                    options?.signal?.addEventListener("abort", () => reject(options.signal?.reason));
+                }),
+        );
+        initSentry(createApp({}));
+
+        Sentry.captureException(new Error("Broken on a network that hangs"));
+        await vi.waitFor(() => expect(String(browserFetch.mock.lastCall?.[1]?.body)).toContain("a network that hangs"));
+        expect(kept.size).toBe(0);
+        browserFetch.mockResolvedValue(new Response());
+        shortLimits.forEach((limit) => limit.abort());
+
+        await vi.waitFor(() => expect([...kept.values()].join()).toContain("a network that hangs"));
+    });
+
     it("leaves at the next start, when the app closed before the network came back", async () => {
         const kept = stubIndexedDb();
         kept.set(1, '{}\n{"type":"event"}\n{"message":"The local database is damaged"}\n');

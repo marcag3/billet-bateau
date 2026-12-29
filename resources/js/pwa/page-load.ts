@@ -51,6 +51,20 @@ async function askForPage(address: string): Promise<"page" | "other" | "nothing"
     }
 }
 
+/**
+ * Reports a script that did not load, unless the network explains it: only a server that answers makes it a bug.
+ *
+ * @returns whether the server answers
+ */
+export async function reportMissingScript(error: unknown): Promise<boolean> {
+    const isAnswering = (await askForPage(window.location.href)) === "page";
+    if (isAnswering) {
+        Sentry.captureException(error);
+    }
+
+    return isAnswering;
+}
+
 /** The router replaces the function that loads a page with the page. */
 function hasScriptToLoad(to: RouteLocationNormalized): boolean {
     return to.matched.some(
@@ -154,18 +168,23 @@ export function registerLazyChunkReloadHandlers(router: Router): void {
         }
     });
 
-    window.addEventListener("unhandledrejection", (event) => {
-        if (!isLazyChunkLoadError(event.reason)) {
-            return;
-        }
+    window.addEventListener(
+        "unhandledrejection",
+        (event) => {
+            if (!isLazyChunkLoadError(event.reason)) {
+                return;
+            }
 
-        event.preventDefault();
-        // Else Sentry, which starts to listen later, would report a missing network.
-        event.stopImmediatePropagation();
-        if (!handledErrors.has(event.reason)) {
-            void reloadIfStale(event.reason);
-        }
-    });
+            event.preventDefault();
+            // Else Sentry would report a missing network.
+            event.stopImmediatePropagation();
+            if (!handledErrors.has(event.reason)) {
+                void reloadIfStale(event.reason);
+            }
+        },
+        // Before Sentry, whichever of the two listens first.
+        { capture: true },
+    );
 
     // The first page may be the one that is missing.
     void router.isReady().then(clearChunkReloadGuard, () => undefined);
@@ -173,8 +192,7 @@ export function registerLazyChunkReloadHandlers(router: Router): void {
 
 /** For a script that belongs to no page, or the second one that a page misses. */
 async function reloadIfStale(error: unknown): Promise<void> {
-    if ((await askForPage(window.location.href)) === "page") {
-        Sentry.captureException(error);
+    if (await reportMissingScript(error)) {
         await reloadForMissingChunk(window.location.href, { isServerAnswering: true });
     }
 }
