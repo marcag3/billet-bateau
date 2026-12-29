@@ -182,6 +182,7 @@ return [
         'capacity' => 'capacité',
         'check_in_id' => 'embarquement',
         'city' => 'ville',
+        'confirmation_expires_at' => 'délai de confirmation',
         'contact_email' => 'courriel',
         'contact_name' => 'nom du contact',
         'contact_phone' => 'téléphone',

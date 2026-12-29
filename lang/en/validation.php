@@ -1,10 +1,13 @@
 <?php
 
 /**
- * Laravel has the other messages. These two would name a format.
+ * Only the messages of Laravel that would name a format or a type: it has the others.
  */
 return [
+    'array' => 'The :attribute field must be a list.',
     'date_format' => 'The :attribute field must be a valid date.',
+    'integer' => 'The :attribute field must be a whole number.',
+    'string' => 'The :attribute field must be text.',
     'ulid' => 'The :attribute field must be a valid identifier.',
 
     'attributes' => [
@@ -32,6 +35,7 @@ return [
         'capacity' => 'capacity',
         'check_in_id' => 'check-in',
         'city' => 'city',
+        'confirmation_expires_at' => 'confirmation deadline',
         'contact_email' => 'email',
         'contact_name' => 'contact name',
         'contact_phone' => 'phone',

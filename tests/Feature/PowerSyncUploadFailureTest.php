@@ -93,7 +93,7 @@ class PowerSyncUploadFailureTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('results.0.status', 'rejected')
-            ->assertJsonPath('results.0.errors', ['date' => ['A date in this change is not in the expected format.']])
+            ->assertJsonPath('results.0.errors', ['date' => ['A date in this change is not valid.']])
             ->assertJsonPath('results.1.status', 'applied');
         $this->assertDatabaseHas('voyages', ['id' => $voyage->getKey(), 'status' => 'ready', 'started_at' => null]);
         $this->assertDatabaseHas('bookings', ['id' => $booking->getKey(), 'contact_name' => 'New name']);

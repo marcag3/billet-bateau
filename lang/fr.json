@@ -50,7 +50,7 @@
     "The end date must be on or after the start date.": "La date de fin doit être égale ou postérieure à la date de début.",
     "The selected reference ticket type is not valid for this program.": "Le type de billet de référence sélectionné n'est pas valide pour ce programme.",
     "The ticket must belong to the same booking as this passenger.": "Le billet doit appartenir à la même réservation que ce passager.",
-    "A date in this change is not in the expected format.": "Une date de cette modification n'est pas au format attendu.",
+    "A date in this change is not valid.": "Une date de cette modification n'est pas valide.",
     "This change could not be saved.": "Cette modification n'a pas pu être enregistrée.",
     "This program was deleted. This change could not be saved.": "Ce programme a été supprimé. Ce changement n'a pas pu être enregistré.",
     "This program is not saved on the server, so this change could not be saved either.": "Ce programme n'est pas enregistré sur le serveur. Ce changement n'a donc pas pu l'être non plus.",

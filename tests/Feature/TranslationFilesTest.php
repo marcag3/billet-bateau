@@ -102,29 +102,25 @@ class TranslationFilesTest extends TestCase
     /**
      * Without a name here, Laravel says that of the column: « The selected guide id is invalid. »
      */
-    public function test_every_column_has_a_name_in_both_languages(): void
+    public function test_both_languages_name_the_same_fields(): void
     {
         $names = fn (string $locale): array => array_keys(File::getRequire(lang_path("{$locale}/validation.php"))['attributes']);
 
         $this->assertSame($names('fr'), $names('en'));
     }
 
-    /**
-     * @param  list<string>  $product
-     * @param  list<string>  $startDate
-     */
-    #[TestWith(['en', ['The product field must be a valid identifier.'], ['The start date field must be a valid date.']])]
-    #[TestWith(['fr', ['Le champ produit doit être un identifiant valide.'], ['Le champ date de début doit être une date valide.']])]
-    public function test_a_refusal_names_neither_the_column_nor_its_format(string $locale, array $product, array $startDate): void
+    #[TestWith(['ulid', 'Le champ capacité doit être un identifiant valide.', 'The capacity field must be a valid identifier.'])]
+    #[TestWith(['date_format:Y-m-d', 'Le champ capacité doit être une date valide.', 'The capacity field must be a valid date.'])]
+    #[TestWith(['integer', 'Le champ capacité doit être un nombre entier.', 'The capacity field must be a whole number.'])]
+    #[TestWith(['string', 'Le champ capacité doit être un texte.', 'The capacity field must be text.'])]
+    #[TestWith(['array', 'Le champ capacité doit être une liste.', 'The capacity field must be a list.'])]
+    public function test_a_refusal_names_neither_a_format_nor_a_type(string $rule, string $french, string $english): void
     {
-        app()->setLocale($locale);
+        foreach (['fr' => $french, 'en' => $english] as $locale => $message) {
+            app()->setLocale($locale);
 
-        $errors = Validator::make(
-            ['product_id' => 'x', 'start_date' => 'x'],
-            ['product_id' => 'ulid', 'start_date' => 'date_format:Y-m-d'],
-        )->errors();
-
-        $this->assertSame(['product_id' => $product, 'start_date' => $startDate], $errors->toArray());
+            $this->assertSame([$message], Validator::make(['capacity' => 2.5], ['capacity' => $rule])->errors()->get('capacity'));
+        }
     }
 
     /**

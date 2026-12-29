@@ -368,7 +368,7 @@ final class ApplyPowerSyncTransactionAction
             $exception instanceof AuthorizationException => ['authorization' => [__('This action is unauthorized.')]],
             $exception instanceof ModelNotFoundException => ['row' => [__('This item was not found on the server. It may have been deleted.')]],
             // The `date` rule accepts more formats than the cast, which only takes the one of `config/data.php`.
-            $exception instanceof CannotCastDate => ['date' => [__('A date in this change is not in the expected format.')]],
+            $exception instanceof CannotCastDate => ['date' => [__('A date in this change is not valid.')]],
             default => null,
         };
     }
