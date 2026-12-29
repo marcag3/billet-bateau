@@ -92,6 +92,17 @@ class SignInOverOpenSessionTest extends TestCase
         $this->assertAuthenticatedAs($this->next);
     }
 
+    public function test_a_refusal_after_google_is_read_on_the_sign_in_page_and_leaves_the_open_session_as_it_is(): void
+    {
+        config(['services.google.client_id' => 'test-google-client-id']);
+        Socialite::fake('google', SocialiteUser::fake(['id' => 'google-1', 'email' => 'unknown@example.com', 'email_verified' => true]));
+
+        $this->get('/auth/google/callback')->assertRedirect('/app/login?error=google_account_not_found');
+
+        $this->get('/app/login?error=google_account_not_found')->assertOk()->assertViewIs('app');
+        $this->assertAuthenticatedAs($this->earlier);
+    }
+
     /**
      * @param  array<string, mixed>  $input
      */

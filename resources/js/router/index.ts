@@ -218,33 +218,21 @@ const routes: RouteRecordRaw[] = [
         path: "/setup",
         name: "setup",
         component: () => import("../pages/AppSetupPage.vue"),
-        meta: {
-            guestOnly: true,
-        },
     },
     {
         path: "/login",
         name: "login",
         component: () => import("../pages/AppLoginPage.vue"),
-        meta: {
-            guestOnly: true,
-        },
     },
     {
         path: "/forgot-password",
         name: "forgot-password",
         component: () => import("../pages/AppForgotPasswordPage.vue"),
-        meta: {
-            guestOnly: true,
-        },
     },
     {
         path: "/reset-password",
         name: "reset-password",
         component: () => import("../pages/AppResetPasswordPage.vue"),
-        meta: {
-            guestOnly: true,
-        },
     },
     {
         path: "/",
@@ -322,21 +310,11 @@ router.beforeEach(async (to) => {
     }
 
     if (authStore.installRequired === false && to.name === "setup") {
-        if (authStore.canAccessProtectedRoute()) {
-            return { name: "programs.list" };
-        }
-
         return { name: "login" };
     }
 
-    const requiresAuth = to.meta.requiresAuth === true;
-    const guestOnly = to.meta.guestOnly === true;
-
-    if (guestOnly && authStore.canAccessProtectedRoute()) {
-        return { name: "programs.list" };
-    }
-
-    if (!requiresAuth) {
+    // No page is for guests only: the open session may be the one of the person before. The sign-in page says whose it is.
+    if (to.meta.requiresAuth !== true) {
         return true;
     }
 

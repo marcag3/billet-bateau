@@ -63,6 +63,16 @@ export default {
             "Your unsent changes are kept.",
         unsentChangesWaiting:
             "Changes that have not been sent yet are waiting on this device. To send them, the same person must sign in. Signing in with another account erases them.",
+        openSession: {
+            named: "A session is still open on this device: {name}.",
+            unnamed: "The app is still open on this device.",
+            continueAs: "Continue as {name}",
+            backToApp: "Back to the app",
+            unsentChanges:
+                "Changes of the session that is still open have not been sent. Signing in with another account erases them.",
+            signInAnyway: "Sign in anyway",
+            keepChanges: "Keep the changes",
+        },
         sessionLimit: {
             warning:
                 "Connect this device to the Internet before {deadline}. Otherwise the app will close, and will only open again with a connection. Your changes stay on the device.",

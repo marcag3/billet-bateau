@@ -64,6 +64,16 @@ export default {
             "Vos changements en attente sont conservés.",
         unsentChangesWaiting:
             "Des changements pas encore envoyés attendent sur cet appareil. Pour les envoyer, la même personne doit se connecter. Une connexion avec un autre compte les efface.",
+        openSession: {
+            named: "Une session est encore ouverte sur cet appareil\u00a0: {name}.",
+            unnamed: "L'application est encore ouverte sur cet appareil.",
+            continueAs: "Continuer en tant que {name}",
+            backToApp: "Revenir à l'application",
+            unsentChanges:
+                "Des changements de la session encore ouverte n'ont pas été envoyés. Une connexion avec un autre compte les efface.",
+            signInAnyway: "Se connecter quand même",
+            keepChanges: "Garder les changements",
+        },
         sessionLimit: {
             warning:
                 "Connectez cet appareil à Internet avant cette date : {deadline}. Sinon, l'application se fermera et ne se rouvrira qu'avec une connexion. Vos changements restent sur l'appareil.",

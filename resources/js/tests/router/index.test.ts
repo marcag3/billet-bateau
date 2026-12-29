@@ -19,6 +19,8 @@ vi.mock('../../layouts/AppProgramControlContextLayout.vue', () => ({ default: {}
 vi.mock('../../pages/AppProgramControlPanelPage.vue', () => ({ default: {} }));
 vi.mock('../../pages/AppProgramsPage.vue', () => ({ default: {} }));
 vi.mock('../../pages/AppLoginPage.vue', () => ({ default: {} }));
+vi.mock('../../pages/AppForgotPasswordPage.vue', () => ({ default: {} }));
+vi.mock('../../pages/AppResetPasswordPage.vue', () => ({ default: {} }));
 vi.mock('../../pages/AppProfilePage.vue', () => {
     throw new Error('Failed to fetch dynamically imported module');
 });
@@ -73,6 +75,28 @@ describe('old check-in context links', () => {
         expect(router.currentRoute.value.name).toBe('login');
         expect(router.currentRoute.value.query.redirect).toBe(`${controlPanel}?date=2026-08-01`);
     });
+});
+
+/** On a shared tablet, someone signs in or resets their password while the session of the person before is still open. */
+it.each(['/login', '/login?error=google_account_not_found', '/forgot-password', '/reset-password?token=t&email=luc@example.com'])(
+    'opens %s over an open session, rather than the app of the person before',
+    async (address) => {
+        auth.isSignedIn = true;
+        await router.push('/programs');
+
+        await router.push(address);
+
+        expect(router.currentRoute.value.fullPath).toBe(address);
+    },
+);
+
+it('leads from the setup of an installed app to the sign-in page, not to the app of the person before', async () => {
+    auth.isSignedIn = true;
+    await router.push('/programs');
+
+    await router.push('/setup');
+
+    expect(router.currentRoute.value.name).toBe('login');
 });
 
 describe('the program whose data are synced', () => {

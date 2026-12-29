@@ -364,7 +364,7 @@ class App:
         link = card.locator("a[href*='/programs/'][href*='-context']").first
         kept = f"{SESSIONS}/{self.network.servers['app']}-{email}.json"
         if again or not os.path.isdir(SESSIONS):
-            await self.context.clear_cookies()  # the login page sends away someone who is signed in
+            await self.context.clear_cookies()  # else the login page also offers to go on with the open session
             await self.fill_sign_in(email, password)
         else:
             tried = time_of(kept)

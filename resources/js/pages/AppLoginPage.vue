@@ -5,11 +5,29 @@
         :error-message="errorMessage"
     >
         <AppAlertBanner
-            v-if="showPasswordResetSuccess"
+            v-if="hasResetPassword"
             variant="info"
             class="mb-4"
         >
             {{ t('auth.passwordResetSuccess') }}
+        </AppAlertBanner>
+
+        <AppAlertBanner
+            v-if="isAppOpen"
+            variant="info"
+            class="wrap-anywhere"
+        >
+            {{ signedInName ? t('auth.openSession.named', { name: signedInName }) : t('auth.openSession.unnamed') }}
+            <div class="mt-2">
+                <q-btn
+                    outline
+                    no-caps
+                    color="primary"
+                    :label="signedInName ? t('auth.openSession.continueAs', { name: signedInName }) : t('auth.openSession.backToApp')"
+                    :disable="isSubmitting"
+                    @click="openRequestedPage"
+                />
+            </div>
         </AppAlertBanner>
 
         <AppAlertBanner
@@ -32,6 +50,7 @@
                 color="primary"
                 :label="t('auth.continueWithGoogle')"
                 class="full-width"
+                :loading="isLeavingForGoogle"
                 :disable="isSubmitting"
                 @click="signInWithGoogle"
             />
@@ -91,7 +110,9 @@ import { useRoute, useRouter } from 'vue-router';
 import { computed, onMounted, ref, watch } from 'vue';
 import { createLoginFormSchema, type LoginFormValues } from '../models/auth.validation';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
+import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { countUnsentWrites } from '../powersync/bootstrap';
+import { syncFacts } from '../powersync/sync-health-state';
 import { useAuthStore } from '../store/auth.store';
 import { describeError } from '../utilities/describe-error';
 import { getAppAuthConfig } from '../utilities/auth-config';
@@ -101,18 +122,21 @@ import AppAlertBanner from '../components/ui/AppAlertBanner.vue';
 import AppAuthFormLayout from '../components/ui/AppAuthFormLayout.vue';
 import AppForm from '../components/ui/AppForm.vue';
 import AppSubmitButton from '../components/ui/AppSubmitButton.vue';
+import { useConfirmDialog } from '../composables/useConfirmDialog';
 import { useSentence } from '../composables/useSentence';
 
 const authStore = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
+const { outboxPendingCount } = getAppPowerSyncContext();
+const { confirm } = useConfirmDialog();
 
 const remember = ref(true);
 const errorMessage = useSentence();
 const unsentWriteCount = ref(0);
 const googleOauthEnabled = getAppAuthConfig().google_oauth_enabled;
-const showPasswordResetSuccess = computed(() => route.query.reset === 'success');
+const hasResetPassword = route.query.reset === 'success';
 
 const oauthErrorMessages: Record<string, string> = {
     google_account_not_found: 'auth.googleAccountNotFound',
@@ -121,16 +145,39 @@ const oauthErrorMessages: Record<string, string> = {
     google_denied: 'auth.googleDenied',
 };
 
+const oauthErrorKey = oauthErrorMessages[String(route.query.error)];
+if (oauthErrorKey !== undefined) {
+    errorMessage.value = () => t(oauthErrorKey);
+}
+
+/**
+ * The app may be open for someone else: on a shared tablet, the session of the person before. Whoever is on this page
+ * reads it, and chooses.
+ */
+const isAppOpen = computed(() => {
+    // The store asks the browser, which Vue does not follow.
+    void syncFacts.value.isBrowserOnline;
+
+    return authStore.canAccessProtectedRoute();
+});
+const signedInName = computed(() => authStore.user?.name.trim() || authStore.user?.email);
+
 onMounted(() => {
-    const errorKey = typeof route.query.error === 'string' ? route.query.error : '';
-    const messageKey = oauthErrorMessages[errorKey];
-
-    if (messageKey) {
-        errorMessage.value = () => t(messageKey);
-    }
-
+    void forgetOutcome();
     void showUnsentWrites();
 });
+
+/** Out of the address once it is on the page: it must not come back with a page load or the Back button. */
+async function forgetOutcome(): Promise<void> {
+    const { error, reset, ...query } = route.query;
+
+    if (error !== undefined || reset !== undefined) {
+        await router.replace({ query });
+    }
+}
+
+// The session that is still open may send them meanwhile.
+watch(outboxPendingCount, () => void showUnsentWrites());
 
 async function showUnsentWrites(): Promise<void> {
     // The other tab is erasing them, with the agreement of the person.
@@ -145,13 +192,78 @@ async function showUnsentWrites(): Promise<void> {
     }
 }
 
-function signInWithGoogle() {
+/** Yes when the queue cannot be read: signing in with another account erases it. */
+async function hasUnsentWrites(): Promise<boolean> {
+    try {
+        return (await countUnsentWrites()) > 0;
+    } catch (error) {
+        console.error('The unsent writes could not be counted:', error);
+        return true;
+    }
+}
+
+let hasAcceptedLoss = false;
+
+/**
+ * Whether the sign-in can go on: asks first when it may erase changes of the session that is open. After an expired
+ * session, the banner is enough: the same person usually comes back.
+ *
+ * @param emailInput none when the account is chosen elsewhere
+ */
+async function mayReplaceSession(emailInput?: string): Promise<boolean> {
+    const isSamePerson =
+        emailInput !== undefined && emailInput.trim().toLowerCase() === authStore.user?.email.toLowerCase();
+
+    if (hasAcceptedLoss || isSamePerson || authStore.localUserId() === null || !(await hasUnsentWrites())) {
+        return true;
+    }
+
+    // Before the question: nobody should accept a loss for a sign-in that cannot happen.
+    if (!navigator.onLine) {
+        errorMessage.value = () => t('connection.serverUnreachable');
+        return false;
+    }
+
+    return new Promise((resolve) => {
+        confirm({
+            title: t('auth.signIn'),
+            message: t('auth.openSession.unsentChanges'),
+            okLabel: t('auth.openSession.signInAnyway'),
+            cancelLabel: t('auth.openSession.keepChanges'),
+            isDestructive: true,
+            onOk: () => {
+                hasAcceptedLoss = true;
+                resolve(true);
+            },
+            onCancel: () => resolve(false),
+        });
+    });
+}
+
+const isLeavingForGoogle = ref(false);
+
+async function signInWithGoogle(): Promise<void> {
+    if (isLeavingForGoogle.value) {
+        return;
+    }
+
     // The app would give way to the error page of the browser.
     if (!navigator.onLine) {
         errorMessage.value = () => t('connection.serverUnreachable');
         return;
     }
 
+    isLeavingForGoogle.value = true;
+    try {
+        if (await mayReplaceSession()) {
+            leaveForGoogle();
+        }
+    } finally {
+        isLeavingForGoogle.value = false;
+    }
+}
+
+function leaveForGoogle(): void {
     const redirectTarget =
         typeof route.query.redirect === 'string'
             ? router.resolve(sanitizeRedirectPath(route.query.redirect)).href
@@ -171,7 +283,7 @@ function signInWithGoogle() {
 }
 
 const validationSchema = computed(() => createLoginFormSchema(t));
-const { handleSubmit, defineField, isSubmitting } = useForm<LoginFormValues>({
+const { handleSubmit, defineField, isSubmitting, meta } = useForm<LoginFormValues>({
     validationSchema,
     initialValues: {
         email: import.meta.env.DEV ? 'test@example.com' : '',
@@ -186,6 +298,10 @@ const [password, passwordProps] = quasarField('password');
 
 const submitLogin = handleSubmit(async (values) => {
     errorMessage.value = '';
+
+    if (!(await mayReplaceSession(values.email))) {
+        return;
+    }
 
     try {
         await authStore.login({
@@ -206,14 +322,15 @@ async function openRequestedPage(): Promise<void> {
     );
 }
 
-/** The server confirmed a session that was still valid, or another tab signed in, perhaps while this page was loading. */
-watch(
-    () => authStore.isAuthenticated,
-    (isAuthenticated) => {
-        if (isAuthenticated && !isSubmitting.value) {
-            void openRequestedPage();
-        }
-    },
-    { immediate: true },
+/** Someone started to sign in here, perhaps not the person whose session is open. */
+const isSomeoneSigningIn = computed(
+    () => hasResetPassword || errorMessage.value !== '' || meta.value.dirty || isSubmitting.value,
 );
+
+/** The server confirmed a session that was still valid, or another tab signed in. */
+watch([() => authStore.isAuthenticated, isAppOpen], ([isAuthenticated], [, wasAppOpen]) => {
+    if (isAuthenticated && !wasAppOpen && !isSomeoneSigningIn.value) {
+        void openRequestedPage();
+    }
+});
 </script>

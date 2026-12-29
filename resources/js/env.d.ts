@@ -5,9 +5,7 @@ import "vue-router";
 
 declare module "vue-router" {
     interface RouteMeta {
-        /** Guest-only or auth-only flags use consistent naming. */
         requiresAuth?: boolean;
-        guestOnly?: boolean;
         /** Program-scoped sync + workspace shell. */
         requiresSelectedProgram?: boolean;
         /** PowerSync streams that must finish before page content is shown. */

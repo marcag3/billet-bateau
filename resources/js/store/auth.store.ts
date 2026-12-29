@@ -240,12 +240,18 @@ export const useAuthStore = defineStore("auth", {
             return false;
         },
         async login({ email, password, remember = false }) {
+            const previousUserId = this.localUserId();
             const user = await loginRequest({
                 email,
                 password,
                 remember,
             });
             this.markAuthenticated(user);
+
+            if (this.localUserId() !== previousUserId) {
+                // Without waiting for the next page: the person may have left the sign-in page, which opens it.
+                void bootstrapAppPowerSync();
+            }
         },
         async completeSetup({
             organizationName,

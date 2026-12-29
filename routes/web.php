@@ -32,8 +32,8 @@ Route::middleware(['web', EnsureApplicationIsInstalled::class])->group(function 
     });
 });
 
-// Not for guests only: the app may not know yet that a session is still open. `guest` would send it a page in place of
-// JSON, and would open the app of the earlier person for whoever signs in with Google.
+// None is for guests only: on a shared tablet, the session of the person before may still be open. `guest` would send whoever
+// signs in or resets their password to another page, and would answer the app with a redirect in place of JSON.
 Route::get('/setup/status', [InstallController::class, 'status'])->name('setup.status');
 Route::post('/setup', [InstallController::class, 'store'])
     ->name('setup.store');
@@ -57,24 +57,22 @@ Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void 
     });
 });
 
-Route::middleware('guest')->group(function (): void {
-    Route::get('/app/setup', function () {
+Route::get('/app/setup', function () {
+    return view('app');
+})->name('app.setup');
+
+Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void {
+    Route::get('/app/login', function () {
         return view('app');
-    })->name('app.setup');
+    })->name('app.login');
 
-    Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void {
-        Route::get('/app/login', function () {
-            return view('app');
-        })->name('app.login');
+    Route::get('/app/forgot-password', function () {
+        return view('app');
+    })->name('app.forgot-password');
 
-        Route::get('/app/forgot-password', function () {
-            return view('app');
-        })->name('app.forgot-password');
-
-        Route::get('/app/reset-password', function () {
-            return view('app');
-        })->name('app.reset-password');
-    });
+    Route::get('/app/reset-password', function () {
+        return view('app');
+    })->name('app.reset-password');
 });
 
 Route::middleware('auth:sanctum')->group(function (): void {

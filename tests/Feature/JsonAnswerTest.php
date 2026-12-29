@@ -41,15 +41,15 @@ class JsonAnswerTest extends TestCase
     }
 
     /**
-     * `guest` sends whoever is signed in to the page of the app, before the controller.
+     * `guest` redirects whoever is signed in, before the controller. On a shared tablet, that is often the session of the
+     * person before: whoever signs in or resets their password would land on another page without a word, and the app
+     * would get HTML in place of JSON.
      */
-    public function test_no_json_route_is_for_guests_only(): void
+    public function test_no_route_is_for_guests_only(): void
     {
         $router = $this->app->make(Router::class);
-        $jsonRoutes = array_filter($this->routes(), $this->answersJson(...));
 
-        $this->assertNotEmpty($jsonRoutes);
-        foreach ($jsonRoutes as $route) {
+        foreach ($this->routes() as $route) {
             $this->assertNotContains(RedirectIfAuthenticated::class, $router->gatherRouteMiddleware($route), $route->uri());
         }
     }

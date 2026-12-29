@@ -386,6 +386,7 @@ describe("another tab", () => {
 
         session = signedInAs("user-b");
         await otherTab.login({ email: "user-b@example.com", password: "secret" });
+        vi.mocked(bootstrapAppPowerSync).mockClear();
         await thisTab.followOtherTabs();
 
         expect(thisTab.localUserId()).toBe("user-b");
@@ -506,6 +507,37 @@ describe("an answer about the session before", () => {
         await expect(check).resolves.toBe(true);
         expect(thisTab.requiresReauthentication).toBe(false);
         expect(window.localStorage.getItem(AUTH_MARKER_STORAGE_KEY)).toBe("user-a");
+    });
+});
+
+describe("a sign-in over an open session", () => {
+    async function signInOverSession(answer: Answer) {
+        await useDeviceAs("user-a");
+        const auth = await coldStart(signedInAs("user-a"));
+        session = async (url) => (String(url).endsWith("/login") ? answer() : noContent());
+
+        return { auth, signIn: auth.login({ email: "b@example.com", password: "password" }) };
+    }
+
+    it("opens the data of the next person, whatever page they are on by then", async () => {
+        const { auth, signIn } = await signInOverSession(signedInAs("user-b"));
+        await signIn;
+
+        expect(auth.localUserId()).toBe("user-b");
+        expect(bootstrapAppPowerSync).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ["the same person", signedInAs("user-a")],
+        ["a wrong password", status(422)],
+        ["an answer that is lost", noNetwork],
+    ])("leaves the open data alone after %s", async (_name, answer) => {
+        const { auth, signIn } = await signInOverSession(answer);
+        await signIn.catch(() => undefined);
+
+        expect(auth.localUserId()).toBe("user-a");
+        expect(bootstrapAppPowerSync).not.toHaveBeenCalled();
+        expect(teardownAppPowerSync).not.toHaveBeenCalled();
     });
 });
 

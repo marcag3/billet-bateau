@@ -28,7 +28,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(AddContentSecurityPolicy::class);
         $middleware->statefulApi();
         $middleware->redirectGuestsTo('/app/login');
-        $middleware->redirectUsersTo('/app');
         $middleware->web(prepend: SetRequestLocale::class);
         $middleware->api(prepend: SetRequestLocale::class);
     })
