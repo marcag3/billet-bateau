@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
@@ -96,6 +97,34 @@ class TranslationFilesTest extends TestCase
                 "{$file}.{$key}",
             );
         }
+    }
+
+    /**
+     * Without a name here, Laravel says that of the column: « The selected guide id is invalid. »
+     */
+    public function test_every_column_has_a_name_in_both_languages(): void
+    {
+        $names = fn (string $locale): array => array_keys(File::getRequire(lang_path("{$locale}/validation.php"))['attributes']);
+
+        $this->assertSame($names('fr'), $names('en'));
+    }
+
+    /**
+     * @param  list<string>  $product
+     * @param  list<string>  $startDate
+     */
+    #[TestWith(['en', ['The product field must be a valid identifier.'], ['The start date field must be a valid date.']])]
+    #[TestWith(['fr', ['Le champ produit doit être un identifiant valide.'], ['Le champ date de début doit être une date valide.']])]
+    public function test_a_refusal_names_neither_the_column_nor_its_format(string $locale, array $product, array $startDate): void
+    {
+        app()->setLocale($locale);
+
+        $errors = Validator::make(
+            ['product_id' => 'x', 'start_date' => 'x'],
+            ['product_id' => 'ulid', 'start_date' => 'date_format:Y-m-d'],
+        )->errors();
+
+        $this->assertSame(['product_id' => $product, 'start_date' => $startDate], $errors->toArray());
     }
 
     /**

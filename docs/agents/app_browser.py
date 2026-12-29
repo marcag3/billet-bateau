@@ -861,7 +861,7 @@ def warn_about_unknown_texts():
         "resources/js/utilities/locales/*.ts",
         "resources/js/components/AppLanguageSwitcher.vue",
         "lang/*.json",
-        "lang/fr/*.php",
+        "lang/*/*.php",
         "database/seeders/LocalDemoSeeder.php",
     )
     app_source = "\n".join(open(file).read() for place in places for file in glob.glob(os.path.join(root, place)))

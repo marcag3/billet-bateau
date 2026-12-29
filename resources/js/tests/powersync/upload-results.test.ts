@@ -18,7 +18,7 @@ describe("parseUploadResults", () => {
                     op: "PUT",
                     status: "rejected",
                     errors: {
-                        guide_id: ["The selected guide id is invalid."],
+                        guide_id: ["The selected guide is invalid."],
                     },
                 },
             ],
@@ -28,7 +28,7 @@ describe("parseUploadResults", () => {
         expect(results[0]).toMatchObject({ status: "applied", warnings: [] });
         expect(results[1]?.status).toBe("rejected");
         expect(results[1]?.errors?.guide_id?.[0]).toBe(
-            "The selected guide id is invalid.",
+            "The selected guide is invalid.",
         );
     });
 

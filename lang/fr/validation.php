@@ -29,7 +29,7 @@ return [
     'current_password' => 'Le mot de passe est incorrect.',
     'date' => 'Le champ :attribute doit être une date valide.',
     'date_equals' => 'Le champ :attribute doit être une date égale au champ :date.',
-    'date_format' => 'Le champ :attribute doit respecter le format :format.',
+    'date_format' => 'Le champ :attribute doit être une date valide.',
     'decimal' => 'Le champ :attribute doit avoir :decimal décimales.',
     'declined' => 'Le champ :attribute doit être refusé.',
     'declined_if' => 'Le champ :attribute doit être refusé quand :other vaut :value.',

@@ -77,7 +77,7 @@ class RequestLocaleTest extends TestCase
             'transfer the ownership' => [
                 'POST', '/api/programs/{program}/transfer-ownership', [], true, 'user_id',
                 "Le champ membre de l'équipe est obligatoire.",
-                'The user id field is required.',
+                'The team member field is required.',
             ],
             'accept an invitation' => [
                 'POST', '/invite/{token}/accept',
@@ -98,7 +98,7 @@ class RequestLocaleTest extends TestCase
             'create a program' => [
                 'POST', '/api/programs', ['address' => ['city' => str_repeat('a', 121)]], true, 'address.city',
                 'Le champ ville ne peut pas dépasser 120 caractères.',
-                'The address.city field must not be greater than 120 characters.',
+                'The city field must not be greater than 120 characters.',
             ],
             'forgot password' => [
                 'POST', '/forgot-password', [], false, 'email',

@@ -266,7 +266,7 @@ class PowerSyncUploadBatchTest extends TestCase
         ]);
 
         $this->assertPowerSyncUploadRejected($response)
-            ->assertJsonPath('results.0.errors.guide_id.0', __('validation.exists', ['attribute' => 'guide id']));
+            ->assertJsonPath('results.0.errors.guide_id.0', 'The selected guide is invalid.');
 
         $this->assertDatabaseMissing('voyage_guide', ['id' => $pivotId]);
     }
