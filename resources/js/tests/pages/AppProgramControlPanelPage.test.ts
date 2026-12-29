@@ -73,8 +73,9 @@ function openPanel(trips: ReturnType<typeof trip>[]) {
     const tripCards = shallowRef(trips);
     const selectedDateYmd = ref('2026-06-15');
     const showFinishedTrips = ref(false);
+    const otherDayCards = shallowRef<typeof trips>([]);
     const findTripCard = (tripId: string) =>
-        tripCards.value.find((card) => card.trip.id === tripId) ?? null;
+        [...tripCards.value, ...otherDayCards.value].find((card) => card.trip.id === tripId) ?? null;
     mocks.board = {
         selectedDateYmd,
         todayYmd: ref('2026-06-15'),
@@ -97,7 +98,7 @@ function openPanel(trips: ReturnType<typeof trip>[]) {
     /** Time of the first card in view. */
     const firstInView = () => wrapper.findAll('section')[lane().scrollLeft / 300].attributes('id');
 
-    return { wrapper, tripCards, selectedDateYmd, showFinishedTrips, lane, firstInView };
+    return { wrapper, tripCards, otherDayCards, selectedDateYmd, showFinishedTrips, lane, firstInView };
 }
 
 describe('AppProgramControlPanelPage at 14:10', () => {
@@ -524,6 +525,28 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
         button('Ajouter un client sans réservation (2 places libres), départ de 14 h 30').click();
         await flushPromises();
         expect(document.querySelector('[aria-labelledby="walk-in-title"]')?.textContent).toContain(DATE);
+    });
+
+    it('keeps the trip of the sale and its time when the day changes, and when the trip moves', async () => {
+        const { tripCards, otherDayCards } = await openDay();
+        button('Ajouter un client sans réservation (2 places libres), départ de 14 h 30').click();
+        await flushPromises();
+        const sale = () => document.querySelector('[aria-labelledby="walk-in-title"]')?.textContent;
+        expect(sale()).toContain('Départ de 14 h 30');
+
+        const [card] = tripCards.value;
+        otherDayCards.value = [card];
+        tripCards.value = [];
+        await flushPromises();
+        expect(sale()).toContain('Départ de 14 h 30');
+        expect(sale()).toContain('2 places libres');
+
+        otherDayCards.value = [
+            { ...card, trip: { ...card.trip, scheduled_departure_at: trip('16:00').trip.scheduled_departure_at } },
+        ];
+        await flushPromises();
+        expect(sale()).toContain('Départ de 16 h');
+        expect(sale()).not.toContain("n'existe plus");
     });
 
     it.each([

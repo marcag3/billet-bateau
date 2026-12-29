@@ -48,7 +48,7 @@
         <AppControlPanelWalkInBookingDialog :open="walkInDialogOpen && ticketTypeOptions !== null"
             :ticket-type-options="rowsSoFar(ticketTypeOptions)" @update:open="walkInDialogOpen = $event"
             :format-ticket-type-price="formatTicketTypePrice" :booking-questions="bookingQuestions"
-            :departure="tripNames[walkInTripId]?.departure ?? ''" :unavailable-reason="walkInUnavailableReason"
+            :departure="walkInDeparture" :unavailable-reason="walkInUnavailableReason"
             :other-day-notice="otherDayNotice(walkInCard?.trip)"
             :seats="walkInCard?.seats ?? null" :ticket-constraints="walkInTicketConstraints"
             :suggest-guests="suggestGuests" @confirm="onConfirmWalkIn" />
@@ -312,6 +312,14 @@ const walkInTripId = ref("");
 
 /** Follows the live card: seats can be taken by another device while the form is being filled. */
 const { card: walkInCard, isReady: isWalkInCardReady } = followTripCard(walkInTripId);
+
+/** The names of the day know the other trips at the same time, but not a trip of another day. */
+const walkInDeparture = computed((): string => {
+    const id = walkInTripId.value;
+    const trips = walkInCard.value === null ? [] : [walkInCard.value.trip];
+    const names = tripNames.value[id] ?? controlPanelTripNames(trips, programTimezone.value, String(locale.value))[id];
+    return names?.departure ?? "";
+});
 
 /** The trip can leave, arrive or be cancelled on another device while the form is being filled. */
 const walkInUnavailableReason = computed((): string => {
