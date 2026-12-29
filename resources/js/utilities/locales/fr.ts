@@ -135,6 +135,7 @@ export default {
         replace: "Remplacer",
         remove: "Retirer",
         clear: "Effacer la sélection",
+        removeRefused: "Retirer le fichier refusé",
         invalidType: "Choisissez une image JPEG, PNG ou WebP.",
         tooLarge: "Cette image est trop lourde : 12 Mo au plus. Choisissez-en une plus légère, ou un JPEG.",
         unreadable: "Cette image est vide ou abîmée. Choisissez-en une autre.",

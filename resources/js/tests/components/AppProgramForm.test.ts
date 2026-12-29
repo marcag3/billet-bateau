@@ -10,7 +10,7 @@ import { createEmptyProgramEditFormValues } from '../../models/programs/programs
 import { quasarOptions } from '../../quasar.options';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
 import fr from '../../utilities/locales/fr';
-import { settleDialogs } from '../mocks/dialogs';
+import { button, settleDialogs } from '../mocks/dialogs';
 import { powerSyncContext } from '../mocks/powersync-context';
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
@@ -77,6 +77,12 @@ const addButton = (wrapper: VueWrapper) =>
 async function submit(wrapper: VueWrapper): Promise<void> {
     await wrapper.get('form').trigger('submit');
     await settleDialogs();
+}
+
+async function chooseTextFile(wrapper: VueWrapper): Promise<void> {
+    wrapper.findComponent({ name: 'QFile' }).vm.$emit('rejected', []);
+    await flushPromises();
+    expect(wrapper.text()).toContain(fr.imageUploadField.invalidType);
 }
 
 describe('the limits of the booking questions of a program', () => {
@@ -250,6 +256,19 @@ describe('the limits of the address and of the slug of a program', () => {
         );
     });
 
+    it('open the panel too when an image was refused at the same time, and move the focus to the first of the two', async () => {
+        const { wrapper, submitFn } = await mountForm([]);
+        const city = input(wrapper, fr.programsCreate.city);
+        await city.setValue('é'.repeat(121));
+        await chooseTextFile(wrapper);
+        await submit(wrapper);
+
+        expect(submitFn).not.toHaveBeenCalled();
+        expect(isPanelOpen(wrapper)).toBe(true);
+        expect(city.element.closest('.q-field')?.textContent).toContain(TOO_LONG_CITY);
+        expect(document.activeElement).toBe(city.element);
+    });
+
     it('keep their errors when another device changes another field, unless it corrects them', async () => {
         const { wrapper } = await mountForm([]);
         const errors = () => wrapper.findAll('.q-field--error [role="alert"]').map((error) => error.text());
@@ -300,12 +319,6 @@ describe('the image of a program', () => {
         await submit(wrapper);
     }
 
-    async function chooseTextFile(wrapper: VueWrapper): Promise<void> {
-        wrapper.findComponent({ name: 'QFile' }).vm.$emit('rejected', []);
-        await flushPromises();
-        expect(wrapper.text()).toContain(fr.imageUploadField.invalidType);
-    }
-
     it('takes the focus when the server refuses it during the submit', async () => {
         vi.mocked(uploadImageViaPresignedPut).mockRejectedValueOnce(new Error('413'));
         const { wrapper, submitFn } = await mountForm([]);
@@ -328,13 +341,21 @@ describe('the image of a program', () => {
         expect(document.activeElement).toBe(nameInput(wrapper).element);
     });
 
-    it('leaves the focus alone when the program is saved without the image that was refused before', async () => {
-        const { wrapper, submitFn } = await mountForm([]);
+    it.each([
+        ['new', null],
+        ['saved', []],
+    ])('stops the form when it was refused before, until the person removes it: %s program', async (_case, saved) => {
+        const { wrapper, submitFn } = await mountForm(saved);
+        await nameInput(wrapper).setValue('Quai');
         await chooseTextFile(wrapper);
         await submitFromName(wrapper);
 
+        expect(submitFn).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(image(wrapper).element);
+
+        button(fr.imageUploadField.removeRefused).click();
+        await submitFromName(wrapper);
         expect(submitFn).toHaveBeenCalledOnce();
-        expect(document.activeElement).toBe(nameInput(wrapper).element);
-        expect(wrapper.text()).toContain(fr.imageUploadField.invalidType);
+        expect(wrapper.text()).not.toContain(fr.imageUploadField.invalidType);
     });
 });

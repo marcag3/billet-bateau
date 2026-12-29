@@ -25,7 +25,7 @@
                 role="button"
                 tabindex="0"
                 :aria-label="dropzoneAriaLabel"
-                :aria-invalid="isToCorrect || undefined"
+                :aria-invalid="fieldError.length > 0 || undefined"
                 :aria-describedby="fieldError.length > 0 ? errorId : undefined"
                 @click="onDropzoneClick"
                 @keydown.enter.prevent="onDropzoneKeydown"
@@ -86,6 +86,17 @@
         <div v-else-if="isServerOutOfReach" class="text-caption text-grey-9" role="status">
             {{ t('imageUploadField.needsConnection') }}
         </div>
+        <q-btn
+            v-if="refusal.length > 0"
+            flat
+            dense
+            no-caps
+            class="self-start"
+            color="negative"
+            :label="t('imageUploadField.removeRefused')"
+            :disable="disabled || isUploading"
+            @click="refusal = ''"
+        />
 
         <q-file
             ref="fileInputRef"
@@ -95,7 +106,7 @@
             :max-files="1"
             :disable="disabled || isUploading"
             @update:model-value="onFileModelUpdated"
-            @rejected="setFieldError(() => t('imageUploadField.invalidType'))"
+            @rejected="refusal = () => t('imageUploadField.invalidType')"
         />
 
         <AppImageCropDialog
@@ -107,7 +118,7 @@
             :mime-type="cropSourceMimeType"
             @apply="onCropApplied"
             @cancel="onCropCancelled"
-            @unreadable="setFieldError(() => t('imageUploadField.unreadable'))"
+            @unreadable="refusal = () => t('imageUploadField.unreadable')"
             @hidden="onCropDialogHidden"
         />
     </section>
@@ -116,8 +127,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { QFile } from 'quasar';
-import { useSentence, type Sentence } from '../../composables/useSentence';
+import { useFormChild, type QFile } from 'quasar';
+import { useSentence } from '../../composables/useSentence';
 import { useServerOutOfReach } from '../../composables/useServerOutOfReach';
 import { isServerUnreachable } from '../../services/http.client';
 import { describeError } from '../../utilities/describe-error';
@@ -178,9 +189,14 @@ const pendingPreviewUrl = ref<string | null>(null);
 const isUploading = ref(false);
 const isDragOver = ref(false);
 const errorId = useId();
-const fieldError = useSentence();
-/** Until the form is saved without the refused image: else it would come back here after each save. */
-const isToCorrect = ref(false);
+/** Why the last file chosen is not in the field. The one chosen before it, if any, still is. */
+const refusal = useSentence();
+/** Why the image of the field is not on the server. The next save of the form tries again. */
+const sendingFailure = useSentence();
+const fieldError = computed(() => refusal.value || sendingFailure.value);
+// The form stops on a refused file, as on the `rules` of another field: saved without it, the person would think that
+// the image is there.
+useFormChild({ validate: () => refusal.value.length === 0, requiresQForm: true });
 const cropDialogOpen = ref(false);
 const cropSourceFile = ref<File | null>(null);
 const cropSourceFileName = ref('image.jpg');
@@ -264,16 +280,6 @@ const removeActionLabel = computed(() => {
     return t('imageUploadField.remove');
 });
 
-function setFieldError(sentence: Sentence): void {
-    fieldError.value = sentence;
-    isToCorrect.value = true;
-}
-
-function clearFieldError(): void {
-    fieldError.value = '';
-    isToCorrect.value = false;
-}
-
 function revokePendingPreview(): void {
     if (pendingPreviewUrl.value != null) {
         URL.revokeObjectURL(pendingPreviewUrl.value);
@@ -296,11 +302,11 @@ function clearPendingSelection(): void {
 
 function setPendingFile(file: File): void {
     if (file.size > IMAGE_MAX_SIZE_BYTES) {
-        setFieldError(() => t('imageUploadField.tooLarge'));
+        refusal.value = () => t('imageUploadField.tooLarge');
         return;
     }
 
-    clearPendingSelection();
+    clearSelection();
     pendingUploadFile.value = file;
     pendingPreviewUrl.value = URL.createObjectURL(file);
 }
@@ -335,16 +341,15 @@ function onDragOver(): void {
 
 function ingestFile(file: File): void {
     if (!fileMatchesAccept(file, props.accept)) {
-        setFieldError(() => t('imageUploadField.invalidType'));
+        refusal.value = () => t('imageUploadField.invalidType');
         return;
     }
 
     if (file.size === 0) {
-        setFieldError(() => t('imageUploadField.unreadable'));
+        refusal.value = () => t('imageUploadField.unreadable');
         return;
     }
 
-    clearFieldError();
     fileModel.value = null;
 
     if (!props.croppable) {
@@ -393,9 +398,7 @@ function onDrop(event: DragEvent): void {
 
 function onRemove(): void {
     if (hasPendingSelection.value) {
-        clearPendingSelection();
-        fileModel.value = null;
-        clearFieldError();
+        clearSelection();
         emit('cleared');
         return;
     }
@@ -410,7 +413,6 @@ async function runUpload(presignUrl: string): Promise<ImageDirectUploadResult | 
 
     const file = pendingUploadFile.value;
     if (!(file instanceof File)) {
-        isToCorrect.value = false;
         return null;
     }
 
@@ -422,18 +424,16 @@ async function runUpload(presignUrl: string): Promise<ImageDirectUploadResult | 
     try {
         const result = await uploadImageViaPresignedPut(file, presignUrl);
         emit('uploaded', result);
-        clearPendingSelection();
-        fileModel.value = null;
-        clearFieldError();
+        clearSelection();
         return result;
     } catch (error: unknown) {
         if (isServerUnreachable(error)) {
             // The form around this field is saved: its own message must say what is left to do.
             const sentence = () => t('imageUploadField.notSent');
-            setFieldError(sentence);
+            sendingFailure.value = sentence;
             throw new UserFacingError(sentence(), { cause: error });
         }
-        setFieldError(() => describeError(error, t('imageUploadField.uploadFailed')));
+        sendingFailure.value = () => describeError(error, t('imageUploadField.uploadFailed'));
         throw error;
     } finally {
         isUploading.value = false;
@@ -450,7 +450,8 @@ async function uploadIfNeeded(override?: {
 function clearSelection(): void {
     clearPendingSelection();
     fileModel.value = null;
-    clearFieldError();
+    refusal.value = '';
+    sendingFailure.value = '';
 }
 
 onBeforeUnmount(() => {

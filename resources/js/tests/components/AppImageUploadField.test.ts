@@ -3,7 +3,9 @@ import { mount, flushPromises } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import lang from 'quasar/lang/en-US';
+import { h } from 'vue';
 import AppImageUploadField from '../../components/molecules/AppImageUploadField.vue';
+import AppForm from '../../components/ui/AppForm.vue';
 import { readSyncError } from '../../powersync/sync-error';
 import { recordSyncFacts } from '../../powersync/sync-health-state';
 import { ServerUnreachableError } from '../../services/http.client';
@@ -22,7 +24,8 @@ vi.mock('../../utilities/image-uploader', () => ({
 }));
 
 describe('AppImageUploadField', () => {
-    let wrapper: VueWrapper<InstanceType<typeof AppImageUploadField>> | null = null;
+    let wrapper: VueWrapper | null = null;
+    const save = vi.fn();
     const createObjectUrl = vi.fn(() => 'blob:test-preview');
     const revokeObjectUrl = vi.fn();
 
@@ -48,19 +51,27 @@ describe('AppImageUploadField', () => {
     function mountField(
         extraProps: Record<string, unknown> = {},
     ): VueWrapper<InstanceType<typeof AppImageUploadField>> {
-        wrapper = mount(AppImageUploadField, {
-            props: {
-                label: 'Upload',
-                presignUrl: '/api/presign',
-                croppable: false,
-                ...extraProps,
-            },
+        const props = { label: 'Upload', presignUrl: '/api/presign', croppable: false, ...extraProps };
+        wrapper = mount(AppForm, {
+            props: { onSubmit: save },
+            slots: { default: () => h(AppImageUploadField, props) },
             global: {
                 plugins: [[Quasar, { lang }]],
             },
         });
-        return wrapper;
+        return wrapper.findComponent(AppImageUploadField);
     }
+
+    /** Whether the form around the field was saved. */
+    async function submit(): Promise<boolean> {
+        save.mockClear();
+        await wrapper!.trigger('submit');
+        await flushPromises();
+        return save.mock.calls.length > 0;
+    }
+
+    const removeRefused = (mounted: ReturnType<typeof mountField>) =>
+        mounted.findAll('button').find((button) => button.text() === 'imageUploadField.removeRefused');
 
     /** Only says that it is large: comparing real megabytes takes seconds. */
     function imageOf(size: number, name: string, type: string): File {
@@ -120,7 +131,7 @@ describe('AppImageUploadField', () => {
 
     it('gives the focus to the name of the field once the image is removed: Enter pressed twice opens nothing', async () => {
         const mounted = mountField();
-        document.body.append(mounted.element);
+        document.body.append(wrapper!.element);
         mounted.findComponent({ name: 'QFile' }).vm.$emit('update:modelValue', imageOf(10, 'a.png', 'image/png'));
         await flushPromises();
         const removeButton = mounted.findAll('button').find((button) => button.text() === 'imageUploadField.clear')!;
@@ -172,16 +183,85 @@ describe('AppImageUploadField', () => {
         expect(control.attributes()).not.toHaveProperty('aria-describedby');
     });
 
-    it('no longer counts as an error to correct once the form is saved without the refused image, but still says why', async () => {
-        const mounted = mountField();
-        const control = mounted.get('[role="button"][aria-label="Upload"]');
-        await choose(mounted, new File(['binary'], 'notes.txt', { type: 'text/plain' }));
-
-        await mounted.vm.uploadIfNeeded();
+    it.each<[string, (mounted: ReturnType<typeof mountField>) => Promise<unknown> | void]>([
+        ['of a wrong type', (mounted) => choose(mounted, new File(['x'], 'notes.txt', { type: 'text/plain' }))],
+        ['that the file picker refuses', (mounted) => mounted.findComponent({ name: 'QFile' }).vm.$emit('rejected', [])],
+        ['that is empty', (mounted) => choose(mounted, new File([], 'a.jpg', { type: 'image/jpeg' }))],
+        ['that is damaged', (mounted) => mounted.findComponent({ name: 'AppImageCropDialog' }).vm.$emit('unreadable')],
+        ['too large once cropped', (mounted) => mounted.findComponent({ name: 'AppImageCropDialog' }).vm.$emit('apply', imageOf(12_582_913, 'a.png', 'image/png'))],
+    ])('stops the form on a file %s, until it is removed', async (_which, refuse) => {
+        const mounted = mountField({ croppable: true });
+        await refuse(mounted);
         await flushPromises();
 
-        expect(control.attributes()).not.toHaveProperty('aria-invalid');
-        expect(mounted.get(`[id="${control.attributes('aria-describedby')}"]`).text()).toBe('imageUploadField.invalidType');
+        expect(await submit()).toBe(false);
+        expect(mounted.find('[role="alert"]').exists()).toBe(true);
+
+        await removeRefused(mounted)!.trigger('click');
+        expect(mounted.find('[role="alert"]').exists()).toBe(false);
+        expect(removeRefused(mounted)).toBeUndefined();
+        expect(await submit()).toBe(true);
+    });
+
+    it('keeps the image chosen before when the refused one is removed, and gives the focus to the name of the field', async () => {
+        const mounted = mountField();
+        document.body.append(wrapper!.element);
+        await choose(mounted, imageOf(10, 'good.png', 'image/png'));
+        await choose(mounted, new File(['x'], 'notes.txt', { type: 'text/plain' }));
+        const remove = removeRefused(mounted)!;
+        remove.element.focus();
+        await remove.trigger('click');
+        await flushPromises();
+
+        expect(document.activeElement?.textContent?.trim()).toBe('Upload');
+        await mounted.vm.uploadIfNeeded();
+        expect(vi.mocked(uploadImageViaPresignedPut).mock.calls[0]?.[0].name).toBe('good.png');
+    });
+
+    it('still stops the form when the crop of another image is cancelled', async () => {
+        const mounted = mountField({ croppable: true });
+        await choose(mounted, new File(['x'], 'notes.txt', { type: 'text/plain' }));
+        await choose(mounted, imageOf(10, 'good.png', 'image/png'));
+        const cropDialog = mounted.findComponent({ name: 'AppImageCropDialog' });
+        cropDialog.vm.$emit('cancel');
+        await flushPromises();
+
+        expect(mounted.get('[role="alert"]').text()).toBe('imageUploadField.invalidType');
+        expect(await submit()).toBe(false);
+
+        cropDialog.vm.$emit('apply', imageOf(10, 'good.png', 'image/png'));
+        await flushPromises();
+        expect(await submit()).toBe(true);
+    });
+
+    it('lets the form be saved again after a sending that failed, and says it again once a refused file is removed', async () => {
+        const mounted = mountField();
+        await choose(mounted, imageOf(10, 'good.png', 'image/png'));
+        vi.mocked(uploadImageViaPresignedPut).mockRejectedValueOnce(new ServerUnreachableError('/api/presign'));
+        await expect(mounted.vm.uploadIfNeeded()).rejects.toThrow('imageUploadField.notSent');
+        await flushPromises();
+        expect(removeRefused(mounted)).toBeUndefined();
+        expect(await submit()).toBe(true);
+
+        await choose(mounted, new File(['x'], 'notes.txt', { type: 'text/plain' }));
+        expect(mounted.get('[role="alert"]').text()).toBe('imageUploadField.invalidType');
+        expect(await submit()).toBe(false);
+
+        await removeRefused(mounted)!.trigger('click');
+        expect(mounted.get('[role="alert"]').text()).toBe('imageUploadField.notSent');
+        expect(await submit()).toBe(true);
+    });
+
+    it('frees the form when it moves to another row', async () => {
+        const mounted = mountField();
+        await choose(mounted, new File(['x'], 'notes.txt', { type: 'text/plain' }));
+        expect(await submit()).toBe(false);
+
+        mounted.vm.clearSelection();
+        await flushPromises();
+
+        expect(mounted.find('[role="alert"]').exists()).toBe(false);
+        expect(await submit()).toBe(true);
     });
 
     it('refuses an empty file', async () => {

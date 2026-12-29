@@ -1,5 +1,5 @@
 <template>
-    <AppForm @submit="submit">
+    <AppForm @submit="submit" @refused="openAddressToCorrect">
         <div class="column gap-4">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -215,7 +215,7 @@ const form = useForm<
     validationSchema,
     initialValues: initialValues.value,
 });
-const { handleSubmit, defineField, meta, isSubmitting } = form;
+const { handleSubmit, defineField, errors, meta, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 
@@ -287,13 +287,15 @@ async function finalizeBannerAfterPersistence(programId: string): Promise<void> 
 
 const submit = handleSubmit(
     (values) => (Object.keys(bookingQuestionIssues.value).length > 0 ? undefined : save(values)),
-    ({ errors }) => {
-        // A field of a closed panel cannot take the focus.
-        if (Object.keys(errors).some((path) => path.startsWith("address."))) {
-            isAddressOpen.value = true;
-        }
-    },
+    openAddressToCorrect,
 );
+
+/** A field of a closed panel cannot take the focus. */
+function openAddressToCorrect(): void {
+    if (Object.keys(errors.value).some((path) => path.startsWith("address."))) {
+        isAddressOpen.value = true;
+    }
+}
 
 async function save(values: ProgramCreateFormValues | ProgramEditFormValues): Promise<void> {
     const bookingQuestions = parseBookingQuestionsInput(bookingQuestionRows.value);
