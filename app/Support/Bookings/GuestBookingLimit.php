@@ -3,7 +3,6 @@
 namespace App\Support\Bookings;
 
 use App\Models\Booking;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,7 +20,7 @@ final class GuestBookingLimit
      */
     public static function assertNotReached(string $email, ?string $locale = null): void
     {
-        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['booking-email|'.$email]);
+        BookingLock::name('booking-email|'.$email);
 
         $maxActive = (int) config('bookings.max_active_per_customer');
 

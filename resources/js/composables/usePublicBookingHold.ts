@@ -19,7 +19,7 @@ export function usePublicBookingHold(
 
     async function request(url: string, body: Record<string, unknown> = {}): Promise<CreatedBookingPayload> {
         const { data } = (await postPublicJson(url, { token: token.value, ...body })) as { data: CreatedBookingPayload };
-        return { ...data, guest_token: token.value, was_already_made: booking.value.was_already_made };
+        return data;
     }
 
     /** Without an answer, what the page shows stays. */

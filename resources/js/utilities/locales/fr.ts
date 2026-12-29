@@ -549,8 +549,9 @@ export default {
         departedBody:
             "Votre réservation n'était pas confirmée au départ. Vous pouvez réserver une autre sortie.",
         alreadyMade:
-            "Votre demande précédente avait bien été enregistrée : voici votre réservation. Ce que vous avez changé depuis n'y est pas.",
-        alreadyMadeChange: "Une fois confirmée, vous pouvez la changer ou l'annuler dans « Mes réservations ».",
+            "Votre demande avait bien été enregistrée. Vérifiez la réservation : un changement fait ensuite dans le formulaire n'y est pas.",
+        alreadyMadeChange: "Une réservation confirmée se change ou s'annule dans « Mes réservations ».",
+        alreadyMadeEnded: "Votre demande avait bien été enregistrée, mais cette réservation a pris fin depuis.",
         successTitle: "Réservation confirmée",
         successEmailSent: "Nous avons envoyé une confirmation à {email}.",
         bookAnother: "Réserver une autre sortie",

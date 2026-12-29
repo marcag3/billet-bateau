@@ -114,7 +114,7 @@ final class PublicBookingHoldAction
 
     private function find(#[\SensitiveParameter] string $token): Booking
     {
-        return Booking::withTrashed()->where('guest_token_hash', Booking::hashGuestToken($token))->firstOrFail();
+        return Booking::findByGuestToken($token) ?? throw (new ModelNotFoundException)->setModel(Booking::class);
     }
 
     /**

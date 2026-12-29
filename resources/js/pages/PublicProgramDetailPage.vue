@@ -92,7 +92,6 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { bookingOptions, store } from '../actions/App/Http/Controllers/Api/PublicBookingController';
-import { show as showHold } from '../actions/App/Http/Controllers/Api/PublicBookingHoldController';
 import { show } from '../routes/api/public/programs';
 import AppArrivalNotice from '../components/molecules/AppArrivalNotice.vue';
 import PublicBookingSummary from '../components/molecules/PublicBookingSummary.vue';
@@ -107,15 +106,16 @@ import { JsonRequestError, requestErrorStatus } from '../services/http.client';
 import { fetchPublicJson, postPublicJson } from '../services/publicApi';
 import { useCustomerPrefill } from '../composables/useCustomerPrefill';
 import { useCustomerSession } from '../composables/useCustomerSession';
+import { RECOVERY_LIMIT_MS, usePublicBookingRequest } from '../composables/usePublicBookingRequest';
 import { usePublicBookingSteps } from '../composables/usePublicBookingSteps';
 import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { useSentence } from '../composables/useSentence';
 import { cleanText } from '../utilities/clean-text';
 import { describeError } from '../utilities/describe-error';
-import { drawGuestToken } from '../utilities/guest-token';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { GUEST_ANSWER_MAX_LENGTH, validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
+import { isComingBooking } from '../utilities/public-booking-status';
 import { keepPublicBooking, readKeptPublicBooking } from '../utilities/public-booking-storage';
 import {
     countedTicketQuantities,
@@ -156,7 +156,8 @@ type PublicProgram = {
 };
 
 const { t, locale } = useI18n();
-const { customer, isKnown: isCustomerKnown } = useCustomerSession();
+const { customer, isKnown: isCustomerKnown, waitUntilKnown } = useCustomerSession();
+const { sent: sentRequest, isFrom, start: startRequest, findBooking } = usePublicBookingRequest();
 const { prefill, loadPrefill, forgetPrefill } = useCustomerPrefill(() => props.identifier);
 const {
     requestedTripId,
@@ -199,11 +200,6 @@ const bookings = ref<CreatedBookingPayload[]>([]);
 const createdBooking = computed(
     (): CreatedBookingPayload | null => bookings.value.find(({ id }) => id === requestedBookingId.value) ?? null,
 );
-/**
- * Secret of the request to book that the server may have accepted, although its answer was lost. Every other try sends
- * it again, so that the guest gets that booking and not a second one. Empty once the server answered.
- */
-const unansweredToken = ref('');
 /** Email of the account that the contact and the bookings belong to, null without one, undefined while unknown. */
 const account = ref<string | null | undefined>();
 const customAnswers = ref<string[]>([]);
@@ -364,32 +360,32 @@ async function fetchBookingOptions(): Promise<BookingOptionsPayload> {
     return data;
 }
 
-/** Only for the answer that says whether an earlier request booked: the page goes on without it. */
-const RECOVERY_LIMIT_MS = 5000;
+/** Whoever fills the form, or the customer signed in while it is empty. */
+function currentGuest() {
+    return {
+        name: String(contactName.value || customer.value?.name || ''),
+        email: String(contactEmail.value || customer.value?.email || ''),
+        account: account.value,
+    };
+}
 
 /**
  * Shows the booking of the request without an answer, if it made one. Before anything that would mislead the guest
  * meanwhile: the seats of this booking look taken by someone else, and another try can be refused before the server
  * looks for it.
  *
- * @returns false without a booking, or without an answer
+ * @returns false without a booking of this guest, or without an answer
  */
 async function recoverBooking(): Promise<boolean> {
-    const token = unansweredToken.value;
-    if (token === '') {
+    if (!isFrom(currentGuest())) {
         return false;
     }
-    try {
-        const signal = AbortSignal.timeout(RECOVERY_LIMIT_MS);
-        const { data } = (await postPublicJson(showHold.url(), { token }, { signal })) as { data: CreatedBookingPayload };
-        if (unansweredToken.value !== token) {
-            return false;
-        }
-        await finishBooking({ ...data, guest_token: token, was_already_made: true });
-        return true;
-    } catch {
+    const booking = await findBooking();
+    if (booking === null || !isFrom(currentGuest())) {
         return false;
     }
+    await finishBooking(booking, true);
+    return true;
 }
 
 /** Seats go and trips leave while the guest chooses. Without an answer, what is there stays. */
@@ -413,7 +409,7 @@ async function load(): Promise<void> {
     isLoading.value = true;
     loadedIdentifier.value = '';
     program.value = null;
-    unansweredToken.value = '';
+    sentRequest.value = null;
     bookingOptionsData.value = null;
     noticeKey.value = '';
     submitError.value = '';
@@ -444,7 +440,12 @@ async function load(): Promise<void> {
     } else {
         program.value = programResult.value.data;
         restoreBooking(optionsResult.value);
-        if (createdBooking.value === null) {
+        if (createdBooking.value === null && sentRequest.value !== null) {
+            await waitUntilKnown(RECOVERY_LIMIT_MS);
+            if (identifier !== props.identifier) {
+                return;
+            }
+            followAccount();
             await recoverBooking();
         }
         if (identifier !== props.identifier) {
@@ -464,7 +465,7 @@ function restoreBooking(options: BookingOptionsPayload): void {
     lastTripId.value = requestedTripId.value || (kept?.tripId ?? '');
     bookings.value = kept?.bookings ?? [];
     changedFields.value = kept?.changedFields ?? [];
-    unansweredToken.value = kept?.unansweredToken ?? '';
+    sentRequest.value = kept?.sentRequest ?? null;
     setContact(kept?.contact ?? BLANK_CONTACT);
     applyBookingOptions(options, kept?.ticketQuantities ?? {}, kept?.answers ?? {});
 }
@@ -482,7 +483,7 @@ function keepBooking(): void {
         },
         answers: answersByQuestion(),
         changedFields: changedFields.value,
-        unansweredToken: unansweredToken.value,
+        sentRequest: sentRequest.value,
         bookings: bookings.value,
     });
 }
@@ -570,8 +571,7 @@ const book = handleSubmit(async (values) => {
         tripTicketTypeOptions.value.map(({ id }) => [id, countedQuantities.value[id] ?? 0]),
     );
 
-    const isFirstTry = unansweredToken.value === '';
-    const token = isFirstTry ? drawGuestToken() : unansweredToken.value;
+    const token = startRequest(currentGuest());
     const payload: Record<string, unknown> = {
         guest_token: token,
         trip_id: String(trip.id),
@@ -587,35 +587,26 @@ const book = handleSubmit(async (values) => {
         payload.custom_answers = customQuestions.value.map((_, index) => cleanText(String(customAnswers.value[index])));
     }
 
-    // Kept before it leaves: the guest may close or reload the page before the answer.
-    unansweredToken.value = token;
+    // Kept before it leaves: the guest may reload the page before the answer.
     keepBooking();
+    /** Not for another program, another guest, or a booking recovered meanwhile. */
+    const isWaiting = (): boolean => sentRequest.value?.token === token && isFrom(currentGuest());
 
     try {
         const j = await postPublicJson(store.url(props.identifier), payload);
-        // Another program, another guest, or a booking recovered meanwhile.
-        if (unansweredToken.value !== token) {
+        if (!isWaiting()) {
             return;
         }
         if (j && typeof j === 'object' && 'data' in j && (j as { data: unknown }).data) {
-            const booking = (j as { data: CreatedBookingPayload }).data;
-            // A browser also sends a request again by itself, which the guest does not know.
-            await finishBooking({ ...booking, was_already_made: booking.was_already_made === true && !isFirstTry });
+            const { was_already_made, ...booking } = (j as { data: CreatedBookingPayload & { was_already_made: boolean } }).data;
+            await finishBooking(booking, was_already_made);
         } else {
             submitError.value = () => t('publicBooking.bookFailed');
         }
     } catch (error) {
-        const status = requestErrorStatus(error);
-        // Too many requests: the browser may have sent the first one several times by itself.
-        const isRefusal = status !== null && status < 500 && status !== 429;
-        if (status === 429 || (isRefusal && !isFirstTry)) {
-            await recoverBooking();
-        }
-        if (unansweredToken.value !== token) {
+        // Whatever the error, an earlier try may have booked, even one that the browser sent by itself.
+        if ((requestErrorStatus(error) !== null && (await recoverBooking())) || !isWaiting()) {
             return;
-        }
-        if (isRefusal && isFirstTry) {
-            unansweredToken.value = '';
         }
         if (!(error instanceof JsonRequestError && showRefusedFields(error.fieldErrors))) {
             // Only the program can be missing: a trip or a ticket type that is gone is a refused field.
@@ -657,23 +648,38 @@ function normalizeEmail(email: string): string {
     return cleanText(email).toLowerCase();
 }
 
-/** The guest may have left the page, or gone back, before the answer. */
-async function finishBooking(booking: CreatedBookingPayload): Promise<void> {
-    unansweredToken.value = '';
-    bookings.value = [...bookings.value, booking];
+/**
+ * The guest may have left the page, or gone back, before the answer. The form stays for another try when the booking
+ * ended before they saw it.
+ */
+async function finishBooking(booking: CreatedBookingPayload, isToCheck: boolean): Promise<void> {
+    const guest_token = sentRequest.value?.token;
+    sentRequest.value = null;
+    bookings.value = [...bookings.value, { ...booking, guest_token, is_to_check: isToCheck }];
     if (!hasLeft) {
         await showBooking(booking.id);
     }
-    lastTripId.value = '';
-    ticketQuantities.value = {};
-    eraseContact();
-    // The booking just made is now the last one.
-    forgetPrefill();
+    if (isComingBooking(booking)) {
+        lastTripId.value = '';
+        ticketQuantities.value = {};
+        eraseContact();
+        // The booking just made is now the last one.
+        forgetPrefill();
+    }
     keepBooking();
 }
 
 function updateBooking(booking: CreatedBookingPayload): void {
-    bookings.value = bookings.value.map((kept) => (kept.id === booking.id ? booking : kept));
+    bookings.value = bookings.value.map((kept) =>
+        kept.id === booking.id
+            ? {
+                  ...booking,
+                  guest_token: kept.guest_token,
+                  // A new address may be the change that was missing.
+                  is_to_check: kept.is_to_check && booking.contact_email === kept.contact_email,
+              }
+            : kept,
+    );
 }
 
 function onBookAnother(): void {
@@ -701,8 +707,8 @@ watch(requestedTripId, (id) => {
 });
 
 /** Another guest of this device must not see the contact and the bookings of the one before. */
-watch([isReady, isCustomerKnown, customer], () => {
-    if (!isReady.value || !isCustomerKnown.value) {
+function followAccount(): void {
+    if (!isCustomerKnown.value) {
         return;
     }
     const current = customer.value === null ? null : normalizeEmail(customer.value.email);
@@ -710,12 +716,17 @@ watch([isReady, isCustomerKnown, customer], () => {
         /** Typed before signing in with this address. */
         const isOwn = (email: string): boolean => account.value === null && normalizeEmail(email) === current;
         if (!isOwn(contactEmail.value)) {
-            unansweredToken.value = '';
             eraseContact();
         }
         bookings.value = bookings.value.filter((booking) => isOwn(booking.contact_email));
     }
     account.value = current;
+}
+
+watch([isReady, isCustomerKnown, customer], () => {
+    if (isReady.value) {
+        followAccount();
+    }
 });
 
 /** Booking with the address of the account skips the confirmation email. */
@@ -763,7 +774,7 @@ watch(
         country,
         customAnswers,
         changedFields,
-        unansweredToken,
+        sentRequest,
         bookings,
     ],
     () => {

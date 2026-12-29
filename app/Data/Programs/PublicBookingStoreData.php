@@ -18,6 +18,8 @@ final class PublicBookingStoreData extends Data
      * @param  list<string>  $custom_answers
      */
     public function __construct(
+        /** Secret drawn by the device: it names the request when it is sent again, and later proves who booked. */
+        #[\SensitiveParameter] public string $guest_token,
         public string $trip_id,
         public array $ticket_quantities,
         public string $contact_name,
@@ -26,8 +28,6 @@ final class PublicBookingStoreData extends Data
         public ?string $contact_phone = null,
         public ?array $custom_answers = null,
         public ?string $locale = null,
-        /** Drawn by the device that books, which sends the same one again when it got no answer. */
-        #[\SensitiveParameter] public ?string $guest_token = null,
     ) {}
 
     /**
@@ -36,6 +36,8 @@ final class PublicBookingStoreData extends Data
     public static function rules(?ValidationContext $context = null): array
     {
         return [
+            // First: a page still open from before it was sent shows only the first refusal.
+            'guest_token' => ['required', 'string', 'regex:/^[A-Za-z0-9]{64}$/D'],
             'trip_id' => ['required', 'ulid'],
             'ticket_quantities' => ['required', 'array'],
             'ticket_quantities.*' => ['integer', 'min:0'],
@@ -46,7 +48,14 @@ final class PublicBookingStoreData extends Data
             'custom_answers' => ['sometimes', 'nullable', 'array', 'max:20'],
             'custom_answers.*' => ['string', 'min:1', 'max:255'],
             'locale' => ['sometimes', 'nullable', 'string', 'in:en,fr'],
-            'guest_token' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Za-z0-9]{64}$/D'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function messages(): array
+    {
+        return ['guest_token.required' => __('This page is out of date. Reload it and try again.')];
     }
 }

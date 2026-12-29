@@ -223,6 +223,14 @@ class Booking extends Model
         return hash('sha256', $token);
     }
 
+    /**
+     * The booking that this device made, cancelled or not.
+     */
+    public static function findByGuestToken(#[\SensitiveParameter] string $token): ?self
+    {
+        return self::withTrashed()->where('guest_token_hash', self::hashGuestToken($token))->first();
+    }
+
     public static function hashCancelToken(#[\SensitiveParameter] string $token): string
     {
         return hash('sha256', $token);

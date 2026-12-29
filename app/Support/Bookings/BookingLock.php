@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\Program;
 use App\Models\Trip;
 use App\Models\Voyage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -14,6 +15,14 @@ use Illuminate\Validation\ValidationException;
  */
 final class BookingLock
 {
+    /**
+     * Waits for whoever holds the same name, for what has no row to lock yet. Comes before the rows.
+     */
+    public static function name(string $name): void
+    {
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [$name]);
+    }
+
     /**
      * Nobody can join or leave these trips meanwhile.
      */

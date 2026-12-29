@@ -5,6 +5,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const sentBookingRequestSchema = z.object({
+    /** Secret that names the request. */
+    token: z.string(),
+    name: z.string(),
+    email: z.string(),
+    /** Email of the customer account in use, null without one, absent while unknown. */
+    account: z.string().nullable().optional(),
+});
+
+/** A request to book, and who sent it. */
+export type SentBookingRequest = z.infer<typeof sentBookingRequestSchema>;
+
 const keptPublicBookingSchema = z.object({
     /** Email of the customer account in use, null without one, absent while unknown. */
     account: z.string().nullable().optional(),
@@ -21,8 +33,8 @@ const keptPublicBookingSchema = z.object({
     answers: z.record(z.string(), z.string()),
     /** Contact fields and questions that the guest filled, chose or erased. Absent from an older version of the page. */
     changedFields: z.array(z.string()).optional(),
-    /** Secret of a request to book that got no answer: the server may have accepted it. */
-    unansweredToken: z.string().optional(),
+    /** The one that no booking answered to yet, null without one. Absent from an older version of the page. */
+    sentRequest: sentBookingRequestSchema.nullable().optional(),
     /** Those made since the tab was opened, for their final page. */
     bookings: z.array(
         z.custom<CreatedBookingPayload>(

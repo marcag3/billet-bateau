@@ -91,6 +91,7 @@ class PublicBookingCancelApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/cancel-flow/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 2],
             'contact_name' => 'Alex River',

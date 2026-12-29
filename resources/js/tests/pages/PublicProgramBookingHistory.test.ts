@@ -248,7 +248,7 @@ describe('booking steps in the history of the browser', () => {
         expect(field('Allergies?').element.value).toBe('None');
         expect(pageText()).toContain('Tour trip-1');
         await book();
-        expect(postPublicJsonMock).toHaveBeenCalledExactlyOnceWith(
+        expect(postPublicJsonMock).toHaveBeenCalledWith(
             expect.any(String),
             expect.objectContaining({ trip_id: 'trip-1', ticket_quantities: { Adult: 2 }, custom_answers: ['None'] }),
         );
@@ -387,7 +387,7 @@ describe('booking steps in the history of the browser', () => {
 
         await reload();
         expect(pageText()).toContain('Booking confirmed');
-        expect(postPublicJsonMock).toHaveBeenCalledTimes(1);
+        expect(postPublicJsonMock.mock.calls.filter(([path]) => String(path).endsWith('/harbor/bookings'))).toHaveLength(1);
 
         await travel(-1);
         expect(quantity()).toBe('0');
@@ -511,12 +511,12 @@ describe('booking steps in the history of the browser', () => {
 
     describe('when the answer of the server is lost', () => {
         const BOOK = '/api/public/programs/harbor/bookings';
-        const HOLD = '/api/public/bookings/hold';
         const UNREACHABLE = 'The server is out of reach.';
-        const ALREADY_MADE = 'Your earlier request had gone through';
+        const CORRECT = '/api/public/bookings/hold/email';
+        const ALREADY_MADE = 'Your request had gone through.';
 
         /** What the server knows, by secret, and how it answers the next requests. */
-        let made: Map<string, ReturnType<typeof createdBooking>>;
+        let made: Map<string, Record<string, unknown>>;
         let respond: (path: string, answer: () => unknown) => unknown;
         const lose = (path: string, answer: () => unknown): unknown => {
             answer();
@@ -533,6 +533,10 @@ describe('booking steps in the history of the browser', () => {
         };
         const up = (_path: string, answer: () => unknown): unknown => answer();
 
+        const session = useCustomerSession();
+        const signInAs = (email: string | null, name = 'Jane') =>
+            session.setFromPayload({ customer: email === null ? null : { name, email } });
+
         const secrets = () =>
             postPublicJsonMock.mock.calls.filter(([path]) => path === BOOK).map(([, body]) => body.guest_token as string);
 
@@ -547,22 +551,46 @@ describe('booking steps in the history of the browser', () => {
         beforeEach(() => {
             made = new Map();
             respond = up;
-            postPublicJsonMock.mockImplementation(async (path: string, body: { guest_token: string; token: string }) =>
+            const answer = fetchPublicJsonMock.getMockImplementation()!;
+            fetchPublicJsonMock.mockImplementation(async (path: string) =>
+                path.endsWith('/prefill') ? { data: { phone: null, country: null, answers: {} } } : answer(path),
+            );
+            signInAs(null);
+            postPublicJsonMock.mockImplementation(async (path: string, body: Record<string, string>) =>
                 respond(path, () => {
-                    if (path === HOLD) {
+                    if (path !== BOOK) {
                         const booking = made.get(body.token);
                         if (booking === undefined) {
                             throw new JsonRequestError('Not found.', 404);
                         }
-                        return { data: { ...booking, guest_token: null, was_already_made: false } };
+                        if (path === CORRECT) {
+                            booking.contact_email = body.contact_email;
+                        }
+                        return { data: { ...booking, was_already_made: false } };
                     }
                     const wasMade = made.has(body.guest_token);
-                    const booking = made.get(body.guest_token) ?? createdBooking(`booking-${made.size + 1}`);
+                    const booking = made.get(body.guest_token) ?? {
+                        ...createdBooking(`booking-${made.size + 1}`),
+                        contact_name: body.contact_name,
+                        contact_email: body.contact_email,
+                    };
                     made.set(body.guest_token, booking);
-                    return { data: { ...booking, guest_token: body.guest_token, was_already_made: wasMade } };
+                    return { data: { ...booking, was_already_made: wasMade } };
                 }),
             );
         });
+
+        afterEach(() => signInAs(null));
+
+        async function loseTheAnswer(): Promise<void> {
+            await reachContact();
+            respond = lose;
+            await submit();
+            respond = up;
+        }
+
+        /** Changes the booking that the server made, as the time or staff would. */
+        const changeMade = (values: Record<string, unknown>) => Object.assign([...made.values()][0], values);
 
         it('books once when the guest tries again, and says that the first request had gone through', async () => {
             await reachContact();
@@ -577,30 +605,160 @@ describe('booking steps in the history of the browser', () => {
             expect(secrets()[0]).toMatch(/^[0-9a-f]{64}$/);
             expect(pageText()).toContain('Booking confirmed');
             expect(pageText()).toContain(ALREADY_MADE);
-            expect(document.activeElement?.getAttribute('aria-describedby')).toBe('booking-already-made');
-            expect(wrapper.get('#booking-already-made').text()).toContain(ALREADY_MADE);
+            expect(document.activeElement?.id).toBe('booking-result-title');
+            expect(document.activeElement?.hasAttribute('aria-describedby')).toBe(false);
+            expect(wrapper.findAll('[role="alert"]').filter((notice) => notice.text().includes(ALREADY_MADE))).toHaveLength(1);
         });
 
-        it('says nothing more when the first request never arrived, or when the browser sent it again by itself', async () => {
+        it('gives nothing of the booking to the next guest of the tab', async () => {
+            await loseTheAnswer();
+            await fillContact('Bob', 'bob@example.com');
+            await travel(-1);
+            expect(quantity()).toBe('2');
+            await travel(1);
+            await submit();
+
+            expect(made.size).toBe(2);
+            expect(pageText()).toContain('bob@example.com');
+            expect(pageText()).not.toContain('jane@example.com');
+            expect(pageText()).not.toContain(ALREADY_MADE);
+        });
+
+        it.each([
+            ['name', 'Jane River', 'jane@example.com'],
+            ['address', ' JANE', 'jane@example.org'],
+        ])('books once for a guest who corrects their %s, even before a third try', async (_, name, email) => {
+            await loseTheAnswer();
+            await fillContact(name, email);
+            respond = cut;
+            await submit();
+            await fillContact('Jane River', 'jane@example.org');
+            respond = up;
+            await submit();
+
+            expect(made.size).toBe(1);
+            expect(pageText()).toContain(ALREADY_MADE);
+        });
+
+        it.each([
+            ['jane@example.com', 'Jane R.'],
+            ['jane@work.example', 'Jane'],
+        ])('books once for a guest who then signs in as %s', async (email, name) => {
+            await loseTheAnswer();
+            signInAs(email, name);
+            await reload();
+
+            expect(pageText()).toContain(ALREADY_MADE);
+            await reload();
+            expect(pageText()).toContain(ALREADY_MADE);
+            expect(made.size).toBe(1);
+        });
+
+        it('waits to know who is signed in before it shows the booking', async () => {
+            await loseTheAnswer();
+            wrapper.unmount();
+            fetchPublicJsonMock.mockRejectedValueOnce(new Error('Failed to fetch'));
+            await session.load();
+            mountPage();
+            await flushPromises();
+            expect(pageText()).not.toContain('jane@example.com');
+
+            signInAs('bob@example.com', 'Bob');
+            await flushPromises();
+
+            expect(pageText()).not.toContain('jane@example.com');
+            expect(field('Contact email').element.value).toBe('bob@example.com');
+        });
+
+        it.each([
+            ['once for the customer who signed out', 'Jane', 'jane@example.com', 1],
+            ['again for someone with the same name', 'Jane', 'other@example.com', 2],
+        ])('books %s', async (_, name, email, count) => {
+            signInAs('jane@example.com');
+            await loseTheAnswer();
+            signInAs(null);
+            await flushPromises();
+            expect(field('Contact name').element.value).toBe('');
+            await fillContact(name, email);
+            await submit();
+
+            expect(made.size).toBe(count);
+            expect(pageText().includes(ALREADY_MADE)).toBe(count === 1);
+        });
+
+        it.each([
+            ['expired', 'Seats released'],
+            ['cancelled', 'Booking cancelled'],
+            ['trip_cancelled', 'Trip cancelled'],
+            ['departed', 'Trip already departed'],
+        ])('keeps what the guest entered when the booking is %s meanwhile', async (status, title) => {
+            options.booking_questions = ['Allergies?'];
+            await open('/programs/harbor');
+            await chooseTrip();
+            await chooseTickets(2);
+            await press('Continue');
+            await fillContact();
+            await field('Allergies?').setValue('Nuts');
+            respond = lose;
+            await submit();
+            respond = up;
+            changeMade({ status });
+            await submit();
+
+            expect(pageText()).toContain(title);
+            expect(pageText()).toContain('Your request had gone through, but this booking has ended since.');
+            expect(pageText()).not.toContain(ALREADY_MADE);
+
+            await reload();
+            await press('Book another trip');
+            await chooseTrip();
+            expect(quantity()).toBe('2');
+            await press('Continue');
+            expect(field('Contact name').element.value).toBe('Jane');
+            expect(field('Allergies?').element.value).toBe('Nuts');
+            await submit();
+
+            expect(made.size).toBe(2);
+            expect(pageText()).toContain('Booking confirmed');
+            expect(pageText()).not.toContain('Your request had gone through');
+        });
+
+        it('stops saying that a change is missing once the guest corrected the address', async () => {
+            await loseTheAnswer();
+            changeMade({ status: 'pending', confirmation_expires_at: '2099-02-01T10:00:00Z' });
+            await submit();
+            expect(pageText()).toContain(ALREADY_MADE);
+
+            await press('Correct the address');
+            await wrapper.get('input[type="email"]').setValue('jane@example.org');
+            await press('Save and send');
+
+            await vi.waitFor(() => expect(pageText()).toContain('sent to jane@example.org'));
+            expect(pageText()).not.toContain(ALREADY_MADE);
+        });
+
+        it('shows the booking when a gateway answered in place of the server', async () => {
+            await reachContact();
+            respond = (path, answer) => {
+                const booking = answer();
+                if (path === BOOK) {
+                    throw new JsonRequestError('Bad gateway.', 502);
+                }
+                return booking;
+            };
+            await submit();
+
+            expect(pageText()).toContain(ALREADY_MADE);
+        });
+
+        it('says nothing more when the first request never arrived', async () => {
             await reachContact();
             respond = cut;
             await submit();
             respond = up;
             await submit();
-            expect(pageText()).toContain('booking-1');
-            expect(pageText()).not.toContain(ALREADY_MADE);
 
-            await press('Book another trip');
-            await chooseTrip();
-            await chooseTickets(1);
-            await press('Continue');
-            await fillContact();
-            respond = (_path, answer) => {
-                answer();
-                return answer();
-            };
-            await submit();
-            expect(pageText()).toContain('booking-2');
+            expect(pageText()).toContain('booking-1');
             expect(pageText()).not.toContain(ALREADY_MADE);
         });
 
@@ -701,7 +859,7 @@ describe('booking steps in the history of the browser', () => {
             expect(pageText()).toContain('booking-1');
         });
 
-        it('draws another secret for each booking, and after a refusal', async () => {
+        it('draws another secret for each booking, not after a refusal', async () => {
             await reachContact();
             respond = refuse(422);
             await submit();
@@ -714,7 +872,8 @@ describe('booking steps in the history of the browser', () => {
             await fillContact();
             await submit();
 
-            expect(new Set(secrets()).size).toBe(3);
+            expect(secrets()[1]).toBe(secrets()[0]);
+            expect(new Set(secrets()).size).toBe(2);
             expect(pageText()).toContain('booking-2');
         });
 
@@ -732,20 +891,14 @@ describe('booking steps in the history of the browser', () => {
         });
 
         it('leaves the request of a guest to them when someone else signs in', async () => {
-            const session = useCustomerSession();
-            session.setFromPayload({ customer: null });
-            await reachContact();
-            respond = lose;
-            await submit();
-            session.setFromPayload({ customer: { name: 'Bob', email: 'bob@example.com' } });
-            await flushPromises();
-
-            respond = up;
+            await loseTheAnswer();
+            signInAs('bob@example.com', 'Bob');
+            await reload();
+            expect(pageText()).not.toContain(ALREADY_MADE);
             await submit();
 
             expect(made.size).toBe(2);
             expect(pageText()).not.toContain(ALREADY_MADE);
-            session.setFromPayload({ customer: null });
         });
     });
 
@@ -845,7 +998,7 @@ describe('booking steps in the history of the browser', () => {
 
             expect(values()).toEqual(FILLED);
             await book();
-            expect(postPublicJsonMock).toHaveBeenCalledExactlyOnceWith(
+            expect(postPublicJsonMock).toHaveBeenCalledWith(
                 expect.any(String),
                 expect.objectContaining({
                     contact_name: 'jane',

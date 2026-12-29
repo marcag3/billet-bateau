@@ -1,4 +1,4 @@
-import { readonly, ref } from 'vue';
+import { readonly, ref, watch } from 'vue';
 import { destroy, show } from '../actions/App/Http/Controllers/Api/CustomerSessionController';
 import { fetchPublicJson, sendPublicJson } from '../services/publicApi';
 
@@ -24,10 +24,26 @@ export function useCustomerSession() {
         }
     }
 
+    /** Resolves without knowing after the limit. */
+    async function waitUntilKnown(limitMs: number): Promise<void> {
+        if (isKnown.value) {
+            return;
+        }
+        await new Promise<void>((resolve) => {
+            const stop = watch(isKnown, () => finish());
+            const timer = setTimeout(finish, limitMs);
+            function finish(): void {
+                stop();
+                clearTimeout(timer);
+                resolve();
+            }
+        });
+    }
+
     async function signOut(): Promise<void> {
         await sendPublicJson('DELETE', destroy.url());
         customer.value = null;
     }
 
-    return { customer: readonly(customer), isKnown: readonly(isKnown), setFromPayload, load, signOut };
+    return { customer: readonly(customer), isKnown: readonly(isKnown), setFromPayload, load, waitUntilKnown, signOut };
 }

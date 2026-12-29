@@ -46,10 +46,10 @@ export type CreatedBookingPayload = {
     id: string;
     /** Absent from a booking kept by an older version of the page, as is the secret. */
     status?: PublicBookingStatus;
-    /** Proves to the server that this device made the booking. Only in the answer to the booking itself. */
+    /** Proves to the server that this device made the booking. Added by the page, which drew it. */
     guest_token?: string | null;
-    /** Whether an earlier try of the guest made it: what they changed since is not in it. */
-    was_already_made?: boolean;
+    /** Whether the guest has to check it: they may have changed the form after this request left. Added by the page. */
+    is_to_check?: boolean;
     trip_id: string;
     total_tickets: number;
     contact_name: string;

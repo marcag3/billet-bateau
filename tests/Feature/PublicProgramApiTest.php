@@ -116,6 +116,7 @@ class PublicProgramApiTest extends TestCase
         $this->getJson('/api/public/programs/last-evening')->assertStatus($isOpen ? 200 : 404);
         $this->getJson('/api/public/programs/last-evening/booking-options')->assertStatus($isOpen ? 200 : 404);
         $this->postJson('/api/public/programs/last-evening/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->id,
             'ticket_quantities' => [$ticketType->id => 1],
             'contact_name' => 'Alex Guest',

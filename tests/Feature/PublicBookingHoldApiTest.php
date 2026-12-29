@@ -52,17 +52,16 @@ class PublicBookingHoldApiTest extends TestCase
         ]);
     }
 
-    public function test_only_the_device_that_booked_gets_the_secret(): void
+    public function test_only_the_device_that_booked_follows_the_booking(): void
     {
         $token = $this->book();
         $booking = Booking::query()->sole();
 
-        $this->assertSame(64, strlen($token));
         $this->assertNotContains($token, $booking->getAttributes());
         $this->showHold($token)
             ->assertOk()
             ->assertJsonPath('data.id', $booking->getKey())
-            ->assertJsonPath('data.guest_token', null)
+            ->assertJsonMissing([$token])
             ->assertJsonPath('data.status', 'pending');
 
         foreach ([$booking->getKey(), $booking->guest_token_hash, Str::random(64)] as $guess) {
@@ -348,14 +347,18 @@ class PublicBookingHoldApiTest extends TestCase
      */
     private function book(array $overrides = [], int $quantity = 1): string
     {
-        return (string) $this->postJson('/api/public/programs/lake-tours/bookings', [
+        $token = Str::random(64);
+        $this->postJson('/api/public/programs/lake-tours/bookings', [
+            'guest_token' => $token,
             'trip_id' => $this->trip->getKey(),
             'ticket_quantities' => [$this->ticketType->getKey() => $quantity],
             'contact_name' => 'Alex River',
             'contact_email' => 'alex@example.com',
             'country' => 'CA',
             ...$overrides,
-        ])->assertCreated()->json('data.guest_token');
+        ])->assertCreated();
+
+        return $token;
     }
 
     private function fromIp(string $ip): void

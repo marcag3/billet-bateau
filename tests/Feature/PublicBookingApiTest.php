@@ -226,6 +226,7 @@ class PublicBookingApiTest extends TestCase
         $type = TicketType::factory()->forProgram($program)->create();
 
         $this->postJson('/api/public/programs/boarding-store/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'A',
@@ -269,6 +270,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/inactive-store/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => (string) Str::ulid(),
             'ticket_quantities' => [],
             'contact_name' => 'A',
@@ -288,6 +290,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/past-store/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => (string) Str::ulid(),
             'ticket_quantities' => [],
             'contact_name' => 'A',
@@ -338,7 +341,7 @@ class PublicBookingApiTest extends TestCase
             'country' => 'CA',
         ];
 
-        $r = $this->postJson('/api/public/programs/book-me/bookings', $payload);
+        $r = $this->postJson('/api/public/programs/book-me/bookings', ['guest_token' => Str::random(64), ...$payload]);
         $r->assertCreated();
         $r->assertJsonPath('data.total_tickets', 2);
         $r->assertJsonPath('data.contact_email', 'alex@example.com');
@@ -378,6 +381,7 @@ class PublicBookingApiTest extends TestCase
         $types->create(['title' => 'Senior']);
 
         $response = $this->postJson('/api/public/programs/book-me/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [$adult->getKey() => 2, $child->getKey() => 1],
             'contact_name' => 'Alex River',
@@ -414,10 +418,11 @@ class PublicBookingApiTest extends TestCase
         ];
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
-            $this->postJson('/api/public/programs/spam-me/bookings', $payload)->assertCreated();
+            $this->postJson('/api/public/programs/spam-me/bookings', ['guest_token' => Str::random(64), ...$payload])->assertCreated();
         }
 
         $this->postJson('/api/public/programs/spam-me/bookings', [
+            'guest_token' => Str::random(64),
             ...$payload,
             'contact_email' => 'TARGET@example.com',
         ])->assertTooManyRequests();
@@ -444,6 +449,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/empty-custom-answers/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'Alex River',
@@ -475,6 +481,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/notify-me/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 2],
             'contact_name' => 'Alex River',
@@ -514,6 +521,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/locale-store/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'Alex River',
@@ -708,6 +716,7 @@ class PublicBookingApiTest extends TestCase
         $type = TicketType::factory()->forProgram($program)->create();
 
         $this->postJson('/api/public/programs/notify-fail/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 0],
             'contact_name' => 'A',
@@ -732,6 +741,7 @@ class PublicBookingApiTest extends TestCase
         $typeA = TicketType::factory()->forProgram($programA)->create();
 
         $this->postJson('/api/public/programs/prog-a/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $tripB->getKey(),
             'ticket_quantities' => [(string) $typeA->getKey() => 1],
             'contact_name' => 'A',
@@ -751,6 +761,7 @@ class PublicBookingApiTest extends TestCase
         $type = TicketType::factory()->forProgram($program)->create();
 
         $this->postJson('/api/public/programs/zero/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 0],
             'contact_name' => 'A',
@@ -765,6 +776,7 @@ class PublicBookingApiTest extends TestCase
         $trip = Trip::factory()->forProgram($program)->create(['scheduled_departure_at' => now()->addWeek()]);
         $type = TicketType::factory()->forProgram($program)->create();
         $book = fn (string $language): TestResponse => $this->postJson('/api/public/programs/langue/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 0],
             'contact_name' => 'A',
@@ -782,6 +794,7 @@ class PublicBookingApiTest extends TestCase
     {
         $program = Program::factory()->withOwner(User::factory()->create())->create(['slug' => 'limite']);
         $book = fn (): TestResponse => $this->postJson("/api/public/programs/{$program->slug}/bookings", [
+            'guest_token' => Str::random(64),
             'contact_email' => 'a@example.com',
         ], ['Accept-Language' => 'fr']);
 
@@ -818,6 +831,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/full/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'A',
@@ -837,6 +851,7 @@ class PublicBookingApiTest extends TestCase
         $type = TicketType::factory()->forProgram($program)->create();
 
         $this->postJson('/api/public/programs/bad-mail/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'A',
@@ -859,6 +874,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/with-phone/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'Alex River',
@@ -887,6 +903,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/no-phone/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'Alex River',
@@ -923,6 +940,7 @@ class PublicBookingApiTest extends TestCase
         $type = TicketType::factory()->forProgram($program)->create(['min_per_purchase' => 1, 'max_per_purchase' => 10]);
 
         $response = $this->postJson('/api/public/programs/phone/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'A',
@@ -982,6 +1000,7 @@ class PublicBookingApiTest extends TestCase
         $type = TicketType::factory()->forProgram($program)->create(['min_per_purchase' => 1, 'max_per_purchase' => 10]);
 
         return $this->postJson("/api/public/programs/{$program->slug}/bookings", [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => $name,
@@ -1030,6 +1049,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/with-questions/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'A',
@@ -1039,6 +1059,7 @@ class PublicBookingApiTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors(['custom_answers']);
 
         $response = $this->postJson('/api/public/programs/with-questions/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'A',
@@ -1077,6 +1098,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/dep-no-ref/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [
                 (string) $adult->getKey() => 0,
@@ -1109,6 +1131,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/dep-over-max/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [
                 (string) $adult->getKey() => 1,
@@ -1143,6 +1166,7 @@ class PublicBookingApiTest extends TestCase
         ]);
 
         $this->postJson('/api/public/programs/dep-valid/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [
                 (string) $adult->getKey() => 2,
@@ -1187,6 +1211,7 @@ class PublicBookingApiTest extends TestCase
         $trip->product->update(['capacity' => 20]);
 
         $response = $this->postJson('/api/public/programs/constrained/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             // The total counts, whatever the types.
             'ticket_quantities' => [$adult->getKey() => $adults, $student->getKey() => 1, $child->getKey() => $children],
@@ -1228,6 +1253,7 @@ class PublicBookingApiTest extends TestCase
         $type = TicketType::factory()->forProgram($program)->create();
 
         $this->postJson('/api/public/programs/bad-country/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'A',
@@ -1235,6 +1261,7 @@ class PublicBookingApiTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors(['country']);
 
         $this->postJson('/api/public/programs/bad-country/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [(string) $type->getKey() => 1],
             'contact_name' => 'A',

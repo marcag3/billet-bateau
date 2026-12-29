@@ -14,6 +14,7 @@ use App\Notifications\BookingConfirmationNotification;
 use App\Support\AppLocale;
 use App\Support\BookingMail;
 use App\Support\BookingQuestions;
+use App\Support\Bookings\BookingLock;
 use App\Support\Bookings\GuestBookingLimit;
 use App\Support\Bookings\TicketTypeDependencies;
 use App\Support\Bookings\TripTicketConstraints;
@@ -39,11 +40,11 @@ final class CreatePublicBookingAction
         $email = Customer::normalizeEmail($data->contact_email);
         $customer = $signedInCustomer?->email === $email ? $signedInCustomer : null;
 
-        // The page of before the update draws none.
-        $guestToken = $data->guest_token ?? Str::random(64);
-
-        $booking = DB::transaction(function () use ($program, $data, $email, $customer, $guestToken): Booking {
-            $alreadyMade = $this->findAlreadyMade($guestToken);
+        $booking = DB::transaction(function () use ($program, $data, $email, $customer): Booking {
+            $guestTokenHash = Booking::hashGuestToken($data->guest_token);
+            // The same request may still be running.
+            BookingLock::name('booking-request|'.$guestTokenHash);
+            $alreadyMade = Booking::findByGuestToken($data->guest_token);
 
             if ($alreadyMade !== null) {
                 return $alreadyMade;
@@ -193,7 +194,7 @@ final class CreatePublicBookingAction
                 'contact_locale' => AppLocale::normalize($data->locale),
                 'cancel_token_hash' => Booking::hashCancelToken($plainCancelToken),
                 'cancel_token' => $plainCancelToken,
-                'guest_token_hash' => Booking::hashGuestToken($guestToken),
+                'guest_token_hash' => $guestTokenHash,
                 'customer_id' => $customer?->getKey(),
                 'confirmation_expires_at' => $customer === null
                     ? now()->addMinutes((int) config('bookings.hold_minutes'))->min($trip->scheduled_departure_at)
@@ -219,7 +220,7 @@ final class CreatePublicBookingAction
         });
 
         if (! $booking->wasRecentlyCreated) {
-            return PublicBookingCreatedData::forBooking($booking, $guestToken, wasAlreadyMade: true);
+            return PublicBookingCreatedData::forBooking($booking, wasAlreadyMade: true);
         }
 
         if ($booking->isConfirmed()) {
@@ -228,17 +229,6 @@ final class CreatePublicBookingAction
             SendBookingEmailLinkAction::dispatch($booking);
         }
 
-        return PublicBookingCreatedData::forBooking($booking, $guestToken);
-    }
-
-    /**
-     * Waits for the end of the same request when it is still running. Comes before any other lock.
-     */
-    private function findAlreadyMade(#[\SensitiveParameter] string $guestToken): ?Booking
-    {
-        $hash = Booking::hashGuestToken($guestToken);
-        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['booking-request|'.$hash]);
-
-        return Booking::withTrashed()->where('guest_token_hash', $hash)->first();
+        return PublicBookingCreatedData::forBooking($booking);
     }
 }

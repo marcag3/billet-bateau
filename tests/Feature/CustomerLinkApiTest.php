@@ -396,6 +396,7 @@ class CustomerLinkApiTest extends TestCase
     private function book(array $overrides = [], int $quantity = 1): TestResponse
     {
         return $this->postJson('/api/public/programs/lake-tours/bookings', [
+            'guest_token' => Str::random(64),
             'trip_id' => $this->trip->getKey(),
             'ticket_quantities' => [$this->ticketType->getKey() => $quantity],
             'contact_name' => 'Alex River',

@@ -2,15 +2,15 @@
     <q-card class="full-width" style="max-width: 560px;" flat bordered>
         <q-card-section class="column items-center text-center gap-2">
             <q-icon :name="look.icon" :color="look.color" size="52px" />
-            <h2 id="booking-result-title" ref="titleRef" tabindex="-1" class="text-h5 text-weight-bold m-0! outline-none!"
-                :aria-describedby="booking.was_already_made ? 'booking-already-made' : undefined">
+            <h2 id="booking-result-title" ref="titleRef" tabindex="-1" class="text-h5 text-weight-bold m-0! outline-none!">
                 {{ t(look.title) }}
             </h2>
-            <AppAlertBanner v-if="booking.was_already_made" variant="info" class="mb-0! full-width">
-                <div id="booking-already-made">
-                    <p class="mb-0!">{{ t('publicBooking.alreadyMade') }}</p>
-                    <p v-if="isComing" class="mt-1! mb-0!">{{ t('publicBooking.alreadyMadeChange') }}</p>
-                </div>
+            <AppAlertBanner v-if="booking.is_to_check" variant="info" class="mb-0! full-width">
+                <template v-if="isComing">
+                    <p class="mb-1!">{{ t('publicBooking.alreadyMade') }}</p>
+                    <p class="mb-0!">{{ t('publicBooking.alreadyMadeChange') }}</p>
+                </template>
+                <p v-else class="mb-0!">{{ t('publicBooking.alreadyMadeEnded') }}</p>
             </AppAlertBanner>
             <template v-if="status === 'pending'">
                 <AppAlertBanner variant="warning" class="mb-0! full-width wrap-anywhere">
@@ -43,6 +43,7 @@ import { toPublicBookingPreview } from '../../composables/usePublicBookingPrevie
 import { usePublicBookingHold } from '../../composables/usePublicBookingHold';
 import type { CreatedBookingPayload, PublicBookingStatus } from '../../models/public-booking/public-booking.types';
 import { formatIsoInTimezone } from '../../utilities/program-timezone-datetime';
+import { isComingBooking, publicBookingStatus } from '../../utilities/public-booking-status';
 import AppArrivalNotice from '../molecules/AppArrivalNotice.vue';
 import PublicBookingSummary from '../molecules/PublicBookingSummary.vue';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
@@ -107,12 +108,9 @@ const { canChange, pendingRequest, refresh, resendEmail, correctAddress } = useP
     (booking) => emit('change', booking),
 );
 
-const status = computed(
-    (): PublicBookingStatus =>
-        props.booking.status ?? (props.booking.confirmation_expires_at === null ? 'confirmed' : 'pending'),
-);
+const status = computed(() => publicBookingStatus(props.booking));
 const look = computed(() => LOOKS[status.value]);
-const isComing = computed(() => status.value === 'pending' || status.value === 'confirmed');
+const isComing = computed(() => isComingBooking(props.booking));
 
 /** The booking as the server knows it: its trip may have changed since the page loaded. */
 const summary = computed(() => toPublicBookingPreview(props.booking.summary));

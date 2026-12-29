@@ -183,6 +183,7 @@ class CustomerLinkConcurrencyTest extends TestCase
     {
         $programId = $this->program->getKey();
         $payload = [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [$this->ticketType->getKey() => 1],
             'contact_name' => 'Alex River',

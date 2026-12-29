@@ -196,6 +196,7 @@ class PowerSyncUploadSeatReleaseTest extends TestCase
             ->assertJsonPath('data.trips.0.remaining_capacity', 1);
 
         $payload = [
+            'guest_token' => Str::random(64),
             'trip_id' => $this->trip->getKey(),
             'ticket_quantities' => [$this->ticketType->getKey() => 1],
             'contact_name' => 'Guest',
@@ -204,7 +205,7 @@ class PowerSyncUploadSeatReleaseTest extends TestCase
             'custom_answers' => [],
         ];
         $this->postJson("{$url}/bookings", $payload)->assertCreated();
-        $this->postJson("{$url}/bookings", [...$payload, 'contact_email' => 'other@example.com'])
+        $this->postJson("{$url}/bookings", [...$payload, 'guest_token' => Str::random(64), 'contact_email' => 'other@example.com'])
             ->assertUnprocessable();
     }
 

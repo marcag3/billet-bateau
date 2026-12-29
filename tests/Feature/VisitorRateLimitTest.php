@@ -81,13 +81,15 @@ class VisitorRateLimitTest extends TestCase
                 $this->getJson('/api/public/programs/lake-tours/booking-options')->assertOk();
             }
 
-            $token = $this->postJson('/api/public/programs/lake-tours/bookings', [
+            $token = Str::random(64);
+            $this->postJson('/api/public/programs/lake-tours/bookings', [
+                'guest_token' => $token,
                 'trip_id' => $trip->getKey(),
                 'ticket_quantities' => [$ticketType->getKey() => 1],
                 'contact_name' => 'Alex River',
                 'contact_email' => "guest{$guest}@example.com",
                 'country' => 'CA',
-            ])->assertCreated()->json('data.guest_token');
+            ])->assertCreated();
 
             // Once with the result, then when the guest comes back from their emails.
             $this->postJson('/api/public/bookings/hold', ['token' => $token])->assertOk();

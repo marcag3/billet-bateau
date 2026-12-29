@@ -59,7 +59,6 @@ class PublicBookingRetryTest extends TestCase
     public function test_a_request_sent_again_gets_the_same_booking_and_no_other_email(): void
     {
         $first = $this->book()->assertCreated()
-            ->assertJsonPath('data.guest_token', $this->token)
             ->assertJsonPath('data.was_already_made', false);
 
         $this->book()->assertOk()
@@ -181,18 +180,25 @@ class PublicBookingRetryTest extends TestCase
         $this->assertDatabaseCount('bookings', 1);
     }
 
-    public function test_requests_with_another_secret_or_none_are_other_bookings(): void
+    public function test_a_request_with_another_secret_is_another_booking(): void
     {
-        config(['bookings.max_active_per_customer' => 4]);
-        $this->trip->product->forceFill(['capacity' => 8])->save();
+        config(['bookings.max_active_per_customer' => 2]);
+        $this->trip->product->forceFill(['capacity' => 4])->save();
 
         $this->book()->assertCreated();
         $this->book(['guest_token' => Str::random(64)])->assertCreated();
-        // The page of before the update sends none.
-        $drawn = array_map(fn (): string => $this->book(['guest_token' => null])->assertCreated()->json('data.guest_token'), range(1, 2));
 
-        $this->assertSame([64, 64], array_map(strlen(...), $drawn));
-        $this->assertDatabaseCount('bookings', 4);
+        $this->assertDatabaseCount('bookings', 2);
+    }
+
+    public function test_a_page_open_since_before_the_secret_is_told_to_reload(): void
+    {
+        $this->app->setLocale('fr');
+
+        $this->withHeader('Accept-Language', 'fr')->book(['guest_token' => null, 'country' => null])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.guest_token.0', "Cette page n'est plus à jour. Rechargez-la et réessayez.")
+            ->assertJsonPath('message', fn (string $message): bool => str_starts_with($message, "Cette page n'est plus à jour."));
     }
 
     #[DataProvider('secretsThatCanBeGuessed')]

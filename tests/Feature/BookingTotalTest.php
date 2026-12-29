@@ -72,7 +72,10 @@ class BookingTotalTest extends TestCase
     {
         Notification::fake();
 
+        $token = Str::random(64);
+
         $created = $this->postJson('/api/public/programs/harbor/bookings', [
+            'guest_token' => $token,
             'trip_id' => $this->trip->getKey(),
             'ticket_quantities' => [$this->adult->getKey() => 2, $this->child->getKey() => 1],
             'contact_name' => 'Alex River',
@@ -83,7 +86,7 @@ class BookingTotalTest extends TestCase
         $this->adult->update(['price_cents' => 9900]);
         $this->child->update(['is_pay_what_you_can' => true]);
 
-        $this->postJson('/api/public/bookings/hold', ['token' => $created->json('data.guest_token')])
+        $this->postJson('/api/public/bookings/hold', ['token' => $token])
             ->assertOk()
             ->assertJsonPath('data.total', $this->total(6000));
         Booking::query()->whereKey($created->json('data.id'))->update(['confirmation_expires_at' => null]);
