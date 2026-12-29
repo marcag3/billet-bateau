@@ -12,14 +12,21 @@ import {
     teardownAppPowerSync,
 } from "../powersync/bootstrap";
 import { readLocalDataOwner } from "../powersync/local-data-owner";
-import { isServerUnreachable } from "../services/http.client";
+import {
+    isServerUnreachable,
+    OTHER_OWNER_STATUS,
+    requestErrorStatus,
+    SessionChangedError,
+} from "../services/http.client";
 import { readDeviceValue } from "../utilities/device-storage";
 import {
     hasSignedOut,
     persistAuthMarker,
     readAuthMarker,
+    readSessionChange,
     readSessionUserId,
     recordExpiredSession,
+    recordSessionChange,
     recordSignOut,
 } from "./auth-marker";
 import {
@@ -59,7 +66,18 @@ async function askWhoIsSignedIn(
     for (;;) {
         const marker = readAuthMarker();
         const confirmation = readConfirmation();
-        const session = await fetchCurrentSession({ signal });
+        const session = await fetchCurrentSession({ signal }).catch(
+            (error: unknown) => {
+                if (error instanceof SessionChangedError) {
+                    return null;
+                }
+
+                throw error;
+            },
+        );
+        if (session === null) {
+            continue;
+        }
 
         // The same person may have signed out and in again: a refusal is then older than their last confirmation.
         const isOutdated =
@@ -100,7 +118,11 @@ export const useAuthStore = defineStore("auth", {
         isSignedOutElsewhere: false,
     }),
     actions: {
-        markAuthenticated(user) {
+        /**
+         * The server said who is signed in. The answer to a change of the account does not say it: it may come after
+         * someone else signed in. See `updateAccount()`.
+         */
+        markAuthenticated(user, { hasJustSignedIn = false } = {}) {
             this.isAuthenticated = true;
             this.user = user;
             this.offlineOwnerId = null;
@@ -111,9 +133,19 @@ export const useAuthStore = defineStore("auth", {
             this.isSignedOutElsewhere = false;
 
             const userId = user?.id == null ? null : String(user.id);
+            const isSessionNew = hasJustSignedIn || readAuthMarker() !== userId;
             persistAuthMarker(userId);
+            if (isSessionNew) {
+                recordSessionChange();
+            }
             if (userId !== null) {
                 recordSessionConfirmation(userId);
+            }
+        },
+        /** The account as the server just saved it, unless this tab belongs to someone else since. */
+        updateAccount(account: AuthUser) {
+            if (this.user?.id === account.id) {
+                this.user = account;
             }
         },
         markAuthExpired() {
@@ -246,7 +278,7 @@ export const useAuthStore = defineStore("auth", {
                 password,
                 remember,
             });
-            this.markAuthenticated(user);
+            this.markAuthenticated(user, { hasJustSignedIn: true });
 
             if (this.localUserId() !== previousUserId) {
                 // Without waiting for the next page: the person may have left the sign-in page, which opens it.
@@ -272,17 +304,38 @@ export const useAuthStore = defineStore("auth", {
             persistAuthMarker(null);
             forgetSessionConfirmation();
         },
-        /** Rejects when the server did not confirm: the person then stays signed in, with their local data. */
+        /**
+         * Rejects when the server did not confirm: the person then stays signed in, with their local data. When someone
+         * signed in from another tab meanwhile, the session and the local data are theirs: this tab follows them.
+         */
         async logout() {
+            const userId = this.localUserId();
+            const change = readSessionChange();
+
             try {
                 await logoutRequest({
                     signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS),
                 });
             } catch (error) {
+                if (
+                    readSessionChange() !== change ||
+                    requestErrorStatus(error) === OTHER_OWNER_STATUS
+                ) {
+                    await this.leaveToNextSession(userId);
+
+                    return;
+                }
+
                 // The server may have closed the session without its answer reaching us.
                 void this.revalidateAfterReconnect();
 
                 throw error;
+            }
+
+            if (readSessionChange() !== change) {
+                await this.leaveToNextSession(userId);
+
+                return;
             }
 
             // Before the teardown: changing page meanwhile must not open the local data again.
@@ -292,6 +345,19 @@ export const useAuthStore = defineStore("auth", {
             forgetSessionConfirmation();
 
             await teardownAppPowerSync({ clearLocalData: true });
+        },
+        /** Someone signed in or out from another tab while this one was signing out. */
+        async leaveToNextSession(leavingUserId: string | null) {
+            if (!hasSignedOut()) {
+                await this.revalidateAfterReconnect();
+            }
+
+            if (
+                this.localUserId() === leavingUserId &&
+                readSessionUserId() !== leavingUserId
+            ) {
+                this.closeTab();
+            }
         },
         async revalidateAfterReconnect() {
             if (!this.hasAuthenticatedBefore) {
@@ -388,6 +454,10 @@ export const useAuthStore = defineStore("auth", {
                 return;
             }
 
+            this.closeTab();
+        },
+        /** Erases nothing. The tab opens again once someone is signed in. */
+        closeTab() {
             this.forgetSession();
             this.isSignedOutElsewhere = true;
 

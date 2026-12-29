@@ -1,6 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { login } from '../../models/auth.api';
-import { fetchFromServer, getCsrfHeaders, InterceptedAnswerError, requestJson, ServerUnreachableError, UnexplainedRequestError } from '../../services/http.client';
+import { login, logout } from '../../models/auth.api';
+import {
+    dropRequestsOfEndedSession,
+    fetchFromServer,
+    getCsrfHeaders,
+    InterceptedAnswerError,
+    nameRequestsWith,
+    OWNER_HEADER,
+    requestJson,
+    sendJson,
+    ServerUnreachableError,
+    UnexplainedRequestError,
+} from '../../services/http.client';
+import { describeError } from '../../utilities/describe-error';
 import { APP_AUTH_EXPIRED_EVENT } from '../../utilities/events';
 import { i18n } from '../../utilities/i18n';
 
@@ -49,6 +61,79 @@ it('asks for messages in the language of the app', async () => {
     expect(new Headers(fetchMock.mock.calls[0]![1].headers).get('Accept-Language')).toBe('fr');
 
     i18n.global.locale.value = 'en';
+    vi.unstubAllGlobals();
+});
+
+describe('the person whom a request is for', () => {
+    const owners: (string | null)[] = [];
+    let holdCsrf: Promise<void>;
+
+    beforeEach(() => {
+        owners.length = 0;
+        document.cookie = 'XSRF-TOKEN=current';
+        holdCsrf = Promise.resolve();
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (url: string, init: RequestInit) => {
+                if (url === '/sanctum/csrf-cookie') {
+                    await holdCsrf;
+                    return new Response(null, { status: 204 });
+                }
+                owners.push(new Headers(init.headers).get(OWNER_HEADER));
+
+                return new Response('{}', { status: owners.length === 1 ? 419 : 200 });
+            }),
+        );
+    });
+
+    afterEach(() => {
+        nameRequestsWith(() => null);
+        document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+        vi.unstubAllGlobals();
+    });
+
+    it('is the one who asked, even if this tab follows someone else before the request leaves', async () => {
+        let person = 'alex';
+        let release = (): void => undefined;
+        holdCsrf = new Promise((resolve) => (release = resolve));
+        nameRequestsWith(() => person);
+
+        const save = sendJson('PUT', '/api/auth/profile', { name: 'Alex' });
+        person = 'luc';
+        release();
+        await save;
+
+        expect(owners).toEqual(['alex', 'alex']);
+    });
+
+    it('is nobody when this tab knows nobody, which refuses the session of anyone', async () => {
+        nameRequestsWith(() => null);
+
+        await requestJson('/api/anything');
+
+        expect(owners[0]).toBe('');
+    });
+
+    it('is also named when they sign out', async () => {
+        nameRequestsWith(() => 'alex');
+
+        await logout().catch(() => undefined);
+
+        expect(owners[0]).toBe('alex');
+    });
+});
+
+it('says that the session changed, not that the network is missing, for a request dropped by it', async () => {
+    vi.stubGlobal(
+        'fetch',
+        vi.fn((_url: string, { signal }: RequestInit) =>
+            new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason as Error)))),
+    );
+    const save = sendJson('PUT', '/api/auth/profile', {}).catch((error: unknown) => error);
+
+    dropRequestsOfEndedSession();
+
+    expect(describeError(await save, 'x')).toContain('The session on this device changed');
     vi.unstubAllGlobals();
 });
 

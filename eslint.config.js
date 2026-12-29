@@ -178,6 +178,11 @@ const setErrorsSyntax = {
     message: 'vee-validate loses this error when another field or the language changes. Give it to `createQuasarFieldBinder()` as `RefusedFields`.',
 };
 
+const signedInSyntax = {
+    selector: 'CallExpression[callee.property.name="markAuthenticated"]',
+    message: 'Someone else may have signed in from another tab before this answer: it does not say who is signed in. Use `updateAccount()` for a change of the account.',
+};
+
 const unionSyntax = {
     selector: 'CallExpression[callee.object.name="z"][callee.property.name=/^(union|discriminatedUnion|xor)$/], CallExpression[callee.property.name="or"]',
     message: 'In a form, the error of a union crashes vee-validate, and people see no message. Use `.nullable()`, or a helper of `validation/zod-fields.ts`.',
@@ -554,8 +559,8 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax, ...restrictedTemplateSyntax],
         },
     },
     {

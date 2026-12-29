@@ -56,6 +56,8 @@ export default {
         rememberMe: "Se souvenir de moi",
         unableAuthenticate: "Impossible de s'authentifier. Veuillez réessayer.",
         sessionExpired: "Votre session a expiré. Veuillez vous reconnecter.",
+        sessionChanged:
+            "La session de cet appareil a changé avant la réponse du serveur. Vérifiez si le changement a été fait.",
         signOutUnreachable:
             "Déconnexion impossible : le serveur est hors d'atteinte. Votre session reste ouverte sur cet appareil. Réessayez quand le réseau sera revenu.",
         signOutFailed:

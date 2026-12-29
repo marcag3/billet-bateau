@@ -19,6 +19,7 @@ import { bootstrapDomainModels } from "./models/model.registry";
 import { i18n, syncQuasarLanguageWithI18n } from "./utilities/i18n";
 import { keepFocus } from "./utilities/focus-keeper";
 import { APP_AUTH_EXPIRED_EVENT } from "./utilities/events";
+import { nameRequestsWith } from "./services/http.client";
 import { initSentry } from "./sentry";
 import {
     registerLazyChunkReloadHandlers,
@@ -47,6 +48,7 @@ app.use(pinia);
 // Before the router, which starts the session: another tab may sign out meanwhile.
 const authStore = useAuthStore(pinia);
 watchOtherTabsSession(authStore);
+nameRequestsWith(() => authStore.localUserId());
 
 app.use(router);
 app.use(Quasar, quasarOptions);

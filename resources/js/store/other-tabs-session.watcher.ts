@@ -1,7 +1,12 @@
-import { AUTH_MARKER_STORAGE_KEY } from "./auth-marker";
+import { dropRequestsOfEndedSession } from "../services/http.client";
+import {
+    AUTH_MARKER_STORAGE_KEY,
+    SESSION_CHANGE_STORAGE_KEY,
+} from "./auth-marker";
 
 type AuthStoreForOtherTabs = {
     followOtherTabs: () => Promise<void>;
+    revalidateAfterReconnect: () => Promise<boolean>;
 };
 
 /**
@@ -18,6 +23,11 @@ export function watchOtherTabsSession(
     window.addEventListener(
         "storage",
         ({ key }) => {
+            if (key === SESSION_CHANGE_STORAGE_KEY) {
+                dropRequestsOfEndedSession();
+                // The mark is the same when the same person came back: the server may have saved what was dropped.
+                void authStore.revalidateAfterReconnect();
+            }
             // `null`: the whole storage was cleared.
             if (key === AUTH_MARKER_STORAGE_KEY || key === null) {
                 void authStore.followOtherTabs();

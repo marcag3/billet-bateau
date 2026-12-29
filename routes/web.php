@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\ProgramInvitationAcceptController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\PublicPageController;
 use App\Http\Middleware\EnsureApplicationIsInstalled;
+use App\Http\Middleware\EnsureLocalDataOwner;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', EnsureApplicationIsInstalled::class])->group(function (): void {
@@ -61,7 +62,9 @@ Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void 
 });
 
 Route::middleware('auth:sanctum')->group(function (): void {
-    Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
+    Route::post('/logout', [SessionController::class, 'destroy'])
+        ->middleware(EnsureLocalDataOwner::class)
+        ->name('logout');
     Route::get('/app/{any?}', AppPageController::class)->where('any', '.*');
 });
 

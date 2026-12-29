@@ -11,6 +11,7 @@ import {
     getCsrfHeaders,
     InterceptedAnswerError,
     isSessionStatus,
+    ownerHeaders,
     readServerAnswer,
     requestJson,
     sendJson,
@@ -33,6 +34,7 @@ export async function fetchCurrentSession({ signal }: { signal?: AbortSignal } =
     const url = sessionMe.url();
     const response = await fetchFromServer(url, {
         signal,
+        inSession: true,
         credentials: 'same-origin',
         headers: buildJsonHeaders({ 'Cache-Control': 'no-cache' }),
     });
@@ -77,17 +79,19 @@ export async function completeSetup({
 
 /**
  * Resolves once the server has no session left for this device. Rejects with an error of `isServerUnreachable()` when
- * the server did not answer: it may still have closed the session.
+ * the server did not answer: it may still have closed the session. The server refuses to close the one of someone else.
  */
 export async function logout({ signal }: { signal?: AbortSignal } = {}): Promise<void> {
+    const owner = ownerHeaders();
     await ensureCsrfCookie({ signal });
 
     const url = sessionDestroy.url();
     const response = await fetchFromServer(url, {
         signal,
+        inSession: true,
         method: 'POST',
         credentials: 'same-origin',
-        headers: buildJsonHeaders(getCsrfHeaders(), { includeRequestedWith: true }),
+        headers: buildJsonHeaders({ ...owner, ...getCsrfHeaders() }, { includeRequestedWith: true }),
     });
 
     const isSignedOut =

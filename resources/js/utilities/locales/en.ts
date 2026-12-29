@@ -55,6 +55,8 @@ export default {
         rememberMe: "Remember me",
         unableAuthenticate: "Unable to authenticate. Please try again.",
         sessionExpired: "Your session expired. Please sign in again.",
+        sessionChanged:
+            "The session on this device changed before the server answered. Check whether the change was made.",
         signOutUnreachable:
             "Could not disconnect: the server is out of reach. You are still signed in on this device. Try again once the network is back.",
         signOutFailed:

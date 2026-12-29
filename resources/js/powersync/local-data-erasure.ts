@@ -24,11 +24,16 @@ const LIST_TABLES =
  * can start in between. A tab that is still open makes its own again: see `watchErasures()`.
  *
  * @param db
+ * @param isStillWanted asked once nobody else writes: another tab may have opened the data for someone meanwhile
  */
-export async function eraseLocalData(db: PowerSyncDatabase): Promise<void> {
+export async function eraseLocalData(db: PowerSyncDatabase, isStillWanted: () => boolean = () => true): Promise<void> {
     await db.disconnect();
 
     await db.writeTransaction(async (tx) => {
+        if (!isStillWanted()) {
+            return;
+        }
+
         for (const [kind, isOfList] of [
             ["TRIGGER", LIST_TRIGGERS],
             ["TABLE", LIST_TABLES],

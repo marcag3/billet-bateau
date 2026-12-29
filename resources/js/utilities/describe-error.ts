@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/vue';
 import { reportMissingScript } from '../pwa/page-load';
 import { isLazyChunkLoadError } from '../pwa/stale-chunks';
-import { isServerUnreachable, JsonRequestError, UnexplainedRequestError } from '../services/http.client';
+import { isServerUnreachable, JsonRequestError, SessionChangedError, UnexplainedRequestError } from '../services/http.client';
 import { translate } from './i18n';
 import { UserFacingError } from './user-facing-error';
 
@@ -41,6 +41,10 @@ function reportHiddenError(error: unknown): void {
  * @param generic says what failed, when the error itself does not
  */
 export function describeError(error: unknown, generic: string): string {
+    if (error instanceof SessionChangedError) {
+        return translate('auth.sessionChanged');
+    }
+
     if (isServerUnreachable(error)) {
         return translate('connection.serverUnreachable');
     }

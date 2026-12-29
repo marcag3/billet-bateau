@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/vue";
 import type { PowerSyncDatabase, WebPowerSyncDatabase } from "@powersync/web";
-import { readSessionUserId } from "../store/auth-marker";
+import { hasSignedOut, readSessionUserId } from "../store/auth-marker";
 import { useAuthStore } from "../store/auth.store";
 import {
     createAppPowerSyncConnector,
@@ -263,8 +263,11 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
         }
         if (clearLocalData) {
             try {
-                await eraseLocalData(dbToClose);
-                writeLocalDataOwner(null);
+                // Someone who signs in from another tab meanwhile has the data opened, and erased first if it is not theirs.
+                await eraseLocalData(dbToClose, hasSignedOut);
+                if (hasSignedOut()) {
+                    writeLocalDataOwner(null);
+                }
             } catch (clearError) {
                 console.error("PowerSync clear failed during teardown:", clearError);
             }
@@ -290,7 +293,7 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
 /**
  * Closes the local database, once a start in progress has settled.
  *
- * @param options.clearLocalData wipe synced rows and the unsent upload queue (used on logout).
+ * @param options.clearLocalData wipe synced rows and the unsent upload queue, unless someone has signed in since (used on logout).
  */
 export function teardownAppPowerSync(
     options: { clearLocalData?: boolean } = {},

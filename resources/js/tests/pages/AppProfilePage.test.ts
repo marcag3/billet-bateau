@@ -1,6 +1,7 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AppProfilePage from '../../pages/AppProfilePage.vue';
+import { AUTH_MARKER_STORAGE_KEY } from '../../store/auth-marker';
 import { useAuthStore } from '../../store/auth.store';
 import { button } from '../mocks/dialogs';
 import { mountPage } from '../mocks/mount-page';
@@ -14,6 +15,21 @@ const MARIE = { id: 'user-1', name: 'Marie', email: 'marie@example.com', pending
 
 let isNetworkUp: boolean;
 let server: { name: string; pending_email?: string };
+
+/** Resolves once the save is sent, with what lets its answer through. */
+function holdSave(): Promise<() => void> {
+    const respond = vi.mocked(fetch).getMockImplementation()!;
+
+    return new Promise((sent) => {
+        vi.mocked(fetch).mockImplementation(async (url, init) => {
+            if (init?.method === 'PUT') {
+                await new Promise<void>((answer) => sent(answer));
+            }
+
+            return respond(url, init);
+        });
+    });
+}
 
 function openPage() {
     return mountPage(AppProfilePage, { locale: 'en' });
@@ -99,6 +115,24 @@ describe('AppProfilePage', () => {
 
         await vi.waitFor(() => expect(page.text()).toContain('open the link sent to new@example.com'));
         expect(page.get<HTMLInputElement>('input[type="email"]').element.value).toBe('marie@example.com');
+    });
+
+    it('shows the next person their own account when the answer to a save of the one before comes late', async () => {
+        const auth = useAuthStore();
+        auth.markAuthenticated(MARIE);
+        const page = openPage();
+        await page.get('input[autocomplete="name"]').setValue('Marie T.');
+        const sent = holdSave();
+        button('Save profile').click();
+        const answer = await sent;
+
+        auth.markAuthenticated({ id: 'user-2', name: 'Luc', email: 'luc@example.com', pending_email: null });
+        answer();
+        await flushPromises();
+
+        expect(auth.user?.name).toBe('Luc');
+        expect(window.localStorage.getItem(AUTH_MARKER_STORAGE_KEY)).toBe('user-2');
+        expect(field('name').value).toBe('Luc');
     });
 
     const field = (autocomplete: string, form = 0) =>

@@ -6,7 +6,7 @@ import {
     type PowerSyncBackendConnector,
 } from "@powersync/common";
 import { credentials, upload } from "../routes/api/powersync";
-import { JsonRequestError, requestJson } from "./http.client";
+import { OTHER_OWNER_STATUS, OWNER_HEADER, requestErrorStatus, requestJson } from "./http.client";
 import { AppServerSyncError, toAppServerSyncError } from "../powersync/sync-error";
 import { syncState } from "../powersync/sync-health-state";
 import { recordUploadNotices } from "../powersync/upload-notices";
@@ -80,12 +80,6 @@ export type OwnerSession = {
     follow: () => Promise<unknown>;
 };
 
-/** Read by `EnsureLocalDataOwner` on the server. */
-const OWNER_HEADER = "X-Local-Data-Owner";
-
-/** The status of its refusal. */
-const OTHER_OWNER_STATUS = 409;
-
 export function otherOwnerError(options?: ErrorOptions): AppServerSyncError {
     return new AppServerSyncError(
         "session",
@@ -143,7 +137,7 @@ function createExchange(
                 signal: closing,
             });
         } catch (error) {
-            if (!(error instanceof JsonRequestError) || error.status !== OTHER_OWNER_STATUS) {
+            if (requestErrorStatus(error) !== OTHER_OWNER_STATUS) {
                 throw error;
             }
 

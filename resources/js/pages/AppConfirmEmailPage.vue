@@ -100,7 +100,9 @@ const { isSigningOut, signOut } = useSignOut(() =>
 
 usePageLayout({ documentTitleKey: 'confirmEmail.title' });
 
-const isDone = ref(false);
+const confirmedUserId = ref<string | null>(null);
+/** Someone else may have signed in since, from another tab: it is not about their address. */
+const isDone = computed(() => authStore.user?.id === confirmedUserId.value);
 /** The server answered that this link will never work. */
 const isRefused = ref(false);
 const isSubmitting = ref(false);
@@ -118,8 +120,9 @@ async function confirm(): Promise<void> {
     isSubmitting.value = true;
 
     try {
-        authStore.markAuthenticated(await confirmEmailChange(String(route.params.token)));
-        isDone.value = true;
+        const account = await confirmEmailChange(String(route.params.token));
+        authStore.updateAccount(account);
+        confirmedUserId.value = account.id;
     } catch (error) {
         isRefused.value = error instanceof JsonRequestError && error.status === 422;
         errorMessage.value = () => describeError(error, t('confirmEmail.failed'));

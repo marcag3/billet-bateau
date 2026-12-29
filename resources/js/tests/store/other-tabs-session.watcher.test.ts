@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AUTH_MARKER_STORAGE_KEY } from '../../store/auth-marker';
+import { requestJson, SessionChangedError } from '../../services/http.client';
+import { AUTH_MARKER_STORAGE_KEY, SESSION_CHANGE_STORAGE_KEY } from '../../store/auth-marker';
 import { watchOtherTabsSession } from '../../store/other-tabs-session.watcher';
 
 const followOtherTabs = vi.fn(async () => undefined);
+const revalidateAfterReconnect = vi.fn(async () => true);
 let stop: () => void;
 
 beforeEach(() => {
     followOtherTabs.mockClear();
-    stop = watchOtherTabsSession({ followOtherTabs });
+    revalidateAfterReconnect.mockClear();
+    stop = watchOtherTabsSession({ followOtherTabs, revalidateAfterReconnect });
 });
 
 afterEach(() => stop());
@@ -20,6 +23,18 @@ it.each([
     window.dispatchEvent(new StorageEvent('storage', { key }));
 
     expect(followOtherTabs).toHaveBeenCalledTimes(calls);
+});
+
+it('drops what waits under the session of before, and asks what the server did of it, when another tab signs in or out', async () => {
+    vi.stubGlobal('fetch', vi.fn((_url: string, { signal }: RequestInit) =>
+        new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason as Error)))));
+    const request = requestJson('/api/anything');
+
+    window.dispatchEvent(new StorageEvent('storage', { key: SESSION_CHANGE_STORAGE_KEY }));
+
+    await expect(request).rejects.toBeInstanceOf(SessionChangedError);
+    expect(revalidateAfterReconnect).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
 });
 
 it('checks what a sleeping tab did not hear of, once it is back on screen', () => {

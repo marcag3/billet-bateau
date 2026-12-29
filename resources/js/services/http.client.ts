@@ -9,6 +9,40 @@ const API_HEADERS = {
 
 type JsonRequestOptions = RequestInit & { withCsrf?: boolean };
 
+/** Read by `EnsureLocalDataOwner` on the server. */
+export const OWNER_HEADER = 'X-Local-Data-Owner';
+
+/** What it answers when the session belongs to someone else. */
+export const OTHER_OWNER_STATUS = 409;
+
+/** Whom this tab works for. None on the pages of guests, which say nothing. */
+let readOwner: (() => string | null) | null = null;
+
+/** Aborted at each change of session on this device. */
+let session = new AbortController();
+
+/**
+ * From then on, each request of the staff app says whom it is for. The server refuses it under the session of someone
+ * else, who may sign in from another tab while it leaves.
+ */
+export function nameRequestsWith(reader: () => string | null): void {
+    readOwner = reader;
+}
+
+/** Empty when this tab knows nobody: the server then refuses the session of anyone. */
+export function ownerHeaders(): Record<string, string> {
+    return readOwner === null ? {} : { [OWNER_HEADER]: readOwner() ?? '' };
+}
+
+/**
+ * To call when someone signed in or out on this device. An answer to a request of the session before would put the
+ * cookie of that session back, in place of the one of whoever is signed in now: the browser must not receive it.
+ */
+export function dropRequestsOfEndedSession(): void {
+    session.abort(new SessionChangedError());
+    session = new AbortController();
+}
+
 let inflightCsrfRefreshPromise: Promise<boolean> | null = null;
 
 function dispatchAuthExpiredEvent() {
@@ -101,6 +135,7 @@ export async function refreshCsrfSource() {
     inflightCsrfRefreshPromise = (async () => {
         try {
             const sanctumResponse = await fetchFromServer(csrfCookie.url(), {
+                inSession: true,
                 method: 'GET',
                 credentials: 'same-origin',
                 headers: {
@@ -164,16 +199,22 @@ function anySignal(signals: AbortSignal[]): AbortSignal {
  * browser has another text in each one, and none for people.
  *
  * A network can accept a request and never answer: every request ends after a while, the reading of its answer
- * included. The signal of the caller can only end it earlier.
+ * included. The signal of the caller can only end it earlier, and so does a change of session with `inSession`.
  */
-export async function fetchFromServer(url: string, { signal, ...init }: RequestInit = {}): Promise<Response> {
+export async function fetchFromServer(
+    url: string,
+    { signal, inSession = false, ...init }: RequestInit & { inSession?: boolean } = {},
+): Promise<Response> {
     const limit = AbortSignal.timeout(ANSWER_LIMIT_MS + sendLimitMs(init.body));
 
     try {
         // eslint-disable-next-line no-restricted-globals -- The only one: it has the limit of time.
-        return await fetch(url, { ...init, signal: signal ? anySignal([signal, limit]) : limit });
+        return await fetch(url, {
+            ...init,
+            signal: anySignal([limit, ...(signal ? [signal] : []), ...(inSession ? [session.signal] : [])]),
+        });
     } catch (cause) {
-        throw new ServerUnreachableError(url, { cause });
+        throw unansweredError(url, cause);
     }
 }
 
@@ -181,6 +222,7 @@ export async function fetchFromServer(url: string, { signal, ...init }: RequestI
 export async function ensureCsrfCookie({ signal }: { signal?: AbortSignal } = {}): Promise<void> {
     const response = await fetchFromServer(csrfCookie.url(), {
         signal,
+        inSession: true,
         method: 'GET',
         credentials: 'same-origin',
         headers: buildJsonHeaders({}, { includeRequestedWith: true }),
@@ -195,11 +237,15 @@ export async function ensureCsrfCookie({ signal }: { signal?: AbortSignal } = {}
  * Same-origin fetch with a single 419 CSRF retry (mirrors Sanctum / meta refresh flow).
  *
  * @param {string} url
- * @param {RequestInit} [init]
+ * @param {RequestInit & { inSession?: boolean }} [init]
  * @param {boolean} [hasRetried]
  * @returns {Promise<Response>}
  */
-export async function fetchWith419Retry(url: string, init: RequestInit = {}, hasRetried = false) {
+export async function fetchWith419Retry(
+    url: string,
+    init: RequestInit & { inSession?: boolean } = {},
+    hasRetried = false,
+): Promise<Response> {
     const response = await fetchFromServer(url, {
         credentials: 'same-origin',
         ...init,
@@ -274,6 +320,18 @@ export class ServerUnreachableError extends Error {
 /** Something in between answered in place of the app, such as the login page of a Wi-Fi: nothing was read or changed. */
 export class InterceptedAnswerError extends ServerUnreachableError {}
 
+/** Someone signed in or out on this device before the answer: the server may have done the work. */
+export class SessionChangedError extends ServerUnreachableError {
+    constructor() {
+        super('the app server: the session of the device changed');
+        this.name = 'SessionChangedError';
+    }
+}
+
+function unansweredError(url: string, cause: unknown): ServerUnreachableError {
+    return cause instanceof SessionChangedError ? cause : new ServerUnreachableError(url, { cause });
+}
+
 /** The session, or its CSRF token, is no longer valid. */
 export function isSessionStatus(status: number): boolean {
     return status === 401 || status === 419;
@@ -298,7 +356,7 @@ async function readJsonObject(url: string, response: Response): Promise<Record<s
     const payload: unknown = await response.json().catch((cause: unknown) => {
         // The status of an error already tells what happened.
         if (response.ok && !(cause instanceof SyntaxError)) {
-            throw new ServerUnreachableError(url, { cause });
+            throw unansweredError(url, cause);
         }
 
         return null;
@@ -361,7 +419,9 @@ export async function requestJson(url: string, options: JsonRequestOptions = {})
 
     const response = await fetchWith419Retry(url, {
         ...fetchOptions,
+        inSession: true,
         headers: buildJsonHeaders({
+            ...ownerHeaders(),
             ...headersInitToRecord(fetchOptions.headers),
             ...(withCsrf ? getCsrfHeaders() : {}),
         }),
@@ -380,12 +440,14 @@ export async function sendJson(
     url: string,
     body?: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
+    // Before the wait: this tab may follow someone else meanwhile, and what is sent stays from the person before.
+    const owner = ownerHeaders();
     await ensureCsrfCookie();
 
     return requestJson(url, {
         method,
         withCsrf: true,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...owner },
         body: JSON.stringify(body),
     });
 }

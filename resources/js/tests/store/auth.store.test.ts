@@ -510,6 +510,103 @@ describe("an answer about the session before", () => {
     });
 });
 
+describe("a sign-out that is still waiting when someone signs in from another tab", () => {
+    /** The answer to the sign-out waits for `answer()`, even when nobody waits for it any more. */
+    async function signOutSlowly() {
+        await useDeviceAs("user-a");
+        const otherTab = await coldStart(signedInAs("user-a"));
+        const thisTab = await coldStart(signedInAs("user-a"));
+        let send: (response: Response) => void = () => undefined;
+        let isAsked = false;
+        session = signOutServer({
+            logout: () => {
+                isAsked = true;
+
+                return new Promise((resolve) => (send = resolve));
+            },
+        });
+        const signOut = thisTab.logout();
+        await vi.waitFor(() => expect(isAsked).toBe(true));
+
+        return { thisTab, otherTab, signOut, answer: async (response: Answer) => send(await response()) };
+    }
+
+    async function signInElsewhere(otherTab: ReturnType<typeof useAuthStore>, id: string): Promise<void> {
+        session = signedInAs(id);
+        await otherTab.login({ email: `${id}@example.com`, password: "secret" });
+        vi.mocked(bootstrapAppPowerSync).mockClear();
+    }
+
+    const marker = () => window.localStorage.getItem(AUTH_MARKER_STORAGE_KEY);
+
+    it.each([
+        ["the server closed the session before", noContent],
+        ["the server refuses to close the session of the next person", status(409)],
+    ])("erases nothing of the next person, and follows them: %s", async (_name, response) => {
+        const { thisTab, otherTab, signOut, answer } = await signOutSlowly();
+
+        await signInElsewhere(otherTab, "user-b");
+        await answer(response);
+        await signOut;
+
+        expect(marker()).toBe("user-b");
+        expect(thisTab.localUserId()).toBe("user-b");
+        expect(bootstrapAppPowerSync).toHaveBeenCalledOnce();
+        expect(teardownAppPowerSync).not.toHaveBeenCalled();
+    });
+
+    it("stays open for the same person, who is at work again", async () => {
+        const { thisTab, otherTab, signOut, answer } = await signOutSlowly();
+
+        await signInElsewhere(otherTab, "user-a");
+        await answer(noContent);
+        await signOut;
+
+        expect(marker()).toBe("user-a");
+        expect(thisTab.isAuthenticated).toBe(true);
+        expect(teardownAppPowerSync).not.toHaveBeenCalled();
+    });
+
+    it("closes what the person before had open when the server does not say who is signed in now", async () => {
+        const { thisTab, otherTab, signOut, answer } = await signOutSlowly();
+
+        await signInElsewhere(otherTab, "user-b");
+        session = noNetwork;
+        await answer(noContent);
+        await signOut;
+
+        expect(marker()).toBe("user-b");
+        expect(thisTab.localUserId()).toBeNull();
+        expect(thisTab.isSignedOutElsewhere).toBe(true);
+        expect(teardownAppPowerSync).toHaveBeenCalledExactlyOnceWith();
+    });
+
+    it("still erases the local data when another tab only learned that the session is over", async () => {
+        const { thisTab, otherTab, signOut, answer } = await signOutSlowly();
+
+        otherTab.markAuthExpired();
+        await answer(noContent);
+        await signOut;
+
+        expect(marker()).toBe("signed-out");
+        expect(thisTab.localUserId()).toBeNull();
+        expect(teardownAppPowerSync).toHaveBeenCalledExactlyOnceWith({ clearLocalData: true });
+    });
+
+    it("leaves the erasure to the other tab when both sign out", async () => {
+        const { thisTab, otherTab, signOut, answer } = await signOutSlowly();
+
+        session = signOutServer({});
+        await otherTab.logout();
+        vi.mocked(teardownAppPowerSync).mockClear();
+        await answer(noContent);
+        await signOut;
+
+        expect(thisTab.localUserId()).toBeNull();
+        expect(teardownAppPowerSync).toHaveBeenCalledExactlyOnceWith();
+    });
+});
+
 describe("a sign-in over an open session", () => {
     async function signInOverSession(answer: Answer) {
         await useDeviceAs("user-a");

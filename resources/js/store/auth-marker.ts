@@ -1,3 +1,4 @@
+import { dropRequestsOfEndedSession } from "../services/http.client";
 import {
     readDeviceValue,
     writeDeviceValue,
@@ -25,6 +26,23 @@ export function persistAuthMarker(marker: string | null): void {
     unsavedMarker = isSaved ? null : marker;
 }
 
+/** Another value each time someone signs in or out: the mark stays the same when the same person comes back. */
+export const SESSION_CHANGE_STORAGE_KEY = "app.sessionChange";
+
+/** Stands in for a storage that refuses to keep it. */
+let unsavedChange: string | null = null;
+
+export function readSessionChange(): string | null {
+    return readDeviceValue(SESSION_CHANGE_STORAGE_KEY) ?? unsavedChange;
+}
+
+/** To call once the mark says who is signed in. The other tabs hear of it: see `watchOtherTabsSession()`. */
+export function recordSessionChange(): void {
+    const change = `${Date.now()}-${Math.random()}`;
+    unsavedChange = writeDeviceValue(SESSION_CHANGE_STORAGE_KEY, change) ? null : change;
+    dropRequestsOfEndedSession();
+}
+
 /** The last user who signed in here, unless they signed out or their session expired. */
 export function readSessionUserId(): string | null {
     return hasSignedOut() ? null : readAuthMarker();
@@ -43,6 +61,7 @@ export function recordExpiredSession(): void {
 
 export function recordSignOut(): void {
     persistAuthMarker(SIGNED_OUT);
+    recordSessionChange();
 }
 
 /**

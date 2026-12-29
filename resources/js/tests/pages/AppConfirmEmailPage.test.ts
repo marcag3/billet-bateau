@@ -1,6 +1,7 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AppConfirmEmailPage from '../../pages/AppConfirmEmailPage.vue';
+import { AUTH_MARKER_STORAGE_KEY } from '../../store/auth-marker';
 import { useAuthStore } from '../../store/auth.store';
 import { mountPage } from '../mocks/mount-page';
 
@@ -16,7 +17,7 @@ vi.mock('vue-router', async (importOriginal) => ({
 
 const MARIE = { id: 'user-1', name: 'Marie', email: 'marie@example.com', pending_email: 'new@example.com' };
 
-let confirmation: () => Response;
+let confirmation: () => Response | Promise<Response>;
 const sentTokens: string[] = [];
 
 function openPage() {
@@ -81,4 +82,23 @@ it('names the signed-in account when no address waits for it', () => {
 
     expect(page.text()).toContain('No new address is waiting for the account marie@example.com');
     expect(page.text()).toContain('Switch account');
+});
+
+it('does not take the account of the person before for the one signed in now when the answer comes late', async () => {
+    const auth = useAuthStore();
+    auth.markAuthenticated(MARIE);
+    const response = confirmation();
+    let answer: (response: Response) => void = () => undefined;
+    confirmation = () => new Promise((resolve) => (answer = resolve));
+    const page = openPage();
+    await page.get('button').trigger('click');
+    await flushPromises();
+
+    auth.markAuthenticated({ id: 'user-2', name: 'Luc', email: 'luc@example.com', pending_email: null });
+    answer(await response);
+    await flushPromises();
+
+    expect(auth.user?.name).toBe('Luc');
+    expect(window.localStorage.getItem(AUTH_MARKER_STORAGE_KEY)).toBe('user-2');
+    expect(page.text()).not.toContain('is now');
 });

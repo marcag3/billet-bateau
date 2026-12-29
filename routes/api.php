@@ -103,8 +103,8 @@ Route::middleware(['web', 'throttle:60,1,session'])->group(function (): void {
     Route::get('/auth/me', [SessionController::class, 'me'])->name('api.auth.me');
 });
 
-Route::middleware(['web', 'auth:sanctum'])->group(function (): void {
-    Route::middleware(EnsureLocalDataOwner::class)->prefix('powersync')->group(function (): void {
+Route::middleware(['web', 'auth:sanctum', EnsureLocalDataOwner::class])->group(function (): void {
+    Route::prefix('powersync')->group(function (): void {
         Route::get('/credentials', PowerSyncCredentialsController::class)
             ->middleware('throttle:60,1,powersync-credentials')
             ->name('api.powersync.credentials');
@@ -117,7 +117,7 @@ Route::middleware(['web', 'auth:sanctum'])->group(function (): void {
         ->name('api.presign-upload');
 });
 
-Route::middleware(['web', 'auth:sanctum', 'throttle:60,1,staff'])->group(function (): void {
+Route::middleware(['web', 'auth:sanctum', EnsureLocalDataOwner::class, 'throttle:60,1,staff'])->group(function (): void {
     Route::put('/auth/profile', [ProfileController::class, 'update'])->name('api.auth.profile.update');
     Route::post('/auth/email/confirm', [EmailChangeController::class, 'confirm'])->name('api.auth.email.confirm');
     Route::put('/auth/password', [ProfileController::class, 'updatePassword'])->name('api.auth.password.update');

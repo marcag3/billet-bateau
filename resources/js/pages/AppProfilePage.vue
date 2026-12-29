@@ -241,7 +241,7 @@ const submitProfile = handleProfileSubmit(async (values) => {
                 email: values.email,
                 currentPassword: isChangingEmail.value ? values.currentPassword : undefined,
             });
-            authStore.markAuthenticated(user);
+            authStore.updateAccount(user);
             fillProfileForm();
         },
         {

@@ -29,7 +29,7 @@ import { failedLists } from "../../powersync/failed-lists";
 import { wirePowerSyncCollections } from "../../powersync/collections.registry";
 import { programLoadState } from "../../powersync/program-load-state";
 import { syncFacts, syncState } from "../../powersync/sync-health-state";
-import { AUTH_MARKER_STORAGE_KEY } from "../../store/auth-marker";
+import { AUTH_MARKER_STORAGE_KEY, recordSignOut } from "../../store/auth-marker";
 import { useAuthStore } from "../../store/auth.store";
 
 const OWNER_KEY = "billbateau.powersync.owner";
@@ -380,6 +380,7 @@ describe("a change of account during a start", () => {
 
     it("closes and clears the database once the start is over on sign-out", async () => {
         const start = bootstrapAppPowerSync();
+        recordSignOut();
         const signOut = teardownAppPowerSync({ clearLocalData: true });
         await Promise.all([start, signOut]);
 
@@ -388,6 +389,25 @@ describe("a change of account during a start", () => {
         expect(databases[0].close).toHaveBeenCalledOnce();
         expect(powerSyncDbRef.value).toBeNull();
         expect(hasBootstrappedCollection.value).toBe(false);
+    });
+
+    it("erases nothing at a sign-out once someone signed in from another tab, who has the data opened", async () => {
+        await bootstrapAppPowerSync();
+        const [db] = databases;
+        // Another tab writes: the erasure waits for its turn.
+        db.writeTransaction.mockImplementationOnce(async (work) => {
+            window.localStorage.setItem(AUTH_MARKER_STORAGE_KEY, "user-b");
+            window.localStorage.setItem(OWNER_KEY, "user-b");
+
+            return work({ getAll: async () => [], execute: () => db.erase() });
+        });
+
+        recordSignOut();
+        await teardownAppPowerSync({ clearLocalData: true });
+
+        expect(db.erase).not.toHaveBeenCalled();
+        expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-b");
+        expect(powerSyncDbRef.value).toBeNull();
     });
 
     it.each(["uploadData", "fetchCredentials"] as const)("ends a request without an answer (%s), which would hold the sign-out", async (exchange) => {
@@ -412,6 +432,7 @@ describe("a change of account during a start", () => {
             await exchanging;
         });
 
+        recordSignOut();
         await teardownAppPowerSync({ clearLocalData: true });
 
         expect(await exchanging).toBe("stopped");
@@ -431,6 +452,7 @@ describe("a change of account during a start", () => {
         });
         await bootstrapAppPowerSync();
 
+        recordSignOut();
         await teardownAppPowerSync({ clearLocalData: true });
 
         expect(steps).toEqual(["copies removed", "cleared", "closed"]);
