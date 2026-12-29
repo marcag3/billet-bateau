@@ -109,6 +109,16 @@ class GoogleOAuthTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_someone_who_cancels_at_google_does_not_read_that_the_sign_in_failed(): void
+    {
+        User::factory()->create();
+
+        $this->get('/auth/google/callback?error=access_denied&state=x')->assertRedirect('/app/login?error=google_denied');
+        $this->get('/auth/google/callback?error=server_error&state=x')->assertRedirect('/app/login?error=google_failed');
+
+        $this->assertGuest();
+    }
+
     public function test_redirect_route_preserves_intended_url_for_callback(): void
     {
         User::factory()->create();

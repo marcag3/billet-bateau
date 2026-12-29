@@ -36,6 +36,10 @@ class GoogleOAuthController extends Controller
     {
         $this->ensureGoogleOAuthConfigured();
 
+        if ($request->query('error') === 'access_denied') {
+            return $this->loginErrorRedirect('google_denied');
+        }
+
         try {
             $googleUser = Socialite::driver('google')->user();
         } catch (InvalidStateException) {
