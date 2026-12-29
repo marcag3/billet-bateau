@@ -1,6 +1,6 @@
 # Brief of a ticket subagent
 
-You work on one ticket, on `staging`, in a working tree shared with other sessions. You commit. The coordinator pushes and handles the GitHub issue: you only read there (`docs/agents/gh.sh issue view <n> --json title,body,comments`). Do the work yourself, without subagents or branches.
+You work on one ticket, or on a group of small ones, on `staging`, in a working tree shared with other sessions. You commit. The coordinator pushes and handles the GitHub issue: you only read there (`docs/agents/gh.sh issue view <n> --json title,body,comments`). Do the work yourself, without subagents or branches.
 
 What the prompt marks as « User's decisions » is settled. The « Suggestions » come from the coordinator, who only read excerpts: count again what they count, and drop one that the code contradicts, saying so.
 
@@ -11,6 +11,8 @@ Start the commands that do not depend on each other at the same time: two scenar
 The output of a command is cut at about 60 KB: read one page of a diff per command.
 
 A product decision that the ticket and the prompt leave open and that would be costly to reverse: stop, and report the question with options. Take the smaller ones and list them in your report.
+
+For a group, each ticket gets its own commit, and the group gets one pass in the app and one full check. A small ticket ends where its text ends: fix the case it names, and put its neighbours in the report. One that turns out larger than about 20 minutes leaves the group: say so in the report, with what you found.
 
 ## 1. Implement, test first
 
