@@ -143,7 +143,8 @@ final class BookingLifecycle
     }
 
     /**
-     * Opens its own transaction.
+     * Opens its own transaction. A booking that is cancelled already stays as it is: the guest may send the request
+     * again before the end of the first one. `wasChanged()` tells whether this one cancelled it.
      *
      * @param  Closure(Booking): void  $assertAllowed  Gets the booking under the locks.
      *
@@ -152,6 +153,12 @@ final class BookingLifecycle
     public function cancelByGuest(Booking $seen, string $errorKey, Closure $assertAllowed): Booking
     {
         return DB::transaction(function () use ($seen, $errorKey, $assertAllowed): Booking {
+            $current = BookingLock::acquire((string) $seen->getKey(), $seen->trip_id);
+
+            if ($current?->trashed() === true) {
+                return $current;
+            }
+
             $booking = BookingLock::acquireForGuest($seen, $errorKey);
             $assertAllowed($booking);
             $this->cancel($booking, BookingCancelledBy::Customer);
@@ -161,7 +168,8 @@ final class BookingLifecycle
     }
 
     /**
-     * Opens its own transaction. The seats of the first trip are given up only if the other trip has enough.
+     * Opens its own transaction. The seats of the first trip are given up only if the other trip has enough. A booking
+     * that is on the other trip already stays as it is, without `$assertAllowed`, like for a cancellation.
      *
      * @param  Closure(Booking): void  $assertAllowed  Gets the booking under the locks, still on its first trip.
      *
@@ -170,6 +178,12 @@ final class BookingLifecycle
     public function moveByGuest(Booking $seen, string $tripId, Closure $assertAllowed): void
     {
         DB::transaction(function () use ($seen, $tripId, $assertAllowed): void {
+            $current = BookingLock::acquire((string) $seen->getKey(), $seen->trip_id, $tripId);
+
+            if ($current?->trip_id === $tripId && ! $current->trashed()) {
+                return;
+            }
+
             $booking = BookingLock::acquireForGuest($seen, 'booking', $tripId);
             $assertAllowed($booking);
 

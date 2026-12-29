@@ -337,8 +337,10 @@ class CustomerBookingApiTest extends TestCase
         $this->assertSame(BookingCancelledBy::Customer, $booking->cancelled_by);
         $this->assertTrue($booking->deleted_at->equalTo(now()));
         $this->assertSame(2, $booking->bookingTickets()->count());
+
+        // The answer was lost.
+        $this->deleteJson("/api/customer/bookings/{$booking->getKey()}")->assertNoContent();
         Notification::assertSentOnDemandTimes(BookingCancellationNotification::class, 1);
-        $this->deleteJson("/api/customer/bookings/{$booking->getKey()}")->assertNotFound();
     }
 
     public function test_removes_seats_of_the_chosen_type(): void

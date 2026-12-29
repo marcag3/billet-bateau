@@ -168,9 +168,9 @@ class BookingTransitionTableTest extends TestCase
             'cancelled by customer; BookingCancellationNotification',
             self::BY_GUEST,
             self::NOT_FOUND,
-            self::NOT_FOUND,
-            self::NOT_FOUND,
-            self::NOT_FOUND,
+            self::BY_GUEST,
+            self::BY_STAFF,
+            self::WITH_TRIP,
             self::CHECKED_IN,
         ],
         'guest moves' => [

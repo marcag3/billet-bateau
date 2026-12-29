@@ -95,9 +95,14 @@ class CustomerBookingController extends Controller
 
     public function cancel(string $bookingId, CancelPublicBookingAction $action): JsonResponse
     {
-        $onHold = $this->customer()->bookingsOnHold()->whereKey($bookingId)->first();
+        $customer = $this->customer();
+        // The cancelled ones last: the same request may be ending meanwhile.
+        $booking = $customer->bookingsOnHold()->whereKey($bookingId)->first()
+            ?? $customer->confirmedBookings()->whereKey($bookingId)->first()
+            ?? $customer->bookings()->onlyTrashed()->whereKey($bookingId)->first()
+            ?? abort(404);
 
-        $action->cancelBooking($onHold ?? $this->booking($bookingId), 'booking');
+        $action->cancelBooking($booking, 'booking');
 
         return response()->json([], 204);
     }

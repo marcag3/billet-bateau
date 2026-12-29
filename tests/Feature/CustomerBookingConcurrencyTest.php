@@ -21,8 +21,10 @@ use App\Support\Trips\TripSeatOccupancy;
 use App\Support\Voyages\VoyageLifecycle;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\RunsSimultaneousRequests;
 use Tests\TestCase;
@@ -92,10 +94,28 @@ class CustomerBookingConcurrencyTest extends TestCase
 
         $succeeded = $this->race([self::move($booking, $newTrip), self::cancel($booking), self::cancel($booking)]);
 
-        // A cancellation that arrives just after the move is refused: the guest has to see the new trip first.
-        $this->assertCount(1, array_filter($succeeded));
+        // A cancellation that arrives just after the move is refused: the guest has to see the new trip first. The second
+        // cancellation gets the answer of the first.
+        $this->assertSame($succeeded[0] ? [true, false, false] : [false, true, true], $succeeded);
         $this->assertSame($succeeded[0], ! $booking->fresh()->trashed());
         $this->assertSame($succeeded[0] ? 1 : 0, TripSeatOccupancy::forTrip($newTrip->getKey()));
+    }
+
+    public function test_a_change_sent_again_while_the_first_is_running_gets_the_same_answer_and_one_email(): void
+    {
+        $cancelled = $this->booking($this->trip(capacity: 1));
+        $moved = $this->booking($this->trip(capacity: 1));
+        $newTrip = $this->trip(capacity: 1);
+
+        $sent = $this->race([
+            ...array_fill(0, 3, self::sendsEmail(self::cancel($cancelled))),
+            ...array_fill(0, 3, self::sendsEmail(self::move($moved, $newTrip))),
+        ]);
+
+        $this->assertCount(1, array_filter(array_slice($sent, 0, 3)));
+        $this->assertCount(1, array_filter(array_slice($sent, 3)));
+        $this->assertTrue($cancelled->fresh()->trashed());
+        $this->assertSame($newTrip->getKey(), $moved->fresh()->trip_id);
     }
 
     public function test_staff_cancelling_a_trip_leave_no_guest_on_it_and_cancel_nobody_else(): void
@@ -239,6 +259,26 @@ class CustomerBookingConcurrencyTest extends TestCase
         ];
     }
 
+    /**
+     * Counts as refused when the change sends no email. A change that is really refused fails the test.
+     */
+    private static function sendsEmail(Closure $change): Closure
+    {
+        return static function () use ($change): void {
+            Notification::fake();
+
+            try {
+                $change();
+            } catch (ValidationException $exception) {
+                throw new LogicException('Refused although it was done.', previous: $exception);
+            }
+
+            if (Notification::sentNotifications() === []) {
+                throw ValidationException::withMessages(['email' => 'None.']);
+            }
+        };
+    }
+
     private static function move(Booking $booking, Trip $trip): Closure
     {
         // Every request read the booking before the others changed it.
@@ -370,6 +410,7 @@ class CustomerBookingConcurrencyTest extends TestCase
     {
         $programId = $this->program->getKey();
         $payload = [
+            'guest_token' => Str::random(64),
             'trip_id' => $trip->getKey(),
             'ticket_quantities' => [$this->ticketType->getKey() => 1],
             'contact_name' => 'Alex River',

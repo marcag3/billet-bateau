@@ -31,11 +31,6 @@ final class ChangeCustomerBookingTripAction
      */
     public function handle(Booking $booking, string $tripId): void
     {
-        // The request was sent twice.
-        if ($booking->trip_id === $tripId) {
-            return;
-        }
-
         $before = null;
         $this->lifecycle->moveByGuest($booking, $tripId, function (Booking $locked) use ($tripId, &$before): void {
             GuestBookingRights::assertCanChange($locked);
@@ -43,7 +38,10 @@ final class ChangeCustomerBookingTripAction
             $before = BookingSnapshot::of((string) $locked->getKey());
         });
 
-        SendBookingModifiedNotificationAction::run((string) $booking->getKey(), $before);
+        // Null when the request was sent twice.
+        if ($before !== null) {
+            SendBookingModifiedNotificationAction::run((string) $booking->getKey(), $before);
+        }
     }
 
     /**

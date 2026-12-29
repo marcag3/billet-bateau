@@ -50,8 +50,6 @@ final class CancelPublicBookingAction
     }
 
     /**
-     * Does nothing more when the booking is cancelled already: the answer to a first request may have been lost.
-     *
      * @throws ValidationException
      */
     public function cancel(string $token): GuestBookingSummaryData
@@ -64,13 +62,12 @@ final class CancelPublicBookingAction
             ]);
         }
 
-        return $booking->trashed()
-            ? GuestBookingSummaryData::forBooking($booking)
-            : $this->cancelBooking($booking, 'token');
+        return $this->cancelBooking($booking, 'token');
     }
 
     /**
-     * Cancels a booking for its guest, who gets an email about it, unless they never confirmed it.
+     * Cancels a booking for its guest, who gets an email about it, unless they never confirmed it. Does nothing more when
+     * it is cancelled already: the answer to a first request may have been lost.
      *
      * @throws ValidationException
      */
@@ -85,7 +82,7 @@ final class CancelPublicBookingAction
             }
         });
 
-        if ($cancelled->isConfirmed()) {
+        if ($cancelled->wasChanged('deleted_at') && $cancelled->isConfirmed()) {
             BookingMail::send($cancelled, new BookingCancellationNotification($cancelled));
         }
 
