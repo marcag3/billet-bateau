@@ -4,6 +4,7 @@ import { createPowerSyncLogger } from "./powersync-logger";
 import { reportMissingScript } from "../pwa/page-load";
 import { isLazyChunkLoadError } from "../pwa/stale-chunks";
 import { DB_FILENAME, powerSyncDbRef } from "./powersync-runtime-state";
+import { isErasedByAnotherTab } from "./local-data-erasure";
 import { cleanUpInOneTransaction } from "./other-tabs";
 
 /** Long enough to download SQLite on a weak network the first time. */
@@ -83,7 +84,7 @@ export async function openAppDatabase(): Promise<PowerSyncDatabase> {
 
                 return !isOpen;
             },
-            isClosing: () => powerSyncDbRef.value !== db,
+            isUnused: () => powerSyncDbRef.value !== db || isErasedByAnotherTab(),
         }),
     });
     cleanUpInOneTransaction(db);

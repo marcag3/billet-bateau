@@ -48,11 +48,11 @@ const FAILED_FOLLOW_MESSAGE = "An error has been detected in the sync handler";
  *
  * @param options
  * @param options.onWorkerError answers whether it takes care of the report
- * @param options.isClosing whether the app no longer uses this database: a list may still read it, which is not a
- * failure
+ * @param options.isUnused whether the app does not use this database, or its lists no longer: before it opens, once it
+ * closes, or once another tab erased it. A list may still read it, which is not a failure
  */
 export function createPowerSyncLogger(
-    options: { onWorkerError?: () => boolean; isClosing?: () => boolean } = {},
+    options: { onWorkerError?: () => boolean; isUnused?: () => boolean } = {},
 ): PowerSyncLogger {
     const minimumLevel = import.meta.env.PROD ? LogLevels.warn : LogLevels.debug;
 
@@ -88,7 +88,7 @@ export function createPowerSyncLogger(
                 return;
             }
 
-            if (mainMessage === FAILED_FOLLOW_MESSAGE && options.isClosing?.() === true) {
+            if (mainMessage === FAILED_FOLLOW_MESSAGE && options.isUnused?.() === true) {
                 return;
             }
 

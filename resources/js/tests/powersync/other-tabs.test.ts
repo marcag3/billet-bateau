@@ -5,12 +5,12 @@ import { cleanUpInOneTransaction, followChangesOfOtherTabs } from "../../powersy
 type Options = { source: string; useStorage?: boolean; setupContext?: unknown };
 
 /** `isShared`: all the tabs go through one connection, as on a computer. */
-function openDatabase({ isShared }: { isShared: boolean }) {
+function openDatabase({ isShared, isWithoutWorker = false }: { isShared: boolean; isWithoutWorker?: boolean }) {
     const transaction = { name: "transaction" };
     const removeTrigger = vi.fn(async (_options?: { context?: unknown }) => undefined);
     const createDiffTrigger = vi.fn(async (_options: Options) => removeTrigger);
     const db = {
-        database: { getConfiguration: () => ({ enableMultiTabs: isShared }) },
+        database: { getConfiguration: () => ({ enableMultiTabs: isShared, requiresPersistentTriggers: isWithoutWorker }) },
         triggers: { createDiffTrigger },
         writeTransaction: vi.fn((work: (tx: unknown) => Promise<unknown>) => work(transaction)),
     };
@@ -32,6 +32,15 @@ describe("the changes that another tab writes or receives", () => {
         await load("trips");
 
         expect(createDiffTrigger).toHaveBeenCalledExactlyOnceWith({ source: "trips", useStorage: true, setupContext: transaction });
+    });
+
+    it("are noted there too where PowerSync decides it, as in development, so that they are removed at the end", async () => {
+        const { load, stop, removeTrigger } = openDatabase({ isShared: true, isWithoutWorker: true });
+
+        await load("trips");
+        await stop();
+
+        expect(removeTrigger).toHaveBeenCalledOnce();
     });
 
     it("need nothing when the tabs share one connection", async () => {

@@ -55,7 +55,7 @@ test.each([
     ["closed", 0],
     ["open", 1],
 ])("reports a list that cannot follow its rows only when its database is still in use: %s", (state, reports) => {
-    const logger = createPowerSyncLogger({ isClosing: () => state === "closed" });
+    const logger = createPowerSyncLogger({ isUnused: () => state === "closed" });
 
     logger.log({
         level: LogLevels.error,

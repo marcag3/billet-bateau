@@ -28,7 +28,7 @@ async function waitUntilRead(
     const findUnreadRow = `${trackingTables.map((table) => `SELECT 1 FROM ${table}`).join(" UNION ALL ")} LIMIT 1`;
     const deadline = Date.now() + ROWS_PATIENCE_MS;
 
-    // A write lock: on a computer these tables are temporary, so only the connection that writes sees them.
+    // A write lock: these tables are temporary when the tabs share one connection, and only the one that writes sees them.
     while (
         Date.now() < deadline &&
         (await db.writeLock((tx) => tx.getOptional(findUnreadRow))) !== null

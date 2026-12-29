@@ -601,6 +601,10 @@ export default tseslint.config(
                     property: 'json',
                     message: 'The login page of a Wi-Fi answers 200 too, and the app would announce a success. Read the answer with `readServerAnswer()`, or use `requestJson()` or `sendJson()`.',
                 },
+                {
+                    property: 'disconnectAndClear',
+                    message: 'It leaves copies of the rows in the lists of the other tabs of a phone. Use `eraseLocalData()`.',
+                },
                 focusedElement,
             ],
         },

@@ -53,7 +53,10 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         changeStatus: (_status: unknown): void => undefined,
         init: vi.fn(async () => undefined),
         close: vi.fn(async () => db.init()),
-        disconnectAndClear: vi.fn(async () => undefined),
+        disconnect: vi.fn(async () => undefined),
+        resolveOfflineSyncStatus: vi.fn(async () => undefined),
+        /** The rows and the unsent writes go. */
+        erase: vi.fn(async () => undefined),
         /** Like the real one, says that it has its sync client long before the server answers. */
         createSyncClient: (): void => undefined,
         connectionManager: {
@@ -71,7 +74,11 @@ function createFakeDatabase(logger: PowerSyncLogger) {
             getConfiguration: () => ({ enableMultiTabs: false }),
         },
         triggers: { dispose: vi.fn(), createDiffTrigger: vi.fn(async (_options: unknown): Promise<unknown> => undefined) },
-        writeTransaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work({})),
+        writeTransaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) =>
+            work({
+                getAll: async () => [],
+                execute: (sql: string) => (sql.includes("powersync_clear") ? db.erase() : undefined),
+            })),
         currentStatus: { statusForPriority: () => ({ hasSynced: false }), forStream: () => undefined },
         getOptional: vi.fn(async (): Promise<unknown> => null),
         writeLock: vi.fn(async (_read: unknown): Promise<unknown> => null),
@@ -157,7 +164,7 @@ describe("a start that fails", () => {
 
         expect(persistenceUnavailable.value).toBe(true);
         expect(hasBootstrappedCollection.value).toBe(false);
-        expect(databases[0].disconnectAndClear).not.toHaveBeenCalled();
+        expect(databases[0].erase).not.toHaveBeenCalled();
         expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-a");
         expect(databases[0].database.close).toHaveBeenCalledOnce();
         expect(databases[0].triggers.dispose).toHaveBeenCalledOnce();
@@ -299,7 +306,7 @@ describe("a start that fails", () => {
 
     it("leaves nothing running when the local data cannot be read", async () => {
         window.localStorage.setItem(OWNER_KEY, "user-b");
-        setUp.next = (db) => db.disconnectAndClear.mockRejectedValue(new Error("disk full"));
+        setUp.next = (db) => db.erase.mockRejectedValue(new Error("disk full"));
 
         await bootstrapAppPowerSync();
 
@@ -377,7 +384,7 @@ describe("a change of account during a start", () => {
         await Promise.all([start, signOut]);
 
         expect(databases).toHaveLength(1);
-        expect(databases[0].disconnectAndClear).toHaveBeenCalledOnce();
+        expect(databases[0].erase).toHaveBeenCalledOnce();
         expect(databases[0].close).toHaveBeenCalledOnce();
         expect(powerSyncDbRef.value).toBeNull();
         expect(hasBootstrappedCollection.value).toBe(false);
@@ -401,7 +408,7 @@ describe("a change of account during a start", () => {
         );
         await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce());
         // Like the real one, without a shared worker.
-        db.disconnectAndClear.mockImplementation(async () => {
+        db.erase.mockImplementation(async () => {
             await exchanging;
         });
 
@@ -416,7 +423,7 @@ describe("a change of account during a start", () => {
         const steps: string[] = [];
         setUp.next = (db) => {
             db.triggers.createDiffTrigger.mockResolvedValue(async () => void steps.push("copies removed"));
-            db.disconnectAndClear.mockImplementation(async () => void steps.push("cleared"));
+            db.erase.mockImplementation(async () => void steps.push("cleared"));
             db.close.mockImplementation(async () => void steps.push("closed"));
         };
         vi.mocked(wirePowerSyncCollections).mockImplementationOnce((db) => {
@@ -451,7 +458,7 @@ describe("a change of account during a start", () => {
         await bootstrapAppPowerSync();
         const auth = useAuthStore();
         let userDuringClear: unknown = "not cleared";
-        databases[0].disconnectAndClear.mockImplementation(async () => {
+        databases[0].erase.mockImplementation(async () => {
             userDuringClear = auth.user;
         });
 
@@ -474,7 +481,7 @@ describe("a change of account during a start", () => {
         expect(currentUserIdRef.value).toBe("user-b");
         expect(databases).toHaveLength(2);
         expect(databases[0].close).toHaveBeenCalledOnce();
-        expect(databases[1].disconnectAndClear).toHaveBeenCalledOnce();
+        expect(databases[1].erase).toHaveBeenCalledOnce();
         expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-b");
     });
 });
@@ -607,6 +614,39 @@ describe("the connection to the server", () => {
     });
 });
 
+describe("the local data that another tab erased", () => {
+    /** That tab signed out, then `owner` signed in there. */
+    function eraseFromAnotherTab(owner: string): void {
+        window.localStorage.setItem(AUTH_MARKER_STORAGE_KEY, owner);
+        window.localStorage.setItem(OWNER_KEY, owner);
+        window.localStorage.setItem("billbateau.powersync.erasure", "now");
+        window.dispatchEvent(new StorageEvent("storage", { key: "billbateau.powersync.erasure" }));
+    }
+
+    it("opens again for the same person: the lists of this tab follow nothing any more", async () => {
+        await bootstrapAppPowerSync();
+
+        eraseFromAnotherTab("user-a");
+        await flushPromises();
+
+        expect(databases).toHaveLength(2);
+        expect(databases[0].close).toHaveBeenCalledOnce();
+        expect(databases[1].erase).not.toHaveBeenCalled();
+        expect(hasBootstrappedCollection.value).toBe(true);
+    });
+
+    it("does not open again when it is now that of someone else, whom the server cannot confirm: that would erase it", async () => {
+        vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+        await bootstrapAppPowerSync();
+
+        eraseFromAnotherTab("user-b");
+        await flushPromises();
+
+        expect(databases).toHaveLength(1);
+        expect(databases[0].close).not.toHaveBeenCalled();
+    });
+});
+
 describe("a start without the server", () => {
     /** The answer to « who is signed in? ». */
     let session: () => Promise<Response>;
@@ -648,7 +688,7 @@ describe("a start without the server", () => {
         expect(hasBootstrappedCollection.value).toBe(true);
         expect(persistenceUnavailable.value).toBe(false);
         expect(currentUserIdRef.value).toBe("user-a");
-        expect(databases[0].disconnectAndClear).not.toHaveBeenCalled();
+        expect(databases[0].erase).not.toHaveBeenCalled();
     });
 
     it("knows whether the open program is on the device before the page shows", async () => {
@@ -690,7 +730,7 @@ describe("a start without the server", () => {
 
         expect(useAuthStore().requiresReauthentication).toBe(true);
         expect(db.getCrudTransactions).not.toHaveBeenCalled();
-        expect(db.disconnectAndClear).not.toHaveBeenCalled();
+        expect(db.erase).not.toHaveBeenCalled();
         expect(window.localStorage.getItem(OWNER_KEY)).toBe("user-a");
     });
 
@@ -705,7 +745,7 @@ describe("a start without the server", () => {
 
         expect(first.getCrudTransactions).not.toHaveBeenCalled();
         expect(databases).toHaveLength(2);
-        expect(databases[1].disconnectAndClear).toHaveBeenCalledOnce();
+        expect(databases[1].erase).toHaveBeenCalledOnce();
         expect(currentUserIdRef.value).toBe("user-b");
         expect(Notify.create).toHaveBeenCalledWith(
             expect.objectContaining({ type: "warning", message: expect.stringContaining("were erased from this device") }),
@@ -838,7 +878,7 @@ describe("the count of the unsent writes", () => {
 
         expect(databases[0].connect).not.toHaveBeenCalled();
         expect(databases[0].close).toHaveBeenCalledOnce();
-        expect(databases[0].disconnectAndClear).not.toHaveBeenCalled();
+        expect(databases[0].erase).not.toHaveBeenCalled();
         expect(powerSyncDbRef.value).toBeNull();
     });
 
@@ -878,7 +918,7 @@ it("sends the writes that waited past the limit when the same person signs in ag
     const [closed, opened] = databases;
     await opened.connect.mock.calls[0][0].uploadData(opened as never);
 
-    expect(closed.disconnectAndClear).not.toHaveBeenCalled();
-    expect(opened.disconnectAndClear).not.toHaveBeenCalled();
+    expect(closed.erase).not.toHaveBeenCalled();
+    expect(opened.erase).not.toHaveBeenCalled();
     expect(opened.getCrudTransactions).toHaveBeenCalled();
 });

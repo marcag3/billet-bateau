@@ -1,6 +1,18 @@
 import type { LockContext, PowerSyncDatabase, TriggerRemoveCallback, WebDBAdapter } from "@powersync/web";
 
 /**
+ * Whether the triggers of the lists stay in the file of the database, where the writes of every tab reach them. Not when
+ * all the tabs share one connection: temporary triggers then see everything.
+ *
+ * @param db once it is open
+ */
+export function hasStoredTriggers(db: PowerSyncDatabase): boolean {
+    const { enableMultiTabs, requiresPersistentTriggers } = (db.database as WebDBAdapter).getConfiguration();
+
+    return !enableMultiTabs || requiresPersistentTriggers;
+}
+
+/**
  * Lets the lists of this tab follow the rows that another tab writes or receives, when each tab opens the local database
  * itself, as on a phone. PowerSync notes the changed rows with triggers, temporary by default: these only see the writes
  * of their own tab. Kept in the file of the database, they see all of them.
@@ -8,10 +20,11 @@ import type { LockContext, PowerSyncDatabase, TriggerRemoveCallback, WebDBAdapte
  * PowerSync removes those of a tab that is gone at the next start, and every 2 minutes.
  *
  * @param db before its lists load
- * @returns removes them, as they hold copies of the changed rows. To call before the local data is erased or closed
+ * @returns removes those of this tab, as they hold copies of the changed rows. To call before the database closes.
+ * `eraseLocalData()` removes those of every tab
  */
 export function followChangesOfOtherTabs(db: PowerSyncDatabase): () => Promise<void> {
-    if ((db.database as WebDBAdapter).getConfiguration().enableMultiTabs) {
+    if (!hasStoredTriggers(db)) {
         return async () => undefined;
     }
 
@@ -67,7 +80,8 @@ type CleanedDatabase = {
  * Makes PowerSync remove what a closed tab left in one transaction. It writes the file for each trigger otherwise, about
  * 70 times at each start on a phone, for a third of a second on a computer.
  *
- * @param db before `init()`, which cleans up
+ * @param db right after its constructor, with nothing awaited in between: the constructor starts the cleanup, which
+ * runs a moment later
  */
 export function cleanUpInOneTransaction(db: PowerSyncDatabase): void {
     // Their public type leaves this out.

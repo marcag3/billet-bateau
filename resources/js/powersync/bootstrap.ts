@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/vue";
 import type { PowerSyncDatabase, WebPowerSyncDatabase } from "@powersync/web";
+import { readSessionUserId } from "../store/auth-marker";
 import { useAuthStore } from "../store/auth.store";
 import {
     createAppPowerSyncConnector,
@@ -34,7 +35,8 @@ import { watchSyncFailures } from "./sync-failure-reports";
 import { announceLostWrites } from "./lost-writes";
 import { readLocalDataOwner, writeLocalDataOwner } from "./local-data-owner";
 import { isMissingScriptError, needsPageLoad, openAppDatabase } from "./open-database";
-import { followChangesOfOtherTabs } from "./other-tabs";
+import { eraseLocalData, watchErasures } from "./local-data-erasure";
+import { followChangesOfOtherTabs, hasStoredTriggers } from "./other-tabs";
 import { watchUploadNotices } from "./upload-notices";
 import { watchUploadQueueBlock } from "./upload-queue-block";
 
@@ -70,7 +72,7 @@ async function clearLocalDataOwnedByAnotherUser(
     const owner = readLocalDataOwner();
     if (owner !== null && owner !== authenticatedUserId) {
         const { count } = await db.getUploadQueueStats();
-        await db.disconnectAndClear();
+        await eraseLocalData(db);
         announceLostWrites(count);
     }
     writeLocalDataOwner(authenticatedUserId);
@@ -183,6 +185,25 @@ function createConnection(
     };
 }
 
+/**
+ * Opens the local data again after another tab erased it, if the same person is still signed in: this tab may have missed
+ * that they signed out and in again. `followOtherTabs()` closes it, or opens it for the next person, in the other cases.
+ */
+async function openErasedDataAgain(db: PowerSyncDatabase): Promise<void> {
+    const authStore = useAuthStore();
+    await authStore.followOtherTabs();
+
+    const userId = authStore.localUserId();
+    if (
+        runtimeState.powerSyncDbRef.value === db &&
+        runtimeState.currentUserIdRef.value === userId &&
+        readSessionUserId() === userId
+    ) {
+        await teardownAppPowerSync();
+        await bootstrapAppPowerSync();
+    }
+}
+
 async function showProgramsOnceRead(db: PowerSyncDatabase): Promise<void> {
     await waitForReceivedRows(db, USER_SCOPE_COLLECTIONS);
 
@@ -242,7 +263,7 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
         }
         if (clearLocalData) {
             try {
-                await dbToClose.disconnectAndClear();
+                await eraseLocalData(dbToClose);
                 writeLocalDataOwner(null);
             } catch (clearError) {
                 console.error("PowerSync clear failed during teardown:", clearError);
@@ -333,6 +354,9 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     );
 
     stopFollowingOtherTabs = followChangesOfOtherTabs(db);
+    if (hasStoredTriggers(db)) {
+        watchErasures(() => void openErasedDataAgain(db), watchers.signal);
+    }
     wirePowerSyncCollections(db);
 
     watchOutbox(db, watchers.signal);
