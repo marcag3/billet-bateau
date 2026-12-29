@@ -22,6 +22,7 @@
                 :model-value="modelValue.allowedTicketTypeIds"
                 :options="allowedTypeOptions"
                 :missing-label="t('common.unknownTicketType')"
+                allows-missing
                 :label="t('templateDaysList.allowedTicketTypes')"
                 :rules="rules.allowedTicketTypeIds"
                 :disable="disable"

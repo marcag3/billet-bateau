@@ -4,7 +4,7 @@ import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdmi
 import { appPowerSyncSchema } from '../../powersync/app.powersync-schema';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import { saveAction } from '../mocks/in-memory-transactor';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown>, notify: vi.fn() }));
@@ -28,9 +28,13 @@ function useCollections(rows: { voyages?: Row[]; voyage_boat?: Row[]; voyage_gui
         voyage_boat: localCollection(rows.voyage_boat),
         voyage_guide: localCollection(rows.voyage_guide),
     };
+    const crew = {
+        boats: localCollection(['boat-1', 'boat-2', 'boat-3'].map((id) => ({ id }))),
+        guides: localCollection([{ id: 'guide-1' }]),
+    };
     mocks.context = {
         collections: Object.fromEntries(
-            Object.entries(collections).map(([name, collection]) => [name, shallowRef(collection)]),
+            Object.entries({ ...collections, ...crew }).map(([name, collection]) => [name, shallowRef(collection)]),
         ),
     };
     return collections;
@@ -100,6 +104,46 @@ describe('startDeparture', () => {
         expect(boatsOf(collections)).toEqual([
             ['trip-1', 'boat-2'],
             ['trip-1', 'boat-3'],
+        ]);
+        expect(collections.voyage_guide.size).toBe(1);
+    });
+
+    it('leaves out a boat and a guide that are gone, as the server would refuse the whole departure', async () => {
+        const collections = useCollections();
+
+        expect(await depart({ boatIds: ['gone', 'boat-2'], guideIds: ['gone'] })).toBe(true);
+
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'underway' }]);
+        expect(boatsOf(collections)).toEqual([['trip-1', 'boat-2']]);
+        expect(collections.voyage_guide.size).toBe(0);
+    });
+
+    it.each([
+        { boatIds: [], message: 'programsControl.boatsRequired' },
+        { boatIds: ['gone', 'gone-too'], message: 'programsControl.boatsGone' },
+    ])('refuses without a boat that exists: $boatIds', async ({ boatIds, message }) => {
+        const collections = useCollections({ voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'ready' }] });
+
+        expect(await depart({ boatIds })).toBe(false);
+
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'ready' }]);
+        expect(collections.voyage_boat.size).toBe(0);
+        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message }]]);
+    });
+
+    it('departs with what staff chose when the device cannot load its boats and guides', async () => {
+        const collections = useCollections();
+        for (const name of ['boats', 'guides']) {
+            const { collection, fail } = loadingCollection([]);
+            fail();
+            Object.assign(mocks.context.collections as object, { [name]: shallowRef(collection) });
+        }
+
+        expect(await depart()).toBe(true);
+
+        expect(boatsOf(collections)).toEqual([
+            ['trip-1', 'boat-1'],
+            ['trip-1', 'boat-2'],
         ]);
         expect(collections.voyage_guide.size).toBe(1);
     });

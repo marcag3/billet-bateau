@@ -11,7 +11,7 @@ import {
 import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
-import { findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
+import { departureBoatsBlock, findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
 import { NothingLeftToDoError, UserFacingError } from '../utilities/user-facing-error';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
@@ -60,18 +60,31 @@ export function useControlVoyageAdminOps() {
         }
     }
 
+    /** Null when the device cannot load them: the server then has the last word. */
+    async function existingIds(name: 'boats' | 'guides'): Promise<string[] | null> {
+        const collection = readyCollection(name);
+        try {
+            return (await collection.toArrayWhenReady()).map(({ id }) => String(id));
+        } catch {
+            return null;
+        }
+    }
+
     async function savedPivots() {
-        const [boats, guides] = await Promise.all([
+        const [boats, guides, existingBoatIds, existingGuideIds] = await Promise.all([
             readyCollection('voyage_boat').toArrayWhenReady(),
             readyCollection('voyage_guide').toArrayWhenReady(),
+            existingIds('boats'),
+            existingIds('guides'),
         ]);
 
-        return { boats, guides };
+        return { boats, guides, existingBoatIds, existingGuideIds };
     }
 
     /**
      * Writes only what differs from the device: another one may have assigned the same boat or guide. Without a list, the
-     * boats or the guides stay as they are.
+     * boats or the guides stay as they are. A new one that is gone is left out: the server would refuse the whole action,
+     * and a departure would be lost for a guide.
      *
      * @param saved Of `savedPivots()`.
      */
@@ -95,7 +108,7 @@ export function useControlVoyageAdminOps() {
         }
 
         for (const boatId of boatIds) {
-            if (savedBoats.some((row) => row.boat_id === boatId)) {
+            if (savedBoats.some((row) => row.boat_id === boatId) || saved.existingBoatIds?.includes(boatId) === false) {
                 continue;
             }
             write('voyage_boat', (voyageBoat) =>
@@ -108,7 +121,7 @@ export function useControlVoyageAdminOps() {
         }
 
         for (const guideId of guideIds) {
-            if (savedGuides.some((row) => row.guide_id === guideId)) {
+            if (savedGuides.some((row) => row.guide_id === guideId) || saved.existingGuideIds?.includes(guideId) === false) {
                 continue;
             }
             write('voyage_guide', (voyageGuide) =>
@@ -270,11 +283,11 @@ export function useControlVoyageAdminOps() {
             async () => {
                 const voyageFields = voyageFieldsOf(input.trip);
 
-                if (input.boatIds.length === 0) {
-                    throw new UserFacingError(t('programsControl.boatsRequired'));
-                }
-
                 const [voyages, saved] = await Promise.all([savedVoyages(), savedPivots()]);
+                const boatsBlock = departureBoatsBlock(input.boatIds, saved.existingBoatIds);
+                if (boatsBlock !== null) {
+                    throw new UserFacingError(t(boatsBlock));
+                }
                 // Another device may have changed or created it since.
                 const voyage = findTripVoyage(voyages, String(input.trip.id), input.voyageId);
                 assertPossible(voyageActionBlock(voyage, 'depart'));

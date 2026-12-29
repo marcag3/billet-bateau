@@ -177,7 +177,7 @@ import {
 } from '../../utilities/datetime-input';
 import { boardedPeople } from '../../utilities/boarded-people';
 import { inAnyOrder } from '../../utilities/in-any-order';
-import { canDoVoyageAction, isDepartureOffered, voyageDeadEnd } from '../../utilities/trip-voyage';
+import { canDoVoyageAction, departureBoatsBlock, isDepartureOffered, voyageDeadEnd } from '../../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import { liveQueryRows } from '../../powersync/live-query-casts';
@@ -530,8 +530,9 @@ async function onDepart(): Promise<void> {
     if (trip == null || voyage == null || isDeparting.value) {
         return;
     }
-    if (boatIds.value.length === 0) {
-        notifyError(null, t('programsControl.boatsRequired'));
+    const block = departureBoatsBlock(boatIds.value, boatOptions.value?.map(({ value }) => value) ?? null);
+    if (block !== null) {
+        notifyError(null, t(block));
         return;
     }
     const assignments = { boatIds: [...boatIds.value], guideIds: [...guideIds.value] };

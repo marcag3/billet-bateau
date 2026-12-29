@@ -24,13 +24,15 @@
                         :options="boatOptions"
                         :missing-label="t('programsControl.boatNotFound')"
                         :label="t('programsControl.selectBoats')"
-                        :error="isBoatMissing"
-                        :error-message="t('programsControl.boatsRequired')"
+                        allows-missing
+                        :error="boatsError !== null"
+                        :error-message="boatsError ?? ''"
                     />
                     <AppMultiSelect
                         v-model="selectedGuideIds"
                         :options="guideOptions"
                         :missing-label="t('programsControl.guideNotFound')"
+                        allows-missing
                         :label="t('programsControl.selectGuides')"
                     />
                 </q-card-section>
@@ -54,6 +56,7 @@ import { useI18n } from 'vue-i18n';
 import { useFormBaseline } from '../../composables/useFormBaseline';
 import type { SelectOption } from '../../composables/useSelectChoices';
 import { inAnyOrder } from '../../utilities/in-any-order';
+import { departureBoatsBlock } from '../../utilities/trip-voyage';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppMultiSelect from '../molecules/AppMultiSelect.vue';
 import AppForm from '../ui/AppForm.vue';
@@ -90,7 +93,10 @@ const { hasChanges, markUnchanged } = useFormBaseline(() => [
 ]);
 
 const wasSubmitted = ref(false);
-const isBoatMissing = computed(() => wasSubmitted.value && selectedBoatIds.value.length === 0);
+const boatsError = computed((): string | null => {
+    const block = departureBoatsBlock(selectedBoatIds.value, props.boatOptions?.map(({ value }) => value) ?? null);
+    return wasSubmitted.value && block !== null ? t(block) : null;
+});
 
 watch(
     () => props.open,
@@ -111,7 +117,7 @@ function onSubmit(): void {
         return;
     }
     wasSubmitted.value = true;
-    if (!isBoatMissing.value) {
+    if (boatsError.value === null) {
         emit('confirm', { boatIds: selectedBoatIds.value, guideIds: selectedGuideIds.value });
     }
 }

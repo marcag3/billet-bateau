@@ -239,6 +239,22 @@ export function isDepartureOffered(voyage: Departure): boolean {
     return statusOf(voyage) === 'ready' && canDoVoyageAction(voyage, 'depart');
 }
 
+/**
+ * Why a trip cannot leave with these boats: the key of the text that tells staff. Null when it can: a departure leaves
+ * out those that are gone, as long as one is left.
+ *
+ * @param existingIds The boats of the device, null when it has not loaded them.
+ */
+export function departureBoatsBlock(boatIds: readonly string[], existingIds: readonly string[] | null): string | null {
+    if (boatIds.length === 0) {
+        return 'programsControl.boatsRequired';
+    }
+    return blockUnless(
+        existingIds === null || boatIds.some((id) => existingIds.includes(id)),
+        'programsControl.boatsGone',
+    );
+}
+
 /** Why staff can neither move the trip forward nor take its last step back, null when they can. */
 export function voyageDeadEnd(voyage: Departure, moment: TripMoment): string | null {
     if (hasDeparted(voyage)) {

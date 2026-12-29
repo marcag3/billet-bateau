@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     remove: vi.fn(),
     startDeparture: vi.fn(),
     confirm: vi.fn(),
+    notify: vi.fn(),
 }));
 
 vi.mock('vue-i18n', async (importOriginal) => ({
@@ -29,7 +30,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 }));
 vi.mock('quasar', async (importOriginal) => ({
     ...(await importOriginal<typeof import('quasar')>()),
-    useQuasar: () => ({ notify: vi.fn() }),
+    useQuasar: () => ({ notify: mocks.notify }),
 }));
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => powerSyncContext(mocks.context),
@@ -83,8 +84,8 @@ async function mountForm(
             voyage_guide: collectionOf([]),
             passengers: collectionOf(passengers),
             water_routes: collectionOf([{ id: 'route-1', program_id: 'program-1', name: 'Boucle' }]),
-            boats: collectionOf([]),
-            guides: collectionOf([]),
+            boats: collectionOf(['boat-1', 'boat-2'].map((id) => ({ id, program_id: 'program-1', name: id }))),
+            guides: collectionOf([{ id: 'guide-1', program_id: 'program-1', name: 'Marie' }]),
             trips: collectionOf([]),
             products: collectionOf([]),
             ...collections,
@@ -369,6 +370,28 @@ describe('the button that saves the voyage', () => {
         mocks.programTimezone = ref('America/Toronto');
     });
 
+    it('waits until staff remove a boat that is gone', async () => {
+        const form = await mountForm({ status: 'underway' });
+        await chooseBoats(form, ['boat-1', 'gone']);
+        button('programsControlAdmin.saveVoyage').click();
+        await vi.waitFor(() => expect(form.text()).toContain('common.choicesGone'));
+        expect(mocks.updateVoyage).not.toHaveBeenCalled();
+
+        await chooseBoats(form, ['boat-1']);
+        await save(form);
+        expect(mocks.updateVoyage.mock.calls[0][2]).toEqual({ boatIds: ['boat-1'] });
+    });
+
+    it('says nothing of a boat that is gone once the voyage is over', async () => {
+        const form = await mountForm({ status: 'completed' }, [], {
+            voyage_boat: collectionOf([{ id: 'vb-1', voyage_id: 'voyage-1', boat_id: 'gone' }]),
+        });
+        await save(form);
+
+        expect(boatSelect(form).text()).toContain('programsControl.boatNotFound');
+        expect(form.text()).not.toContain('common.choicesGone');
+    });
+
     it('goes to the missing trip, and shows that the route is missing too', async () => {
         const form = await mountForm({ status: 'ready', trip_id: null, water_route_id: null });
         button('programsControlAdmin.saveVoyage').click();
@@ -525,6 +548,7 @@ describe('the actions on the voyage', () => {
 
         beforeEach(() => {
             mocks.startDeparture.mockReset();
+            mocks.notify.mockReset();
         });
 
         it('asks first when the boat is on the water', async () => {
@@ -543,6 +567,20 @@ describe('the actions on the voyage', () => {
             });
             expect(mocks.startDeparture).toHaveBeenCalledOnce();
             expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: ['boat-1'] });
+        });
+
+        it.each([
+            { chosen: [], message: 'programsControl.boatsRequired' },
+            { chosen: ['gone'], message: 'programsControl.boatsGone' },
+            { chosen: ['gone', 'boat-1'], message: null },
+        ])('needs a boat that exists: $chosen', async ({ chosen, message }) => {
+            const form = await mountReady('completed');
+            await chooseBoats(form, chosen);
+            await departButton(form).trigger('click');
+            await flushPromises();
+
+            expect(mocks.startDeparture).toHaveBeenCalledTimes(message === null ? 1 : 0);
+            expect(mocks.notify.mock.calls.map(([notice]) => notice.message)).toEqual(message === null ? [] : [message]);
         });
 
         it('starts once on a double click', async () => {

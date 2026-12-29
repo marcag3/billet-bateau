@@ -181,6 +181,9 @@ describe('AppProgramControlPanelPage at 14:10', () => {
     });
 
     it('closes the departure dialog only once the departure started', async () => {
+        mocks.collections = {
+            boats: shallowRef(localCollection([{ id: 'boat-1', program_id: 'p1', name: 'Rabaska 1', capacity: 4 }])),
+        };
         const boarding = trip('14:30', 'ready');
         Object.assign(boarding, { initialBoatIds: ['boat-1'], initialGuideIds: ['guide-1'] });
         const { wrapper } = openPanel([boarding]);

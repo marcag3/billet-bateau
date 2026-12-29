@@ -3,6 +3,7 @@ import { QSelect, Quasar } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import AppControlPanelStartVoyageModal from '../../components/control-panel/AppControlPanelStartVoyageModal.vue';
+import { failedLists } from '../../powersync/failed-lists';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { button, pressEscape, question, settleDialogs } from '../mocks/dialogs';
@@ -153,4 +154,46 @@ describe('AppControlPanelStartVoyageModal', () => {
         await confirm();
         expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: ['guide-9'] }]]);
     });
+
+    it('asks for a boat that exists when the chosen one is gone, until there is one', async () => {
+        const { wrapper, choose } = await openDialog({ initialBoatIds: ['boat-1'] });
+        await wrapper.setProps({ boatOptions: [{ label: 'Goéland', value: 'boat-2' }] });
+        expect(boats().getAttribute('aria-invalid')).toBeNull();
+
+        await confirm();
+        expect(wrapper.emitted('confirm')).toBeUndefined();
+        expect(document.activeElement).toBe(boats());
+        expect(document.getElementById(boats().getAttribute('aria-describedby') ?? '')?.textContent).toContain(
+            fr.programsControl.boatsGone,
+        );
+
+        await choose(fr.programsControl.selectBoats, ['boat-1', 'boat-2']);
+        expect(boats().getAttribute('aria-invalid')).toBeNull();
+        await confirm();
+        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1', 'boat-2'], guideIds: [] }]]);
+    });
+
+    it('never stops the departure for a guide who is gone, nor for one boat among several', async () => {
+        const { wrapper } = await openDialog({ initialBoatIds: ['boat-9', 'boat-1'], initialGuideIds: ['guide-9'] });
+        await confirm();
+
+        expect(wrapper.emitted('confirm')).toHaveLength(1);
+    });
+
+    it.each([{ failed: [] }, { failed: ['boats', 'guides'] as const }])(
+        'departs while the boats and the guides are not loaded: $failed',
+        async ({ failed }) => {
+            failedLists.value = new Set(failed);
+            const { wrapper } = await openDialog({
+                boatOptions: null,
+                guideOptions: null,
+                initialBoatIds: ['boat-1'],
+                initialGuideIds: ['guide-1'],
+            });
+            await confirm();
+            failedLists.value = new Set();
+
+            expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: ['guide-1'] }]]);
+        },
+    );
 });

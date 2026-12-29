@@ -5,6 +5,8 @@
         :options="rows ?? []"
         :loading="isLoading"
         :option-label="optionLabel"
+        :rules="allRules"
+        reactive-rules
         multiple
         outlined
         use-chips
@@ -15,14 +17,20 @@
 
 <script setup lang="ts">
 import type { QSelectProps } from 'quasar';
-import { useSelectChoices, type SelectChoices, type SelectFieldProps, type SelectOption } from '../../composables/useSelectChoices';
+import {
+    useSelectChoices,
+    type ChoiceRules,
+    type SelectChoices,
+    type SelectFieldProps,
+    type SelectOption,
+} from '../../composables/useSelectChoices';
 
 /** With `:use-chips="false"`, the names follow each other as a text. */
 type FieldProps = SelectFieldProps & Pick<QSelectProps, 'useChips'>;
 
 /** The other ones go to the `q-select`. */
 const props = defineProps<
-    SelectChoices & /* @vue-ignore */ FieldProps
+    SelectChoices & ChoiceRules & /* @vue-ignore */ FieldProps
 >();
 
 /** The ids of the chosen rows. One that still loads or is gone stays chosen. */
@@ -32,7 +40,7 @@ const model = defineModel<string[]>({
     set: (ids: string[] | null) => ids ?? [],
 });
 
-const { rows, isLoading, labelOf } = useSelectChoices(props);
+const { rows, isLoading, labelOf, allRules } = useSelectChoices(props, () => model.value, 'common.choicesGone');
 
 /** Quasar gives the id itself when no option has it, or the option that had it before. */
 function optionLabel(option: SelectOption | string): string {
