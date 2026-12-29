@@ -1,7 +1,8 @@
 import { vi } from 'vitest';
 
-/** The crop surface that is open, and what it draws when the image is exported. */
+/** The crop surface that is open, the image it was given, and what it draws when the image is exported. */
 export const cropper = {
+    source: null as HTMLImageElement | null,
     canvas: null as EventTarget | null,
     toCanvas: vi.fn<() => Promise<HTMLCanvasElement>>(),
 };
@@ -18,9 +19,10 @@ class FakeCropper {
         $toCanvas: cropper.toCanvas,
     });
     canvas = document.createElement('div');
-    constructor(_image: HTMLImageElement, { container }: { container: Element }) {
+    constructor(image: HTMLImageElement, { container }: { container: Element }) {
         container.append(this.canvas);
         cropper.canvas = this.canvas;
+        cropper.source = image;
     }
     getCropperImage = () => this.image;
     getCropperSelection = () => this.selection;

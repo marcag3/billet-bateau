@@ -139,6 +139,7 @@ export default {
         tooLarge: "Cette image est trop lourde : 12 Mo au plus. Choisissez-en une plus légère, ou un JPEG.",
         unreadable: "Cette image est vide ou abîmée. Choisissez-en une autre.",
         cropTitle: "Recadrer l'image",
+        cropImage: "Image à recadrer",
         cropZoom: "Zoom",
         cropApply: "Utiliser l'image",
         cropFailed: "L'image n'a pas pu être recadrée. Réessayez, ou annulez et choisissez-en une autre.",

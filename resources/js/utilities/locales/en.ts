@@ -134,6 +134,7 @@ export default {
         tooLarge: "This image is too large: 12 MB at most. Choose a smaller one, or a JPEG.",
         unreadable: "This image is empty or damaged. Choose another one.",
         cropTitle: "Crop image",
+        cropImage: "Image to crop",
         cropZoom: "Zoom",
         cropApply: "Use image",
         cropFailed: "The image could not be cropped. Try again, or cancel and choose another one.",

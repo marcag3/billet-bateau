@@ -68,6 +68,12 @@ it('gives the slider a name and a value that a screen reader can say', async () 
     expect(slider.getAttribute('aria-valuetext')?.replace(/\s/g, ' ')).toBe('100 %');
 });
 
+it('names the image in the language of the app, or the cropper names it in English', async () => {
+    await openDialog();
+
+    expect(cropper.source?.alt).toBe(texts.cropImage);
+});
+
 describe('when the cropped image cannot be made', () => {
     it.each([
         { reason: 'the browser encodes nothing', fail: () => cropper.toCanvas.mockResolvedValueOnce(canvasOf(null)) },

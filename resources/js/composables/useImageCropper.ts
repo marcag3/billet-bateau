@@ -21,7 +21,7 @@ function buildFixedAspectCropTemplate(aspectRatio: number): string {
     return `<cropper-canvas background>
   <cropper-image scalable translatable></cropper-image>
   <cropper-selection outlined aspect-ratio="${String(aspectRatio)}">
-    <cropper-grid role="grid" bordered covered></cropper-grid>
+    <cropper-grid aria-hidden="true" bordered covered></cropper-grid>
     <cropper-crosshair centered></cropper-crosshair>
     <cropper-handle action="move" plain></cropper-handle>
   </cropper-selection>

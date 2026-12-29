@@ -135,6 +135,7 @@ async function mountCropper(file: File): Promise<void> {
     }
 
     const image = new Image();
+    image.alt = t('imageUploadField.cropImage');
     image.src = localImageUrl.value;
 
     await mount(container, image, props.aspectRatio);

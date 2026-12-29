@@ -103,6 +103,14 @@ async function openCropper(aspectRatio: number) {
     };
 }
 
+it('hides the lines over the image from a screen reader, which would announce an empty table', async () => {
+    const { image } = await openCropper(1);
+    const grid = image.parentElement?.querySelector('cropper-grid');
+
+    expect(grid?.shadowRoot?.querySelector('[role="row"]')).not.toBeNull();
+    expect(grid?.getAttribute('aria-hidden')).toBe('true');
+});
+
 describe.each([{ aspectRatio: 16 / 9 }, { aspectRatio: 1 }])('with a ratio of $aspectRatio', ({ aspectRatio }) => {
     it('covers the selection while the dialog is still growing', async () => {
         const { cropper, emptyStrip, center } = await openCropper(aspectRatio);
