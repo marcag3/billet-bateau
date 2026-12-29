@@ -26,6 +26,8 @@ final class PublicBookingStoreData extends Data
         public ?string $contact_phone = null,
         public ?array $custom_answers = null,
         public ?string $locale = null,
+        /** Drawn by the device that books, which sends the same one again when it got no answer. */
+        #[\SensitiveParameter] public ?string $guest_token = null,
     ) {}
 
     /**
@@ -44,6 +46,7 @@ final class PublicBookingStoreData extends Data
             'custom_answers' => ['sometimes', 'nullable', 'array', 'max:20'],
             'custom_answers.*' => ['string', 'min:1', 'max:255'],
             'locale' => ['sometimes', 'nullable', 'string', 'in:en,fr'],
+            'guest_token' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Za-z0-9]{64}$/D'],
         ];
     }
 }

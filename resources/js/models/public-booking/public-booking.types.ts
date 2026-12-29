@@ -48,6 +48,8 @@ export type CreatedBookingPayload = {
     status?: PublicBookingStatus;
     /** Proves to the server that this device made the booking. Only in the answer to the booking itself. */
     guest_token?: string | null;
+    /** Whether an earlier try of the guest made it: what they changed since is not in it. */
+    was_already_made?: boolean;
     trip_id: string;
     total_tickets: number;
     contact_name: string;

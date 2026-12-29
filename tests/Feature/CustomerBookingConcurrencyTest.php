@@ -121,6 +121,19 @@ class CustomerBookingConcurrencyTest extends TestCase
         }
     }
 
+    public function test_a_guest_who_books_again_while_the_first_request_is_running_has_one_booking(): void
+    {
+        $guestToken = Str::random(64);
+        // The guest changed everything between two tries: neither the trip nor the address makes the requests wait.
+        $tries = array_map(fn (int $try): Closure => $this->book(
+            $this->trip(capacity: 10),
+            ['guest_token' => $guestToken, 'contact_email' => "alex{$try}@example.com"],
+        ), range(1, 3));
+
+        $this->assertSame([true, true, true], $this->race($tries));
+        $this->assertDatabaseCount('bookings', 1);
+    }
+
     public function test_a_sale_sent_again_while_its_first_upload_is_running_is_kept_once(): void
     {
         $trip = $this->trip(capacity: 1);
@@ -350,7 +363,10 @@ class CustomerBookingConcurrencyTest extends TestCase
         return static fn () => app(VoyageLifecycle::class)->cancel(Voyage::query()->findOrFail($voyageId));
     }
 
-    private function book(Trip $trip): Closure
+    /**
+     * @param  array<string, string>  $overrides
+     */
+    private function book(Trip $trip, array $overrides = []): Closure
     {
         $programId = $this->program->getKey();
         $payload = [
@@ -359,6 +375,7 @@ class CustomerBookingConcurrencyTest extends TestCase
             'contact_name' => 'Alex River',
             'contact_email' => 'alex@example.com',
             'country' => 'CA',
+            ...$overrides,
         ];
 
         return static fn () => app(CreatePublicBookingAction::class)->handle(

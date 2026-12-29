@@ -537,6 +537,8 @@ export default {
         departedTitle: "Trip already departed",
         departedBody:
             "Your booking was not confirmed at departure. You can book another trip.",
+        alreadyMade: "Your earlier request had gone through: here is your booking. Anything you changed since is not in it.",
+        alreadyMadeChange: "Once it is confirmed, you can change or cancel it in “My bookings”.",
         successTitle: "Booking confirmed",
         successEmailSent: "We sent a confirmation to {email}.",
         bookAnother: "Book another trip",

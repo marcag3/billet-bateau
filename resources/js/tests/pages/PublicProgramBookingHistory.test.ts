@@ -6,6 +6,7 @@ import AppCountrySelect from '../../components/molecules/AppCountrySelect.vue';
 import { useCustomerSession } from '../../composables/useCustomerSession';
 import PublicProgramDetailPage from '../../pages/PublicProgramDetailPage.vue';
 import { quasarOptions } from '../../quasar.options';
+import { JsonRequestError, ServerUnreachableError } from '../../services/http.client';
 import { i18n } from '../../utilities/i18n';
 
 const { fetchPublicJsonMock, postPublicJsonMock } = vi.hoisted(() => ({
@@ -506,6 +507,246 @@ describe('booking steps in the history of the browser', () => {
             expect(address()).toBe(CONTACT_STEP);
             expect(field('Contact name').element.value).toBe('Jane');
         }
+    });
+
+    describe('when the answer of the server is lost', () => {
+        const BOOK = '/api/public/programs/harbor/bookings';
+        const HOLD = '/api/public/bookings/hold';
+        const UNREACHABLE = 'The server is out of reach.';
+        const ALREADY_MADE = 'Your earlier request had gone through';
+
+        /** What the server knows, by secret, and how it answers the next requests. */
+        let made: Map<string, ReturnType<typeof createdBooking>>;
+        let respond: (path: string, answer: () => unknown) => unknown;
+        const lose = (path: string, answer: () => unknown): unknown => {
+            answer();
+            throw new ServerUnreachableError(path);
+        };
+        const cut = (path: string): unknown => {
+            throw new ServerUnreachableError(path);
+        };
+        const refuse = (status: number) => (path: string, answer: () => unknown) => {
+            if (path === BOOK) {
+                throw new JsonRequestError('Refused.', status);
+            }
+            return answer();
+        };
+        const up = (_path: string, answer: () => unknown): unknown => answer();
+
+        const secrets = () =>
+            postPublicJsonMock.mock.calls.filter(([path]) => path === BOOK).map(([, body]) => body.guest_token as string);
+
+        async function submit(): Promise<void> {
+            const count = secrets().length;
+            await vi.waitFor(() => expect(submitButton().attributes('disabled')).toBeUndefined());
+            await submitButton().trigger('submit');
+            await vi.waitFor(() => expect(secrets()).toHaveLength(count + 1));
+            await flushPromises();
+        }
+
+        beforeEach(() => {
+            made = new Map();
+            respond = up;
+            postPublicJsonMock.mockImplementation(async (path: string, body: { guest_token: string; token: string }) =>
+                respond(path, () => {
+                    if (path === HOLD) {
+                        const booking = made.get(body.token);
+                        if (booking === undefined) {
+                            throw new JsonRequestError('Not found.', 404);
+                        }
+                        return { data: { ...booking, guest_token: null, was_already_made: false } };
+                    }
+                    const wasMade = made.has(body.guest_token);
+                    const booking = made.get(body.guest_token) ?? createdBooking(`booking-${made.size + 1}`);
+                    made.set(body.guest_token, booking);
+                    return { data: { ...booking, guest_token: body.guest_token, was_already_made: wasMade } };
+                }),
+            );
+        });
+
+        it('books once when the guest tries again, and says that the first request had gone through', async () => {
+            await reachContact();
+            respond = lose;
+            await submit();
+            expect(pageText()).toContain(UNREACHABLE);
+
+            respond = up;
+            await submit();
+
+            expect(made.size).toBe(1);
+            expect(secrets()[0]).toMatch(/^[0-9a-f]{64}$/);
+            expect(pageText()).toContain('Booking confirmed');
+            expect(pageText()).toContain(ALREADY_MADE);
+            expect(document.activeElement?.getAttribute('aria-describedby')).toBe('booking-already-made');
+            expect(wrapper.get('#booking-already-made').text()).toContain(ALREADY_MADE);
+        });
+
+        it('says nothing more when the first request never arrived, or when the browser sent it again by itself', async () => {
+            await reachContact();
+            respond = cut;
+            await submit();
+            respond = up;
+            await submit();
+            expect(pageText()).toContain('booking-1');
+            expect(pageText()).not.toContain(ALREADY_MADE);
+
+            await press('Book another trip');
+            await chooseTrip();
+            await chooseTickets(1);
+            await press('Continue');
+            await fillContact();
+            respond = (_path, answer) => {
+                answer();
+                return answer();
+            };
+            await submit();
+            expect(pageText()).toContain('booking-2');
+            expect(pageText()).not.toContain(ALREADY_MADE);
+        });
+
+        it('shows the booking after a reload, although its own seats filled the trip', async () => {
+            await reachContact();
+            respond = lose;
+            await submit();
+            options.trips = [trip('trip-1', 0)];
+
+            respond = up;
+            await reload();
+
+            expect(pageText()).toContain('Booking confirmed');
+            expect(pageText()).toContain(ALREADY_MADE);
+            expect(pageText()).not.toContain(TRIP_GONE);
+            await reload();
+            expect(pageText()).toContain(ALREADY_MADE);
+        });
+
+        it('keeps the form after a reload without an answer, and still books once', async () => {
+            await reachContact();
+            respond = lose;
+            await submit();
+            await reload();
+            expect(field('Contact name').element.value).toBe('Jane');
+
+            respond = up;
+            await submit();
+
+            expect(made.size).toBe(1);
+            expect(pageText()).toContain(ALREADY_MADE);
+        });
+
+        it('books once when the browser refuses to keep anything', async () => {
+            const refused = () => {
+                throw new Error('refused');
+            };
+            vi.stubGlobal('sessionStorage', { getItem: refused, setItem: refused, removeItem: refused });
+            await reachContact();
+            respond = lose;
+            await submit();
+            respond = up;
+            await submit();
+
+            expect(made.size).toBe(1);
+        });
+
+        it('shows the booking when the guest goes back to change something', async () => {
+            await reachContact();
+            respond = lose;
+            await submit();
+
+            respond = up;
+            await travel(-1);
+
+            expect(pageText()).toContain(ALREADY_MADE);
+        });
+
+        it.each([
+            ['the program closed', 404],
+            ['the guest tried too many times', 429],
+        ])('shows the booking when the next try is refused because %s', async (_, status) => {
+            await reachContact();
+            respond = lose;
+            await submit();
+
+            respond = refuse(status);
+            await submit();
+
+            expect(pageText()).toContain('Booking confirmed');
+            expect(pageText()).not.toContain('Refused.');
+        });
+
+        it('shows the booking when the browser sent the request again until the server refused it', async () => {
+            await reachContact();
+            respond = (path, answer) => {
+                const booking = answer();
+                if (path === BOOK) {
+                    throw new JsonRequestError('Too many requests.', 429);
+                }
+                return booking;
+            };
+            await submit();
+
+            expect(pageText()).toContain('Booking confirmed');
+        });
+
+        it('gives the refusal of a request that made no booking', async () => {
+            await reachContact();
+            respond = cut;
+            await submit();
+            respond = refuse(422);
+            await submit();
+            expect(pageText()).toContain('Refused.');
+
+            respond = up;
+            await submit();
+            expect(pageText()).toContain('booking-1');
+        });
+
+        it('draws another secret for each booking, and after a refusal', async () => {
+            await reachContact();
+            respond = refuse(422);
+            await submit();
+            respond = up;
+            await submit();
+            await press('Book another trip');
+            await chooseTrip();
+            await chooseTickets(1);
+            await press('Continue');
+            await fillContact();
+            await submit();
+
+            expect(new Set(secrets()).size).toBe(3);
+            expect(pageText()).toContain('booking-2');
+        });
+
+        it('leaves the request of one program out of another', async () => {
+            await reachContact();
+            respond = lose;
+            await submit();
+            await router.push('/programs/river?step=2&trip=trip-1');
+            await flushPromises();
+            respond = up;
+            expect(quantity()).toBe('0');
+
+            await travel(-1);
+            expect(pageText()).toContain(ALREADY_MADE);
+        });
+
+        it('leaves the request of a guest to them when someone else signs in', async () => {
+            const session = useCustomerSession();
+            session.setFromPayload({ customer: null });
+            await reachContact();
+            respond = lose;
+            await submit();
+            session.setFromPayload({ customer: { name: 'Bob', email: 'bob@example.com' } });
+            await flushPromises();
+
+            respond = up;
+            await submit();
+
+            expect(made.size).toBe(2);
+            expect(pageText()).not.toContain(ALREADY_MADE);
+            session.setFromPayload({ customer: null });
+        });
     });
 
     describe('on a shared device', () => {

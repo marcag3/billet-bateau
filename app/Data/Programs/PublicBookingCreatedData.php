@@ -22,10 +22,15 @@ final class PublicBookingCreatedData extends Data
         public ?BookingTotalData $total,
         /** Proves later that the request comes from the device that booked. Only in the answer to the booking itself. */
         public ?string $guest_token = null,
+        /** Whether an earlier try of the same request made it: it may not hold what this one asks for. */
+        public bool $was_already_made = false,
     ) {}
 
-    public static function forBooking(Booking $booking, #[\SensitiveParameter] ?string $guestToken = null): self
-    {
+    public static function forBooking(
+        Booking $booking,
+        #[\SensitiveParameter] ?string $guestToken = null,
+        bool $wasAlreadyMade = false,
+    ): self {
         $summary = GuestBookingSummaryData::forBooking($booking);
 
         return new self(
@@ -39,6 +44,7 @@ final class PublicBookingCreatedData extends Data
             summary: $summary,
             total: BookingTotalData::forBooking($booking),
             guest_token: $guestToken,
+            was_already_made: $wasAlreadyMade,
         );
     }
 }

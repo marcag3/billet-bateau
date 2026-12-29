@@ -2,9 +2,16 @@
     <q-card class="full-width" style="max-width: 560px;" flat bordered>
         <q-card-section class="column items-center text-center gap-2">
             <q-icon :name="look.icon" :color="look.color" size="52px" />
-            <h2 id="booking-result-title" ref="titleRef" tabindex="-1" class="text-h5 text-weight-bold m-0! outline-none!">
+            <h2 id="booking-result-title" ref="titleRef" tabindex="-1" class="text-h5 text-weight-bold m-0! outline-none!"
+                :aria-describedby="booking.was_already_made ? 'booking-already-made' : undefined">
                 {{ t(look.title) }}
             </h2>
+            <AppAlertBanner v-if="booking.was_already_made" variant="info" class="mb-0! full-width">
+                <div id="booking-already-made">
+                    <p class="mb-0!">{{ t('publicBooking.alreadyMade') }}</p>
+                    <p v-if="isComing" class="mt-1! mb-0!">{{ t('publicBooking.alreadyMadeChange') }}</p>
+                </div>
+            </AppAlertBanner>
             <template v-if="status === 'pending'">
                 <AppAlertBanner variant="warning" class="mb-0! full-width wrap-anywhere">
                     <p class="mb-1!">

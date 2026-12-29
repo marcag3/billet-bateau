@@ -29,6 +29,9 @@ final class CreatePublicBookingAction
      * The booking is confirmed right away for a customer signed in with the same email address.
      * Otherwise it is on hold until the guest confirms the address.
      *
+     * The secret that the device drew names its request: sent again because the answer was lost, it gets the booking
+     * that it made, as it is now, whatever the guest or the trip changed meanwhile.
+     *
      * @throws ValidationException
      */
     public function handle(Program $program, PublicBookingStoreData $data, ?Customer $signedInCustomer = null): PublicBookingCreatedData
@@ -36,9 +39,16 @@ final class CreatePublicBookingAction
         $email = Customer::normalizeEmail($data->contact_email);
         $customer = $signedInCustomer?->email === $email ? $signedInCustomer : null;
 
-        $guestToken = Str::random(64);
+        // The page of before the update draws none.
+        $guestToken = $data->guest_token ?? Str::random(64);
 
         $booking = DB::transaction(function () use ($program, $data, $email, $customer, $guestToken): Booking {
+            $alreadyMade = $this->findAlreadyMade($guestToken);
+
+            if ($alreadyMade !== null) {
+                return $alreadyMade;
+            }
+
             GuestBookingLimit::assertNotReached($email, AppLocale::normalize($data->locale));
 
             /** @var array<string, int> $normalizedQuantities */
@@ -208,6 +218,10 @@ final class CreatePublicBookingAction
             return $booking;
         });
 
+        if (! $booking->wasRecentlyCreated) {
+            return PublicBookingCreatedData::forBooking($booking, $guestToken, wasAlreadyMade: true);
+        }
+
         if ($booking->isConfirmed()) {
             BookingMail::send($booking, new BookingConfirmationNotification($booking));
         } else {
@@ -215,5 +229,16 @@ final class CreatePublicBookingAction
         }
 
         return PublicBookingCreatedData::forBooking($booking, $guestToken);
+    }
+
+    /**
+     * Waits for the end of the same request when it is still running. Comes before any other lock.
+     */
+    private function findAlreadyMade(#[\SensitiveParameter] string $guestToken): ?Booking
+    {
+        $hash = Booking::hashGuestToken($guestToken);
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['booking-request|'.$hash]);
+
+        return Booking::withTrashed()->where('guest_token_hash', $hash)->first();
     }
 }

@@ -92,6 +92,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useForm } from 'vee-validate';
 import { useI18n } from 'vue-i18n';
 import { bookingOptions, store } from '../actions/App/Http/Controllers/Api/PublicBookingController';
+import { show as showHold } from '../actions/App/Http/Controllers/Api/PublicBookingHoldController';
 import { show } from '../routes/api/public/programs';
 import AppArrivalNotice from '../components/molecules/AppArrivalNotice.vue';
 import PublicBookingSummary from '../components/molecules/PublicBookingSummary.vue';
@@ -111,6 +112,7 @@ import { usePublicPageTitle } from '../composables/usePublicPageTitle';
 import { useSentence } from '../composables/useSentence';
 import { cleanText } from '../utilities/clean-text';
 import { describeError } from '../utilities/describe-error';
+import { drawGuestToken } from '../utilities/guest-token';
 import { programBannerUrlFromUrl } from '../utilities/program-banner-url';
 import { GUEST_ANSWER_MAX_LENGTH, validateBookingCustomAnswers } from '../utilities/program-booking-questions';
 import { publicBookingTripHasAvailability } from '../utilities/public-booking-filters';
@@ -197,6 +199,11 @@ const bookings = ref<CreatedBookingPayload[]>([]);
 const createdBooking = computed(
     (): CreatedBookingPayload | null => bookings.value.find(({ id }) => id === requestedBookingId.value) ?? null,
 );
+/**
+ * Secret of the request to book that the server may have accepted, although its answer was lost. Every other try sends
+ * it again, so that the guest gets that booking and not a second one. Empty once the server answered.
+ */
+const unansweredToken = ref('');
 /** Email of the account that the contact and the bookings belong to, null without one, undefined while unknown. */
 const account = ref<string | null | undefined>();
 const customAnswers = ref<string[]>([]);
@@ -357,8 +364,39 @@ async function fetchBookingOptions(): Promise<BookingOptionsPayload> {
     return data;
 }
 
+/** Only for the answer that says whether an earlier request booked: the page goes on without it. */
+const RECOVERY_LIMIT_MS = 5000;
+
+/**
+ * Shows the booking of the request without an answer, if it made one. Before anything that would mislead the guest
+ * meanwhile: the seats of this booking look taken by someone else, and another try can be refused before the server
+ * looks for it.
+ *
+ * @returns false without a booking, or without an answer
+ */
+async function recoverBooking(): Promise<boolean> {
+    const token = unansweredToken.value;
+    if (token === '') {
+        return false;
+    }
+    try {
+        const signal = AbortSignal.timeout(RECOVERY_LIMIT_MS);
+        const { data } = (await postPublicJson(showHold.url(), { token }, { signal })) as { data: CreatedBookingPayload };
+        if (unansweredToken.value !== token) {
+            return false;
+        }
+        await finishBooking({ ...data, guest_token: token, was_already_made: true });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /** Seats go and trips leave while the guest chooses. Without an answer, what is there stays. */
 async function refreshBookingOptions(): Promise<void> {
+    if (!isSubmitting.value && (await recoverBooking())) {
+        return;
+    }
     const { identifier } = props;
     try {
         const options = await fetchBookingOptions();
@@ -375,6 +413,7 @@ async function load(): Promise<void> {
     isLoading.value = true;
     loadedIdentifier.value = '';
     program.value = null;
+    unansweredToken.value = '';
     bookingOptionsData.value = null;
     noticeKey.value = '';
     submitError.value = '';
@@ -405,6 +444,12 @@ async function load(): Promise<void> {
     } else {
         program.value = programResult.value.data;
         restoreBooking(optionsResult.value);
+        if (createdBooking.value === null) {
+            await recoverBooking();
+        }
+        if (identifier !== props.identifier) {
+            return;
+        }
         loadedIdentifier.value = identifier;
     }
 
@@ -419,6 +464,7 @@ function restoreBooking(options: BookingOptionsPayload): void {
     lastTripId.value = requestedTripId.value || (kept?.tripId ?? '');
     bookings.value = kept?.bookings ?? [];
     changedFields.value = kept?.changedFields ?? [];
+    unansweredToken.value = kept?.unansweredToken ?? '';
     setContact(kept?.contact ?? BLANK_CONTACT);
     applyBookingOptions(options, kept?.ticketQuantities ?? {}, kept?.answers ?? {});
 }
@@ -436,6 +482,7 @@ function keepBooking(): void {
         },
         answers: answersByQuestion(),
         changedFields: changedFields.value,
+        unansweredToken: unansweredToken.value,
         bookings: bookings.value,
     });
 }
@@ -513,7 +560,6 @@ const book = handleSubmit(async (values) => {
     if (answerValidation.value.customFieldMap === null) {
         return;
     }
-    const { identifier } = props;
     const trip = selectedTrip.value;
     if (trip === undefined) {
         submitError.value = () => t('publicBooking.selectTripFirst');
@@ -524,7 +570,10 @@ const book = handleSubmit(async (values) => {
         tripTicketTypeOptions.value.map(({ id }) => [id, countedQuantities.value[id] ?? 0]),
     );
 
+    const isFirstTry = unansweredToken.value === '';
+    const token = isFirstTry ? drawGuestToken() : unansweredToken.value;
     const payload: Record<string, unknown> = {
+        guest_token: token,
         trip_id: String(trip.id),
         ticket_quantities: quantities,
         contact_name: String(values.contact_name).trim(),
@@ -538,19 +587,35 @@ const book = handleSubmit(async (values) => {
         payload.custom_answers = customQuestions.value.map((_, index) => cleanText(String(customAnswers.value[index])));
     }
 
+    // Kept before it leaves: the guest may close or reload the page before the answer.
+    unansweredToken.value = token;
+    keepBooking();
+
     try {
         const j = await postPublicJson(store.url(props.identifier), payload);
-        if (identifier !== props.identifier) {
+        // Another program, another guest, or a booking recovered meanwhile.
+        if (unansweredToken.value !== token) {
             return;
         }
         if (j && typeof j === 'object' && 'data' in j && (j as { data: unknown }).data) {
-            await finishBooking((j as { data: CreatedBookingPayload }).data);
+            const booking = (j as { data: CreatedBookingPayload }).data;
+            // A browser also sends a request again by itself, which the guest does not know.
+            await finishBooking({ ...booking, was_already_made: booking.was_already_made === true && !isFirstTry });
         } else {
             submitError.value = () => t('publicBooking.bookFailed');
         }
     } catch (error) {
-        if (identifier !== props.identifier) {
+        const status = requestErrorStatus(error);
+        // Too many requests: the browser may have sent the first one several times by itself.
+        const isRefusal = status !== null && status < 500 && status !== 429;
+        if (status === 429 || (isRefusal && !isFirstTry)) {
+            await recoverBooking();
+        }
+        if (unansweredToken.value !== token) {
             return;
+        }
+        if (isRefusal && isFirstTry) {
+            unansweredToken.value = '';
         }
         if (!(error instanceof JsonRequestError && showRefusedFields(error.fieldErrors))) {
             // Only the program can be missing: a trip or a ticket type that is gone is a refused field.
@@ -594,6 +659,7 @@ function normalizeEmail(email: string): string {
 
 /** The guest may have left the page, or gone back, before the answer. */
 async function finishBooking(booking: CreatedBookingPayload): Promise<void> {
+    unansweredToken.value = '';
     bookings.value = [...bookings.value, booking];
     if (!hasLeft) {
         await showBooking(booking.id);
@@ -644,6 +710,7 @@ watch([isReady, isCustomerKnown, customer], () => {
         /** Typed before signing in with this address. */
         const isOwn = (email: string): boolean => account.value === null && normalizeEmail(email) === current;
         if (!isOwn(contactEmail.value)) {
+            unansweredToken.value = '';
             eraseContact();
         }
         bookings.value = bookings.value.filter((booking) => isOwn(booking.contact_email));
@@ -696,6 +763,7 @@ watch(
         country,
         customAnswers,
         changedFields,
+        unansweredToken,
         bookings,
     ],
     () => {

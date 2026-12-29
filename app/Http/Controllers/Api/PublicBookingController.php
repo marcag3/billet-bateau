@@ -43,6 +43,6 @@ class PublicBookingController extends Controller
 
         return response()->json([
             'data' => $created,
-        ], 201);
+        ], $created->was_already_made ? 200 : 201);
     }
 }
