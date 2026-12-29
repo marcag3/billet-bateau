@@ -87,6 +87,21 @@ class PowerSyncUploadBatchTest extends TestCase
         $this->assertPowerSyncUploadRejected($response);
     }
 
+    public function test_a_change_that_the_app_never_sends_is_refused_without_a_technical_word(): void
+    {
+        $user = User::factory()->create();
+        $change = ['op' => 'PATCH', 'type' => 'voyage_guide', 'id' => (string) Str::ulid(), 'data' => []];
+
+        $this->actingAs($user)->withHeader('Accept-Language', 'en')
+            ->postJson('/api/powersync/upload', ['crud' => ['text', $change]])
+            ->assertOk()
+            ->assertJsonPath('results.*.status', ['rejected', 'rejected'])
+            ->assertJsonPath('results.*.errors', [
+                ['crud' => ['This change could not be saved.']],
+                ['op' => ['This change could not be saved.']],
+            ]);
+    }
+
     public function test_non_array_crud_returns_empty_results(): void
     {
         $user = User::factory()->create();

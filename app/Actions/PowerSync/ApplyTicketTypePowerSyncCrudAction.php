@@ -21,11 +21,6 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
 {
-    protected function tableName(): string
-    {
-        return 'ticket_types';
-    }
-
     protected function putDataClass(): string
     {
         return TicketTypePutData::class;

@@ -10,6 +10,7 @@ use App\Models\Trip;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
@@ -852,7 +853,9 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
         $this->assertSame([], $bookingTicket->refresh()->custom_fields);
     }
 
-    public function test_put_booking_ticket_rejects_invalid_custom_fields_json_returns_unprocessable(): void
+    #[TestWith(['en', 'The answers to the booking questions cannot be read. Enter them again.'])]
+    #[TestWith(['fr', 'Les réponses aux questions de réservation sont illisibles. Entrez-les de nouveau.'])]
+    public function test_the_refusal_of_unreadable_answers_says_what_to_do(string $locale, string $reason): void
     {
         $user = User::factory()->create();
         $program = Program::factory()->withOwner($user)->create();
@@ -862,7 +865,7 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
         ]);
         $bookingTicketId = (string) Str::ulid();
 
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
+        $this->actingAs($user)->withHeader('Accept-Language', $locale)->postJson('/api/powersync/upload', [
             'crud' => [
                 [
                     'op' => 'PUT',
@@ -878,7 +881,9 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
                     ],
                 ],
             ],
-        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['data.custom_fields' => [$reason]]);
 
         $this->assertDatabaseMissing('booking_tickets', ['id' => $bookingTicketId]);
     }

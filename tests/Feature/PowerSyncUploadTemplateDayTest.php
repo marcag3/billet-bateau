@@ -174,14 +174,22 @@ class PowerSyncUploadTemplateDayTest extends TestCase
         ]);
     }
 
-    public function test_put_template_day_slot_rejects_invalid_ticket_setup(): void
+    /**
+     * @param  array<string, mixed>|string|int  $ticketSetup
+     */
+    #[TestWith([['not', 'an', 'object'], 'The ticket setup cannot be read. Set it again in the trip or the template day.'])]
+    #[TestWith(['{bad', 'The ticket setup cannot be read. Set it again in the trip or the template day.'])]
+    #[TestWith([12, 'The ticket setup cannot be read. Set it again in the trip or the template day.'])]
+    #[TestWith([['policy' => 'custom'], 'Select at least one ticket type in the ticket setup.'])]
+    #[TestWith([['policy' => 'defaults', 'min_per_booking' => -1], 'The minimum tickets per booking must be a whole number, 0 or more.'])]
+    #[TestWith([['policy' => 'defaults', 'max_per_booking' => 1.5], 'The maximum tickets per booking must be a whole number, 0 or more.'])]
+    public function test_the_refusal_of_a_ticket_setup_says_what_to_do(array|string|int $ticketSetup, string $reason): void
     {
         $user = User::factory()->create();
-        $program = Program::factory()->withOwner($user)->create();
-        $templateDay = TemplateDay::factory()->forProgram($program)->create();
+        $templateDay = TemplateDay::factory()->forProgram(Program::factory()->withOwner($user)->create())->create();
         $slotId = (string) Str::ulid();
 
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
+        $this->actingAs($user)->withHeader('Accept-Language', 'en')->postJson('/api/powersync/upload', [
             'crud' => [
                 [
                     'op' => 'PUT',
@@ -192,11 +200,13 @@ class PowerSyncUploadTemplateDayTest extends TestCase
                         'sort_order' => 1,
                         'departure_time' => '10:15:00',
                         'capacity' => 20,
-                        'ticket_setup' => ['not', 'an', 'object'],
+                        'ticket_setup' => $ticketSetup,
                     ],
                 ],
             ],
-        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['data.ticket_setup' => [$reason]]);
 
         $this->assertDatabaseMissing('template_day_slots', ['id' => $slotId]);
     }

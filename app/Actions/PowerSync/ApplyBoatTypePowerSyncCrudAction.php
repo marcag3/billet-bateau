@@ -18,11 +18,6 @@ final class ApplyBoatTypePowerSyncCrudAction extends PowerSyncCrudAction
 {
     use ReplacesBanner;
 
-    protected function tableName(): string
-    {
-        return 'boat_types';
-    }
-
     protected function putDataClass(): string
     {
         return BoatTypePutData::class;

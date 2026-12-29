@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import serverEn from '../../../../lang/en.json';
 import serverFr from '../../../../lang/fr.json';
 import en from '../../utilities/locales/en';
 import fr from '../../utilities/locales/fr';
@@ -13,6 +14,10 @@ const DYNAMIC_KEY_PREFIXES = [
 /** Spellings that are never right in French: the common words of the app without their accents, and « walk-in ». */
 const FRENCH_MISSPELLINGS =
     /\b(acces|apres|capacite|creer|creneaux?|depart|details|donnees|etat|etre|journees?|modeles?|reessaye[rz]|reservations?|selectionne[rz]|televerser|walk-?ins?)\b/gi;
+
+/** Formats, types and names of columns: they mean nothing to staff and guests. */
+const TECHNICAL_WORDS =
+    /\b(geojson|linestring|coordinates|json|ulid|uuid|patch|array|object|string|integer|objet)\b|\w_\w|:(table|op)\b/i;
 
 type Messages = { [key: string]: string | Messages };
 
@@ -68,9 +73,15 @@ describe('locales', () => {
         expect(messageTexts(fr).join('\n').match(FRENCH_MISSPELLINGS) ?? []).toEqual([]);
     });
 
-    it('never names the format of a trace, which means nothing to staff', () => {
-        const texts = [...messageTexts(fr), ...messageTexts(en), ...Object.entries(serverFr).flat()];
-        expect(texts.filter((text) => /geojson|linestring|coordinates/i.test(text))).toEqual([]);
+    it('never names a format or a column, which mean nothing to staff and guests', () => {
+        const texts = [
+            ...messageTexts(fr),
+            ...messageTexts(en),
+            /** A key is itself the text of one language. */
+            ...Object.entries(serverFr).flat(),
+            ...Object.entries(serverEn).flat(),
+        ];
+        expect(texts.filter((text) => TECHNICAL_WORDS.test(text))).toEqual([]);
     });
 
     it('says « embarquer » for a check-in in French, and keeps « enregistrer » for saving', () => {

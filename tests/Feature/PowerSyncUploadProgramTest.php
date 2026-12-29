@@ -428,6 +428,20 @@ class PowerSyncUploadProgramTest extends TestCase
         $this->assertDatabaseMissing('programs', ['id' => $id]);
     }
 
+    #[TestWith(['en', 'The booking questions cannot be read. Enter them again in the program.'])]
+    #[TestWith(['fr', 'Les questions de réservation sont illisibles. Entrez-les de nouveau dans le programme.'])]
+    public function test_the_refusal_of_unreadable_booking_questions_says_what_to_do(string $locale, string $reason): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create(['booking_questions' => ['Repas ?']]);
+
+        $this->uploadProgram($user, 'PATCH', $program->id, ['booking_questions' => '{bad'], $locale)
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['data.booking_questions' => [$reason]]);
+
+        $this->assertSame(['Repas ?'], $program->refresh()->booking_questions);
+    }
+
     public function test_a_booking_question_that_is_too_long_is_refused_and_named(): void
     {
         $user = User::factory()->create();

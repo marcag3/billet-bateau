@@ -33,11 +33,6 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
 {
     use ReplacesBanner;
 
-    protected function tableName(): string
-    {
-        return 'programs';
-    }
-
     protected function putDataClass(): string
     {
         return ProgramPutData::class;
@@ -250,7 +245,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
         $decoded = is_string($rawQuestions) ? json_decode($rawQuestions, true) : $rawQuestions;
         if (! is_array($decoded)) {
             throw ValidationException::withMessages([
-                'data.booking_questions' => __('Booking questions must be a valid JSON array.'),
+                'data.booking_questions' => __('The booking questions cannot be read. Enter them again in the program.'),
             ]);
         }
 

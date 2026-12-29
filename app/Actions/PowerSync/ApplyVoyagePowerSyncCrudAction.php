@@ -28,11 +28,6 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         private readonly VoyageLifecycle $lifecycle,
     ) {}
 
-    protected function tableName(): string
-    {
-        return 'voyages';
-    }
-
     protected function putDataClass(): string
     {
         return VoyagePutData::class;

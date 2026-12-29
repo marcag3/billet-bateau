@@ -17,11 +17,6 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyVoyageBoatPowerSyncCrudAction extends PowerSyncCrudAction
 {
-    protected function tableName(): string
-    {
-        return 'voyage_boat';
-    }
-
     protected function putDataClass(): string
     {
         return VoyageBoatPutData::class;

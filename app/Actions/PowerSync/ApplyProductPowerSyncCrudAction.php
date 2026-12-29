@@ -20,11 +20,6 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
 {
     use ReplacesBanner;
 
-    protected function tableName(): string
-    {
-        return 'products';
-    }
-
     protected function putDataClass(): string
     {
         return ProductPutData::class;

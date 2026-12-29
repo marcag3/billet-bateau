@@ -36,11 +36,6 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         private readonly UploadWarnings $uploadWarnings,
     ) {}
 
-    protected function tableName(): string
-    {
-        return 'booking_tickets';
-    }
-
     protected function putDataClass(): string
     {
         return BookingTicketPutData::class;
@@ -308,7 +303,7 @@ final class ApplyBookingTicketPowerSyncCrudAction extends PowerSyncCrudAction
         $decoded = json_decode($rawFields, true);
         if (! is_array($decoded)) {
             throw ValidationException::withMessages([
-                'data.custom_fields' => __('Custom fields must be a valid JSON object.'),
+                'data.custom_fields' => __('The answers to the booking questions cannot be read. Enter them again.'),
             ]);
         }
 

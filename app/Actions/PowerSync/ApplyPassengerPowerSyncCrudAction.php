@@ -24,11 +24,6 @@ final class ApplyPassengerPowerSyncCrudAction extends PowerSyncCrudAction
 {
     public function __construct(private readonly UploadWarnings $uploadWarnings) {}
 
-    protected function tableName(): string
-    {
-        return 'passengers';
-    }
-
     protected function putDataClass(): string
     {
         return PassengerPutData::class;

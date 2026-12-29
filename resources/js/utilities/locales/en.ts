@@ -693,7 +693,7 @@ export default {
         saveChanges: "Save",
         name: "Name",
         capacity: "Capacity",
-        capacityHint: "Non-negative integer passenger capacity (required).",
+        capacityHint: "Passenger capacity as a whole number, 0 or more (required).",
         capacityRequired: "Capacity is required.",
         notes: "Notes",
         boatType: "Boat type",
@@ -829,7 +829,7 @@ export default {
         productDescriptionHint:
             "Optional. Shown to guests on the public booking flow when set.",
         capacity: "Capacity",
-        capacityHint: "Positive integer passenger capacity (required).",
+        capacityHint: "Passenger capacity as a whole number, 1 or more (required).",
         capacityRequired: "Capacity is required.",
         capacityUnknown: "Capacity not set",
         boatType: "Boat type",

@@ -21,13 +21,9 @@ final class TicketSetupParser
             return null;
         }
 
-        if (! is_string($value) && ! is_array($value)) {
-            throw self::refusal([__('ticket_setup must be an object or JSON string.')]);
-        }
-
         $ticketSetup = is_string($value) ? json_decode($value, true) : $value;
-        if (! is_array($ticketSetup)) {
-            throw self::refusal([__('ticket_setup must be a valid JSON object.')]);
+        if (! is_array($ticketSetup) || ! in_array($ticketSetup['policy'] ?? null, ['defaults', 'custom'], true)) {
+            throw self::refusal([__('The ticket setup cannot be read. Set it again in the trip or the template day.')]);
         }
 
         $errors = self::errors($ticketSetup);
@@ -47,22 +43,17 @@ final class TicketSetupParser
     private static function errors(array $ticketSetup): array
     {
         $errors = [];
-        $policy = $ticketSetup['policy'] ?? null;
-
-        if (! in_array($policy, ['defaults', 'custom'], true)) {
-            $errors[] = __('ticket_setup.policy must be "defaults" or "custom".');
-        }
 
         $allowedTicketTypeIds = $ticketSetup['allowed_ticket_type_ids'] ?? null;
-        if ($policy === 'custom' && (! is_array($allowedTicketTypeIds) || $allowedTicketTypeIds === [])) {
-            $errors[] = __('ticket_setup.allowed_ticket_type_ids is required when policy is "custom".');
+        if ($ticketSetup['policy'] === 'custom' && (! is_array($allowedTicketTypeIds) || $allowedTicketTypeIds === [])) {
+            $errors[] = __('Select at least one ticket type in the ticket setup.');
         }
 
         $min = $ticketSetup['min_per_booking'] ?? 0;
         if (self::isTooLarge($min)) {
             $errors[] = __('The minimum tickets per booking cannot be more than :max.', ['max' => NumberLimits::INTEGER_COLUMN]);
         } elseif (! is_int($min) || $min < 0) {
-            $errors[] = __('ticket_setup.min_per_booking must be a non-negative integer.');
+            $errors[] = __('The minimum tickets per booking must be a whole number, 0 or more.');
         }
 
         // Null means unlimited.
@@ -70,7 +61,7 @@ final class TicketSetupParser
         if (self::isTooLarge($max)) {
             $errors[] = __('The maximum tickets per booking cannot be more than :max.', ['max' => NumberLimits::INTEGER_COLUMN]);
         } elseif (! is_int($max) || $max < 0) {
-            $errors[] = __('ticket_setup.max_per_booking must be a non-negative integer.');
+            $errors[] = __('The maximum tickets per booking must be a whole number, 0 or more.');
         }
 
         return $errors;

@@ -28,11 +28,6 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
         private readonly UploadWarnings $uploadWarnings,
     ) {}
 
-    protected function tableName(): string
-    {
-        return 'trips';
-    }
-
     protected function putDataClass(): string
     {
         return TripPutData::class;

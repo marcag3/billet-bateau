@@ -31,7 +31,7 @@ final readonly class UploadChange
     {
         try {
             if (! is_array($payload)) {
-                throw ValidationException::withMessages(['crud' => __('Each upload entry must be an object.')]);
+                throw ValidationException::withMessages(['crud' => __('This change could not be saved.')]);
             }
 
             return new self($position, $payload, PowerSyncCrudEntryData::validateAndCreate($payload), null, $journal?->key($payload));

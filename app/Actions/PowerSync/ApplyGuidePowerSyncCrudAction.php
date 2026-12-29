@@ -15,11 +15,6 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
 {
-    protected function tableName(): string
-    {
-        return 'guides';
-    }
-
     protected function putDataClass(): string
     {
         return GuidePutData::class;

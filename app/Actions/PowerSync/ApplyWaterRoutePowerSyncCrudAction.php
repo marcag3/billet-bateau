@@ -19,11 +19,6 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
 {
-    protected function tableName(): string
-    {
-        return 'water_routes';
-    }
-
     protected function putDataClass(): string
     {
         return WaterRoutePutData::class;

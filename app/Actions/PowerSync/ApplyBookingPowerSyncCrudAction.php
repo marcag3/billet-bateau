@@ -31,11 +31,6 @@ final class ApplyBookingPowerSyncCrudAction extends PowerSyncCrudAction
         private readonly BookingLifecycle $lifecycle,
     ) {}
 
-    protected function tableName(): string
-    {
-        return 'bookings';
-    }
-
     protected function putDataClass(): string
     {
         return BookingPutData::class;

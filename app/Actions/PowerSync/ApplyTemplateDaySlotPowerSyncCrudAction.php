@@ -20,11 +20,6 @@ final class ApplyTemplateDaySlotPowerSyncCrudAction extends PowerSyncCrudAction
 {
     public function __construct(private readonly UploadWarnings $uploadWarnings) {}
 
-    protected function tableName(): string
-    {
-        return 'template_day_slots';
-    }
-
     protected function putDataClass(): string
     {
         return TemplateDaySlotPutData::class;

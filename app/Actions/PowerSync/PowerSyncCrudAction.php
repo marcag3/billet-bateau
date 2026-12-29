@@ -50,29 +50,16 @@ abstract class PowerSyncCrudAction
             return;
         }
 
-        if ($op === PowerSyncCrudEntryData::OP_PATCH) {
-            $patchDataClass = $this->patchDataClass();
+        $patchDataClass = $this->patchDataClass();
 
-            if ($patchDataClass === null) {
-                throw ValidationException::withMessages([
-                    'op' => __('PATCH is not supported for :table.', ['table' => $this->tableName()]),
-                ]);
-            }
-
+        if ($op === PowerSyncCrudEntryData::OP_PATCH && $patchDataClass !== null) {
             $this->applyPatch($id, $patchDataClass::validateAndCreate($raw), $userId);
 
             return;
         }
 
-        throw ValidationException::withMessages([
-            'op' => __('Unsupported operation :op for :table.', ['op' => $op, 'table' => $this->tableName()]),
-        ]);
+        throw ValidationException::withMessages(['op' => __('This change could not be saved.')]);
     }
-
-    /**
-     * Upload table name, used in error messages.
-     */
-    abstract protected function tableName(): string;
 
     /**
      * @return class-string<TPut>

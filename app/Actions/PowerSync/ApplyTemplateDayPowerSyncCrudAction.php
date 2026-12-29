@@ -14,11 +14,6 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyTemplateDayPowerSyncCrudAction extends PowerSyncCrudAction
 {
-    protected function tableName(): string
-    {
-        return 'template_days';
-    }
-
     protected function putDataClass(): string
     {
         return TemplateDayPutData::class;
