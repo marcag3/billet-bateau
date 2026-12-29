@@ -150,7 +150,7 @@ const { tripRows, programTimezone } = useProgramTripSelectOptions({
     onlyScheduledOrBoardingTrips: true,
 });
 
-const { tripBlock, takeSeats, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef);
+const { tripBlock, takeSeats, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef, tripRows);
 
 /** A full trip stays in the list: staff who look for it see why it is not possible. */
 const tripOptions = computed(() =>

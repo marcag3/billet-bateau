@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, type Ref } from 'vue';
 import AppControlPanelStartVoyageModal from '../../components/control-panel/AppControlPanelStartVoyageModal.vue';
 import AppProgramControlPanelPage from '../../pages/AppProgramControlPanelPage.vue';
 import fr from '../../utilities/locales/fr';
@@ -73,13 +73,17 @@ function openPanel(trips: ReturnType<typeof trip>[]) {
     const tripCards = shallowRef(trips);
     const selectedDateYmd = ref('2026-06-15');
     const showFinishedTrips = ref(false);
-    const findTripCard = (tripId: string) => tripCards.value.find((card) => card.trip.id === tripId) ?? null;
+    const findTripCard = (tripId: string) =>
+        tripCards.value.find((card) => card.trip.id === tripId) ?? null;
     mocks.board = {
         selectedDateYmd,
         todayYmd: ref('2026-06-15'),
         showFinishedTrips,
         tripCards,
-        findTripCard,
+        followTripCard: (tripId: Ref<string>) => ({
+            card: computed(() => findTripCard(tripId.value)),
+            isReady: computed(() => tripCards.value !== null),
+        }),
         loadCard: async (tripId: string) => findTripCard(tripId),
         tripDateYmds: ref(['2026-06-15', '2026-09-05', '2027-01-02']),
         programDateBounds: computed(() => ({ startYmd: '', endYmd: '' })),

@@ -225,7 +225,7 @@ export function useControlBookingEditForm(
         tripBlock,
         takeSeats,
         tripSelectLabel,
-    } = useTripSeats(powersync.activeProgramIdRef);
+    } = useTripSeats(powersync.activeProgramIdRef, tripRows);
 
     /** Card of the trip where the booking is saved: the form may hold another one. */
     const tripCard = computed(() => {

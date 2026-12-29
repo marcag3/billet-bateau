@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
 import { useManifest } from '../../composables/useManifest';
-import { useTripCardRows } from '../../composables/useTripCardRows';
+import { useTripCardLoader } from '../../composables/useTripCardRows';
 import { cardSeats } from '../mocks/card-seats';
 import { saveAction } from '../mocks/in-memory-transactor';
 import { localCollection } from '../mocks/local-collection';
@@ -618,7 +618,7 @@ describe('several at the same time on this device', () => {
                 id: `aboard-${index}`, voyage_id: 'trip-1', name: `aboard-${index}`, booking_id: null, booking_ticket_id: null,
             })),
         });
-        const { loadCard } = useTripCardRows(ref('program-1'));
+        const { loadCard } = useTripCardLoader(ref('program-1'));
         const currentCard = () => loadCard('trip-1');
         const { board, remove, releaseSeats, sellWalkIn } = useManifest();
         const bookingOf = (name: string) => String(guests[names.indexOf(name)].booking_id ?? `of-${name}`);

@@ -7,6 +7,7 @@ import {
     isoToProgramDateAndTime,
     isValidCalendarDateYmd,
     programTodayYmd,
+    programDayRange,
     programWallClockToIso,
     toTimezoneDateYmd,
 } from '../../utilities/program-timezone-datetime';
@@ -87,6 +88,31 @@ describe('program-timezone-datetime', () => {
     it('formatYmd returns a text that is not a date as it is', () => {
         expect(formatYmd('soon', 'en-CA', { dateStyle: 'full' })).toBe('soon');
     });
+
+    it.each([
+        ['a day of summer', '2026-07-04', 'America/Toronto', '2026-07-04T04:00:00.000Z', '2026-07-05T04:00:00.000Z'],
+        ['a day of 23 hours', '2026-03-08', 'America/Toronto', '2026-03-08T05:00:00.000Z', '2026-03-09T04:00:00.000Z'],
+        ['a day of 25 hours', '2026-11-01', 'America/Toronto', '2026-11-01T04:00:00.000Z', '2026-11-02T05:00:00.000Z'],
+        ['the end of summer time in Paris', '2026-10-25', 'Europe/Paris', '2026-10-24T22:00:00.000Z', '2026-10-25T23:00:00.000Z'],
+        ['a day without midnight', '2026-04-24', 'Africa/Cairo', '2026-04-23T22:00:00.000Z', '2026-04-24T21:00:00.000Z'],
+        ['the last day of a year', '2026-12-31', 'Asia/Kolkata', '2026-12-30T18:30:00.000Z', '2026-12-31T18:30:00.000Z'],
+        ['a timezone that the browser does not know', '2026-07-04', 'Nowhere/City', '2026-07-04T04:00:00.000Z', '2026-07-05T04:00:00.000Z'],
+    ])('programDayRange gives the instants of %s', (_case, ymd, timezone, from, to) => {
+        expect(programDayRange(ymd, timezone)).toEqual({ from, to });
+    });
+
+    it.each(['America/Toronto', 'Europe/Paris', 'Africa/Cairo', 'America/Havana', 'Australia/Lord_Howe', 'UTC'])(
+        'programDayRange puts each instant of a year in the day that the clock shows in %s',
+        (timezone) => {
+            for (let n = 0; n < 366; n++) {
+                const ymd = new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10);
+                const { from, to } = programDayRange(ymd, timezone);
+                const dayAt = (iso: string, ms: number) => toTimezoneDateYmd(new Date(Date.parse(iso) + ms).toISOString(), timezone);
+
+                expect([dayAt(from, -1) === ymd, dayAt(from, 0), dayAt(to, -1), dayAt(to, 0) === ymd]).toEqual([false, ymd, ymd, false]);
+            }
+        },
+    );
 
     describe('on a device in Tokyo, the timezone of all tests in vite.config.ts', () => {
         it('programTodayYmd gives the date of the program', () => {

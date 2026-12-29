@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, ref, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ticketBoardingBlock, type ControlPanelBookingTicketRow } from '../utilities/control-panel-manifest';
 import type { ControlPanelTripCardModel } from './useControlPanelDayBoard';
@@ -12,16 +12,18 @@ const BLOCK_LABEL_KEYS = {
  * The tickets of « Qui est présent ? », or of the question about another day. They stay the ones shown when
  * staff opened it, so that no name moves under a finger: those that can no longer board are only marked.
  *
- * @param findCard The card of a trip as it is now, or null once the trip is gone.
+ * @param followCard Gives the live card of the trip with this id, null once the trip is gone.
  */
-export function useCheckInDialog(findCard: (tripId: string) => ControlPanelTripCardModel | null) {
+export function useCheckInDialog(
+    followCard: (tripId: Readonly<Ref<string>>) => Readonly<Ref<ControlPanelTripCardModel | null>>,
+) {
     const { t } = useI18n();
 
     const isOpen = ref(false);
     const tripId = ref('');
     const tickets = ref<ControlPanelBookingTicketRow[]>([]);
 
-    const card = computed(() => findCard(tripId.value));
+    const card = followCard(tripId);
 
     /** By ticket id, what another device changed since. */
     const blockedLabels = computed((): Record<string, string> =>

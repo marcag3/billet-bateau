@@ -146,7 +146,7 @@ const {
     todayYmd,
     showFinishedTrips,
     tripCards,
-    findTripCard,
+    followTripCard,
     loadCard,
     tripDateYmds,
     programDateBounds,
@@ -311,11 +311,11 @@ const walkInDialogOpen = ref(false);
 const walkInTripId = ref("");
 
 /** Follows the live card: seats can be taken by another device while the form is being filled. */
-const walkInCard = computed(() => findTripCard(walkInTripId.value));
+const { card: walkInCard, isReady: isWalkInCardReady } = followTripCard(walkInTripId);
 
 /** The trip can leave, arrive or be cancelled on another device while the form is being filled. */
 const walkInUnavailableReason = computed((): string => {
-    if (tripCards.value === null) {
+    if (!isWalkInCardReady.value) {
         return "";
     }
     if (walkInCard.value == null) {
@@ -333,7 +333,7 @@ const {
     blockedLabels: checkInBlockedLabels,
     listTickets,
     chosenTickets,
-} = useCheckInDialog(findTripCard);
+} = useCheckInDialog((tripId) => followTripCard(tripId).card);
 
 /**
  * Staff who catch up on the attendance of yesterday board guest after guest: they confirm the date once,
@@ -482,7 +482,7 @@ function confirmRevertDepart(card: ControlPanelTripCardModel): void {
 
 function confirmCancel(card: ControlPanelTripCardModel): void {
     void confirmCancelTrip({
-        currentTrip: () => findTripCard(String(card.trip.id)),
+        currentTrip: () => loadCard(String(card.trip.id)),
         timezone: programTimezone.value,
         onOk: (reason) =>
             cancelTrip({
@@ -499,7 +499,7 @@ function confirmUncancel(card: ControlPanelTripCardModel): void {
         return;
     }
     void confirmUncancelTrip({
-        currentTrip: () => findTripCard(String(trip.id)),
+        currentTrip: () => loadCard(String(trip.id)),
         timezone: programTimezone.value,
         onOk: () =>
             uncancelTrip({ trip, voyageId: voyage.id, timezone: programTimezone.value }),

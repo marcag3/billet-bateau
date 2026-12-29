@@ -8,13 +8,27 @@ import { hasSeatsForTickets } from '../utilities/trip-seats';
 import { inSeatTurn } from '../utilities/turn-queue';
 import { UserFacingError } from '../utilities/user-facing-error';
 import { useCurrentTime } from './useCurrentTime';
-import { useTripCardRows } from './useTripCardRows';
+import { useTripCardLoader, useTripCardRows } from './useTripCardRows';
 
-/** Seats left on the trips of a program, counted like the server does before it accepts a ticket. */
-export function useTripSeats(programId: Readonly<Ref<string>>) {
+/**
+ * Seats left on trips, counted like the server does before it accepts a ticket.
+ *
+ * @param trips Those that the page offers, null while they load. The bookings of the others stay unread.
+ */
+export function useTripSeats(
+    programId: Readonly<Ref<string>>,
+    trips: Readonly<Ref<readonly { id: string }[] | null>>,
+) {
     const { t, locale } = useI18n();
     const nowMs = useCurrentTime();
-    const { rows: tripCardRows, loadRows, loadCard } = useTripCardRows(programId);
+    const { cardReader, loadCard } = useTripCardLoader(programId);
+    /** A trip that leaves the list stays read: the bookings of all the others would be read again without it. */
+    const scope = computed((previous?: { tripIds: string[] } | null) => {
+        const tripIds = trips.value && trips.value.map(({ id }) => id);
+        const isRead = previous && tripIds?.every((id) => previous.tripIds.includes(id));
+        return isRead ? previous : tripIds && { tripIds };
+    });
+    const tripCardRows = useTripCardRows(programId, scope);
     const tripSeats = computed(() => tripCardRows.value && seatsByTripId(tripCardRows.value, nowMs.value));
 
     /**
@@ -52,11 +66,10 @@ export function useTripSeats(programId: Readonly<Ref<string>>) {
      */
     function takeSeats<T>(request: () => { tripId: string; count: number }, write: () => Promise<T>): Promise<T> {
         return inSeatTurn(async () => {
-            const rows = await loadRows();
+            const readCard = await cardReader();
             const { tripId, count } = request();
-            const row = rows.find(({ id }) => String(id) === tripId);
-            const seats = row && seatsByTripId([row], Date.now()).get(tripId);
-            if (count > 0 && seats !== undefined && !hasSeatsForTickets(seats, count)) {
+            const card = readCard(tripId);
+            if (count > 0 && card !== null && !hasSeatsForTickets(card.seats, count)) {
                 throw new UserFacingError(t('programsControl.capacityFull'));
             }
             return write();

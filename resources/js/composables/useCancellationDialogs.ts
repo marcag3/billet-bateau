@@ -26,7 +26,7 @@ type TripAndVoyage = { trip: TripWithRelationsRow; voyage: VoyageOutput | null }
 
 type TripActionInput<Act> = {
     /** Read after the wait for the rows, during which another device may change the trip. Null when it is gone. */
-    currentTrip: () => TripAndVoyage | null;
+    currentTrip: () => TripAndVoyage | null | Promise<TripAndVoyage | null>;
     timezone: string;
     onOk: Act;
 };
@@ -123,8 +123,11 @@ export function useCancellationDialogs() {
             ) => ConfirmDialogOptions;
         },
     ): Promise<void> {
-        return confirmWithRows(tripRows, (rows) => {
-            const current = input.currentTrip();
+        const load = async () => {
+            const rows = await tripRows();
+            return { rows, current: await input.currentTrip() };
+        };
+        return confirmWithRows(load, ({ rows, current }) => {
             if (current === null) {
                 return action.goneBlock;
             }

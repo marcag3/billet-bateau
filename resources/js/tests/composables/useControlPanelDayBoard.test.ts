@@ -1,10 +1,10 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { createMemoryHistory, createRouter, useRoute } from 'vue-router';
 import { useControlPanelDayBoard } from '../../composables/useControlPanelDayBoard';
 import * as controlPanelQueries from '../../powersync/control-panel-queries';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { powerSyncContext } from '../mocks/powersync-context';
 
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
@@ -44,6 +44,13 @@ const FULL_CARD = {
     boats: ['boat-1'],
     guides: ['guide-1'],
 };
+
+/** The trip of the day before: a guest still expected. */
+const DAY_BEFORE_ROWS: [table: string, row: Row][] = [
+    ['trips', { id: 'trip-0', program_id: 'prog-1', product_id: 'product-1', scheduled_departure_at: new Date('2026-07-03T16:00:00Z') }],
+    ['bookings', { id: 'booking-0', trip_id: 'trip-0' }],
+    ['booking_tickets', { id: 'ticket-0', booking_id: 'booking-0', name: 'Lou' }],
+];
 
 async function openBoard(rows: [string, Row][] = []) {
     const names = [
@@ -143,6 +150,101 @@ describe('useControlPanelDayBoard', () => {
 
         expect(board.programDateBounds.value).toEqual(expected);
     });
+
+    it('shows the trips of another day at once, never those of the day before nor an empty day', async () => {
+        const { board, router } = await openBoard([...TRIP_ROWS, ...DAY_BEFORE_ROWS]);
+        const seen: unknown[] = [];
+        watch(
+            [board.selectedDateYmd, board.tripCards],
+            ([ymd, cards]) => seen.push([ymd, cards?.map(({ trip }) => trip.id)]),
+            { flush: 'sync' },
+        );
+
+        await router.push('/prog-1?date=2026-07-03');
+        await flushPromises();
+        await router.push('/prog-1?date=2026-07-05');
+        await flushPromises();
+
+        expect(new Set(seen.map((entry) => JSON.stringify(entry)))).toEqual(
+            new Set(['["2026-07-03",["trip-0"]]', '["2026-07-05",[]]']),
+        );
+        expect(board.tripDateYmds.value).toEqual(['2026-07-03', '2026-07-04']);
+    });
+
+    it('takes a trip in or out of the day when another device moves it', async () => {
+        const { board, tables } = await openBoard([...TRIP_ROWS, ...DAY_BEFORE_ROWS]);
+        const shown = () => board.tripCards.value?.map(({ trip }) => trip.id);
+        const move = async (id: string, departureAt: string) => {
+            tables.trips.update(id, (row) => { row.scheduled_departure_at = new Date(departureAt); });
+            await flushPromises();
+        };
+        expect(shown()).toEqual(['trip-1']);
+
+        // The first instant of the day in Toronto, then the last one of the day before.
+        await move('trip-0', '2026-07-04T04:00:00Z');
+        expect(shown()).toEqual(['trip-0', 'trip-1']);
+        expect(board.tripCards.value?.[0].pendingTickets.map(({ name }) => name)).toEqual(['Lou']);
+
+        await move('trip-0', '2026-07-04T03:59:59Z');
+        expect(shown()).toEqual(['trip-1']);
+    });
+
+    it('keeps the trip of an open dialog when the day changes or the trip moves, until it is deleted', async () => {
+        const { board, tables, router } = await openBoard([...TRIP_ROWS, ...DAY_BEFORE_ROWS]);
+        const { card, isReady } = board.followTripCard(ref('trip-1'));
+        expect(card.value?.seats.held).toBe(2);
+
+        await router.push('/prog-1?date=2026-07-03');
+        await flushPromises();
+        tables.booking_tickets.delete('ticket-2');
+        tables.trips.update('trip-1', (row) => { row.scheduled_departure_at = new Date('2026-07-09T16:00:00Z'); });
+        await flushPromises();
+        expect(card.value?.seats.held).toBe(1);
+        expect(card.value?.trip.scheduled_departure_at).toEqual(new Date('2026-07-09T16:00:00Z'));
+
+        tables.trips.delete('trip-1');
+        await flushPromises();
+        expect(card.value).toBeNull();
+        expect(isReady.value).toBe(true);
+    });
+
+    it('loads the card of a trip that the day does not show, from the rows of now', async () => {
+        const { board, tables } = await openBoard([...TRIP_ROWS, ...DAY_BEFORE_ROWS]);
+
+        tables.booking_tickets.insert({ id: 'ticket-9', booking_id: 'booking-0', name: 'Max' });
+        const card = await board.loadCard('trip-0');
+
+        expect(card?.seats).toMatchObject({ capacity: 4, held: 2 });
+        expect(await board.loadCard('gone')).toBeNull();
+    });
+
+    it.each(['trips', 'products', 'bookings', 'booking_tickets', 'voyages', 'passengers'])(
+        'knows no trip while the %s load, on any day, then shows the day',
+        async (table) => {
+            const { board, router, tables, cards } = await openBoard();
+            const rows = [...TRIP_ROWS, ...DAY_BEFORE_ROWS];
+            const late = loadingCollection(rows.filter(([name]) => name === table).map(([, row]) => row));
+            for (const [name, row] of rows.filter(([name]) => name !== table)) {
+                tables[name].insert(row);
+            }
+            (mocks.context.collections as Record<string, { value: unknown }>)[table].value = late.collection;
+            await flushPromises();
+            expect(board.tripCards.value).toBeNull();
+
+            await router.push('/prog-1?date=2026-07-03');
+            await flushPromises();
+            expect(board.tripCards.value).toBeNull();
+            expect(board.followTripCard(ref('trip-1')).isReady.value).toBe(false);
+            const loaded = board.loadCard('trip-1');
+
+            await router.push('/prog-1?date=2026-07-04');
+            await flushPromises();
+            late.finish();
+            await flushPromises();
+            expect(cards()).toEqual([FULL_CARD]);
+            expect((await loaded)?.seats.held).toBe(2);
+        },
+    );
 
     it('builds the queries once for another program, whose rows arrive later', async () => {
         const { board, tables, router, activeProgramIdRef, cards } = await openBoard(TRIP_ROWS);

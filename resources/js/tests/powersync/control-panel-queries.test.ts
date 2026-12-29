@@ -1,4 +1,4 @@
-import { createLiveQueryCollection } from '@tanstack/db';
+import { createLiveQueryCollection, Query, type IR } from '@tanstack/db';
 import { describe, expect, it, vi } from 'vitest';
 import {
     areControlPanelQueryCollectionsReady,
@@ -8,6 +8,7 @@ import {
     mapControlPanelTripCardRow,
     seatsByTripId,
     tripDepartureMatchesLocalDateYmd,
+    type TripScope,
 } from '../../powersync/control-panel-queries';
 import type { ControlPanelQueryCollections } from '../../powersync/control-panel-collection-types';
 import {
@@ -65,7 +66,7 @@ async function loadTripCardRow(
                 id: 'trip-1',
                 program_id: 'prog-1',
                 product_id: 'product-1',
-                scheduled_departure_at: '2026-07-04T16:00:00Z',
+                scheduled_departure_at: new Date('2026-07-04T16:00:00Z'),
             },
         ],
         products: [
@@ -82,11 +83,35 @@ async function loadTripCardRow(
     ) as unknown as ControlPanelQueryCollections;
 
     const cards = createLiveQueryCollection((qb) =>
-        buildControlPanelTripCardsQuery(qb, collections, 'prog-1'),
+        buildControlPanelTripCardsQuery(qb, collections, 'prog-1', { tripIds: ['trip-1'] }),
     );
     await cards.preload();
 
     return cards.toArray[0];
+}
+
+type TicketFixture = { id: string; booking_id: string; booking_deleted_at?: string | null } & Record<string, unknown>;
+
+/** Tickets as the query gives them: under their booking, which holds its dates. */
+function bookingsOf(tickets: TicketFixture[]) {
+    const absent = { deleted_at: null, attendance_confirmed_at: null, confirmation_expires_at: null };
+
+    return [...new Set(tickets.map(({ booking_id }) => booking_id))].map((id) => {
+        const own = tickets.filter(({ booking_id }) => booking_id === id);
+        return {
+            ...absent,
+            id,
+            deleted_at: own[0].booking_deleted_at ?? null,
+            tickets: own.map(({ booking_deleted_at: _deletedAt, ...ticket }) => ({ ticket_type_id: null, released_at: null, ...ticket })),
+        };
+    });
+}
+
+/** Each query nested in the `select` of another, at any depth. */
+function includesOf(query: IR.QueryIR): IR.IncludesSubquery[] {
+    return Object.values(query.select ?? {})
+        .filter((value): value is IR.IncludesSubquery => (value as { type?: string }).type === 'includesSubquery')
+        .flatMap((include) => [include, ...includesOf(include.query)]);
 }
 
 const TZ = 'America/Toronto';
@@ -159,7 +184,7 @@ describe('control-panel-queries', () => {
 
     it('buildControlPanelTripCardsQuery orders day trips with nested voyage includes', () => {
         const qb = mockQueryBuilder();
-        buildControlPanelTripCardsQuery(qb as never, allCollections as never, 'prog-1');
+        buildControlPanelTripCardsQuery(qb as never, allCollections as never, 'prog-1', { tripIds: ['trip-1'] });
         expect(qb.from).toHaveBeenCalled();
         expect(qb.orderBy).toHaveBeenCalled();
         expect(qb.select).toHaveBeenCalled();
@@ -168,7 +193,7 @@ describe('control-panel-queries', () => {
         const topSelect = (qb.select.mock.calls.at(-1) as unknown as [TopSelectFn] | undefined)?.[0];
         expect(topSelect).toEqual(expect.any(Function));
         const topProjection = topSelect!({ trip: { id: 'trip-1' } });
-        expect(topProjection).toHaveProperty('bookingTickets');
+        expect(topProjection).toHaveProperty('bookings');
         expect(topProjection).toHaveProperty('voyages');
         expect(topProjection).not.toHaveProperty('passengers');
         expect(topProjection).not.toHaveProperty('voyageBoatPivotIds');
@@ -197,7 +222,7 @@ describe('control-panel-queries', () => {
                 ],
                 voyageGuidePivotIds: [{ id: 'vg-1', guide_id: 'guide-x' }],
             }],
-            bookingTickets: [],
+            bookings: [],
         } as never, NOW_MS);
 
         expect(mapped.voyage?.id).toBe('v1');
@@ -233,7 +258,7 @@ describe('control-panel-queries', () => {
                     voyageGuidePivotIds: [],
                 },
             ],
-            bookingTickets: [],
+            bookings: [],
         } as never, NOW_MS);
 
         expect(mapped.voyage?.status).toBe('underway');
@@ -264,7 +289,7 @@ describe('control-panel-queries', () => {
             id: 'trip-1',
             program_id: 'prog-1',
             voyages: [],
-            bookingTickets: [],
+            bookings: [],
         } as never, NOW_MS);
 
         expect(mapped.voyage).toBeNull();
@@ -278,16 +303,13 @@ describe('control-panel-queries', () => {
             id: '01kswq5ryy30ymzwwrmt7hzwfj',
             program_id: 'prog-1',
             voyages: [],
-            bookingTickets: [
+            bookings: bookingsOf([
                 {
                     id: 'bt-1',
                     booking_id: 'b-1',
                     ticket_type_id: null,
                     name: 'Ada',
                     email: 'ada@example.com',
-                    country: null,
-                    custom_fields: null,
-                    waiver_confirmation_id: null,
                 },
                 {
                     id: 'bt-2',
@@ -295,11 +317,8 @@ describe('control-panel-queries', () => {
                     ticket_type_id: null,
                     name: '',
                     email: 'bob@example.com',
-                    country: null,
-                    custom_fields: null,
-                    waiver_confirmation_id: null,
                 },
-            ],
+            ]),
         } as never, NOW_MS);
 
         expect(mapped.seats.held).toBe(2);
@@ -327,16 +346,13 @@ describe('control-panel-queries', () => {
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
             }],
-            bookingTickets: [
+            bookings: bookingsOf([
                 {
                     id: 'bt-1',
                     booking_id: 'b1',
                     ticket_type_id: null,
                     name: 'Ada',
                     email: null,
-                    country: null,
-                    custom_fields: null,
-                    waiver_confirmation_id: null,
                 },
                 {
                     id: 'bt-2',
@@ -344,11 +360,8 @@ describe('control-panel-queries', () => {
                     ticket_type_id: null,
                     name: 'Bob',
                     email: null,
-                    country: null,
-                    custom_fields: null,
-                    waiver_confirmation_id: null,
                 },
-            ],
+            ]),
         } as never, NOW_MS);
 
         expect(mapped.pendingTickets).toEqual([
@@ -367,7 +380,7 @@ describe('control-panel-queries', () => {
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
             }],
-            bookingTickets: [
+            bookings: bookingsOf([
                 {
                     id: 'bt-1',
                     booking_id: 'b1',
@@ -375,7 +388,7 @@ describe('control-panel-queries', () => {
                     email: null,
                     booking_deleted_at: '2026-07-03T12:00:00.000Z',
                 },
-            ],
+            ]),
         } as never, NOW_MS);
 
         expect(mapped.seats.held).toBe(1);
@@ -411,7 +424,7 @@ describe('control-panel-queries', () => {
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
             }],
-            bookingTickets: [
+            bookings: bookingsOf([
                 {
                     id: 'bt-1',
                     booking_id: 'b1',
@@ -434,7 +447,7 @@ describe('control-panel-queries', () => {
                     email: null,
                     booking_deleted_at: null,
                 },
-            ],
+            ]),
         } as never, NOW_MS);
 
         expect(mapped.peopleOnBoard.map(({ name }) => name)).toEqual(['Ada', 'Bob']);
@@ -462,7 +475,7 @@ describe('control-panel-queries', () => {
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
             }],
-            bookingTickets: [
+            bookings: bookingsOf([
                 {
                     id: 'bt-1',
                     booking_id: 'b1',
@@ -470,7 +483,7 @@ describe('control-panel-queries', () => {
                     email: null,
                     booking_deleted_at: '2026-07-03T12:00:00.000Z',
                 },
-            ],
+            ]),
         } as never, NOW_MS);
 
         expect(mapped.peopleOnBoard).toHaveLength(1);
@@ -506,7 +519,7 @@ describe('control-panel-queries', () => {
                 voyageBoatPivotIds: [],
                 voyageGuidePivotIds: [],
             }],
-            bookingTickets: [
+            bookings: bookingsOf([
                 {
                     id: 'bt-1',
                     booking_id: 'b1',
@@ -521,7 +534,7 @@ describe('control-panel-queries', () => {
                     email: null,
                     booking_deleted_at: null,
                 },
-            ],
+            ]),
         } as never, NOW_MS);
 
         expect(mapped.seats.held).toBe(1);
@@ -542,11 +555,11 @@ describe('control-panel-queries', () => {
             id: 'trip-1',
             program_id: 'prog-1',
             voyages: [],
-            bookingTickets: [
+            bookings: bookingsOf([
                 ticket('bt-1', null),
                 ticket('bt-2', '2026-07-04T15:55:00Z'),
                 ticket('bt-3', '2026-07-04T15:55:00Z'),
-            ],
+            ]),
         };
 
         const beforeBoarding = mapControlPanelTripCardRow(row as never, NOW_MS);
@@ -595,6 +608,64 @@ describe('control-panel-queries', () => {
         expect(mapped.pendingTickets).toMatchObject([
             { id: 'bt-2', attendance_confirmed: true },
         ]);
+    });
+
+    // Else TanStack DB crosses every row of the nested query with every trip: 5000 bookings took all the memory.
+    it('links each nested query to its parent by the rows that it starts from', () => {
+        const query = new Query() as never;
+        const collections = Object.fromEntries(Object.keys(allCollections).map((name) => [name, localCollection()]));
+        const built = buildControlPanelTripCardsQuery(query, collections as never, 'prog-1', { tripIds: [] }) as unknown as { _getQuery(): IR.QueryIR };
+
+        const links = includesOf(built._getQuery()).map(({ query: { from }, childCorrelationField }) => ({
+            startsFrom: (from as IR.CollectionRef).alias,
+            linkedBy: childCorrelationField.path[0],
+        }));
+
+        expect(links.map(({ linkedBy }) => linkedBy)).toEqual(links.map(({ startsFrom }) => startsFrom));
+        expect(links.map(({ startsFrom }) => startsFrom).sort()).toEqual(['booking', 'passenger', 'ticket', 'voyage', 'voyageBoat', 'voyageGuide']);
+    });
+
+    it.each<[string, TripScope, string[]]>([
+        ['between two instants, the last one left out', { from: '2026-07-04T04:00:00Z', to: '2026-07-05T04:00:00Z' }, ['first', 'last']],
+        ['of these ids', { tripIds: ['before', 'last', 'elsewhere', 'gone'] }, ['before', 'last']],
+        ['of no id', { tripIds: [] }, []],
+    ])('reads the trips %s', async (_scope, scope, expected) => {
+        const trip = (id: string, departureAt: string | null, program_id = 'prog-1') => ({
+            id,
+            program_id,
+            product_id: 'product-1',
+            scheduled_departure_at: departureAt === null ? null : new Date(departureAt),
+        });
+        const collections = Object.fromEntries(Object.keys(allCollections).map((name) => [name, localCollection<Row>()]));
+        collections.products = localCollection<Row>([{ id: 'product-1' }]);
+        collections.trips = localCollection<Row>([
+            trip('after', '2026-07-05T04:00:00Z'),
+            trip('last', '2026-07-05T03:59:59Z'),
+            trip('first', '2026-07-04T04:00:00Z'),
+            trip('before', '2026-07-04T03:59:59Z'),
+            trip('unplanned', null),
+            trip('elsewhere', '2026-07-04T16:00:00Z', 'prog-2'),
+        ]);
+        const cards = createLiveQueryCollection((qb) => buildControlPanelTripCardsQuery(qb, collections as never, 'prog-1', scope));
+        await cards.preload();
+
+        expect(cards.toArray.map(({ id }) => id)).toEqual(expected);
+    });
+
+    it('lists the tickets in the order in which they were created, those of a booking together', async () => {
+        const row = await loadTripCardRow({
+            voyages: [],
+            passengers: [],
+            bookings: [{ id: 'b1', trip_id: 'trip-1' }, { id: 'b2', trip_id: 'trip-1' }],
+            booking_tickets: [
+                { id: 'bt-4', booking_id: 'b2' },
+                { id: 'bt-3', booking_id: 'b1' },
+                { id: 'bt-2', booking_id: 'b1' },
+                { id: 'bt-1', booking_id: 'b2' },
+            ],
+        });
+
+        expect(mapControlPanelTripCardRow(row, NOW_MS).pendingTickets.map(({ id }) => id)).toEqual(['bt-1', 'bt-4', 'bt-2', 'bt-3']);
     });
 
     it.each([

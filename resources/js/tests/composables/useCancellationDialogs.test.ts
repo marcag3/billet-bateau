@@ -89,7 +89,7 @@ const buttons = () => [...(dialog()?.querySelectorAll<HTMLElement>('.q-btn') ?? 
 let current: { trip: TripWithRelationsRow; voyage: VoyageOutput | null } | null;
 
 const cancelTrip = () =>
-    open(({ confirmCancelTrip }) => confirmCancelTrip({ currentTrip: () => current, timezone: 'America/Toronto', onOk }));
+    open(({ confirmCancelTrip }) => confirmCancelTrip({ currentTrip: async () => current, timezone: 'America/Toronto', onOk }));
 
 const uncancelTrip = () => {
     current = { trip, voyage: { ...voyage, status: 'cancelled' } };

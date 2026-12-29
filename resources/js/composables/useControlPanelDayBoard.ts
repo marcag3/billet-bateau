@@ -5,7 +5,6 @@ import { liveQueryRows } from '../powersync/live-query-casts';
 import {
     buildProgramTripDepartureRowsQuery,
     mapControlPanelTripCardRow,
-    tripDepartureMatchesLocalDateYmd,
     type TripDepartureAtRow,
 } from '../powersync/control-panel-queries';
 import {
@@ -13,9 +12,10 @@ import {
 } from '../utilities/control-panel-day-board';
 import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
 import { readProgramDateBounds } from '../utilities/program-date-bounds';
+import { programDayRange } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from './useControlDayDateRoute';
 import { useProgram } from './useProgram';
-import { useTripCardRows } from './useTripCardRows';
+import { useTripCard, useTripCardLoader, useTripCardRows } from './useTripCardRows';
 
 export type ControlPanelTripCardModel = ReturnType<typeof mapControlPanelTripCardRow>;
 
@@ -31,10 +31,12 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
         goToday: goToToday,
     } = useControlDayDateRoute();
 
-    const dayFilterYmd = computed(() => selectedDateYmd.value.trim());
-
     const { collections } = powersync;
-    const { rows: tripCardRows, loadCard } = useTripCardRows(programId);
+    const { loadCard } = useTripCardLoader(programId);
+    const tripCardRows = useTripCardRows(
+        programId,
+        computed(() => programDayRange(selectedDateYmd.value, programTimezone.value)),
+    );
 
     const program = useProgram(programId);
 
@@ -55,28 +57,12 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
     );
 
     /** Null until they are loaded. */
-    const tripCards = computed((): ControlPanelTripCardModel[] | null => {
-        const ymd = dayFilterYmd.value;
-        return tripCardRows.value === null ? null : tripCardRows.value
-            .filter((row) =>
-                tripDepartureMatchesLocalDateYmd(
-                    row.scheduled_departure_at,
-                    ymd,
-                    programTimezone.value,
-                ),
-            )
-            .map((row) => mapControlPanelTripCardRow(row, nowMs.value));
-    });
+    const tripCards = computed((): ControlPanelTripCardModel[] | null =>
+        tripCardRows.value && tripCardRows.value.map((row) => mapControlPanelTripCardRow(row, nowMs.value)),
+    );
 
-    /**
-     * Any trip of the program: an open dialog keeps its trip when the day changes at midnight. Null when it is gone,
-     * and while `tripCards` load.
-     */
-    function findTripCard(tripId: string): ControlPanelTripCardModel | null {
-        const row = tripCardRows.value?.find((candidate) => String(candidate.id) === tripId);
-
-        return row == null ? null : mapControlPanelTripCardRow(row, nowMs.value);
-    }
+    /** For a dialog, which keeps its trip when the day changes at midnight or when the trip moves to another day. */
+    const followTripCard = (tripId: Readonly<Ref<string>>) => useTripCard(programId, tripId, nowMs);
 
     /** Null until they are loaded. */
     const tripDateYmds = computed((): string[] | null => {
@@ -89,7 +75,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
         todayYmd,
         showFinishedTrips,
         tripCards,
-        findTripCard,
+        followTripCard,
         loadCard,
         tripDateYmds,
         programDateBounds,

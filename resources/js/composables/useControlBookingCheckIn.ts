@@ -45,7 +45,7 @@ export function useControlBookingCheckIn(booking: {
     const isCheckingIn = ref(false);
     /** A booking moved to another trip while staff choose does not board there. */
     const checkInDialog = useCheckInDialog((tripId) =>
-        String(booking.card.value?.trip.id) === tripId ? booking.card.value : null,
+        computed(() => (String(booking.card.value?.trip.id) === tripId.value ? booking.card.value : null)),
     );
 
     const manifestEntry = computed(() => {

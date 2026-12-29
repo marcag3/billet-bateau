@@ -4,7 +4,7 @@ import { defineComponent, ref, shallowRef } from 'vue';
 import type { useBookingAdminCrud } from '../../composables/useBookingAdminCrud';
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
 import { useManifest } from '../../composables/useManifest';
-import { useTripCardRows } from '../../composables/useTripCardRows';
+import { useTripCardLoader } from '../../composables/useTripCardRows';
 import { LocalDataNotReadyError, writeLocally } from '../../powersync/local-writes';
 import { inSeatTurn } from '../../utilities/turn-queue';
 import { saveAction } from '../mocks/in-memory-transactor';
@@ -356,7 +356,7 @@ describe('useControlBookingEditForm', () => {
 
         /** Boards a guest of trip 1, like the panel does. */
         function board(ticketId: string, bookingId: string, start: Promise<void> = Promise.resolve()) {
-            const { loadCard } = useTripCardRows(ref('program-1'));
+            const { loadCard } = useTripCardLoader(ref('program-1'));
             return useManifest().board({
                 currentCard: () => start.then(() => loadCard('trip-1')),
                 bookingId,

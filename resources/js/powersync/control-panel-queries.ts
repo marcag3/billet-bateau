@@ -8,11 +8,16 @@
  */
 
 import {
+    and,
     eq,
+    gte,
+    inArray,
+    lt,
     toArray,
     type InitialQueryBuilder,
     type QueryResult,
 } from '@tanstack/db';
+import { queryRef } from './live-query-casts';
 import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from './joined-queries';
 import type { ControlPanelQueryCollections } from './control-panel-collection-types';
 import { boardedPeople } from '../utilities/boarded-people';
@@ -22,6 +27,7 @@ import { currentTripVoyage } from '../utilities/trip-voyage';
 import { timeOnWaterMinutes } from '../utilities/water-route-times';
 import type { VoyageOutput } from './voyages.collection';
 import type { PassengerOutput } from './passengers.collection';
+import type { BookingOutput } from './bookings.collection';
 import type { BookingTicketOutput } from './booking-tickets.collection';
 import type { ControlPanelBookingTicketRow } from '../utilities/control-panel-manifest';
 
@@ -59,8 +65,6 @@ function programTripWhere(
 
 /**
  * Subquery: all program trips with product / boat type / water route relations.
- * Day filtering is applied in Vue (see `useControlPanelDayBoard`) so results stay
- * live when PowerSync collections finish syncing after the query is first built.
  */
 export function buildProgramTripsJoinedSubquery(
     qb: InitialQueryBuilder,
@@ -94,16 +98,31 @@ export function buildProgramTripsJoinedSubquery(
 }
 
 /**
- * Day trips with nested includes: booking tickets and voyages (passengers + pivots).
- * The booking include starts from `booking_tickets`: rows are keyed by the `from` source, and starting
- * from `bookings` makes the whole query fail as soon as one booking has several tickets.
+ * The trips whose bookings and passengers a page reads: those that leave between two instants, `to` left out, or
+ * these ones. Never those of the whole program: a season is too much for a phone.
+ */
+export type TripScope = { from: string; to: string } | { tripIds: string[] };
+
+/**
+ * Trips with nested includes: bookings (tickets) and voyages (passengers + pivots).
+ * Each include compares its `from` source with its parent. When it compares a joined source instead, TanStack DB
+ * crosses all its rows with all the parents: tickets joined to their booking froze the page, then took all its memory.
  */
 export function buildControlPanelTripCardsQuery(
     qb: InitialQueryBuilder,
     cols: ControlPanelQueryCollections,
     programId: string,
+    scope: TripScope,
 ) {
-    const programTrips = buildProgramTripsJoinedSubquery(qb, cols, programId);
+    const programTrips = buildProgramTripsJoinedSubquery(qb, cols, programId).where(({ trip }) =>
+        'tripIds' in scope
+            ? inArray(trip.id, scope.tripIds)
+            : and(
+                  // The collections yield `Date` objects.
+                  gte(queryRef(trip).scheduled_departure_at, new Date(scope.from)),
+                  lt(queryRef(trip).scheduled_departure_at, new Date(scope.to)),
+              ),
+    );
 
     return qb
         .from({ trip: programTrips })
@@ -123,26 +142,28 @@ export function buildControlPanelTripCardsQuery(
             waterRouteDurationMinutes: trip.waterRouteDurationMinutes,
             waterRoutePreparationMinutes: trip.waterRoutePreparationMinutes,
             productBannerObjectKey: trip.productBannerObjectKey,
-            bookingTickets: toArray(
+            bookings: toArray(
                 qb
-                    .from({ ticket: cols.booking_tickets })
-                    .innerJoin({ booking: cols.bookings }, ({ ticket, booking }) =>
-                        eq(ticket.booking_id, booking.id),
-                    )
+                    .from({ booking: cols.bookings })
                     .where(({ booking }) => eq(booking.trip_id, trip.id))
-                    .select(({ ticket, booking }) => ({
-                        id: ticket.id,
-                        booking_id: ticket.booking_id,
-                        ticket_type_id: ticket.ticket_type_id,
-                        name: ticket.name,
-                        email: ticket.email,
-                        country: ticket.country,
-                        custom_fields: ticket.custom_fields,
-                        waiver_confirmation_id: ticket.waiver_confirmation_id,
-                        released_at: ticket.released_at,
-                        booking_deleted_at: booking.deleted_at,
-                        booking_attendance_confirmed_at: booking.attendance_confirmed_at,
-                        booking_confirmation_expires_at: booking.confirmation_expires_at,
+                    .select(({ booking }) => ({
+                        id: booking.id,
+                        deleted_at: booking.deleted_at,
+                        attendance_confirmed_at: booking.attendance_confirmed_at,
+                        confirmation_expires_at: booking.confirmation_expires_at,
+                        tickets: toArray(
+                            qb
+                                .from({ ticket: cols.booking_tickets })
+                                .where(({ ticket }) => eq(ticket.booking_id, booking.id))
+                                .select(({ ticket }) => ({
+                                    id: ticket.id,
+                                    booking_id: ticket.booking_id,
+                                    ticket_type_id: ticket.ticket_type_id,
+                                    name: ticket.name,
+                                    email: ticket.email,
+                                    released_at: ticket.released_at,
+                                })),
+                        ),
                     })),
             ),
             voyages: toArray(
@@ -217,86 +238,28 @@ function asArray<T>(value: T[] | { toArray?: T[] | (() => T[]) } | null | undefi
     return [];
 }
 
-type BookingTicketIncludeRow = BookingTicketOutput & {
-    booking_deleted_at?: string | null;
-    booking_attendance_confirmed_at?: string | null;
-    booking_confirmation_expires_at?: string | null;
-};
+type BookingTicketIncludeRow = Pick<
+    BookingTicketOutput,
+    'id' | 'booking_id' | 'ticket_type_id' | 'name' | 'email' | 'released_at'
+>;
 
-function normalizeBookingTicketRow(raw: unknown): BookingTicketIncludeRow {
-    const row = raw as Record<string, unknown>;
-    const ticket =
-        row.ticket != null && typeof row.ticket === 'object'
-            ? (row.ticket as Record<string, unknown>)
-            : row;
+type BookingIncludeRow = Pick<
+    BookingOutput,
+    'id' | 'deleted_at' | 'attendance_confirmed_at' | 'confirmation_expires_at'
+> & { tickets: BookingTicketIncludeRow[] };
 
-    const bookingDeletedAt =
-        ticket.booking_deleted_at != null
-            ? String(ticket.booking_deleted_at)
-            : row.booking_deleted_at != null
-              ? String(row.booking_deleted_at)
-              : null;
-
-    return {
-        id: String(ticket.id ?? row.id ?? ''),
-        booking_id:
-            ticket.booking_id != null
-                ? String(ticket.booking_id)
-                : row.booking_id != null
-                  ? String(row.booking_id)
-                  : null,
-        ticket_type_id:
-            ticket.ticket_type_id != null
-                ? String(ticket.ticket_type_id)
-                : row.ticket_type_id != null
-                  ? String(row.ticket_type_id)
-                  : null,
-        name:
-            ticket.name != null
-                ? String(ticket.name)
-                : row.name != null
-                  ? String(row.name)
-                  : null,
-        email:
-            ticket.email != null
-                ? String(ticket.email)
-                : row.email != null
-                  ? String(row.email)
-                  : null,
-        country:
-            ticket.country != null
-                ? String(ticket.country)
-                : row.country != null
-                  ? String(row.country)
-                  : null,
-        custom_fields:
-            ticket.custom_fields != null
-                ? String(ticket.custom_fields)
-                : row.custom_fields != null
-                  ? String(row.custom_fields)
-                  : null,
-        waiver_confirmation_id:
-            ticket.waiver_confirmation_id != null
-                ? String(ticket.waiver_confirmation_id)
-                : row.waiver_confirmation_id != null
-                  ? String(row.waiver_confirmation_id)
-                  : null,
-        released_at:
-            ticket.released_at != null
-                ? String(ticket.released_at)
-                : row.released_at != null
-                  ? String(row.released_at)
-                  : null,
-        booking_deleted_at: bookingDeletedAt,
-        booking_attendance_confirmed_at:
-            ticket.booking_attendance_confirmed_at != null
-                ? String(ticket.booking_attendance_confirmed_at)
-                : null,
-        booking_confirmation_expires_at:
-            ticket.booking_confirmation_expires_at != null
-                ? String(ticket.booking_confirmation_expires_at)
-                : null,
-    };
+/** Every ticket of the trip with the dates of its booking, in the order in which they were created. */
+function tripTicketRows(row: ControlPanelTripCardQueryRow) {
+    return (asArray(row.bookings) as unknown as BookingIncludeRow[])
+        .flatMap(({ tickets, deleted_at, attendance_confirmed_at, confirmation_expires_at }) =>
+            asArray(tickets).map((ticket) => ({
+                ...ticket,
+                booking_deleted_at: deleted_at,
+                booking_attendance_confirmed_at: attendance_confirmed_at,
+                booking_confirmation_expires_at: confirmation_expires_at,
+            })),
+        )
+        .sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
 /** Name on the manifest, « — » when nothing names the guest. */
@@ -312,7 +275,7 @@ export function bookingTicketDisplayName(ticket: Pick<BookingTicketOutput, 'name
     return '—';
 }
 
-function toBookingTicketRow(ticket: BookingTicketIncludeRow): ControlPanelBookingTicketRow {
+function toBookingTicketRow(ticket: ReturnType<typeof tripTicketRows>[number]): ControlPanelBookingTicketRow {
     return {
         id: String(ticket.id),
         name: bookingTicketDisplayName(ticket),
@@ -354,7 +317,7 @@ function countRowSeats(row: ControlPanelTripCardQueryRow, nowMs: number) {
     const voyageIncludes = asArray(row.voyages) as unknown as VoyageIncludeRow[];
     const voyageInclude = currentTripVoyage(voyageIncludes);
     const passengers = voyageIncludes.flatMap((include) => asArray(include.passengers));
-    const ticketRows = asArray(row.bookingTickets).map(normalizeBookingTicketRow);
+    const ticketRows = tripTicketRows(row);
 
     return {
         voyageInclude,
