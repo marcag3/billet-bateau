@@ -5,6 +5,7 @@ import {
     createAppPowerSyncConnector,
     otherOwnerError,
 } from "../services/powersync.connector";
+import { isServerUnreachable } from "../services/http.client";
 import { wirePowerSyncCollections } from "./collections.registry";
 import { requestUpload, watchOutbox } from "./outbox";
 import {
@@ -333,7 +334,9 @@ async function startAppPowerSync(): Promise<void> {
         await openAppPowerSync(authenticatedUserId);
     } catch (error) {
         console.error("PowerSync bootstrap failed:", error);
-        Sentry.captureException(error);
+        if (!isServerUnreachable(error)) {
+            Sentry.captureException(error);
+        }
 
         // Closes what was opened, without touching the rows nor the unsent writes.
         await closeAppPowerSync(false);

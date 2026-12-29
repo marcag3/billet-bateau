@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/vue";
 import { shallowRef } from "vue";
 import type { RouteLocationNormalized, Router } from "vue-router";
 import { fetchFromServer, isGatewayStatus, ServerUnreachableError } from "../services/http.client";
@@ -159,8 +160,10 @@ export function registerLazyChunkReloadHandlers(router: Router): void {
         }
 
         event.preventDefault();
+        // Else Sentry, which starts to listen later, would report a missing network.
+        event.stopImmediatePropagation();
         if (!handledErrors.has(event.reason)) {
-            void reloadIfStale();
+            void reloadIfStale(event.reason);
         }
     });
 
@@ -168,9 +171,10 @@ export function registerLazyChunkReloadHandlers(router: Router): void {
     void router.isReady().then(clearChunkReloadGuard, () => undefined);
 }
 
-/** For a script that belongs to no page. */
-async function reloadIfStale(): Promise<void> {
+/** For a script that belongs to no page, or the second one that a page misses. */
+async function reloadIfStale(error: unknown): Promise<void> {
     if ((await askForPage(window.location.href)) === "page") {
+        Sentry.captureException(error);
         await reloadForMissingChunk(window.location.href, { isServerAnswering: true });
     }
 }

@@ -1,6 +1,9 @@
 import { flushPromises } from '@vue/test-utils';
+import * as Sentry from '@sentry/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
+
+vi.mock('@sentry/vue', () => ({ captureException: vi.fn() }));
 
 const GUARD_KEY = 'app:chunk-reload';
 const CHUNK = 'http://127.0.0.1/build/assets/AppProfilePage-abc.js';
@@ -221,5 +224,44 @@ describe('a page whose script does not load', () => {
         expect(pwa.pageLoadFailure.value).toBeNull();
         agree();
         await navigation;
+    });
+
+    describe('and that nothing handles, as the second script of a page', () => {
+        /** The SDK of Sentry listens like this, and reports what it hears. */
+        const reportUnhandled = vi.fn();
+
+        async function rejectUnhandled(reason: unknown): Promise<void> {
+            window.addEventListener('unhandledrejection', reportUnhandled);
+            window.dispatchEvent(Object.assign(new Event('unhandledrejection', { cancelable: true }), { reason }));
+            window.removeEventListener('unhandledrejection', reportUnhandled);
+            await flushPromises();
+        }
+
+        it('is not reported without the server', async () => {
+            serverIsOut();
+
+            await rejectUnhandled(chunkError());
+
+            expect(reportUnhandled).not.toHaveBeenCalled();
+            expect(Sentry.captureException).not.toHaveBeenCalled();
+        });
+
+        it('is reported when the server answers, and the app loads again', async () => {
+            serverAnswers();
+            const error = chunkError();
+
+            await rejectUnhandled(error);
+
+            expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(error);
+            expect(location.reload).toHaveBeenCalledOnce();
+        });
+
+        it('leaves the other errors to Sentry', async () => {
+            serverIsOut();
+
+            await rejectUnhandled(new Error('Broken'));
+
+            expect(reportUnhandled).toHaveBeenCalledOnce();
+        });
     });
 });

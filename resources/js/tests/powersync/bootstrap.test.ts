@@ -2,6 +2,7 @@ import type {
     PowerSyncBackendConnector,
     PowerSyncLogger,
 } from "@powersync/common";
+import * as Sentry from "@sentry/vue";
 import { flushPromises } from "@vue/test-utils";
 import { Notify } from "quasar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,6 +92,8 @@ vi.mock("@powersync/web", async (importOriginal) => ({
     },
 }));
 
+vi.mock("@sentry/vue", () => ({ addBreadcrumb: vi.fn(), captureException: vi.fn() }));
+
 vi.mock("../../powersync/collections.registry", () => ({
     wirePowerSyncCollections: vi.fn(),
 }));
@@ -122,6 +125,8 @@ afterEach(async () => {
     setUp.next = null;
     window.localStorage.clear();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.mocked(Sentry.captureException).mockClear();
 });
 
 describe("a start that fails", () => {
@@ -139,6 +144,17 @@ describe("a start that fails", () => {
         expect(databases[0].database.close).toHaveBeenCalledOnce();
         expect(databases[0].triggers.dispose).toHaveBeenCalledOnce();
         expect(isStartScriptMissing.value).toBe(false);
+        expect(Sentry.captureException).toHaveBeenCalledOnce();
+    });
+
+    it("is not reported when the session ended just before, and no network tells who is signed in", async () => {
+        useAuthStore().$patch({ user: null, isAuthenticated: false });
+        vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+
+        await bootstrapAppPowerSync();
+
+        expect(persistenceUnavailable.value).toBe(true);
+        expect(Sentry.captureException).not.toHaveBeenCalled();
     });
 
     it("knows that a script of the database is missing, until it starts", async () => {
