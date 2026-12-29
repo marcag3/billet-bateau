@@ -271,6 +271,64 @@ describe("the name of a guest", () => {
     });
 });
 
+describe("an error without network", () => {
+    /** What the SDK uses of IndexedDB, with the envelopes that it keeps there. */
+    function stubIndexedDb(): Map<number, string> {
+        const kept = new Map<number, string>();
+        const request = (result?: unknown) => {
+            const made: { result: unknown; onsuccess?: () => void } = { result };
+            queueMicrotask(() => made.onsuccess?.());
+
+            return made;
+        };
+        const store = {
+            getAllKeys: () => request([...kept.keys()].sort((a, b) => a - b)),
+            get: (key: number) => request(kept.get(key)),
+            put: (envelope: string, key: number) => kept.set(key, envelope),
+            delete: (key: number) => kept.delete(key),
+            get transaction() {
+                return request();
+            },
+        };
+        vi.stubGlobal("indexedDB", { open: () => request({ transaction: () => ({ objectStore: () => store }) }) });
+
+        return kept;
+    }
+
+    it("stays on the device without its secrets, and leaves the place to other errors rather than to sessions", async () => {
+        const kept = stubIndexedDb();
+        // The SDK counts sessions by release.
+        vi.stubEnv("VITE_SENTRY_RELEASE", "trial");
+        browserFetch.mockRejectedValue(new TypeError("Failed to fetch"));
+        initSentry(createApp({}));
+        Sentry.startSession();
+        Sentry.captureSession();
+        await vi.waitFor(() => expect(String(browserFetch.mock.calls[0]?.[1]?.body)).toContain('"type":"session"'));
+
+        Sentry.captureException(new Error(`Refused ${window.location.origin}/app/invite/${TOKEN}`));
+        await vi.waitFor(() => expect(kept.size).toBe(1));
+
+        const [envelope] = kept.values();
+        expect(around(envelope, "/app/invite/[Filtered]")).not.toBeNull();
+        expect(around(envelope, TOKEN)).toBeNull();
+    });
+
+    it("leaves at the next start, when the app closed before the network came back", async () => {
+        const kept = stubIndexedDb();
+        kept.set(1, '{}\n{"type":"event"}\n{"message":"The local database is damaged"}\n');
+        browserFetch.mockResolvedValue(new Response());
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+        initSentry(createApp({}));
+        await vi.advanceTimersByTimeAsync(10_000);
+        vi.useRealTimers();
+
+        const bodies = browserFetch.mock.calls.map(([, options]) => String(options?.body));
+        expect(bodies.filter((body) => body.includes("The local database is damaged"))).toHaveLength(1);
+        expect(kept.size).toBe(0);
+    });
+});
+
 describe("the environment", () => {
     it.each([
         ["is the one that the image was built for", "staging", "staging"],

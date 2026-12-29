@@ -2,7 +2,6 @@ import { LogLevels, type LogRecord, type PowerSyncLogger } from "@powersync/comm
 import * as Sentry from "@sentry/vue";
 import { reportPowerSyncError } from "./sentry-report";
 import { readSyncError } from "./sync-error";
-import { syncState } from "./sync-health-state";
 
 function resolveLogLevelName(level: number): Sentry.SeverityLevel {
     if (level >= LogLevels.error) {
@@ -88,9 +87,7 @@ export function createPowerSyncLogger(
             const causes = [record.message, record.error].map(
                 (error) => readSyncError(error)?.cause ?? "other",
             );
-            const isExpected =
-                syncState.value.isNetworkMissing ||
-                causes.some((cause) => cause !== "other");
+            const isExpected = causes.some((cause) => cause !== "other");
 
             if (
                 mainMessage === FAILED_ATTEMPT_MESSAGE ||

@@ -40,11 +40,13 @@ test.each([
     expect(Sentry.captureException).not.toHaveBeenCalled();
 });
 
-test("reports any other error at once, unless the network is missing", () => {
-    logError("Uncaught exception in PowerSync shared sync worker", new Error("Something odd"));
-    expect(Sentry.captureException).toHaveBeenCalledOnce();
+test.each([
+    ["with the network", true],
+    ["without network, where the local database can fail too", false],
+])("reports any other error at once, %s", (_name, isBrowserOnline) => {
+    recordSyncFacts({ isBrowserOnline });
 
-    recordSyncFacts({ isBrowserOnline: false });
-    logError("Uncaught exception in PowerSync shared sync worker", new Error("Something odd"));
+    logError("Error in watched query", new Error("database disk image is malformed"));
+
     expect(Sentry.captureException).toHaveBeenCalledOnce();
 });

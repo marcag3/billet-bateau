@@ -86,7 +86,7 @@ const WORDED_ATTRIBUTES = ["aria-label", "title", "alt"];
 
 /**
  * By default, the SDK adds the props of the component that failed and the labels of the last controls used. Both name
- * guests.
+ * guests, and an error can stay on a shared device after the sign-out.
  */
 const integrationsWithoutNames = [
     Sentry.vueIntegration({ attachProps: false }),
@@ -94,6 +94,17 @@ const integrationsWithoutNames = [
         dom: { maskAttribute: (name, value) => (WORDED_ATTRIBUTES.includes(name) ? FILTERED : value) },
     }),
 ];
+
+/**
+ * Keeps on the device the errors that the network refused, already scrubbed: the first 30, until they leave. A session
+ * says nothing about an error, and would take its place.
+ */
+const keepErrorsOffline: ReturnType<typeof Sentry.makeBrowserOfflineTransport> = (options) =>
+    Sentry.makeBrowserOfflineTransport()({
+        ...options,
+        flushAtStartup: true,
+        shouldStore: ([, items]) => (items as [{ type?: string }, unknown][]).some(([{ type }]) => type === "event"),
+    });
 
 export function initSentry(app: App): void {
     const dsn = import.meta.env.VITE_SENTRY_DSN;
@@ -112,6 +123,7 @@ export function initSentry(app: App): void {
         environment: import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
         beforeSend: (event) => addDebugImages(scrubEvent(event)),
         integrations: integrationsWithoutNames,
+        transport: keepErrorsOffline,
         ignoreErrors: [
             // Facebook/Meta in-app browser injects scripts (e.g. sendDataToNative) that
             // assume window.webkit.messageHandlers exists outside a native WKWebView bridge.
