@@ -254,7 +254,7 @@ describe('limits per purchase', () => {
     });
 });
 
-it('says that the ticket type it depends on is gone, and saves another change without touching it', async () => {
+it('says that the ticket type it depends on is gone, and saves nothing until both fields of this link are empty', async () => {
     const dependency = { depends_on_ticket_type_id: 'deleted', max_per_reference_ticket: 2 };
     const { rows } = await openModal({ editing: 2500, limits: dependency });
     const reference = field(/^Dépend du type/);
@@ -263,5 +263,18 @@ it('says that the ticket type it depends on is gone, and saves another change wi
 
     await type(field(/^Titre$/), 'Aîné');
     await click(fr.ticketTypesList.save);
-    expect(rows()).toMatchObject([{ title: 'Aîné', ...dependency }]);
+    expect(errorOf(reference)).toBe(fr.common.choiceGone);
+    expect(document.activeElement).toBe(reference);
+    expect(rows()).toMatchObject([{ title: 'Adulte', ...dependency }]);
+
+    // The server refuses one without the other.
+    reference.closest('.q-field')!.querySelector<HTMLElement>('.q-field__focusable-action')!.click();
+    await settleDialogs();
+    await click(fr.ticketTypesList.save);
+    expect(errorOf(reference)).toBe(fr.ticketTypesList.validationDependencyPairRequired);
+    expect(rows()).toMatchObject([{ title: 'Adulte', ...dependency }]);
+
+    await type(field(/^Max par billet de référence/), '');
+    await click(fr.ticketTypesList.save);
+    expect(rows()).toMatchObject([{ title: 'Aîné', depends_on_ticket_type_id: null, max_per_reference_ticket: null }]);
 });

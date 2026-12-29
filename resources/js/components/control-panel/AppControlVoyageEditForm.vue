@@ -56,7 +56,6 @@
                     />
                     <AppMultiSelect
                         v-model="boatIds"
-                        outlined
                         :options="boatOptions"
                         :missing-label="t('programsControl.boatNotFound')"
                         :label="t('programsControl.selectBoats')"
@@ -64,7 +63,6 @@
                     />
                     <AppMultiSelect
                         v-model="guideIds"
-                        outlined
                         :options="guideOptions"
                         :missing-label="t('programsControl.guideNotFound')"
                         :label="t('programsControl.selectGuides')"

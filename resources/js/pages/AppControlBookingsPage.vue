@@ -51,15 +51,13 @@
         >
             <template #filters>
                 <AppMultiSelect
-                    :model-value="selectedCheckInStates"
+                    v-model="selectedCheckInStates"
                     :dense="$q.screen.gt.xs"
-                    outlined
                     :use-chips="false"
                     clearable
                     :label="t('programsControlAdmin.filterByCheckIn')"
                     :fixed-options="checkInFilterOptions"
                     style="min-width: 220px"
-                    @update:model-value="onCheckInFilterUpdate"
                 />
             </template>
 
@@ -200,10 +198,6 @@ const { confirmCancelBooking: openCancelBookingDialog } = useCancellationDialogs
 const { cancelBooking } = useBookingAdminCrud();
 const showCancelledBookings = ref(false);
 const selectedCheckInStates = ref<string[]>([]);
-
-function onCheckInFilterUpdate(value: string[] | null): void {
-    selectedCheckInStates.value = value ?? [];
-}
 
 const checkInFilterOptions = computed(() =>
     CHECK_IN_FILTER_VALUES.map((state) => ({

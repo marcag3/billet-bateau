@@ -1,13 +1,9 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { COUNTRY_CODES } from '../data/country-codes';
+import type { SelectOption } from './useSelectChoices';
 
 export const DEFAULT_COUNTRY_CODE = 'CA';
-
-export type CountryOption = {
-    value: string;
-    label: string;
-};
 
 const displayNamesCache = new Map<string, Intl.DisplayNames>();
 
@@ -35,7 +31,7 @@ export function localizedCountryLabel(code: string, locale: string): string {
     return code;
 }
 
-export function buildCountryOptions(locale: string): CountryOption[] {
+export function buildCountryOptions(locale: string): SelectOption[] {
     return sortCountryOptions(
         COUNTRY_CODES.map((code) => ({
             value: code,
@@ -46,15 +42,15 @@ export function buildCountryOptions(locale: string): CountryOption[] {
 }
 
 export function sortCountryOptions(
-    options: CountryOption[],
+    options: SelectOption[],
     locale: string,
-): CountryOption[] {
+): SelectOption[] {
     const collator = new Intl.Collator(locale, { sensitivity: 'base' });
 
     return [...options].sort((a, b) => collator.compare(a.label, b.label));
 }
 
-export function getFallbackCountryOptions(locale: string): CountryOption[] {
+export function getFallbackCountryOptions(locale: string): SelectOption[] {
     const label = localizedCountryLabel(DEFAULT_COUNTRY_CODE, locale);
 
     return [{ value: DEFAULT_COUNTRY_CODE, label }];
@@ -63,7 +59,7 @@ export function getFallbackCountryOptions(locale: string): CountryOption[] {
 export function useCountryOptions() {
     const { locale } = useI18n();
 
-    const options = computed((): CountryOption[] => buildCountryOptions(String(locale.value)));
+    const options = computed((): SelectOption[] => buildCountryOptions(String(locale.value)));
 
     return { options };
 }

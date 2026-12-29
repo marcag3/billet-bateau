@@ -77,16 +77,12 @@ describe('a chosen record that is gone', () => {
     it.each([
         { field: AppWaterRouteSelectField, missing: en.programsControl.waterRouteNotFound },
         { field: AppBoatTypeSelectField, missing: en.programsControl.boatTypeNotFound },
-    ])('stays chosen in a field that may be empty, which says « $missing »', async ({ field, missing }) => {
+        { field: AppProductSelectField, missing: en.programsControl.productNotFound },
+    ])('stays chosen in its field, which says « $missing »', async ({ field, missing }) => {
         const wrapper = await mountField(field);
         expect(wrapper.text()).toContain(missing);
         expect(wrapper.find('[aria-label^="Edit"]').exists()).toBe(false);
         expect(wrapper.emitted('update:modelValue')).toBeUndefined();
-    });
-
-    it('leaves the field of the product, which is required, so that its form asks for another', async () => {
-        const wrapper = await mountField(AppProductSelectField);
-        expect(wrapper.emitted('update:modelValue')).toEqual([[null]]);
     });
 });
 

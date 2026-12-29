@@ -2,6 +2,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
 import AppControlBookingCreatePage from '../../pages/AppControlBookingCreatePage.vue';
+import fr from '../../utilities/locales/fr';
 import { inSeatTurn } from '../../utilities/turn-queue';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
@@ -123,6 +124,18 @@ describe('AppControlBookingCreatePage', () => {
                 params: expect.objectContaining({ bookingId: booking.id }),
             }),
         );
+    });
+
+    it('shows the errors of the questions with the one of a ticket type that is gone', async () => {
+        const { collections, submit, errors, choose } = await openPage(['Savez-vous nager ?'], TRIP_ROWS);
+        await choose('Type de billet', 'adult');
+        collections.ticket_types.value.delete('adult');
+        await flushPromises();
+
+        await submit();
+        await vi.waitFor(() => expect(errors()).toContain(fr.common.choiceGone));
+        await vi.waitFor(() => expect(errors()).toHaveLength(4));
+        expect(collections.bookings.value.size).toBe(0);
     });
 
     it.each(['bookings', 'booking_tickets'] as const)(

@@ -202,13 +202,13 @@ useSavedValues(form, () => {
     };
 });
 
-function onSwitchBoat(nextId: string | null | undefined) {
-    if (nextId == null || String(nextId) === String(boatId.value)) {
+function onSwitchBoat(nextId: string | null) {
+    if (nextId === null || nextId === boatId.value) {
         return;
     }
     void router.push({
         name: "boats.edit",
-        params: { programId: programId.value, boatId: String(nextId) },
+        params: { programId: programId.value, boatId: nextId },
     });
 }
 

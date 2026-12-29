@@ -78,6 +78,7 @@
                                 v-bind="tripIdProps"
                                 :options="tripOptions"
                                 :missing-label="t('programsControl.tripNotAvailable')"
+                                allows-missing
                                 :label="t('programsControlAdmin.trip')"
                                 :disable="isBusy || settledLocks.tripReason !== ''"
                                 :error="tripIdProps.error || tripBlockedReason !== ''"

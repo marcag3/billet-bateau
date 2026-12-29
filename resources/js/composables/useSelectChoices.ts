@@ -1,3 +1,4 @@
+import type { QSelectProps } from 'quasar';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { failedLists } from '../powersync/failed-lists';
@@ -12,11 +13,34 @@ export type SelectChoices =
           options: SelectOption[] | null;
           /** What to show for a chosen row that is not among them. */
           missingLabel: string;
+          /** Named in both, or Vue warns that the other one lacks it. */
+          fixedOptions?: undefined;
       }
     | {
           fixedOptions: SelectOption[];
           missingLabel?: string;
+          options?: undefined;
       };
+
+/** The props that `AppSingleSelect` and `AppMultiSelect` leave to the `q-select`: they set the other ones. */
+export type SelectFieldProps = Omit<
+    QSelectProps,
+    | 'modelValue'
+    | 'onUpdate:modelValue'
+    | 'options'
+    | 'optionValue'
+    | 'optionLabel'
+    | 'displayValue'
+    | 'emitValue'
+    | 'mapOptions'
+    | 'multiple'
+    | 'useChips'
+    | 'useInput'
+    | 'onFilter'
+    | 'loading'
+    | 'outlined'
+    | 'reactiveRules'
+>;
 
 /**
  * What `AppSingleSelect` and `AppMultiSelect` show for a chosen value. Quasar shows the value itself when no option has
@@ -40,5 +64,10 @@ export function useSelectChoices(choices: { options?: SelectOption[] | null; fix
         return names.value.get(value) ?? choices.missingLabel ?? '—';
     }
 
-    return { rows, isLoading, labelOf };
+    /** Whether the rows are loaded, and none has this value. */
+    function isMissing(value: string): boolean {
+        return choices.fixedOptions === undefined && names.value !== null && !names.value.has(value);
+    }
+
+    return { rows, isLoading, labelOf, isMissing };
 }

@@ -71,6 +71,7 @@ import { useConfirmDialog } from "../../composables/useConfirmDialog";
 import { useChangeAnnouncement } from "../../composables/useChangeAnnouncement";
 import { useDeletionBlocks } from "../../composables/useDeletionBlocks";
 import { useProgramProducts } from "../../composables/useProgramProducts";
+import type { SelectOption } from "../../composables/useSelectChoices";
 import { useProgramWaterRoutes } from "../../composables/useProgramWaterRoutes";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
 import AppSingleSelect from "../molecules/AppSingleSelect.vue";
@@ -170,7 +171,7 @@ function onEdit(option: { value: string }): void {
     waterRouteFormDialogOpen.value = true;
 }
 
-function onDelete(option: { value: string; label: string }): void {
+function onDelete(option: SelectOption): void {
     confirm({
         title: t("waterRoutesList.deleteConfirmTitle"),
         message: t("waterRoutesList.deleteConfirmMessage", { name: option.label }),

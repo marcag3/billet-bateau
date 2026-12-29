@@ -112,7 +112,7 @@ import AppOnWaterConflictDialog from "../components/control-panel/AppOnWaterConf
 import AppControlPanelTicketSelectDialog from "../components/control-panel/AppControlPanelTicketSelectDialog.vue";
 import AppControlPanelWalkInBookingDialog from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import AppControlBookingEditDialog from "../components/control-panel/AppControlBookingEditDialog.vue";
-import type { ControlPanelSelectOption } from "../components/control-panel/AppControlPanelStartVoyageModal.vue";
+import type { SelectOption } from "../composables/useSelectChoices";
 import type { WalkInBookingConfirmPayload } from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import type { BookingTicketTypeOption } from "../models/public-booking/public-booking.types";
 import { rowsSoFar } from "../powersync/live-query-casts";
@@ -213,7 +213,7 @@ const { data: guidesRaw } = useProgramGuides(programId);
 
 const { data: ticketTypesRaw } = useProgramTicketTypes(programId);
 
-const boatOptions = computed((): ControlPanelSelectOption[] | null => {
+const boatOptions = computed((): SelectOption[] | null => {
     return boatsRaw.value && boatsRaw.value.map((b) => {
         const cap = b.capacity != null ? ` · ${t("seats.capacity", { cap: Number(b.capacity) })}` : "";
         return {
@@ -223,7 +223,7 @@ const boatOptions = computed((): ControlPanelSelectOption[] | null => {
     });
 });
 
-const guideOptions = computed((): ControlPanelSelectOption[] | null => {
+const guideOptions = computed((): SelectOption[] | null => {
     return guidesRaw.value && guidesRaw.value.map((g) => ({
         value: String(g.id),
         label: `${String(g.name ?? "")}${onWaterMark(String(g.id))}`,

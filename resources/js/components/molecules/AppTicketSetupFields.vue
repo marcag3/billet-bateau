@@ -20,7 +20,6 @@
         <template v-if="modelValue.ticketPolicy === 'custom'">
             <AppMultiSelect
                 :model-value="modelValue.allowedTicketTypeIds"
-                outlined
                 :options="allowedTypeOptions"
                 :missing-label="t('common.unknownTicketType')"
                 :label="t('templateDaysList.allowedTicketTypes')"

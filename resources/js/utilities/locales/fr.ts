@@ -35,6 +35,7 @@ export default {
         wholeNumberFromOne: "Entrez un nombre entier d'au moins 1.",
         tooLong: "Trop long : {max} caractères au maximum.",
         tooLarge: "Trop grand : {max} au maximum.",
+        choiceGone: "Ce choix n'existe plus. Changez-le avant d'enregistrer.",
         notLoaded: "Données non chargées",
         backToPrograms: "Retour aux programmes",
         mainMenu: "Menu principal",

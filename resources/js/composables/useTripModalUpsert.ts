@@ -280,11 +280,11 @@ export function useTripModalUpsert(
         })),
     );
 
-    function onSwitchTrip(nextId: string | null | undefined): void {
-        if (nextId == null || String(nextId) === String(editTripId.value)) {
+    function onSwitchTrip(nextId: string | null): void {
+        if (nextId === null || nextId === editTripId.value) {
             return;
         }
-        replaceEditTripId(String(nextId));
+        replaceEditTripId(nextId);
     }
 
     function goPrev(): void {

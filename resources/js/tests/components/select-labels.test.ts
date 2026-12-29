@@ -121,6 +121,16 @@ it('keeps the name of the choice while the text typed hides it', async () => {
     expect(wrapper.get('.q-field__native').text()).toBe('Alouette');
 });
 
+it('gives an empty list, not null, once every choice is cleared', async () => {
+    const wrapper = mount(AppMultiSelect, {
+        props: { modelValue: [LOST_ID], options: boats, missingLabel: MISSING, clearable: true },
+        global: { plugins: [[Quasar, quasarOptions], i18n] },
+    });
+    await wrapper.get('.q-field__focusable-action').trigger('click');
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[[]]]);
+});
+
 it('gives the chosen name to screen readers', () => {
     const { element } = mount(AppSingleSelect, {
         props: { modelValue: LOST_ID, options: others, missingLabel: MISSING, label: 'Bateau' },

@@ -57,6 +57,7 @@ import { writeLocally } from '../../powersync/local-writes';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
 import { useProgramBoats } from '../../composables/useProgramBoats';
+import type { SelectOption } from '../../composables/useSelectChoices';
 import { useProgramBoatTypes } from '../../composables/useProgramBoatTypes';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppSingleSelect from '../molecules/AppSingleSelect.vue';
@@ -138,14 +139,14 @@ function onBoatTypeFormSuccess(payload: { id: string; mode: 'create' | 'edit' })
     }
 }
 
-function onEdit(option: { value: string; label: string }) {
+function onEdit(option: SelectOption) {
     boatTypeFormBoatTypeId.value = option.value;
     boatTypeFormInitialName.value = option.label;
     boatTypeFormDialogOpen.value = true;
 }
 
 // --- Delete ---
-function onDelete(option: { value: string; label: string }) {
+function onDelete(option: SelectOption) {
     confirm({
         title: t('boatTypesList.deleteConfirmTitle'),
         message: t('boatTypesList.deleteConfirmMessage', { name: option.label }),

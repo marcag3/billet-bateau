@@ -36,7 +36,7 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 }));
 vi.mock('../../composables/useProgramTripSelectOptions', () => ({
     useProgramTripSelectOptions: () => ({
-        tripOptions: ref([]),
+        tripOptions: ref([{ value: 'trip-1', label: 'Rabaska' }]),
         tripRows: ref(mocks.tripRows),
         programTimezone: mocks.programTimezone,
     }),
@@ -82,7 +82,7 @@ async function mountForm(
             voyage_boat: collectionOf([]),
             voyage_guide: collectionOf([]),
             passengers: collectionOf(passengers),
-            water_routes: collectionOf([]),
+            water_routes: collectionOf([{ id: 'route-1', program_id: 'program-1', name: 'Boucle' }]),
             boats: collectionOf([]),
             guides: collectionOf([]),
             trips: collectionOf([]),

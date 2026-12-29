@@ -13,7 +13,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, toRef, watch } from "vue";
+import { computed, toRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { useProgramProducts } from "../../composables/useProgramProducts";
 import AppSingleSelect from "../molecules/AppSingleSelect.vue";
@@ -51,22 +51,5 @@ const optionItems = computed(() =>
             value: String(product.id),
         };
     }),
-);
-
-/** Every form that has this field needs a product: without the one that is gone, it asks for another before it saves. */
-watch(
-    () => [props.modelValue, optionItems.value] as const,
-    ([selected, options]) => {
-        const selectedId = selected == null ? "" : String(selected).trim();
-        // Before the options are loaded, the choice is not gone.
-        if (selectedId.length === 0 || options === null) {
-            return;
-        }
-        const exists = options.some((opt) => String(opt.value) === selectedId);
-        if (!exists) {
-            emit("update:modelValue", null);
-        }
-    },
-    { immediate: true },
 );
 </script>

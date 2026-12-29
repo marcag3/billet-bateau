@@ -5,11 +5,10 @@ import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { formatTripSelectLabel } from '../utilities/trip-select-label';
 import { resolveProgramTimezone } from '../utilities/program-timezone-datetime';
 import { useProgramQuery } from './useProgram';
+import type { SelectOption } from './useSelectChoices';
 import { useProgramTrips, type ProgramTrip } from './useProgramTrips';
 
-export type ProgramTripSelectOption = {
-    value: string;
-    label: string;
+export type ProgramTripSelectOption = SelectOption & {
     waterRouteId?: string;
 };
 

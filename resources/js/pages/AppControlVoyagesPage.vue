@@ -38,15 +38,13 @@
         >
             <template #filters>
                 <AppMultiSelect
-                    :model-value="selectedStatuses"
+                    v-model="selectedStatuses"
                     :dense="$q.screen.gt.xs"
-                    outlined
                     :use-chips="false"
                     clearable
                     :label="t('programsControlAdmin.filterByStatus')"
                     :fixed-options="statusFilterOptions"
                     style="min-width: 220px"
-                    @update:model-value="onStatusesFilterUpdate"
                 />
             </template>
 
@@ -142,10 +140,6 @@ const voyageEditDialogOpen = ref(false);
 const voyageEditId = ref('');
 const bookingEditDialogOpen = ref(false);
 const bookingEditId = ref('');
-
-function onStatusesFilterUpdate(value: string[] | null): void {
-    selectedStatuses.value = value ?? [];
-}
 const dayView = useControlDayDateRoute();
 const {
     selectedDateYmd,

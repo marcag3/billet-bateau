@@ -1,5 +1,5 @@
 <template>
-    <AppForm @submit="submit" @refused="showErrors">
+    <AppForm @submit="submit">
         <div class="column gap-4">
             <q-input
                 v-model="scheduledDepartureDate"
@@ -85,7 +85,7 @@ const form = useForm<TripUpsertFormValues>({
     validationSchema: tripSchema,
     initialValues: emptyValues(),
 });
-const { handleSubmit, defineField, isSubmitting, setTouched, validate } = form;
+const { handleSubmit, defineField, isSubmitting } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 
@@ -120,13 +120,4 @@ const { hasChanges } = useSavedValues(form, () => ({ id: "", values: { ...emptyV
 defineExpose({ hasChanges, isSaving: isSubmitting });
 
 const submit = handleSubmit((values) => props.submitFn(values));
-
-/**
- * Quasar checks the rules of the ticket setup first, and submits nothing when one fails. Submitting anyway would
- * disable the fields, and Quasar then forgets the errors of these rules.
- */
-async function showErrors(): Promise<void> {
-    setTouched(true);
-    await validate();
-}
 </script>

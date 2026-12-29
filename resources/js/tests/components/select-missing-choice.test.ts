@@ -1,0 +1,122 @@
+import { toTypedSchema } from '@vee-validate/zod';
+import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { QInput, Quasar } from 'quasar';
+import { useForm } from 'vee-validate';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { defineComponent, ref } from 'vue';
+import { z } from 'zod';
+import AppSingleSelect from '../../components/molecules/AppSingleSelect.vue';
+import AppForm from '../../components/ui/AppForm.vue';
+import AppSubmitButton from '../../components/ui/AppSubmitButton.vue';
+import { failedLists } from '../../powersync/failed-lists';
+import { quasarOptions } from '../../quasar.options';
+import { i18n, setLocale } from '../../utilities/i18n';
+import fr from '../../utilities/locales/fr';
+import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
+import { button, settleDialogs } from '../mocks/dialogs';
+
+const routes = [{ value: 'loop', label: 'Boucle' }];
+const save = vi.fn<(values: object) => void>();
+/** The props of the field, which a sync may change. */
+const field = ref<Record<string, unknown>>({});
+
+enableAutoUnmount(afterEach);
+beforeEach(() => {
+    vi.useFakeTimers();
+    setLocale('fr');
+    save.mockReset();
+    failedLists.value = new Set();
+});
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+function openForm(props: object, values: { route: string | null; name: string } = { route: 'gone', name: 'Rabaska' }): void {
+    field.value = { options: routes, missingLabel: 'Parcours introuvable', ...props };
+    mount(
+        defineComponent({
+            components: { AppForm, AppSingleSelect, AppSubmitButton, QInput },
+            setup() {
+                const { defineField, handleSubmit } = useForm({
+                    validationSchema: toTypedSchema(z.object({ route: z.string().nullable(), name: z.string().min(1, 'Nom obligatoire') })),
+                    initialValues: values,
+                });
+                const quasarField = createQuasarFieldBinder(defineField);
+                const [route, routeProps] = quasarField('route');
+                const [name, nameProps] = quasarField('name');
+
+                return { field, route, routeProps, name, nameProps, submit: handleSubmit((sent) => save(sent)) };
+            },
+            template: `
+                <AppForm @submit="submit">
+                    <AppSingleSelect v-model="route" v-bind="{ ...routeProps, ...field }" label="Parcours" clearable />
+                    <q-input v-model="name" v-bind="nameProps" label="Nom" />
+                    <AppSubmitButton label="Enregistrer" />
+                </AppForm>`,
+        }),
+        { attachTo: document.body, global: { plugins: [[Quasar, quasarOptions], i18n] } },
+    );
+}
+
+const control = () => document.querySelector<HTMLElement>('[role=combobox]')!;
+const messages = () => [...document.querySelectorAll('.q-field [role="alert"]')].map((message) => message.textContent);
+
+async function send(): Promise<void> {
+    button('Enregistrer').click();
+    await settleDialogs();
+}
+
+it('refuses a row that is gone, with the other errors of the form, until another choice or none', async () => {
+    openForm({}, { route: 'gone', name: '' });
+    await send();
+    expect(messages()).toEqual([fr.common.choiceGone, 'Nom obligatoire']);
+    expect(document.activeElement).toBe(control());
+    expect(save).not.toHaveBeenCalled();
+
+    const name = document.querySelector<HTMLInputElement>('[aria-label="Nom"]')!;
+    name.value = 'Rabaska';
+    name.dispatchEvent(new Event('input'));
+    await send();
+    expect(messages()).toEqual([fr.common.choiceGone]);
+    expect(save).not.toHaveBeenCalled();
+
+    document.querySelector<HTMLElement>('.q-field__focusable-action')!.click();
+    await settleDialogs();
+    expect(messages()).toEqual([]);
+    await send();
+    expect(save).toHaveBeenCalledExactlyOnceWith({ route: null, name: 'Rabaska' });
+});
+
+it('forgets the error once the row is back', async () => {
+    openForm({});
+    await send();
+    expect(messages()).toEqual([fr.common.choiceGone]);
+
+    field.value = { ...field.value, options: [...routes, { value: 'gone', label: 'Rive' }] };
+    await settleDialogs();
+    expect(messages()).toEqual([]);
+});
+
+it.each([
+    { state: 'loads', props: { options: null } },
+    { state: 'failed', props: { options: null }, failed: ['water_routes'] },
+    { state: 'is disabled', props: { disable: true } },
+    { state: 'has choices written in the code', props: { options: undefined, fixedOptions: routes } },
+    { state: 'leaves the missing rows to its form', props: { allowsMissing: true } },
+    { state: 'is empty', props: {}, route: null },
+    { state: 'is empty, as a text', props: {}, route: '' },
+    { state: 'has its row', props: {}, route: 'loop' },
+])('accepts the choice of a field that $state', async ({ props, failed = [], route = 'gone' }) => {
+    failedLists.value = new Set(failed) as typeof failedLists.value;
+    openForm(props, { route, name: 'Rabaska' });
+    await send();
+    expect(messages()).toEqual([]);
+    expect(save).toHaveBeenCalledExactlyOnceWith({ route, name: 'Rabaska' });
+});
+
+it('keeps the rules that its form gives it', async () => {
+    openForm({ rules: [(value: string | null) => value !== null || 'Parcours obligatoire'] }, { route: null, name: 'Rabaska' });
+    await send();
+    expect(messages()).toEqual(['Parcours obligatoire']);
+    expect(save).not.toHaveBeenCalled();
+});

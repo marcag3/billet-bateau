@@ -52,22 +52,18 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useFormBaseline } from '../../composables/useFormBaseline';
+import type { SelectOption } from '../../composables/useSelectChoices';
 import { inAnyOrder } from '../../utilities/in-any-order';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppMultiSelect from '../molecules/AppMultiSelect.vue';
 import AppForm from '../ui/AppForm.vue';
 import AppSubmitButton from '../ui/AppSubmitButton.vue';
 
-export type ControlPanelSelectOption = {
-    label: string;
-    value: string;
-};
-
 const props = defineProps<{
     open: boolean;
     /** Null while they load. */
-    boatOptions: ControlPanelSelectOption[] | null;
-    guideOptions: ControlPanelSelectOption[] | null;
+    boatOptions: SelectOption[] | null;
+    guideOptions: SelectOption[] | null;
     initialBoatIds: string[];
     initialGuideIds: string[];
     /** The time of the trip and the planned one, only when they differ. */

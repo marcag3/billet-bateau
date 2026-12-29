@@ -14,7 +14,8 @@
 
 <script setup lang="ts">
 import type { QForm } from 'quasar';
-import { provide, ref, useTemplateRef } from 'vue';
+import { PublicFormContextKey } from 'vee-validate';
+import { inject, provide, ref, useTemplateRef } from 'vue';
 import { keepFocusDuring } from '../../utilities/focus-keeper';
 import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import { formSendingKey } from '../../validation/form-sending';
@@ -26,10 +27,14 @@ import { formSendingKey } from '../../validation/form-sending';
 const props = defineProps<{
     /** Return the promise of the work, as `handleSubmit()` does: the button shows it, and what it refuses is known. */
     onSubmit: (event?: Event) => unknown;
-    /** For a form that also has `rules` on its fields: they refused, so `@submit` is not called. Show the other errors. */
+    /**
+     * The `rules` of a field refused, so `@submit` is not called. The errors of vee-validate show by themselves: this is
+     * for those that the page shows in another way.
+     */
     onRefused?: () => unknown;
 }>();
 
+const veeForm = inject(PublicFormContextKey, null);
 const quasarForm = useTemplateRef<QForm>('quasarForm');
 const isSending = ref(false);
 
@@ -50,7 +55,13 @@ async function work(submit: () => unknown): Promise<void> {
     });
 }
 
+/**
+ * Only checks: a submit would disable the fields, and Quasar then forgets the errors of their rules. A form without
+ * vee-validate, in a page that has it, checks the one of the page: at worst, that one shows its own errors early.
+ */
 async function onRulesRefused(): Promise<void> {
+    veeForm?.setTouched(true);
+    await veeForm?.validate();
     await props.onRefused?.();
     await focusFirstInvalidField(quasarForm.value);
 }

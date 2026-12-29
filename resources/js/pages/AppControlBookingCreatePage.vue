@@ -5,13 +5,14 @@
         :back-label="t('programsControlAdmin.backToBookings')"
     >
         <AppCardSection :label="t('programsControlAdmin.bookingDetails')">
-            <AppForm @submit="onSubmit">
+            <AppForm @submit="onSubmit" @refused="wasSubmitted = true">
                 <div class="column gap-4">
                     <AppSingleSelect
                         v-model="tripId"
                         v-bind="tripIdProps"
                         :options="tripOptions"
                         :missing-label="t('programsControl.tripNotAvailable')"
+                        allows-missing
                         :label="t('programsControlAdmin.trip')"
                         :disable="isSubmitting"
                         :error="tripIdProps.error || shownTripBlockedReason !== ''"
