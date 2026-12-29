@@ -53,6 +53,11 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->onOneServer();
 
+        $schedule->command('powersync:prune-journal')
+            ->dailyAt('03:50')
+            ->withoutOverlapping()
+            ->onOneServer();
+
         $schedule->command('telescope:prune', ['--hours' => 7 * 24])
             ->dailyAt('04:00')
             ->withoutOverlapping()

@@ -261,7 +261,7 @@ class Booking extends Model
         } catch (DecryptException $exception) {
             Log::warning('Unable to decrypt booking cancel_token.', [
                 'booking_id' => $this->getKey(),
-                'exception' => $exception->getMessage(),
+                'exception' => $exception,
             ]);
 
             return null;

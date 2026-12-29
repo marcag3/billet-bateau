@@ -5,6 +5,7 @@ namespace App\PowerSync;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Data\PowerSync\PowerSyncUploadEntryResultData;
 use App\Data\PowerSync\PowerSyncUploadEntryStatus;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -16,9 +17,12 @@ use Illuminate\Support\Facades\Log;
  * when the local data is cleared. A device restored from a backup may use a number twice, though: the fingerprint
  * tells the two changes apart, so that none is lost.
  *
- * Kept forever: a device may reconnect very late. Only the text of the answers goes with the program, because it may name
- * a guest: the trigger `empty_upload_answers` of the database empties it, whatever deletes the program. A device that
- * sends the change again then only learns whether it was accepted.
+ * A refused change stays whole in `refused_change`, as the device drops it: someone may have to do it again by hand.
+ *
+ * Kept forever: a device may reconnect very late. Only the text of the answers and the refused changes go with the program,
+ * because they may name a guest: the trigger `empty_upload_answers` of the database empties them, whatever deletes the
+ * program. A device that sends the change again then only learns whether it was accepted. Those whose program nobody knows
+ * go after a while: `powersync:prune-journal`.
  *
  * @phpstan-type Key array{user_id: string, client_id: string, op_id: int, fingerprint: string}
  */
@@ -127,16 +131,51 @@ final readonly class UploadJournal
      * @param  array<array-key, UploadOutcome>  $outcomes
      * @param  ?string  $programId  Of the action: see {@see ChangedProgram}.
      */
-    public static function recordAction(array $outcomes, ?string $programId): void
+    public static function recordAction(array $outcomes, ?string $programId, string $userId): void
     {
         // What is left to do counts too: it may still add a warning that names a guest.
-        $holdsSomething = array_any($outcomes, static fn (UploadOutcome $outcome): bool => $outcome->key !== null
-            && ($outcome->followUp ?? $outcome->result->errors ?? $outcome->result->warnings) !== null);
+        $holdsSomething = array_any($outcomes, static fn (UploadOutcome $outcome): bool => $outcome->refusedChange !== null
+            || ($outcome->key !== null && ($outcome->followUp ?? $outcome->result->errors ?? $outcome->result->warnings) !== null));
         $isEmptied = $holdsSomething && $programId !== null && ! self::holdProgram($programId);
 
         foreach ($outcomes as $outcome) {
-            self::record($outcome, $isEmptied);
+            if ($outcome->key !== null) {
+                self::record($outcome, $isEmptied);
+            } elseif ($outcome->refusedChange !== null && ! $isEmptied) {
+                self::keepWithoutNumber($outcome, $programId, $userId);
+            }
         }
+    }
+
+    /**
+     * Empties what no deletion of a program will: it was received before this time, and nobody knows its program.
+     *
+     * @return int How many changes it emptied.
+     */
+    public static function emptyThoseWithoutAProgram(CarbonInterface $receivedBefore): int
+    {
+        return DB::table(self::TABLE)
+            ->whereNull('program_id')
+            ->where('created_at', '<', $receivedBefore)
+            ->whereRaw('coalesce(errors, warnings, follow_up, refused_change) IS NOT NULL')
+            ->update(['errors' => null, 'warnings' => null, 'follow_up' => null, 'refused_change' => null]);
+    }
+
+    /**
+     * Keeps a refused change that the device did not number, or that the server does not understand. Nothing tells it from
+     * one sent again, except all that it holds.
+     */
+    private static function keepWithoutNumber(UploadOutcome $outcome, ?string $programId, string $userId): void
+    {
+        DB::table(self::TABLE)->insertOrIgnore([
+            'user_id' => $userId,
+            // Of no device.
+            'client_id' => '',
+            'op_id' => 0,
+            'fingerprint' => hash('sha256', serialize($outcome->refusedChange)),
+            'program_id' => $programId,
+            ...self::answer($outcome),
+        ]);
     }
 
     /**
@@ -151,15 +190,28 @@ final readonly class UploadJournal
             return;
         }
 
-        $result = $outcome->result;
-        $encode = static fn (?array $text): ?string => $isEmptied || $text === null ? null : json_encode($text, JSON_THROW_ON_ERROR);
+        $answer = self::answer($outcome);
 
-        DB::table(self::TABLE)->where($outcome->key)->update([
-            'status' => $result->status->value,
-            'errors' => $encode($result->errors),
-            'warnings' => $encode($result->warnings),
-            'follow_up' => $isEmptied ? null : $outcome->followUp?->toJson(),
-        ]);
+        DB::table(self::TABLE)->where($outcome->key)->update($isEmptied
+            ? [...array_fill_keys(array_keys($answer), null), 'status' => $answer['status']]
+            : $answer);
+    }
+
+    /**
+     * @return array{status: string, errors: ?string, warnings: ?string, follow_up: ?string, refused_change: ?string}
+     */
+    private static function answer(UploadOutcome $outcome): array
+    {
+        $encode = static fn (mixed $value): ?string => $value === null ? null : json_encode($value, JSON_THROW_ON_ERROR);
+
+        return [
+            'status' => $outcome->result->status->value,
+            'errors' => $encode($outcome->result->errors),
+            'warnings' => $encode($outcome->result->warnings),
+            'follow_up' => $outcome->followUp?->toJson(),
+            // A number that is too large for JSON must not make the upload fail forever.
+            'refused_change' => $outcome->refusedChange === null ? null : json_encode($outcome->refusedChange, JSON_PARTIAL_OUTPUT_ON_ERROR),
+        ];
     }
 
     /**

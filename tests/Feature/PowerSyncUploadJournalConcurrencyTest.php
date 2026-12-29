@@ -117,6 +117,7 @@ class PowerSyncUploadJournalConcurrencyTest extends TestCase
         $staffId = $this->staff->getKey();
         $crud = array_map(fn (array $data, int $opId): array => [
             'op_id' => $opId, 'op' => 'PATCH', 'type' => 'bookings', 'id' => $this->booking->getKey(), 'data' => $data,
+            'program_id' => $this->program->getKey(),
         ], [['trip_id' => 'refused'], ['trip_id' => $this->booking->trip_id, 'contact_name' => 'Marie-Eve']], [1, 2]);
 
         return self::pausedAt($pause, static function () use ($crud, $staffId, $isWarned): void {

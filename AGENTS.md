@@ -28,7 +28,7 @@ The entries of one action of staff share a `tx_id`, because the client writes th
 - **Rejected**, when retrying can never succeed (validation, authorization, constraint violation, PATCH on a missing row). The client drops the entry and keeps a notice of it on the device, with its name and reason, until staff dismiss it. The last refusal of a deletion replaces the reason of the one before. Word the reason with `__()`: staff read it.
 - **Failed**, on any other exception (database down, deadlock, bug). The request returns a 5xx, and the client keeps its queue and sends the whole batch again. Staff see since when the queue is blocked.
 
-`App\PowerSync\UploadJournal` keeps the answer to each change, by user, device (`client_id`) and number (`op_id`). A change sent again gets the same answer without reaching its applier, so an applier never guesses whether it saw the change before. The deletion of a program empties the text of its answers, which may name a guest: `ChangedProgram` tells the program of each change, and a trigger does the rest. When a device can send something new, add it to the scenarios of `PowerSyncUploadReplayTest`.
+`App\PowerSync\UploadJournal` keeps the answer to each change, by user, device (`client_id`) and number (`op_id`). A change sent again gets the same answer without reaching its applier, so an applier never guesses whether it saw the change before. A refused change stays whole in `refused_change`, to do it again by hand. The deletion of a program empties the text of its answers and its refused changes, which may name a guest: `ChangedProgram` tells the program of each change, and a trigger does the rest. `powersync:prune-journal` empties those whose program nobody knows, after 90 days. The logs only identify a change, since nothing deletes them: PHPStan refuses the rest. When a device can send something new, add it to the scenarios of `PowerSyncUploadReplayTest`.
 
 Each request of the staff app, the exchanges of PowerSync included, names the owner of the local data (`X-Local-Data-Owner`). `EnsureLocalDataOwner` refuses the whole request with a 409 when the session belongs to someone else, who may have signed in from another tab: the queue stays on the device, and the client follows the new session.
 
@@ -100,7 +100,7 @@ Two offline devices that really disagree need a business rule, which no design r
 
 Prefer clean breaking changes: change the API and its one caller together, without shims, aliases or dual paths.
 
-The exception is **PowerSync upload payloads**. An offline device keeps its queued writes in the old shape across a deploy. When the device reconnects, the server rejects those writes (logged as `PowerSync upload entry rejected.` with the full entry) and the client drops them from its queue. Before you ship a change to an upload payload shape, drain every device's queue.
+The exception is **PowerSync upload payloads**. An offline device keeps its queued writes in the old shape across a deploy. When the device reconnects, the server rejects those writes (the full entry stays in `upload_journal.refused_change`) and the client drops them from its queue. Before you ship a change to an upload payload shape, drain every device's queue.
 
 ## Data ownership
 

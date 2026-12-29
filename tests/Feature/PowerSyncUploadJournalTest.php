@@ -16,7 +16,9 @@ use App\Models\User;
 use App\Models\Voyage;
 use App\Notifications\BookingModifiedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -232,6 +234,10 @@ class PowerSyncUploadJournalTest extends TestCase
         $otherProgram = Program::factory()->withOwner($this->staff)->create();
         [$crud, $otherCrud] = [$this->changesWithAText($this->program), $this->changesWithAText($otherProgram)];
         $statuses = [];
+        $logged = '';
+        Event::listen(static function (MessageLogged $message) use (&$logged): void {
+            $logged .= $message->message.serialize($message->context);
+        });
 
         foreach ($this->upload($crud)->json('results') as $position => $result) {
             $this->assertNotNull($result['errors'] ?? $result['warnings'], "The change at {$position} has no text.");
@@ -240,6 +246,9 @@ class PowerSyncUploadJournalTest extends TestCase
 
         $otherAnswer = $this->upload($otherCrud, clientId: 'tablet')->json();
         $this->assertStringContainsString('Marie', $this->journal('device'));
+        // The deletion does not reach the logs: they never name anybody.
+        $this->assertStringContainsString('PowerSync upload', $logged);
+        $this->assertStringNotContainsString('Marie', $logged);
         $otherJournal = $this->journal('tablet');
 
         // Whatever deletes it: no code of the app is needed.

@@ -13,10 +13,12 @@ final readonly class UploadOutcome
 {
     /**
      * @param  Key|null  $key  Where the journal keeps it.
+     * @param  mixed  $refusedChange  What the journal must keep of the change, as it was received. Null when it was accepted.
      */
     public function __construct(
         public PowerSyncUploadEntryResultData $result,
         public ?UploadFollowUp $followUp = null,
         public ?array $key = null,
+        public mixed $refusedChange = null,
     ) {}
 }

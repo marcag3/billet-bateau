@@ -10,6 +10,8 @@ use Throwable;
  * Fields are recognized by their name at any depth, so a new `…_token` or `…password` needs no change here.
  * Addresses are copied in many places (request, referrer, messages, queries), so the tokens of emailed links are
  * recognized by their shape wherever they are.
+ *
+ * The changes of an upload name guests: only what identifies them stays. The device keeps them after an error.
  */
 final class SecretScrubber
 {
@@ -28,6 +30,8 @@ final class SecretScrubber
      * that is itself a parameter of another one (`?redirect=%2F…%3Ftoken%3D…`).
      */
     private const string SECRET_QUERY_PARAMETER = '/((?:^|[?&]|%3F|%26)(?:token|email|code|state|x-amz-[a-z\d-]+)(?:=|%3D))[^&#\s"\'<>]+/i';
+
+    private const array IDENTIFIERS_OF_A_CHANGE = ['op_id' => true, 'tx_id' => true, 'op' => true, 'type' => true, 'id' => true];
 
     /**
      * @template TValue
@@ -51,6 +55,13 @@ final class SecretScrubber
 
         if (! is_array($value)) {
             return $value;
+        }
+
+        if (is_array($value['crud'] ?? null)) {
+            $value['crud'] = array_map(
+                static fn (mixed $change): mixed => is_array($change) ? array_intersect_key($change, self::IDENTIFIERS_OF_A_CHANGE) : self::FILTERED,
+                $value['crud'],
+            );
         }
 
         $isOAuthReturn = isset($value['code'], $value['state']);

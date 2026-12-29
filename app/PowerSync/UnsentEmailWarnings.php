@@ -77,8 +77,7 @@ final class UnsentEmailWarnings
 
         Log::info('PowerSync upload entry applied too late for its emails.', [
             'type' => $result->type,
-            'id' => $result->id,
-            'warning' => $warning,
+            'row_id' => $result->id,
         ]);
 
         return $result->withWarning($warning);

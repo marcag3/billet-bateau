@@ -15,6 +15,7 @@ use App\PowerSync\DeletedPrograms;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\PowerSyncUploadRouter;
+use App\PowerSync\RefusedByDatabase;
 use App\PowerSync\UploadChange;
 use App\PowerSync\UploadFollowUp;
 use App\PowerSync\UploadJournal;
@@ -75,7 +76,7 @@ final class ApplyPowerSyncTransactionAction
             }
 
             $newOutcomes = $this->applyNew($newChanges, $userId, $crud, $deletedDepartures);
-            UploadJournal::recordAction($newOutcomes, $programId);
+            UploadJournal::recordAction($newOutcomes, $programId, $userId);
             $outcomes += $newOutcomes;
             ksort($outcomes);
 
@@ -103,7 +104,9 @@ final class ApplyPowerSyncTransactionAction
             });
         } catch (Throwable $exception) {
             $refusal = $this->refusal($exception) ?? throw $exception;
-            $errors = $this->missingProgramRefusal($changes) ?? $refusal;
+            $missingProgramIds = $this->missingProgramIds($changes);
+            $isProgramDeleted = DeletedPrograms::includeAny($missingProgramIds);
+            $errors = $this->missingProgramRefusal($changes, $missingProgramIds, $isProgramDeleted) ?? $refusal;
         }
 
         foreach ($changes as $change) {
@@ -125,7 +128,12 @@ final class ApplyPowerSyncTransactionAction
         return $this->byPosition($changes, fn (UploadChange $change): UploadOutcome => isset($kept[$change->position])
             // Told once, with the refusal.
             ? new UploadOutcome($this->applied($change), $kept[$change->position]->followUp, $change->key)
-            : new UploadOutcome($this->reject($change, $userId, $errors), key: $change->key));
+            : new UploadOutcome(
+                $this->reject($change, $userId, $errors),
+                key: $change->key,
+                // The deletion is over: nothing would empty it.
+                refusedChange: $isProgramDeleted ? null : $change->payload,
+            ));
     }
 
     /**
@@ -133,14 +141,12 @@ final class ApplyPowerSyncTransactionAction
      * that an app not updated yet made may not name it, and keep their own reason.
      *
      * @param  list<UploadChange>  $changes
+     * @param  list<string>  $missing  Of {@see self::missingProgramIds()}.
      * @return array<string, list<string>>|null Null when their own refusal tells, such as the one of the program that they create.
      */
-    private function missingProgramRefusal(array $changes): ?array
+    private function missingProgramRefusal(array $changes, array $missing, bool $isDeleted): ?array
     {
-        $ids = array_values(array_filter(array_map(static fn (UploadChange $change): ?string => $change->namedProgramId(), $changes)));
-        $missing = array_values(array_diff($ids, Program::query()->whereKey($ids)->pluck('id')->all()));
-
-        if (DeletedPrograms::includeAny($missing)) {
+        if ($isDeleted) {
             return ['program' => [__('This program was deleted. This change could not be saved.')]];
         }
 
@@ -150,6 +156,17 @@ final class ApplyPowerSyncTransactionAction
         return $created === [] && $missing !== []
             ? ['program' => [__('This program is not saved on the server, so this change could not be saved either.')]]
             : null;
+    }
+
+    /**
+     * @param  list<UploadChange>  $changes
+     * @return list<string> The programs that they name and that are not on the server.
+     */
+    private function missingProgramIds(array $changes): array
+    {
+        $ids = array_values(array_filter(array_map(static fn (UploadChange $change): ?string => $change->namedProgramId(), $changes)));
+
+        return array_values(array_diff($ids, Program::query()->whereKey($ids)->pluck('id')->all()));
     }
 
     /**
@@ -251,10 +268,7 @@ final class ApplyPowerSyncTransactionAction
         try {
             $this->attempt(function () use ($change, $entry, $userId, $deletedDepartures): void {
                 if ($deletedDepartures->isIgnored($change->position, $entry)) {
-                    Log::info('PowerSync upload entry skipped: its departure was deleted, or stays for other people.', [
-                        'user_id' => $userId,
-                        'entry' => $change->payload,
-                    ]);
+                    Log::info('PowerSync upload entry skipped: its departure was deleted, or stays for other people.', $change->identifiers($userId));
                 } else {
                     $this->router->apply($entry, $userId);
                 }
@@ -264,10 +278,7 @@ final class ApplyPowerSyncTransactionAction
                 throw $exception;
             }
 
-            Log::info('PowerSync upload entry skipped: the row was deleted, and the same batch deletes it too.', [
-                'user_id' => $userId,
-                'entry' => $change->payload,
-            ]);
+            Log::info('PowerSync upload entry skipped: the row was deleted, and the same batch deletes it too.', $change->identifiers($userId));
 
             return new UploadOutcome($this->applied($change), key: $change->key);
         }
@@ -280,11 +291,7 @@ final class ApplyPowerSyncTransactionAction
         }
 
         if ($warnings !== []) {
-            Log::info('PowerSync upload entry applied with a warning.', [
-                'user_id' => $userId,
-                'warnings' => $warnings,
-                'entry' => $change->payload,
-            ]);
+            Log::info('PowerSync upload entry applied with a warning.', $change->identifiers($userId));
         }
 
         return new UploadOutcome(
@@ -329,18 +336,13 @@ final class ApplyPowerSyncTransactionAction
     }
 
     /**
-     * Log the full rejected entry so a dropped offline write can be recovered by hand,
-     * since the client discards the entry from its queue once the batch completes.
+     * The client then discards the change: the journal keeps it whole, and the log says where.
      *
      * @param  array<string, list<string>>  $errors
      */
     private function reject(UploadChange $change, string $userId, array $errors): PowerSyncUploadEntryResultData
     {
-        Log::warning('PowerSync upload entry rejected.', [
-            'user_id' => $userId,
-            'errors' => $errors,
-            'entry' => $change->payload,
-        ]);
+        Log::warning('PowerSync upload entry rejected.', $change->identifiers($userId));
 
         return PowerSyncUploadEntryResultData::rejected(
             id: $change->text('id'),
@@ -358,7 +360,7 @@ final class ApplyPowerSyncTransactionAction
     private function refusal(Throwable $exception): ?array
     {
         if ($exception instanceof QueryException && $this->isRefusedByDatabase($exception)) {
-            report($exception);
+            report(RefusedByDatabase::because($exception));
 
             return ['error' => [__('This change could not be saved.')]];
         }

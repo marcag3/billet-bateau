@@ -210,6 +210,25 @@ class MonitoringSecretsTest extends TestCase
         $this->assertMonitoringHoldsNone([$secret]);
     }
 
+    public function test_records_a_failed_upload_without_what_its_changes_hold(): void
+    {
+        // Sentry also sends the lines of code around each call.
+        $name = Str::random(20);
+        $this->breakQueriesOn('programs');
+        $change = ['op_id' => 1, 'tx_id' => 2, 'op' => 'PUT', 'type' => 'bookings', 'id' => (string) Str::ulid()];
+
+        $this->actingAs(User::factory()->create())->postJson('/api/powersync/upload', ['client_id' => 'device', 'crud' => [
+            [...$change, 'data' => ['contact_name' => $name], 'metadata' => $name],
+            $name,
+        ]])->assertStatus(500);
+
+        $this->assertSame(
+            ['client_id' => 'device', 'crud' => [$change, '[Filtered]']],
+            $this->telescopeEntry(EntryType::REQUEST)['payload'],
+        );
+        $this->assertMonitoringHoldsNone([$name]);
+    }
+
     public function test_records_a_server_error_of_the_google_sign_in_without_its_code(): void
     {
         $code = Str::random(20);

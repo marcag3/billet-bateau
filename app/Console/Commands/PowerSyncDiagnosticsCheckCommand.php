@@ -104,6 +104,7 @@ class PowerSyncDiagnosticsCheckCommand extends Command
         array $context,
         ?Throwable $exception = null,
     ): void {
+        // @phpstan-ignore app.logOfContent (about the replication, not about a row)
         Log::error($message, $context);
 
         withScope(function (Scope $scope) use ($message, $context, $exception): void {

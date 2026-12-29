@@ -97,6 +97,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // They name guests, and the message goes to the logs, which nobody empties.
+            'mask_bindings_in_exception_messages' => true,
         ],
 
         'sqlsrv' => [

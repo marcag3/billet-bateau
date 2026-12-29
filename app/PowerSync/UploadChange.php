@@ -69,6 +69,25 @@ final readonly class UploadChange
     }
 
     /**
+     * What a log may say of the change, which holds the names of guests.
+     *
+     * @return array{user_id: string, client_id: ?string, op_id: ?int, tx_id: ?int, type: ?string, op: ?string, row_id: ?string, program_id: ?string}
+     */
+    public function identifiers(string $userId): array
+    {
+        return [
+            'user_id' => $userId,
+            'client_id' => $this->key['client_id'] ?? null,
+            'op_id' => $this->key['op_id'] ?? null,
+            'tx_id' => $this->transactionId(),
+            'type' => $this->entry?->type->value,
+            'op' => $this->entry?->op,
+            'row_id' => $this->entry?->id,
+            'program_id' => $this->namedProgramId(),
+        ];
+    }
+
+    /**
      * A text of the change, whether it is valid or not. Empty without one.
      */
     public function text(string $name): string

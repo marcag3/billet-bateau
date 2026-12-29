@@ -27,12 +27,13 @@ final class ChangedProgram
      * tickets.
      *
      * @param  list<UploadChange>  $changes  Of one action.
-     * @return string|null Null when the server has no such program: it then has no guest to name.
+     * @return string|null Null when the server has no such program, or when an app not updated yet does not name it and its
+     *                     row is gone.
      */
     public static function idOf(array $changes): ?string
     {
         foreach ($changes as $change) {
-            $id = $change->entry === null ? null : self::ofRow($change->entry) ?? self::existing($change->namedProgramId());
+            $id = ($change->entry === null ? null : self::ofRow($change->entry)) ?? self::existing($change->namedProgramId());
 
             if ($id !== null) {
                 return $id;

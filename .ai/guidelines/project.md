@@ -33,7 +33,7 @@ Two offline devices that really disagree need a business rule, which no design r
 
 Prefer clean breaking changes: change the API and its one caller together, without shims, aliases or dual paths.
 
-The exception is **PowerSync upload payloads**. An offline device keeps its queued writes in the old shape across a deploy. When the device reconnects, the server rejects those writes (logged as `PowerSync upload entry rejected.` with the full entry) and the client drops them from its queue. Before you ship a change to an upload payload shape, drain every device's queue.
+The exception is **PowerSync upload payloads**. An offline device keeps its queued writes in the old shape across a deploy. When the device reconnects, the server rejects those writes (the full entry stays in `upload_journal.refused_change`) and the client drops them from its queue. Before you ship a change to an upload payload shape, drain every device's queue.
 
 ## Data ownership
 
