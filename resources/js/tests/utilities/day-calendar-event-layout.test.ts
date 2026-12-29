@@ -4,8 +4,11 @@ import {
     calendarOpeningTime,
     computeCalendarEventHeightPx,
     DEFAULT_CALENDAR_EVENT_INTERVAL_MINUTES,
+    fitEventText,
+    fontSizeToFitTime,
     laterDayEnd,
     normalizeCalendarEventDurationMinutes,
+    timeHalves,
     wallClockHmAfterMinutes,
 } from "../../utilities/day-calendar-event-layout";
 
@@ -189,5 +192,47 @@ describe("laterDayEnd", () => {
         { minutes: 48 * 60, end: { iso: "2026-06-24T03:00:00.000Z", daysLater: 2 } },
     ])("gives $end after $minutes minutes, in the timezone of the program", ({ minutes, end }) => {
         expect(laterDayEnd(start, minutes, "America/Toronto")).toEqual(end);
+    });
+});
+
+describe("fitEventText", () => {
+    it.each([
+        { heightPx: 46, fontPx: 10, linePx: 11, lines: 4, fontSize: "10px", lineHeight: "11px" },
+        { heightPx: 24, fontPx: 20, linePx: 22, lines: 1, fontSize: "20px", lineHeight: "22px" },
+        { heightPx: 24, fontPx: 40, linePx: 44, lines: 1, fontSize: "20px", lineHeight: "22px" },
+    ])(
+        "shows $lines whole lines of $linePx px in $heightPx px, smaller when even one is too tall",
+        ({ heightPx, fontPx, linePx, lines, fontSize, lineHeight }) => {
+            expect(fitEventText(heightPx, { fontPx, linePx })).toEqual({
+                lines,
+                style: { "--lines": lines, fontSize, lineHeight },
+            });
+        },
+    );
+});
+
+describe("fontSizeToFitTime", () => {
+    // Measured in Chromium, as a part of the size of the text.
+    it.each([
+        { time: "03 h 16", width: 3.54 },
+        { time: "9:16 a.m.", width: 4.31 },
+        { time: "10:48 p.m.", width: 4.96 },
+        { time: "11:30", width: 2.7 },
+    ])("leaves the width of « $time » in its block", ({ time, width }) => {
+        const [, share] = /^min\(1em, ([\d.]+)cqi\)$/.exec(fontSizeToFitTime([time])) ?? [];
+
+        expect((Number(share) / 100) * width).toBeLessThanOrEqual(1);
+        expect((Number(share) / 100) * width).toBeGreaterThan(0.85);
+    });
+});
+
+describe("timeHalves", () => {
+    it.each([
+        { time: "03 h 16", halves: ["03 h", "16"] },
+        { time: "10:48 p.m.", halves: ["10:48", "p.m."] },
+        { time: "10:48\u202fp.m.", halves: ["10:48", "p.m."] },
+        { time: "10:48", halves: ["10:48"] },
+    ])("breaks « $time » only before its last part", ({ time, halves }) => {
+        expect(timeHalves(time)).toEqual(halves);
     });
 });

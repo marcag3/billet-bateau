@@ -18,6 +18,7 @@ function mountEvent({
     const event: TripCalendarEvent = {
         id: 'trip-1',
         title: '3 h 16 · Tour · 12 places',
+        rest: 'Tour · 12 places',
         timeLabel: '3 h 16',
         productName: 'Tour',
         shortDescription: 'Tour',
@@ -70,24 +71,30 @@ describe('AppTripsCalendarEvent', () => {
     ])('cuts a long text after $lines whole lines: %o', ({ isNarrow, heightPx, textSize = '100%', lines }) => {
         document.documentElement.style.fontSize = `${(16 * parseFloat(textSize)) / 100}px`;
         const wrapper = mountEvent({ isNarrow, heightPx, columnCount: isNarrow ? 1 : 3 });
-        const label = wrapper.get<HTMLElement>('.line-clamp-\\(--lines\\)').element.style;
+        const { style } = wrapper.get<HTMLElement>('.q-btn').element;
 
-        expect(label.getPropertyValue('--lines')).toBe(lines);
-        expect(Number(lines) * parseFloat(label.lineHeight)).toBeLessThanOrEqual(heightPx - 2);
+        expect(style.getPropertyValue('--lines')).toBe(lines);
+        expect(Number(lines) * parseFloat(style.lineHeight)).toBeLessThanOrEqual(heightPx - 2);
         // The padding would push the last line out of the block.
-        expect(wrapper.get<HTMLElement>('.q-btn').element.style.padding).toMatch(/^0(px)? /);
+        expect(style.padding).toMatch(/^0(px)? /);
     });
 
     it.each([
-        { columnCount: 1, heightPx: HOUR, isNarrow: true },
-        { columnCount: 2, heightPx: HOUR, isNarrow: true },
-        { columnCount: 4, heightPx: HALF_HOUR, isNarrow: true },
-        { columnCount: 4, heightPx: HALF_HOUR, isNarrow: false },
-    ])('starts a cancelled trip with its icon, so that a cut never hides it: %o', (options) => {
-        const text = mountEvent({ ...options, isCancelled: true }).text();
+        { columnCount: 1, isNarrow: true, text: '3 h 16 event_busy Tour' },
+        { columnCount: 2, isNarrow: true, text: '03:16 event_busy Tour' },
+        { columnCount: 4, isNarrow: true, text: '03:16 event_busy' },
+        { columnCount: 4, isNarrow: false, text: '3 h 16 event_busy · Tour · 12 places' },
+    ])('puts the icon of a cancelled trip after its time, and before the rest: %o', ({ text, ...options }) => {
+        const shown = mountEvent({ ...options, isCancelled: true }).text();
 
-        expect(text).toMatch(/^event_busy/);
+        expect(shown.replace('event_busy', ' event_busy ').replace(/\s+/g, ' ').trim()).toBe(text);
         expect(mountEvent(options).text()).not.toContain('event_busy');
+    });
+
+    it('never breaks the time in a day', () => {
+        const time = mountEvent({ columnCount: 4, isNarrow: false }).get('.whitespace-nowrap');
+
+        expect(time.text()).toBe('3 h 16');
     });
 
     it.each([

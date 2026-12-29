@@ -167,7 +167,7 @@ describe('the slots of a template day', () => {
     it.each([null, 'deleted-product'])('say when they have no product (%s), with what they had', async (product_id) => {
         const { slotButton } = await mountPage({ slot: { product_id } });
 
-        expect(text(slotButton())).toContain('10 h 00 · Produit à choisir · Capacité : 8 · Canot · Boucle');
+        expect(text(slotButton())).toContain('10 h 00warning · Produit à choisir · Capacité : 8 · Canot · Boucle');
         expect(slotButton().find('.q-icon').text()).toBe('warning');
     });
 
@@ -194,13 +194,21 @@ describe('the slots of a template day', () => {
         );
     });
 
+    it('keep their warning after the whole range, and never cut it with « … » on a single line', async () => {
+        const { slotButton } = await mountPage({ slot: { departure_time: '23:30:00', product_id: null }, minutes: 60, blockHeight: 24 });
+
+        expect(text(slotButton())).toContain('23 h 30 – 00 h 30warning · Produit à choisir');
+        expect(slotButton().find('.ellipsis, [class*="line-clamp"]').exists()).toBe(false);
+    });
+
     it.each([
         { blockHeight: 44, lines: '2' },
         { blockHeight: 88, lines: '5' },
     ])('cut a long title after $lines whole lines on $blockHeight px', async ({ blockHeight, lines }) => {
         const { slotButton } = await mountPage({ slot: { departure_time: '23:00:00' }, minutes: 90, blockHeight });
 
-        expect(slotButton().get<HTMLElement>('.line-clamp-\\(--lines\\)').element.style.getPropertyValue('--lines')).toBe(lines);
+        expect((slotButton().element as HTMLElement).style.getPropertyValue('--lines')).toBe(lines);
+        expect(slotButton().find('.line-clamp-\\(--lines\\)').exists()).toBe(true);
     });
 
     it('do not make up an end when the duration of their route is unknown', async () => {

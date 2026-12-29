@@ -364,6 +364,23 @@ describe('cancelled trips', () => {
         expect(marks()).toEqual([true, false]);
     });
 
+    it('show their whole time before the icon in the month, and keep their name when a narrow day hides the rest', async () => {
+        mocks.route.query = { view: 'month' };
+        const { wrapper } = await openPage({
+            trips: [trip('trip-1', '2026-06-15T22:48')],
+            voyages: [{ id: 'voyage-1', program_id: PROGRAM_ID, trip_id: 'trip-1', status: 'cancelled' }],
+        });
+        const block = await vi.waitFor(() => {
+            const shown = wrapper.findAll('button').filter((one) => one.text().includes('Tour'));
+            expect(shown).toHaveLength(1);
+            return shown[0];
+        });
+
+        expect(block.findAll('.whitespace-nowrap').map((part) => part.text())).toEqual(['10:48', 'p.m.']);
+        expect(block.text().replace(/\s+/g, ' ')).toMatch(/^10:48 p\.m\. ?event_busy ?· Cancelled · Tour/);
+        expect(block.attributes('aria-label')?.replace(/\s/g, ' ')).toMatch(/^10:48 p\.m\. · Cancelled · Tour/);
+    });
+
     it('follow the current departure of a trip that has several', async () => {
         mocks.route.query.view = 'list';
         await openPage({

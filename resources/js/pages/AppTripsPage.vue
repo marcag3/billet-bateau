@@ -76,14 +76,9 @@
                 :weekdays="calendarWeekdays" :use-navigation="false" class="rounded overflow-hidden [&_.q-calendar-month\_\_day]:cursor-pointer [&_.q-calendar-month\_\_day.disabled]:cursor-default"
                 @click-day="onMonthCalendarClickDay">
                 <template #day="{ scope }">
-                    <div v-if="!scope.outside" class="min-h-12 max-h-[6.5rem] overflow-auto column gap-1 p-1">
-                        <q-btn v-for="ev in eventsForDay(scope.timestamp.date)" :key="ev.id" dense no-caps size="sm"
-                            outline v-bind="tripEventLook(ev.isCancelled)" class="text-[0.7rem] full-width text-left"
-                            @click.stop="tripModalRef?.openEditModal(ev.id)">
-                            <span class="ellipsis block">
-                                <AppTripCancelledIcon v-if="ev.isCancelled" />{{ ev.title }}
-                            </span>
-                        </q-btn>
+                    <div v-if="!scope.outside" class="min-h-12 max-h-[7.5rem] overflow-auto column gap-1 p-[4px]">
+                        <AppTripsMonthEvent v-for="ev in eventsForDay(scope.timestamp.date)" :key="ev.id" :event="ev"
+                            @click.stop="tripModalRef?.openEditModal(ev.id)" />
                     </div>
                 </template>
             </QCalendarMonth>
@@ -104,10 +99,9 @@ import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
 import AppProgramTimezoneNotice from "../components/molecules/AppProgramTimezoneNotice.vue";
 import AppTripUpsertModal from "../components/organisms/AppTripUpsertModal.vue";
 import AppTripsCalendarEvent from "../components/molecules/AppTripsCalendarEvent.vue";
+import AppTripsMonthEvent from "../components/molecules/AppTripsMonthEvent.vue";
 import AppTripsCalendarDayHeaderActions from "../components/molecules/AppTripsCalendarDayHeaderActions.vue";
-import AppTripCancelledIcon from "../components/ui/AppTripCancelledIcon.vue";
 import AppTripStatusChip from "../components/ui/AppTripStatusChip.vue";
-import { tripEventLook } from "../utilities/trip-display-status";
 import { useDayTripsActions } from "../composables/useDayTripsActions";
 import { useTripsCalendar } from "../composables/useTripsCalendar";
 

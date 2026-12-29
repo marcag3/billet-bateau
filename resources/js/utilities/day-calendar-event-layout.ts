@@ -126,15 +126,38 @@ const EVENT_BORDERS_PX = 2;
 
 /**
  * How many lines of text to show in an event, whose height does not follow its text: the next one would be cut in two.
- * Give the text this style, which has the size that the lines were counted with, and no vertical padding.
+ * When even one is too tall, it gets smaller. Give the button of the event this style, which has the size that the
+ * lines were counted with, and no vertical padding.
  */
 export function fitEventText(
     heightPx: number,
     { fontPx, linePx }: EventTextSize,
 ): { lines: number; style: Record<string, string | number> } {
-    const lines = Math.max(1, Math.floor((heightPx - EVENT_BORDERS_PX) / linePx));
+    const roomPx = heightPx - EVENT_BORDERS_PX;
+    const lines = Math.max(1, Math.floor(roomPx / linePx));
+    const scale = Math.min(1, roomPx / linePx);
 
-    return { lines, style: { "--lines": lines, fontSize: `${fontPx}px`, lineHeight: `${linePx}px` } };
+    return { lines, style: { "--lines": lines, fontSize: `${fontPx * scale}px`, lineHeight: `${linePx * scale}px` } };
+}
+
+/** At least the width of a time in most fonts, as a part of the size of its text. */
+function timeWidthEm(time: string): number {
+    const digits = time.replace(/\D/g, "").length;
+
+    return digits * 0.65 + (time.length - digits) * 0.4;
+}
+
+/**
+ * The size of a text whose block shows each of these parts of a time whole, on one line, however narrow it is, beside
+ * something of `besideEm`. The block is the closest container (`@container`).
+ */
+export function fontSizeToFitTime(parts: string[], besideEm = 0): string {
+    return `min(1em, ${(100 / (Math.max(...parts.map(timeWidthEm)) + besideEm)).toFixed(1)}cqi)`;
+}
+
+/** « 03 h » and « 16 », or « 10:48 » and « p.m. »: where a time reads best on two lines. */
+export function timeHalves(time: string): string[] {
+    return time.split(/\s(?=\S+$)/);
 }
 
 const DEFAULT_INSET_PX = 2;

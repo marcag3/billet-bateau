@@ -31,15 +31,19 @@
                         <div v-for="ev in slotCalendarEventsForScope(scope)" :key="ev.id"
                             class="pointer-events-auto overflow-hidden flex flex-col"
                             :style="slotEventPositionStyle(scope, ev)">
-                            <q-btn dense no-caps align="left" padding="0 sm" outline :color="ev.isProductMissing ? 'deep-orange-10' : 'primary'"
-                                class="text-xs flex-1 min-h-0 w-full text-left items-start *:min-w-0"
-                                :aria-label="isShortened(scope, ev) ? ev.title : undefined"
+                            <q-btn dense no-caps align="left" padding="0 xs" outline :color="ev.isProductMissing ? 'deep-orange-10' : 'primary'"
+                                class="@container flex-1 min-h-0 w-full items-start *:min-w-0" :style="slotText(scope, ev).style"
+                                :aria-label="isShortened(scope, ev) ? `${ev.timeLabel} · ${ev.rest}` : undefined"
                                 @click.stop="openEditSlotDialogByEventId(ev.id)">
-                                <span class="text-left" :class="ev.shortTitle !== null && !isShortened(scope, ev) ? 'line-clamp-(--lines)' : 'ellipsis block'"
-                                    :style="slotText(scope, ev).style">
-                                    <q-icon v-if="ev.isProductMissing" name="warning" size="1.2em"
-                                        class="mr-0.5 align-text-bottom" />{{ isShortened(scope, ev) ? ev.shortTitle : ev.title }}
-                                </span>
+                                <AppCalendarEventText :time="ev.timeLabel" :rest="isShortened(scope, ev) ? ev.details : ev.rest"
+                                    :lines="slotText(scope, ev).lines" :keeps-icon="ev.isProductMissing">
+                                    <template #after-time>
+                                        <!-- It gives way to the warning, which asks staff to act. -->
+                                        <span v-if="isShortened(scope, ev)" class="inline-block whitespace-nowrap"
+                                            :class="{ '@max-[12.5em]:hidden!': ev.isProductMissing }">&nbsp;– {{ ev.shortEnd }}</span>
+                                        <q-icon v-if="ev.isProductMissing" name="warning" size="min(1.2em, 1lh)" class="-my-1 ml-px align-middle" />
+                                    </template>
+                                </AppCalendarEventText>
                             </q-btn>
                         </div>
                     </template>
@@ -114,6 +118,7 @@ import { useSavedValues } from "../composables/useSavedValues";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
 import AppFormDialog from "../components/molecules/AppFormDialog.vue";
+import AppCalendarEventText from "../components/ui/AppCalendarEventText.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppForm from "../components/ui/AppForm.vue";
 import AppSubmitButton from "../components/ui/AppSubmitButton.vue";
@@ -263,11 +268,16 @@ interface DayBodyScope {
 
 interface SlotCalendarEvent extends DayCalendarLayoutColumns {
     id: string;
-    title: string;
+    /** The time in the language of the page. */
+    timeLabel: string;
+    /** When it ends if it is on a later day, then its details. */
+    rest: string;
+    /** Its product, and what it offers. */
+    details: string;
+    /** For a block of a single line. Null for a slot that ends on its day. */
+    shortEnd: string | null;
     /** Applying the template day skips it. */
     isProductMissing: boolean;
-    /** The title with a shorter end, for a block of a single line. Null for a slot that ends on its day. */
-    shortTitle: string | null;
     /** Calendar date `YYYY-MM-DD` (display only). */
     date: string;
     /** `HH:mm` (24h) for QCalendar interval positioning. */
@@ -294,7 +304,7 @@ const slotCalendarEvents = computed((): SlotCalendarEvent[] | null => {
             id: String(slot.id),
             date: slotCalendarDateStr.value,
             time,
-            ...slotCalendarTitles(slot, product),
+            ...slotCalendarTexts(slot, product),
             isProductMissing: product === undefined,
             durationMinutes: normalizeCalendarEventDurationMinutes(waterRoute(product ?? slot)?.duration_minutes),
         });
@@ -331,28 +341,25 @@ function slotLaterDayEnd(
 }
 
 /** Without its product, a slot shows what it had when it was saved. */
-function slotCalendarTitles(
+function slotCalendarTexts(
     slot: TemplateDaySlotOutput,
     product: ProductOutput | undefined,
-): Pick<SlotCalendarEvent, "title" | "shortTitle"> {
+): Pick<SlotCalendarEvent, "timeLabel" | "rest" | "details" | "shortEnd"> {
     const name = product === undefined
         ? t("templateDaysList.productMissing")
         : String(product.name ?? "").trim();
 
-    const time = formatSlotTime(slot.departure_time, slotCalendarDateLocale.value);
     const end = slotLaterDayEnd(slot, product);
-    const join = (...parts: string[]) =>
-        [...parts, name, shapeDetails(product ?? slot)].filter((part) => part !== "").join(" · ");
+    const details = [name, shapeDetails(product ?? slot)].filter((part) => part !== "").join(" · ");
 
-    return end === null
-        ? { title: join(time), shortTitle: null }
-        : {
-              title: join(
-                  time,
-                  t("templateDaysList.untilLaterDay", { time: end.time, count: end.daysLater }, end.daysLater),
-              ),
-              shortTitle: join(`${time} – ${shortLaterDayEnd(end)}`),
-          };
+    return {
+        timeLabel: formatSlotTime(slot.departure_time, slotCalendarDateLocale.value),
+        rest: end === null
+            ? details
+            : `${t("templateDaysList.untilLaterDay", { time: end.time, count: end.daysLater }, end.daysLater)} · ${details}`,
+        details,
+        shortEnd: end && shortLaterDayEnd(end),
+    };
 }
 
 function slotEventPositionStyle(
@@ -373,7 +380,7 @@ function slotText(scope: DayBodyScope, ev: SlotCalendarEvent) {
 
 /** A sentence would push the end out of a block of a single line. */
 function isShortened(scope: DayBodyScope, ev: SlotCalendarEvent): boolean {
-    return ev.shortTitle !== null && slotText(scope, ev).lines === 1;
+    return ev.shortEnd !== null && slotText(scope, ev).lines === 1;
 }
 
 function openEditSlotDialogByEventId(id: string): void {

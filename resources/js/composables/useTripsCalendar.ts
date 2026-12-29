@@ -37,6 +37,8 @@ export interface TripCalendarEventBase {
     id: string;
     /** The time, « Annulé » for a cancelled trip, then the product, when it ends if it is on a later day, and its details. */
     title: string;
+    /** The title after its time. */
+    rest: string;
     /** The time in the language of the page. */
     timeLabel: string;
     productName: string;
@@ -426,9 +428,11 @@ export function useTripsCalendar() {
             const details = [shortDescription, ...otherDetails];
             const isCancelled = isCancelledTrip(tr);
             const state = isCancelled ? [tripDisplayStatusLabel("cancelled", t)] : [];
+            const rest = [...state, ...details].join(" · ");
             out.push({
                 id: String(tr.id),
-                title: [timeLabel, ...state, ...details].join(" · "),
+                title: `${timeLabel} · ${rest}`,
+                rest,
                 timeLabel,
                 productName,
                 shortDescription,
