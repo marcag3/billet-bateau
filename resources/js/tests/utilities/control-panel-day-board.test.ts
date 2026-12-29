@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-    addDaysToYmd,
     computeControlPanelDayStatsFromCards,
     controlPanelDepartureCounts,
     controlPanelOpeningTripId,
@@ -15,11 +14,6 @@ import {
 import { cardSeats } from '../mocks/card-seats';
 
 describe('control-panel-day-board', () => {
-    it('addDaysToYmd shifts calendar days', () => {
-        expect(addDaysToYmd('2026-06-01', 1)).toBe('2026-06-02');
-        expect(addDaysToYmd('2026-06-01', -1)).toBe('2026-05-31');
-    });
-
     it('voyageArrivedOnDateYmd matches local arrival day', () => {
         expect(
             voyageArrivedOnDateYmd(

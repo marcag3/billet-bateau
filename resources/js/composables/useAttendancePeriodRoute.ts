@@ -8,7 +8,7 @@ import {
     type DateRange,
 } from '../utilities/attendance-period-route';
 import { readControlDayView } from '../utilities/control-context-route';
-import { addDaysToYmd } from '../utilities/control-panel-day-board';
+import { addDaysToYmd } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from './useControlDayDateRoute';
 import { useProgram } from './useProgram';
 

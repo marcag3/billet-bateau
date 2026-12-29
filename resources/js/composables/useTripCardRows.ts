@@ -35,21 +35,19 @@ function useTripCardCollections() {
  * collection of the query is loaded: a trip could still miss its departure.
  *
  * @param scope Null while it is unknown. Another one reads its own rows at once, never those of the scope before.
+ * A new object builds the query again, even for the same trips.
  */
 export function useTripCardRows(programId: Readonly<Ref<string>>, scope: Readonly<Ref<TripScope | null>>) {
     const queryCollections = useTripCardCollections();
-    /** The same trips in another object do not build the query again. */
-    const scopeKey = computed(() => JSON.stringify(scope.value));
 
     const { data, collection } = useLiveQuery(
         (queryBuilder) => {
             const cols = queryCollections.value;
-            const trips = JSON.parse(scopeKey.value) as TripScope | null;
-            return trips !== null && areControlPanelQueryCollectionsReady(cols, programId.value)
-                ? buildControlPanelTripCardsQuery(queryBuilder, cols, programId.value, trips)
+            return scope.value !== null && areControlPanelQueryCollectionsReady(cols, programId.value)
+                ? buildControlPanelTripCardsQuery(queryBuilder, cols, programId.value, scope.value)
                 : undefined;
         },
-        [queryCollections, programId, scopeKey],
+        [queryCollections, programId, scope],
     );
 
     return computed((): ControlPanelTripCardQueryRow[] | null => {

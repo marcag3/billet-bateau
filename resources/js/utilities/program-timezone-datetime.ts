@@ -78,6 +78,11 @@ export function utcDateToYmd(date: Date): string {
     return `${year}-${month}-${day}`;
 }
 
+export function addDaysToYmd(ymd: string, deltaDays: number): string {
+    const [y, m, d] = ymd.split('-').map((x) => Number(x));
+    return utcDateToYmd(new Date(Date.UTC(y, m - 1, d + deltaDays)));
+}
+
 /** Whether `value` is a real calendar date in `YYYY-MM-DD`. */
 export function isValidCalendarDateYmd(value: string): boolean {
     const ymd = value.trim();
@@ -256,14 +261,12 @@ export function programWallClockToIso(
  * `programTodayYmd()`, an old browser that does not know the timezone gets the default one.
  */
 export function programDayRange(dateYmd: string, timezone: string): { from: string; to: string } {
-    const [year, month, day] = dateYmd.split('-').map((part) => Number(part));
-    const nextYmd = utcDateToYmd(new Date(Date.UTC(year, month - 1, day + 1)));
     const isKnown = toTimezoneDateYmd(new Date(0).toISOString(), timezone) !== null;
     const knownTimezone = isKnown ? timezone : DEFAULT_PROGRAM_TIMEZONE;
 
     return {
         from: programWallClockToIso(dateYmd, '00:00', knownTimezone),
-        to: programWallClockToIso(nextYmd, '00:00', knownTimezone),
+        to: programWallClockToIso(addDaysToYmd(dateYmd, 1), '00:00', knownTimezone),
     };
 }
 

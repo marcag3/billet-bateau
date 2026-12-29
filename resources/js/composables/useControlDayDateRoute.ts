@@ -1,6 +1,6 @@
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { addDaysToYmd } from '../utilities/control-panel-day-board';
+import { addDaysToYmd } from '../utilities/program-timezone-datetime';
 import {
     readControlDayView,
     withControlDayView,

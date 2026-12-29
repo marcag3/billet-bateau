@@ -12,9 +12,9 @@ import { useProgramToday } from "./useProgramToday";
 import { useDeletionBlocks } from "./useDeletionBlocks";
 import { useProgramTrips, type ProgramTrip } from "./useProgramTrips";
 import type { TemplateDayOutput } from "../powersync/template-days.collection";
-import { addDaysToYmd } from "../utilities/control-panel-day-board";
 import { readProgramDateBounds } from "../utilities/program-date-bounds";
 import {
+    addDaysToYmd,
     formatIsoInTimezone,
     formatYmd,
     isoToProgramDateAndTime,

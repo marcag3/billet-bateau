@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+    addDaysToYmd,
     deviceClockDiffersFromProgram,
     formatDepartureLabel,
     formatSpokenTime,
@@ -13,6 +14,11 @@ import {
 } from '../../utilities/program-timezone-datetime';
 
 describe('program-timezone-datetime', () => {
+    it('addDaysToYmd shifts calendar days', () => {
+        expect(addDaysToYmd('2026-06-01', 1)).toBe('2026-06-02');
+        expect(addDaysToYmd('2026-06-01', -1)).toBe('2026-05-31');
+    });
+
     it('programWallClockToIso converts Montreal wall clock to UTC', () => {
         const iso = programWallClockToIso('2026-06-15', '14:00', 'America/Toronto');
 

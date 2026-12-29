@@ -6,7 +6,6 @@ import {
     isValidCalendarDateYmd,
     toIsoOrNull,
     toTimezoneDateYmd,
-    utcDateToYmd,
 } from './program-timezone-datetime';
 import { distinctNames } from './control-panel-manifest';
 import { resolveTripDisplayStatus } from './trip-display-status';
@@ -163,11 +162,6 @@ export function normalizeCalendarYmd(raw: string | null): string | null {
     const ymd = (raw ?? '').trim().replaceAll('/', '-');
 
     return isValidCalendarDateYmd(ymd) ? ymd : null;
-}
-
-export function addDaysToYmd(ymd: string, deltaDays: number): string {
-    const [y, m, d] = ymd.split('-').map((x) => Number(x));
-    return utcDateToYmd(new Date(Date.UTC(y, m - 1, d + deltaDays)));
 }
 
 export type TripDepartureAtRow = {
