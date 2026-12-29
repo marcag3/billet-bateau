@@ -195,7 +195,7 @@ describe('AppWaterRouteForm', () => {
 
         const map = wrapper!.get('[data-testid="polyline-trace-map"]');
         await vi.waitFor(() => expect(document.activeElement).toBe(map.element));
-        expect(document.getElementById(map.attributes('aria-describedby')!)?.textContent).toContain('One more point');
+        expect(document.getElementById(map.attributes('aria-describedby')!.split(' ')[0])?.textContent).toContain('One more point');
         expect(mockCollectionRef.value?.update).not.toHaveBeenCalled();
     });
 

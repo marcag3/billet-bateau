@@ -1,20 +1,47 @@
 <template>
-    <div class="app-polyline-trace-field">
-        <div v-if="label.length > 0" class="text-body2 mb-1">
+    <section class="app-polyline-trace-field">
+        <div v-if="label.length > 0" class="text-body2 mb-1" tabindex="-1" data-focus-anchor>
             {{ label }}
         </div>
         <!-- Not on the map itself: Leaflet adds classes to it, which a change of this one would erase. -->
-        <div :class="disable && 'opacity-65 pointer-events-none'">
+        <!-- On `mousedown`, Leaflet gives the focus to the map, which may look like the keyboard: this comes after it. -->
+        <div
+            class="relative"
+            :class="disable && 'opacity-65 pointer-events-none'"
+            @mousedown="isMarkShown = false"
+        >
             <div
                 ref="mapContainerRef"
                 class="w-full min-h-[75vh] rounded overflow-hidden border border-black/12"
                 data-testid="polyline-trace-map"
-                role="group"
+                role="application"
                 tabindex="0"
                 :aria-label="label || undefined"
                 :aria-invalid="hasError || undefined"
-                :aria-describedby="hasError ? errorId : undefined"
+                :aria-describedby="hasError ? `${errorId} ${keysId}` : keysId"
+                @focus="isMarkShown = mapContainerRef?.matches(':focus-visible') ?? false"
+                @blur="isMarkShown = false"
+                @keydown.self="onMapKeydown"
             />
+            <div
+                v-show="isMarkShown"
+                class="absolute inset-0 z-500 pointer-events-none"
+                data-testid="polyline-trace-center"
+            >
+                <svg
+                    class="absolute top-1/2 left-1/2 -translate-1/2"
+                    width="48"
+                    height="48"
+                    viewBox="0 0 48 48"
+                    aria-hidden="true"
+                >
+                    <path d="M24 2V46M2 24H46" stroke="white" stroke-width="6" />
+                    <path d="M24 4V44M4 24H44" stroke="black" stroke-width="2" />
+                </svg>
+                <div :id="keysId" class="absolute top-2 left-14 right-2 w-fit rounded bg-white px-2 py-1 text-caption">
+                    {{ t('waterRoutesList.traceKeys') }}
+                </div>
+            </div>
         </div>
         <div class="row gap-2 mt-2">
             <q-btn
@@ -38,6 +65,7 @@
                 @click="onClear"
             />
         </div>
+        <div role="status" class="sr-only">{{ announcement }}</div>
         <div
             v-if="hasError"
             :id="errorId"
@@ -49,7 +77,7 @@
         <div v-else-if="hint.length > 0" class="text-caption text-grey-9 mt-1">
             {{ hint }}
         </div>
-    </div>
+    </section>
 </template>
 
 <script setup lang="ts">
@@ -65,6 +93,7 @@ import {
 import { useI18n } from 'vue-i18n';
 import type {
     DivIcon,
+    LatLng,
     LatLngExpression,
     Layer,
     LeafletMouseEvent,
@@ -119,6 +148,16 @@ const routeLayersRef = ref<Layer[]>([]);
 const coordinatesRef = ref<[number, number][]>([]);
 
 const errorId = useId();
+const keysId = useId();
+/** Someone uses the map with the keyboard, and sees where Enter adds a point. */
+const isMarkShown = ref(false);
+/** Someone moved the map or drew on it, or it shows a trace: it stays there. A zoom alone may be a wheel that scrolls. */
+let isViewChosen = false;
+/** How many points the last change left. */
+const announcedCount = ref<number | null>(null);
+const announcement = computed(() =>
+    announcedCount.value === null ? '' : t('waterRoutesList.tracePoints', announcedCount.value),
+);
 const hasError = computed(() => props.error && props.errorMessage.length > 0);
 
 const canUndo = computed(() => coordinatesRef.value.length > 0);
@@ -166,6 +205,7 @@ function redrawRoute(shouldSyncViewport = false): void {
     if (pairs.length === 1) {
         const startMarker = leafletMarker(latLngs[0], {
             icon: endpointDivIcon('start'),
+            keyboard: false,
         }).addTo(map);
         routeLayersRef.value.push(startMarker);
         if (shouldSyncViewport) {
@@ -180,10 +220,12 @@ function redrawRoute(shouldSyncViewport = false): void {
     routeLayersRef.value.push(poly);
     const startMarker = leafletMarker(latLngs[0], {
         icon: endpointDivIcon('start'),
+        keyboard: false,
     }).addTo(map);
     routeLayersRef.value.push(startMarker);
     const finishMarker = leafletMarker(latLngs[latLngs.length - 1], {
         icon: endpointDivIcon('finish'),
+        keyboard: false,
     }).addTo(map);
     routeLayersRef.value.push(finishMarker);
     if (shouldSyncViewport) {
@@ -205,42 +247,72 @@ function emitFromCoordinates(): void {
 }
 
 function applyExternalModelValue(raw: string): void {
+    announcedCount.value = null;
     const parsed = parseLineStringGeoJson(raw);
     if (!parsed) {
         coordinatesRef.value = [];
         redrawRoute();
         return;
     }
+    isViewChosen = true;
     coordinatesRef.value = parsed.coordinates.map(([lng, lat]) => [lng, lat]);
     redrawRoute(true);
 }
 
-function onMapClick(e: LeafletMouseEvent): void {
+function drawByHand(pairs: [number, number][]): void {
+    isViewChosen = true;
+    coordinatesRef.value = pairs;
+    redrawRoute();
+    emitFromCoordinates();
+    announcedCount.value = pairs.length;
+}
+
+function addPoint({ lng, lat }: LatLng): void {
     if (props.disable) {
         return;
     }
-    const { lng, lat } = e.latlng;
-    coordinatesRef.value = [...coordinatesRef.value, [lng, lat]];
-    redrawRoute();
-    emitFromCoordinates();
+    drawByHand([...coordinatesRef.value, [lng, lat]]);
+}
+
+function onMapClick(e: LeafletMouseEvent): void {
+    addPoint(e.latlng);
+}
+
+/** About 10 cm: a map that moved away and came back is not exactly where it was. */
+const SAME_PLACE_DEGREES = 1e-6;
+
+/** Enter adds a point where the mark is, and only shows the mark to someone who does not see it yet. */
+function onMapKeydown(event: KeyboardEvent): void {
+    const wasMarkShown = isMarkShown.value;
+    isMarkShown.value = true;
+    isViewChosen ||= event.key.startsWith('Arrow');
+    const map = mapRef.value;
+    if (!map || event.key !== 'Enter') {
+        return;
+    }
+    event.preventDefault();
+    if (event.repeat || !wasMarkShown) {
+        return;
+    }
+    const center = map.getCenter();
+    const last = coordinatesRef.value.at(-1);
+    if (last === undefined || !center.equals(leafletLatLng(last[1], last[0]), SAME_PLACE_DEGREES)) {
+        addPoint(center);
+    }
 }
 
 function onUndo(): void {
     if (props.disable || coordinatesRef.value.length === 0) {
         return;
     }
-    coordinatesRef.value = coordinatesRef.value.slice(0, -1);
-    redrawRoute();
-    emitFromCoordinates();
+    drawByHand(coordinatesRef.value.slice(0, -1));
 }
 
 function onClear(): void {
     if (props.disable || coordinatesRef.value.length === 0) {
         return;
     }
-    coordinatesRef.value = [];
-    redrawRoute();
-    emitFromCoordinates();
+    drawByHand([]);
 }
 
 function setMapInteractionDisabled(disabled: boolean): void {
@@ -283,6 +355,7 @@ function initMap(): void {
     }).addTo(map);
 
     map.on('click', onMapClick);
+    map.on('dragstart', () => (isViewChosen = true));
     mapRef.value = map;
     applyExternalModelValue(props.modelValue);
     setMapInteractionDisabled(props.disable);
@@ -292,10 +365,7 @@ function initMap(): void {
 
     void resolveUserCoordinates().then((coords) => {
         const currentMap = mapRef.value;
-        if (!currentMap || !coords) {
-            return;
-        }
-        if (coordinatesRef.value.length > 0) {
+        if (!currentMap || !coords || isViewChosen) {
             return;
         }
         currentMap.setView(leafletLatLng(coords.lat, coords.lng), 13);

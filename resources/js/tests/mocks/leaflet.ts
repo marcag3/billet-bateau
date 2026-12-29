@@ -7,8 +7,26 @@ export const leafletClickHandlers: Array<
     (e: { latlng: { lng: number; lat: number } }) => void
 > = [];
 
+const latLngOf = (lat: number, lng: number) => ({
+    lat,
+    lng,
+    equals: (other: { lat: number; lng: number }, maxMargin = 1e-9) =>
+        Math.max(Math.abs(lat - other.lat), Math.abs(lng - other.lng)) <= maxMargin,
+});
+
+let center = latLngOf(0, 0);
+let mapHandlers: Record<string, Array<() => void>> = {};
+
 export function resetLeafletTestHarness(): void {
     leafletClickHandlers.length = 0;
+    center = latLngOf(0, 0);
+    mapHandlers = {};
+}
+
+/** Moves the center as a drag or the wheel does, with the events of the real map. */
+export function simulateLeafletMapMove(lng: number, lat: number, events: string[] = ['movestart']): void {
+    events.flatMap((name) => mapHandlers[name] ?? []).forEach((fn) => fn());
+    center = latLngOf(lat, lng);
 }
 
 export function simulateLeafletMapClick(lng: number, lat: number): void {
@@ -32,6 +50,7 @@ export const map = vi.fn(() => {
                     fn as (e: { latlng: { lng: number; lat: number } }) => void,
                 );
             }
+            (mapHandlers[ev] ??= []).push(fn as () => void);
         }),
         off: vi.fn(),
         remove: vi.fn(),
@@ -40,6 +59,7 @@ export const map = vi.fn(() => {
         setView: vi.fn(function setView(this: typeof api) {
             return this;
         }),
+        getCenter: vi.fn(() => center),
         getZoom: vi.fn(() => 12),
         invalidateSize: vi.fn(),
         dragging: { disable: vi.fn(), enable: vi.fn() },
@@ -53,7 +73,7 @@ export const map = vi.fn(() => {
 });
 
 export const tileLayer = vi.fn(() => ({ addTo: vi.fn() }));
-export const latLng = vi.fn((lat: number, lng: number) => ({ lat, lng }));
+export const latLng = vi.fn(latLngOf);
 export const latLngBounds = vi.fn(() => ({}));
 export const polyline = vi.fn(() => ({ ...MockLayer }));
 export const circleMarker = vi.fn(() => ({ ...MockLayer }));
