@@ -28,7 +28,7 @@ import { isDatabaseSilent, SILENCE_LIMIT_S } from "../../powersync/database-sile
 import { failedLists } from "../../powersync/failed-lists";
 import { wirePowerSyncCollections } from "../../powersync/collections.registry";
 import { programLoadState } from "../../powersync/program-load-state";
-import { syncFacts } from "../../powersync/sync-health-state";
+import { syncFacts, syncState } from "../../powersync/sync-health-state";
 import { AUTH_MARKER_STORAGE_KEY } from "../../store/auth-marker";
 import { useAuthStore } from "../../store/auth.store";
 
@@ -542,6 +542,55 @@ describe("the connection to the server", () => {
         expect(hasBootstrappedCollection.value).toBe(true);
         expect(persistenceUnavailable.value).toBe(false);
         expect(syncFacts.value.downloadError?.message).toBe("no worker");
+    });
+
+    describe("once PowerSync gave it up", () => {
+        const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+            vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+        });
+
+        it("is still told and reported once after a change of page, which reads a status without error", async () => {
+            setUp.next = (db) => db.connect.mockRejectedValue(new Error("no worker"));
+            void bootstrapAppPowerSync();
+            await pass(1_000);
+
+            for (let page = 0; page < 5; page++) {
+                await bootstrapAppPowerSync();
+                await pass(10_000);
+            }
+
+            expect(syncFacts.value.downloadError?.message).toBe("no worker");
+            expect(syncState.value).toMatchObject({ kind: "online", reception: "failing" });
+            expect(Sentry.captureException).toHaveBeenCalledOnce();
+        });
+
+        it("is tried again without anyone, as long as the server answers, and forgotten once it works", async () => {
+            setUp.next = (db) => db.connect.mockRejectedValueOnce(new Error("no worker")).mockImplementation(async () => {
+                db.createSyncClient();
+                db.changeStatus({ ...db.currentStatus, connecting: true });
+                await never();
+            });
+            void bootstrapAppPowerSync();
+
+            await pass(20_000);
+
+            expect(databases[0].connect).toHaveBeenCalledTimes(2);
+            expect(syncFacts.value.downloadError).toBeNull();
+            expect(Sentry.captureException).not.toHaveBeenCalled();
+        });
+
+        it("waits for the network before it tries again", async () => {
+            vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+            setUp.next = (db) => db.connect.mockRejectedValue(new Error("no worker"));
+            void bootstrapAppPowerSync();
+
+            await pass(20_000);
+
+            expect(databases[0].connect).toHaveBeenCalledOnce();
+        });
     });
 
     it("tells nothing when it fails because the local data closed", async () => {

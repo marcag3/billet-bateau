@@ -1,7 +1,7 @@
 import { watch } from "vue";
 import { probeServer, ServerUnreachableError } from "../services/http.client";
 import { needsServerAnswer } from "./sync-health";
-import { recordSyncFacts, syncFacts } from "./sync-health-state";
+import { hasConnectionFailed, recordSyncFacts, syncFacts } from "./sync-health-state";
 
 /** As often as PowerSync tries again. */
 const ASK_INTERVAL_MS = 5_000;
@@ -28,13 +28,15 @@ async function doesServerAnswer(): Promise<boolean> {
  * on each attempt, because it keeps its credentials until they expire.
  *
  * PowerSync only sends again what failed once its own service is back: until then, each answer of the app server
- * sends the changes that wait.
+ * sends the changes that wait. It connects again too, if PowerSync gave up.
  *
  * @param requestUpload
+ * @param reconnect
  * @param signal stops asking
  */
 export function watchServerAnswer(
     requestUpload: () => void,
+    reconnect: () => void,
     signal: AbortSignal,
 ): void {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -54,6 +56,9 @@ export function watchServerAnswer(
 
         if (syncFacts.value.serverAnswers !== serverAnswers) {
             recordSyncFacts({ serverAnswers });
+        }
+        if (serverAnswers && hasConnectionFailed()) {
+            reconnect();
         }
         if (serverAnswers && hasUploadToRequest()) {
             requestUpload();

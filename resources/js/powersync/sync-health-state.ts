@@ -7,7 +7,7 @@ import {
     outboxPendingCount,
     persistenceUnavailable,
 } from "./powersync-runtime-state";
-import { readSyncError } from "./sync-error";
+import { readSyncError, type SyncError } from "./sync-error";
 import {
     describeSync,
     hasUploadFault,
@@ -77,6 +77,9 @@ export const syncState = computed(() => judgeSync(syncFacts.value, Date.now()));
 
 /** What the header, the menu, the notices and the banner show. */
 export const syncView = computed(() => describeSync(syncState.value));
+
+/** Why PowerSync gave up connecting, which its status never tells: without this, the next status would forget it. */
+let connectionFailure: SyncError | null = null;
 
 let isTrackingBrowserOnline = false;
 let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -188,13 +191,29 @@ watch([outboxPendingCount, hasBootstrappedCollection], () => recordSyncFacts(), 
 
 export function resetSyncFacts(): void {
     clearTimeout(deadlineTimer);
+    connectionFailure = null;
     reportedFacts.value = createReportedFacts();
+}
+
+/** Lasts until PowerSync connects, or tries to by itself. */
+export function recordConnectionFailure(error: unknown): void {
+    connectionFailure = readSyncError(error);
+    recordSyncFacts({ downloadError: connectionFailure });
+}
+
+/** Whether nothing tries to connect any more. */
+export function hasConnectionFailed(): boolean {
+    return connectionFailure !== null;
 }
 
 export function recordSyncStatus(
     status: SyncStatus,
     nowMs: number = Date.now(),
 ): void {
+    if (status.connected === true || status.connecting === true) {
+        connectionFailure = null;
+    }
+
     recordSyncFacts(
         {
             isConnected: status.connected === true,
@@ -204,7 +223,7 @@ export function recordSyncStatus(
             hasSynced: status.hasSynced === true,
             hasUserScopeSynced: isUserScopePrioritySynced(status),
             lastSyncedAt: status.lastSyncedAt,
-            downloadError: readSyncError(status.downloadError),
+            downloadError: readSyncError(status.downloadError) ?? connectionFailure,
             uploadError: readSyncError(status.uploadError),
         },
         nowMs,

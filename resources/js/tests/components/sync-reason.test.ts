@@ -91,7 +91,7 @@ beforeEach(() => {
     trackBrowserOnline();
     hasBootstrappedCollection.value = true;
     watching = new AbortController();
-    watchServerAnswer(requestUpload, watching.signal);
+    watchServerAnswer(requestUpload, vi.fn(), watching.signal);
     const Page = defineComponent({
         setup() {
             const isServerOutOfReach = useServerOutOfReach();

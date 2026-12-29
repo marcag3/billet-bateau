@@ -23,9 +23,8 @@ import {
 import { watchCreatedPrograms } from "./created-programs";
 import { waitForReceivedRows } from "./received-rows";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
-import { readSyncError } from "./sync-error";
 import {
-    recordSyncFacts,
+    recordConnectionFailure,
     recordSyncStatus,
     resetSyncFacts,
     trackBrowserOnline,
@@ -116,7 +115,7 @@ async function requireSessionOf(userId: string): Promise<void> {
 
 /**
  * Never waited for: the local data is enough to work, and the connection may never come. Without a shared worker, as on
- * a phone, `connect()` only ends in the tab that syncs, and another one waits for its turn until that tab closes.
+ * a phone, only one tab syncs: in another one, `connect()` may last until that tab closes.
  *
  * The program is asked for as soon as PowerSync has its sync client, not when it is connected. Any sooner, PowerSync
  * would put the status without connection over the one that the client has just received, and the tab that syncs would
@@ -127,9 +126,10 @@ async function connectToServer(
     userId: string,
     closing: AbortSignal,
 ): Promise<void> {
+    let stopListening: () => void = () => undefined;
     const clientCreated = new Promise<void>((resolve) => {
         // Its public type leaves this out.
-        (db as WebPowerSyncDatabase).connectionManager.registerListener({
+        stopListening = (db as WebPowerSyncDatabase).connectionManager.registerListener({
             syncStreamCreated: () => resolve(),
         });
     });
@@ -144,13 +144,43 @@ async function connectToServer(
         ),
     );
 
-    await Promise.race([clientCreated, connecting]);
+    await Promise.race([clientCreated, connecting]).finally(stopListening);
 
     if (!closing.aborted) {
         runtimeState.setSyncClientReady(true);
         await attachProgramScopeStreamSubscription();
     }
     await connecting;
+}
+
+/**
+ * @returns connects, unless the last try still lasts. PowerSync does not try again by itself when `connect()` rejects:
+ * the sync state then tells it, and `watchServerAnswer()` calls this again
+ */
+function createConnection(
+    db: PowerSyncDatabase,
+    userId: string,
+    closing: AbortSignal,
+): () => Promise<void> {
+    let isTrying = false;
+
+    return async () => {
+        if (isTrying) {
+            return;
+        }
+
+        isTrying = true;
+        try {
+            await connectToServer(db, userId, closing);
+        } catch (error) {
+            if (!closing.aborted) {
+                console.error("PowerSync connection failed:", error);
+                recordConnectionFailure(error);
+            }
+        } finally {
+            isTrying = false;
+        }
+    };
 }
 
 async function showProgramsOnceRead(db: PowerSyncDatabase): Promise<void> {
@@ -309,7 +339,8 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     watchCreatedPrograms(db, watchers.signal);
     watchUploadNotices(db, watchers.signal);
     watchUploadQueueBlock(db, watchers.signal);
-    watchServerAnswer(() => requestUpload(db), watchers.signal);
+    const connect = createConnection(db, authenticatedUserId, watchers.signal);
+    watchServerAnswer(() => requestUpload(db), () => void connect(), watchers.signal);
     watchSyncFailures(watchers.signal);
 
     await attachProgramScopeStreamSubscription();
@@ -318,14 +349,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     runtimeState.hasUnreadableRows.value = false;
     applyCurrentPowerSyncStatus(db);
 
-    const closing = watchers.signal;
-    connectToServer(db, authenticatedUserId, closing).catch((error: unknown) => {
-        if (!closing.aborted) {
-            console.error("PowerSync connection failed:", error);
-            // PowerSync does not try again. The sync state tells it, and reports it.
-            recordSyncFacts({ downloadError: readSyncError(error) });
-        }
-    });
+    void connect();
 }
 
 async function startAppPowerSync(): Promise<void> {
