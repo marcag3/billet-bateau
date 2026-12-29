@@ -21,20 +21,6 @@ export function isLazyChunkLoadError(error: unknown): boolean {
     );
 }
 
-async function clearAppRuntimeCaches(): Promise<void> {
-    if (!("caches" in window)) {
-        return;
-    }
-
-    const cacheNames = await caches.keys();
-
-    await Promise.all(
-        cacheNames
-            .filter((name) => name.startsWith("app-"))
-            .map((name) => caches.delete(name)),
-    );
-}
-
 /** The public pages have none, and must leave the one of the staff app alone. */
 async function findServiceWorkerOf(
     address: string,
@@ -57,8 +43,8 @@ export function loadAddress(address: string): void {
 }
 
 /**
- * Loads the app again, at most twice in a row. The second time, it first empties the caches: only the server can
- * fill them again, so never without it.
+ * Loads the app again, at most twice in a row. The second time, it first looks for a new version, so never without the
+ * server.
  *
  * @returns whether the app is loading again
  */
@@ -80,7 +66,6 @@ export async function reloadForMissingChunk(
             } catch {
                 return false;
             }
-            await clearAppRuntimeCaches();
         }
         sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "2");
     } else {

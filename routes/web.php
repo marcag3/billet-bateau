@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\AppServiceWorkerConfigController;
+use App\Http\Controllers\AppPageController;
 use App\Http\Controllers\Auth\GoogleOAuthController;
 use App\Http\Controllers\Auth\InstallController;
 use App\Http\Controllers\Auth\PasswordResetController;
@@ -11,16 +11,9 @@ use App\Http\Middleware\EnsureApplicationIsInstalled;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', EnsureApplicationIsInstalled::class])->group(function (): void {
-    Route::get('/app/sw-config.json', AppServiceWorkerConfigController::class)
-        ->name('app.sw-config');
+    Route::get('/app/invite/{token}', AppPageController::class)->where('token', '[A-Za-z0-9]{64}')->name('app.invite');
 
-    Route::get('/app/invite/{token}', function () {
-        return view('app');
-    })->where('token', '[A-Za-z0-9]{64}')->name('app.invite');
-
-    Route::get('/app/confirm-email/{token}', function () {
-        return view('app');
-    })->where('token', '[A-Za-z0-9]{64}')->name('app.confirm-email');
+    Route::get('/app/confirm-email/{token}', AppPageController::class)->where('token', '[A-Za-z0-9]{64}')->name('app.confirm-email');
 
     Route::middleware('throttle:120,1,invitation')->group(function (): void {
         Route::get('/invite/{token}', [ProgramInvitationAcceptController::class, 'show'])
@@ -57,29 +50,19 @@ Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void 
     });
 });
 
-Route::get('/app/setup', function () {
-    return view('app');
-})->name('app.setup');
+Route::get('/app/setup', AppPageController::class)->name('app.setup');
 
 Route::middleware(EnsureApplicationIsInstalled::class)->group(function (): void {
-    Route::get('/app/login', function () {
-        return view('app');
-    })->name('app.login');
+    Route::get('/app/login', AppPageController::class)->name('app.login');
 
-    Route::get('/app/forgot-password', function () {
-        return view('app');
-    })->name('app.forgot-password');
+    Route::get('/app/forgot-password', AppPageController::class)->name('app.forgot-password');
 
-    Route::get('/app/reset-password', function () {
-        return view('app');
-    })->name('app.reset-password');
+    Route::get('/app/reset-password', AppPageController::class)->name('app.reset-password');
 });
 
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
-    Route::get('/app/{any?}', function () {
-        return view('app');
-    })->where('any', '.*');
+    Route::get('/app/{any?}', AppPageController::class)->where('any', '.*');
 });
 
 Route::get('/programs/{identifier}', [PublicPageController::class, 'program'])->name('public.program');

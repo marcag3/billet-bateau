@@ -70,29 +70,25 @@ describe("pwa", () => {
         function stubBrowser() {
             const reload = vi.fn();
             const assign = vi.fn();
-            const deleteCache = vi.fn().mockResolvedValue(true);
-            const keys = vi.fn().mockResolvedValue(["app-shell-old", "other"]);
+            const update = vi.fn().mockResolvedValue(undefined);
             vi.stubGlobal("location", { href, reload, assign });
-            vi.stubGlobal("caches", { keys, delete: deleteCache });
             vi.stubGlobal("navigator", {
                 serviceWorker: {
-                    getRegistration: vi.fn().mockResolvedValue({
-                        update: vi.fn().mockResolvedValue(undefined),
-                    }),
+                    getRegistration: vi.fn().mockResolvedValue({ update }),
                 },
             });
 
-            return { reload, assign, deleteCache };
+            return { reload, assign, update };
         }
 
         it("reloads once for stale chunk errors", async () => {
-            const { reload, deleteCache } = stubBrowser();
+            const { reload, update } = stubBrowser();
 
             expect(
                 await reloadForMissingChunk(href, { isServerAnswering: true }),
             ).toBe(true);
             expect(reload).toHaveBeenCalledOnce();
-            expect(deleteCache).not.toHaveBeenCalled();
+            expect(update).not.toHaveBeenCalled();
             expect(sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY)).toBe("1");
         });
 
@@ -117,8 +113,8 @@ describe("pwa", () => {
             expect(reload).not.toHaveBeenCalled();
         });
 
-        it("escalates on second stale chunk error by clearing caches", async () => {
-            const { reload, deleteCache } = stubBrowser();
+        it("looks for a new version on the second stale chunk error", async () => {
+            const { reload, update } = stubBrowser();
             sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "1");
 
             expect(
@@ -126,12 +122,12 @@ describe("pwa", () => {
             ).toBe(true);
 
             expect(reload).toHaveBeenCalledOnce();
-            expect(deleteCache).toHaveBeenCalledExactlyOnceWith("app-shell-old");
+            expect(update).toHaveBeenCalledOnce();
             expect(sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY)).toBe("2");
         });
 
-        it("leaves the caches of the staff app alone on a public page, which no service worker covers", async () => {
-            const { reload, deleteCache } = stubBrowser();
+        it("also reloads a second time on a public page, which no service worker covers", async () => {
+            const { reload } = stubBrowser();
             vi.mocked(navigator.serviceWorker.getRegistration).mockResolvedValue(
                 undefined,
             );
@@ -140,11 +136,10 @@ describe("pwa", () => {
             await reloadForMissingChunk(href, { isServerAnswering: true });
 
             expect(reload).toHaveBeenCalledOnce();
-            expect(deleteCache).not.toHaveBeenCalled();
         });
 
-        it("keeps the caches when the network drops before the new version is found", async () => {
-            const { reload, deleteCache } = stubBrowser();
+        it("stays on the page when the network drops before the new version is found", async () => {
+            const { reload } = stubBrowser();
             vi.mocked(navigator.serviceWorker.getRegistration).mockResolvedValue({
                 update: vi.fn().mockRejectedValue(new TypeError("Failed to update")),
             } as unknown as ServiceWorkerRegistration);
@@ -155,11 +150,10 @@ describe("pwa", () => {
             ).toBe(false);
 
             expect(reload).not.toHaveBeenCalled();
-            expect(deleteCache).not.toHaveBeenCalled();
         });
 
-        it("never clears the caches without the server, which alone can fill them again", async () => {
-            const { reload, deleteCache } = stubBrowser();
+        it("does not reload a second time without the server, which alone has a new version", async () => {
+            const { reload } = stubBrowser();
             sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, "1");
 
             expect(
@@ -167,7 +161,6 @@ describe("pwa", () => {
             ).toBe(false);
 
             expect(reload).not.toHaveBeenCalled();
-            expect(deleteCache).not.toHaveBeenCalled();
         });
     });
 

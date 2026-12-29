@@ -1,12 +1,12 @@
 import Api from './Api'
 import Auth from './Auth'
-import AppServiceWorkerConfigController from './AppServiceWorkerConfigController'
+import AppPageController from './AppPageController'
 import PublicPageController from './PublicPageController'
 
 const Controllers = {
     Api: Object.assign(Api, Api),
     Auth: Object.assign(Auth, Auth),
-    AppServiceWorkerConfigController: Object.assign(AppServiceWorkerConfigController, AppServiceWorkerConfigController),
+    AppPageController: Object.assign(AppPageController, AppPageController),
     PublicPageController: Object.assign(PublicPageController, PublicPageController),
 }
 

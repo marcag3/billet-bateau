@@ -1,7 +1,7 @@
 import { shallowRef } from "vue";
 import type { RouteLocationNormalized, Router } from "vue-router";
-import { swConfig } from "../routes/app";
-import { probeServer, ServerUnreachableError } from "../services/http.client";
+import { fetchFromServer, isGatewayStatus, ServerUnreachableError } from "../services/http.client";
+import { APP_PAGE_HEADER } from "./constants";
 import {
     clearChunkReloadGuard,
     isChunkStored,
@@ -26,16 +26,27 @@ const PROBE_TIMEOUT_MS = 5_000;
 export const pageLoadFailure = shallowRef<PageLoadFailure | null>(null);
 
 /**
- * Whether the app itself answers, rather than a gateway or the login page of a Wi-Fi. The browser gives the same error
- * for a script that a new version replaced and for a network that is cut. The service worker does not store this address.
+ * What a load of this address would show: the page of the server, something else that answers in its place, such as an
+ * error or the login page of a Wi-Fi, or nothing. Only then does the service worker open the page stored on the device:
+ * see `respondWithShell()`. It leaves this request alone, which is not a page load.
+ *
+ * The browser gives the same error for a script that a new version replaced and for a network that is cut.
  */
-async function isServerAnswering(): Promise<boolean> {
+async function askForPage(address: string): Promise<"page" | "other" | "nothing"> {
     try {
-        await probeServer(swConfig.url(), PROBE_TIMEOUT_MS);
+        const answer = await fetchFromServer(address, {
+            cache: "no-store",
+            headers: { Accept: "text/html" },
+            signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+        });
 
-        return true;
+        if (isGatewayStatus(answer.status)) {
+            return "nothing";
+        }
+
+        return answer.ok && answer.headers.has(APP_PAGE_HEADER) ? "page" : "other";
     } catch {
-        return false;
+        return "nothing";
     }
 }
 
@@ -71,8 +82,9 @@ export function registerLazyChunkReloadHandlers(router: Router): void {
         error: unknown,
     ): Promise<void> {
         const address = router.resolve(to.fullPath).href;
-        const isAnswering = await isServerAnswering();
-        const canLoad = isAnswering || (await isChunkStored(address, error));
+        const answer = await askForPage(address);
+        const isAnswering = answer === "page";
+        const canLoad = isAnswering || (answer === "nothing" && (await isChunkStored(address, error)));
 
         // Someone may have opened another page meanwhile.
         if (to !== requested) {
@@ -100,7 +112,7 @@ export function registerLazyChunkReloadHandlers(router: Router): void {
         // The browser does not ask again for a script that failed, or that it still waits for: only a page load does.
         if (
             pageLoadFailure.value?.address === to.fullPath &&
-            (await isServerAnswering())
+            (await askForPage(router.resolve(to.fullPath).href)) === "page"
         ) {
             if (to === requested) {
                 loadAddress(router.resolve(to.fullPath).href);
@@ -158,7 +170,7 @@ export function registerLazyChunkReloadHandlers(router: Router): void {
 
 /** For a script that belongs to no page. */
 async function reloadIfStale(): Promise<void> {
-    if (await isServerAnswering()) {
+    if ((await askForPage(window.location.href)) === "page") {
         await reloadForMissingChunk(window.location.href, { isServerAnswering: true });
     }
 }

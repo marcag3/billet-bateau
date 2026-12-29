@@ -1,3 +1,10 @@
+/**
+ * The server puts it on its pages: `staff` on the page of the staff app, `public` on those of the public site. Nothing
+ * else has it, such as an error or the login page of a Wi-Fi.
+ */
+export const APP_PAGE_HEADER = "X-App-Page";
+export const STAFF_PAGE = "staff";
+
 export const APP_SERVICE_WORKER_SCRIPT_URL = "/build/app-sw.js";
 export const APP_SERVICE_WORKER_SCOPE = "/app/";
 

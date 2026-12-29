@@ -5,7 +5,6 @@ import {
     mediaPublicBaseUrl,
     readAppMediaConfigFromMeta,
     resetAppMediaConfig,
-    trustedImageOrigins,
 } from '../../utilities/media-config';
 
 function setMetaConfig(payload: Record<string, unknown>): void {
@@ -23,18 +22,15 @@ describe('media-config', () => {
         resetAppMediaConfig();
     });
 
-    it('reads public base url and trusted origins from meta', () => {
+    it('reads public base url from meta', () => {
         setMetaConfig({
             publicBaseUrl: 'https://cdn.example/app',
-            trustedImageOrigins: ['https://cdn.example'],
         });
 
         expect(readAppMediaConfigFromMeta()).toEqual({
             publicBaseUrl: 'https://cdn.example/app',
-            trustedImageOrigins: ['https://cdn.example'],
         });
         expect(mediaPublicBaseUrl()).toBe('https://cdn.example/app');
-        expect(trustedImageOrigins()).toEqual(['https://cdn.example']);
         expect(getAppMediaConfig()).not.toBeNull();
     });
 });

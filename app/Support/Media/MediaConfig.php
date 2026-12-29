@@ -17,7 +17,7 @@ final class MediaConfig
     }
 
     /**
-     * Origins allowed for cross-origin image caching in the app service worker.
+     * Origins of the images of the app, for its Content Security Policy and for the service worker, which stores them.
      *
      * @return list<string>
      */
@@ -55,13 +55,12 @@ final class MediaConfig
     }
 
     /**
-     * @return array{publicBaseUrl: string, trustedImageOrigins: list<string>}
+     * @return array{publicBaseUrl: string}
      */
-    public static function serviceWorkerPayload(): array
+    public static function spaPayload(): array
     {
         return [
             'publicBaseUrl' => self::publicBaseUrl(),
-            'trustedImageOrigins' => self::trustedImageOrigins(),
         ];
     }
 }

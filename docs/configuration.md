@@ -90,7 +90,7 @@ Dev: copy `.env.example` → `.env`, which works as it is, then run `composer se
 | `CSP_ENFORCE`                  | `false` (reported in the browser console only) | `config/csp.php` |
 | `VITE_SENTRY_RELEASE`          | image `github.sha`      | `resources/js/sentry.ts` |
 | `VITE_SENTRY_SEND_DEFAULT_PII` | `false`; build argument of the image | `resources/js/sentry.ts` (`true` sends IP addresses, cookies and request bodies) |
-| `MEDIA_TRUSTED_ORIGINS`        | —                       | `config/media.php` (extra SW image origins) |
+| `MEDIA_TRUSTED_ORIGINS`        | —                       | `config/media.php` (extra origins of photos: the pages may show them, by the Content Security Policy, and devices keep them from the next version that they install) |
 
 Apart from those that Compose sets in the containers, the other variables that `config/*.php` reads are standard ones of Laravel and its packages.
 

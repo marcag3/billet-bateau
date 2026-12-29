@@ -339,18 +339,21 @@ export async function readServerAnswer(url: string, response: Response): Promise
     return payload;
 }
 
+/** The health route of Laravel, which answers in JSON: no session, no database. */
+const HEALTH_URL = '/up';
+
 /**
- * Asks for a small JSON of the app, past the cache of the browser, to know whether the app answers. Rejects with a
+ * Asks the server for its health, past the cache of the browser, to know whether the app answers. Rejects with a
  * `ServerUnreachableError` when nothing does, or something else, and with a `JsonRequestError` when the server fails.
  */
-export async function probeServer(url: string, timeoutMs: number): Promise<void> {
-    const response = await fetchFromServer(url, {
+export async function probeServer(timeoutMs: number): Promise<void> {
+    const response = await fetchFromServer(HEALTH_URL, {
         cache: 'no-store',
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(timeoutMs),
     });
 
-    await readServerAnswer(url, response);
+    await readServerAnswer(HEALTH_URL, response);
 }
 
 export async function requestJson(url: string, options: JsonRequestOptions = {}): Promise<Record<string, unknown>> {

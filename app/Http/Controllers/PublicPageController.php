@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\Program;
 use App\Support\SharingPreview;
-use Illuminate\Contracts\View\View;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * The pages of the public app, which all have the same HTML except for their sharing preview.
  */
 class PublicPageController extends Controller
 {
-    public function show(Request $request): View
+    public function show(Request $request): Response
     {
         return $this->page($request->is('/') ? SharingPreview::home() : SharingPreview::general());
     }
@@ -21,7 +21,7 @@ class PublicPageController extends Controller
     /**
      * A program that guests cannot open answers like one that does not exist.
      */
-    public function program(string $identifier): View
+    public function program(string $identifier): Response
     {
         $program = $this->publishedProgram($identifier);
 
@@ -42,8 +42,9 @@ class PublicPageController extends Controller
         }
     }
 
-    private function page(SharingPreview $preview): View
+    private function page(SharingPreview $preview): Response
     {
-        return view('public', ['preview' => $preview]);
+        return response()->view('public', ['preview' => $preview])
+            ->header(AppPageController::PAGE_HEADER, 'public');
     }
 }

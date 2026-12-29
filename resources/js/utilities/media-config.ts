@@ -2,7 +2,6 @@ import { ref } from 'vue';
 
 export type AppMediaConfig = {
     publicBaseUrl: string;
-    trustedImageOrigins: string[];
 };
 
 /** Bumped when media config is loaded so banner URLs recompute. */
@@ -24,13 +23,8 @@ function parseAppMediaConfig(raw: unknown): AppMediaConfig | null {
     const record = raw as Record<string, unknown>;
     const publicBaseUrl =
         typeof record.publicBaseUrl === 'string' ? normalizeBaseUrl(record.publicBaseUrl) : '';
-    const trustedImageOrigins = Array.isArray(record.trustedImageOrigins)
-        ? record.trustedImageOrigins
-              .map((origin) => (typeof origin === 'string' ? origin.trim() : ''))
-              .filter((origin) => origin.length > 0)
-        : [];
 
-    return { publicBaseUrl, trustedImageOrigins };
+    return { publicBaseUrl };
 }
 
 function configFromViteMediaPublicBaseUrl(): AppMediaConfig | null {
@@ -39,19 +33,7 @@ function configFromViteMediaPublicBaseUrl(): AppMediaConfig | null {
         return null;
     }
 
-    const publicBaseUrl = normalizeBaseUrl(base);
-    let trustedImageOrigins: string[] = [];
-
-    try {
-        const origin = new URL(publicBaseUrl).origin;
-        if (origin.length > 0) {
-            trustedImageOrigins = [origin];
-        }
-    } catch {
-        trustedImageOrigins = [];
-    }
-
-    return { publicBaseUrl, trustedImageOrigins };
+    return { publicBaseUrl: normalizeBaseUrl(base) };
 }
 
 export function readAppMediaConfigFromMeta(): AppMediaConfig | null {
@@ -94,8 +76,4 @@ export function resetAppMediaConfig(): void {
 
 export function mediaPublicBaseUrl(): string {
     return getAppMediaConfig()?.publicBaseUrl ?? '';
-}
-
-export function trustedImageOrigins(): string[] {
-    return getAppMediaConfig()?.trustedImageOrigins ?? [];
 }

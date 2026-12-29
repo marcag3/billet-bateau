@@ -139,7 +139,7 @@ it('neither loads forever nor says that there is no program when the list could 
 });
 
 it('names each program while its banner loads, and when no picture can be loaded', async () => {
-    setAppMediaConfig({ publicBaseUrl: 'https://media.example', trustedImageOrigins: [] });
+    setAppMediaConfig({ publicBaseUrl: 'https://media.example' });
     isListReceived.value = true;
     const page = openPage([
         { id: 'program-1', name: 'Essai local', description: 'Au départ du quai', banner_object_key: 'uploads/x.jpg' },

@@ -19,11 +19,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Extra trusted image origins (service worker)
+    | Extra trusted image origins
     |--------------------------------------------------------------------------
     |
     | Comma-separated browser origins (scheme + host + optional port) in addition
-    | to the origin derived from `public_base_url`. Rarely needed.
+    | to the origin derived from `public_base_url`. Rarely needed. Each page allows
+    | them in its Content Security Policy (`img-src`), and the service worker keeps
+    | their photos on the device, from the next version that it installs.
     |
     */
     'trusted_origins' => env('MEDIA_TRUSTED_ORIGINS'),

@@ -47,7 +47,7 @@ describe('programBannerPreviewUrlFromObjectKey', () => {
     });
 
     it('returns fallback when key is set but media base is missing', () => {
-        setAppMediaConfig({ publicBaseUrl: '', trustedImageOrigins: [] });
+        setAppMediaConfig({ publicBaseUrl: '' });
         expect(programBannerPreviewUrlFromObjectKey('uploads/x.jpg')).toBe(
             PROGRAM_BANNER_FALLBACK_URL,
         );

@@ -1,50 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 /**
-* @see \App\Http\Controllers\AppServiceWorkerConfigController::__invoke
-* @see app/Http/Controllers/AppServiceWorkerConfigController.php:12
-* @route '/app/sw-config.json'
-*/
-export const swConfig = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
-    url: swConfig.url(options),
-    method: 'get',
-})
-
-swConfig.definition = {
-    methods: ["get","head"],
-    url: '/app/sw-config.json',
-} satisfies RouteDefinition<["get","head"]>
-
-/**
-* @see \App\Http\Controllers\AppServiceWorkerConfigController::__invoke
-* @see app/Http/Controllers/AppServiceWorkerConfigController.php:12
-* @route '/app/sw-config.json'
-*/
-swConfig.url = (options?: RouteQueryOptions) => {
-    return swConfig.definition.url + queryParams(options)
-}
-
-/**
-* @see \App\Http\Controllers\AppServiceWorkerConfigController::__invoke
-* @see app/Http/Controllers/AppServiceWorkerConfigController.php:12
-* @route '/app/sw-config.json'
-*/
-swConfig.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
-    url: swConfig.url(options),
-    method: 'get',
-})
-
-/**
-* @see \App\Http\Controllers\AppServiceWorkerConfigController::__invoke
-* @see app/Http/Controllers/AppServiceWorkerConfigController.php:12
-* @route '/app/sw-config.json'
-*/
-swConfig.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
-    url: swConfig.url(options),
-    method: 'head',
-})
-
-/**
-* @see routes/web.php:17
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/invite/{token}'
 */
 export const invite = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -58,7 +15,8 @@ invite.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:17
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/invite/{token}'
 */
 invite.url = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -84,7 +42,8 @@ invite.url = (args: { token: string | number } | [token: string | number ] | str
 }
 
 /**
-* @see routes/web.php:17
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/invite/{token}'
 */
 invite.get = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -93,7 +52,8 @@ invite.get = (args: { token: string | number } | [token: string | number ] | str
 })
 
 /**
-* @see routes/web.php:17
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/invite/{token}'
 */
 invite.head = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -102,7 +62,8 @@ invite.head = (args: { token: string | number } | [token: string | number ] | st
 })
 
 /**
-* @see routes/web.php:21
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/confirm-email/{token}'
 */
 export const confirmEmail = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -116,7 +77,8 @@ confirmEmail.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:21
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/confirm-email/{token}'
 */
 confirmEmail.url = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -142,7 +104,8 @@ confirmEmail.url = (args: { token: string | number } | [token: string | number ]
 }
 
 /**
-* @see routes/web.php:21
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/confirm-email/{token}'
 */
 confirmEmail.get = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -151,7 +114,8 @@ confirmEmail.get = (args: { token: string | number } | [token: string | number ]
 })
 
 /**
-* @see routes/web.php:21
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/confirm-email/{token}'
 */
 confirmEmail.head = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -160,7 +124,8 @@ confirmEmail.head = (args: { token: string | number } | [token: string | number 
 })
 
 /**
-* @see routes/web.php:60
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/setup'
 */
 export const setup = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -174,7 +139,8 @@ setup.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:60
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/setup'
 */
 setup.url = (options?: RouteQueryOptions) => {
@@ -182,7 +148,8 @@ setup.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:60
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/setup'
 */
 setup.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -191,7 +158,8 @@ setup.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:60
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/setup'
 */
 setup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -200,7 +168,8 @@ setup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:65
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/login'
 */
 export const login = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -214,7 +183,8 @@ login.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:65
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/login'
 */
 login.url = (options?: RouteQueryOptions) => {
@@ -222,7 +192,8 @@ login.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:65
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/login'
 */
 login.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -231,7 +202,8 @@ login.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:65
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/login'
 */
 login.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -240,7 +212,8 @@ login.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:69
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/forgot-password'
 */
 export const forgotPassword = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -254,7 +227,8 @@ forgotPassword.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:69
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/forgot-password'
 */
 forgotPassword.url = (options?: RouteQueryOptions) => {
@@ -262,7 +236,8 @@ forgotPassword.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:69
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/forgot-password'
 */
 forgotPassword.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -271,7 +246,8 @@ forgotPassword.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:69
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/forgot-password'
 */
 forgotPassword.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -280,7 +256,8 @@ forgotPassword.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => 
 })
 
 /**
-* @see routes/web.php:73
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/reset-password'
 */
 export const resetPassword = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -294,7 +271,8 @@ resetPassword.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:73
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/reset-password'
 */
 resetPassword.url = (options?: RouteQueryOptions) => {
@@ -302,7 +280,8 @@ resetPassword.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:73
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/reset-password'
 */
 resetPassword.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -311,7 +290,8 @@ resetPassword.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:73
+* @see \App\Http\Controllers\AppPageController::__invoke
+* @see app/Http/Controllers/AppPageController.php:20
 * @route '/app/reset-password'
 */
 resetPassword.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -320,7 +300,6 @@ resetPassword.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => (
 })
 
 const app = {
-    swConfig: Object.assign(swConfig, swConfig),
     invite: Object.assign(invite, invite),
     confirmEmail: Object.assign(confirmEmail, confirmEmail),
     setup: Object.assign(setup, setup),

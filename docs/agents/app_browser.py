@@ -41,7 +41,7 @@ import uuid
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import async_playwright, expect
 
-__all__ = ["DEMO_NAME", "ORIGIN", "expect", "mails", "re", "run", "sys", "unique"]
+__all__ = ["DEMO_NAME", "ORIGIN", "WIFI_PAGE", "expect", "mails", "re", "run", "sys", "unique"]
 
 ORIGIN = "http://127.0.0.1"
 DEMO_NAME = "Essai local"  # the main program of LocalDemoSeeder, which has a second one: « Essai Paris »
@@ -49,6 +49,7 @@ EMAIL, PASSWORD = "local-demo@example.com", "local-demo"
 MAILPIT = "http://127.0.0.1:8025/api/v1"
 PROFILE = "/tmp/profile"
 SESSIONS = "/sessions"  # kept between two runs by browser.sh
+WIFI_PAGE = "Sign in to this Wi-Fi"
 START_TIMEOUT_MS = 30_000
 ACTION_TIMEOUT_MS = 10_000  # a click on a control that is not there fails early; a slower one passes its own `timeout`
 ROUTER = "document.querySelector('#app-root, #public-root').__vue_app__.config.globalProperties.$router"
@@ -66,7 +67,7 @@ HAS_STARTED = "document.querySelector('#app-root, #public-root')?.__vue_app__ !=
 TO_CHECK = re.compile("[1-9][0-9]* (changements? à vérifier|changes? to check)")  # in the name of the sync button, and in its menu
 SYNCED = re.compile("Synchronisation active|Live sync")  # in the name of the sync button
 PUBLIC_LINKS = json.loads(os.environ.get("PUBLIC_LINKS") or "{}")  # from browser.sh, for a scenario that opens some
-SERVERS = {"app": 80, "sync": 6080}  # their ports on the host
+SERVERS = {"app": 80, "sync": 6080, "photos": 9000}  # their ports on the host
 
 TRIPS = """
     SELECT trips.id, products.name AS product, to_char(trips.scheduled_departure_at AT TIME ZONE programs.timezone, 'YYYY-MM-DD HH24:MI') AS departure,
@@ -80,6 +81,9 @@ TRIPS = """
     WHERE trips.program_id = %s AND trips.scheduled_departure_at > now() - interval '1 day'
     ORDER BY trips.scheduled_departure_at
 """
+
+# What answers in place of the servers. « wifi » is the login page of a Wi-Fi, a success for every address.
+ANSWERS = {"503": ("503 Service Unavailable", "down"), "wifi": ("200 OK", f"<title>{WIFI_PAGE}</title><h1>{WIFI_PAGE}</h1>")}
 
 CADDY = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/config/caddy/server-extra-directives")).read()
 SCOPE = re.search(r'Service-Worker-Allowed "([^"]+)"', CADDY)[1]
@@ -198,12 +202,12 @@ class Network:
     mounted them has none.
     """
 
-    MODES = ("up", "refuse", "hang", "503")
+    MODES = ("up", "refuse", "hang", "503", "wifi")
 
     def __init__(self, servers=SERVERS):
         self.servers = servers
-        self.app = self.sync = "up"
-        self.open = {"app": set(), "sync": set()}
+        self.app = self.sync = self.photos = "up"
+        self.open = {name: set() for name in servers}
         self.ports = {}  # free ones, so that several scenarios can run at once
 
     async def start(self):
@@ -212,12 +216,12 @@ class Network:
             self.ports[name] = server.sockets[0].getsockname()[1]
 
     def set(self, app, sync=None):
-        """Changes the app server, and the sync service with it unless `sync` says otherwise."""
-        for name, mode in (("app", app), ("sync", sync or app)):
+        """Changes the app server, and the sync service with it unless `sync` says otherwise. The photos follow the app."""
+        for name, mode in (("app", app), ("sync", sync or app), ("photos", app)):
             assert mode in self.MODES, mode
             if mode != getattr(self, name):
                 setattr(self, name, mode)
-                for writer in list(self.open[name]):
+                for writer in list(self.open.get(name, ())):
                     writer.close()
 
     async def serve(self, reader, writer, target, name):
@@ -230,9 +234,11 @@ class Network:
             elif mode == "hang":
                 while await reader.read(65536):
                     pass
-            elif mode == "503":
+            elif mode in ANSWERS:
                 await reader.readuntil(b"\r\n\r\n")
-                writer.write(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndown")
+                status, body = ANSWERS[mode]
+                head = f"HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+                writer.write((head + body).encode())
                 await writer.drain()
         except (OSError, asyncio.IncompleteReadError):
             pass
@@ -271,7 +277,8 @@ class App:
         device["device_scale_factor"] = self.scale
         device.pop("default_browser_type", None)
         ports = self.network.ports
-        hosts = f"MAP 127.0.0.1:80 127.0.0.1:{ports['app']}, MAP localhost:6080 127.0.0.1:{ports['sync']}"
+        addresses = {"app": "127.0.0.1:80", "sync": "localhost:6080", "photos": "localhost:9000"}
+        hosts = ", ".join(f"MAP {addresses[name]} 127.0.0.1:{port}" for name, port in ports.items())
         self.context = await self.playwright.chromium.launch_persistent_context(
             self.profile,
             locale=self.locale,

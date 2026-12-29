@@ -98,7 +98,8 @@ export default defineConfig(({ mode }) => {
                     ],
                 },
                 injectManifest: {
-                    globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2,ttf,json,wasm}'],
+                    // No HTML: the service worker takes a page in place of a file for the one of a Wi-Fi, and would never install.
+                    globPatterns: ['**/*.{js,css,ico,png,svg,webp,woff2,ttf,json,wasm}'],
                     // PowerSync / wa-sqlite ships multi-megabyte WASM bundles for the sync worker.
                     maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
                 },

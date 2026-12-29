@@ -17,7 +17,6 @@ describe('mediaObjectPublicUrl', () => {
     it('builds a url from runtime config', () => {
         setAppMediaConfig({
             publicBaseUrl: 'http://localhost:9000/app',
-            trustedImageOrigins: ['http://localhost:9000'],
         });
 
         expect(mediaObjectPublicUrl('uploads/abc.jpg')).toBe(

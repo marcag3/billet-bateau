@@ -8,7 +8,6 @@ const page = { render: () => null };
 
 const fetchMock = vi.fn<(url: string) => Promise<Response>>();
 const location = { href: 'http://127.0.0.1/programs', reload: vi.fn(), assign: vi.fn() };
-const deleteCache = vi.fn(async () => true);
 const matchCache = vi.fn(async (): Promise<Response | undefined> => undefined);
 const loadProfile = vi.fn<() => Promise<typeof page>>();
 let router: Router;
@@ -17,7 +16,8 @@ let stopListening: () => void;
 
 const chunkError = () => new TypeError(`Failed to fetch dynamically imported module: ${CHUNK}`);
 
-const serverAnswers = () => fetchMock.mockImplementation(async () => Response.json({}));
+const appPage = () => new Response('<html>', { headers: { 'X-App-Page': 'staff' } });
+const serverAnswers = () => fetchMock.mockImplementation(async () => appPage());
 const serverIsOut = () =>
     fetchMock.mockImplementation(async () => {
         throw new TypeError('Failed to fetch');
@@ -28,6 +28,23 @@ async function open(address: string): Promise<void> {
     await flushPromises();
 }
 
+async function start(base: string): Promise<void> {
+    router = createRouter({
+        history: createMemoryHistory(base),
+        routes: [
+            { path: '/programs', component: page },
+            { path: '/other', component: async () => page },
+            { path: '/profile', component: loadProfile },
+        ],
+    });
+    const addListener = vi.spyOn(window, 'addEventListener');
+    pwa.registerLazyChunkReloadHandlers(router);
+    const listeners = addListener.mock.calls.map(([type, listener]) => [type, listener] as const);
+    stopListening = () => listeners.forEach(([type, listener]) => window.removeEventListener(type, listener));
+    addListener.mockRestore();
+    await open('/programs');
+}
+
 describe('a page whose script does not load', () => {
     beforeEach(async () => {
         vi.resetModules();
@@ -35,7 +52,7 @@ describe('a page whose script does not load', () => {
         vi.stubGlobal('fetch', fetchMock);
         vi.stubGlobal('location', location);
         vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({ active: {} }) } });
-        vi.stubGlobal('caches', { keys: async () => ['app-shell-local'], delete: deleteCache, match: matchCache });
+        vi.stubGlobal('caches', { match: matchCache });
         sessionStorage.removeItem(GUARD_KEY);
         vi.clearAllMocks();
         matchCache.mockResolvedValue(undefined);
@@ -43,21 +60,8 @@ describe('a page whose script does not load', () => {
             throw chunkError();
         });
 
-        router = createRouter({
-            history: createMemoryHistory(),
-            routes: [
-                { path: '/programs', component: page },
-                { path: '/other', component: async () => page },
-                { path: '/profile', component: loadProfile },
-            ],
-        });
-        const addListener = vi.spyOn(window, 'addEventListener');
         pwa = await import('../../pwa');
-        pwa.registerLazyChunkReloadHandlers(router);
-        const listeners = addListener.mock.calls.map(([type, listener]) => [type, listener] as const);
-        stopListening = () => listeners.forEach(([type, listener]) => window.removeEventListener(type, listener));
-        addListener.mockRestore();
-        await open('/programs');
+        await start('/');
     });
 
     afterEach(() => {
@@ -74,15 +78,31 @@ describe('a page whose script does not load', () => {
             'the login page of a Wi-Fi answers',
             () => fetchMock.mockImplementation(async () => new Response('<html>', { headers: { 'Content-Type': 'text/html' } })),
         ],
-    ])('stays on the current page, with the caches, when %s', async (_case, cut) => {
+    ])('stays on the current page when %s', async (_case, cut) => {
         cut();
 
         await open('/profile');
 
         expect(location.reload).not.toHaveBeenCalled();
         expect(location.assign).not.toHaveBeenCalled();
-        expect(deleteCache).not.toHaveBeenCalled();
         expect(sessionStorage.getItem(GUARD_KEY)).toBeNull();
+        expect(router.currentRoute.value.path).toBe('/programs');
+        expect(pwa.pageLoadFailure.value?.address).toBe('/profile');
+    });
+
+    it.each([
+        ['staff', '/app/'],
+        ['a guest', '/'],
+    ])('stays on the current page of %s when only the health route answers, not the page to load', async (_who, base) => {
+        stopListening();
+        await start(base);
+        fetchMock.mockImplementation(async (url) =>
+            url === `${base}profile` ? new Response('Server Error', { status: 500 }) : Response.json({ status: 'up' }),
+        );
+
+        await open('/profile');
+
+        expect(location.assign).not.toHaveBeenCalled();
         expect(router.currentRoute.value.path).toBe('/programs');
         expect(pwa.pageLoadFailure.value?.address).toBe('/profile');
     });
@@ -126,7 +146,28 @@ describe('a page whose script does not load', () => {
 
         expect(matchCache).toHaveBeenLastCalledWith(CHUNK, { ignoreVary: true });
         expect(location.assign).toHaveBeenCalledExactlyOnceWith('/profile');
-        expect(deleteCache).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['an error of the server', () => new Response('Server Error', { status: 500 })],
+        ['the login page of a Wi-Fi', () => new Response('<html>')],
+    ])('stays on the current page when %s would show in place of the stored page', async (_case, answer) => {
+        fetchMock.mockImplementation(async () => answer());
+        matchCache.mockResolvedValue(new Response());
+
+        await open('/profile');
+
+        expect(location.assign).not.toHaveBeenCalled();
+        expect(pwa.pageLoadFailure.value?.address).toBe('/profile');
+    });
+
+    it('loads the stored page when only the gateway answers', async () => {
+        fetchMock.mockImplementation(async () => new Response('down', { status: 503 }));
+        matchCache.mockResolvedValue(new Response());
+
+        await open('/profile');
+
+        expect(location.assign).toHaveBeenCalledExactlyOnceWith('/profile');
     });
 
     it('loads the page on the next try when its script never answered', async () => {

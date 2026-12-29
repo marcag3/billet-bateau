@@ -3,9 +3,6 @@ import { probeServer, ServerUnreachableError } from "../services/http.client";
 import { needsServerAnswer } from "./sync-health";
 import { recordSyncFacts, syncFacts } from "./sync-health-state";
 
-/** The health route of Laravel: no session, no database. */
-const HEALTH_URL = "/up";
-
 /** As often as PowerSync tries again. */
 const ASK_INTERVAL_MS = 5_000;
 
@@ -17,7 +14,7 @@ const ANSWER_TIMEOUT_MS = 10_000;
  */
 async function doesServerAnswer(): Promise<boolean> {
     try {
-        await probeServer(HEALTH_URL, ANSWER_TIMEOUT_MS);
+        await probeServer(ANSWER_TIMEOUT_MS);
 
         return true;
     } catch (error) {

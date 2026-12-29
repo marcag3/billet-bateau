@@ -15,6 +15,7 @@ The first two need the account of `LocalDemoSeeder` and serve the last build: ru
 Write it in a folder of its own in your scratchpad, then run `docs/agents/browser.sh <scenario.py>` on the host. `docs/agents/app_browser.py` starts with an example, and has the sign-in, the page changes, the state of the sync, the network and the emails. Several scenarios can run at once.
 
 - `app.network.set("refuse")` cuts everything, `set("up", "refuse")` only the sync service. The browser still believes it is online: `await app.go_offline()` is a phone without network, once the app is ready to start without one, and `go_online()` brings it back.
+- `app.network.set("wifi")` is a Wi-Fi that asks to sign in: its page answers with a success in place of the servers, for every address, with the title `WIFI_PAGE`.
 - To block the queue: `await app.context.route("**/api/powersync/upload", lambda route: route.fulfill(status=500))`, then `app.context.unroute(…)` with the same address.
 - `await app.fail_writes("booking_tickets")` makes the local database refuse the writes to this table, and `fail_writes(None)` accepts them again.
 - `await app.hold_writes("bookings")` is a slow save: act, `await app.wait_until_held()`, look at the page, then `await app.release_writes()`.
