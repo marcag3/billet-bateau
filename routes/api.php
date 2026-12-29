@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\PublicProgramController;
 use App\Http\Controllers\Auth\EmailChangeController;
 use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\Auth\SessionController;
+use App\Http\Middleware\EnsureLocalDataOwner;
 use Illuminate\Support\Facades\Route;
 
 // Each limit names its counter, its third argument: without one, all of them count together.
@@ -103,12 +104,14 @@ Route::middleware(['web', 'throttle:60,1,session'])->group(function (): void {
 });
 
 Route::middleware(['web', 'auth:sanctum'])->group(function (): void {
-    Route::get('/powersync/credentials', PowerSyncCredentialsController::class)
-        ->middleware('throttle:60,1,powersync-credentials')
-        ->name('api.powersync.credentials');
-    Route::post('/powersync/upload', PowerSyncUploadController::class)
-        ->middleware('throttle:60,1,powersync-upload')
-        ->name('api.powersync.upload');
+    Route::middleware(EnsureLocalDataOwner::class)->prefix('powersync')->group(function (): void {
+        Route::get('/credentials', PowerSyncCredentialsController::class)
+            ->middleware('throttle:60,1,powersync-credentials')
+            ->name('api.powersync.credentials');
+        Route::post('/upload', PowerSyncUploadController::class)
+            ->middleware('throttle:60,1,powersync-upload')
+            ->name('api.powersync.upload');
+    });
     Route::post('/presign-upload', [PresignUploadController::class, 'presignUpload'])
         ->middleware('throttle:20,1,photo-upload')
         ->name('api.presign-upload');

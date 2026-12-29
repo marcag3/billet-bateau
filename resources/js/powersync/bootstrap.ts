@@ -1,7 +1,10 @@
 import * as Sentry from "@sentry/vue";
 import type { PowerSyncDatabase } from "@powersync/web";
 import { useAuthStore } from "../store/auth.store";
-import { createAppPowerSyncConnector } from "../services/powersync.connector";
+import {
+    createAppPowerSyncConnector,
+    otherOwnerError,
+} from "../services/powersync.connector";
 import { wirePowerSyncCollections } from "./collections.registry";
 import { requestUpload, watchOutbox } from "./outbox";
 import {
@@ -18,7 +21,6 @@ import {
 import { watchCreatedPrograms } from "./created-programs";
 import { waitForReceivedRows } from "./received-rows";
 import { isUserScopePrioritySynced } from "./user-scope-sync-status";
-import { AppServerSyncError } from "./sync-error";
 import {
     recordSyncStatus,
     resetSyncFacts,
@@ -104,10 +106,7 @@ async function requireSessionOf(userId: string): Promise<void> {
     }
 
     if (!authStore.isAuthenticated || authStore.localUserId() !== userId) {
-        throw new AppServerSyncError(
-            "session",
-            "The session is not the one of the owner of the local data.",
-        );
+        throw otherOwnerError();
     }
 }
 
@@ -120,7 +119,14 @@ async function connectToServer(
     closing: AbortSignal,
 ): Promise<void> {
     const connecting = db.connect(
-        createAppPowerSyncConnector(() => requireSessionOf(userId), closing),
+        createAppPowerSyncConnector(
+            {
+                ownerId: userId,
+                require: () => requireSessionOf(userId),
+                follow: () => useAuthStore().verifySession(),
+            },
+            closing,
+        ),
     );
 
     if (useAuthStore().offlineOwnerId !== null) {
@@ -241,16 +247,22 @@ export async function countUnsentWrites(): Promise<number> {
         return 0;
     }
 
+    // Not in its turn: a start keeps it until the connection, which may never come.
+    const openDatabase = runtimeState.powerSyncDbRef.value;
+    if (openDatabase !== null) {
+        return (await openDatabase.getUploadQueueStats()).count;
+    }
+
     let unsentCount = 0;
 
     await runInTurn(async () => {
-        const openDatabase = runtimeState.powerSyncDbRef.value;
-        const db = openDatabase ?? (await openAppDatabase());
+        const startedDatabase = runtimeState.powerSyncDbRef.value;
+        const db = startedDatabase ?? (await openAppDatabase());
 
         try {
             unsentCount = (await db.getUploadQueueStats()).count;
         } finally {
-            if (openDatabase === null) {
+            if (startedDatabase === null) {
                 await db.close();
             }
         }

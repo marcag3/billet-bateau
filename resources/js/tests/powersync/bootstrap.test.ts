@@ -449,6 +449,25 @@ describe("a tab that did not hear of another person", () => {
         expect(useAuthStore().localUserId()).toBe("user-b");
         vi.unstubAllGlobals();
     });
+
+    it("follows the next person as soon as the server refuses the data of the first one", async () => {
+        const fetch = vi.fn(async (url: string, _init?: RequestInit) =>
+            url.endsWith("/me")
+                ? Response.json({ user: { id: "user-b" } })
+                : Response.json({ message: "This data belongs to someone else." }, { status: 409 }),
+        );
+        vi.stubGlobal("fetch", fetch);
+        await bootstrapAppPowerSync();
+        const connector = databases[0].connect.mock.calls[0][0];
+
+        await expect(connector.fetchCredentials()).rejects.toThrow();
+
+        const [, credentialsRequest] = fetch.mock.calls.find(([url]) => url.includes("credentials"))!;
+        expect(credentialsRequest?.headers).toMatchObject({ "X-Local-Data-Owner": "user-a" });
+        expect(useAuthStore().localUserId()).toBe("user-b");
+        await vi.waitFor(() => expect(currentUserIdRef.value).toBe("user-b"));
+        vi.unstubAllGlobals();
+    });
 });
 
 describe("the list of programs", () => {
@@ -553,6 +572,19 @@ describe("the count of the unsent writes", () => {
 
         expect(databases).toHaveLength(1);
         expect(databases[0].close).not.toHaveBeenCalled();
+    });
+
+    it("does not wait for the connection of an open database", async () => {
+        setUp.next = (db) => {
+            db.connect.mockReturnValue(new Promise(() => undefined));
+            db.getUploadQueueStats.mockResolvedValue({ count: 2 });
+        };
+        vi.useFakeTimers();
+        void bootstrapAppPowerSync();
+        await vi.waitFor(() => expect(databases[0]?.connect).toHaveBeenCalled());
+
+        await expect(Promise.race([countUnsentWrites(), Promise.resolve().then(flushPromises).then(() => "still waiting")])).resolves.toBe(2);
+        await vi.advanceTimersByTimeAsync(10_000);
     });
 
     it("opens nothing on a device without local data", async () => {

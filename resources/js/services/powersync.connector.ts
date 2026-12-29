@@ -6,8 +6,8 @@ import {
     type PowerSyncBackendConnector,
 } from "@powersync/common";
 import { credentials, upload } from "../routes/api/powersync";
-import { requestJson } from "./http.client";
-import { toAppServerSyncError } from "../powersync/sync-error";
+import { JsonRequestError, requestJson } from "./http.client";
+import { AppServerSyncError, toAppServerSyncError } from "../powersync/sync-error";
 import { recordUploadNotices } from "../powersync/upload-notices";
 import {
     clearUploadBlock,
@@ -68,11 +68,40 @@ function rethrowForPowerSync(error: unknown): never {
     throw toAppServerSyncError(error);
 }
 
+/** The session of the browser, for the local data that is open. */
+export type OwnerSession = {
+    /** Whose local data it is. The server refuses a request that comes with the session of someone else. */
+    ownerId: string;
+    /** Rejects when this tab knows that the session is not theirs. */
+    require: () => Promise<void>;
+    /** Asks who has the session now, after the server refused, and follows them. */
+    follow: () => Promise<unknown>;
+};
+
+/** Read by `EnsureLocalDataOwner` on the server. */
+const OWNER_HEADER = "X-Local-Data-Owner";
+
+/** The status of its refusal. */
+const OTHER_OWNER_STATUS = 409;
+
+export function otherOwnerError(options?: ErrorOptions): AppServerSyncError {
+    return new AppServerSyncError(
+        "session",
+        "The session is not the one of the owner of the local data.",
+        options,
+    );
+}
+
+type ExchangeRequest = {
+    method: "GET" | "POST";
+    headers?: Record<string, string>;
+    body?: string;
+};
+
 /** All that PowerSync waits for from the app server. */
 type Exchange = {
-    /** Rejects unless the session belongs to the user whose data is open. */
     requireSession: () => Promise<void>;
-    request: typeof requestJson;
+    request: (url: string, options: ExchangeRequest) => ReturnType<typeof requestJson>;
     hasEnded: () => boolean;
 };
 
@@ -81,7 +110,7 @@ type Exchange = {
  * is waited for any more. The check of the session and the renewal of the CSRF token go on for the others who asked.
  */
 function createExchange(
-    requireSession: () => Promise<void>,
+    session: OwnerSession,
     closing: AbortSignal,
 ): Exchange {
     async function untilClosing<T>(ask: () => Promise<T>): Promise<T> {
@@ -102,12 +131,29 @@ function createExchange(
         }
     }
 
+    /** Only the server knows whose session a request arrives with: someone may sign in, here or in another tab, while it leaves. */
+    async function requestAsOwner(url: string, options: ExchangeRequest): ReturnType<typeof requestJson> {
+        try {
+            return await requestJson(url, {
+                ...options,
+                headers: { ...options.headers, [OWNER_HEADER]: session.ownerId },
+                withCsrf: true,
+                signal: closing,
+            });
+        } catch (error) {
+            if (!(error instanceof JsonRequestError) || error.status !== OTHER_OWNER_STATUS) {
+                throw error;
+            }
+
+            // Without an answer, the next attempt is refused too, and asks again.
+            await session.follow().catch(() => undefined);
+            throw otherOwnerError({ cause: error });
+        }
+    }
+
     return {
-        requireSession: () => untilClosing(requireSession),
-        request: (url, options) =>
-            untilClosing(() =>
-                requestJson(url, { ...options, signal: closing }),
-            ),
+        requireSession: () => untilClosing(session.require),
+        request: (url, options) => untilClosing(() => requestAsOwner(url, options)),
         hasEnded: () => closing.aborted,
     };
 }
@@ -160,7 +206,6 @@ async function uploadQueue(
         });
         const payload = await request(upload.url(), {
             method: "POST",
-            withCsrf: true,
             headers: {
                 "Content-Type": "application/json",
             },
@@ -192,24 +237,21 @@ async function uploadQueue(
 }
 
 /**
- * @param requireSession rejects unless the session belongs to the user whose data is open
+ * @param session
  * @param closing aborted when the local data closes
  */
 export function createAppPowerSyncConnector(
-    requireSession: () => Promise<void>,
+    session: OwnerSession,
     closing: AbortSignal,
 ): PowerSyncBackendConnector {
-    const exchange = createExchange(requireSession, closing);
+    const exchange = createExchange(session, closing);
 
     return {
         async fetchCredentials() {
             const res = await exchange
                 .requireSession()
                 .then(() =>
-                    exchange.request(credentials.url(), {
-                        method: "GET",
-                        withCsrf: true,
-                    }),
+                    exchange.request(credentials.url(), { method: "GET" }),
                 )
                 .catch(rethrowForPowerSync);
 

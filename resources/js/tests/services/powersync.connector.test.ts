@@ -2,7 +2,7 @@ import { flushPromises } from "@vue/test-utils";
 import { Notify } from "quasar";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { isUploadNoticesDialogOpen, MAX_UPLOAD_NOTICES, watchUploadNotices } from "../../powersync/upload-notices";
-import { createAppPowerSyncConnector } from "../../services/powersync.connector";
+import { createAppPowerSyncConnector, type OwnerSession } from "../../services/powersync.connector";
 import { readSyncError } from "../../powersync/sync-error";
 import { InterceptedAnswerError, JsonRequestError, ServerUnreachableError } from "../../services/http.client";
 import { createTestDatabase } from "../mocks/powersync-database";
@@ -29,8 +29,16 @@ const rejected = (...messages: string[]) => ({
 
 const warned = (...warnings: string[]) => ({ ...applied, warnings });
 
-const upload = ({ db }: TestDatabase) =>
-    createAppPowerSyncConnector(async () => undefined, new AbortController().signal).uploadData(db as never);
+/** The session belongs to the owner of the local data, unless `require` or the server says otherwise. */
+const sessionOf = (given: Partial<OwnerSession> = {}): OwnerSession => ({
+    ownerId: "marie",
+    require: async () => undefined,
+    follow: async () => undefined,
+    ...given,
+});
+
+const upload = ({ db }: TestDatabase, session = sessionOf()) =>
+    createAppPowerSyncConnector(session, new AbortController().signal).uploadData(db as never);
 
 /** Uploads while the tab follows the notices, as the app does. */
 async function uploadAndAnnounce(database: TestDatabase): Promise<void> {
@@ -347,16 +355,56 @@ test("a long queue stops between two batches when someone else signs in", async 
 
         return { results: (JSON.parse(body) as { crud: unknown[] }).crud.map(() => applied) };
     });
-    const connector = createAppPowerSyncConnector(async () => {
-        if (!isSessionOfOwner) {
-            throw new Error("Someone else signed in.");
-        }
-    }, new AbortController().signal);
+    const session = sessionOf({
+        require: async () => {
+            if (!isSessionOfOwner) {
+                throw new Error("Someone else signed in.");
+            }
+        },
+    });
+    const connector = createAppPowerSyncConnector(session, new AbortController().signal);
 
     await expect(connector.uploadData(db)).rejects.toThrow("Someone else signed in.");
 
     expect(requestJson).toHaveBeenCalledOnce();
     expect(complete).toHaveBeenCalledExactlyOnceWith(100);
+});
+
+describe("the local data of someone, under the session of someone else", () => {
+    const write = { op: "PATCH", type: "guides", id: "guide" } as const;
+    const refusal = new JsonRequestError("This data belongs to someone else.", 409);
+
+    test("each request says whose data it is, and not in the address", async () => {
+        requestJson.mockResolvedValueOnce({ results: [applied] }).mockResolvedValueOnce({ endpoint: "https://sync.test", token: "token" });
+
+        await upload(createTestDatabase([write]));
+        await createAppPowerSyncConnector(sessionOf(), new AbortController().signal).fetchCredentials();
+
+        const calls = requestJson.mock.calls as [string, { headers: Record<string, string> }][];
+        expect(calls).toHaveLength(2);
+        for (const [url, { headers }] of calls) {
+            expect(headers).toMatchObject({ "X-Local-Data-Owner": "marie" });
+            expect(url).not.toContain("marie");
+        }
+    });
+
+    test.each([
+        ["the server names the next person", async () => undefined],
+        ["the server does not say who it is", async () => Promise.reject(new TypeError("Failed to fetch"))],
+    ])("keeps its queue, which is not blocked, and follows the session: %s", async (_name, answer) => {
+        const follow = vi.fn(answer);
+        const database = createTestDatabase([write]);
+        requestJson.mockRejectedValue(refusal);
+
+        const reason: unknown = await upload(database, sessionOf({ follow })).catch((error: unknown) => error);
+
+        expect(readSyncError(reason)).toMatchObject({ cause: "session", isFromAppServer: true });
+        expect(follow).toHaveBeenCalledOnce();
+        expect(requestJson).toHaveBeenCalledOnce();
+        expect(database.complete).not.toHaveBeenCalled();
+        expect(database.all("SELECT * FROM upload_blocks")).toEqual([]);
+        expect(notices(database)).toEqual([]);
+    });
 });
 
 describe("a batch sent again after an answer that was lost", () => {
@@ -632,7 +680,7 @@ test.each([
     ["nothing answers", new ServerUnreachableError("/api"), "network"],
 ])("PowerSync is told why our server did not do its part, when %s", async (_case, error, cause) => {
     requestJson.mockRejectedValue(error);
-    const connector = createAppPowerSyncConnector(async () => undefined, new AbortController().signal);
+    const connector = createAppPowerSyncConnector(sessionOf(), new AbortController().signal);
     const { db } = createTestDatabase([{ op: "PUT", type: "boats", id: "boat", data: { name: "Alizé" } }]);
 
     for (const attempt of [connector.fetchCredentials(), connector.uploadData(db)]) {
@@ -658,7 +706,7 @@ describe("closing the local data", () => {
         const { db } = createTestDatabase([{ op: "PATCH", type: "guides", id: "guide" }]);
         const outcome = vi.fn();
 
-        const exchanging = createAppPowerSyncConnector(requireSession, closing.signal)[exchange](db);
+        const exchanging = createAppPowerSyncConnector(sessionOf({ require: requireSession }), closing.signal)[exchange](db);
         exchanging.then(outcome, outcome);
         await vi.waitFor(() => expect(never).toHaveBeenCalledOnce());
         closing.abort();
@@ -676,7 +724,7 @@ describe("closing the local data", () => {
             throw new ServerUnreachableError(url);
         });
 
-        await expect(createAppPowerSyncConnector(async () => undefined, closing.signal).uploadData(database.db)).rejects.toThrow();
+        await expect(createAppPowerSyncConnector(sessionOf(), closing.signal).uploadData(database.db)).rejects.toThrow();
 
         expect(database.all("SELECT * FROM upload_blocks")).toMatchObject([{ server_answered: 1 }]);
     });
