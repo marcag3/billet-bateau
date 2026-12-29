@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive, ref, shallowRef } from "vue";
 import AppProgramDataGate from "../../components/molecules/AppProgramDataGate.vue";
 import { createdProgramIds } from "../../powersync/created-programs";
+import { isDatabaseSilent } from "../../powersync/database-silence";
 import type { ProgramLoadState } from "../../powersync/program-load-state";
 import type { SyncObstacle } from "../../powersync/sync-health";
 import { quasarOptions } from "../../quasar.options";
@@ -121,6 +122,19 @@ describe("AppProgramDataGate", () => {
         failedLists.value = new Set(["programs"]);
         await nextTick();
         expect(wrapper.text()).toBe("");
+    });
+
+    it("does not say that data are coming while the local database is silent: another message does", async () => {
+        const wrapper = mountGate();
+        expect(wrapper.text()).toContain("Loading");
+
+        isDatabaseSilent.value = true;
+        await nextTick();
+        expect(wrapper.text()).toBe("");
+
+        isDatabaseSilent.value = false;
+        await nextTick();
+        expect(wrapper.text()).toContain("Loading");
     });
 
     it("waits until the upload queue is read: the program may have been created here", async () => {

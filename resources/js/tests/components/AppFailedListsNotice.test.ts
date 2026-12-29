@@ -25,7 +25,7 @@ it('says what to do while a list could not load, and leaves once it loads', asyn
     await nextTick();
     const alert = wrapper.get('[role="alert"]').text();
     expect(alert).toContain('Some data on this device could not load.');
-    expect(alert).toContain('Reload the app');
+    expect(alert).toContain('reload it');
     expect(alert).toContain('Do not clear the browser data');
 
     const reload = vi.fn();

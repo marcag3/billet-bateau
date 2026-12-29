@@ -17,7 +17,7 @@ import { useI18n } from 'vue-i18n';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import AppAlertBanner from '../ui/AppAlertBanner.vue';
 
-/** Says, above every page, that lists of the local database could not load, so that no page has to. */
+/** Says, above every page, that lists of the local database could not load, or got no answer, so that no page has to. */
 const { t } = useI18n();
 const { failedLists } = getAppPowerSyncContext();
 

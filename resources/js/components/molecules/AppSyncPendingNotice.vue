@@ -1,13 +1,13 @@
 <template>
     <!-- The banner of Quasar is an alert: this region is read instead, also when the message replaces the loading. -->
-    <div v-if="!hasListFailed" role="status">
+    <div v-if="!isStuck" role="status">
         <AppAlertBanner v-if="missingHint !== null" variant="info" role="none">
             <div class="text-weight-medium">{{ missingTitle }}</div>
             <div>{{ missingHint }}</div>
         </AppAlertBanner>
         <AppSyncLoadingBanner v-else role="none" :title="loadingTitle" :hint="loadingHint" />
     </div>
-    <slot v-if="missingHint === null && !hasListFailed" />
+    <slot v-if="missingHint === null && !isStuck" />
 </template>
 
 <script setup lang="ts">
@@ -15,6 +15,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSyncObstacle } from "../../composables/useSyncObstacle";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
+import { isDatabaseSilent } from "../../powersync/database-silence";
 import AppAlertBanner from "../ui/AppAlertBanner.vue";
 import AppSyncLoadingBanner from "../ui/AppSyncLoadingBanner.vue";
 
@@ -40,9 +41,13 @@ const { t } = useI18n();
 const obstacle = useSyncObstacle();
 const { failedLists } = getAppPowerSyncContext();
 
-/** What stands for data waits for one of these lists. Nothing is on its way then: `AppFailedListsNotice` says it. */
-const hasListFailed = computed(
+/**
+ * What stands for data waits for one of these lists, and for the local database. Nothing is on its way then:
+ * `AppFailedListsNotice` or `watchDatabaseSilence()` says it.
+ */
+const isStuck = computed(
     () =>
+        isDatabaseSilent.value ||
         failedLists.value.has("programs") ||
         failedLists.value.has("program_user"),
 );

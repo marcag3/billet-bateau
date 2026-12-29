@@ -303,7 +303,11 @@ export default {
         },
         listsFailed: {
             title: "Certaines données de cet appareil n'ont pas pu se charger.",
-            hint: "Des pages peuvent être vides ou incomplètes. Rechargez l'application, même sans connexion Internet.",
+            hint: "Des pages peuvent être vides ou incomplètes. Fermez les autres onglets de l'application, puis rechargez-la, même sans connexion Internet.",
+        },
+        databaseSilent: {
+            title: "Les données de cet appareil ne répondent plus.",
+            hint: "Fermez les autres onglets de l'application, puis rechargez-la. Vérifiez ensuite votre dernier changement avant de le refaire.",
         },
         syncingUserScope: "Synchronisation de vos programmes…",
         syncingUserScopeHint:

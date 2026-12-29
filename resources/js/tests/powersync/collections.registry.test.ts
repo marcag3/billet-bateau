@@ -8,26 +8,35 @@ import {
     powerSyncDbRef,
     programsDeserializationError,
 } from '../../powersync/powersync-runtime-state';
+import { SILENCE_LIMIT_S, watchDatabaseSilence } from '../../powersync/database-silence';
 import { failedLists } from '../../powersync/failed-lists';
 
 vi.mock('@sentry/vue', () => ({ captureException: vi.fn() }));
+vi.mock('quasar', async (importOriginal) => ({ ...(await importOriginal<object>()), Notify: { create: () => () => undefined } }));
 
-/** The open local database, whose tables are empty, except those given in `rows`. An error in place of rows fails the read. */
-function fakeDatabase(rows: Record<string, object[] | Error> = {}): PowerSyncDatabase {
+type Rows = object[] | Error;
+
+/**
+ * The open local database, whose tables are empty, except those given in `rows`. An error in place of rows fails the
+ * read, and a promise holds it.
+ */
+function fakeDatabase(rows: Record<string, Rows | Promise<Rows>> = {}): PowerSyncDatabase {
     const readRows = async (table: string): Promise<object[]> => {
-        const found = rows[table] ?? [];
+        const found = (await rows[table]) ?? [];
         if (found instanceof Error) {
             throw found;
         }
 
         return found;
     };
+    const runLocked = (work: () => Promise<unknown>) => work();
     const db = {
         logger: { log: vi.fn() },
+        database: { readLock: runLocked, writeLock: runLocked },
         onChangeWithCallback: () => () => undefined,
         triggers: {
             createDiffTrigger: async ({ source, hooks }) => {
-                await hooks.beforeCreate({ getAll: () => readRows(source) });
+                await db.database.writeLock(() => hooks.beforeCreate({ getAll: () => readRows(source) }));
 
                 return async () => undefined;
             },
@@ -140,6 +149,24 @@ describe('a list that cannot be read', () => {
         collectionRefs.trips.value?.startSyncImmediate();
         await vi.waitFor(() => expect(failedLists.value.size).toBe(0));
         expect(Sentry.captureException).toHaveBeenCalledTimes(2);
+    });
+
+    it('is known too when the database never answers, and forgotten once it does', async () => {
+        vi.useFakeTimers();
+        const closing = new AbortController();
+        let answer: (rows: object[]) => void = () => undefined;
+        const db = fakeDatabase({ trips: new Promise((resolve) => (answer = resolve)) });
+        watchDatabaseSilence(db, closing.signal);
+        wirePowerSyncCollections(db);
+
+        await vi.advanceTimersByTimeAsync(SILENCE_LIMIT_S * 1000);
+        expect([...failedLists.value]).toEqual(['trips']);
+
+        answer([]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(failedLists.value.size).toBe(0);
+        closing.abort();
+        vi.useRealTimers();
     });
 
     it('is not a failure when the database closes, as on a sign-out', async () => {

@@ -14,6 +14,7 @@ import {
 } from "./streams";
 import type { SyncStatus } from "@powersync/common";
 import * as runtimeState from "./powersync-runtime-state";
+import { watchDatabaseSilence } from "./database-silence";
 import { failedLists } from "./failed-lists";
 import {
     applyProgramLoadFromStatus,
@@ -275,6 +276,8 @@ export async function countUnsentWrites(): Promise<number> {
 async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     const db = await openAppDatabase();
     runtimeState.powerSyncDbRef.value = db;
+    watchers = new AbortController();
+    watchDatabaseSilence(db, watchers.signal);
 
     await clearLocalDataOwnedByAnotherUser(db, authenticatedUserId);
 
@@ -292,7 +295,6 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
 
     wirePowerSyncCollections(db);
 
-    watchers = new AbortController();
     watchOutbox(db, watchers.signal);
     watchCreatedPrograms(db, watchers.signal);
     watchUploadNotices(db, watchers.signal);

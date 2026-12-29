@@ -295,7 +295,11 @@ export default {
         },
         listsFailed: {
             title: "Some data on this device could not load.",
-            hint: "Pages may be empty or incomplete. Reload the app, even without an internet connection.",
+            hint: "Pages may be empty or incomplete. Close the other tabs of the app, then reload it, even without an internet connection.",
+        },
+        databaseSilent: {
+            title: "The data on this device no longer responds.",
+            hint: "Close the other tabs of the app, then reload it. Then check your last change before you make it again.",
         },
         syncingUserScope: "Syncing your programs…",
         syncingUserScopeHint: "Fetching your workspace from the server.",

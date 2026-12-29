@@ -23,6 +23,7 @@ import {
     persistenceUnavailable,
     powerSyncDbRef,
 } from "../../powersync/powersync-runtime-state";
+import { isDatabaseSilent, SILENCE_LIMIT_S } from "../../powersync/database-silence";
 import { failedLists } from "../../powersync/failed-lists";
 import { wirePowerSyncCollections } from "../../powersync/collections.registry";
 import { programLoadState } from "../../powersync/program-load-state";
@@ -52,7 +53,11 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         close: vi.fn(async () => db.init()),
         disconnectAndClear: vi.fn(async () => undefined),
         connect: vi.fn(async (_connector: PowerSyncBackendConnector) => undefined),
-        database: { close: vi.fn(async () => undefined) },
+        database: {
+            close: vi.fn(async () => undefined),
+            readLock: vi.fn(async (): Promise<unknown> => null),
+            writeLock: vi.fn(async (): Promise<unknown> => null),
+        },
         triggers: { dispose: vi.fn() },
         currentStatus: { statusForPriority: () => ({ hasSynced: false }), forStream: () => undefined },
         getOptional: vi.fn(async (): Promise<unknown> => null),
@@ -100,7 +105,7 @@ vi.mock("../../powersync/collections.registry", () => ({
 
 vi.mock("quasar", async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    Notify: { create: vi.fn() },
+    Notify: { create: vi.fn(() => vi.fn()) },
 }));
 
 vi.mock("../../models/auth.api", async (importOriginal) => ({
@@ -328,6 +333,19 @@ it("exchanges data after a retry that found out who is signed in", async () => {
 
     expect(currentUserIdRef.value).toBe("user-a");
     expect(db.getCrudTransactions).toHaveBeenCalled();
+});
+
+it("knows that the database no longer answers, from the start to the sign-out", async () => {
+    setUp.next = (db) => db.database.readLock.mockReturnValue(new Promise(() => undefined));
+    await bootstrapAppPowerSync();
+    vi.useFakeTimers();
+
+    void databases[0].database.readLock();
+    await vi.advanceTimersByTimeAsync(SILENCE_LIMIT_S * 1000);
+    expect(isDatabaseSilent.value).toBe(true);
+
+    await teardownAppPowerSync();
+    expect(isDatabaseSilent.value).toBe(false);
 });
 
 describe("a change of account during a start", () => {
