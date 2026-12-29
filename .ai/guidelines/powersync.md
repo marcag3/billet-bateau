@@ -49,6 +49,7 @@ What the server never deletes because another row uses it is in `DELETION_RULES`
 | Connector (client upload)  | `resources/js/services/powersync.connector.ts`           |
 | Announcement of a change, and its answer | `resources/js/composables/useChangeAnnouncement.ts`, `resources/js/powersync/action-answers.ts` |
 | Deletions that the device knows are refused | `resources/js/powersync/deletions.ts` |
+| Rows that another tab of a phone receives or writes | `resources/js/powersync/other-tabs.ts` |
 | Refused writes, warnings, blocked queue | `resources/js/powersync/upload-{notices,queue-block}.ts` |
 | Upload controller          | `app/Http/Controllers/Api/PowerSyncUploadController.php` |
 | Per-entity CRUD appliers   | `app/Actions/PowerSync/Apply*PowerSyncCrudAction.php`    |

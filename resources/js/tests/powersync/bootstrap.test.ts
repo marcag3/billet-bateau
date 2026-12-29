@@ -1,6 +1,7 @@
-import type {
-    PowerSyncBackendConnector,
-    PowerSyncLogger,
+import {
+    LogLevels,
+    type PowerSyncBackendConnector,
+    type PowerSyncLogger,
 } from "@powersync/common";
 import * as Sentry from "@sentry/vue";
 import { flushPromises } from "@vue/test-utils";
@@ -66,8 +67,11 @@ function createFakeDatabase(logger: PowerSyncLogger) {
             close: vi.fn(async () => undefined),
             readLock: vi.fn(async (): Promise<unknown> => null),
             writeLock: vi.fn(async (): Promise<unknown> => null),
+            /** Each tab opens the database itself, as on a phone. */
+            getConfiguration: () => ({ enableMultiTabs: false }),
         },
-        triggers: { dispose: vi.fn() },
+        triggers: { dispose: vi.fn(), createDiffTrigger: vi.fn(async (_options: unknown): Promise<unknown> => undefined) },
+        writeTransaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work({})),
         currentStatus: { statusForPriority: () => ({ hasSynced: false }), forStream: () => undefined },
         getOptional: vi.fn(async (): Promise<unknown> => null),
         writeLock: vi.fn(async (_read: unknown): Promise<unknown> => null),
@@ -406,6 +410,41 @@ describe("a change of account during a start", () => {
         expect(await exchanging).toBe("stopped");
         expect(powerSyncDbRef.value).toBeNull();
         vi.unstubAllGlobals();
+    });
+
+    it("removes the copies of the changed rows before it clears the local data, which would copy each deleted row", async () => {
+        const steps: string[] = [];
+        setUp.next = (db) => {
+            db.triggers.createDiffTrigger.mockResolvedValue(async () => void steps.push("copies removed"));
+            db.disconnectAndClear.mockImplementation(async () => void steps.push("cleared"));
+            db.close.mockImplementation(async () => void steps.push("closed"));
+        };
+        vi.mocked(wirePowerSyncCollections).mockImplementationOnce((db) => {
+            void db.triggers.createDiffTrigger({} as never);
+        });
+        await bootstrapAppPowerSync();
+
+        await teardownAppPowerSync({ clearLocalData: true });
+
+        expect(steps).toEqual(["copies removed", "cleared", "closed"]);
+    });
+
+    it("does not report a list that still reads the closed database, unlike one that fails while it is open", async () => {
+        const fail = (): void =>
+            databases[0].logger.log({
+                level: LogLevels.error,
+                message: "An error has been detected in the sync handler",
+                error: new Error("Client has already been closed"),
+            });
+        await bootstrapAppPowerSync();
+        vi.mocked(Sentry.captureException).mockClear();
+        fail();
+        expect(Sentry.captureException).toHaveBeenCalledOnce();
+
+        await teardownAppPowerSync();
+        fail();
+
+        expect(Sentry.captureException).toHaveBeenCalledOnce();
     });
 
     it("signs the user out before it clears the local data", async () => {

@@ -39,15 +39,20 @@ const FAILED_ATTEMPT_MESSAGE = "Sync error";
 const FAILED_LOAD_MESSAGE =
     /^(?:Could not start syncing process for|Failed to validate incoming data for) /;
 
+/** How a collection logs that it could not read the rows that changed. */
+const FAILED_FOLLOW_MESSAGE = "An error has been detected in the sync handler";
+
 /**
  * PowerSync logger passed to `new PowerSyncDatabase({ logger })`: records breadcrumbs,
  * forwards warnings/errors to the console and reports errors to Sentry.
  *
  * @param options
  * @param options.onWorkerError answers whether it takes care of the report
+ * @param options.isClosing whether the app no longer uses this database: a list may still read it, which is not a
+ * failure
  */
 export function createPowerSyncLogger(
-    options: { onWorkerError?: () => boolean } = {},
+    options: { onWorkerError?: () => boolean; isClosing?: () => boolean } = {},
 ): PowerSyncLogger {
     const minimumLevel = import.meta.env.PROD ? LogLevels.warn : LogLevels.debug;
 
@@ -80,6 +85,10 @@ export function createPowerSyncLogger(
             console.error("PowerSync ERROR:", mainMessage, extraData);
 
             if (mainMessage.startsWith(WORKER_ERROR_MESSAGE) && options.onWorkerError?.() === true) {
+                return;
+            }
+
+            if (mainMessage === FAILED_FOLLOW_MESSAGE && options.isClosing?.() === true) {
                 return;
             }
 

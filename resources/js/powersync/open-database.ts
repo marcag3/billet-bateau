@@ -3,7 +3,8 @@ import { appPowerSyncSchema } from "./app.powersync-schema";
 import { createPowerSyncLogger } from "./powersync-logger";
 import { reportMissingScript } from "../pwa/page-load";
 import { isLazyChunkLoadError } from "../pwa/stale-chunks";
-import { DB_FILENAME } from "./powersync-runtime-state";
+import { DB_FILENAME, powerSyncDbRef } from "./powersync-runtime-state";
+import { cleanUpInOneTransaction } from "./other-tabs";
 
 /** Long enough to download SQLite on a weak network the first time. */
 export const OPEN_TIMEOUT_MS = 60_000;
@@ -70,7 +71,7 @@ export async function openAppDatabase(): Promise<PowerSyncDatabase> {
 
     let isOpen = false;
 
-    const db = new PowerSyncDatabase({
+    const db: PowerSyncDatabase = new PowerSyncDatabase({
         schema: appPowerSyncSchema,
         database: {
             dbFilename: DB_FILENAME,
@@ -82,8 +83,10 @@ export async function openAppDatabase(): Promise<PowerSyncDatabase> {
 
                 return !isOpen;
             },
+            isClosing: () => powerSyncDbRef.value !== db,
         }),
     });
+    cleanUpInOneTransaction(db);
     const timeout = setTimeout(
         () => fail(new Error("The local database took too long to open.")),
         OPEN_TIMEOUT_MS,

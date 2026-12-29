@@ -50,3 +50,18 @@ test.each([
 
     expect(Sentry.captureException).toHaveBeenCalledOnce();
 });
+
+test.each([
+    ["closed", 0],
+    ["open", 1],
+])("reports a list that cannot follow its rows only when its database is still in use: %s", (state, reports) => {
+    const logger = createPowerSyncLogger({ isClosing: () => state === "closed" });
+
+    logger.log({
+        level: LogLevels.error,
+        message: "An error has been detected in the sync handler",
+        error: new Error("Client has already been closed"),
+    });
+
+    expect(Sentry.captureException).toHaveBeenCalledTimes(reports);
+});

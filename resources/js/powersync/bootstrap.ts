@@ -35,6 +35,7 @@ import { watchSyncFailures } from "./sync-failure-reports";
 import { announceLostWrites } from "./lost-writes";
 import { readLocalDataOwner, writeLocalDataOwner } from "./local-data-owner";
 import { isMissingScriptError, needsPageLoad, openAppDatabase } from "./open-database";
+import { followChangesOfOtherTabs } from "./other-tabs";
 import { watchUploadNotices } from "./upload-notices";
 import { watchUploadQueueBlock } from "./upload-queue-block";
 
@@ -42,6 +43,8 @@ import { watchUploadQueueBlock } from "./upload-queue-block";
 const USER_SCOPE_COLLECTIONS = ["programs", "program_user"] as const;
 
 let watchers: AbortController | null = null;
+/** Set while the local data is open. */
+let stopFollowingOtherTabs: (() => Promise<void>) | null = null;
 
 /** Starts and teardowns run one at a time, in the order they were asked for. */
 let lifecycle: Promise<void> = Promise.resolve();
@@ -196,9 +199,17 @@ async function closeAppPowerSync(clearLocalData: boolean): Promise<void> {
     watchers?.abort();
     watchers = null;
 
+    const stopFollowing = stopFollowingOtherTabs;
+    stopFollowingOtherTabs = null;
+
     const dbToClose = runtimeState.powerSyncDbRef.value;
     runtimeState.powerSyncDbRef.value = null;
     if (dbToClose) {
+        try {
+            await stopFollowing?.();
+        } catch (stopError) {
+            console.error("The changes of other tabs are still followed:", stopError);
+        }
         if (clearLocalData) {
             try {
                 await dbToClose.disconnectAndClear();
@@ -291,6 +302,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
         }),
     );
 
+    stopFollowingOtherTabs = followChangesOfOtherTabs(db);
     wirePowerSyncCollections(db);
 
     watchOutbox(db, watchers.signal);
