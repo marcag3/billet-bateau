@@ -58,7 +58,7 @@ Route::prefix('public')->middleware('throttle:240,1,public')->group(function ():
         ->name('api.public.bookings.confirm.store');
 });
 
-Route::prefix('customer')->middleware('web')->group(function (): void {
+Route::prefix('customer')->group(function (): void {
     Route::get('session', [CustomerSessionController::class, 'show'])
         ->middleware('throttle:60,1,customer-session')
         ->name('api.customer.session.show');
@@ -99,11 +99,11 @@ Route::prefix('customer')->middleware('web')->group(function (): void {
     });
 });
 
-Route::middleware(['web', 'throttle:60,1,session'])->group(function (): void {
+Route::middleware('throttle:60,1,session')->group(function (): void {
     Route::get('/auth/me', [SessionController::class, 'me'])->name('api.auth.me');
 });
 
-Route::middleware(['web', 'auth:sanctum', EnsureLocalDataOwner::class])->group(function (): void {
+Route::middleware(['auth:sanctum', EnsureLocalDataOwner::class])->group(function (): void {
     Route::prefix('powersync')->group(function (): void {
         Route::get('/credentials', PowerSyncCredentialsController::class)
             ->middleware('throttle:60,1,powersync-credentials')
@@ -117,7 +117,7 @@ Route::middleware(['web', 'auth:sanctum', EnsureLocalDataOwner::class])->group(f
         ->name('api.presign-upload');
 });
 
-Route::middleware(['web', 'auth:sanctum', EnsureLocalDataOwner::class, 'throttle:60,1,staff'])->group(function (): void {
+Route::middleware(['auth:sanctum', EnsureLocalDataOwner::class, 'throttle:60,1,staff'])->group(function (): void {
     Route::put('/auth/profile', [ProfileController::class, 'update'])->name('api.auth.profile.update');
     Route::post('/auth/email/confirm', [EmailChangeController::class, 'confirm'])->name('api.auth.email.confirm');
     Route::put('/auth/password', [ProfileController::class, 'updatePassword'])->name('api.auth.password.update');

@@ -21,7 +21,8 @@ class CustomerSessionController extends Controller
     public function destroy(Request $request): JsonResponse
     {
         Auth::guard('customer')->logout();
-        $request->session()->regenerate();
+        // The earlier id would keep them signed in.
+        $request->session()->regenerate(destroy: true);
 
         return response()->json([], 204);
     }

@@ -11,6 +11,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 use Sentry\Laravel\Integration;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -26,10 +27,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
         $middleware->replace(TrimStrings::class, CleanStrings::class);
         $middleware->append(AddContentSecurityPolicy::class);
-        $middleware->statefulApi();
         $middleware->redirectGuestsTo('/app/login');
         $middleware->web(prepend: SetRequestLocale::class);
-        $middleware->api(prepend: SetRequestLocale::class);
+        // Never with `statefulApi()`, nor `web` on a route: a request that starts the session twice copies it under a new
+        // id, and the earlier one outlives the sign-out.
+        $middleware->api(prepend: [SetRequestLocale::class, 'web', AuthenticateSession::class]);
     })
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('powersync:compact')

@@ -103,6 +103,7 @@ class EmailChangeTest extends TestCase
 
         Auth::forgetGuards();
         $this->confirm($token)->assertUnauthorized();
+        $this->flushSession();
         $this->actingAs($other);
         $this->assertLinkIsRefused($token);
 
@@ -155,6 +156,8 @@ class EmailChangeTest extends TestCase
             'password_confirmation' => 'new-secure-password',
         ])->assertOk();
 
+        // The reset ended the session: they sign in again.
+        $this->flushSession();
         $this->actingAs($this->user->refresh());
         $this->assertLinkIsRefused($token);
     }
