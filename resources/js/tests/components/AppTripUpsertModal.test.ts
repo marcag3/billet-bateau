@@ -415,7 +415,7 @@ it('says how many guests get an email before it saves another time', async () =>
 
 it.each([
     ['announced', 'a@example.com', { announced_previous_departure_at: '2026-06-15T15:00:00.000Z' }],
-    ['not announced', null, undefined],
+    ['not announced', null, {}],
 ])('tells the server whether emails were announced for the new time: %s', async (_case, address, metadata) => {
     await openTrip(null, [], { bookings: [guest(address)] });
     await type(fr.tripsList.scheduledDepartureTime, '16:30');
@@ -423,7 +423,7 @@ it.each([
     button(fr.tripsList.reschedule).click();
     await settleDialogs();
 
-    expect(saveAction.mock.lastCall?.[0][0]?.metadata).toEqual(metadata);
+    expect(saveAction.mock.lastCall?.[0][0]?.metadata).toEqual({ action_program_id: PROGRAM_ID, ...metadata });
 });
 
 it('leaves the form as it was when the new time is given up', async () => {

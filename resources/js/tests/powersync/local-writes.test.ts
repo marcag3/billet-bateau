@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef, watch } from 'vue';
+import { appPowerSyncSchema } from '../../powersync/app.powersync-schema';
 import { readyCollection, writeLocally, writeTogether, type WriteRow } from '../../powersync/local-writes';
 import { isWritingLocally } from '../../powersync/writes-in-progress';
 import { AUTH_MARKER_STORAGE_KEY } from '../../store/auth-marker';
@@ -211,6 +212,72 @@ describe('writeTogether()', () => {
         mocks.context = { powerSyncDbRef: shallowRef(null), collections: {} };
 
         await expect(writeTogether(depart)).rejects.toThrow('The data on this device is not ready.');
+    });
+});
+
+describe('the program of an action', () => {
+    const names = () => saveAction.mock.lastCall![0].map(({ metadata }) => metadata);
+
+    function open(activeProgramId: string) {
+        mocks.context = {
+            activeProgramIdRef: ref(activeProgramId),
+            powerSyncDbRef: shallowRef({}),
+            collections: {
+                guides: shallowRef(localCollection([guide])),
+                programs: shallowRef(localCollection([{ id: 'program-1', name: 'Dockside' }])),
+                voyages: shallowRef(localCollection([{ id: 'voyage' }])),
+                voyage_boat: shallowRef(localCollection([{ id: 'boat', voyage_id: 'voyage' }])),
+            },
+        };
+    }
+
+    it('is the open one, for a row that does not have it', async () => {
+        open('program-1');
+
+        await writeLocally('voyage_boat', (boats) => boats.delete('boat'));
+
+        expect(names()).toEqual([{ action_program_id: 'program-1' }]);
+    });
+
+    it('is the one of its rows, wherever staff went meanwhile, and goes with what the change already said', async () => {
+        open('program-2');
+
+        await writeTogether((write) => {
+            write('voyage_boat', (boats) => boats.delete('boat'));
+            write('voyages', (voyages) => voyages.delete('voyage', { metadata: { seen_passenger_ids: [] } }));
+            write('guides', (guides) => guides.delete('guide-1'));
+        });
+
+        expect(names()).toEqual([
+            { action_program_id: 'program-1' },
+            { seen_passenger_ids: [], action_program_id: 'program-1' },
+            { action_program_id: 'program-1' },
+        ]);
+    });
+
+    it('is the program itself when it changes', async () => {
+        open('');
+
+        await writeLocally('programs', (programs) => programs.delete('program-1'));
+
+        expect(names()).toEqual([{ action_program_id: 'program-1' }]);
+    });
+
+    it('is left out when nothing tells it', async () => {
+        open('');
+
+        await writeLocally('voyage_boat', (boats) => boats.delete('boat'));
+
+        expect(names()).toEqual([undefined]);
+    });
+
+    it('stays in the queue, whatever the table', () => {
+        const untracked = Object.entries(appPowerSyncSchema.props)
+            .filter(([, { localOnly, trackMetadata }]) => !localOnly && !trackMetadata)
+            .map(([table]) => table);
+
+        // The app never writes there.
+        expect(untracked).toEqual(['program_user']);
     });
 });
 

@@ -129,8 +129,8 @@ final class ApplyPowerSyncTransactionAction
     }
 
     /**
-     * The reason of changes for a program that is not on the server: whatever else they lack is only a consequence. What
-     * does not name it keeps its own reason, such as a ticket added alone, a slot of a template day, or a change of a boat.
+     * The reason of changes for a program that is not on the server: whatever else they lack is only a consequence. Those
+     * that an app not updated yet made may not name it, and keep their own reason.
      *
      * @param  list<UploadChange>  $changes
      * @return array<string, list<string>>|null Null when their own refusal tells, such as the one of the program that they create.

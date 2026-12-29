@@ -56,12 +56,14 @@ final readonly class UploadChange
     }
 
     /**
-     * The program that the device names, which may not be on the server. Most new rows have it in their data, even a
-     * boarding, which has no such column. Null when the change does not tell, such as a ticket added alone.
+     * The program that the device names, which may not be on the server, nor be theirs: it words a refusal and files the
+     * answer, and gives no right. In the data of most new rows, and beside the data of every change. Null for a change
+     * that an app not updated yet made, such as a ticket added alone.
      */
     public function namedProgramId(): ?string
     {
-        $id = $this->entry?->type === PowerSyncCrudType::Programs ? $this->entry->id : $this->entry->data['program_id'] ?? null;
+        $beside = is_array($this->payload) ? $this->payload['program_id'] ?? null : null;
+        $id = $this->entry?->type === PowerSyncCrudType::Programs ? $this->entry->id : $this->entry->data['program_id'] ?? $beside;
 
         return Str::isUlid($id) ? $id : null;
     }

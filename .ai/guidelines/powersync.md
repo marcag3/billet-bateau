@@ -17,6 +17,8 @@
 
 Client mutations are batched to `POST /api/powersync/upload`. `PowerSyncUploadRouter` dispatches each entry `type` to an `App\Actions\PowerSync\Apply{Entity}PowerSyncCrudAction`. To add a synced table, add a router entry and an applier (not a REST controller). Its query filters on its own `program_id`, never through a join: a child table gets the one of its parent from the `fill_program_id` trigger and a composite foreign key (migration `2026_12_28_192310`).
 
+Each entry names the program it was made in (`program_id`, beside `data`): `writeTogether()` keeps it in the queue. It only words a refusal and files the answer, when the row that tells the program is gone: never read a right from it.
+
 The entries of one action of staff share a `tx_id`, because the client writes them with `writeTogether()`. The server applies all of them or none (`ApplyPowerSyncTransactionAction`), and staff read one notice. Only whoever boarded stays, without the rest of the action. Each entry ends one of three ways:
 
 - **Applied**, sometimes with `warnings`: accepted, but staff should know something, such as a guest who boarded with a cancelled booking. Add them to `App\PowerSync\UploadWarnings`. The client keeps a notice of them, like for a refusal. On a deletion, a warning means that the row stays: the notice says « Non supprimé ».

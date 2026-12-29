@@ -670,6 +670,14 @@ class PowerSyncUploadReplayTest extends TestCase
      */
     private function entry(string $op, string $type, string $id, array $data = []): array
     {
-        return ['op_id' => ++$this->lastOpId, 'tx_id' => $this->lastOpId, 'op' => $op, 'type' => $type, 'id' => $id, 'data' => $data];
+        return [
+            'op_id' => ++$this->lastOpId,
+            'tx_id' => $this->lastOpId,
+            'op' => $op,
+            'type' => $type,
+            'id' => $id,
+            'data' => $data,
+            'program_id' => $this->program->getKey(),
+        ];
     }
 }

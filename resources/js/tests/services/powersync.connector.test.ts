@@ -449,6 +449,33 @@ describe("what a write says beside its columns", () => {
     });
 });
 
+describe("the program of a write", () => {
+    test.each([
+        ["alone", '{"action_program_id":"program"}', undefined],
+        ["with what the write says beside its columns", '{"seen_passenger_ids":[],"action_program_id":"program"}', { seen_passenger_ids: [] }],
+    ])("is sent beside its data, which it does not change: %s", async (_case, metadata, data) => {
+        requestJson.mockResolvedValue({ results: [applied] });
+        const deletion = { op: "DELETE", type: "voyages", id: "voyage" } as const;
+
+        await upload(createTestDatabase([{ ...deletion, metadata }]));
+
+        expect(JSON.parse(requestJson.mock.calls[0]![1].body).crud).toEqual([
+            { ...deletion, program_id: "program", ...(data && { data }) },
+        ]);
+    });
+
+    test("is missing from a write queued before the app named it", async () => {
+        requestJson.mockResolvedValue({ results: [applied] });
+        const boarding = { op: "PUT", type: "passengers", id: "sam", data: { id: "sam", name: "Sam" } } as const;
+
+        await upload(createTestDatabase([{ ...boarding, metadata: '{"program_id":"program"}' }]));
+
+        expect(JSON.parse(requestJson.mock.calls[0]![1].body).crud).toEqual([
+            { ...boarding, data: { ...boarding.data, program_id: "program" } },
+        ]);
+    });
+});
+
 describe("writes accepted with a warning", () => {
     test("leave one notice, even when the batch is sent again", async () => {
         const passenger = { op: "PUT", type: "passengers", id: "passenger", data: { name: "Sam", booking_id: "booking", voyage_id: "voyage" } } as const;

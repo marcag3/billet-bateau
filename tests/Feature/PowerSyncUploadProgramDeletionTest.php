@@ -9,6 +9,7 @@ use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Passenger;
 use App\Models\Program;
+use App\Models\TemplateDay;
 use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
@@ -222,6 +223,79 @@ class PowerSyncUploadProgramDeletionTest extends TestCase
                 ['op' => 'PUT', 'type' => 'boats', 'id' => (string) Str::ulid(), 'data' => ['program_id' => $voyage->program_id, 'name' => 'Rabaska', 'capacity' => 10]],
             ]],
         ];
+    }
+
+    /**
+     * None of their data tells the program: the device names it beside them. An app not updated yet names nothing.
+     *
+     * @param  callable(Voyage): array<string, mixed>  $change
+     */
+    #[DataProvider('changesWithoutAProgram')]
+    public function test_a_change_is_refused_because_its_program_was_deleted_only_when_the_device_names_it(callable $change, string $ownReason): void
+    {
+        $program = $this->program();
+        $entry = $change($this->departure($program, VoyageStatus::Ready));
+        $this->deleteProgram($program);
+
+        $this->upload([[...$entry, 'program_id' => $program->getKey()]])
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['program' => [self::DELETED]]);
+
+        foreach ([[], ['program_id' => null], ['program_id' => 'x'], ['program_id' => [$program->getKey()]]] as $named) {
+            $this->upload([[...$entry, ...$named]])
+                ->assertJsonPath('results.0.status', 'rejected')
+                ->assertJsonMissingPath('results.0.errors.program')
+                ->assertJsonStructure(['results' => [['errors' => [$ownReason]]]]);
+        }
+    }
+
+    /**
+     * @return array<string, array{callable(Voyage): array<string, mixed>, string}>
+     */
+    public static function changesWithoutAProgram(): array
+    {
+        return [
+            'a slot of a template day' => [static fn (Voyage $voyage): array => [
+                'op' => 'PUT', 'type' => 'template_day_slots', 'id' => (string) Str::ulid(),
+                'data' => [
+                    'template_day_id' => TemplateDay::factory()->create(['program_id' => $voyage->program_id])->getKey(),
+                    'product_id' => $voyage->trip->product_id,
+                    'departure_time' => '10:00',
+                    'sort_order' => 0,
+                ],
+            ], 'template_day_id'],
+            'a ticket added to a booking' => [static fn (Voyage $voyage): array => [
+                'op' => 'PUT', 'type' => 'booking_tickets', 'id' => (string) Str::ulid(),
+                'data' => [
+                    'booking_id' => Booking::factory()->forTrip($voyage->trip)->create()->getKey(),
+                    'ticket_type_id' => TicketType::factory()->forProgram($voyage->program)->create()->getKey(),
+                    'name' => 'Sam',
+                ],
+            ], 'booking_id'],
+            'a change of a boat' => [static fn (Voyage $voyage): array => [
+                'op' => 'PATCH', 'type' => 'boats', 'id' => Boat::factory()->create(['program_id' => $voyage->program_id])->getKey(),
+                'data' => ['name' => 'Rabaska'],
+            ], 'row'],
+        ];
+    }
+
+    /**
+     * The program that a device names only words a refusal: the row tells which one it is in.
+     */
+    public function test_naming_another_program_gives_no_right_and_takes_none(): void
+    {
+        $mine = Boat::factory()->create(['program_id' => $this->program()->getKey()]);
+        $foreign = Boat::factory()->create(['program_id' => Program::factory()->withOwner(User::factory()->create())->create()->getKey()]);
+        $rename = static fn (Boat $boat, Boat $named): array => [
+            'op' => 'PATCH', 'type' => 'boats', 'id' => $boat->getKey(), 'program_id' => $named->program_id, 'data' => ['name' => 'Rabaska'],
+        ];
+
+        $this->upload([$rename($foreign, $mine), $rename($mine, $foreign)])
+            ->assertJsonPath('results.*.status', ['rejected', 'applied'])
+            ->assertJsonPath('results.0.errors', ['authorization' => ['This action is unauthorized.']]);
+
+        $this->assertSame('Rabaska', $mine->refresh()->name);
+        $this->assertNotSame('Rabaska', $foreign->refresh()->name);
     }
 
     public function test_what_arrives_after_a_deletion_that_no_device_sent_has_the_same_reason(): void

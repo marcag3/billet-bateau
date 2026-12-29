@@ -1,5 +1,5 @@
 import type { CommonPowerSyncDatabase, Transaction as LocalTransaction } from "@powersync/common";
-import { createTransaction, type OperationConfig, type Transaction } from "@tanstack/db";
+import { createTransaction, type OperationConfig, type PendingMutation, type Transaction } from "@tanstack/db";
 import { PowerSyncTransactor } from "@tanstack/powersync-db-collection";
 import { hasLostLocalData } from "../store/auth-marker";
 import { translate } from "../utilities/i18n";
@@ -74,12 +74,38 @@ async function lastQueued(tx: LocalTransaction): Promise<{ id: number; tx_id: nu
 }
 
 /**
+ * What the queue says beside each write of an action: the program it was made in, as many tables do not have it, and the
+ * row may be gone from the server when the write arrives. The server words its refusal and files its answer with it.
+ */
+export type QueuedMetadata = Record<string, unknown> & { action_program_id?: string };
+
+/** An action is made in one program: the first row that tells it counts for all, even if staff left it meanwhile. */
+function withProgram(mutations: PendingMutation[], openProgramId: string): PendingMutation[] {
+    const { programs } = getAppPowerSyncContext().collections;
+    const ownIds = mutations.map(({ collection, modified }) => {
+        const { id, program_id: programId } = modified as { id?: unknown; program_id?: unknown };
+
+        return Object.is(collection, programs.value) ? id : programId;
+    });
+    const programId = ownIds.find((id): id is string => typeof id === "string" && id !== "") ?? openProgramId;
+    if (programId === "") {
+        return mutations;
+    }
+
+    return mutations.map((mutation) => ({
+        ...mutation,
+        metadata: { ...(mutation.metadata as QueuedMetadata | undefined), action_program_id: programId } satisfies QueuedMetadata,
+    }));
+}
+
+/**
  * Saves these changes in one transaction, and returns its number in the queue. Null when they leave nothing for the
  * server.
  */
 async function saveInQueue(
     database: CommonPowerSyncDatabase,
     changes: Transaction[],
+    openProgramId: string,
 ): Promise<number | null> {
     let actionId: number | null = null;
     // The transactor uses nothing else of it. Read before the lock is free: another action may follow at once.
@@ -95,7 +121,7 @@ async function saveInQueue(
                 return result;
             }),
     } as unknown as CommonPowerSyncDatabase;
-    const mutations = changes.flatMap((transaction) => transaction.mutations);
+    const mutations = withProgram(changes.flatMap((transaction) => transaction.mutations), openProgramId);
     await new PowerSyncTransactor({ database: numbered }).applyTransaction({ mutations } as unknown as Transaction);
 
     return actionId;
@@ -118,7 +144,7 @@ export function writeTogether<T>(action: (write: WriteRow) => T): Promise<SavedC
 }
 
 async function saveTogether<T>(action: (write: WriteRow) => T): Promise<SavedChange<T>> {
-    const { powerSyncDbRef, currentUserIdRef } = getAppPowerSyncContext();
+    const { activeProgramIdRef, powerSyncDbRef, currentUserIdRef } = getAppPowerSyncContext();
     const database = powerSyncDbRef.value;
     // The tabs share the queue: the one of the next person would send this change under their name.
     if (!database || hasLostLocalData(currentUserIdRef.value)) {
@@ -156,7 +182,7 @@ async function saveTogether<T>(action: (write: WriteRow) => T): Promise<SavedCha
     }
 
     const shown = changes.map((transaction) => transaction.commit());
-    const queued = saveInQueue(database, changes);
+    const queued = saveInQueue(database, changes, activeProgramIdRef.value);
     queued.then(save, refuse);
     // Refused changes leave the screen one after the other: the action is over once they all did.
     await Promise.allSettled(shown);

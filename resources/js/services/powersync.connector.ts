@@ -8,6 +8,7 @@ import {
 import { credentials, upload } from "../routes/api/powersync";
 import { OTHER_OWNER_STATUS, OWNER_HEADER, requestErrorStatus, requestJson } from "./http.client";
 import { AppServerSyncError, toAppServerSyncError } from "../powersync/sync-error";
+import type { QueuedMetadata } from "../powersync/local-writes";
 import { syncState } from "../powersync/sync-health-state";
 import { recordUploadNotices } from "../powersync/upload-notices";
 import {
@@ -48,11 +49,13 @@ function timesBeforeChange({ table, opData, previousValues }: CrudEntry): Record
 
 /** The previous values name a refused deletion on this device; `undefined` leaves them out of the JSON. */
 function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
+    const { action_program_id: programId, ...metadata } =
+        entry.metadata == null ? {} : (JSON.parse(entry.metadata) as QueuedMetadata);
     const extra: Record<string, unknown> = {
         // Not a column of the client schema, so PowerSync leaves it out. The payload keeps its shape all the same.
         ...(entry.op === UpdateType.PUT && { id: entry.id }),
         ...timesBeforeChange(entry),
-        ...(entry.metadata != null && (JSON.parse(entry.metadata) as Record<string, unknown>)),
+        ...metadata,
     };
 
     return {
@@ -60,6 +63,8 @@ function toUploadPayload(entry: CrudEntry): Record<string, unknown> {
         ...(Object.keys(extra).length > 0 && {
             data: { ...entry.opData, ...extra },
         }),
+        // Beside the data: the server never applies it. A write queued before the app named its program has none.
+        program_id: programId,
         old: undefined,
         metadata: undefined,
     };
