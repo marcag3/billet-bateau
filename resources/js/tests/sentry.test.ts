@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/vue";
-import { createApp } from "vue";
+import { createApp, h } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportPowerSyncError } from "../powersync/sentry-report";
 import { initSentry } from "../sentry";
@@ -9,9 +9,15 @@ const EMAIL = "guest@example.com";
 
 let sent: string[];
 
+/**
+ * Without a function that looks native, the SDK takes the one of an iframe, which happy-dom refuses to load. It keeps
+ * the first one that it finds, so all the tests share it.
+ */
+const browserFetch = Object.assign(vi.fn<typeof fetch>(), { toString: () => "function fetch() { [native code] }" });
+
 /** Starts the real SDK, and keeps what it would have sent. */
-function startSentry(): void {
-    initSentry(createApp({}));
+function startSentry(app = createApp({})): void {
+    initSentry(app);
     vi.spyOn(Sentry.getClient()!.getTransport()!, "send").mockImplementation(async (envelope) => {
         sent.push(JSON.stringify(envelope));
         return {};
@@ -33,11 +39,8 @@ function around(report: string, text: string): string | null {
 beforeEach(() => {
     sent = [];
     vi.stubEnv("VITE_SENTRY_DSN", "https://public@sentry.invalid/1");
-    // Without a function that looks native, the SDK takes the one of an iframe, which happy-dom refuses to load.
-    vi.stubGlobal(
-        "fetch",
-        Object.assign(vi.fn(), { toString: () => "function fetch() { [native code] }" }),
-    );
+    browserFetch.mockReset();
+    vi.stubGlobal("fetch", browserFetch);
 });
 
 afterEach(async () => {
@@ -225,6 +228,46 @@ describe("the debug id of a script of a worker", () => {
         ["is no longer on the server", async () => new Response("Not found", { status: 404 })],
     ])("is left out when the script %s", async (_case, answer) => {
         expect((await reportedImages(answer)).images).toBeUndefined();
+    });
+});
+
+describe("the name of a guest", () => {
+    const GUEST = "Marie Tremblay";
+
+    it("is left out of the error of the component that shows it", async () => {
+        const GuestCard = {
+            name: "GuestCard",
+            props: ["guest"],
+            render: () => null,
+            mounted: () => {
+                throw new Error("Broken");
+            },
+        };
+        const app = createApp({ render: () => h(GuestCard, { guest: GUEST }) });
+        startSentry(app);
+        expect(() => app.mount(document.createElement("div"))).toThrow("Broken");
+        await vi.waitFor(() => expect(sent.join()).toContain('"type":"event"'));
+
+        const report = await reported();
+
+        expect(around(report, '"componentName":"<GuestCard>"')).not.toBeNull();
+        expect(around(report, GUEST)).toBeNull();
+    });
+
+    it("is left out of the last clicks, which read the name of the button", async () => {
+        startSentry();
+        const button = document.createElement("button");
+        button.className = "board";
+        button.title = `Embarquer ${GUEST}`;
+        button.ariaLabel = `Embarquer ${GUEST}, départ de 9 h`;
+        document.body.append(button);
+        button.click();
+        Sentry.captureException(new Error("Broken"));
+
+        const report = await reported();
+
+        expect(around(report, "button.board")).not.toBeNull();
+        expect(around(report, GUEST)).toBeNull();
     });
 });
 

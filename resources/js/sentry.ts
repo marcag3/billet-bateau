@@ -81,6 +81,20 @@ function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
     return { ...(withoutSecrets(sent) as Sentry.ErrorEvent), sdkProcessingMetadata };
 }
 
+/** What a screen reader says of a control, such as « Embarquer Marie Tremblay ». */
+const WORDED_ATTRIBUTES = ["aria-label", "title", "alt"];
+
+/**
+ * By default, the SDK adds the props of the component that failed and the labels of the last controls used. Both name
+ * guests.
+ */
+const integrationsWithoutNames = [
+    Sentry.vueIntegration({ attachProps: false }),
+    Sentry.breadcrumbsIntegration({
+        dom: { maskAttribute: (name, value) => (WORDED_ATTRIBUTES.includes(name) ? FILTERED : value) },
+    }),
+];
+
 export function initSentry(app: App): void {
     const dsn = import.meta.env.VITE_SENTRY_DSN;
 
@@ -97,6 +111,7 @@ export function initSentry(app: App): void {
             : { dataCollection: restrictedDataCollection }),
         environment: import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
         beforeSend: (event) => addDebugImages(scrubEvent(event)),
+        integrations: integrationsWithoutNames,
         ignoreErrors: [
             // Facebook/Meta in-app browser injects scripts (e.g. sendDataToNative) that
             // assume window.webkit.messageHandlers exists outside a native WKWebView bridge.
