@@ -127,6 +127,7 @@ import {
     controlPanelDepartureCounts,
     controlPanelOpeningTripId,
     controlPanelTripNames,
+    type ControlPanelTripNames,
     nextTripDateYmd,
     plannedDepartureTimes,
 } from "../utilities/control-panel-day-board";
@@ -177,6 +178,16 @@ const tripNames = computed(() =>
         String(locale.value),
     ),
 );
+
+/**
+ * For a dialog, which may hold a trip of another day than the one shown. The names of the day come first: they tell
+ * apart the trips that leave at the same time.
+ */
+function namesOf({ trip }: ControlPanelTripCardModel): ControlPanelTripNames {
+    const id = String(trip.id);
+
+    return tripNames.value[id] ?? controlPanelTripNames([trip], programTimezone.value, String(locale.value))[id];
+}
 
 const dayStats = computed(() =>
     tripCards.value && computeControlPanelDayStatsFromCards(tripCards.value, selectedDateYmd.value),
@@ -313,13 +324,7 @@ const walkInTripId = ref("");
 /** Follows the live card: seats can be taken by another device while the form is being filled. */
 const { card: walkInCard, isReady: isWalkInCardReady } = followTripCard(walkInTripId);
 
-/** The names of the day know the other trips at the same time, but not a trip of another day. */
-const walkInDeparture = computed((): string => {
-    const id = walkInTripId.value;
-    const trips = walkInCard.value === null ? [] : [walkInCard.value.trip];
-    const names = tripNames.value[id] ?? controlPanelTripNames(trips, programTimezone.value, String(locale.value))[id];
-    return names?.departure ?? "";
-});
+const walkInDeparture = computed(() => walkInCard.value === null ? "" : namesOf(walkInCard.value).departure);
 
 /** The trip can leave, arrive or be cancelled on another device while the form is being filled. */
 const walkInUnavailableReason = computed((): string => {
@@ -420,7 +425,7 @@ const walkInTicketConstraints = computed(() =>
 function undoOf(card: ControlPanelTripCardModel): VoyageUndoInput {
     const tripId = String(card.trip.id);
     return {
-        caption: tripNames.value[tripId]?.name ?? "",
+        caption: namesOf(card).name,
         showTrip: () => void nextTick(() => goToTrip(tripId)),
     };
 }
@@ -483,7 +488,7 @@ function confirmRevertDepart(card: ControlPanelTripCardModel): void {
         return;
     }
     confirmRevertDeparture({
-        departure: tripNames.value[String(card.trip.id)]?.name,
+        departure: namesOf(card).name,
         onOk: () => revertDeparture(voyage.id),
     });
 }

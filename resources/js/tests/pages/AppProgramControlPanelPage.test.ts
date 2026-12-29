@@ -293,6 +293,37 @@ describe('AppProgramControlPanelPage at 14:10', () => {
         expect(document.activeElement?.id).toBe('trip-14:00-title');
     });
 
+    it('names the trip in the notice of a departure or an arrival confirmed after the panel changed day', async () => {
+        mocks.collections = {
+            boats: shallowRef(localCollection([{ id: 'boat-1', program_id: 'p1', name: 'Rabaska 1', capacity: 4 }])),
+        };
+        const boarding = trip('14:30', 'ready');
+        Object.assign(boarding, { initialBoatIds: ['boat-1'], initialGuideIds: ['guide-1'] });
+        const trips = [trip('14:00', 'underway'), boarding];
+        const { wrapper, tripCards } = openPanel(trips);
+        await flushPromises();
+        const openThenChangeDay = async (action: string) => {
+            tripCards.value = trips;
+            await flushPromises();
+            await wrapper.findAll('section button').find((item) => item.text() === action)!.trigger('click');
+            await flushPromises();
+            tripCards.value = [];
+            await flushPromises();
+        };
+
+        mocks.startDeparture.mockReset().mockResolvedValue(true);
+        await openThenChangeDay('Départ');
+        button(fr.programsControl.confirmDepart).click();
+        await flushPromises();
+        expect(mocks.startDeparture.mock.lastCall?.[0].undo.caption).toBe('14 h 30, Rabaska');
+
+        mocks.markArrival.mockClear();
+        await openThenChangeDay('Arrivée');
+        button(fr.programsControl.arriveConfirmButton).click();
+        await vi.waitFor(() => expect(question()).toBeNull());
+        expect(mocks.markArrival.mock.lastCall?.[1].caption).toBe('14 h, Rabaska');
+    });
+
     it('names the trip and asks before it undoes a departure from the menu', async () => {
         const { wrapper } = openPanel([trip('14:00', 'underway')]);
         await flushPromises();
