@@ -14,7 +14,7 @@ import {
 type PageLoadFailure = {
     /** The page that was asked for, as `router.push()` takes it. */
     address: string;
-    /** A `ServerUnreachableError` when a connection would be enough, not when the server fails. */
+    /** A `ServerUnreachableError` when a connection would be enough, not when the server or its gateway fails. */
     error: unknown;
 };
 
@@ -28,12 +28,13 @@ export const pageLoadFailure = shallowRef<PageLoadFailure | null>(null);
 
 /**
  * What a load of this address would show: the page of the server, its error, something else that answers in its place,
- * such as the login page of a Wi-Fi, or nothing. Only then does the service worker open the page stored on the device:
- * see `respondWithShell()`. It leaves this request alone, which is not a page load.
+ * such as the login page of a Wi-Fi, a gateway without its server, or nothing. Only for the last two does the service
+ * worker open the page stored on the device: see `respondWithShell()`. It leaves this request alone, which is not a page
+ * load.
  *
  * The browser gives the same error for a script that a new version replaced and for a network that is cut.
  */
-async function askForPage(address: string): Promise<"page" | "error" | "other" | "nothing"> {
+async function askForPage(address: string): Promise<"page" | "error" | "other" | "gateway" | "nothing"> {
     try {
         const answer = await askUntilSessionStays(() =>
             fetchFromServer(address, {
@@ -44,7 +45,7 @@ async function askForPage(address: string): Promise<"page" | "error" | "other" |
         );
 
         if (isGatewayStatus(answer.status)) {
-            return "nothing";
+            return "gateway";
         }
 
         if (!answer.ok) {
@@ -105,7 +106,8 @@ export function registerLazyChunkReloadHandlers(router: Router): void {
         const address = router.resolve(to.fullPath).href;
         const answer = await askForPage(address);
         const isAnswering = answer === "page";
-        const canLoad = isAnswering || (answer === "nothing" && (await isChunkStored(address, error)));
+        const opensStoredPage = answer === "gateway" || answer === "nothing";
+        const canLoad = isAnswering || (opensStoredPage && (await isChunkStored(address, error)));
 
         // Someone may have opened another page meanwhile.
         if (to !== requested) {
@@ -119,10 +121,10 @@ export function registerLazyChunkReloadHandlers(router: Router): void {
             return;
         }
 
-        if (isAnswering || answer === "error") {
-            pageLoadFailure.value = { address: to.fullPath, error };
-        } else {
+        if (answer === "other" || answer === "nothing") {
             reportUnreachable(to, error);
+        } else {
+            pageLoadFailure.value = { address: to.fullPath, error };
         }
     }
 

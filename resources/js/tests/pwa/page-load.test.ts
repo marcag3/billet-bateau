@@ -76,7 +76,6 @@ describe('a page whose script does not load', () => {
 
     it.each([
         ['nothing answers', serverIsOut],
-        ['only the gateway answers', () => fetchMock.mockImplementation(async () => new Response('down', { status: 503 }))],
         [
             'the login page of a Wi-Fi answers',
             () => fetchMock.mockImplementation(async () => new Response('<html>', { headers: { 'Content-Type': 'text/html' } })),
@@ -111,6 +110,18 @@ describe('a page whose script does not load', () => {
         expect(pwa.pageLoadFailure.value?.address).toBe('/profile');
         // Not a missing network: people would look for the trouble in the wrong place.
         expect(pwa.pageLoadFailure.value?.error).toEqual(chunkError());
+    });
+
+    it.each([502, 503, 504])('does not blame the network when only the gateway answers, with a %i', async (status) => {
+        fetchMock.mockImplementation(async () => new Response('down', { status }));
+
+        await open('/profile');
+
+        expect(location.reload).not.toHaveBeenCalled();
+        expect(location.assign).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(GUARD_KEY)).toBeNull();
+        expect(router.currentRoute.value.path).toBe('/programs');
+        expect(pwa.pageLoadFailure.value).toEqual({ address: '/profile', error: chunkError() });
     });
 
     it('loads the page that was asked for when the server answers: a new version replaced its script', async () => {
