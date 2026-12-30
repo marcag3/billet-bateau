@@ -4,31 +4,36 @@ The device must keep its name, and never give a number twice, even after a sign-
 promise it, so run this after an update of its SDK. It also loses an answer, as a bad network does.
 """
 
+import asyncio
+
 from app_browser import *
 
 UPLOAD = "/api/powersync/upload"
 
 
-async def add_guide(app, name):
+async def add_guide(app, name, notice):
     await app.go("/programs/{program}/edit-context/guides")
     await app.page.get_by_role("button", name="Ajouter un guide").click()
     await app.dialog().get_by_label("Nom").fill(name)
     await app.dialog().get_by_role("button", name="Créer le guide").click()
-    await app.wait_for_notice("Guide enregistré.")
+    await app.wait_for_notice(notice)
 
 
 async def scenario(app):
     page = await app.sign_in(again=True)
     lost = []
+    sent_again = asyncio.Event()
 
     async def lose_answer(route):
         lost.append((await route.fetch()).status)
         await route.abort()
+        if len(lost) > 1:
+            sent_again.set()
 
     await app.context.route(f"**{UPLOAD}", lose_answer)
     name = unique("Guide")
-    await add_guide(app, name)
-    await app.wait_until_waiting()
+    await add_guide(app, name, "Le serveur n'a pas encore répondu.")
+    await asyncio.wait_for(sent_again.wait(), 60)
     await app.context.unroute(f"**{UPLOAD}", lose_answer)
     await app.wait_until_sent()
 
@@ -43,7 +48,7 @@ async def scenario(app):
     assert await page.evaluate("localStorage.getItem('billbateau.powersync.owner')") is None, "the local data was not cleared"
 
     await app.sign_in(again=True)
-    await add_guide(app, unique("Guide"))
+    await add_guide(app, unique("Guide"), "Guide enregistré.")
     await app.wait_until_sent()
 
     after = app.sent(UPLOAD)[-1]
