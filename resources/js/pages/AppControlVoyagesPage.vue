@@ -164,20 +164,9 @@ const { data: voyagesRaw } = useLiveQuery(
         const voyagesCol = powersync.collections.voyages.value;
         const tripsCol = powersync.collections.trips.value;
         const productsCol = powersync.collections.products.value;
-        const boatTypesCol = powersync.collections.boat_types.value;
-        const waterRoutesCol = powersync.collections.water_routes.value;
-        const passengersCol = powersync.collections.passengers.value;
         const pid = activeProgramIdRef.value.trim();
 
-        if (
-            !voyagesCol ||
-            !tripsCol ||
-            !productsCol ||
-            !boatTypesCol ||
-            !waterRoutesCol ||
-            !passengersCol ||
-            pid.length === 0
-        ) {
+        if (!voyagesCol || !tripsCol || !productsCol || pid.length === 0) {
             return undefined;
         }
 
@@ -201,9 +190,6 @@ const { data: voyagesRaw } = useLiveQuery(
         powersync.collections.voyages,
         powersync.collections.trips,
         powersync.collections.products,
-        powersync.collections.boat_types,
-        powersync.collections.water_routes,
-        powersync.collections.passengers,
         activeProgramIdRef,
     ],
 );

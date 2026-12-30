@@ -9,8 +9,8 @@
         :rows="rows ?? []"
         :columns="columns"
         row-key="id"
-        :hide-no-data="rows === null"
-        :no-data-label="noDataLabel"
+        :hide-no-data="rows === null && !isNotLoaded"
+        :no-data-label="isNotLoaded ? t('common.notLoaded') : noDataLabel"
         :table-row-class-fn="rowClass"
         :binary-state-sort="true"
         :rows-per-page-options="rowsPerPageOptions"
@@ -122,6 +122,7 @@ import { computed, onUnmounted, ref, useSlots, useTemplateRef, watch } from 'vue
 import { useI18n } from 'vue-i18n';
 import { useQuasar, type QTableProps } from 'quasar';
 import type { HiddenMatch } from '../../composables/useControlTableSearch';
+import { failedLists } from '../../powersync/failed-lists';
 import AppSingleSelect from '../molecules/AppSingleSelect.vue';
 import AppOpenRecordButton from '../ui/AppOpenRecordButton.vue';
 import AppControlHiddenMatches from './AppControlHiddenMatches.vue';
@@ -174,6 +175,9 @@ const search = defineModel<string>('search', { default: '' });
 const { t } = useI18n();
 const $q = useQuasar();
 const slots = useSlots();
+
+/** One of the lists that the rows need, whichever. `AppFailedListsNotice` says above what to do. */
+const isNotLoaded = computed(() => props.rows === null && failedLists.value.size > 0);
 
 const isPhone = computed(() => $q.screen.lt.sm);
 const hasSearch = computed(() => props.searchPlaceholder.length > 0);

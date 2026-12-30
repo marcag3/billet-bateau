@@ -14,8 +14,8 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSyncObstacle } from "../../composables/useSyncObstacle";
-import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { isDatabaseSilent } from "../../powersync/database-silence";
+import { hasFailedList } from "../../powersync/given-up-lists";
 import AppAlertBanner from "../ui/AppAlertBanner.vue";
 import AppSyncLoadingBanner from "../ui/AppSyncLoadingBanner.vue";
 
@@ -41,18 +41,12 @@ defineSlots<{ default?(): unknown }>();
 
 const { t } = useI18n();
 const obstacle = useSyncObstacle();
-const { failedLists } = getAppPowerSyncContext();
 
 /**
  * What stands for data waits for one of these lists, and for the local database. Nothing is on its way then:
  * `AppFailedListsNotice` or `watchDatabaseSilence()` says it.
  */
-const isStuck = computed(
-    () =>
-        isDatabaseSilent.value ||
-        failedLists.value.has("programs") ||
-        failedLists.value.has("program_user"),
-);
+const isStuck = computed(() => isDatabaseSilent.value || hasFailedList("programs", "program_user"));
 
 const missingHint = computed((): string | null => {
     if (!props.isMissing) {

@@ -206,6 +206,11 @@
             </AppCardSection>
         </div>
 
+        <!-- `AppFailedListsNotice` says above what to do. -->
+        <p v-else-if="haveTripCardsFailed()" class="text-body1">
+            {{ t('programsControlAdmin.bookingNotLoaded') }}
+        </p>
+
         <AppBookingTicketDialog
             v-model:open="ticketDialogOpen"
             :title="editedTicketId === null ? t('programsControlAdmin.addTicket') : t('programsControlAdmin.editTicket')"
@@ -242,6 +247,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue';
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
+import { haveTripCardsFailed } from '../../composables/useTripCardRows';
 import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 import { focusFirstInvalidField } from '../../validation/focus-first-invalid-field';
 import AppBookingCustomQuestionsFields from '../molecules/AppBookingCustomQuestionsFields.vue';

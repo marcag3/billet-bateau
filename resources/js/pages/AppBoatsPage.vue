@@ -43,6 +43,7 @@ import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { useRetirement } from "../composables/useRetirement";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { detailCollection } from "../powersync/given-up-lists";
 import { joinBoatsWithBoatTypes } from "../powersync/joined-queries";
 import { rowsSoFar } from "../powersync/live-query-casts";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
@@ -57,7 +58,7 @@ const { t } = useI18n();
 const { putBack } = useRetirement("boats");
 const route = useRoute();
 const boatsCollection = powersync.collections.boats;
-const boatTypesCollection = powersync.collections.boat_types;
+const boatTypesCollection = computed(() => detailCollection("boat_types"));
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
 const { data: boats } = useLiveQuery(

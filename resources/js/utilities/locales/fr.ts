@@ -295,6 +295,7 @@ export default {
     sync: {
         preparingLocal: "Préparation des données locales…",
         dataNotReady: "Les données de cet appareil ne sont pas prêtes. Réessayez dans un instant.",
+        dataNeedsReload: "Certaines données de cet appareil n'ont pas pu se charger. Rechargez l'application, puis réessayez.",
         preparingLocalHint:
             "Configuration du stockage hors ligne et de la synchronisation. Un court instant seulement au premier lancement.",
         startFailed: {
@@ -1325,6 +1326,7 @@ export default {
         voyageNotFound: "Voyage introuvable.",
         tripAlreadyHasVoyage: "Un voyage existe déjà pour cette sortie.",
         bookingNotFound: "Réservation introuvable.",
+        bookingNotLoaded: "Cette réservation n'a pas pu se charger.",
         deleteVoyageTitle: "Supprimer le voyage ?",
         deleteVoyageMessage: "Les réservations de la sortie ne changent pas et aucun courriel ne sera envoyé. Cette action est irréversible.",
         deleteBookingTitle: "Supprimer la réservation ?",

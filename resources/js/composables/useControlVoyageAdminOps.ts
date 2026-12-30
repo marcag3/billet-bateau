@@ -197,7 +197,14 @@ export function useControlVoyageAdminOps() {
 
             return writeTogether((write) => {
                 const voyageId = insertVoyage(write, voyages, input);
-                syncVoyagePivots(write, voyageId, pivots, saved);
+                // It has none yet: without a choice, there is nothing to compare with a list that could not load.
+                const { boatIds, guideIds } = pivots;
+                syncVoyagePivots(
+                    write,
+                    voyageId,
+                    { boatIds: boatIds.length > 0 ? boatIds : null, guideIds: guideIds.length > 0 ? guideIds : null },
+                    saved,
+                );
 
                 return voyageId;
             });

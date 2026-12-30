@@ -40,6 +40,7 @@ import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { deleteUnused } from "../powersync/deletions";
+import { detailCollection } from "../powersync/given-up-lists";
 import type { ProductOutput } from "../powersync/products.collection";
 import { liveQueryRows } from "../powersync/live-query-casts";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
@@ -65,8 +66,8 @@ const { saveAndAnnounce } = useChangeAnnouncement();
 const { deletionBlockOf, deletionCaptionOf } = useDeletionBlocks("products");
 
 const productsCollection = powersync.collections.products;
-const boatTypesCollection = powersync.collections.boat_types;
-const waterRoutesCollection = powersync.collections.water_routes;
+const boatTypesCollection = computed(() => detailCollection("boat_types"));
+const waterRoutesCollection = computed(() => detailCollection("water_routes"));
 
 const { data: productsRaw } = useLiveQuery(
     (queryBuilder) => {

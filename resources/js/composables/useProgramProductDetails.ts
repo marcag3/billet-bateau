@@ -1,6 +1,7 @@
 import type { MaybeRefOrGetter } from 'vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { rowsOrGivenUp } from '../powersync/given-up-lists';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import type { BoatTypeOutput } from '../powersync/boat-types.collection';
 import type { ProductOutput } from '../powersync/products.collection';
@@ -22,10 +23,10 @@ export function useProgramProductDetails(programId: MaybeRefOrGetter<string>) {
     const { data: boatTypeRows } = useProgramBoatTypes(programId);
     const { data: waterRouteRows } = useProgramWaterRoutes(programId);
 
-    const boatTypes = computed(() => liveQueryRows<BoatTypeOutput>(boatTypeRows.value));
-    const waterRoutes = computed(() => liveQueryRows<WaterRouteOutput>(waterRouteRows.value));
+    const boatTypes = computed(() => rowsOrGivenUp<BoatTypeOutput>(boatTypeRows.value, ['boat_types']));
+    const waterRoutes = computed(() => rowsOrGivenUp<WaterRouteOutput>(waterRouteRows.value, ['water_routes']));
 
-    /** Null until they are loaded, with their boat types and routes. */
+    /** Null until they are loaded, with their boat types and routes. One of these that could not load is left out. */
     const products = computed(() =>
         boatTypes.value === null || waterRoutes.value === null ? null : liveQueryRows<ProductOutput>(productRows.value),
     );

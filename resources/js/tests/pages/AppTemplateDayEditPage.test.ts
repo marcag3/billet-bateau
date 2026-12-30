@@ -10,7 +10,7 @@ import AppTemplateDayEditPage from '../../pages/AppTemplateDayEditPage.vue';
 import { quasarOptions } from '../../quasar.options';
 import fr from '../../utilities/locales/fr';
 import { button, question, settleDialogs } from '../mocks/dialogs';
-import { localCollection } from '../mocks/local-collection';
+import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { powerSyncContext } from '../mocks/powersync-context';
 
 const context = vi.hoisted(() => ({ collections: {} }) as Record<string, unknown>);
@@ -162,6 +162,22 @@ describe('the slots of a template day', () => {
         const { slotButton } = await mountPage({});
 
         expect(text(slotButton())).toBe('10 h 00 · Rabaska · Capacité : 10 · Canot · Boucle');
+    });
+
+    it.each([
+        ['boat_types', '10 h 00 · Rabaska · Capacité : 10 · Boucle'],
+        ['water_routes', '10 h 00 · Rabaska · Capacité : 10 · Canot'],
+    ] as const)('show the rest when %s could not load', async (name, shown) => {
+        const { slotButton } = await mountPage({});
+        const { collection, fail } = loadingCollection([]);
+        fail();
+        (context.collections as Record<string, { value: unknown }>)[name]!.value = collection;
+        const { failedLists } = powerSyncContext(context);
+        failedLists.value = new Set([name]);
+        await settleDialogs();
+        failedLists.value = new Set();
+
+        expect(text(slotButton())).toBe(shown);
     });
 
     it.each([null, 'deleted-product'])('say when they have no product (%s), with what they had', async (product_id) => {

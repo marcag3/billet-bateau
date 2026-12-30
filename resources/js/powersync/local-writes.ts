@@ -9,13 +9,17 @@ import type {
     PowerSyncCollectionKey,
     PowerSyncCollections,
 } from "./collection-factories";
+import { failedLists } from "./failed-lists";
 import { formatSyncErrorMessage } from "./sync-error";
 import { whileWriting } from "./writes-in-progress";
 
-/** The local database is closed, not open yet, or already the one of someone else. */
+/**
+ * The local database is closed, not open yet, or already the one of someone else. Or a list of it could not load: only
+ * a reload helps then.
+ */
 export class LocalDataNotReadyError extends UserFacingError {
     public constructor() {
-        super(translate("sync.dataNotReady"));
+        super(translate(failedLists.value.size > 0 ? "sync.dataNeedsReload" : "sync.dataNotReady"));
         this.name = "LocalDataNotReadyError";
     }
 }

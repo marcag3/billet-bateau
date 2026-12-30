@@ -11,6 +11,7 @@ import {
     revokeProgramInvitation,
     transferProgramOwnership,
 } from '../../models/programs/program-membership.api';
+import { failedLists } from '../../powersync/failed-lists';
 import { LocalDataNotReadyError } from '../../powersync/local-writes';
 import { JsonRequestError, ServerUnreachableError } from '../../services/http.client';
 import { fetchPublicJson, postPublicJson } from '../../services/publicApi';
@@ -190,6 +191,11 @@ describe('describeError', () => {
         expect(describeError(new LocalDataNotReadyError(), GENERIC)).toBe(
             'The data on this device is not ready. Try again in a moment.',
         );
+        failedLists.value = new Set(['voyage_boat']);
+        expect(describeError(new LocalDataNotReadyError(), GENERIC)).toBe(
+            'Some data on this device could not load. Reload the app, then try again.',
+        );
+        failedLists.value = new Set();
         expect(Sentry.captureException).not.toHaveBeenCalled();
     });
 

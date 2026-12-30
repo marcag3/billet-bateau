@@ -154,9 +154,6 @@
 
         <AppCardSection :label="t('programsControl.passengers')">
             <q-list separator>
-                <q-item v-if="peopleOnBoard === null && hasFailedList('passengers')">
-                    <q-item-section>{{ t('common.notLoaded') }}</q-item-section>
-                </q-item>
                 <AppEmptyListRow :rows="peopleOnBoard" :message="t('programsControlAdmin.noPassengers')" />
                 <AppControlVoyagePassengerRow
                     v-for="passenger in peopleOnBoard"

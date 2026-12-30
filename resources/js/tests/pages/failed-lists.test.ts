@@ -1,11 +1,21 @@
 import { enableAutoUnmount } from '@vue/test-utils';
+import { QSelect } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import AppBoatsPage from '../../pages/AppBoatsPage.vue';
+import AppControlAttendancePage from '../../pages/AppControlAttendancePage.vue';
+import AppControlBookingEditPage from '../../pages/AppControlBookingEditPage.vue';
+import AppControlBookingsPage from '../../pages/AppControlBookingsPage.vue';
+import AppControlVoyageCreatePage from '../../pages/AppControlVoyageCreatePage.vue';
 import AppControlVoyageEditPage from '../../pages/AppControlVoyageEditPage.vue';
+import AppControlVoyagesPage from '../../pages/AppControlVoyagesPage.vue';
+import AppGuidesPage from '../../pages/AppGuidesPage.vue';
+import AppProductsPage from '../../pages/AppProductsPage.vue';
 import AppProgramControlPanelPage from '../../pages/AppProgramControlPanelPage.vue';
 import { failedLists } from '../../powersync/failed-lists';
 import type { PowerSyncCollectionKey } from '../../powersync/collection-factories';
+import en from '../../utilities/locales/en';
 import fr from '../../utilities/locales/fr';
 import { button, settleDialogs } from '../mocks/dialogs';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
@@ -38,7 +48,7 @@ const ROWS: Partial<Record<PowerSyncCollectionKey, Row[]>> = {
     ],
     voyage_boat: ['boarding', 'underway'].map((voyage_id) => ({ id: `boat-of-${voyage_id}`, program_id, voyage_id, boat_id: 'boat-1' })),
     voyage_guide: ['boarding', 'underway'].map((voyage_id) => ({ id: `guide-of-${voyage_id}`, program_id, voyage_id, guide_id: 'guide-1' })),
-    boats: [{ id: 'boat-1', program_id, name: 'Le Huard', capacity: 4, retired_at: null }],
+    boats: [{ id: 'boat-1', program_id, name: 'Le Huard', capacity: 4, boat_type_id: 'type-1', retired_at: null }],
     guides: [{ id: 'guide-1', program_id, name: 'Ariane', retired_at: null }],
     bookings: [{ id: 'booking-1', program_id, trip_id: 'boarding', contact_name: 'Marie', deleted_at: null, confirmation_expires_at: null }],
     booking_tickets: [{ id: 'ticket-1', booking_id: 'booking-1', ticket_type_id: 'adult', name: 'Marie', email: null, released_at: null }],
@@ -70,6 +80,9 @@ async function openPage(page: Parameters<typeof mountPage>[0], path: string) {
         routes: [
             { path: '/:programId/voyages/:voyageId', component: page },
             { path: '/:programId/control', component: page },
+            { path: '/:programId/list', component: page },
+            { path: '/:programId/bookings/:bookingId', component: page },
+            { path: '/:programId/boats/:boatId', name: 'boats.edit', component: page },
             { path: '/:rest(.*)*', component: { template: '<div />' } },
         ],
     });
@@ -77,7 +90,7 @@ async function openPage(page: Parameters<typeof mountPage>[0], path: string) {
     const wrapper = mountPage(page, { router });
     await settleDialogs();
 
-    return () => wrapper.text().replace(/\s+/g, ' ');
+    return Object.assign(() => wrapper.text().replace(/\s+/g, ' '), { wrapper });
 }
 
 const openPanel = () => openPage(AppProgramControlPanelPage, `/${program_id}/control?date=2026-06-15`);
@@ -232,5 +245,90 @@ describe('the page of a voyage when a list could not load', () => {
 
         expect(table('voyages').get('boarding')).toMatchObject({ status: 'underway' });
         expect(table(name).toArray.map(({ voyage_id }) => voyage_id).sort()).toEqual(['boarding', 'underway']);
+    });
+});
+
+describe('the pages of lists when the details of their rows could not load', () => {
+    it.each([
+        ['voyages', AppControlVoyagesPage, 'list?all=1', 'boat_types', 'Rabaska'],
+        ['voyages', AppControlVoyagesPage, 'list?all=1', 'passengers', 'Rabaska'],
+        ['products', AppProductsPage, 'list', 'boat_types', 'Rabaska'],
+        ['products', AppProductsPage, 'list', 'water_routes', 'Rabaska'],
+        ['boats', AppBoatsPage, 'list', 'boat_types', 'Le Huard'],
+    ] as const)('shows the %s', async (_name, page, path, detail, shown) => {
+        failToLoad(detail);
+        const text = await openPage(page, `/${program_id}/${path}`);
+
+        expect(text()).toContain(shown);
+    });
+});
+
+describe('a page that has nothing to show, because a list could not load', () => {
+    it.each([
+        ['voyages', AppControlVoyagesPage, 'list?all=1', 'trips', fr.programsControlAdmin.voyagesEmpty],
+        ['bookings', AppControlBookingsPage, 'list?all=1', 'bookings', fr.programsControlAdmin.bookingsEmpty],
+        ['attendance', AppControlAttendancePage, 'list', 'passengers', fr.programsAttendance.empty],
+        ['guides', AppGuidesPage, 'list', 'guides', fr.guidesList.empty],
+    ] as const)('says so in place of the %s', async (_name, page, path, list, empty) => {
+        failToLoad(list);
+        const text = await openPage(page, `/${program_id}/${path}`);
+
+        expect(text()).toContain(fr.common.notLoaded);
+        expect(text()).not.toContain(empty);
+    });
+
+    it.each(['trips', 'products', 'voyages', 'passengers', 'bookings', 'booking_tickets'] as const)(
+        'says so on the page of a booking, without %s',
+        async (name) => {
+            failToLoad(name);
+            const text = await openPage(AppControlBookingEditPage, `/${program_id}/bookings/booking-1`);
+
+            expect(text()).toContain(fr.programsControlAdmin.bookingNotLoaded);
+            expect(text()).not.toContain(fr.programsControlAdmin.bookingNotFound);
+        },
+    );
+
+    it.each(['boat_types', 'water_routes', 'voyage_boat', 'voyage_guide'] as const)('shows a booking without %s', async (name) => {
+        failToLoad(name);
+        const text = await openPage(AppControlBookingEditPage, `/${program_id}/bookings/booking-1`);
+
+        expect(text()).toContain('Marie');
+        expect(text()).not.toContain(fr.programsControlAdmin.bookingNotLoaded);
+    });
+});
+
+describe('a new voyage when the assignments could not load', () => {
+    beforeEach(() => void table('voyages').delete('boarding'));
+    async function openForm() {
+        const { wrapper } = await openPage(AppControlVoyageCreatePage, `/${program_id}/list`);
+        const choose = async (label: string, value: string | string[]) => {
+            wrapper.findAllComponents(QSelect).find((select) => select.props('label') === label)!.vm.$emit('update:modelValue', value);
+            await settleDialogs();
+        };
+        await choose(fr.programsControlAdmin.trip, 'boarding');
+
+        return { choose, notify: vi.spyOn(wrapper.vm.$q, 'notify') };
+    }
+
+    it.each(['voyage_boat', 'voyage_guide'] as const)('is created without a boat or a guide, without %s', async (name) => {
+        failToLoad(name);
+        await openForm();
+
+        button(fr.programsControlAdmin.createVoyage).click();
+        await settleDialogs();
+
+        expect(table('voyages').get('boarding')).toMatchObject({ trip_id: 'boarding', status: 'ready' });
+    });
+
+    it('is refused with a boat that would be lost, and says to reload', async () => {
+        failToLoad('voyage_boat');
+        const { choose, notify } = await openForm();
+        await choose(fr.programsControl.selectBoats, ['boat-1']);
+
+        button(fr.programsControlAdmin.createVoyage).click();
+        await settleDialogs();
+
+        expect(table('voyages').has('boarding')).toBe(false);
+        expect(notify.mock.lastCall?.[0]).toMatchObject({ message: en.sync.dataNeedsReload });
     });
 });

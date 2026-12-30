@@ -287,6 +287,7 @@ export default {
     sync: {
         preparingLocal: "Preparing local data…",
         dataNotReady: "The data on this device is not ready. Try again in a moment.",
+        dataNeedsReload: "Some data on this device could not load. Reload the app, then try again.",
         preparingLocalHint:
             "Setting up offline storage and sync. This only takes a moment on first launch.",
         startFailed: {
@@ -1302,6 +1303,7 @@ export default {
         voyageNotFound: "Voyage not found.",
         tripAlreadyHasVoyage: "This trip already has a voyage.",
         bookingNotFound: "Booking not found.",
+        bookingNotLoaded: "This booking could not load.",
         deleteVoyageTitle: "Delete voyage?",
         deleteVoyageMessage: "The bookings of the trip do not change and no email will be sent. This cannot be undone.",
         deleteBookingTitle: "Delete booking?",
