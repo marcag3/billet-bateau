@@ -255,6 +255,8 @@ const manifest = useManifest();
 
 const nowMs = useCurrentTime();
 const isDeleting = ref(false);
+/** Its row goes before the page or the dialog around this form does. */
+const isDeleted = ref(false);
 const isDeparting = ref(false);
 const scheduledDepartureAt = ref('');
 const startedAt = ref('');
@@ -309,7 +311,9 @@ const [waterRouteId, waterRouteIdProps] = quasarField('waterRouteId');
 const [boatIds] = quasarField('boatIds');
 const [guideIds] = quasarField('guideIds');
 
-const showNotFound = computed(() => isVoyageReady.value && currentVoyage.value == null);
+const showNotFound = computed(
+    () => isVoyageReady.value && currentVoyage.value == null && !isDeleting.value && !isDeleted.value,
+);
 
 const voyageStatus = computed(() => String(currentVoyage.value?.status ?? '').trim());
 
@@ -544,6 +548,7 @@ function confirmDelete(): void {
             await saveAndAnnounce(
                 async () => {
                     const saved = await deleteVoyage(voyageId.value, seenPassengerIds);
+                    isDeleted.value = true;
                     emit('deleted');
                     return saved;
                 },

@@ -132,11 +132,16 @@ export function useControlVoyageAdminOps() {
         }
     }
 
-    /** What a new departure takes from its trip. */
+    /**
+     * What a departure takes from its trip.
+     *
+     * @param voyage The departure, when there is one: it keeps its route, which staff may have changed.
+     */
     function voyageFieldsOf(
         trip: Pick<TripWithRelationsRow, 'id' | 'program_id' | 'water_route_id'>,
+        voyage: Pick<VoyageOutput, 'water_route_id'> | null = null,
     ): Pick<VoyageUpsertInput, 'programId' | 'tripId' | 'waterRouteId'> {
-        const waterRouteId = String(trip.water_route_id ?? '').trim();
+        const waterRouteId = String(voyage?.water_route_id || trip.water_route_id || '').trim();
         if (waterRouteId.length === 0) {
             throw new UserFacingError(t('programsControl.missingWaterRoute'));
         }
@@ -290,11 +295,11 @@ export function useControlVoyageAdminOps() {
         const started = await saveAndAnnounce(
             () =>
                 againOnceCreated(async () => {
-                    const voyageFields = voyageFieldsOf(input.trip);
                     const [voyages, saved] = await Promise.all([savedVoyages(), savedPivots()]);
                     // Another device may have changed or created it since.
                     const voyage = findTripVoyage(voyages, String(input.trip.id), input.voyageId);
                     assertPossible(voyageActionBlock(voyage, 'depart'));
+                    const voyageFields = voyageFieldsOf(input.trip, voyage);
 
                     return writeTogether((write) => {
                         const voyageId = voyage?.id ?? insertVoyage(write, voyages, voyageFields);

@@ -115,6 +115,20 @@ describe('startDeparture', () => {
         expect(collections.voyage_guide.size).toBe(1);
     });
 
+    it.each([
+        ['the one that staff chose for the departure', 'route-2', 'route-1', 'route-2'],
+        ['the one of the departure when the product has none', 'route-2', null, 'route-2'],
+        ['the one of the product when the departure has none', null, 'route-1', 'route-1'],
+    ])('leaves on %s', async (_which, ofVoyage, ofProduct, expected) => {
+        const collections = useCollections({
+            voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'ready', water_route_id: ofVoyage }],
+        });
+
+        expect(await depart({ trip: { ...trip, water_route_id: ofProduct } })).toBe(true);
+
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'underway', water_route_id: expected }]);
+    });
+
     it('departs without a boat when the page let staff do so', async () => {
         const collections = useCollections({ voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'ready' }] });
 

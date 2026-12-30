@@ -4,15 +4,8 @@
         :back-to="backTo"
         :back-label="t('programsControlAdmin.backToVoyages')"
     >
-        <q-banner v-if="showNotFound" class="bg-warning text-dark mb-4" rounded>
-            {{ t('programsControlAdmin.voyageNotFound') }}
-            <template #action>
-                <q-btn color="primary" flat :label="t('programsControlAdmin.backToVoyages')" :to="backTo" />
-            </template>
-        </q-banner>
-
         <AppControlVoyageEditForm
-            v-else-if="voyageId.length > 0"
+            v-if="voyageId.length > 0"
             :voyage-id="voyageId"
             @deleted="onVoyageDeleted"
             @open-booking="onOpenBooking"
@@ -24,16 +17,10 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { useLiveQuery } from '../composables/useLiveQuery';
-import { eq } from '@tanstack/db';
-import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import { liveQueryRows } from '../powersync/live-query-casts';
-import type { VoyageOutput } from '../powersync/voyages.collection';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import AppEntityEditPageLayout from '../layouts/AppEntityEditPageLayout.vue';
 import AppControlVoyageEditForm from '../components/control-panel/AppControlVoyageEditForm.vue';
 
-const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
@@ -41,25 +28,6 @@ const router = useRouter();
 const voyageId = computed(() => String(route.params.voyageId ?? '').trim());
 
 const backTo = computed(() => controlContextNamedRoute(route, 'control.voyages.list'));
-
-const { data: voyageRaw, isReady } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.voyages.value;
-        const id = voyageId.value.trim();
-        if (!col || id.length === 0) {
-            return undefined;
-        }
-        return qb.from({ v: col }).where(({ v }) => eq(v.id, id));
-    },
-    [powersync.collections.voyages, voyageId],
-);
-
-const currentVoyage = computed(() => {
-    const rows = liveQueryRows<VoyageOutput>(voyageRaw.value);
-    return rows?.[0] ?? null;
-});
-
-const showNotFound = computed(() => isReady.value && currentVoyage.value == null);
 
 async function onVoyageDeleted(): Promise<void> {
     await router.push(backTo.value);

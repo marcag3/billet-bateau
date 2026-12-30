@@ -351,16 +351,19 @@ it('asks nothing for the changes of a program that is deleted', async () => {
     expect(router.currentRoute.value.name).toBe('programs.list');
 });
 
-it('asks nothing for the changes of a voyage that is deleted', async () => {
+it('goes back to the voyages when one is deleted, without asking for its changes or saying that it is missing', async () => {
     const router = await open({ page: AppControlVoyageEditPage, label: '', params: { voyageId: 'voyage-1' } });
     await type(fr.programsControlAdmin.scheduledDeparture, '2026-06-15T10:00');
+    const texts: string[] = [];
+    const observer = new MutationObserver(() => texts.push(page.text()));
+    observer.observe(document.body, { childList: true, subtree: true });
     button(fr.common.delete).click();
     await settleDialogs();
     await confirm();
-    expect(collection('voyages').size).toBe(0);
+    observer.disconnect();
 
-    router.back();
-    await settleDialogs();
+    expect(collection('voyages').size).toBe(0);
     expect(question()).toBeNull();
-    expect(router.currentRoute.value.path).toBe('/');
+    expect(router.currentRoute.value.name).toBe('control.voyages.list');
+    expect(texts.filter((text) => text.includes(fr.programsControlAdmin.voyageNotFound))).toEqual([]);
 });
