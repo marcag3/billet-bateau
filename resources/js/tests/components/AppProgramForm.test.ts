@@ -311,7 +311,7 @@ describe('the limits of the address and of the slug of a program', () => {
 });
 
 describe('the image of a program', () => {
-    const image = (wrapper: VueWrapper) => wrapper.get<HTMLElement>(`[role="button"][aria-label="${fr.programsCreate.images}"]`);
+    const image = (wrapper: VueWrapper) => wrapper.get<HTMLElement>(`[role="button"][aria-label="${fr.programsCreate.image}"]`);
 
     /** With the focus where the person sends the form from. */
     async function submitFromName(wrapper: VueWrapper): Promise<void> {

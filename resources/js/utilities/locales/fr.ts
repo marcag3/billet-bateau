@@ -276,7 +276,7 @@ export default {
         city: "Ville",
         postalCode: "Code postal",
         country: "Pays",
-        images: "Images",
+        image: "Image",
         submit: "Créer le programme",
         success: "Programme créé.",
         bannerUploadFailed:

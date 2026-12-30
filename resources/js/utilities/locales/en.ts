@@ -269,7 +269,7 @@ export default {
         city: "City",
         postalCode: "Postal code",
         country: "Country",
-        images: "Images",
+        image: "Image",
         submit: "Create program",
         success: "Program created.",
         bannerUploadFailed:

@@ -112,7 +112,7 @@
                 </div>
             </q-expansion-item>
 
-            <AppImageUploadField ref="imageUploadField" :label="t('programsCreate.images')" :disabled="fieldsDisabled"
+            <AppImageUploadField ref="imageUploadField" :label="t('programsCreate.image')" :disabled="fieldsDisabled"
                 accept="image/jpeg,image/png,image/webp" :existing-image-url="existingBannerUrl"
                 :presign-url="presignUpload.url()" />
 
