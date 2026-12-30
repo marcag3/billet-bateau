@@ -22,6 +22,8 @@
                         :options="tripOptions"
                         :missing-label="t('programsControl.tripNotFound')"
                         :label="t('programsControlAdmin.trip')"
+                        :clearable="currentVoyage.trip_id === null"
+                        @clear="tripId = ''"
                         :disable="isSubmitting || isDeleting || !fieldsEditable"
                     />
                     <AppSingleSelect
@@ -258,7 +260,27 @@ const { tripOptions, tripRows, programTimezone } = useProgramTripSelectOptions()
 const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
 const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>('conflictDialog');
 
-const schema = computed(() => createVoyageAdminFormSchema(t));
+const { data: voyageRaw, isReady: isVoyageReady } = useLiveQuery(
+    (qb) => {
+        const col = powersync.collections.voyages.value;
+        const id = voyageId.value.trim();
+        if (!col || id.length === 0) {
+            return undefined;
+        }
+        return qb.from({ v: col }).where(({ v }) => eq(v.id, id));
+    },
+    [powersync.collections.voyages, voyageId],
+);
+
+const currentVoyage = computed(() => {
+    const rows = liveQueryRows<VoyageOutput>(voyageRaw.value);
+    return rows?.[0] ?? null;
+});
+
+/** A departure whose trip was deleted has none to choose: its boats are saved without one. */
+const schema = computed(() =>
+    createVoyageAdminFormSchema(t, { isTripRequired: currentVoyage.value === null || currentVoyage.value.trip_id !== null }),
+);
 const form = useForm<VoyageAdminFormValues>({
     validationSchema: schema,
     initialValues: {
@@ -278,23 +300,6 @@ const [tripId, tripIdProps] = quasarField('tripId');
 const [waterRouteId, waterRouteIdProps] = quasarField('waterRouteId');
 const [boatIds] = quasarField('boatIds');
 const [guideIds] = quasarField('guideIds');
-
-const { data: voyageRaw, isReady: isVoyageReady } = useLiveQuery(
-    (qb) => {
-        const col = powersync.collections.voyages.value;
-        const id = voyageId.value.trim();
-        if (!col || id.length === 0) {
-            return undefined;
-        }
-        return qb.from({ v: col }).where(({ v }) => eq(v.id, id));
-    },
-    [powersync.collections.voyages, voyageId],
-);
-
-const currentVoyage = computed(() => {
-    const rows = liveQueryRows<VoyageOutput>(voyageRaw.value);
-    return rows?.[0] ?? null;
-});
 
 const showNotFound = computed(() => isVoyageReady.value && currentVoyage.value == null);
 

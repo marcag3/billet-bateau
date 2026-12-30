@@ -1,12 +1,19 @@
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
-import { zRequiredTrimmedString } from '../../validation/zod-fields';
+import { zRequiredTrimmedString, zTrimmedString } from '../../validation/zod-fields';
 
 export type Translator = (key: string) => string;
 
-export function createVoyageAdminFormZodSchema(t: Translator) {
+type VoyageAdminFormRules = {
+    /** False for a voyage that has no trip any more. */
+    isTripRequired: boolean;
+};
+
+export function createVoyageAdminFormZodSchema(t: Translator, { isTripRequired }: VoyageAdminFormRules) {
     return z.object({
-        tripId: zRequiredTrimmedString(t('programsControlAdmin.tripRequired')),
+        tripId: isTripRequired
+            ? zRequiredTrimmedString(t('programsControlAdmin.tripRequired'))
+            : zTrimmedString(),
         waterRouteId: zRequiredTrimmedString(t('programsControlAdmin.waterRouteRequired')),
         scheduledDepartureAt: z.string().nullable(),
         startedAt: z.string().nullable(),
@@ -20,6 +27,6 @@ export type VoyageAdminFormValues = z.infer<
     ReturnType<typeof createVoyageAdminFormZodSchema>
 >;
 
-export function createVoyageAdminFormSchema(t: Translator) {
-    return toTypedSchema(createVoyageAdminFormZodSchema(t));
+export function createVoyageAdminFormSchema(t: Translator, rules: VoyageAdminFormRules) {
+    return toTypedSchema(createVoyageAdminFormZodSchema(t, rules));
 }

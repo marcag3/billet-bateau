@@ -393,11 +393,36 @@ describe('the button that saves the voyage', () => {
         expect(form.text()).not.toContain('common.choicesGone');
     });
 
-    it('goes to the missing trip, and shows that the route is missing too', async () => {
-        const form = await mountForm({ status: 'ready', trip_id: null, water_route_id: null });
+    it('saves the boat of a departure whose trip was deleted, without a trip', async () => {
+        const form = await mountForm({ status: 'underway', trip_id: null });
+        await chooseBoats(form, ['boat-1']);
+        const saved = await save(form);
+
+        expect(saved.tripId).toBeUndefined();
+        expect(mocks.updateVoyage.mock.calls[0][2]).toEqual({ boatIds: ['boat-1'] });
+    });
+
+    it('takes back a trip chosen by mistake for a departure whose trip was deleted', async () => {
+        const form = await mountForm({ status: 'underway', trip_id: null });
+        const tripField = () => form.findAllComponents(QSelect).find((select) => select.props('label') === 'programsControlAdmin.trip')!;
+        tripField().vm.$emit('update:modelValue', 'trip-1');
+        await flushPromises();
+        await tripField().get('.q-field__focusable-action').trigger('click');
+        await chooseBoats(form, ['boat-1']);
+        const saved = await save(form);
+
+        expect(saved.tripId).toBeUndefined();
+    });
+
+    it('goes to the missing trip of a voyage that had one, and shows that the route is missing too', async () => {
+        const form = await mountForm({ status: 'ready', water_route_id: null });
+        const fieldOf = (label: string) => form.get(`input[aria-label="${label}"]`);
+        form.findAllComponents(QSelect)
+            .find((select) => select.props('label') === 'programsControlAdmin.trip')!
+            .vm.$emit('update:modelValue', '');
+        await flushPromises();
         button('programsControlAdmin.saveVoyage').click();
 
-        const fieldOf = (label: string) => form.get(`input[aria-label="${label}"]`);
         await vi.waitFor(() =>
             expect(document.activeElement).toBe(fieldOf('programsControlAdmin.trip').element),
         );
