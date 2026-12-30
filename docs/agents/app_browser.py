@@ -55,6 +55,11 @@ SESSIONS = "/sessions"  # kept between two runs by browser.sh
 WIFI_PAGE = "Sign in to this Wi-Fi"
 START_TIMEOUT_MS = 30_000
 ACTION_TIMEOUT_MS = 10_000  # a click on a control that is not there fails early; a slower one passes its own `timeout`
+SET_HIDDEN = """(hidden) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+}"""
 ROUTER = "document.querySelector('#app-root, #public-root').__vue_app__.config.globalProperties.$router"
 # The addresses of the app when it has no page at this one, else null. « create » is not the id of a program, and
 # `addresses()` puts « x » for an id that only the run knows.
@@ -412,6 +417,25 @@ class App:
 
     async def close(self):
         await self.context.close()
+
+    async def leave_tab(self, page, asleep=True):
+        """Puts this tab behind another one, and stops its code as a phone does. Playwright shows every tab, so neither
+        its other tabs nor the lifecycle of Chromium do it. Open the next one with `app.context.new_page()`."""
+        await page.evaluate(SET_HIDDEN, True)
+        if asleep:
+            page.sleep = await self.context.new_cdp_session(page)
+            paused = asyncio.get_running_loop().create_future()
+            page.sleep.once("Debugger.paused", lambda _: paused.done() or paused.set_result(None))
+            await page.sleep.send("Debugger.enable")
+            await page.sleep.send("Debugger.pause")
+            await asyncio.wait_for(paused, START_TIMEOUT_MS / 1000)
+
+    async def return_to_tab(self, page):
+        """Brings this tab back on screen after `leave_tab()`. Leave the other one first."""
+        if getattr(page, "sleep", None):
+            await page.sleep.detach()  # its code goes on
+            page.sleep = None
+        await page.evaluate(SET_HIDDEN, False)
 
     async def second_device(self):
         """Opens another browser, to sign in on too. It has its own local data and its own `network` to cut."""
