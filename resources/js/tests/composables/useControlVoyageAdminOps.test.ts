@@ -36,9 +36,15 @@ function useCollections(rows: { voyages?: Row[]; voyage_boat?: Row[]; voyage_gui
         collections: Object.fromEntries(
             Object.entries({ ...collections, ...crew }).map(([name, collection]) => [name, shallowRef(collection)]),
         ),
+        powerSyncDbRef: shallowRef({
+            getAll: async (sql: string) => (/FROM voyage_boat /.test(sql) ? heldBoats : []),
+        }),
     };
     return collections;
 }
+
+/** What the local database holds, that the list of this tab may not have yet. */
+let heldBoats: Row[] = [];
 
 /** The device refuses the next action, once it was shown on screen. */
 const refuseNext = () => saveAction.mockRejectedValueOnce(new Error('disk full'));
@@ -543,4 +549,64 @@ it('says whether the cancellation of a trip is saved', async () => {
     refuseNext();
     expect(await cancel()).toBe(false);
     expect(await cancel()).toBe(true);
+});
+
+describe('when another tab has just created the departure, and this one does not know it yet', () => {
+    const boat = { id: 'other-boat', voyage_id: 'trip-1', boat_id: 'boat-1' };
+
+    beforeEach(() => {
+        mocks.notify.mockReset();
+        heldBoats = [boat];
+    });
+    afterEach(() => void (heldBoats = []));
+
+    /** The database refuses the same departure twice, then the rows of the other tab arrive, one list after the other. */
+    function createElsewhere(): ReturnType<typeof useCollections> {
+        const collections = useCollections();
+        const { voyages, voyage_boat } = collections;
+        saveAction.mockImplementationOnce(async () => {
+            void vi
+                .waitFor(() => expect(voyages.has('trip-1')).toBe(false))
+                .then(() => voyages.insert({ id: 'trip-1', trip_id: 'trip-1', status: 'ready' }))
+                .then(async () => {
+                    const hasDepartureSince = performance.now();
+                    await vi.waitFor(() => expect(performance.now() - hasDepartureSince).toBeGreaterThan(200));
+                    voyage_boat.insert(boat);
+                });
+            throw new Error('UNIQUE constraint failed: ps_data__voyages.id');
+        });
+
+        return collections;
+    }
+
+    it('starts that departure, with each boat once', async () => {
+        const collections = createElsewhere();
+
+        expect(await depart()).toBe(true);
+
+        expect(collections.voyages.toArray).toMatchObject([{ id: 'trip-1', status: 'underway' }]);
+        expect(boatsOf(collections)).toEqual([
+            ['trip-1', 'boat-1'],
+            ['trip-1', 'boat-2'],
+        ]);
+    });
+
+    it('cancels that departure', async () => {
+        const { voyages } = createElsewhere();
+
+        expect(await useControlVoyageAdminOps().cancelTrip({ trip, timezone: 'UTC', reason: 'Orage' })).toBe(true);
+
+        expect(voyages.toArray).toMatchObject([{ id: 'trip-1', status: 'cancelled', cancellation_reason: 'Orage' }]);
+    });
+
+    it('says that the trip has one, rather than create another', async () => {
+        const { voyages } = createElsewhere();
+        const fields = { programId: 'program-1', tripId: 'trip-1', waterRouteId: 'route-1' };
+
+        await expect(useControlVoyageAdminOps().createVoyage(fields, { boatIds: [], guideIds: [] })).rejects.toThrow(
+            'programsControlAdmin.tripAlreadyHasVoyage',
+        );
+
+        expect(voyages.size).toBe(1);
+    });
 });

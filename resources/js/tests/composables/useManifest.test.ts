@@ -45,12 +45,15 @@ function onDevice(rows: Partial<Record<Table, Row[]>> = {}) {
         );
     }
     writes.length = 0;
+    // What the local database holds, that the lists of this tab may not have yet.
+    const held: Partial<Record<string, Row[]>> = {};
     mocks.context = {
         collections: Object.fromEntries(TABLES.map((table) => [table, shallowRef(collections[table])])),
+        powerSyncDbRef: shallowRef({ getAll: async (sql: string) => held[/FROM (\w+)/.exec(sql)?.[1] ?? ''] ?? [] }),
     };
     const column = (table: Table, name: string) => collections[table].toArray.map((row) => row[name]).sort();
 
-    return { collections, writes, column };
+    return { collections, writes, column, held };
 }
 
 const ticketOf = (id: string, overrides: Row = {}) => ({
@@ -225,6 +228,25 @@ describe('boarding', () => {
             expect(column('passengers', 'booking_ticket_id')).toEqual(['alex', 'sam']);
             expect(column('passengers', 'voyage_id')).toEqual(['trip-1', 'trip-1']);
             expect(notices()).toEqual([['positive', 'programsControl.checkInSuccess']]);
+        });
+
+        it('waits for the passengers of that departure too, and says that the guest is already on board', async () => {
+            const { collections, column, held } = onDevice();
+            const passenger = { id: 'other-alex', voyage_id: 'trip-1', name: 'alex', booking_id: 'booking-1', booking_ticket_id: 'alex' };
+            held.passengers = [passenger];
+            createElsewhere(collections.voyages, 'ready');
+            // Each list of a tab follows the database in its own time.
+            const arrival = vi.waitFor(() => expect(collections.voyages.has('trip-1')).toBe(true)).then(async () => {
+                const hasDepartureSince = performance.now();
+                await vi.waitFor(() => expect(performance.now() - hasDepartureSince).toBeGreaterThan(200));
+                collections.passengers.insert(passenger);
+            });
+
+            await board(cardWith([alex]), [alex]);
+            await arrival;
+
+            expect(column('passengers', 'id')).toEqual(['other-alex']);
+            expect(notices()).toEqual([['negative', 'programsControl.checkInAlreadyOnBoard']]);
         });
 
         it('boards nobody when the other tab cancelled the trip', async () => {

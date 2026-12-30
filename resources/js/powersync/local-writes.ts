@@ -156,13 +156,41 @@ function findCreatedElsewhere(error: unknown, mutations: PendingMutation[]): Pen
     );
 }
 
-/** The row of the other tab is already in the database: only its way to the list of this one is left. */
+/** The rows of the other tab are already in the database: only their way to the lists of this one is left. */
 const ROW_ARRIVAL_MS = 3_000;
 const ROW_LOOK_INTERVAL_MS = 50;
 
+/** The rows that belong to a departure. One transaction may save them with it, but each list receives its own later. */
+const TABLES_OF_VOYAGE = ["passengers", "voyage_boat", "voyage_guide"] as const satisfies PowerSyncCollectionKey[];
+
+/** Whether the lists of this tab have this row and, for a departure, all that the local database holds for it. */
+async function hasArrived({ collection, key }: PendingMutation): Promise<boolean> {
+    if (!collection.has(key)) {
+        return false;
+    }
+    if (!Object.is(collection, readyCollection("voyages"))) {
+        return true;
+    }
+
+    const database = getAppPowerSyncContext().powerSyncDbRef.value;
+    if (!database) {
+        throw new LocalDataNotReadyError();
+    }
+    for (const table of TABLES_OF_VOYAGE) {
+        const rows = await database.getAll<{ id: string }>(`SELECT id FROM ${table} WHERE voyage_id = ?`, [key]);
+        const list = readyCollection(table);
+        if (!rows.every(({ id }) => list.has(id))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 /**
  * Runs an action that may create a row whose id is not its own, such as the departure of a trip. When another tab
- * created it meanwhile, runs it again once this tab has that row: the action then reads it like any other.
+ * created it meanwhile, runs it again once this tab has that row and those that belong to it: the action then reads
+ * them like any other. It fails when they do not arrive, rather than board someone twice.
  *
  * @param save reads all that it needs again each time, and saves with one `writeTogether()`: a refusal leaves nothing
  */
@@ -174,9 +202,11 @@ export async function againOnceCreated<T>(save: () => Promise<T>): Promise<T> {
             throw error;
         }
 
-        const { collection, key } = error.created;
         const deadline = performance.now() + ROW_ARRIVAL_MS;
-        while (!collection.has(key) && performance.now() < deadline) {
+        while (!(await hasArrived(error.created))) {
+            if (performance.now() > deadline) {
+                throw error;
+            }
             await new Promise((resolve) => setTimeout(resolve, ROW_LOOK_INTERVAL_MS));
         }
 
