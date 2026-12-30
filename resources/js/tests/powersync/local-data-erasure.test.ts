@@ -87,7 +87,7 @@ describe("the erasure of the local data", () => {
         expect(names()).toEqual(["ps_data__bookings"]);
     });
 
-    it("leaves no name to read in the bytes of the file, even of a row that was deleted long before", async () => {
+    it("leaves no name in the SQLite file, even of a row that was deleted long before", async () => {
         const folder = mkdtempSync(join(tmpdir(), "erasure-"));
         const path = join(folder, "app.db");
         try {

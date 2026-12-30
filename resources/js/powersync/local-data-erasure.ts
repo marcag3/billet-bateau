@@ -23,6 +23,9 @@ const LIST_TABLES =
  * copies of a tab that the phone killed. Here the lists of every tab go in the same transaction as the rows, so none
  * can start in between. A tab that is still open makes its own again: see `watchErasures()`.
  *
+ * It empties the SQLite file, not the files of the browser. PowerSync keeps the pages of that file in IndexedDB, and
+ * Chromium leaves the old ones on the disk, where no page can read them, until it compacts its own files.
+ *
  * @param db
  * @param isStillWanted asked once nobody else writes: another tab may have opened the data for someone meanwhile
  */
@@ -54,12 +57,13 @@ export async function eraseLocalData(db: PowerSyncDatabase, isStillWanted: () =>
 
     if (isErased) {
         // SQLite only marks as free the place of what it deletes, now or during the session: the names would stay in
-        // the bytes of the file. This writes the file again without it, and nearly nothing is left to write.
+        // pages of its file, which the browser keeps for good. This writes the file again without them, and nearly
+        // nothing is left to write.
         try {
             await db.execute("VACUUM");
         } catch (error) {
             // As on a full disk. The rows are gone all the same: the next person must not wait for it.
-            console.error("Erased names may still be in the bytes of the local file:", error);
+            console.error("Erased names may still be in the SQLite file:", error);
         }
     }
 
