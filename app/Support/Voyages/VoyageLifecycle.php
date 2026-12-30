@@ -415,11 +415,14 @@ final class VoyageLifecycle
             $voyage->cancelled_from_status = $isCreatedForIt ? null : $voyage->status->value;
             $voyage->cancellation_reason = Str::squish((string) $reason) ?: null;
 
-            $this->bookings->cancelAllWithTrip($voyage)
-                ->each(static fn (Booking $booking) => SendTripCancellationNotificationAction::run($booking));
+            $bookings = $this->bookings->cancelAllWithTrip($voyage);
 
             $voyage->status = VoyageStatus::Cancelled;
             $voyage->save();
+
+            // The emails give the reason.
+            BookingMail::loadFor($bookings);
+            $bookings->each(static fn (Booking $booking) => SendTripCancellationNotificationAction::run($booking));
         });
     }
 

@@ -3,7 +3,8 @@
 namespace App\Notifications;
 
 use App\Models\Booking;
-use App\Notifications\Concerns\QueuedBookingMail;
+use App\Notifications\Concerns\KeepsLetter;
+use App\Notifications\Concerns\OutlivesItsBooking;
 use App\Support\BookingMail;
 use App\Support\BookingMailFormatter;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
@@ -13,27 +14,24 @@ use Illuminate\Notifications\Notification;
 /**
  * Staff cancelled the trip. When only the booking is cancelled, its guest gets {@see BookingCancellationNotification}.
  */
-class TripCancellationNotification extends Notification implements ShouldQueueAfterCommit
+class TripCancellationNotification extends Notification implements KeepsLetter, ShouldQueueAfterCommit
 {
-    use QueuedBookingMail;
+    use OutlivesItsBooking;
 
     public function __construct(
-        public Booking $booking,
+        public ?Booking $booking,
     ) {}
 
-    /**
-     * Read when the email leaves: after a late try, the trip may have been restored since.
-     */
-    public function shouldSend(object $notifiable, string $channel): bool
+    protected function isStillTrue(Booking $booking): bool
     {
-        return $this->booking->fresh()?->isCancelledWithTrip() === true;
+        return $booking->isCancelledWithTrip();
     }
 
-    public function toMail(object $notifiable): MailMessage
+    protected function write(Booking $booking): MailMessage
     {
-        $mail = new BookingMail($this->booking);
+        $mail = new BookingMail($booking);
         $departure = $mail->departureDayAndTime();
-        $reason = $this->booking->cancelledByVoyage?->cancellation_reason;
+        $reason = $booking->cancelledByVoyage?->cancellation_reason;
 
         return $mail->cancelled(
             $departure === null

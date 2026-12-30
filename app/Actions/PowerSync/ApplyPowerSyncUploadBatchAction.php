@@ -5,6 +5,7 @@ namespace App\Actions\PowerSync;
 use App\Data\PowerSync\PowerSyncUploadBatchResultData;
 use App\PowerSync\DeletedDepartures;
 use App\PowerSync\ModifiedBookings;
+use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\UploadChange;
 use App\PowerSync\UploadJournal;
 use App\PowerSync\UploadWarnings;
@@ -42,6 +43,11 @@ final class ApplyPowerSyncUploadBatchAction
 
         try {
             foreach ($this->transactions($crud, $journal) as $changes) {
+                if ($this->deleteAProgram($changes)) {
+                    // Afterwards, nothing is left to tell its guests.
+                    $outcomes = $this->followUp->settle($outcomes, $crud);
+                }
+
                 array_push($outcomes, ...$this->applyTransaction->handle($changes, $userId, $crud, $deletedDepartures));
             }
         } catch (Throwable $exception) {
@@ -52,6 +58,15 @@ final class ApplyPowerSyncUploadBatchAction
         }
 
         return PowerSyncUploadBatchResultData::fromResults($this->followUp->handle($outcomes, $crud));
+    }
+
+    /**
+     * @param  non-empty-list<UploadChange>  $changes
+     */
+    private function deleteAProgram(array $changes): bool
+    {
+        return array_any($changes, static fn (UploadChange $change): bool => $change->entry?->type === PowerSyncCrudType::Programs
+            && $change->entry->op === 'DELETE');
     }
 
     /**

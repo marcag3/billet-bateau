@@ -17,6 +17,9 @@ trait QueuedBookingMail
     /** @var list<int> */
     public array $backoff = [60, 300, 900, 3600];
 
+    /** Once the booking is deleted with its program, the email has nothing left to say: see {@see OutlivesItsBooking}. */
+    public bool $deleteWhenMissingModels = true;
+
     /**
      * @return array<int, string>
      */

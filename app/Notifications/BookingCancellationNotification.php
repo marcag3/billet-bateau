@@ -4,7 +4,8 @@ namespace App\Notifications;
 
 use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
-use App\Notifications\Concerns\QueuedBookingMail;
+use App\Notifications\Concerns\KeepsLetter;
+use App\Notifications\Concerns\OutlivesItsBooking;
 use App\Support\BookingMail;
 use App\Support\BookingMailFormatter;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
@@ -15,23 +16,20 @@ use Illuminate\Notifications\Notification;
  * The guest or staff cancelled the booking, and not the trip: see {@see TripCancellationNotification}. The email
  * says which of the two did.
  */
-class BookingCancellationNotification extends Notification implements ShouldQueueAfterCommit
+class BookingCancellationNotification extends Notification implements KeepsLetter, ShouldQueueAfterCommit
 {
-    use QueuedBookingMail;
+    use OutlivesItsBooking;
 
     public function __construct(
-        public Booking $booking,
+        public ?Booking $booking,
     ) {}
 
     /**
-     * Read when the email leaves: staff may have brought the booking back since. A guest who cancelled gets
-     * their receipt even late.
+     * A guest who cancelled gets their receipt even late.
      */
-    public function shouldSend(object $notifiable, string $channel): bool
+    protected function isStillTrue(Booking $booking): bool
     {
-        $booking = $this->booking->fresh();
-
-        if ($booking?->trashed() !== true) {
+        if (! $booking->trashed()) {
             return false;
         }
 
@@ -39,10 +37,10 @@ class BookingCancellationNotification extends Notification implements ShouldQueu
             || (! $booking->isCancelledWithTrip() && $booking->isAwaitingDeparture());
     }
 
-    public function toMail(object $notifiable): MailMessage
+    protected function write(Booking $booking): MailMessage
     {
-        $mail = new BookingMail($this->booking);
-        $isByStaff = $this->booking->cancelled_by === BookingCancelledBy::Staff;
+        $mail = new BookingMail($booking);
+        $isByStaff = $booking->cancelled_by === BookingCancelledBy::Staff;
         $departure = $mail->departureDayAndTime();
 
         return $mail->cancelled(

@@ -1,0 +1,258 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\CancelPublicBookingAction;
+use App\Enums\VoyageStatus;
+use App\Models\Booking;
+use App\Models\BookingTicket;
+use App\Models\Program;
+use App\Models\TicketType;
+use App\Models\Trip;
+use App\Models\User;
+use App\Models\Voyage;
+use Illuminate\Console\Scheduling\Event as ScheduledEvent;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Symfony\Component\Mime\Email;
+use Tests\TestCase;
+
+/**
+ * An email waits in a real queue, as when the mail server is slow, while staff delete the program.
+ */
+class CancellationMailAfterDeletionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $staff;
+
+    private Program $program;
+
+    private Booking $booking;
+
+    private Voyage $voyage;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo('2026-12-20T12:00:00Z');
+        Schema::create('jobs', function (Blueprint $table): void {
+            $table->id();
+            $table->string('queue')->index();
+            $table->longText('payload');
+            $table->unsignedSmallInteger('attempts');
+            $table->unsignedInteger('reserved_at')->nullable();
+            $table->unsignedInteger('available_at');
+            $table->unsignedInteger('created_at');
+        });
+        config(['queue.default' => 'database']);
+
+        $this->staff = User::factory()->create();
+        $this->program = Program::factory()->withOwner($this->staff)->create([
+            'name' => 'Harbor Tours', 'slug' => 'harbor-tours', 'is_active' => true, 'end_date' => '2027-06-01',
+            'timezone' => 'America/Toronto', 'email_signature' => '418 555-0199',
+        ]);
+        $trip = $this->trip('2026-12-24T16:15:00Z');
+        $this->trip('2026-12-26T16:15:00Z');
+        $this->voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
+        $this->booking = Booking::factory()->forTrip($trip)->create([
+            'contact_name' => 'Marie', 'contact_email' => 'marie@example.com', 'contact_locale' => 'fr',
+        ]);
+        BookingTicket::factory()->create([
+            'booking_id' => $this->booking->getKey(),
+            'ticket_type_id' => TicketType::factory()->forProgram($this->program)->create(['title' => 'Adulte'])->getKey(),
+        ]);
+    }
+
+    /**
+     * @param  callable(self): mixed  $cancel
+     * @param  list<string>  $expected
+     */
+    #[DataProvider('cancellations')]
+    public function test_a_guest_still_learns_that_they_are_cancelled(callable $cancel, string $subject, array $expected): void
+    {
+        $cancel($this);
+        $this->upload($this->deletion());
+        $this->assertDatabaseCount('bookings', 0);
+
+        $this->work();
+
+        $mail = $this->sentMails()->sole();
+        $this->assertSame('marie@example.com', $mail->getTo()[0]->getAddress());
+        $this->assertSame($subject, $mail->getSubject());
+        foreach ([...$expected, 'Marie', $this->booking->getKey(), 'jeudi 24 décembre 2026 à 11:15', 'Adulte', '418 555-0199'] as $part) {
+            $this->assertStringContainsString($part, (string) $mail->getTextBody());
+        }
+        // Its page is gone.
+        $this->assertStringNotContainsString('harbor-tours', (string) $mail->getHtmlBody());
+        $this->assertStringContainsString('METHOD:CANCEL', $mail->getAttachments()[0]->getBody());
+        $this->assertNothingIsLeftOfTheGuest();
+    }
+
+    /**
+     * @return array<string, array{callable(self): mixed, string, list<string>}>
+     */
+    public static function cancellations(): array
+    {
+        $trip = 'Votre sortie du 24 décembre à 11 h 15 est annulée';
+
+        return [
+            'staff cancelled the trip' => [static fn (self $test) => $test->upload($test->tripCancellation()), $trip, ['Motif : Vent', 'Voir les autres sorties']],
+            'staff cancelled the booking' => [
+                static fn (self $test) => $test->upload($test->bookingCancellation()),
+                'Votre réservation du 24 décembre à 11 h 15 est annulée',
+                ["L'équipe de Harbor Tours a annulé votre réservation."],
+            ],
+            'the guest cancelled' => [
+                static function (self $test): void {
+                    $test->voyage->update(['status' => VoyageStatus::Draft]);
+                    app(CancelPublicBookingAction::class)->cancelBooking($test->booking, 'booking');
+                },
+                'Annulation confirmée — Harbor Tours',
+                ['Votre réservation pour Harbor Tours a été annulée.'],
+            ],
+        ];
+    }
+
+    /**
+     * A device back from offline sends both at once.
+     */
+    public function test_a_booking_cancelled_in_the_same_upload_as_the_deletion_is_told_too(): void
+    {
+        $this->upload($this->bookingCancellation(), $this->deletion());
+
+        $this->work();
+
+        $this->assertSame('Votre réservation du 24 décembre à 11 h 15 est annulée', $this->sentMails()->sole()->getSubject());
+    }
+
+    public function test_the_other_emails_of_a_deleted_booking_are_dropped(): void
+    {
+        $this->upload(['op' => 'PATCH', 'type' => 'bookings', 'id' => $this->booking->getKey(), 'data' => ['contact_name' => 'Marie-Eve']]);
+        $this->assertDatabaseCount('jobs', 1);
+        $this->upload($this->deletion());
+
+        $this->work();
+
+        $this->assertCount(0, $this->sentMails());
+        $this->assertDatabaseCount('failed_jobs', 0);
+    }
+
+    public function test_the_email_of_a_booking_that_is_still_there_reads_it_when_it_leaves(): void
+    {
+        $this->upload($this->tripCancellation());
+        $this->booking->newQuery()->withTrashed()->whereKey($this->booking->getKey())->update(['contact_name' => 'Marie-Eve']);
+
+        $this->work();
+
+        $this->assertStringContainsString('Marie-Eve', (string) $this->sentMails()->sole()->getTextBody());
+        $this->assertNothingIsLeftOfTheGuest();
+    }
+
+    public function test_an_email_that_never_leaves_forgets_what_it_says(): void
+    {
+        $this->upload($this->tripCancellation());
+        $this->upload($this->deletion());
+        $this->assertStringNotContainsString('Marie', DB::table('jobs')->value('payload'));
+        Mail::extend('down', static fn () => throw new RuntimeException('The mail server is down.'));
+        config(['mail.mailers.down' => ['transport' => 'down'], 'mail.default' => 'down']);
+
+        foreach (range(1, 5) as $_) {
+            $this->work();
+            $this->travel(2)->hours();
+        }
+
+        $this->assertDatabaseCount('failed_jobs', 1);
+        $this->assertStringNotContainsString('Marie', DB::table('failed_jobs')->get()->toJson());
+        $this->assertNothingIsLeftOfTheGuest();
+
+        // The address stays with the failure, for a week.
+        $prune = $this->scheduledPrune();
+        Artisan::call(Str::after((string) $prune->command, "'artisan' "));
+        $this->assertDatabaseCount('failed_jobs', 1);
+        $this->travel(8)->days();
+        Artisan::call(Str::after((string) $prune->command, "'artisan' "));
+        $this->assertDatabaseCount('failed_jobs', 0);
+    }
+
+    /**
+     * Nothing waits in the queue, nor for it.
+     */
+    private function assertNothingIsLeftOfTheGuest(): void
+    {
+        $this->assertDatabaseCount('jobs', 0);
+        $kept = array_filter(array_keys(Cache::store('array')->getStore()->all()), static fn (string $key): bool => str_contains($key, 'letter|'));
+        $this->assertSame([], $kept);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function tripCancellation(): array
+    {
+        return ['op' => 'PATCH', 'type' => 'voyages', 'id' => $this->voyage->getKey(), 'data' => ['status' => 'cancelled', 'cancellation_reason' => 'Vent']];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function bookingCancellation(): array
+    {
+        return ['op' => 'PATCH', 'type' => 'bookings', 'id' => $this->booking->getKey(), 'data' => ['deleted_at' => now()->toJSON()]];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function deletion(): array
+    {
+        return ['op' => 'DELETE', 'type' => 'programs', 'id' => $this->program->getKey()];
+    }
+
+    /**
+     * @param  array<string, mixed>  ...$crud
+     */
+    private function upload(array ...$crud): void
+    {
+        $statuses = $this->actingAs($this->staff)->postJson('/api/powersync/upload', ['crud' => $crud])->assertOk()->json('results.*.status');
+
+        $this->assertSame(array_fill(0, count($crud), 'applied'), $statuses);
+    }
+
+    private function work(): void
+    {
+        Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0, '--tries' => 3]);
+    }
+
+    private function trip(string $departure): Trip
+    {
+        return Trip::factory()->withWaterRoute()->forProgram($this->program)->create(['scheduled_departure_at' => $departure]);
+    }
+
+    private function scheduledPrune(): ScheduledEvent
+    {
+        Artisan::all(); // The schedule is filled when the console starts.
+
+        return (new Collection($this->app->make(Schedule::class)->events()))
+            ->sole(static fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'queue:prune-failed'));
+    }
+
+    /**
+     * @return Collection<int, Email>
+     */
+    private function sentMails(): Collection
+    {
+        return Mail::mailer('array')->getSymfonyTransport()->messages()->map(static fn ($message) => $message->getOriginalMessage());
+    }
+}

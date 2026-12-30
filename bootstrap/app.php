@@ -58,6 +58,12 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->onOneServer();
 
+        // Each one holds the address of its guest. An email that failed for a week is of no use.
+        $schedule->command('queue:prune-failed', ['--hours' => 7 * 24])
+            ->dailyAt('03:55')
+            ->withoutOverlapping()
+            ->onOneServer();
+
         $schedule->command('telescope:prune', ['--hours' => 7 * 24])
             ->dailyAt('04:00')
             ->withoutOverlapping()
