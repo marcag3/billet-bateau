@@ -54,7 +54,7 @@ class GuestEmailQueuedWithItsChangeTest extends TestCase
      * @param  callable(self): (callable(): mixed)  $prepare  Gives the change.
      */
     #[DataProvider('changes')]
-    public function test_a_change_whose_email_cannot_be_queued_is_not_made_either(callable $prepare): void
+    public function test_a_change_whose_email_cannot_be_queued_is_not_made_either(callable $prepare, int $emails = 1): void
     {
         $change = $prepare($this);
         $before = $this->savedState();
@@ -73,11 +73,11 @@ class GuestEmailQueuedWithItsChangeTest extends TestCase
         $this->travel(2)->minutes(); // Two emails to the same booking are a minute apart.
         $change();
         $this->assertNotSame($before, $this->savedState());
-        $this->assertDatabaseCount('jobs', 1);
+        $this->assertDatabaseCount('jobs', $emails);
     }
 
     /**
-     * @return array<string, array{callable(self): (callable(): mixed)}>
+     * @return array<string, array{0: callable(self): (callable(): mixed), 1?: int}>
      */
     public static function changes(): array
     {
@@ -119,7 +119,7 @@ class GuestEmailQueuedWithItsChangeTest extends TestCase
 
                 return static fn () => $test->withoutExceptionHandling()->actingAs($staff)
                     ->putJson('/api/auth/profile', ['name' => $staff->name, 'email' => 'jane@example.com', 'current_password' => 'password'])->assertOk();
-            }],
+            }, 2], // To the new address, and to the present one.
             'corrects their address' => [static function (self $test): callable {
                 $test->onHold();
 
