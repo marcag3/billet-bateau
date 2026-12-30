@@ -6,6 +6,7 @@ use App\Data\PowerSync\Guides\GuidePatchData;
 use App\Data\PowerSync\Guides\GuidePutData;
 use App\Models\Guide;
 use App\Models\Program;
+use App\PowerSync\UploadWarnings;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
@@ -16,6 +17,8 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
 {
+    public function __construct(private readonly UploadWarnings $uploadWarnings) {}
+
     protected function putDataClass(): string
     {
         return GuidePutData::class;
@@ -42,6 +45,7 @@ final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
 
         $guide->retired_at ??= now();
         $guide->save();
+        $this->uploadWarnings->add(__('This guide is not deleted, because voyages may have them. They are out of service instead.'));
     }
 
     protected function patchesExistingRow(string $id): bool

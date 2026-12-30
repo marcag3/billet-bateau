@@ -39,6 +39,9 @@ class WaterRoute extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Program, $this>
+     */
     public function program(): BelongsTo
     {
         return $this->belongsTo(Program::class, 'program_id');

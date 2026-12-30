@@ -35,7 +35,8 @@ final class BoatPutData extends Data
             'capacity' => ['required', 'integer', 'min:0', 'max:'.NumberLimits::WHOLE_NUMBER],
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
-            'boat_type_id' => ['nullable', 'ulid', 'exists:boat_types,id'],
+            // A type that was deleted meanwhile does not take the boat with it.
+            'boat_type_id' => ['nullable', 'ulid'],
             'retired_at' => ['nullable', 'date'],
         ];
     }

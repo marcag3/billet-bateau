@@ -268,10 +268,12 @@ final class ApplyPowerSyncTransactionAction
 
         try {
             $this->attempt(function () use ($change, $entry, $userId, $deletedDepartures): void {
-                if ($deletedDepartures->isIgnored($change->position, $entry)) {
-                    Log::info('PowerSync upload entry skipped: its departure was deleted, or stays for other people.', $change->identifiers($userId));
+                $prepared = $deletedDepartures->prepare($change->position, $entry);
+
+                if ($prepared === null) {
+                    Log::info('PowerSync upload entry skipped: its departure or what it adds was deleted, or its departure stays for other people.', $change->identifiers($userId));
                 } else {
-                    $this->router->apply($entry, $userId);
+                    $this->router->apply($prepared, $userId);
                 }
             });
         } catch (ModelNotFoundException $exception) {

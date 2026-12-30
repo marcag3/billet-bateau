@@ -7,6 +7,7 @@ use App\Data\PowerSync\WaterRoutes\WaterRoutePreparation;
 use App\Data\PowerSync\WaterRoutes\WaterRoutePutData;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
+use App\Support\Voyages\ReplacementRoute;
 use Illuminate\Auth\Access\AuthorizationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -42,8 +43,12 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
             'products' => __('Cannot delete a water route that is still used by a product.'),
         ]);
 
-        // Without its route, a deleted departure cannot come back.
-        Voyage::onlyTrashed()->whereBelongsTo($route)->forceDelete();
+        // A deleted departure may still come back, for a boat that had left. It cannot without any route.
+        foreach (Voyage::onlyTrashed()->whereBelongsTo($route)->with('trip.product')->get() as $voyage) {
+            $other = ReplacementRoute::find($id, $voyage->trip, $route->program_id);
+            $other === null ? $voyage->forceDelete() : $voyage->update(['water_route_id' => $other->getKey()]);
+        }
+
         $route->delete();
     }
 

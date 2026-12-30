@@ -119,7 +119,7 @@ class PowerSyncUploadReplayTest extends TestCase
     {
         $scenarios = [
             'wholeDay', 'boardingUndoneThenDoneAgain', 'departureDeletedThenCreatedAgain', 'departureDeletedWithItsGuests',
-            'departureUndone', 'correctedTimes', 'arrivalUndone', 'tripCancelledThenRestored', 'bookingChanged',
+            'departureUndone', 'departureWithWhatIsGone', 'correctedTimes', 'arrivalUndone', 'tripCancelledThenRestored', 'bookingChanged',
             'bookingCancelledThenRestored', 'tripRescheduled', 'announcedTooLate', 'refusals', 'actions', 'configuration',
             'programDeletedAtTheEnd',
         ];
@@ -242,6 +242,25 @@ class PowerSyncUploadReplayTest extends TestCase
             $this->departurePatch(['status' => 'ready', 'started_at' => null, 'undone_started_at' => $this->at('14:00')]),
             $this->start('14:20'),
         ];
+    }
+
+    /**
+     * One action, whose route and boat another device deleted before the first upload.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function departureWithWhatIsGone(): array
+    {
+        $this->trip->product->waterRoute->update(['name' => 'Lake']);
+        $creation = $this->creation();
+        $creation['data']['water_route_id'] = (string) Str::ulid();
+
+        return $this->action(
+            $creation,
+            $this->boarding(),
+            $this->entry('PUT', 'voyage_boat', (string) Str::ulid(), ['voyage_id' => $this->trip->getKey(), 'boat_id' => (string) Str::ulid()]),
+            $this->start('14:00'),
+        );
     }
 
     /**

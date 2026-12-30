@@ -231,24 +231,6 @@ class PowerSyncUploadOfflineReplayTest extends TestCase
         ]);
     }
 
-    public function test_departure_without_a_boat_is_rejected_and_stays_ready(): void
-    {
-        [$user, $trip] = $this->managedTrip();
-        $voyage = Voyage::factory()->forTrip($trip)->create(['status' => VoyageStatus::Ready]);
-
-        $response = $this->upload($user, [
-            $this->entry('PATCH', 'voyages', $voyage->getKey(), [
-                'status' => 'underway',
-                'started_at' => '2026-07-01T14:00:00.000Z',
-            ]),
-        ]);
-
-        $response->assertJsonPath('results.0.status', 'rejected');
-        $voyage->refresh();
-        $this->assertSame(VoyageStatus::Ready, $voyage->status);
-        $this->assertNull($voyage->started_at);
-    }
-
     public function test_deleting_an_underway_departure_is_rejected_and_keeps_its_manifest(): void
     {
         [$user, $trip] = $this->managedTrip();

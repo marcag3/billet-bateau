@@ -5,7 +5,10 @@ namespace App\Actions\PowerSync;
 use App\Data\PowerSync\Boats\BoatPatchData;
 use App\Data\PowerSync\Boats\BoatPutData;
 use App\Models\Boat;
+use App\Models\BoatType;
+use App\PowerSync\UploadWarnings;
 use Carbon\CarbonImmutable;
+use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -16,6 +19,8 @@ use Spatie\LaravelData\Optional;
  */
 final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
 {
+    public function __construct(private readonly UploadWarnings $uploadWarnings) {}
+
     protected function putDataClass(): string
     {
         return BoatPutData::class;
@@ -42,6 +47,25 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
 
         $boat->retired_at ??= now();
         $boat->save();
+        $this->uploadWarnings->add(__('This boat is not deleted, because voyages may have it. It is out of service instead.'));
+    }
+
+    /**
+     * Null when the type was deleted: without the boat, the departures that it made offline would lose it.
+     *
+     * @throws ValidationException
+     */
+    private function existingBoatTypeId(?string $id, string $programId): ?string
+    {
+        if ($id !== null && BoatType::query()->whereKey($id)->doesntExist()) {
+            $this->uploadWarnings->add(__('The type of this boat was deleted. The boat is saved without a type: choose another one.'));
+
+            return null;
+        }
+
+        $this->assertBoatTypeBelongsToProgram($id, $programId);
+
+        return $id;
     }
 
     protected function patchesExistingRow(string $id): bool
@@ -55,7 +79,7 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
     protected function applyPut(string $id, Data $data, string $userId): void
     {
         $this->assertProgramManaged($data->program_id, $userId);
-        $this->assertBoatTypeBelongsToProgram($data->boat_type_id, $data->program_id);
+        $boatTypeId = $this->existingBoatTypeId($data->boat_type_id, $data->program_id);
 
         Boat::query()->updateOrCreate(
             ['id' => $id],
@@ -63,7 +87,7 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
                 'name' => $data->name ?? __('Untitled'),
                 'capacity' => $data->capacity,
                 'notes' => $data->notes,
-                'boat_type_id' => $data->boat_type_id,
+                'boat_type_id' => $boatTypeId,
                 'program_id' => $data->program_id,
                 'retired_at' => $data->retired_at,
             ],
@@ -96,8 +120,7 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         if (! ($data->boat_type_id instanceof Optional)) {
-            $this->assertBoatTypeBelongsToProgram($data->boat_type_id, (string) $boat->program_id);
-            $boat->boat_type_id = $data->boat_type_id;
+            $boat->boat_type_id = $this->existingBoatTypeId($data->boat_type_id, (string) $boat->program_id);
         }
 
         if (! ($data->retired_at instanceof Optional)) {

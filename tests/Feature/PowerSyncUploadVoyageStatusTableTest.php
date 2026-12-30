@@ -54,8 +54,6 @@ class PowerSyncUploadVoyageStatusTableTest extends TestCase
 
     private const string NOT_TO_DRAFT = 'An underway voyage cannot return to draft.';
 
-    private const string NO_BOAT = 'At least one boat must be assigned before departure.';
-
     private const string ANOTHER_DEPARTURE = 'This departure was also recorded or corrected on another device, at 10:10 AM: it stays under way. If it is wrong, undo it again.';
 
     private const string ANOTHER_START = 'The departure time was also recorded or corrected on another device: it stays at 10:10 AM. If it is wrong, correct it again.';
@@ -176,7 +174,7 @@ class PowerSyncUploadVoyageStatusTableTest extends TestCase
         ],
         'underway' => [
             ['status' => 'underway', 'started_at' => self::STARTED_AT],
-            [self::DONE, self::DONE, self::DONE, self::DONE, self::DONE, self::NO_BOAT],
+            [self::DONE, self::DONE, self::DONE, self::DONE, self::DONE, VoyageStatus::Underway],
         ],
         'underway without a time' => [
             ['status' => 'underway'],

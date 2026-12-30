@@ -12,8 +12,10 @@ use App\Models\Voyage;
 use App\Models\WaterRoute;
 use App\PowerSync\UploadWarnings;
 use App\Support\Voyages\VoyageAlias;
+use App\Support\Voyages\VoyageChangeOutcome;
 use App\Support\Voyages\VoyageLifecycle;
 use App\Support\Voyages\VoyageProgramResolver;
+use Closure;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -102,7 +104,21 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
         if ($status === VoyageStatus::Cancelled) {
             $this->lifecycle->cancel($voyage, $this->cancellationReason($dto), isCreatedForIt: true);
         } elseif (! $isCreatedAsIs) {
-            $this->lifecycle->change($voyage, new VoyagePatchData(status: $status->value));
+            $this->change($voyage, new VoyagePatchData(status: $status->value));
+        }
+    }
+
+    /**
+     * @param  (Closure(): void)|null  $edit
+     *
+     * @throws ValidationException
+     */
+    private function change(Voyage $voyage, VoyagePatchData $patch, ?Closure $edit = null): void
+    {
+        $outcome = $this->lifecycle->change($voyage, $patch, $edit);
+
+        if ($outcome === VoyageChangeOutcome::Applied && $patch->status === VoyageStatus::Underway->value && $voyage->boats()->doesntExist()) {
+            $this->uploadWarnings->add(__('This voyage left without a boat on record. Add its boat on the page of the voyage.'));
         }
     }
 
@@ -172,7 +188,7 @@ final class ApplyVoyagePowerSyncCrudAction extends PowerSyncCrudAction
 
         VoyageProgramResolver::assertProgramManaged($voyage, $userId);
 
-        $this->lifecycle->change($voyage, $patch, fn () => $this->fillOtherColumns($voyage, $patch));
+        $this->change($voyage, $patch, fn () => $this->fillOtherColumns($voyage, $patch));
     }
 
     /**

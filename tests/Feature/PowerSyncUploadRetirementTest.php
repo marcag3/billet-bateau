@@ -59,18 +59,18 @@ class PowerSyncUploadRetirementTest extends TestCase
     }
 
     /**
-     * An app not updated yet still deletes, and so does a queue that waited offline.
+     * An app not updated yet still deletes, and so does a queue that waited offline. Its warning says that the row stays.
      */
-    #[TestWith(['boats'])]
-    #[TestWith(['guides'])]
-    public function test_a_deletion_retires_and_keeps_the_first_date(string $type): void
+    #[TestWith(['boats', 'This boat is not deleted, because voyages may have it. It is out of service instead.'])]
+    #[TestWith(['guides', 'This guide is not deleted, because voyages may have them. They are out of service instead.'])]
+    public function test_a_deletion_retires_and_keeps_the_first_date(string $type, string $warning): void
     {
         $id = $this->idOf($type);
 
         foreach (['first', 'again'] as $_) {
             $this->upload([$this->entry('DELETE', $type, $id)])
                 ->assertJsonPath('results.0.status', 'applied')
-                ->assertJsonPath('results.0.warnings', null);
+                ->assertJsonPath('results.0.warnings', [$warning]);
             $this->travel(1)->hours();
         }
 

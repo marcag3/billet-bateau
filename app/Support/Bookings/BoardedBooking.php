@@ -25,12 +25,6 @@ final class BoardedBooking
      */
     public static function lock(string $bookingId, Voyage $voyage): ?Booking
     {
-        if ($voyage->trip_id === null) {
-            throw ValidationException::withMessages([
-                'booking_id' => __('Bookings can only be linked on voyages tied to a trip.'),
-            ]);
-        }
-
         $booking = BookingLock::acquire($bookingId, $voyage->trip_id);
         $voyage->refresh();
 

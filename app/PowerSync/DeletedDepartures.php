@@ -6,23 +6,29 @@ use App\Actions\PowerSync\ApplyPassengerPowerSyncCrudAction;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
 use App\Data\PowerSync\Voyages\VoyageDeletionData;
 use App\Enums\VoyageStatus;
+use App\Models\Boat;
+use App\Models\Guide;
 use App\Models\Trip;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
 use App\Support\Bookings\BookingLock;
+use App\Support\Voyages\ReplacementRoute;
 use App\Support\Voyages\VoyageAlias;
 use App\Support\Voyages\VoyageLifecycle;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Optional;
 
 /**
- * Departures that one device deletes while another counts on them.
+ * Departures that one device deletes while another counts on them, them or what they need.
  *
- * Someone who boarded never disappears. When a guest, or a trip that really left, reaches the server after another
- * device deleted the departure, it comes back for them. A departure that a device deletes stays for the guests that its
- * staff did not see.
+ * Someone who boarded never disappears, and a boat that left is a fact. When a guest or a start reaches the server after
+ * another device deleted the departure, it comes back for them. A departure that left is kept without its trip, its boats
+ * or its guides when they were deleted, on another route when it was its route, and staff read what is missing. A
+ * departure that a device deletes stays for the guests that its staff did not see.
  *
  * One for each batch, which says what the device knows of the departure. The entries that the server had received before
  * are in it too, and never asked about.
@@ -39,22 +45,59 @@ final class DeletedDepartures
     ) {}
 
     /**
-     * Whether to leave the entry out. Staff read nothing about it, except when guests keep a departure that they
-     * deleted. Otherwise, the departure that it needs is there if it can be. Must run in the transaction of the entry,
-     * before anything checks it. Someone who does not manage the program gets the same answer as for a departure that
-     * never existed.
+     * The entry to apply, which names nothing that is gone when the boat left. Null to leave it out. Must run in the
+     * transaction of the entry, before anything checks it.
      *
      * @throws ValidationException when a deletion does not say correctly who staff saw on board
      */
-    public function isIgnored(int $position, PowerSyncCrudEntryData $entry): bool
+    public function prepare(int $position, PowerSyncCrudEntryData $entry): ?PowerSyncCrudEntryData
     {
-        $voyageId = match (true) {
-            $entry->type === PowerSyncCrudType::Voyages => $entry->id,
-            $entry->op === PowerSyncCrudEntryData::OP_PUT => $entry->data['voyage_id'] ?? null,
-            default => null,
-        };
+        if ($this->isIgnored($position, $entry)) {
+            return null;
+        }
 
-        if (! is_string($voyageId)) {
+        $voyageId = $this->voyageIdOf($entry);
+
+        if ($voyageId === null || $entry->op === PowerSyncCrudEntryData::OP_DELETE || ! $this->hasLeft($position, $voyageId)) {
+            return $entry;
+        }
+
+        $data = $entry->data ?? [];
+
+        if ($entry->type === PowerSyncCrudType::VoyageBoat && $this->isGone(Boat::class, $data['boat_id'] ?? null)) {
+            $this->uploadWarnings->add(__('A boat chosen for this voyage no longer exists. The voyage is saved without it.'));
+
+            return null;
+        }
+
+        if ($entry->type === PowerSyncCrudType::VoyageGuide && $this->isGone(Guide::class, $data['guide_id'] ?? null)) {
+            $this->uploadWarnings->add(__('A guide chosen for this voyage no longer exists. The voyage is saved without them.'));
+
+            return null;
+        }
+
+        if ($entry->type !== PowerSyncCrudType::Voyages) {
+            return $entry;
+        }
+
+        $kept = $this->onWhatIsLeft($data, Voyage::query()->whereKey(VoyageAlias::voyageId($voyageId))->first());
+        $this->warnAboutWhatIsGone($data, $kept);
+
+        return new PowerSyncCrudEntryData($entry->op, $entry->type, $entry->id, $kept);
+    }
+
+    /**
+     * Whether to leave the entry out. Staff read nothing about it, except when guests keep a departure that they
+     * deleted. Otherwise, the departure that it needs is there if it can be. Someone who does not manage the program gets
+     * the same answer as for a departure that never existed.
+     *
+     * @throws ValidationException
+     */
+    private function isIgnored(int $position, PowerSyncCrudEntryData $entry): bool
+    {
+        $voyageId = $this->voyageIdOf($entry);
+
+        if ($voyageId === null) {
             return false;
         }
 
@@ -78,13 +121,13 @@ final class DeletedDepartures
             return false;
         }
 
-        $trip = Voyage::onlyTrashed()->whereKey($departureId)->first()?->trip;
+        $deleted = Voyage::onlyTrashed()->whereKey($departureId)->first();
 
-        if ($trip === null || $trip->program?->userCanManage($this->userId) !== true) {
+        if ($deleted?->program?->userCanManage($this->userId) !== true) {
             return false;
         }
 
-        $departure = $trip->currentVoyage();
+        $departure = $deleted->trip?->currentVoyage();
 
         if ($departure === null) {
             if (! $this->isNeeded($position, $entry, $voyageId)) {
@@ -92,10 +135,10 @@ final class DeletedDepartures
                 return $this->isDeletedLater($position, $entry->type, $entry->id);
             }
 
-            $departure = $this->bringBack($departureId, $position, $voyageId);
+            $departure = $this->bringBack($deleted, $position, $voyageId);
         }
 
-        if ($departure !== null && $departure->getKey() !== $voyageId) {
+        if ($departure->getKey() !== $voyageId) {
             VoyageAlias::remember($voyageId, $departure);
         }
 
@@ -103,8 +146,8 @@ final class DeletedDepartures
     }
 
     /**
-     * Keeps the departure whose creation is refused with the rest of its action, such as a start without any boat,
-     * as a deleted one: a guest who boarded on it, in this action or a later one, then brings it back.
+     * Keeps the departure whose creation is refused, alone or with the rest of its action, as a deleted one: a guest who
+     * boarded on it or its start, in this action or a later one, then brings it back.
      */
     public function rememberRefusedCreation(int $position): void
     {
@@ -116,28 +159,31 @@ final class DeletedDepartures
             return;
         }
 
-        $trip = Str::isUlid($data['trip_id'] ?? null) ? Trip::query()->whereKey($data['trip_id'])->first() : null;
+        $data = $this->onWhatIsLeft($data);
+        $tripId = $data['trip_id'] ?? null;
         $route = Str::isUlid($data['water_route_id'] ?? null) ? WaterRoute::query()->whereKey($data['water_route_id'])->first() : null;
+        $trip = Str::isUlid($tripId) ? Trip::query()->whereKey($tripId)->first() : null;
 
         if (
-            $trip?->program?->userCanManage($this->userId) !== true
-            || $route?->program_id !== $trip->program_id
+            $route?->program?->userCanManage($this->userId) !== true
+            || $trip?->getKey() !== $tripId
+            || ($trip !== null && $trip->program_id !== $route->program_id)
             // The id belongs to the departure of another trip.
-            || ($id !== $trip->getKey() && Trip::query()->whereKey($id)->exists())
+            || ($id !== $tripId && Trip::query()->whereKey($id)->exists())
         ) {
             return;
         }
 
-        BookingLock::trips($trip->getKey());
+        BookingLock::trips($tripId);
         $known = Voyage::withTrashed()->whereKey($id)->first();
 
         // A deleted one takes the trip and the route of this creation, the last that staff wanted.
-        if ($known === null || ($known->trashed() && $known->program_id === $trip->program_id)) {
+        if ($known === null || ($known->trashed() && $known->program_id === $route->program_id)) {
             VoyageLifecycle::create([
                 'id' => $id,
-                'program_id' => $trip->program_id,
+                'program_id' => $route->program_id,
                 'user_id' => $this->userId,
-                'trip_id' => $trip->getKey(),
+                'trip_id' => $tripId,
                 'water_route_id' => $route->getKey(),
                 'status' => VoyageStatus::Ready,
             ])->delete();
@@ -204,18 +250,20 @@ final class DeletedDepartures
 
     /**
      * Whether the rest of the batch, up to the deletion of the departure by the device itself, holds a guest or a start.
-     * A change of the departure alone brings nothing back: only a batch that also creates it says which boat had left.
+     * Another change of the departure brings nothing back by itself.
      */
     private function isNeeded(int $position, PowerSyncCrudEntryData $entry, string $voyageId): bool
     {
+        if ($this->hasLeft($position, $voyageId)) {
+            return true;
+        }
+
         if ($entry->type === PowerSyncCrudType::Voyages && $this->lastCreation($position, $voyageId) === null) {
             return false;
         }
 
-        $rest = $this->restUntilDeletion($position, $voyageId);
-
-        return $this->hasLeft($rest, $voyageId) || array_any(
-            $this->idsSent($rest, PowerSyncCrudType::Passengers, $voyageId),
+        return array_any(
+            $this->idsSent($this->restUntilDeletion($position, $voyageId), PowerSyncCrudType::Passengers, $voyageId),
             fn (string $id): bool => ! $this->isDeletedLater($position, PowerSyncCrudType::Passengers, $id),
         );
     }
@@ -235,15 +283,13 @@ final class DeletedDepartures
     }
 
     /**
-     * Whether the boat has left once the entries are applied.
-     *
-     * @param  list<mixed>  $crud
+     * Whether the rest of the batch says that the boat left, and does not take it back.
      */
-    private function hasLeft(array $crud, string $voyageId): bool
+    private function hasLeft(int $position, string $voyageId): bool
     {
         $status = null;
 
-        foreach ($crud as $entry) {
+        foreach ($this->restUntilDeletion($position, $voyageId) as $entry) {
             if ($this->isAbout($voyageId, $entry, PowerSyncCrudEntryData::OP_PATCH)) {
                 $status = $entry['data']['status'] ?? $status;
             }
@@ -253,29 +299,42 @@ final class DeletedDepartures
     }
 
     /**
-     * Ready for its guests, with nothing else. The boat really left when the batch holds its start: the boats and guides of
-     * the batch that were deleted with the departure come back too. Those that the batch still adds after this entry are not
-     * concerned. Null when its route is gone. Must run under the lock of the trip.
+     * Ready for its guests, with nothing else. The boat really left when the batch holds its start: the boats and guides that
+     * were deleted with the departure come back too. Only those of the batch, when it creates the departure: the others are
+     * those of another device. Those that the batch still adds after this entry are not concerned. Must run under the lock of
+     * the trip.
      */
-    private function bringBack(string $departureId, int $position, string $voyageId): ?Voyage
+    private function bringBack(Voyage $deleted, int $position, string $voyageId): Voyage
     {
-        $deleted = Voyage::onlyTrashed()->whereKey($departureId)->first();
+        $creation = $this->lastCreation($position, $voyageId);
+        $sent = array_slice($this->crud, 0, $position);
+        $crewIds = match (true) {
+            ! $this->hasLeft($position, $voyageId) => [],
+            $creation === null => array_merge(...array_map(
+                static fn (string $table): array => DB::table($table)->where('voyage_id', $deleted->getKey())->pluck('id')->all(),
+                ['voyage_boat', 'voyage_guide'],
+            )),
+            default => [
+                ...$this->idsSent($sent, PowerSyncCrudType::VoyageBoat, $voyageId),
+                ...$this->idsSent($sent, PowerSyncCrudType::VoyageGuide, $voyageId),
+            ],
+        };
 
-        if ($deleted === null) {
-            return null;
+        if ($creation !== null) {
+            $this->warnAboutWhatIsGone($creation['data'], $deleted->only(['trip_id', 'water_route_id']));
+        } elseif ($this->hasLeft($position, $voyageId)) {
+            $this->uploadWarnings->add(
+                __('This voyage had been deleted on another device. It is back, because its boat left: check its route, its boats and its guides.'),
+            );
         }
 
-        $sent = array_slice($this->crud, 0, $position);
         $voyage = VoyageLifecycle::create([
             ...$deleted->only(['id', 'program_id', 'trip_id', 'water_route_id']),
             'user_id' => $this->userId,
             'status' => VoyageStatus::Ready,
             // The device may still delete the departure that its creation brought back.
             'creation_id' => $this->lastCreationId($position, $voyageId),
-        ], $this->hasLeft($this->restUntilDeletion($position, $voyageId), $voyageId) ? [
-            ...$this->idsSent($sent, PowerSyncCrudType::VoyageBoat, $voyageId),
-            ...$this->idsSent($sent, PowerSyncCrudType::VoyageGuide, $voyageId),
-        ] : []);
+        ], $crewIds);
 
         Log::info('PowerSync upload brought a deleted departure back.', [
             'user_id' => $this->userId,
@@ -283,6 +342,72 @@ final class DeletedDepartures
         ]);
 
         return $voyage;
+    }
+
+    /**
+     * What a device says of its departure, without its trip when it was deleted, and on another route when its own was.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  Voyage|null  $voyage  The departure, when the server has it.
+     * @return array<string, mixed>
+     */
+    private function onWhatIsLeft(array $data, ?Voyage $voyage = null): array
+    {
+        if ($this->isGone(Trip::class, $data['trip_id'] ?? null)) {
+            $data['trip_id'] = null;
+        }
+
+        if ($this->isGone(WaterRoute::class, $data['water_route_id'] ?? null)) {
+            $trip = array_key_exists('trip_id', $data) ? Trip::query()->whereKey($data['trip_id'])->first() : $voyage?->trip;
+            $programId = $trip->program_id ?? $voyage->program_id ?? $data['program_id'] ?? null;
+
+            if (Str::isUlid($programId)) {
+                $data['water_route_id'] = ReplacementRoute::find($data['water_route_id'], $trip, $programId)?->getKey() ?? $data['water_route_id'];
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $sent
+     * @param  array<string, mixed>  $kept
+     */
+    private function warnAboutWhatIsGone(array $sent, array $kept): void
+    {
+        if (($kept['trip_id'] ?? null) === null && $this->isGone(Trip::class, $sent['trip_id'] ?? null)) {
+            $this->uploadWarnings->add(__('The trip of this voyage was deleted. The voyage is saved without it.'));
+        }
+
+        if (($kept['water_route_id'] ?? null) !== ($sent['water_route_id'] ?? null) && $this->isGone(WaterRoute::class, $sent['water_route_id'] ?? null)) {
+            $this->uploadWarnings->add(__('The route of this voyage was deleted. The voyage is saved with the route “:route”: correct it if needed.', [
+                'route' => (string) WaterRoute::query()->whereKey($kept['water_route_id'])->value('name'),
+            ]));
+        }
+    }
+
+    /**
+     * @param  class-string<Model>  $model
+     *
+     * @phpstan-assert-if-true string $id
+     */
+    private function isGone(string $model, mixed $id): bool
+    {
+        return Str::isUlid($id) && $model::query()->whereKey($id)->doesntExist();
+    }
+
+    /**
+     * The departure that the entry changes, or needs.
+     */
+    private function voyageIdOf(PowerSyncCrudEntryData $entry): ?string
+    {
+        $id = match (true) {
+            $entry->type === PowerSyncCrudType::Voyages => $entry->id,
+            $entry->op === PowerSyncCrudEntryData::OP_PUT => $entry->data['voyage_id'] ?? null,
+            default => null,
+        };
+
+        return is_string($id) ? $id : null;
     }
 
     /**

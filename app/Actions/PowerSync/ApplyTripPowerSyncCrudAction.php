@@ -7,7 +7,6 @@ use App\Data\PowerSync\Trips\TripPutData;
 use App\Data\PowerSync\Values\TicketSetupParser;
 use App\Models\Product;
 use App\Models\Trip;
-use App\Models\Voyage;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\UploadWarnings;
 use Carbon\CarbonImmutable;
@@ -55,8 +54,6 @@ final class ApplyTripPowerSyncCrudAction extends PowerSyncCrudAction
             ]);
         }
 
-        // Without its trip, a deleted departure cannot come back.
-        Voyage::onlyTrashed()->whereBelongsTo($trip)->forceDelete();
         $trip->delete();
     }
 

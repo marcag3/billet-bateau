@@ -268,30 +268,4 @@ class PowerSyncUploadBoatTest extends TestCase
             ],
         ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
     }
-
-    public function test_put_boat_rejects_unknown_boat_type_id_returns_unprocessable(): void
-    {
-        $user = User::factory()->create();
-        $program = Program::factory()->withOwner($user)->create();
-        $boatId = (string) Str::ulid();
-        $missingBoatTypeId = (string) Str::ulid();
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'PUT',
-                    'type' => 'boats',
-                    'id' => $boatId,
-                    'data' => [
-                        'name' => 'Ghost type',
-                        'capacity' => 4,
-                        'boat_type_id' => $missingBoatTypeId,
-                        'program_id' => $program->getKey(),
-                    ],
-                ],
-            ],
-        ])->assertOk()->assertJsonPath('results.0.status', 'rejected');
-
-        $this->assertDatabaseMissing('boats', ['id' => $boatId]);
-    }
 }

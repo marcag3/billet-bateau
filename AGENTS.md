@@ -22,7 +22,7 @@ Client mutations are batched to `POST /api/powersync/upload`. `PowerSyncUploadRo
 
 Each entry names the program it was made in (`program_id`, beside `data`): `writeTogether()` keeps it in the queue. It only words a refusal and files the answer, when the row that tells the program is gone: never read a right from it.
 
-The entries of one action of staff share a `tx_id`, because the client writes them with `writeTogether()`. The server applies all of them or none (`ApplyPowerSyncTransactionAction`), and staff read one notice. Only whoever boarded stays, without the rest of the action. Each entry ends one of three ways:
+The entries of one action of staff share a `tx_id`, because the client writes them with `writeTogether()`. The server applies all of them or none (`ApplyPowerSyncTransactionAction`), and staff read one notice. Only whoever boarded stays, without the rest of the action. A departure that left stays too: `DeletedDepartures::prepare()` takes what no longer exists out of it (its trip, a boat, a guide), or gives it another route, with a warning. An applier needs no case for it. Each entry ends one of three ways:
 
 - **Applied**, sometimes with `warnings`: accepted, but staff should know something, such as a guest who boarded with a cancelled booking. Add them to `App\PowerSync\UploadWarnings`. The client keeps a notice of them, like for a refusal. On a deletion, a warning means that the row stays: the notice says « Non supprimé ».
 - **Rejected**, when retrying can never succeed (validation, authorization, constraint violation, PATCH on a missing row). The client drops the entry and keeps a notice of it on the device, with its name and reason, until staff dismiss it. The last refusal of a deletion replaces the reason of the one before. Word the reason with `__()`: staff read it.
@@ -40,7 +40,7 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 
 What the server never deletes because another row uses it is in `DELETION_RULES`, on the device too: a page says why in place of its button (`useDeletionBlocks()`), and `deleteUnused()` checks again at the click. Keep it like the appliers.
 
-Staff never delete a boat or a guide, which a departure made offline may still name: they retire it (`retired_at`, `useRetirement()`), and the server applies the deletion of an older app as a retirement. The selects offer a retired one only where it is already chosen (`isRetired`).
+Staff never delete a boat or a guide, which a departure made offline may still name: they retire it (`retired_at`, `useRetirement()`), and the server applies the deletion of an older app as a retirement, with a warning. The selects offer a retired one only where it is already chosen (`isRetired`).
 
 A row shows a change before the device has saved it, and the device may still take it back. A form follows its row with `useSavedValues()` or `useFollowedRow()`, and saves only `changesOf()`. What a form locks, hides or closes because of its row reads `useSettledRow()`. A check before a write reads the row itself. An action that may create a row whose id is not its own, such as a departure, runs in `againOnceCreated()`: another tab may create it first.
 

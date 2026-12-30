@@ -43,7 +43,6 @@ class VoyageDeletionConcurrencyTest extends TestCase
         $this->booking = Booking::factory()->forTrip($this->voyage->trip)->create();
     }
 
-    #[TestWith([['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.000Z']], 'start')]
     #[TestWith([['status' => 'cancelled']], 'cancellation')]
     #[TestWith([['scheduled_departure_at' => '2026-07-01T14:00:00.000Z']], 'other column')]
     public function test_a_change_during_the_deletion_is_refused_and_changes_nothing(array $change): void
@@ -58,14 +57,18 @@ class VoyageDeletionConcurrencyTest extends TestCase
         $this->assertFalse($this->booking->refresh()->trashed());
     }
 
-    public function test_a_departure_that_leaves_during_its_deletion_stays(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_a_departure_that_leaves_during_its_deletion_stays(bool $isDeletedFirst): void
     {
-        $succeeded = $this->race([
-            $this->upload('PATCH', 'voyages', $this->voyage->getKey(), ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.000Z'], '/^update "voyages"/'),
-            $this->upload('DELETE', 'voyages', $this->voyage->getKey(), ['seen_passenger_ids' => []]),
-        ]);
+        $start = fn (?string $pause): Closure => $this->upload('PATCH', 'voyages', $this->voyage->getKey(), ['status' => 'underway', 'started_at' => '2026-07-01T14:00:00.000Z'], $pause);
+        $deletion = fn (?string $pause): Closure => $this->upload('DELETE', 'voyages', $this->voyage->getKey(), ['seen_passenger_ids' => []], $pause);
 
-        $this->assertSame([true, false], $succeeded);
+        $succeeded = $this->race($isDeletedFirst
+            ? [$deletion('/^update "voyages" set "deleted_at"/'), $start(null)]
+            : [$start('/^update "voyages"/'), $deletion(null)]);
+
+        $this->assertSame([true, $isDeletedFirst], $succeeded);
         $this->assertSame(VoyageStatus::Underway, Voyage::query()->sole()->status);
     }
 
@@ -83,7 +86,7 @@ class VoyageDeletionConcurrencyTest extends TestCase
         $this->assertSame($previous->getKey(), $passenger->refresh()->voyage_id);
     }
 
-    public function test_a_departure_deleted_during_the_deletion_of_its_trip_is_erased(): void
+    public function test_a_departure_deleted_during_the_deletion_of_its_trip_stays_deleted(): void
     {
         $this->booking->forceDelete();
 
@@ -94,7 +97,7 @@ class VoyageDeletionConcurrencyTest extends TestCase
 
         $this->assertSame([true, true], $succeeded);
         $this->assertDatabaseEmpty('trips');
-        $this->assertDatabaseEmpty('voyages');
+        $this->assertSame(0, Voyage::query()->count());
     }
 
     public function test_a_guest_kept_from_a_refused_action_during_the_deletion_of_the_departure_stays_on_board(): void

@@ -336,7 +336,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
     }
 
     #[DataProvider('momentsToTakeTheOnlyBoatOff')]
-    public function test_a_trip_that_left_stays_deleted_when_staff_had_taken_its_only_boat_off(bool $isBeforeTheDeletion): void
+    public function test_a_trip_that_left_comes_back_without_the_only_boat_that_staff_had_taken_off(bool $isBeforeTheDeletion): void
     {
         $crud = [$this->creation(), ...$this->crew()];
         $takenOff = $this->entry('DELETE', 'voyage_boat', $crud[1]['id']);
@@ -344,10 +344,13 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $this->deleteDeparture();
 
         $this->upload([...$crud, $takenOff, $this->start()])
-            ->assertJsonPath('results.*.status', [...array_fill(0, 4, 'applied'), 'rejected'])
-            ->assertJsonPath('results.4.errors.voyage', ['At least one boat must be assigned before departure.']);
+            ->assertJsonPath('results.*.status', array_fill(0, 5, 'applied'))
+            ->assertJsonPath('results.4.warnings', ['This voyage left without a boat on record. Add its boat on the page of the voyage.']);
 
-        $this->assertNoDeparture();
+        $voyage = Voyage::query()->sole();
+        $this->assertSame(VoyageStatus::Underway, $voyage->status);
+        $this->assertEmpty($voyage->boats);
+        $this->assertSame([$this->guide->getKey()], $voyage->guides->modelKeys());
     }
 
     /**
@@ -382,8 +385,10 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
 
         // Its boats and guides are those of another departure now, even once this one is deleted too.
         $this->deleteDeparture();
-        $this->upload([...$old, $this->start()])->assertJsonPath('results.3.status', 'rejected');
-        $this->assertNoDeparture();
+        $this->upload([...$old, $this->start()])->assertJsonPath('results.3.status', 'applied');
+        $this->assertSame(VoyageStatus::Underway, Voyage::query()->sole()->status);
+        $this->assertDatabaseEmpty('voyage_boat');
+        $this->assertDatabaseEmpty('voyage_guide');
     }
 
     /**
@@ -408,9 +413,11 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $this->uploadWithoutNotice([$this->entry('DELETE', $type, $id)]);
 
         $this->assertDatabaseMissing($type, ['id' => $id]);
-        $this->assertDatabaseEmpty('voyages');
+        $this->assertNoDeparture();
+
+        // Without its trip, the departure can still come back. A route is another matter: the program has no other.
         $this->upload([$this->entry('PUT', 'passengers', (string) Str::ulid(), ['voyage_id' => $this->trip->getKey(), 'name' => 'Luc Roy'])])
-            ->assertJsonPath('results.0.status', 'rejected');
+            ->assertJsonPath('results.0.status', $type === 'trips' ? 'applied' : 'rejected');
     }
 
     /**
@@ -503,18 +510,6 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
             'never applied' => [false, false],
             'never applied, with the departure' => [false, true],
         ];
-    }
-
-    public function test_a_start_sent_after_its_departure_was_deleted_is_refused_because_the_departure_is_gone(): void
-    {
-        $this->uploadWithoutNotice([$this->creation(), ...$this->crew()]);
-        $this->deleteDeparture();
-
-        $this->upload([$this->start()])->assertJsonPath('results.0.errors.row', [
-            'This item was not found on the server. It may have been deleted.',
-        ]);
-
-        $this->assertNoDeparture();
     }
 
     public function test_a_departure_undone_then_deleted_stays_deleted_when_its_start_is_sent_again(): void

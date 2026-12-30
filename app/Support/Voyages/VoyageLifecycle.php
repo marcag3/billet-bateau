@@ -129,7 +129,7 @@ final class VoyageLifecycle
     }
 
     /**
-     * Marks the departure as deleted. Without a trip, nothing can bring it back: it is erased.
+     * Marks the departure as deleted: a guest or a start that arrives later may bring it back.
      *
      * @throws ValidationException
      */
@@ -141,7 +141,7 @@ final class VoyageLifecycle
             $this->refuse($block);
         }
 
-        $voyage->trip_id === null ? $voyage->forceDelete() : $voyage->delete();
+        $voyage->delete();
     }
 
     /**
@@ -176,9 +176,9 @@ final class VoyageLifecycle
                 $voyage->status => $alreadyDone,
                 VoyageStatus::Draft, VoyageStatus::Ready => $applied,
                 VoyageStatus::Underway => match (true) {
-                    ! $this->hasStartTime($voyage, $change) => $this->refuseWithoutStartTime(),
-                    $voyage->boats()->doesntExist() => $this->refuse(__('At least one boat must be assigned before departure.')),
-                    default => $applied,
+                    // Without a boat too: it left, and staff add the boat later.
+                    $this->hasStartTime($voyage, $change) => $applied,
+                    default => $this->refuseWithoutStartTime(),
                 },
                 VoyageStatus::Completed => $this->refuseArrivalOnLand($voyage, $change),
                 VoyageStatus::Cancelled => $this->cancellationOutcome($voyage),

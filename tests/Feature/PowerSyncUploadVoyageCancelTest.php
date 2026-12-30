@@ -305,7 +305,7 @@ class PowerSyncUploadVoyageCancelTest extends TestCase
             ],
         ])->assertOk()->assertJsonPath('results.*.status', ['applied', 'applied']);
 
-        $this->assertModelMissing($voyage);
+        $this->assertSoftDeleted($voyage);
     }
 
     /**
