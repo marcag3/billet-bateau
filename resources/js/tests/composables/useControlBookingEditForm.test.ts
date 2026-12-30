@@ -136,6 +136,24 @@ describe('useControlBookingEditForm', () => {
         ]);
     });
 
+    it('offers the past trip of the booking itself, but no other', async () => {
+        const collections = mocks.context.collections as Record<string, unknown>;
+        collections.trips = collectionOf(
+            ['trip-1', 'trip-2'].map((id) => ({
+                id,
+                program_id: 'program-1',
+                product_id: 'product-1',
+                scheduled_departure_at: '2020-06-15T15:00:00Z',
+            })),
+        );
+        const form = await mountForm();
+
+        expect(form.tripOptions.value.map(({ value }) => value)).toEqual(['trip-1']);
+        form.contactName.value = 'Alicia';
+        await form.onSaveSubmit();
+        expect(mocks.updateBooking).toHaveBeenCalledOnce();
+    });
+
     it('saves a contact change on a full trip', async () => {
         const form = await mountForm();
 

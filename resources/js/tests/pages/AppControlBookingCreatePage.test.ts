@@ -26,6 +26,8 @@ vi.mock('quasar', async (importOriginal) => {
 enableAutoUnmount(afterEach);
 
 const program = { program_id: 'program-1' };
+/** Of the day of `trip-1`. */
+const MORNING = new Date('2026-06-15T12:00:00Z');
 const TRIP_ROWS = {
     products: [{ ...program, id: 'product-1', name: 'Rabaska', capacity: 6 }],
     trips: [
@@ -72,6 +74,13 @@ async function openPage(questions: string[], rows: Record<string, (Record<string
                 ?.vm.$emit('update:modelValue', value);
             await flushPromises();
         },
+        offeredTrips: () =>
+            wrapper
+                .findAllComponents({ name: 'QSelect' })
+                .find((select) => select.props('label') === 'Sortie')!
+                .props('options')!
+                .map(({ value }: { value: string }) => value)
+                .sort(),
         answer: (question: string) => wrapper.get<HTMLInputElement>(`input[aria-label="${question}"]`),
         syncQuestions: async (next: string[]) => {
             programs.update('program-1', (program) => {
@@ -102,8 +111,29 @@ describe('AppControlBookingCreatePage', () => {
     });
 
     beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: MORNING });
         mocks.push.mockReset();
         mocks.notify.mockReset();
+    });
+
+    it('offers no trip of a day that is over, even when it never departed, and follows midnight at the program', async () => {
+        const trip = (id: string, scheduled_departure_at: string | null) => ({ ...program, id, product_id: 'product-1', scheduled_departure_at });
+        const { offeredTrips } = await openPage([], {
+            ...TRIP_ROWS,
+            trips: [
+                // 23:59 on June 14, then midnight, in Toronto.
+                trip('yesterday', '2026-06-15T03:59:00Z'),
+                trip('this-night', '2026-06-15T04:00:00Z'),
+                trip('tomorrow', '2026-06-16T15:00:00Z'),
+                trip('without-a-date', null),
+            ],
+        });
+        expect(offeredTrips()).toEqual(['this-night', 'tomorrow', 'without-a-date']);
+
+        vi.setSystemTime('2026-06-16T04:00:00Z');
+        vi.advanceTimersByTime(60_000);
+        await flushPromises();
+        expect(offeredTrips()).toEqual(['tomorrow', 'without-a-date']);
     });
 
     it('creates the booking with one notice, then opens its sheet', async () => {
@@ -246,7 +276,7 @@ describe('AppControlBookingCreatePage', () => {
 
     it('refuses a trip that is cancelled while the form waits for a boarding', async () => {
         const { collections, submit } = await openFilledPage();
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: MORNING });
         let finishBoarding!: () => void;
         const boarding = inSeatTurn(() => new Promise<void>((resolve) => (finishBoarding = resolve)));
 
@@ -286,7 +316,7 @@ describe('AppControlBookingCreatePage', () => {
 
         it.each([
             ['given away', {}, { released_at: '2026-06-15T14:55:00Z' }],
-            ['of a booking that was not confirmed in time', { confirmation_expires_at: '2026-06-15T14:00:00Z' }, {}],
+            ['of a booking that was not confirmed in time', { confirmation_expires_at: '2026-06-15T11:00:00Z' }, {}],
         ])('counts a seat %s as free', async (_case, bookingChange, ticketChange) => {
             const { wrapper, collections, submit } = await openFilledPage({
                 ...rows,
@@ -328,7 +358,7 @@ describe('AppControlBookingCreatePage', () => {
 
         it('gives the last seat to the guest whose boarding started before the form was sent', async () => {
             const { collections, submit } = await openFilledPage(rows);
-            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: MORNING });
             let finishBoarding!: () => void;
             const isBoarding = new Promise<void>((resolve) => {
                 finishBoarding = resolve;

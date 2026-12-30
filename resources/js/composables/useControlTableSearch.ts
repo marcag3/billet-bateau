@@ -71,6 +71,8 @@ export type HiddenMatch = {
 
 /** Searches the rows of a control table through its filters, and beyond them when nothing is left to show. */
 export function useControlTableSearch<T extends ControlTableRow>(options: {
+    /** Empty while staff do not search. A page gives its own to read other rows for a search. */
+    searchText?: Ref<string>;
     /** Null until they are loaded. */
     rows: Ref<T[] | null>;
     searchableFields: Array<(row: T) => string | null | undefined>;
@@ -83,7 +85,7 @@ export function useControlTableSearch<T extends ControlTableRow>(options: {
     notFoundLabel: () => string;
 }) {
     const { rows, searchableFields, phoneField, filters, table } = options;
-    const searchText = ref('');
+    const searchText = options.searchText ?? ref('');
     const isSearching = computed(() => searchText.value.trim().length > 0);
 
     const foundRows = computed(

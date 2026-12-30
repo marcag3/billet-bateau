@@ -4,10 +4,12 @@ import { ref, shallowRef, type Component } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AppControlBookingsPage from '../../pages/AppControlBookingsPage.vue';
 import AppControlVoyagesPage from '../../pages/AppControlVoyagesPage.vue';
+import * as departureQueries from '../../powersync/departure-queries';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 import { powerSyncContext } from '../mocks/powersync-context';
 
+vi.mock('../../powersync/departure-queries', { spy: true });
 const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
@@ -15,7 +17,7 @@ vi.mock('../../powersync/app-powersync.runtime', () => ({
 }));
 
 /** One booking and one voyage of the same name. Today is December 24. */
-type Departure = { name: string; day: string; isCancelled?: boolean; isCheckedIn?: boolean; status?: string; phone?: string };
+type Departure = { name: string; day: string | null; isCancelled?: boolean; isCheckedIn?: boolean; status?: string; phone?: string };
 
 const TODAY = '2026-12-24';
 const TOMORROW = '2026-12-25';
@@ -44,7 +46,7 @@ async function openPage(page: Component, departures: Departure[]) {
                     id,
                     program_id,
                     product_id: id,
-                    scheduled_departure_at: new Date(`${day}T20:00:00Z`),
+                    scheduled_departure_at: day && new Date(`${day}T20:00:00Z`),
                 })),
             ),
             voyages: collection(rows.map(({ id, status = 'ready' }) => ({ id, program_id, trip_id: id, status }))),
@@ -171,7 +173,31 @@ describe.each([
     });
 });
 
+describe('what the bookings page reads', () => {
+    it('is the chosen day, even for a search that finds someone there', async () => {
+        const { voyagesLeaving } = vi.mocked(departureQueries);
+        voyagesLeaving.mockClear();
+        const { search, names } = await openPage(AppControlBookingsPage, [
+            { name: 'Alex', day: TODAY },
+            { name: 'Alexandra', day: TOMORROW },
+        ]);
+
+        await search('alex');
+        expect(names()).toEqual(['Alex']);
+        expect(new Set(voyagesLeaving.mock.calls.map(([, , , range]) => JSON.stringify(range)))).toEqual(
+            new Set([JSON.stringify({ from: '2026-12-24T05:00:00.000Z', to: '2026-12-25T05:00:00.000Z' })]),
+        );
+    });
+});
+
 describe('matches that a filter hides', () => {
+    it('finds a booking without a departure', async () => {
+        const { search, emptyText } = await openPage(AppControlBookingsPage, [{ name: 'Julie', day: null }]);
+
+        await search('julie');
+        expect(emptyText()).toContain('1 réservation trouvée : à une autre date');
+    });
+
     it('finds the guest of another day by a phone number typed with separators', async () => {
         const { search, emptyText } = await openPage(AppControlBookingsPage, [
             { name: 'Julie', day: TOMORROW, phone: '+15145550100' },

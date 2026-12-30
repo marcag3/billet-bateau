@@ -99,8 +99,7 @@ export function buildProgramTripsJoinedSubquery(
 
 /**
  * The trips whose bookings and passengers a page reads: those that leave between two instants, `to` left out, or
- * these ones. There is no default, because a season is too much for a phone. The booking pages still give
- * every trip that takes bookings, past ones that never departed included.
+ * these ones. There is no default, because a season is too much for a phone.
  */
 export type TripScope = { from: string; to: string } | { tripIds: string[] };
 

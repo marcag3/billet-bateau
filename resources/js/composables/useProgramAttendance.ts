@@ -2,6 +2,14 @@ import { computed, type Ref } from 'vue';
 import { useLiveQuery } from './useLiveQuery';
 import { eq } from '@tanstack/db';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import {
+    bookingsLeaving,
+    passengersLeaving,
+    ticketsLeaving,
+    tripsLeaving,
+    voyagesLeaving,
+    type DepartureRange,
+} from '../powersync/departure-queries';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import type { BookingOutput } from '../powersync/bookings.collection';
 import type { VoyageOutput } from '../powersync/voyages.collection';
@@ -11,7 +19,7 @@ import {
     type AttendanceCounts,
 } from '../utilities/booking-attendance';
 import type { DateRange } from '../utilities/attendance-period-route';
-import { resolveProgramTimezone, toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
+import { programDayRange, resolveProgramTimezone } from '../utilities/program-timezone-datetime';
 import { hasDeparted } from '../utilities/trip-voyage';
 import { useProgram } from './useProgram';
 
@@ -50,74 +58,109 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
     const { collections, activeProgramIdRef } = getAppPowerSyncContext();
 
     const program = useProgram(activeProgramIdRef);
+    const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
+
+    /** Null until the program is loaded: its timezone decides which departures count. */
+    const departures = computed((): DepartureRange | null => {
+        const { startYmd, endYmd } = range.value;
+        return program.value && {
+            ...(startYmd !== '' && { from: programDayRange(startYmd, programTimezone.value).from }),
+            ...(endYmd !== '' && { to: programDayRange(endYmd, programTimezone.value).to }),
+        };
+    });
 
     const { data: tripsRaw } = useLiveQuery(
         (qb) => {
             const trips = collections.trips.value;
             const products = collections.products.value;
             const pid = activeProgramIdRef.value.trim();
-            if (!trips || !products || !pid) {
+            if (!trips || !products || !pid || !departures.value) {
                 return undefined;
             }
-            return qb
-                .from({ trip: trips })
+            return tripsLeaving(qb, { trips }, pid, departures.value)
                 .leftJoin({ product: products }, ({ trip, product }) =>
                     eq(trip.product_id, product.id),
                 )
-                .where(({ trip }) => eq(trip.program_id, pid))
                 .select(({ trip, product }) => ({
                     id: trip.id,
                     scheduled_departure_at: trip.scheduled_departure_at,
                     productName: product.name,
                 }));
         },
-        [collections.trips, collections.products, activeProgramIdRef],
+        [collections.trips, collections.products, activeProgramIdRef, departures],
     );
 
     const { data: voyagesRaw } = useLiveQuery(
         (qb) => {
-            const col = collections.voyages.value;
+            const trips = collections.trips.value;
+            const voyages = collections.voyages.value;
             const pid = activeProgramIdRef.value.trim();
-            return col && pid
-                ? qb.from({ v: col }).where(({ v }) => eq(v.program_id, pid))
+            return trips && voyages && pid && departures.value
+                ? voyagesLeaving(qb, { trips, voyages }, pid, departures.value).select(({ voyage }) => ({
+                      id: voyage.id,
+                      trip_id: voyage.trip_id,
+                      status: voyage.status,
+                  }))
                 : undefined;
         },
-        [collections.voyages, activeProgramIdRef],
+        [collections.trips, collections.voyages, activeProgramIdRef, departures],
     );
 
     const { data: bookingsRaw } = useLiveQuery(
         (qb) => {
-            const col = collections.bookings.value;
+            const trips = collections.trips.value;
+            const bookings = collections.bookings.value;
             const pid = activeProgramIdRef.value.trim();
-            return col && pid
-                ? qb.from({ b: col }).where(({ b }) => eq(b.program_id, pid))
+            return trips && bookings && pid && departures.value
+                ? bookingsLeaving(qb, { trips, bookings }, pid, departures.value).select(({ booking }) => ({
+                      id: booking.id,
+                      trip_id: booking.trip_id,
+                      deleted_at: booking.deleted_at,
+                      cancelled_by: booking.cancelled_by,
+                      cancelled_by_voyage_id: booking.cancelled_by_voyage_id,
+                      confirmation_expires_at: booking.confirmation_expires_at,
+                  }))
                 : undefined;
         },
-        [collections.bookings, activeProgramIdRef],
+        [collections.trips, collections.bookings, activeProgramIdRef, departures],
     );
 
     const { data: ticketsRaw } = useLiveQuery(
         (qb) => {
-            const col = collections.booking_tickets.value;
-            return col ? qb.from({ bt: col }) : undefined;
+            const trips = collections.trips.value;
+            const bookings = collections.bookings.value;
+            const booking_tickets = collections.booking_tickets.value;
+            const pid = activeProgramIdRef.value.trim();
+            return trips && bookings && booking_tickets && pid && departures.value
+                ? ticketsLeaving(qb, { trips, bookings, booking_tickets }, pid, departures.value).select(({ ticket }) => ({
+                      id: ticket.id,
+                      booking_id: ticket.booking_id,
+                      released_at: ticket.released_at,
+                  }))
+                : undefined;
         },
-        [collections.booking_tickets],
+        [collections.trips, collections.bookings, collections.booking_tickets, activeProgramIdRef, departures],
     );
 
     const { data: passengersRaw } = useLiveQuery(
         (qb) => {
-            const col = collections.passengers.value;
-            return col ? qb.from({ pa: col }) : undefined;
+            const trips = collections.trips.value;
+            const voyages = collections.voyages.value;
+            const passengers = collections.passengers.value;
+            const pid = activeProgramIdRef.value.trim();
+            return trips && voyages && passengers && pid && departures.value
+                ? passengersLeaving(qb, { trips, voyages, passengers }, pid, departures.value).select(({ passenger }) => ({
+                      id: passenger.id,
+                      voyage_id: passenger.voyage_id,
+                      booking_id: passenger.booking_id,
+                      booking_ticket_id: passenger.booking_ticket_id,
+                  }))
+                : undefined;
         },
-        [collections.passengers],
+        [collections.trips, collections.voyages, collections.passengers, activeProgramIdRef, departures],
     );
 
-    const programTimezone = computed(() => resolveProgramTimezone(program.value?.timezone));
-
-    /**
-     * Null until everything is loaded: one missing part makes the counts wrong, and the timezone of the program
-     * decides which departures count.
-     */
+    /** Null until everything is loaded: one missing part makes the counts wrong. */
     const rows = computed((): TripAttendanceRow[] | null => {
         const trips = liveQueryRows<TripRow>(tripsRaw.value);
         const voyages = liveQueryRows<VoyageOutput>(voyagesRaw.value);
@@ -125,7 +168,6 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         const tickets = liveQueryRows<TicketRow>(ticketsRaw.value);
         const passengers = liveQueryRows<PassengerRow>(passengersRaw.value);
         if (
-            program.value === null ||
             trips === null ||
             voyages === null ||
             bookings === null ||
@@ -134,7 +176,6 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
         ) {
             return null;
         }
-        const { startYmd, endYmd } = range.value;
         const voyagesByTrip = groupBy(voyages, (voyage) => voyage.trip_id);
         const bookingsByTrip = groupBy(bookings, (booking) => booking.trip_id);
         const ticketsByBooking = groupBy(tickets, (ticket) => ticket.booking_id);
@@ -147,15 +188,6 @@ export function useProgramAttendance(range: Readonly<Ref<DateRange>>) {
                 }
                 // The collection yields Date objects; ISO strings sort chronologically.
                 const departureAt = new Date(trip.scheduled_departure_at).toISOString();
-                const ymd = toTimezoneDateYmd(departureAt, programTimezone.value);
-                if (
-                    ymd == null ||
-                    (startYmd.length > 0 && ymd < startYmd) ||
-                    (endYmd.length > 0 && ymd > endYmd)
-                ) {
-                    return [];
-                }
-
                 const tripVoyages = voyagesByTrip.get(trip.id) ?? [];
                 const tripBookings = bookingsByTrip.get(trip.id) ?? [];
                 const isGone = tripVoyages.some(hasDeparted);

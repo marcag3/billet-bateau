@@ -117,7 +117,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
 import { useRoute } from 'vue-router';
@@ -126,12 +126,13 @@ import { useLiveQuery } from '../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { bookingsLeaving, ticketsLeaving, voyagesLeaving, type DepartureRange } from '../powersync/departure-queries';
 import { liveQueryRows, rowsSoFar } from '../powersync/live-query-casts';
 import type { PassengerOutput } from '../powersync/passengers.collection';
 import { useBookingAdminCrud } from '../composables/useBookingAdminCrud';
 import { useCurrentTime } from '../composables/useCurrentTime';
 import { useCancellationDialogs } from '../composables/useCancellationDialogs';
-import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-datetime';
+import { formatIsoInTimezone, programDayRange, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
 import { useProgram } from '../composables/useProgram';
 import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
@@ -219,6 +220,15 @@ const {
 
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
+/** Opening the page reads the chosen day only: a phone takes seconds to read a season. */
+const searchText = ref('');
+/** Once a search finds nothing to show on the day, and until staff clear it. */
+const isSearchingEveryDate = ref(false);
+/** Null for every date. */
+const shownDay = computed((): DepartureRange | null =>
+    showAllDates.value || isSearchingEveryDate.value ? null : programDayRange(selectedDateYmd.value, programTimezone.value),
+);
+
 const program = useProgram(activeProgramIdRef);
 const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
@@ -230,36 +240,42 @@ const { data: bookingsRaw } = useLiveQuery(
         if (!bookingsCol || !tripsCol || pid.length === 0) {
             return undefined;
         }
-        return qb
-            .from({ b: bookingsCol })
-            .leftJoin({ trip: tripsCol }, ({ b, trip }) => eq(b.trip_id, trip.id))
-            .where(({ b }) => eq(b.program_id, pid))
-            .select(({ b, trip }) => ({
-                id: b.id,
-                contact_name: b.contact_name,
-                contact_email: b.contact_email,
-                contact_phone: b.contact_phone,
-                trip_id: b.trip_id,
-                tripDepartureAt: trip.scheduled_departure_at,
-                deleted_at: b.deleted_at,
-                confirmation_expires_at: b.confirmation_expires_at,
-            }));
+        const bookingsOfProgram =
+            shownDay.value === null
+                ? // With those that have no trip, whatever the reason. The columns are the same.
+                  (qb
+                      .from({ booking: bookingsCol })
+                      .leftJoin({ trip: tripsCol }, ({ booking, trip }) => eq(booking.trip_id, trip.id))
+                      .where(({ booking }) => eq(booking.program_id, pid)) as unknown as ReturnType<typeof bookingsLeaving>)
+                : bookingsLeaving(qb, { trips: tripsCol, bookings: bookingsCol }, pid, shownDay.value);
+        return bookingsOfProgram.select(({ booking, trip }) => ({
+            id: booking.id,
+            contact_name: booking.contact_name,
+            contact_email: booking.contact_email,
+            contact_phone: booking.contact_phone,
+            trip_id: booking.trip_id,
+            tripDepartureAt: trip.scheduled_departure_at,
+            deleted_at: booking.deleted_at,
+            confirmation_expires_at: booking.confirmation_expires_at,
+        }));
     },
-    [powersync.collections.bookings, powersync.collections.trips, activeProgramIdRef],
+    [powersync.collections.bookings, powersync.collections.trips, activeProgramIdRef, shownDay],
 );
 
 const { data: voyagesRaw } = useLiveQuery(
     (qb) => {
-        const col = powersync.collections.voyages.value;
+        const trips = powersync.collections.trips.value;
+        const voyages = powersync.collections.voyages.value;
         const pid = activeProgramIdRef.value.trim();
-        return col && pid.length > 0
-            ? qb
-                  .from({ v: col })
-                  .where(({ v }) => eq(v.program_id, pid))
-                  .select(({ v }) => ({ id: v.id, trip_id: v.trip_id, status: v.status }))
+        return trips && voyages && pid.length > 0
+            ? voyagesLeaving(qb, { trips, voyages }, pid, shownDay.value ?? {}).select(({ voyage }) => ({
+                  id: voyage.id,
+                  trip_id: voyage.trip_id,
+                  status: voyage.status,
+              }))
             : undefined;
     },
-    [powersync.collections.voyages, activeProgramIdRef],
+    [powersync.collections.trips, powersync.collections.voyages, activeProgramIdRef, shownDay],
 );
 
 const voyageByTripId = computed(() => {
@@ -269,37 +285,65 @@ const voyageByTripId = computed(() => {
 
 const { data: ticketsRaw } = useLiveQuery(
     (qb) => {
-        const ticketsCol = powersync.collections.booking_tickets.value;
-        const bookingsCol = powersync.collections.bookings.value;
+        const booking_tickets = powersync.collections.booking_tickets.value;
+        const bookings = powersync.collections.bookings.value;
+        const trips = powersync.collections.trips.value;
         const pid = activeProgramIdRef.value.trim();
-        if (!ticketsCol || !bookingsCol || pid.length === 0) {
+        if (!booking_tickets || !bookings || !trips || pid.length === 0) {
             return undefined;
         }
-        return qb
-            .from({ bt: ticketsCol })
-            .innerJoin({ b: bookingsCol }, ({ bt, b }) => eq(bt.booking_id, b.id))
-            .where(({ b }) => eq(b.program_id, pid))
-            .select(({ bt, b }) => ({
-                bookingId: b.id,
-                ticketId: bt.id,
-                custom_fields: bt.custom_fields,
-            }));
+        const tickets =
+            shownDay.value === null
+                ? qb
+                      .from({ ticket: booking_tickets })
+                      .innerJoin({ booking: bookings }, ({ ticket, booking }) => eq(ticket.booking_id, booking.id))
+                      .where(({ booking }) => eq(booking.program_id, pid))
+                : ticketsLeaving(qb, { trips, bookings, booking_tickets }, pid, shownDay.value);
+        return tickets.select(({ ticket, booking }) => ({
+            bookingId: booking.id,
+            ticketId: ticket.id,
+            custom_fields: ticket.custom_fields,
+        }));
     },
-    [powersync.collections.booking_tickets, powersync.collections.bookings, activeProgramIdRef],
+    [
+        powersync.collections.booking_tickets,
+        powersync.collections.bookings,
+        powersync.collections.trips,
+        activeProgramIdRef,
+        shownDay,
+    ],
 );
 
 const { data: passengersRaw } = useLiveQuery(
     (qb) => {
-        const col = powersync.collections.passengers.value;
-        return col
-            ? qb.from({ pa: col }).select(({ pa }) => ({
-                  id: pa.id,
-                  booking_id: pa.booking_id,
-                  booking_ticket_id: pa.booking_ticket_id,
-              }))
-            : undefined;
+        const passengersCol = powersync.collections.passengers.value;
+        const bookings = powersync.collections.bookings.value;
+        const trips = powersync.collections.trips.value;
+        const pid = activeProgramIdRef.value.trim();
+        if (!passengersCol || !bookings || !trips || pid.length === 0) {
+            return undefined;
+        }
+        const passengers =
+            shownDay.value === null
+                ? qb.from({ passenger: passengersCol })
+                : // By their booking: they may be on board another departure.
+                  bookingsLeaving(qb, { trips, bookings }, pid, shownDay.value).innerJoin(
+                      { passenger: passengersCol },
+                      ({ booking, passenger }) => eq(booking.id, passenger.booking_id),
+                  );
+        return passengers.select(({ passenger }) => ({
+            id: passenger.id,
+            booking_id: passenger.booking_id,
+            booking_ticket_id: passenger.booking_ticket_id,
+        }));
     },
-    [powersync.collections.passengers],
+    [
+        powersync.collections.passengers,
+        powersync.collections.bookings,
+        powersync.collections.trips,
+        activeProgramIdRef,
+        shownDay,
+    ],
 );
 
 const boardedCountByBookingId = computed(() => {
@@ -383,7 +427,8 @@ const bookings = computed((): BookingTableRow[] | null => {
         }));
 });
 
-const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSearch<BookingTableRow>({
+const { tableRows, hiddenMatches, noDataLabel } = useControlTableSearch<BookingTableRow>({
+    searchText,
     rows: bookings,
     table: useTemplateRef<InstanceType<typeof AppControlAdminTable>>('table'),
     searchableFields: [
@@ -415,6 +460,14 @@ const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSea
     foundLabel: (count, reasons) => t('programsControlAdmin.bookingsFoundHidden', { count, reasons }, count),
     emptyLabel: () => t('programsControlAdmin.bookingsEmpty'),
     notFoundLabel: () => t('programsControlAdmin.bookingsNotFound'),
+});
+
+watch([searchText, tableRows], ([text, shown]) => {
+    if (text.trim().length === 0) {
+        isSearchingEveryDate.value = false;
+    } else if (shown?.length === 0) {
+        isSearchingEveryDate.value = true;
+    }
 });
 
 /** Bookings that were not confirmed in time only count whoever boarded anyway. Null until the rows are loaded. */

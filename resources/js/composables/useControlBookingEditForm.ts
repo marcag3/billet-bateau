@@ -169,7 +169,7 @@ export function useControlBookingEditForm(
     });
 
     const { tripRows, programTimezone } = useProgramTripSelectOptions({
-        onlyScheduledOrBoardingTrips: true,
+        onlyTripsForBookings: true,
         alwaysIncludeTripIds: computed(() => {
             const id = String(currentBooking.value?.trip_id ?? '').trim();
             return id.length > 0 ? [id] : [];

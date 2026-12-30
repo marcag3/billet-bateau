@@ -17,5 +17,5 @@ export type PassengerOutput = z.output<typeof passengersSchema>;
 export const createPassengersCollection = defineAppPowerSyncCollection(
     "passengers",
     (local) => powerSyncCollectionOptions({ ...local, table: appPassengersPowerSyncTable, schema: passengersSchema }),
-    [(row) => row.id, (row) => row.voyage_id, (row) => row.booking_ticket_id],
+    [(row) => row.id, (row) => row.voyage_id, (row) => row.booking_ticket_id, (row) => row.booking_id],
 );

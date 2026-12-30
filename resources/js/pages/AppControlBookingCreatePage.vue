@@ -149,7 +149,7 @@ const [country, countryProps] = quasarField('country');
 const [ticketTypeId, ticketTypeIdProps] = quasarField('ticketTypeId');
 
 const { tripRows, programTimezone } = useProgramTripSelectOptions({
-    onlyScheduledOrBoardingTrips: true,
+    onlyTripsForBookings: true,
 });
 
 const { tripBlock, takeSeats, tripSelectLabel } = useTripSeats(powersync.activeProgramIdRef, tripRows);

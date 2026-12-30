@@ -89,7 +89,7 @@ it('gives each collection its name, its table and its indexes', () => {
         ['template_day_dates', 'template_day_dates', 'template_day_dates', ['id']],
         ['guides', 'guides', 'guides', ['id']],
         ['voyages', 'voyages', 'voyages', ['id', 'program_id', 'trip_id']],
-        ['passengers', 'passengers', 'passengers', ['id', 'voyage_id', 'booking_ticket_id']],
+        ['passengers', 'passengers', 'passengers', ['id', 'voyage_id', 'booking_ticket_id', 'booking_id']],
         ['voyage_boat', 'voyage_boat', 'voyage_boat', ['id', 'voyage_id']],
         ['voyage_guide', 'voyage_guide', 'voyage_guide', ['id', 'voyage_id']],
     ]);

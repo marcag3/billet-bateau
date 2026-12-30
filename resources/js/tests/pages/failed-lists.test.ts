@@ -307,6 +307,9 @@ describe('the page of a voyage when a list could not load', () => {
 
 describe('the pages of lists when the details of their rows could not load', () => {
     it.each([
+        ['bookings', AppControlBookingsPage, 'list?date=2026-06-15', 'voyages', 'Marie'],
+        ['bookings', AppControlBookingsPage, 'list?date=2026-06-15', 'passengers', 'Marie'],
+        ['bookings', AppControlBookingsPage, 'list?date=2026-06-15', 'booking_tickets', 'Marie'],
         ['voyages', AppControlVoyagesPage, 'list?all=1', 'boat_types', 'Rabaska'],
         ['voyages', AppControlVoyagesPage, 'list?all=1', 'passengers', 'Rabaska'],
         ['products', AppProductsPage, 'list', 'boat_types', 'Rabaska'],
