@@ -9,6 +9,7 @@ use App\Support\Auth\StaffSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Laravel\Socialite\AbstractUser;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\InvalidStateException;
@@ -22,12 +23,11 @@ class GoogleOAuthController extends Controller
     {
         $this->ensureGoogleOAuthConfigured();
 
-        if ($request->filled('redirect')) {
-            $request->session()->put(
-                'oauth.intended_url',
-                SafeRedirectPath::sanitize($request->string('redirect')->toString()),
-            );
-        }
+        // Without a page too: the one of an earlier try, perhaps by someone else, must not open.
+        $request->session()->put(
+            'oauth.intended_url',
+            SafeRedirectPath::sanitize($request->string('redirect')->toString()),
+        );
 
         return Socialite::driver('google')->redirect();
     }
@@ -37,29 +37,29 @@ class GoogleOAuthController extends Controller
         $this->ensureGoogleOAuthConfigured();
 
         if ($request->query('error') === 'access_denied') {
-            return $this->loginErrorRedirect('google_denied');
+            return $this->loginErrorRedirect($request, 'google_denied');
         }
 
         try {
             $googleUser = Socialite::driver('google')->user();
         } catch (InvalidStateException) {
-            return $this->loginErrorRedirect('google_failed');
+            return $this->loginErrorRedirect($request, 'google_failed');
         } catch (Throwable) {
-            return $this->loginErrorRedirect('google_failed');
+            return $this->loginErrorRedirect($request, 'google_failed');
         }
 
         if (! $googleUser instanceof AbstractUser) {
-            return $this->loginErrorRedirect('google_failed');
+            return $this->loginErrorRedirect($request, 'google_failed');
         }
 
         $user = $this->resolveUser($googleUser);
 
         if ($user === null) {
-            return $this->loginErrorRedirect('google_account_not_found');
+            return $this->loginErrorRedirect($request, 'google_account_not_found');
         }
 
         if (! $this->mayOpen($user, $googleUser)) {
-            return $this->loginErrorRedirect('google_account_not_linked');
+            return $this->loginErrorRedirect($request, 'google_account_not_linked');
         }
 
         $this->linkGoogleAccount($user, $googleUser);
@@ -142,8 +142,13 @@ class GoogleOAuthController extends Controller
         return ($googleUser->getRaw()['email_verified'] ?? false) === true;
     }
 
-    private function loginErrorRedirect(string $error): RedirectResponse
+    /**
+     * Gives the page that was asked for back to the sign-in page, which names it without the `/app` of its router.
+     */
+    private function loginErrorRedirect(Request $request, string $error): RedirectResponse
     {
-        return redirect('/app/login?error='.$error);
+        $page = Str::chopStart(SafeRedirectPath::sanitize($request->session()->pull('oauth.intended_url')), '/app');
+
+        return redirect('/app/login?'.http_build_query(['error' => $error, 'redirect' => $page === '' ? null : $page]));
     }
 }

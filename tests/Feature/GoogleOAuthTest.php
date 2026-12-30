@@ -141,6 +141,39 @@ class GoogleOAuthTest extends TestCase
             ->assertRedirect('/app/programs');
     }
 
+    #[TestWith(['/app/invite/abc?from=email', '&redirect=%2Finvite%2Fabc%3Ffrom%3Demail'])]
+    #[TestWith(['/app', ''])]
+    #[TestWith(['https://evil.example/phish', ''])]
+    public function test_a_refusal_gives_the_page_that_was_asked_for_back_to_the_sign_in_page(string $page, string $given): void
+    {
+        User::factory()->create();
+        Socialite::fake('google');
+
+        $this->get('/auth/google/redirect?redirect='.urlencode($page));
+
+        $this->get('/auth/google/callback?error=access_denied&state=x')
+            ->assertRedirect('/app/login?error=google_denied'.$given);
+    }
+
+    #[TestWith(['refused'])]
+    #[TestWith(['left without an answer'])]
+    public function test_a_page_asked_for_before_does_not_open_for_whoever_signs_in_next(string $end): void
+    {
+        $user = User::factory()->create(['email' => 'john@example.com']);
+        Socialite::fake('google');
+        $this->get('/auth/google/redirect?redirect=/app/invite/abc');
+        if ($end === 'refused') {
+            $this->get('/auth/google/callback?error=access_denied&state=x');
+        } else {
+            $this->get('/auth/google/redirect');
+        }
+
+        Socialite::fake('google', SocialiteUser::fake(['id' => 'google-123', 'email' => 'john@example.com', 'email_verified' => true]));
+
+        $this->get('/auth/google/callback')->assertRedirect('/app');
+        $this->assertAuthenticatedAs($user);
+    }
+
     public function test_callback_rejects_external_intended_url(): void
     {
         User::factory()->create();

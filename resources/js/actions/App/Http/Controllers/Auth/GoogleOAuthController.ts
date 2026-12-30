@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Auth\GoogleOAuthController::redirect
-* @see app/Http/Controllers/Auth/GoogleOAuthController.php:21
+* @see app/Http/Controllers/Auth/GoogleOAuthController.php:22
 * @route '/auth/google/redirect'
 */
 export const redirect = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ redirect.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\GoogleOAuthController::redirect
-* @see app/Http/Controllers/Auth/GoogleOAuthController.php:21
+* @see app/Http/Controllers/Auth/GoogleOAuthController.php:22
 * @route '/auth/google/redirect'
 */
 redirect.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ redirect.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\GoogleOAuthController::redirect
-* @see app/Http/Controllers/Auth/GoogleOAuthController.php:21
+* @see app/Http/Controllers/Auth/GoogleOAuthController.php:22
 * @route '/auth/google/redirect'
 */
 redirect.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ redirect.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Auth\GoogleOAuthController::redirect
-* @see app/Http/Controllers/Auth/GoogleOAuthController.php:21
+* @see app/Http/Controllers/Auth/GoogleOAuthController.php:22
 * @route '/auth/google/redirect'
 */
 redirect.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
