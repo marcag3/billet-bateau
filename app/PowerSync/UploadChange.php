@@ -55,6 +55,11 @@ final readonly class UploadChange
         return $this->entry?->type === $type && $this->entry->op === PowerSyncCrudEntryData::OP_PUT;
     }
 
+    public function deletes(PowerSyncCrudType $type): bool
+    {
+        return $this->entry?->type === $type && $this->entry->op === PowerSyncCrudEntryData::OP_DELETE;
+    }
+
     /**
      * The program that the device names, which may not be on the server, nor be theirs: it words a refusal and files the
      * answer, and gives no right. In the data of most new rows, and beside the data of every change. Null for a change

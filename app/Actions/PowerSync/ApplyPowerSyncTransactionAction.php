@@ -15,7 +15,6 @@ use App\PowerSync\DeletedPrograms;
 use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\PowerSyncUploadRouter;
-use App\PowerSync\RefusedByDatabase;
 use App\PowerSync\UploadChange;
 use App\PowerSync\UploadFollowUp;
 use App\PowerSync\UploadJournal;
@@ -75,12 +74,12 @@ final class ApplyPowerSyncTransactionAction
                 $outcomes[$change->position] = $known;
             }
 
-            $newOutcomes = $this->applyNew($newChanges, $userId, $crud, $deletedDepartures);
+            $newOutcomes = $this->applyNew($newChanges, $programId, $userId, $crud, $deletedDepartures);
             UploadJournal::recordAction($newOutcomes, $programId, $userId);
             $outcomes += $newOutcomes;
             ksort($outcomes);
 
-            return array_values($outcomes);
+            return array_map(static fn (UploadOutcome $outcome): UploadOutcome => $outcome->inProgram($programId), array_values($outcomes));
         });
     }
 
@@ -92,7 +91,7 @@ final class ApplyPowerSyncTransactionAction
      * @param  list<mixed>  $crud
      * @return array<int, UploadOutcome> By position.
      */
-    private function applyNew(array $changes, string $userId, array $crud, DeletedDepartures $deletedDepartures): array
+    private function applyNew(array $changes, ?string $programId, string $userId, array $crud, DeletedDepartures $deletedDepartures): array
     {
         $apply = fn (UploadChange $change): UploadOutcome => $this->apply($change, $userId, $crud, $deletedDepartures);
 
@@ -104,7 +103,7 @@ final class ApplyPowerSyncTransactionAction
             });
         } catch (Throwable $exception) {
             $refusal = $this->refusal($exception) ?? throw $exception;
-            $missingProgramIds = $this->missingProgramIds($changes);
+            $missingProgramIds = $this->missingProgramIds($changes, $programId);
             $isProgramDeleted = DeletedPrograms::includeAny($missingProgramIds);
             $errors = $this->missingProgramRefusal($changes, $missingProgramIds, $isProgramDeleted) ?? $refusal;
         }
@@ -160,11 +159,13 @@ final class ApplyPowerSyncTransactionAction
 
     /**
      * @param  list<UploadChange>  $changes
-     * @return list<string> The programs that they name and that are not on the server.
+     * @param  ?string  $programId  Of the action: see {@see ChangedProgram}.
+     * @return list<string> Their program when it is not on the server. The one that the server found counts first: a device
+     *                      may name another one. It may have been deleted since.
      */
-    private function missingProgramIds(array $changes): array
+    private function missingProgramIds(array $changes, ?string $programId): array
     {
-        $ids = array_values(array_filter(array_map(static fn (UploadChange $change): ?string => $change->namedProgramId(), $changes)));
+        $ids = $programId !== null ? [$programId] : array_values(array_filter(array_map(static fn (UploadChange $change): ?string => $change->namedProgramId(), $changes)));
 
         return array_values(array_diff($ids, Program::query()->whereKey($ids)->pluck('id')->all()));
     }
@@ -360,7 +361,7 @@ final class ApplyPowerSyncTransactionAction
     private function refusal(Throwable $exception): ?array
     {
         if ($exception instanceof QueryException && $this->isRefusedByDatabase($exception)) {
-            report(RefusedByDatabase::because($exception));
+            report($exception);
 
             return ['error' => [__('This change could not be saved.')]];
         }

@@ -73,6 +73,16 @@ final class ModifiedBookings
     }
 
     /**
+     * Their guests were told in the middle of the batch: what follows starts from what they read.
+     *
+     * @param  list<string>  $bookingIds
+     */
+    public function forget(array $bookingIds): void
+    {
+        $this->beforeBatch = array_diff_key($this->beforeBatch, array_flip($bookingIds));
+    }
+
+    /**
      * Call it before an entry writes to a booking or its tickets. Only the first call of the batch counts, so
      * that the guest reads the difference made by the whole batch, and none for a booking it created.
      */

@@ -4,12 +4,15 @@ namespace Tests\Feature;
 
 use App\Actions\PowerSync\ApplyBookingPowerSyncCrudAction;
 use App\Data\PowerSync\PowerSyncCrudEntryData;
+use App\Enums\VoyageStatus;
 use App\Models\Booking;
 use App\Models\BookingTicket;
+use App\Models\Passenger;
 use App\Models\Program;
 use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
+use App\Models\Voyage;
 use App\Notifications\BookingModifiedNotification;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,6 +25,7 @@ use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Octane\Listeners\FlushTemporaryContainerInstances;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\Support\NumbersUploads;
 use Tests\TestCase;
@@ -98,6 +102,42 @@ class PowerSyncUploadBookingModifiedNotificationTest extends TestCase
         $this->assertStringNotContainsString('June 2', $text);
         $this->assertStringContainsString('New tickets: 1 × ', $text);
         $this->assertStringContainsString('Previous tickets: 2 × ', $text);
+    }
+
+    /**
+     * The guests of a program are told before its deletion is tried, which may be refused.
+     *
+     * @param  list<list<string>>  $expected  What each email says.
+     */
+    #[TestWith([false, [['New departure: Thursday, June 3', 'Previous departure: Tuesday, June 1']]], 'of another program')]
+    #[TestWith([true, [
+        ['New departure: Wednesday, June 2', 'Previous departure: Tuesday, June 1'],
+        ['New departure: Thursday, June 3', 'Previous departure: Wednesday, June 2'],
+    ]], 'of the same program, refused')]
+    public function test_a_trip_moved_before_and_after_a_deletion_tells_its_last_time(bool $isSameProgram, array $expected): void
+    {
+        $this->useKnownTrip();
+        $this->addTickets(1);
+        $trip = $this->booking->trip()->sole();
+        Passenger::factory()->forVoyage(Voyage::factory()->forTrip($this->tripAt('2027-05-01 14:00:00'))->create(['status' => VoyageStatus::Underway]))->create();
+        $deleted = $isSameProgram ? $this->program : Program::factory()->withOwner($this->user)->create();
+        $move = fn (string $departure): array => $this->numbered([
+            'op' => 'PATCH', 'type' => 'trips', 'id' => $trip->getKey(), 'data' => ['scheduled_departure_at' => $departure],
+        ]);
+
+        $this->upload(
+            $move('2027-06-02T14:00:00.000Z'),
+            $this->numbered(['op' => 'DELETE', 'type' => 'programs', 'id' => $deleted->getKey(), 'data' => null]),
+            $move('2027-06-03T14:00:00.000Z'),
+        )->assertOk()->assertJsonPath('results.*.status', ['applied', $isSameProgram ? 'rejected' : 'applied', 'applied']);
+
+        $texts = Mail::mailer()->getSymfonyTransport()->messages()->map(static fn ($message): string => (string) $message->getOriginalMessage()->getTextBody());
+        $this->assertCount(count($expected), $texts);
+        foreach ($expected as $index => $parts) {
+            foreach ($parts as $part) {
+                $this->assertStringContainsString($part, $texts[$index]);
+            }
+        }
     }
 
     public function test_a_change_undone_in_the_batch_shows_no_difference(): void

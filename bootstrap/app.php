@@ -4,7 +4,9 @@ use App\Http\Middleware\AddContentSecurityPolicy;
 use App\Http\Middleware\CleanStrings;
 use App\Http\Middleware\SetRequestLocale;
 use App\Models\CustomerLink;
+use App\Support\QueryExceptionScrubber;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -76,6 +78,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         Integration::handles($exceptions);
+        $exceptions->map(QueryException::class, QueryExceptionScrubber::scrub(...));
 
         $exceptions->respond(function (Response $response): Response {
             $message = $response instanceof JsonResponse ? match ($response->getStatusCode()) {

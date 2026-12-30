@@ -12,7 +12,6 @@ use App\Models\Voyage;
 use App\Notifications\BookingModifiedNotification;
 use App\Notifications\BookingReactivationNotification;
 use App\Notifications\TripCancellationNotification;
-use App\PowerSync\RefusedByDatabase;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\SendQueuedNotifications;
@@ -69,7 +68,7 @@ class PowerSyncUploadFailureTest extends TestCase
             ->assertJsonPath('results.0.status', 'rejected')
             ->assertJsonPath('results.0.errors', ['error' => ['This change could not be saved.']]);
         $this->assertDatabaseCount('passengers', 0);
-        Exceptions::assertReported(RefusedByDatabase::class);
+        Exceptions::assertReported(QueryException::class);
     }
 
     public function test_rejects_a_date_in_an_unexpected_format_and_applies_the_rest_of_the_batch(): void

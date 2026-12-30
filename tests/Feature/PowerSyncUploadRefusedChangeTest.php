@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Boat;
+use App\Models\BoatType;
 use App\Models\Booking;
+use App\Models\Customer;
 use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
@@ -161,6 +164,24 @@ class PowerSyncUploadRefusedChangeTest extends TestCase
     }
 
     /**
+     * The server knows better than the device which program the row is in.
+     */
+    public function test_an_invalid_change_of_a_program_that_is_there_is_kept_whatever_program_it_names(): void
+    {
+        $deleted = Program::factory()->withOwner($this->staff)->create();
+        $deleted->delete();
+        $boat = Boat::factory()->forBoatType(BoatType::factory()->create(['program_id' => $this->program->getKey()]))->create();
+        $change = ['op_id' => 1, 'op' => 'PATCH', 'type' => 'boats', 'id' => $boat->getKey(), 'data' => ['name' => ''], 'program_id' => $deleted->getKey()];
+
+        $errors = $this->upload([$change])->assertJsonPath('results.0.status', 'rejected')->json('results.0.errors');
+
+        $this->assertArrayNotHasKey('program', $errors);
+        $this->assertCount(1, $this->keptChanges());
+        $this->program->delete();
+        $this->assertSame([], $this->keptChanges());
+    }
+
+    /**
      * @return array<string, array{0: callable(array<string, mixed>, string): array<string, mixed>, 1?: string|null}>
      */
     public static function changesOfAProgram(): array
@@ -214,6 +235,40 @@ class PowerSyncUploadRefusedChangeTest extends TestCase
         $this->assertStringContainsString('ApplyBookingPowerSyncCrudAction.php', $report);
         $this->assertStringNotContainsString('Marie', $report);
         $this->assertStringNotContainsString('marie@example.com', $report);
+    }
+
+    /**
+     * @param  callable(): mixed  $query
+     */
+    #[DataProvider('queriesThatQuoteAGuest')]
+    public function test_any_failed_query_is_reported_without_what_the_database_quotes(callable $query, string $reason): void
+    {
+        Customer::factory()->create(['email' => 'marie@example.com']);
+
+        try {
+            DB::transaction(static fn () => $query());
+            $this->fail('The query went through.');
+        } catch (QueryException $exception) {
+            report($exception);
+        }
+
+        $report = (string) $this->logged[0]->context['exception'];
+        $this->assertStringContainsString($reason, $report);
+        $this->assertStringContainsString('PowerSyncUploadRefusedChangeTest.php', $report);
+        $this->assertStringNotContainsStringIgnoringCase('marie@', $report);
+        $this->assertStringNotContainsString('Failing row', $report);
+    }
+
+    /**
+     * @return array<string, array{callable(): mixed, string}>
+     */
+    public static function queriesThatQuoteAGuest(): array
+    {
+        return [
+            'a key' => [static fn () => Customer::factory()->create(['email' => 'marie@example.com']), 'customers_email_unique'],
+            'a row' => [static fn () => Customer::query()->update(['name' => null]), 'null value in column "name"'],
+            'a value' => [static fn () => Booking::query()->where('created_at', 'marie@example.com')->get(), 'invalid input syntax for type timestamp'],
+        ];
     }
 
     public function test_the_message_of_any_other_failed_query_leaves_its_values_out(): void

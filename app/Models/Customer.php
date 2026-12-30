@@ -91,12 +91,14 @@ class Customer extends Authenticatable
             return $customer;
         }
 
-        // All of them: with a limit, the deletion of the latest one while this waits would hide the others.
-        $bookings = Booking::query()->confirmedForEmail($email)->latest()
+        // All of them, in one order: with a limit, the deletion of the latest one while this waits would hide the others.
+        $booking = Booking::query()->confirmedForEmail($email)->orderBy('id')
             ->when($isLocked, static fn (Builder $query): Builder => $query->sharedLock())
-            ->get();
+            ->get()
+            ->sortByDesc('created_at')
+            ->first();
 
-        return $bookings->isEmpty() ? null : self::fromBooking($bookings[0]);
+        return $booking === null ? null : self::fromBooking($booking);
     }
 
     /**

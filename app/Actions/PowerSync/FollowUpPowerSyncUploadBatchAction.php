@@ -62,22 +62,6 @@ final class FollowUpPowerSyncUploadBatchAction
     }
 
     /**
-     * Does the same before the end of the upload.
-     *
-     * @param  list<UploadOutcome>  $outcomes
-     * @param  list<mixed>  $crud
-     * @return list<UploadOutcome> With nothing left to do.
-     */
-    public function settle(array $outcomes, array $crud): array
-    {
-        return array_map(
-            static fn (UploadOutcome $outcome, PowerSyncUploadEntryResultData $result): UploadOutcome => new UploadOutcome($result, key: $outcome->key),
-            $outcomes,
-            $this->handle($outcomes, $crud),
-        );
-    }
-
-    /**
      * @param  list<UploadOutcome>  $outcomes
      * @param  list<mixed>  $crud
      * @return list<PowerSyncUploadEntryResultData>

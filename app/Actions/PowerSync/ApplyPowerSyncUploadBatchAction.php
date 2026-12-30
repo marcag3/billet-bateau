@@ -8,6 +8,7 @@ use App\PowerSync\ModifiedBookings;
 use App\PowerSync\PowerSyncCrudType;
 use App\PowerSync\UploadChange;
 use App\PowerSync\UploadJournal;
+use App\PowerSync\UploadOutcome;
 use App\PowerSync\UploadWarnings;
 use Lorisleiva\Actions\Concerns\AsAction;
 use Throwable;
@@ -43,9 +44,10 @@ final class ApplyPowerSyncUploadBatchAction
 
         try {
             foreach ($this->transactions($crud, $journal) as $changes) {
-                if ($this->deleteAProgram($changes)) {
-                    // Afterwards, nothing is left to tell its guests.
-                    $outcomes = $this->followUp->settle($outcomes, $crud);
+                foreach ($changes as $change) {
+                    if ($change->deletes(PowerSyncCrudType::Programs)) {
+                        $outcomes = $this->tellGuestsOf((string) $change->namedProgramId(), $outcomes, $crud);
+                    }
                 }
 
                 array_push($outcomes, ...$this->applyTransaction->handle($changes, $userId, $crud, $deletedDepartures));
@@ -61,12 +63,30 @@ final class ApplyPowerSyncUploadBatchAction
     }
 
     /**
-     * @param  non-empty-list<UploadChange>  $changes
+     * Before the deletion of their program: afterwards, nothing is left to tell them. The others wait for the end of the
+     * upload, which may still change their booking.
+     *
+     * @param  list<UploadOutcome>  $outcomes
+     * @param  list<mixed>  $crud
+     * @return list<UploadOutcome> With nothing left to do for this program.
      */
-    private function deleteAProgram(array $changes): bool
+    private function tellGuestsOf(string $programId, array $outcomes, array $crud): array
     {
-        return array_any($changes, static fn (UploadChange $change): bool => $change->entry?->type === PowerSyncCrudType::Programs
-            && $change->entry->op === 'DELETE');
+        $told = array_map(
+            static fn (UploadOutcome $outcome): UploadOutcome => $outcome->programId === $programId ? $outcome : new UploadOutcome($outcome->result),
+            $outcomes,
+        );
+        $results = $this->followUp->handle($told, $crud);
+
+        foreach ($told as $position => $outcome) {
+            if ($outcome->followUp !== null) {
+                // The deletion may be refused.
+                $this->modifiedBookings->forget(array_keys($outcome->followUp->before));
+                $outcomes[$position] = (new UploadOutcome($results[$position], key: $outcome->key))->inProgram($programId);
+            }
+        }
+
+        return array_values($outcomes);
     }
 
     /**
