@@ -16,7 +16,7 @@
         <AppAlertBanner v-else-if="loadError !== ''" variant="error">
             {{ loadError }}
             <template #action>
-                <q-btn flat no-caps :label="t('publicCustomerBookings.retry')" @click="retry" />
+                <q-btn flat no-caps :label="t('publicCustomerBookings.retry')" :loading="isRetrying" @click="retry" />
             </template>
         </AppAlertBanner>
 
@@ -107,6 +107,8 @@ const { bookings, load, loadTrips, changeTrip, reduce, confirm, cancel } = useCu
 usePublicPageTitle(() => t('publicCustomerBookings.title'));
 
 const isLoading = ref(true);
+/** The message stays meanwhile: its button, which has the focus, shows that it loads. */
+const isRetrying = ref(false);
 const loadError = useSentence();
 const isSaving = ref(false);
 const confirmingId = ref('');
@@ -159,10 +161,9 @@ function leaveIfSignedOut(error: unknown): boolean {
 }
 
 async function refresh(): Promise<void> {
-    loadError.value = '';
-
     try {
         await load();
+        loadError.value = '';
     } catch (error) {
         if (!leaveIfSignedOut(error)) {
             loadError.value = () => describeError(error, t('publicCustomerBookings.loadFailed'));
@@ -172,9 +173,10 @@ async function refresh(): Promise<void> {
     }
 }
 
-function retry(): Promise<void> {
-    isLoading.value = true;
-    return refresh();
+async function retry(): Promise<void> {
+    isRetrying.value = true;
+    await refresh();
+    isRetrying.value = false;
 }
 
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -199,7 +201,7 @@ async function refreshQuietly(): Promise<void> {
     }
 
     refreshedAt = performance.now();
-    if (isLoading.value) {
+    if (isLoading.value || isRetrying.value) {
         requestRefresh();
         return;
     }

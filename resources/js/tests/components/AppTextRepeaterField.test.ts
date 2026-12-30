@@ -7,10 +7,13 @@ import { quasarOptions } from '../../quasar.options';
 enableAutoUnmount(afterEach);
 
 describe('AppTextRepeaterField', () => {
-    it('gives the focus to its name once a row is removed: Enter pressed twice adds none', async () => {
+    it.each([
+        ['first', 0],
+        ['last', 2],
+    ])('gives the focus to its name once the %s row is removed: Enter pressed twice removes and adds none', async (_place, index) => {
         const wrapper = mount(AppTextRepeaterField, {
             props: {
-                modelValue: ['A', 'B'],
+                modelValue: ['A', 'B', 'C'],
                 label: 'Questions',
                 itemLabel: (position) => `Question ${position}`,
                 addLabel: 'Add',
@@ -20,12 +23,12 @@ describe('AppTextRepeaterField', () => {
             attachTo: document.body,
             global: { plugins: [[Quasar, quasarOptions]] },
         });
-        const last = wrapper.findAll('[aria-label="Remove"]')[1];
-        (last.element as HTMLElement).focus();
-        await last.trigger('click');
+        const remove = wrapper.findAll('[aria-label="Remove"]')[index];
+        (remove.element as HTMLElement).focus();
+        await remove.trigger('click');
         await flushPromises();
 
-        expect(wrapper.findAll('[aria-label="Remove"]')).toHaveLength(1);
+        expect(wrapper.findAll('[aria-label="Remove"]')).toHaveLength(2);
         expect(document.activeElement?.textContent).toBe('Questions');
     });
 });

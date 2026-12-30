@@ -297,6 +297,10 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
     history: createWebHistory("/app"),
     routes,
+    /** A new page starts at its top, and Back returns where it was. The same one with another day or filter stays. */
+    scrollBehavior(to, from, savedPosition) {
+        return savedPosition ?? (to.path === from.path ? false : { top: 0 });
+    },
 });
 
 router.beforeEach(async (to) => {

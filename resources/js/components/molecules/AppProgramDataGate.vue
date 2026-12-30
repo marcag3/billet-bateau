@@ -3,6 +3,7 @@
         <AppSyncPendingNotice
             v-if="isCreatedHere"
             is-missing
+            is-page-title
             :loading-title="t('sync.programCreated.sending')"
             :loading-hint="t('sync.programCreated.sendingHint')"
             :missing-title="t('sync.programCreated.title')"
@@ -12,6 +13,7 @@
         />
         <AppSyncPendingNotice
             v-else
+            is-page-title
             :loading-title="t(sync.contentLoadingTitleKey)"
             :loading-hint="t(sync.contentLoadingHintKey)"
             :is-missing="isQueueRead && programLoadState === 'missing'"

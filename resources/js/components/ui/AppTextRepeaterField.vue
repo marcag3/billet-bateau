@@ -6,7 +6,7 @@
         </div>
         <div
             v-for="(_, index) in rows"
-            :key="`text-repeater-${index}`"
+            :key="rowKeys[index]"
             class="column rounded-borders bg-grey-1 p-2 gap-y-2"
         >
             <div class="row items-center gap-2">
@@ -61,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useId, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 
 const props = withDefaults(
     defineProps<{
@@ -90,6 +90,10 @@ const props = withDefaults(
 
 const rows = defineModel<string[]>({ required: true });
 
+/** A row keeps its own when another one leaves: by its position, its buttons and the focus would pass to the next row. */
+const rowKeys = ref<number[]>([]);
+let lastRowKey = 0;
+
 const fullMessageId = useId();
 const isFull = computed(() => rows.value.length >= props.maxItems);
 
@@ -113,6 +117,8 @@ watch(
         while (nextRows.length < props.minItems) {
             nextRows.push(createNewRow());
         }
+
+        rowKeys.value = nextRows.map((_, index) => rowKeys.value[index] ?? ++lastRowKey);
 
         if (!areRowsEqual(nextRows, rows.value)) {
             rows.value = nextRows;
@@ -138,6 +144,7 @@ function removeRow(index: number): void {
         return;
     }
 
+    rowKeys.value = rowKeys.value.filter((_, rowIndex) => rowIndex !== index);
     rows.value = rows.value.filter((_, rowIndex) => rowIndex !== index);
 }
 

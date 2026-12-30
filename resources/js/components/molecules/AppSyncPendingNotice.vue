@@ -2,7 +2,7 @@
     <!-- The banner of Quasar is an alert: this region is read instead, also when the message replaces the loading. -->
     <div v-if="!isStuck" role="status">
         <AppAlertBanner v-if="missingHint !== null" variant="info" role="none">
-            <div class="text-weight-medium">{{ missingTitle }}</div>
+            <component :is="isPageTitle ? 'h1' : 'div'" class="text-body2 text-weight-medium m-0!">{{ missingTitle }}</component>
             <div>{{ missingHint }}</div>
         </AppAlertBanner>
         <AppSyncLoadingBanner v-else role="none" :title="loadingTitle" :hint="loadingHint" />
@@ -26,6 +26,8 @@ const props = defineProps<{
     /** Whether the data never arrived on this device. Otherwise, they are only being read. */
     isMissing: boolean;
     missingTitle: string;
+    /** Whether the page has no other title: a new page gives the focus to its own. */
+    isPageTitle?: boolean;
     /** What to do when only the network is missing. */
     networkHint: string;
     /** What to do when the server answers, but the data do not come. */
