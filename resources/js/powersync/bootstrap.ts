@@ -14,6 +14,7 @@ import {
     detachProgramScopeStream,
 } from "./streams";
 import type { SyncStatus } from "@powersync/common";
+import { letGoOfSyncWhenTaken, takeSyncOnScreen, type TabSync } from "./sync-turn";
 import * as runtimeState from "./powersync-runtime-state";
 import { watchDatabaseSilence } from "./database-silence";
 import { failedLists } from "./failed-lists";
@@ -117,7 +118,7 @@ async function requireSessionOf(userId: string): Promise<void> {
 
 /**
  * Never waited for: the local data is enough to work, and the connection may never come. Without a shared worker, as on
- * a phone, only one tab syncs: in another one, `connect()` may last until that tab closes.
+ * a phone, only one tab syncs: in another one, `connect()` may last until this tab comes on screen, or that one closes.
  *
  * The program is asked for as soon as PowerSync has its sync client, not when it is connected. Any sooner, PowerSync
  * would put the status without connection over the one that the client has just received, and the tab that syncs would
@@ -132,7 +133,12 @@ async function connectToServer(
     const clientCreated = new Promise<void>((resolve) => {
         // Its public type leaves this out.
         stopListening = (db as WebPowerSyncDatabase).connectionManager.registerListener({
-            syncStreamCreated: () => resolve(),
+            syncStreamCreated: (sync) => {
+                if (hasStoredTriggers(db)) {
+                    letGoOfSyncWhenTaken(sync as unknown as TabSync, runtimeState.DB_FILENAME, closing);
+                }
+                resolve();
+            },
         });
     });
     const connecting = db.connect(
@@ -407,6 +413,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     stopFollowingOtherTabs = followChangesOfOtherTabs(db);
     if (hasStoredTriggers(db)) {
         watchErasures(() => void openErasedDataAgain(db), watchers.signal);
+        takeSyncOnScreen(runtimeState.DB_FILENAME, watchers.signal);
     }
     wirePowerSyncCollections(db);
 

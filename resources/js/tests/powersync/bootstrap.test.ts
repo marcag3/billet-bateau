@@ -33,6 +33,7 @@ import { programLoadState } from "../../powersync/program-load-state";
 import { syncFacts, syncState } from "../../powersync/sync-health-state";
 import { AUTH_MARKER_STORAGE_KEY, recordSignOut } from "../../store/auth-marker";
 import { useAuthStore } from "../../store/auth.store";
+import { createLockManager } from "../mocks/lock-manager";
 
 const OWNER_KEY = "billbateau.powersync.owner";
 
@@ -62,8 +63,12 @@ function createFakeDatabase(logger: PowerSyncLogger) {
         /** Like the real one, says that it has its sync client long before the server answers. */
         createSyncClient: (): void => undefined,
         connectionManager: {
-            registerListener: ({ syncStreamCreated }: { syncStreamCreated: () => void }) => {
-                db.createSyncClient = syncStreamCreated;
+            registerListener: ({ syncStreamCreated }: { syncStreamCreated: (sync: unknown) => void }) => {
+                db.createSyncClient = () => syncStreamCreated({
+                    obtainLock: vi.fn(),
+                    updateSyncStatus: vi.fn(),
+                    options: { adapter: { control: vi.fn() } },
+                });
                 return () => undefined;
             },
         },
@@ -135,6 +140,8 @@ vi.mock("../../models/auth.api", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../models/auth.api")>()),
     logout: vi.fn(),
 }));
+
+Object.defineProperty(navigator, "locks", { value: createLockManager().tab("this one") });
 
 function signIn(id: string): void {
     window.localStorage.setItem(AUTH_MARKER_STORAGE_KEY, id);
@@ -610,6 +617,24 @@ describe("the connection to the server", () => {
         void teardownAppPowerSync();
         await vi.advanceTimersByTimeAsync(0);
         expect(databases[0].close).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        { device: "a phone", enableMultiTabs: false, count: 1 },
+        { device: "a computer, where a worker syncs for every tab", enableMultiTabs: true, count: 0 },
+    ])("goes to the tab on screen on $device, until the data closes", async ({ enableMultiTabs, count }) => {
+        const tabsOnScreen = async () => (await navigator.locks.query()).held!.filter(({ name }) => name!.includes("on-screen"));
+        setUp.next = (db) => {
+            db.database.getConfiguration = () => ({ enableMultiTabs });
+        };
+
+        await bootstrapAppPowerSync();
+        await flushPromises();
+        expect(await tabsOnScreen()).toHaveLength(count);
+
+        await teardownAppPowerSync();
+        await flushPromises();
+        expect(await tabsOnScreen()).toEqual([]);
     });
 
     it("lets PowerSync hear of the open program as soon as it has its sync client, and no sooner: it would forget that it is connected", async () => {
