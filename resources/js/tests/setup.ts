@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
 import type { App } from 'vue';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, vi } from 'vitest';
 import { keepFocus } from '../utilities/focus-keeper';
 
 /** One second by default: the transitions of two dialogs take longer when the computer is busy. */
@@ -8,6 +8,8 @@ const { waitFor } = vi;
 vi.waitFor = (callback, options = 5_000) => waitFor(callback, options);
 
 type AppElement = Element & { __vue_app__?: App };
+
+const NOTICES_ID = 'q-notify';
 
 /** Every test starts with empty stores, which a component finds without the plugin. */
 beforeEach(() => {
@@ -30,10 +32,20 @@ afterEach(() => stopKeepingFocus());
 afterEach(() => {
     for (const element of [...document.body.children] as AppElement[]) {
         // Quasar mounts the notifications once for the whole file.
-        if (element.id !== 'q-notify') {
+        if (element.id !== NOTICES_ID) {
             element.__vue_app__?.unmount();
             element.remove();
         }
+    }
+});
+
+/**
+ * A notice leaves 6 seconds after it came, and Quasar then measures its element: this fails when the DOM of the file is
+ * gone meanwhile. Without the element, Quasar measures nothing.
+ */
+afterAll(() => {
+    for (const element of document.querySelectorAll<AppElement>(`#${NOTICES_ID}`)) {
+        element.__vue_app__?.unmount();
     }
 });
 
