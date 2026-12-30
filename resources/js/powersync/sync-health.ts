@@ -41,8 +41,13 @@ export type SyncFacts = {
     downloadFaultSinceMs: number | null;
     /** Kept in the local database, for every tab and across reloads. */
     failedTries: FailedTries | null;
-    /** Whether the app server answers, or null while nobody asked. See `watchServerAnswer()`. */
-    serverAnswers: boolean | null;
+    /**
+     * Whether the app server answers, or null while nobody asked. `gateway` when only its proxy does, as during a deploy:
+     * the network is there all the same. See `watchServerAnswer()`.
+     */
+    serverAnswers: boolean | "gateway" | null;
+    /** Since when the app server answers without the sync service: both are down during a deploy. */
+    onlySyncDownSinceMs: number | null;
 };
 
 /** What the sync service sends. */
@@ -88,7 +93,7 @@ export type SyncState = {
       }
 );
 
-function hasLasted(
+export function hasLasted(
     sinceMs: number | null,
     durationMs: number,
     nowMs: number,
@@ -185,7 +190,7 @@ function isSendingFailing(facts: SyncFacts, nowMs: number): boolean {
 function isTryingAgain(facts: SyncFacts): boolean {
     return (
         facts.failedTries !== null &&
-        (facts.isConnected || facts.serverAnswers === true)
+        (facts.isConnected || Boolean(facts.serverAnswers))
     );
 }
 

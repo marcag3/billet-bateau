@@ -3,9 +3,10 @@ import * as Sentry from "@sentry/vue";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { hasBootstrappedCollection, outboxPendingCount } from "../../powersync/powersync-runtime-state";
 import { toAppServerSyncError } from "../../powersync/sync-error";
+import { watchServerAnswer } from "../../powersync/server-answer";
 import { watchSyncFailures } from "../../powersync/sync-failure-reports";
 import { SYNC_ERROR_GRACE_MS } from "../../powersync/sync-health";
-import { recordSyncFacts, recordSyncStatus, resetSyncFacts } from "../../powersync/sync-health-state";
+import { recordSyncStatus, resetSyncFacts } from "../../powersync/sync-health-state";
 import { JsonRequestError } from "../../services/http.client";
 
 vi.mock("@sentry/vue", () => ({ captureException: vi.fn() }));
@@ -58,15 +59,52 @@ describe("a download that fails", () => {
         expect(titles()).toHaveLength(2);
     });
 
-    test.each([
-        ["only the sync service is down", true, ["Sync download failed: Failed to fetch"]],
-        ["the network is missing", false, []],
-    ])("after a cut, when %s", (_case, serverAnswers, expected) => {
-        report({ downloadError: CUT });
-        recordSyncFacts({ serverAnswers });
-        failFor(60_000, CUT);
+    describe("because its connection is cut", () => {
+        const works = async () => Response.json({});
+        const isDeploying = async () => new Response("Service Unavailable", { status: 503 });
+        const isUnreachable = async () => {
+            throw CUT;
+        };
+        let askServer: () => Promise<Response>;
 
-        expect(titles()).toEqual(expected);
+        beforeEach(() => {
+            vi.stubGlobal("fetch", () => askServer());
+            watchServerAnswer(vi.fn(), vi.fn(), watching.signal);
+        });
+
+        afterEach(() => vi.unstubAllGlobals());
+
+        async function cutFor(durationMs: number): Promise<void> {
+            for (let elapsedMs = 0; elapsedMs < durationMs; elapsedMs += RETRY_MS) {
+                report({ connecting: true, downloadError: CUT });
+                report({ downloadError: CUT });
+                await vi.advanceTimersByTimeAsync(RETRY_MS);
+            }
+        }
+
+        test.each([
+            ["is reported when only the sync service is down", works, ["Sync download failed: Failed to fetch"]],
+            ["is not reported when the network is missing", isUnreachable, []],
+            ["is not reported during a deploy, when the proxy answers for both", isDeploying, []],
+        ])("%s", async (_case, answer, expected) => {
+            askServer = answer;
+
+            await cutFor(60_000);
+
+            expect(titles()).toEqual(expected);
+        });
+
+        test("is not reported when the app comes back first from a deploy, unless the sync service stays down", async () => {
+            askServer = isDeploying;
+            await cutFor(60_000);
+            askServer = works;
+
+            await cutFor(SYNC_ERROR_GRACE_MS - RETRY_MS);
+            expect(titles()).toEqual([]);
+
+            await cutFor(30_000);
+            expect(titles()).toEqual(["Sync download failed: Failed to fetch"]);
+        });
     });
 
     test.each([

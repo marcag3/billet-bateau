@@ -54,6 +54,7 @@ const judge = (facts: Partial<SyncFacts>): SyncState =>
             downloadFaultSinceMs: null,
             failedTries: null,
             serverAnswers: null,
+            onlySyncDownSinceMs: null,
             ...facts,
         },
         NOW,

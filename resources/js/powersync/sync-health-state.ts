@@ -49,6 +49,7 @@ function createReportedFacts(): ReportedFacts {
         troubleSinceMs: null,
         downloadFaultSinceMs: null,
         serverAnswers: null,
+        onlySyncDownSinceMs: null,
     };
 }
 
@@ -121,7 +122,7 @@ function since(
 }
 
 /** An answer counts until the exchange works again, or the stream opens: it is then older than the stream. */
-function keepServerAnswer(facts: SyncFacts): boolean | null {
+function keepServerAnswer(facts: SyncFacts): SyncFacts["serverAnswers"] {
     const hasJustConnected =
         facts.isConnected && !reportedFacts.value.isConnected;
 
@@ -135,7 +136,7 @@ function hasDownloadFault(facts: SyncFacts): boolean {
     const isCut =
         facts.downloadError === null || facts.downloadError.cause === "network";
     const isSyncServiceDown =
-        !facts.isConnected && facts.serverAnswers === true;
+        !facts.isConnected && Boolean(facts.serverAnswers);
 
     return (
         facts.isBrowserOnline &&
@@ -177,6 +178,11 @@ export function recordSyncFacts(
         downloadFaultSinceMs: since(
             hasDownloadFault(facts),
             facts.downloadFaultSinceMs,
+            nowMs,
+        ),
+        onlySyncDownSinceMs: since(
+            !facts.isConnected && facts.serverAnswers === true,
+            facts.onlySyncDownSinceMs,
             nowMs,
         ),
     };

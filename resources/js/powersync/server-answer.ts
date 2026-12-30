@@ -1,6 +1,6 @@
 import { watch } from "vue";
-import { probeServer, ServerUnreachableError } from "../services/http.client";
-import { needsServerAnswer } from "./sync-health";
+import { isGatewayStatus, probeServer, requestErrorStatus, ServerUnreachableError } from "../services/http.client";
+import { needsServerAnswer, type SyncFacts } from "./sync-health";
 import { hasConnectionFailed, recordSyncFacts, syncFacts } from "./sync-health-state";
 
 /** As often as PowerSync tries again. */
@@ -9,16 +9,20 @@ const ASK_INTERVAL_MS = 5_000;
 const ANSWER_TIMEOUT_MS = 10_000;
 
 /**
- * Whether the app server answers, even with an error: the network is then there. The login page of a Wi-Fi is no
- * network for the app.
+ * Whether the app server answers, even with an error, or only its proxy: the network is then there. The login page of a
+ * Wi-Fi is no network for the app.
  */
-async function doesServerAnswer(): Promise<boolean> {
+async function askServer(): Promise<NonNullable<SyncFacts["serverAnswers"]>> {
     try {
         await probeServer(ANSWER_TIMEOUT_MS);
 
         return true;
     } catch (error) {
-        return !(error instanceof ServerUnreachableError);
+        if (error instanceof ServerUnreachableError) {
+            return false;
+        }
+
+        return isGatewayStatus(requestErrorStatus(error) ?? 0) ? "gateway" : true;
     }
 }
 
@@ -49,7 +53,7 @@ export function watchServerAnswer(
     }
 
     async function ask(round: number): Promise<void> {
-        const serverAnswers = await doesServerAnswer();
+        const serverAnswers = await askServer();
         if (round !== latestRound) {
             return;
         }

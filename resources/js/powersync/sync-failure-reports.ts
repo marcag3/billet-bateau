@@ -2,7 +2,7 @@ import { watch } from "vue";
 import { powerSyncDbRef } from "./powersync-runtime-state";
 import { reportPowerSyncError } from "./sentry-report";
 import type { SyncError, SyncErrorCause } from "./sync-error";
-import type { SyncState } from "./sync-health";
+import { hasLasted, SYNC_ERROR_GRACE_MS, type SyncState } from "./sync-health";
 import { syncFacts, syncState } from "./sync-health-state";
 
 /**
@@ -16,12 +16,14 @@ const EXPECTED_CAUSES: readonly SyncErrorCause[] = [
 ];
 
 function findDownloadFailure(state: SyncState): SyncError | null {
-    const { downloadError } = syncFacts.value;
+    const { downloadError, onlySyncDownSinceMs } = syncFacts.value;
     const isFailure =
         state.kind === "online" &&
         state.reception === "failing" &&
         downloadError !== null &&
-        !EXPECTED_CAUSES.includes(downloadError.cause);
+        !EXPECTED_CAUSES.includes(downloadError.cause) &&
+        // The browser words a sync service behind its proxy like a cut: only the app server tells a deploy apart.
+        (downloadError.cause !== "network" || hasLasted(onlySyncDownSinceMs, SYNC_ERROR_GRACE_MS, Date.now()));
 
     return isFailure ? downloadError : null;
 }
