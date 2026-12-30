@@ -554,6 +554,9 @@ class App:
         if not self.page.url.startswith(ORIGIN):
             await self.page.goto(f"{ORIGIN}/app{path}")
             return
+        # `page.reload()` ends before the app runs and has chosen its first page.
+        await self.page.wait_for_function(HAS_STARTED, timeout=START_TIMEOUT_MS)
+        await asyncio.wait_for(self.page.evaluate(f"{ROUTER}.isReady().catch(() => null)"), START_TIMEOUT_MS / 1000)
         known = await self.page.evaluate(KNOWN_PATHS, path)
         if known is not None:
             raise ValueError(f"No page has the address {path!r}. The closest ones: {closest_addresses(path, known)}")
