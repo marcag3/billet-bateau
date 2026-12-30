@@ -12,6 +12,9 @@
 # checked twice, whichever session asks. `--again` checks them all the same.
 #
 # The whole output of each run stays for a week in the folder that its first lines name.
+#
+# It lasts 1 to 4 minutes: start it in the background. Cut short, it stops its containers and drops its databases; killed
+# outright, the next run does it.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -23,28 +26,46 @@ copy=$(mktemp -d)
 storages=$(mktemp -d) # Outside the copy, where Pint would check them.
 database="testing_commit_$$"
 parts=4
-has_databases=false
+
+label="billet-bateau.check-commit"
 
 on_postgres() {
     docker compose exec -T pgsql psql -qU root -d postgres "$@" </dev/null
 }
 
+# Only one check runs at a time, so all that carries the label or the name of its databases belongs to this one or to a
+# run that was killed. Cutting the script does not stop its containers, which would slow the next check down.
+stop_leftovers() {
+    docker ps -aq --filter "label=$label" | xargs -r docker rm -f >/dev/null || true
+    on_postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'testing\_commit\_%'" 2>/dev/null |
+        while read -r leftover; do on_postgres -c "DROP DATABASE IF EXISTS \"$leftover\" WITH (FORCE)" || true; done
+}
+
+has_lock=false
 clean_up() {
-    if $has_databases; then
-        for part in $(seq $parts); do
-            on_postgres -c "DROP DATABASE IF EXISTS ${database}_$part WITH (FORCE)" || true
-        done
-    fi
+    trap '' INT TERM HUP
+    if $has_lock; then stop_leftovers; fi
     rm -rf "$copy" "$storages"
 }
 trap clean_up EXIT
+trap 'echo "Cut short: nothing was proved"; exit 130' INT TERM HUP
 
-# One at a time: two at once slow each other down until the slowest tests time out.
+# One at a time: two at once slow each other down until the slowest tests time out. What runs in the background
+# does not inherit the lock (9>&-): it would outlive a script that is killed.
 exec 9>"$(git rev-parse --git-common-dir)/check-commit.lock"
 flock -n 9 || { echo "Waiting for the check of another session"; flock 9; }
+has_lock=true
+stop_leftovers
+
+# After a commit that a hook refused, the last commit is the one before.
+uncommitted=$(git status --porcelain)
+if [ -n "$uncommitted" ]; then
+    echo "Not checked, because it is not committed:"
+    head -n 20 <<<"$uncommitted"
+fi
 
 needs_suite=yes
-if [ "$(git diff --name-only "origin/staging...$commit" | grep -cvE '^(resources/js/|docs/|\.ai/|\.claude/|[^/]+\.md$)')" = 0 ]; then needs_suite=no; fi
+if [ "$(git diff --name-only "origin/staging...$commit" | grep -cvE '^(resources/js/|docs/|\.ai/|\.claude/|\.githooks/|[^/]+\.md$|(eslint\.config\.js|knip\.jsonc|tsconfig\.json)$)')" = 0 ]; then needs_suite=no; fi
 
 # Everything that the result depends on. A file that is missing counts as such.
 images=$(docker compose config --images | sort | xargs docker image inspect --format '{{.Id}}')
@@ -85,7 +106,7 @@ in_copy() {
         while [ "$1" != "--" ]; do options+=("$1"); shift; done
         shift
     fi
-    docker compose run --rm --no-deps -T \
+    docker compose run --rm --no-deps -T --label "$label=$$" \
         -v "$copy:/var/www/html" -v "$root/vendor:/var/www/html/vendor" -v "$root/node_modules:/var/www/html/node_modules" \
         "${options[@]}" laravel.test "$@" </dev/null
 }
@@ -105,7 +126,7 @@ start_part() {
     mkdir "$storages/$part"
     tar -c -C "$copy/storage" --exclude=./phpstan . | tar -x -C "$storages/$part"
     in_copy -v "$storages/$part:/var/www/html/storage" -- \
-        php artisan test --compact --no-ansi --configuration="phpunit-$part.xml" >"$logs/php-$part.log" 2>&1 &
+        php artisan test --compact --no-ansi --configuration="phpunit-$part.xml" >"$logs/php-$part.log" 2>&1 9>&- &
     suite+=($!)
 }
 
@@ -117,12 +138,11 @@ mkdir "$logs"
 
 echo "Checking $(git log -1 --format='%h %s' "$commit")"
 echo "The whole output goes to $logs"
-in_copy composer check >"$logs/check.log" 2>&1 &
+in_copy composer check >"$logs/check.log" 2>&1 9>&- &
 check=$!
 
 suite=()
 if [ $needs_suite = yes ]; then
-    has_databases=true
     for part in $(seq $parts); do
         on_postgres -c "CREATE DATABASE ${database}_$part"
         start_part "$part"
