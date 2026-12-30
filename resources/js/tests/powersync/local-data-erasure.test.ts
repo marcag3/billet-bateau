@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { PowerSyncDatabase } from "@powersync/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,8 +15,8 @@ const listOf = (tab: string): string => `
     BEGIN INSERT INTO __bookings_tracking_${tab} VALUES (OLD.id, OLD.data); END;
 `;
 
-function openFile() {
-    const sqlite = new DatabaseSync(":memory:");
+function openFile(path = ":memory:") {
+    const sqlite = new DatabaseSync(path);
     sqlite.exec(`
         CREATE TABLE ps_data__bookings (id TEXT, data TEXT);
         INSERT INTO ps_data__bookings VALUES ('1', 'Marie Tremblay');
@@ -29,6 +32,7 @@ function openFile() {
     const steps: string[] = [];
     const db = {
         disconnect: async () => void steps.push("disconnected"),
+        execute: async (sql: string) => sqlite.exec(sql),
         resolveOfflineSyncStatus: async () => void steps.push("status read again"),
         writeTransaction: async (work: (tx: unknown) => Promise<void>) => {
             sqlite.exec("BEGIN");
@@ -45,6 +49,7 @@ function openFile() {
         db: db as unknown as PowerSyncDatabase,
         steps,
         names: () => sqlite.prepare("SELECT name FROM sqlite_master").all().map(({ name }) => name),
+        change: (sql: string) => sqlite.exec(sql),
         rows: () => sqlite.prepare("SELECT * FROM ps_data__bookings").all(),
     };
 }
@@ -80,6 +85,23 @@ describe("the erasure of the local data", () => {
 
         expect(rows()).toEqual([]);
         expect(names()).toEqual(["ps_data__bookings"]);
+    });
+
+    it("leaves no name to read in the bytes of the file, even of a row that was deleted long before", async () => {
+        const folder = mkdtempSync(join(tmpdir(), "erasure-"));
+        const path = join(folder, "app.db");
+        try {
+            const { db, change } = openFile(path);
+            change("INSERT INTO ps_data__bookings VALUES ('3', 'Luc Gagnon')");
+            change("DELETE FROM ps_data__bookings WHERE id = '3'");
+            expect(readFileSync(path, "latin1")).toContain("Marie Tremblay");
+
+            await eraseLocalData(db);
+
+            expect(readFileSync(path, "latin1")).not.toMatch(/Marie Tremblay|Luc Gagnon|Received while/);
+        } finally {
+            rmSync(folder, { recursive: true });
+        }
     });
 
     it("tells the other tabs before one can make its lists again, and reads the status of the empty database", async () => {

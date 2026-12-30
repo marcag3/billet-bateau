@@ -28,6 +28,7 @@ const LIST_TABLES =
  */
 export async function eraseLocalData(db: PowerSyncDatabase, isStillWanted: () => boolean = () => true): Promise<void> {
     await db.disconnect();
+    let isErased = false;
 
     await db.writeTransaction(async (tx) => {
         if (!isStillWanted()) {
@@ -48,7 +49,19 @@ export async function eraseLocalData(db: PowerSyncDatabase, isStillWanted: () =>
         await tx.execute("SELECT powersync_clear(?)", [1]);
         // Before the end of the transaction: a tab that opens the data again waits for it.
         writeDeviceValue(ERASURE_STORAGE_KEY, `${Date.now()}-${Math.random()}`);
+        isErased = true;
     });
+
+    if (isErased) {
+        // SQLite only marks as free the place of what it deletes, now or during the session: the names would stay in
+        // the bytes of the file. This writes the file again without it, and nearly nothing is left to write.
+        try {
+            await db.execute("VACUUM");
+        } catch (error) {
+            // As on a full disk. The rows are gone all the same: the next person must not wait for it.
+            console.error("Erased names may still be in the bytes of the local file:", error);
+        }
+    }
 
     await (db as unknown as StatusReader).resolveOfflineSyncStatus();
 }

@@ -81,6 +81,7 @@ function createFakeDatabase(logger: PowerSyncLogger) {
                 getAll: async () => [],
                 execute: (sql: string) => (sql.includes("powersync_clear") ? db.erase() : undefined),
             })),
+        execute: async () => undefined,
         currentStatus: { statusForPriority: () => ({ hasSynced: false }), forStream: () => undefined },
         getOptional: vi.fn(async (): Promise<unknown> => null),
         writeLock: vi.fn(async (_read: unknown): Promise<unknown> => null),
