@@ -47,9 +47,9 @@ const retiredSection = () =>
     [...document.querySelectorAll('section')].find((section) => section.querySelector('h2')?.textContent?.trim() === retiredTitle);
 
 describe.each([
-    { page: AppBoatsPage, table: 'boats' as const },
-    { page: AppGuidesPage, table: 'guides' as const },
-])('the list of $table', ({ page, table }) => {
+    { page: AppBoatsPage, table: 'boats' as const, texts: fr.boatsList },
+    { page: AppGuidesPage, table: 'guides' as const, texts: fr.guidesList },
+])('the list of $table', ({ page, table, texts }) => {
     it('keeps the retired ones apart, and puts them back', async () => {
         const { rows, wrapper } = await open(page, table, NOW);
         expect(retiredSection()?.textContent).toContain('Alouette');
@@ -62,6 +62,17 @@ describe.each([
         expect(rows.get('one')).toMatchObject({ retired_at: null });
         expect(retiredSection()).toBeUndefined();
         expect(wrapper.text()).toContain('Alouette');
+    });
+
+    it('does not say that there is none when all of them are retired', async () => {
+        const { rows, wrapper } = await open(page, table, NOW);
+        rows.update('two', (row) => {
+            row.retired_at = NOW;
+        });
+        await flushPromises();
+
+        expect(wrapper.text()).toContain(texts.noneInService);
+        expect(wrapper.text()).not.toContain(texts.empty);
     });
 });
 
@@ -83,12 +94,12 @@ it.each([
 
 it('puts a boat back from its page, and keeps the focus on the button', async () => {
     const { rows } = await open(AppBoatEditPage, 'boats', NOW);
-    expect(document.body.textContent).toContain('Alouette (retiré)');
+    expect(document.body.textContent).toContain('Alouette (hors service)');
     button(putBack).focus();
     button(putBack).click();
     await settleDialogs();
 
     expect(rows.get('one')).toMatchObject({ retired_at: null });
     expect(document.activeElement).toBe(button(fr.retirement.retire));
-    expect(document.body.textContent).not.toContain('(retiré)');
+    expect(document.body.textContent).not.toContain('(hors service)');
 });

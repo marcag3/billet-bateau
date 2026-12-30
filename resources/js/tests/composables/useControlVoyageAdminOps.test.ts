@@ -114,14 +114,13 @@ describe('startDeparture', () => {
         expect(collections.voyage_guide.size).toBe(1);
     });
 
-    it('refuses without a boat', async () => {
+    it('departs without a boat when the page let staff do so', async () => {
         const collections = useCollections({ voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'ready' }] });
 
-        expect(await depart({ boatIds: [] })).toBe(false);
+        expect(await depart({ boatIds: [] })).toBe(true);
 
-        expect(collections.voyages.toArray).toMatchObject([{ status: 'ready' }]);
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'underway' }]);
         expect(collections.voyage_boat.size).toBe(0);
-        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'programsControl.boatsRequired' }]]);
     });
 
     it('departs with what staff chose when the device cannot load its boats and guides', async () => {

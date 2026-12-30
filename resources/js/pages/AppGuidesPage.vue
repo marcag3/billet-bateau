@@ -16,7 +16,7 @@
         <AppEntityList>
             <AppEmptyListRow
                 :rows="inService"
-                :message="t('guidesList.empty')"
+                :message="t(retired.length > 0 ? 'guidesList.noneInService' : 'guidesList.empty')"
             />
             <AppEntityListItem
                 v-for="row in inService"

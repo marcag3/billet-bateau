@@ -33,6 +33,7 @@
                         :missing-label="t('programsControl.guideNotFound')"
                         :label="t('programsControl.selectGuides')"
                     />
+                    <AppAlertBanner v-if="noBoatNotice !== null" role="status">{{ noBoatNotice }}</AppAlertBanner>
                 </q-card-section>
 
                 <q-card-actions align="right">
@@ -51,12 +52,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useDepartureBoats } from '../../composables/useDepartureBoats';
 import { useFormBaseline } from '../../composables/useFormBaseline';
 import type { SelectOption } from '../../composables/useSelectChoices';
 import { inAnyOrder } from '../../utilities/in-any-order';
-import { departureBoatsBlock } from '../../utilities/trip-voyage';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppMultiSelect from '../molecules/AppMultiSelect.vue';
+import AppAlertBanner from '../ui/AppAlertBanner.vue';
 import AppForm from '../ui/AppForm.vue';
 import AppSubmitButton from '../ui/AppSubmitButton.vue';
 
@@ -91,10 +93,8 @@ const { hasChanges, markUnchanged } = useFormBaseline(() => [
 ]);
 
 const wasSubmitted = ref(false);
-const boatsError = computed((): string | null => {
-    const block = departureBoatsBlock(selectedBoatIds.value);
-    return wasSubmitted.value && block !== null ? t(block) : null;
-});
+const { noBoatNotice, boatsBlock } = useDepartureBoats(() => selectedBoatIds.value, () => props.boatOptions);
+const boatsError = computed((): string | null => (wasSubmitted.value ? boatsBlock.value : null));
 
 watch(
     () => props.open,

@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/t
 import { QSelect, Quasar } from 'quasar';
 import { ref, shallowRef } from 'vue';
 import AppControlPanelTripCard from '../../components/control-panel/AppControlPanelTripCard.vue';
+import { failedLists } from '../../powersync/failed-lists';
 import AppControlVoyageEditForm from '../../components/control-panel/AppControlVoyageEditForm.vue';
 import AppCardSection from '../../components/ui/AppCardSection.vue';
 import type { ControlPanelTripCardModel } from '../../composables/useControlPanelDayBoard';
@@ -596,6 +597,21 @@ describe('the actions on the voyage', () => {
             await flushPromises();
 
             expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: ['boat-1'] });
+        });
+
+        it('says that it starts without a boat when the list of the boats could not load', async () => {
+            const { collection, fail } = loadingCollection([]);
+            fail();
+            const form = await mountForm({ status: 'ready' }, [], { boats: shallowRef(collection) });
+            failedLists.value = powerSyncContext(mocks.context).failedLists.value = new Set(['boats']);
+            await flushPromises();
+            expect(form.text()).toContain('programsControl.departWithoutBoatList');
+
+            await departButton(form).trigger('click');
+            await flushPromises();
+            failedLists.value = new Set();
+
+            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: [] });
         });
 
         it('starts once on a double click', async () => {

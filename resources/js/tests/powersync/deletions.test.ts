@@ -32,7 +32,7 @@ describe.each([
     ['ticket_types', 'booking_tickets', { ticket_type_id: 'used', released_at: '2026-07-01T14:00:00Z' }, 'Des réservations, annulées ou non, utilisent ce type de billet. Il ne peut pas être supprimé.'],
     ['water_routes', 'voyages', { water_route_id: 'used' }, 'Un voyage utilise ce parcours. Il ne peut pas être supprimé.'],
     ['water_routes', 'products', { water_route_id: 'used' }, 'Un produit utilise ce parcours. Il ne peut pas être supprimé.'],
-    ['boat_types', 'boats', { boat_type_id: 'used', retired_at: '2026-07-01T14:00:00Z' }, 'Un bateau, retiré ou non, utilise ce type. Il ne peut pas être supprimé.'],
+    ['boat_types', 'boats', { boat_type_id: 'used', retired_at: '2026-07-01T14:00:00Z' }, 'Un bateau, en service ou non, utilise ce type. Il ne peut pas être supprimé.'],
     ['boat_types', 'products', { boat_type_id: 'used' }, 'Un produit utilise ce type. Il ne peut pas être supprimé.'],
 ] as const)('the deletion of %s that %s use', (table, usersTable, user, reason) => {
     it('is refused on the device while another row uses it, and says why', async () => {

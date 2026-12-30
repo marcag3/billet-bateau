@@ -92,12 +92,13 @@ describe.each([
     { field: AppBoatTypeSelectField, users: 'boats', reason: en.boatTypesList.deleteBlocked },
     { field: AppBoatTypeSelectField, users: 'products', reason: en.boatTypesList.deleteBlockedByProduct },
 ])('while the $users load', ({ field, users, reason }) => {
-    it('does not offer to delete what they may use, then says why', async () => {
+    it('does not offer to delete what they may use, then says why in the form of the record', async () => {
         const { collection, finish } = loadingCollection([{ id: 'user-1', program_id: programId, water_route_id: 'used', boat_type_id: 'used' }]);
         Object.assign(mocks.collections, { boats: shallowRef(localCollection()), [users]: shallowRef(collection) });
         const wrapper = mount(field, {
-            props: { modelValue: 'used', programId, label: 'Field' },
-            global: { plugins: [[Quasar, quasarOptions], i18n] },
+            props: { modelValue: 'used', programId, label: 'Field', hint: 'A hint' },
+            attachTo: document.body,
+            global: { plugins: [[Quasar, quasarOptions], i18n], stubs: { AppWaterRouteForm: true, AppBoatTypeForm: true } },
         });
         await flushPromises();
         expect(wrapper.find('[aria-label="Edit: Loop"]').exists()).toBe(true);
@@ -107,7 +108,11 @@ describe.each([
         finish();
         await flushPromises();
         expect(wrapper.find('[aria-label="Delete: Loop"]').exists()).toBe(false);
-        expect(wrapper.text()).toContain(reason);
+        expect(wrapper.text()).toContain('A hint');
+
+        await wrapper.get('[aria-label="Edit: Loop"]').trigger('click');
+        await flushPromises();
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain(reason);
     });
 });
 
@@ -171,7 +176,7 @@ describe.each([
     });
 });
 
-it('says why a route that only a voyage uses cannot be deleted, in place of its button', async () => {
+it('takes the button away once a voyage uses the route, and keeps the hint', async () => {
     const { value } = mocks.collections.voyages as { value: ReturnType<typeof localCollection<Record<string, unknown>>> };
     const wrapper = mount(AppWaterRouteSelectField, {
         props: { modelValue: 'unused', programId, label: 'Field', hint: 'A hint' },
@@ -184,5 +189,5 @@ it('says why a route that only a voyage uses cannot be deleted, in place of its 
     value.insert({ id: 'voyage-2', program_id: programId, water_route_id: 'unused' });
     await flushPromises();
     expect(wrapper.find('[aria-label="Delete: Harbour"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain(en.waterRoutesList.deleteBlocked);
+    expect(wrapper.text()).toContain('A hint');
 });

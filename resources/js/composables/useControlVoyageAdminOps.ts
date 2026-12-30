@@ -12,7 +12,7 @@ import {
 import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
-import { departureBoatsBlock, findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
+import { findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
 import { NothingLeftToDoError, UserFacingError } from '../utilities/user-facing-error';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
@@ -259,7 +259,7 @@ export function useControlVoyageAdminOps() {
         );
     }
 
-    /** Returns whether the departure started. If not, staff were told why. */
+    /** Returns whether the departure started. If not, staff were told why. The page asks for a boat: see `useDepartureBoats()`. */
     async function startDeparture(input: {
         trip: TripWithRelationsRow;
         /** On the page of one departure, which may not be the current one of the trip. */
@@ -277,11 +277,6 @@ export function useControlVoyageAdminOps() {
                     // Another device may have changed or created it since.
                     const voyage = findTripVoyage(voyages, String(input.trip.id), input.voyageId);
                     assertPossible(voyageActionBlock(voyage, 'depart'));
-
-                    const boatsBlock = departureBoatsBlock(input.boatIds);
-                    if (boatsBlock !== null) {
-                        throw new UserFacingError(t(boatsBlock));
-                    }
 
                     return writeTogether((write) => {
                         const voyageId = voyage?.id ?? insertVoyage(write, voyages, voyageFields);

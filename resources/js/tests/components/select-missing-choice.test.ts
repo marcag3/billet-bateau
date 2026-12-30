@@ -167,8 +167,8 @@ it('offers a retired row only where it is chosen, and says that it is retired', 
     await settleDialogs();
 
     const offered = () => [...document.querySelectorAll('[role=option]')].map((option) => option.textContent?.trim());
-    expect(offered()).toEqual(['Boucle', 'Vieux canal (retiré)']);
-    expect(document.querySelector('.q-chip')?.textContent).toContain('Vieux canal (retiré)');
+    expect(offered()).toEqual(['Boucle', 'Vieux canal (hors service)']);
+    expect(document.querySelector('.q-chip')?.textContent).toContain('Vieux canal (hors service)');
 
     await send();
     expect(save).toHaveBeenCalledExactlyOnceWith({ route: ['old'], name: 'Rabaska' });

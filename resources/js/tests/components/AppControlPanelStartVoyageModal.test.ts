@@ -175,4 +175,26 @@ describe('AppControlPanelStartVoyageModal', () => {
             expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: ['guide-1'] }]]);
         },
     );
+
+    it.each([
+        { options: null, failed: ['boats'] as const, notice: fr.programsControl.departWithoutBoatList },
+        { options: [{ label: 'Alouette', value: 'boat-1', isRetired: true }], failed: [], notice: fr.programsControl.departWithoutBoat },
+    ])('says before the click that it departs without a boat, when none can be chosen: $notice', async ({ options, failed, notice }) => {
+        failedLists.value = new Set(failed);
+        const { wrapper } = await openDialog({ boatOptions: options });
+        expect(dialog().textContent).toContain(notice);
+
+        await confirm();
+        failedLists.value = new Set();
+
+        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: [], guideIds: [] }]]);
+    });
+
+    it('waits for the boats that still load before it departs without one', async () => {
+        const { wrapper } = await openDialog({ boatOptions: null });
+
+        await confirm();
+
+        expect(wrapper.emitted('confirm')).toBeUndefined();
+    });
 });

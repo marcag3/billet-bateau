@@ -707,17 +707,17 @@ export default {
     },
     /** Boats and guides, which are never deleted. */
     retirement: {
-        title: "Retirés du service",
+        title: "Hors service",
         retire: "Retirer",
         putBack: "Remettre en service",
         keep: "Garder en service",
-        name: "{name} (retiré)",
-        retireDone: "« {name} » est retiré du service.",
-        putBackDone: "« {name} » est remis en service.",
+        name: "{name} (hors service)",
+        retireDone: "« {name} » est hors service.",
+        putBackDone: "« {name} » est de nouveau en service.",
         confirmTitle: "Retirer « {name} » ?",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         confirmMessage:
-            "« {name} » ne sera plus proposé pour un voyage, mais reste sur ceux qui l'ont déjà. Vous pourrez le remettre en service.",
+            "On ne pourra plus choisir « {name} » pour un voyage. Rien ne change pour les voyages qui l'ont déjà, et vous pourrez revenir en arrière.",
     },
     boatsList: {
         title: "Bateaux",
@@ -742,6 +742,7 @@ export default {
         create: "Créer le bateau",
         untitled: "Bateau sans nom",
         empty: "Aucun bateau pour le moment. Utilisez Ajouter un bateau pour en créer un.",
+        noneInService: "Aucun bateau en service.",
         created: "Bateau enregistré.",
         changesSaved: "Bateau mis à jour.",
         nameRequired: "Le nom est obligatoire.",
@@ -758,6 +759,7 @@ export default {
         saveChanges: "Enregistrer",
         untitled: "Guide sans nom",
         empty: "Aucun guide. Utilisez Ajouter un guide pour en créer un.",
+        noneInService: "Aucun guide en service.",
         created: "Guide enregistré.",
         changesSaved: "Guide mis à jour.",
         errorGeneric: "Une erreur s'est produite. Veuillez réessayer.",
@@ -990,7 +992,7 @@ export default {
         deleteConfirmTitle: "Supprimer le type ?",
         deleteConfirmMessage:
             "Supprimer « {name} » ? Cette action est définitive.",
-        deleteBlocked: "Un bateau, retiré ou non, utilise ce type. Il ne peut pas être supprimé.",
+        deleteBlocked: "Un bateau, en service ou non, utilise ce type. Il ne peut pas être supprimé.",
         deleteBlockedByProduct: "Un produit utilise ce type. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         imageUploadFailed:
@@ -1048,6 +1050,8 @@ export default {
         selectBoats: "Bateaux",
         selectGuides: "Guides",
         boatsRequired: "Sélectionnez au moins un bateau.",
+        departWithoutBoatList: "La liste des bateaux n'a pas pu se charger : le départ sera enregistré sans bateau.",
+        departWithoutBoat: "Aucun bateau n'est en service : le départ sera enregistré sans bateau.",
         boatNotFound: "Bateau introuvable",
         guideNotFound: "Guide introuvable",
         tripNotFound: "Sortie introuvable",

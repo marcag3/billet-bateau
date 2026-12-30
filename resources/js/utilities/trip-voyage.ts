@@ -239,11 +239,6 @@ export function isDepartureOffered(voyage: Departure): boolean {
     return statusOf(voyage) === 'ready' && canDoVoyageAction(voyage, 'depart');
 }
 
-/** Why a trip cannot leave with these boats: the key of the text that tells staff. Null when it can. */
-export function departureBoatsBlock(boatIds: readonly string[]): string | null {
-    return blockUnless(boatIds.length > 0, 'programsControl.boatsRequired');
-}
-
 /** Why staff can neither move the trip forward nor take its last step back, null when they can. */
 export function voyageDeadEnd(voyage: Departure, moment: TripMoment): string | null {
     if (hasDeparted(voyage)) {

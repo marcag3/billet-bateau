@@ -1,6 +1,6 @@
 <template>
     <AppSingleSelect ref="selectRef" :model-value="modelValue" :options="optionItems" :missing-label="t('programsControl.boatTypeNotFound')"
-        :label="label" :hint="deletionReason ?? hint" :disable="disable" clearable v-bind="$attrs" @update:model-value="emit('update:modelValue', $event)">
+        :label="label" :hint="hint" :disable="disable" clearable v-bind="$attrs" @update:model-value="emit('update:modelValue', $event)">
         <template #after>
             <template v-if="selectedOption">
                 <q-btn
@@ -40,6 +40,7 @@
         <q-card v-if="boatTypeFormDialogOpen" class="w-full md:w-[560px]">
             <q-card-section>
                 <h2 id="boat-type-form-title" class="text-h6 m-0">{{ boatTypeFormDialogTitle }}</h2>
+                <p v-if="boatTypeFormBoatTypeId !== null && deletionReason" class="text-body2 mt-2! mb-0!">{{ deletionReason }}</p>
             </q-card-section>
             <q-card-section>
                 <AppBoatTypeForm ref="formRef" :program-id="programId" :boat-type-id="boatTypeFormBoatTypeId"

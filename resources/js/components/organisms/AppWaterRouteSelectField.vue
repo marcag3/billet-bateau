@@ -5,7 +5,7 @@
         :options="optionItems"
         :missing-label="t('programsControl.waterRouteNotFound')"
         :label="label"
-        :hint="deletionReason ?? hint"
+        :hint="hint"
         :disable="disable"
         clearable
         v-bind="$attrs"
@@ -50,6 +50,7 @@
         <q-card v-if="waterRouteFormDialogOpen" style="min-width: 320px">
             <q-card-section>
                 <h2 id="water-route-form-title" class="text-h6 m-0">{{ waterRouteFormDialogTitle }}</h2>
+                <p v-if="waterRouteFormWaterRouteId !== null && deletionReason" class="text-body2 mt-2! mb-0!">{{ deletionReason }}</p>
             </q-card-section>
             <q-card-section>
                 <AppWaterRouteForm

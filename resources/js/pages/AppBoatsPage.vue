@@ -10,7 +10,7 @@
         </template>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            <AppEmptyListRow class="col-span-full" :rows="inService" :message="t('boatsList.empty')" />
+            <AppEmptyListRow class="col-span-full" :rows="inService" :message="t(retired.length > 0 ? 'boatsList.noneInService' : 'boatsList.empty')" />
             <div v-for="b in inService" :key="String(b.id)">
                 <q-card class="full-height">
                     <router-link class="boat-card group block full-height relative-position rounded-borders"

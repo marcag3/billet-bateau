@@ -3,7 +3,6 @@ import { computed, inject } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { rowsSoFar } from '../powersync/live-query-casts';
 import { failedLists } from '../powersync/failed-lists';
-import { goneIds } from '../utilities/gone-ids';
 import { formSendingKey } from '../validation/form-sending';
 
 /** The value is a string, like every id: 12 and « 12 » would not match. */
@@ -107,7 +106,8 @@ export function useSelectChoices(
             return formRules;
         }
         // Read here, not in the rule: a new list makes `reactive-rules` check the field when its row leaves or comes back.
-        const isGone = goneIds(chosenIds(), rows.value?.map(({ value }) => value)).length > 0;
+        const existingIds = rows.value?.map(({ value }) => value);
+        const isGone = existingIds !== undefined && chosenIds().some((id) => !existingIds.includes(id));
 
         return [() => !isGone || t(goneMessage), ...formRules];
     });

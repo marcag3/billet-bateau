@@ -91,7 +91,10 @@
             <p v-if="blockedActionsReason.length > 0" class="text-body2 q-mb-none">
                 {{ blockedActionsReason }}
             </p>
-            <div v-else class="row gap-2 flex-wrap">
+            <AppAlertBanner v-if="canDepart && noBoatNotice !== null" class="mb-4" role="status">
+                {{ noBoatNotice }}
+            </AppAlertBanner>
+            <div v-if="blockedActionsReason.length === 0" class="row gap-2 flex-wrap">
                 <q-btn
                     v-if="canDepart"
                     color="primary"
@@ -177,13 +180,14 @@ import {
 } from '../../utilities/datetime-input';
 import { boardedPeople } from '../../utilities/boarded-people';
 import { inAnyOrder } from '../../utilities/in-any-order';
-import { canDoVoyageAction, departureBoatsBlock, isDepartureOffered, voyageDeadEnd } from '../../utilities/trip-voyage';
+import { canDoVoyageAction, isDepartureOffered, voyageDeadEnd } from '../../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
 import { liveQueryRows } from '../../powersync/live-query-casts';
 import type { VoyageOutput } from '../../powersync/voyages.collection';
 import type { PassengerOutput } from '../../powersync/passengers.collection';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
+import { useDepartureBoats } from '../../composables/useDepartureBoats';
 import { useManifest } from '../../composables/useManifest';
 import { useProgramBoats } from '../../composables/useProgramBoats';
 import { useProgramGuides } from '../../composables/useProgramGuides';
@@ -196,6 +200,7 @@ import { useOnWaterVoyages } from '../../composables/useOnWaterVoyages';
 import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
 import { useFollowedRow, useSavedValues, useSettledRow } from '../../composables/useSavedValues';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
+import AppAlertBanner from '../ui/AppAlertBanner.vue';
 import AppCardSection from '../ui/AppCardSection.vue';
 import AppEmptyListRow from '../ui/AppEmptyListRow.vue';
 import AppForm from '../ui/AppForm.vue';
@@ -472,6 +477,8 @@ const boatOptions = computed(() =>
     })) ?? null,
 );
 
+const { noBoatNotice, boatsBlock } = useDepartureBoats(() => boatIds.value, () => boatOptions.value);
+
 const guideOptions = computed(() =>
     liveQueryRows<{ id: string; name: string | null; retired_at: string | null }>(guidesRaw.value)?.map((g) => ({
         value: String(g.id),
@@ -532,9 +539,8 @@ async function onDepart(): Promise<void> {
     if (trip == null || voyage == null || isDeparting.value) {
         return;
     }
-    const block = departureBoatsBlock(boatIds.value);
-    if (block !== null) {
-        notifyError(null, t(block));
+    if (boatsBlock.value !== null) {
+        notifyError(null, boatsBlock.value);
         return;
     }
     const assignments = { boatIds: [...boatIds.value], guideIds: [...guideIds.value] };
