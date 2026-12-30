@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Support\BookingMailFormatter;
+use App\Support\MailRetries;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -14,6 +15,11 @@ use Illuminate\Notifications\Notification;
 class EmailChangeRequestedNotification extends Notification implements ShouldQueue
 {
     use Queueable;
+
+    public int $tries = MailRetries::TRIES;
+
+    /** @var list<int> */
+    public array $backoff = MailRetries::BACKOFF;
 
     public function __construct(
         public string $name,

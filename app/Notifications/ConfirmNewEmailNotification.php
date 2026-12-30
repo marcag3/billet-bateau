@@ -2,12 +2,13 @@
 
 namespace App\Notifications;
 
+use App\Actions\SendEmailChangeLinkAction;
 use App\Support\BookingMailFormatter;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * To the new address of a staff account. Not queueable: the URL holds a token.
+ * To the new address of a staff account. Not queueable: the URL holds a token. {@see SendEmailChangeLinkAction} is the job.
  */
 class ConfirmNewEmailNotification extends Notification
 {
