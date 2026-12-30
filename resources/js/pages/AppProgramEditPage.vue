@@ -35,6 +35,7 @@
                             color="negative"
                             icon="delete"
                             :label="t('programsEdit.delete')"
+                            :loading="isCheckingDeletion"
                             :disable="formSubmitting || fieldsDisabled || isDeleting"
                             @click="confirmDelete"
                         />
@@ -90,6 +91,8 @@ const { isOwner: canDelete } = useCurrentProgramMembershipRole(programId);
 const errorMessage = useSentence();
 
 const isDeleting = ref(false);
+/** Until the question opens: the data of a program that was just opened may still be on their way. */
+const isCheckingDeletion = ref(false);
 
 const hasBootstrapped = powersync.hasBootstrappedCollection;
 
@@ -176,13 +179,14 @@ async function onUpdateProgram({
     }
 }
 
-function confirmDelete(): void {
+async function confirmDelete(): Promise<void> {
     const program = currentProgram.value;
     if (program == null) {
         return;
     }
 
-    void confirmDeleteProgram({
+    isCheckingDeletion.value = true;
+    await confirmDeleteProgram({
         program: { id: programId.value, name: String(program.name ?? "") },
         timezone: programTimezone.value,
         onOpenVoyages: (dateYmd) => {
@@ -190,6 +194,13 @@ function confirmDelete(): void {
                 name: "control.voyages.list",
                 params: { programId: programId.value },
                 query: withControlDayView({}, { dateYmd, showAllDates: dateYmd === null, showFinishedTrips: false }),
+            });
+        },
+        onOpenTrips: (dateYmd) => {
+            void router.push({
+                name: "programs.control",
+                params: { programId: programId.value },
+                query: withControlDayView({}, { dateYmd, showAllDates: false, showFinishedTrips: false }),
             });
         },
         onOk: async () => {
@@ -214,5 +225,6 @@ function confirmDelete(): void {
             isDeleting.value = false;
         },
     });
+    isCheckingDeletion.value = false;
 }
 </script>

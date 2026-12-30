@@ -78,14 +78,14 @@ export function isBeforeDeparture(voyage: Departure): boolean {
     return !hasDeparted(voyage) && !isTripFinished(voyage);
 }
 
-/** Same rule as `Trip::isRestorable()` on the server: until the end of the day of the trip, for the program. */
-function canRestoreTrip(
+/** Same rule as `Trip::isRestorable()` on the server: the day of the trip ends at midnight, for the program. */
+export function isTripDayOver(
     trip: { scheduled_departure_at: Date | string | null },
     timezone: string,
     nowMs: number,
 ): boolean {
     const day = toTimezoneDateYmd(toIsoOrNull(trip.scheduled_departure_at) ?? '', timezone);
-    return day === null || programTodayYmd(timezone, nowMs) <= day;
+    return day !== null && programTodayYmd(timezone, nowMs) > day;
 }
 
 type TripMoment = {
@@ -195,7 +195,7 @@ const ACTION_BLOCKS: {
         if (voyage?.trip_id === null || trip === null) {
             return 'programsControlAdmin.cancelledVoyageWithoutTrip';
         }
-        return blockUnless(canRestoreTrip(trip, timezone, nowMs), 'programsControl.uncancelTripDayOver');
+        return blockUnless(!isTripDayOver(trip, timezone, nowMs), 'programsControl.uncancelTripDayOver');
     },
     edit: (voyage) => blockUnless(!isTripFinished(voyage), 'programsControl.departureFinished'),
     // After the arrival, `edit` blocks the save of these times.

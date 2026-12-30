@@ -1,6 +1,7 @@
 import { onScopeDispose } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { readyCollection } from '../powersync/local-writes';
+import { waitForProgramLoad } from '../powersync/program-load-state';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
 import {
@@ -10,10 +11,11 @@ import {
 } from '../utilities/cancellation-scope';
 import { bookingCancellationEmail, tripRescheduleScope, type GuestEmailRows } from '../utilities/guest-email-scope';
 import { boardedPeople } from '../utilities/boarded-people';
-import { bookingActionBlock, bookingSituation } from '../utilities/booking-actions';
+import { bookingActionBlock, bookingSituation, isBookingCancelled } from '../utilities/booking-actions';
+import { bookingConfirmationState } from '../utilities/booking-confirmation';
 import { plannedDepartureTimes } from '../utilities/control-panel-day-board';
 import { formatDepartureParts, toIsoOrNull, toTimezoneDateYmd } from '../utilities/program-timezone-datetime';
-import { isTripFinished, voyageActionBlock } from '../utilities/trip-voyage';
+import { currentVoyageByTripId, isBeforeDeparture, isTripDayOver, isTripFinished, voyageActionBlock } from '../utilities/trip-voyage';
 import { useConfirmDialog, type ConfirmDialogOptions } from './useConfirmDialog';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
 
@@ -389,18 +391,74 @@ export function useCancellationDialogs() {
             .sort((a, b) => a.departureAt.localeCompare(b.departureAt));
     }
 
-    /** @param input.onOpenVoyages Gets the day that lists the departure, null when only the list of all dates does. */
+    /**
+     * When the guests of each booking still to come leave, earliest first: the server refuses to delete their program,
+     * which would not tell them. Same rule as `ApplyProgramPowerSyncCrudAction::assertNobodyExpected()`.
+     */
+    async function upcomingDepartures(programId: string, timezone: string): Promise<string[]> {
+        const [bookings, voyages, trips] = await Promise.all([
+            readyCollection('bookings').toArrayWhenReady(),
+            readyCollection('voyages').toArrayWhenReady(),
+            readyCollection('trips').toArrayWhenReady(),
+        ]);
+        const nowMs = Date.now();
+        const voyageByTripId = currentVoyageByTripId(voyages);
+        const departureByTripId = new Map(
+            trips
+                .filter(
+                    (trip) =>
+                        isBeforeDeparture(voyageByTripId.get(trip.id) ?? null) && !isTripDayOver(trip, timezone, nowMs),
+                )
+                .map((trip) => [trip.id, toIsoOrNull(trip.scheduled_departure_at)]),
+        );
+        return bookings
+            .filter(
+                (booking) =>
+                    booking.program_id === programId &&
+                    !isBookingCancelled(booking.deleted_at) &&
+                    bookingConfirmationState(booking.confirmation_expires_at, nowMs) !== 'expired',
+            )
+            .map((booking) => departureByTripId.get(booking.trip_id ?? '') ?? null)
+            .filter((departureAt) => departureAt !== null)
+            .sort();
+    }
+
+    /**
+     * @param input.onOpenVoyages Gets the day that lists the departure, null when only the list of all dates does.
+     * @param input.onOpenTrips Gets the day of the first trip to cancel.
+     */
     function confirmDeleteProgram(input: {
         program: { id: string; name: string };
         timezone: string;
         onOk: OnOk;
         onOpenVoyages: (dateYmd: string | null) => void;
+        onOpenTrips: (dateYmd: string | null) => void;
     }): Promise<void> {
         const { program, timezone } = input;
+        const load = async () => {
+            await waitForProgramLoad();
+            return {
+                departures: await departuresOnBoard(program.id),
+                upcoming: await upcomingDepartures(program.id, timezone),
+            };
+        };
         return confirmWithRows(
-            () => departuresOnBoard(program.id),
-            (departures) => {
+            load,
+            ({ departures, upcoming }) => {
                 const [first] = departures;
+                const [nextAt] = upcoming;
+                if (first === undefined && nextAt !== undefined) {
+                    const { length: count } = upcoming;
+                    const departure = departureLabel(nextAt, timezone);
+                    return {
+                        title: t('programsEdit.deleteBlockedByBookingsTitle'),
+                        message: t('programsEdit.deleteBlockedByBookingsMessage', { count, departure }, count),
+                        okLabel: t('programsEdit.openTrips'),
+                        cancelLabel: t('common.close'),
+                        isDestructive: false,
+                        onOk: () => input.onOpenTrips(toTimezoneDateYmd(nextAt, timezone)),
+                    };
+                }
                 if (first === undefined) {
                     return {
                         title: t('programsEdit.deleteConfirmTitle'),

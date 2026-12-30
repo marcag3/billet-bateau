@@ -124,28 +124,44 @@ describe('AppProgramEditPage', () => {
         expect(page.remove()).toBe(false);
     });
 
-    it('shows the owner the departure with guests on board, on its day', async () => {
+    it.each([
+        {
+            case: 'the departure with guests on board',
+            rows: {
+                trips: [{ id: 'trip-1', scheduled_departure_at: '2026-06-02T02:30:00Z' }],
+                voyages: [{ id: 'voyage-1', program_id: 'program-1', trip_id: 'trip-1', status: 'underway' }],
+                passengers: [{ id: 'passenger-1', voyage_id: 'voyage-1' }],
+                bookings: [],
+            },
+            button: 'Open voyages',
+            route: { name: 'control.voyages.list', query: { date: '2026-06-01' } },
+        },
+        {
+            case: 'the first trip to cancel',
+            rows: {
+                trips: [{ id: 'trip-1', scheduled_departure_at: '2999-06-02T02:30:00Z' }],
+                voyages: [],
+                passengers: [],
+                bookings: [{ id: 'booking-1', program_id: 'program-1', trip_id: 'trip-1', deleted_at: null }],
+            },
+            button: 'Open trips',
+            route: { name: 'programs.control', query: { date: '2999-06-01' } },
+        },
+    ])('shows the owner $case, on its day', async ({ rows, button, route }) => {
         setMemberships([membership('program-1', 'owner')]);
-        Object.assign(mocks.context.collections as Record<string, unknown>, {
-            trips: shallowRef(localCollection([{ id: 'trip-1', scheduled_departure_at: '2026-06-02T02:30:00Z' }])),
-            voyages: shallowRef(
-                localCollection([{ id: 'voyage-1', program_id: 'program-1', trip_id: 'trip-1', status: 'underway' }]),
-            ),
-            passengers: shallowRef(localCollection([{ id: 'passenger-1', voyage_id: 'voyage-1' }])),
-        });
+        Object.assign(
+            mocks.context.collections as Record<string, unknown>,
+            Object.fromEntries(Object.entries(rows).map(([name, list]) => [name, shallowRef(localCollection<{ id: string }>(list))])),
+        );
         await openPage();
         const click = async (label: string) => {
-            [...document.querySelectorAll<HTMLElement>('.q-btn')].find((button) => button.textContent.includes(label))!.click();
+            [...document.querySelectorAll<HTMLElement>('.q-btn')].find((item) => item.textContent.includes(label))!.click();
             await flushPromises();
         };
 
         await click('Delete');
-        await click('Open voyages');
+        await click(button);
 
-        expect(mocks.push).toHaveBeenCalledExactlyOnceWith({
-            name: 'control.voyages.list',
-            params: { programId: 'program-1' },
-            query: { date: '2026-06-01' },
-        });
+        expect(mocks.push).toHaveBeenCalledExactlyOnceWith({ ...route, params: { programId: 'program-1' } });
     });
 });

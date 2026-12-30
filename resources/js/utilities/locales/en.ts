@@ -168,6 +168,10 @@ export default {
         deleteBlockedMessage:
             "Voyage of {departure}: mark its arrival, or delete it if it never left. You can then delete the program. | {count} voyages, the first on {departure}: mark their arrival, or delete those that never left. You can then delete the program.",
         openVoyages: "Open voyages",
+        deleteBlockedByBookingsTitle: "Guests are expecting you",
+        deleteBlockedByBookingsMessage:
+            "A booking is still to come, on {departure}. First cancel its trip, to tell the guest. If the trip cannot be cancelled, cancel the booking in “Bookings”. You can then delete the program. | {count} bookings are still to come, the first on {departure}. First cancel your upcoming trips, to tell the guests. If a trip cannot be cancelled, cancel its bookings in “Bookings”. You can then delete the program.",
+        openTrips: "Open trips",
         errorGeneric: "Something went wrong. Please try again.",
         notFound:
             "This program could not be loaded. It may have been removed or you may not have access.",

@@ -173,6 +173,7 @@ describe('useCancellationDialogs', () => {
 
     describe('of a program', () => {
         const onOpenVoyages = vi.fn();
+        const onOpenTrips = vi.fn();
         const deleteProgram = () =>
             open(({ confirmDeleteProgram }) =>
                 confirmDeleteProgram({
@@ -180,6 +181,7 @@ describe('useCancellationDialogs', () => {
                     timezone: 'America/Toronto',
                     onOk,
                     onOpenVoyages,
+                    onOpenTrips,
                 }),
             );
         const departure = (id: string, status: string, overrides: Record<string, unknown> = {}) => ({
@@ -192,6 +194,7 @@ describe('useCancellationDialogs', () => {
 
         beforeEach(() => {
             onOpenVoyages.mockReset();
+            onOpenTrips.mockReset();
             mocks.rows = {
                 trips: [
                     { id: 'late', scheduled_departure_at: '2026-06-15T18:00:00Z' },
@@ -237,6 +240,51 @@ describe('useCancellationDialogs', () => {
             await flushPromises();
 
             expect(onOpenVoyages).toHaveBeenCalledExactlyOnceWith(null);
+        });
+
+        const upcoming = (id: string, overrides: Record<string, unknown> = {}) =>
+            booking(id, { program_id: 'program-1', trip_id: 'late', ...overrides });
+
+        it('counts the bookings still to come, says to cancel their trips first, and opens the day of the first', async () => {
+            mocks.rows.trips.push({ id: 'tonight', scheduled_departure_at: '2026-06-16T01:00:00Z' });
+            mocks.rows.bookings = [
+                upcoming('b1', { trip_id: 'tonight' }),
+                upcoming('b2'),
+                upcoming('held', { confirmation_expires_at: '2026-06-15T12:10:00Z' }),
+            ];
+            await deleteProgram();
+
+            expect(lines()).toEqual([expect.stringMatching(/^3 réservations sont à venir, la première le 15 juin 2026, 14\D+00\. Annulez d'abord vos sorties à venir/)]);
+            buttons()[1].click();
+            await flushPromises();
+
+            expect(onOpenTrips).toHaveBeenCalledExactlyOnceWith('2026-06-15');
+            expect(onOk).not.toHaveBeenCalled();
+        });
+
+        it.each(['draft', 'ready'])('counts a trip of today that is late and has not left: %s', async (status) => {
+            vi.setSystemTime('2026-06-15T20:00:00Z');
+            mocks.rows.voyages = [departure('late', status)];
+            mocks.rows.passengers = [];
+            mocks.rows.bookings = [upcoming('b1')];
+            await deleteProgram();
+
+            expect(lines()).toEqual([expect.stringMatching(/^Une réservation est à venir, le 15 juin 2026, 14\D+00\. /)]);
+        });
+
+        it.each([
+            { state: 'is cancelled', change: { deleted_at: '2026-06-14T12:00:00Z' } },
+            { state: 'was not confirmed in time', change: { confirmation_expires_at: '2026-06-15T11:50:00Z' } },
+            { state: 'was for the day before', change: { trip_id: 'early' } },
+            { state: 'is of another program', change: { program_id: 'program-2' } },
+            { state: 'is on a cancelled trip', change: {}, status: 'cancelled' },
+            { state: 'is on a trip that left', change: {}, status: 'completed' },
+        ])('asks as before when the booking $state', async ({ change, status }) => {
+            mocks.rows.voyages = status === undefined ? [] : [departure('late', status)];
+            mocks.rows.bookings = [upcoming('b1', change)];
+            await deleteProgram();
+
+            expect(lines()).toEqual(['Supprimer « Été » et toutes ses données ? Cette action est irréversible.']);
         });
 
         it.each([

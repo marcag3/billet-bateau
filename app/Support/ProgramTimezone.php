@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Program;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 final class ProgramTimezone
@@ -30,6 +31,12 @@ final class ProgramTimezone
     public static function today(?Program $program): string
     {
         return now(self::resolve($program))->toDateString();
+    }
+
+    /** A trip that leaves before it belongs to a day that is over. */
+    public static function startOfToday(?Program $program): CarbonImmutable
+    {
+        return CarbonImmutable::today(self::resolve($program))->utc();
     }
 
     public static function formatDeparture(

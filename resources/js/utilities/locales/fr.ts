@@ -173,6 +173,10 @@ export default {
         deleteBlockedMessage:
             "Voyage du {departure} : marquez son arrivée, ou supprimez-le s'il n'est jamais parti. Vous pourrez ensuite supprimer le programme. | {count} voyages, le premier du {departure} : marquez leur arrivée, ou supprimez ceux qui ne sont jamais partis. Vous pourrez ensuite supprimer le programme.",
         openVoyages: "Ouvrir les voyages",
+        deleteBlockedByBookingsTitle: "Des clients vous attendent",
+        deleteBlockedByBookingsMessage:
+            "Une réservation est à venir, le {departure}. Annulez d'abord sa sortie, pour prévenir le client. Si la sortie ne peut pas être annulée, annulez la réservation dans « Réservations ». Vous pourrez ensuite supprimer le programme. | {count} réservations sont à venir, la première le {departure}. Annulez d'abord vos sorties à venir, pour prévenir les clients. Si une sortie ne peut pas être annulée, annulez ses réservations dans « Réservations ». Vous pourrez ensuite supprimer le programme.",
+        openTrips: "Ouvrir les sorties",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         notFound:
             "Impossible de charger ce programme. Il a peut-être été supprimé ou vous n'y avez pas accès.",

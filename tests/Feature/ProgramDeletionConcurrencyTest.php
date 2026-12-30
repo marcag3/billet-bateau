@@ -56,6 +56,24 @@ class ProgramDeletionConcurrencyTest extends TestCase
         $this->assertSame(1, Voyage::query()->findOrFail($voyageId)->passengers()->count());
     }
 
+    public function test_a_guest_who_books_while_the_owner_deletes_the_program_keeps_it(): void
+    {
+        $owner = User::factory()->create();
+        $program = Program::factory()->withOwner($owner)->create();
+        $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create(['scheduled_departure_at' => now()->addDay()]);
+        $booking = ['op' => 'PUT', 'type' => 'bookings', 'id' => (string) Str::ulid(), 'data' => [
+            'program_id' => $program->getKey(), 'trip_id' => $trip->getKey(), 'contact_name' => 'Luc Roy',
+        ]];
+
+        [$hasBooked, $isDeleted] = $this->race([
+            self::upload([$booking], $owner, committedAfter: 1_000 * self::MILLISECOND),
+            self::upload([['op' => 'DELETE', 'type' => 'programs', 'id' => $program->getKey()]], $owner, startsAfter: 500 * self::MILLISECOND),
+        ]);
+
+        $this->assertSame([true, false], [$hasBooked, $isDeleted]);
+        $this->assertModelExists($program);
+    }
+
     /**
      * Counts as refused when any entry is.
      *

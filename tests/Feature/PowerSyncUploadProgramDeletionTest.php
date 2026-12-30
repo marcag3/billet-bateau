@@ -17,6 +17,7 @@ use App\Models\Voyage;
 use App\Models\WaterRoute;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -32,6 +33,8 @@ class PowerSyncUploadProgramDeletionTest extends TestCase
     use RefreshDatabase;
 
     private const string REFUSED = 'Guests are on board the voyage of June 1 at 10:30 AM. In “Voyages”, mark its arrival, or delete it if it never left. Then delete the program again.';
+
+    private const string UPCOMING = 'A booking is still to come, on :departure. First cancel its trip in “Control panel”, to tell the guest. If the trip cannot be cancelled, cancel the booking in “Bookings”. Then delete the program again.';
 
     private const string DELETED = 'This program was deleted. This change could not be saved.';
 
@@ -92,6 +95,74 @@ class PowerSyncUploadProgramDeletionTest extends TestCase
         $this->assertModelMissing($program);
         $this->assertModelMissing($voyage);
         $this->assertSame([$guestElsewhere->getKey()], Passenger::query()->pluck('id')->all());
+    }
+
+    /**
+     * Nobody would tell its guest, who would come to the dock.
+     */
+    #[TestWith(['2026-07-16 14:30:00', null, null, 'July 16 at 10:30 AM'], 'tomorrow')]
+    #[TestWith(['2026-07-16 14:30:00', VoyageStatus::Draft, null, 'July 16 at 10:30 AM'], 'in draft')]
+    #[TestWith(['2026-07-16 14:30:00', VoyageStatus::Ready, null, 'July 16 at 10:30 AM'], 'boarding')]
+    #[TestWith(['2026-07-16 14:30:00', null, '2026-07-15 12:10:00', 'July 16 at 10:30 AM'], 'on hold')]
+    #[TestWith(['2026-07-15 04:30:00', null, null, 'July 15 at 12:30 AM'], 'late since the start of the day')]
+    public function test_a_program_with_an_upcoming_booking_is_refused_and_stays_whole(string $departureAt, ?VoyageStatus $status, ?string $holdUntil, string $named): void
+    {
+        $program = $this->program();
+        $booking = $this->booking($program, $departureAt, $status, ['confirmation_expires_at' => $holdUntil]);
+
+        $this->deleteProgram($program)
+            ->assertJsonPath('results.0.status', 'rejected')
+            ->assertJsonPath('results.0.errors', ['program' => [str_replace(':departure', $named, self::UPCOMING)]]);
+
+        $this->assertModelExists($program);
+        $this->assertModelExists($booking);
+    }
+
+    /**
+     * @param  array<string, string>  $attributes
+     */
+    #[TestWith(['2026-07-16 14:30:00', null, ['deleted_at' => '2026-07-14 12:00:00']], 'cancelled')]
+    #[TestWith(['2026-07-16 14:30:00', null, ['confirmation_expires_at' => '2026-07-15 12:00:00']], 'not confirmed in time')]
+    #[TestWith(['2026-07-16 14:30:00', VoyageStatus::Cancelled, []], 'on a cancelled trip')]
+    #[TestWith(['2026-07-15 14:30:00', VoyageStatus::Underway, []], 'on a trip that left early')]
+    #[TestWith(['2026-07-15 11:30:00', VoyageStatus::Completed, []], 'on a trip that is back')]
+    #[TestWith(['2026-07-15 03:30:00', null, []], 'on a trip of the day before that never left')]
+    public function test_a_booking_that_nobody_waits_for_does_not_keep_the_program(string $departureAt, ?VoyageStatus $status, array $attributes): void
+    {
+        $program = $this->program();
+        $this->booking($program, $departureAt, $status, $attributes);
+        $this->booking($this->program(), '2026-07-16 14:30:00');
+
+        $this->deleteProgram($program)->assertJsonPath('results.0.status', 'applied');
+
+        $this->assertModelMissing($program);
+    }
+
+    #[TestWith(['en-CA', '2 bookings are still to come, the first on July 16 at 10:30 AM. First cancel your upcoming trips in “Control panel”, to tell the guests. If a trip cannot be cancelled, cancel its bookings in “Bookings”. Then delete the program again.'])]
+    #[TestWith(['fr-CA', "2 réservations sont à venir, la première le 16 juillet à 10 h 30. Annulez d'abord vos sorties à venir dans « Contrôle », pour prévenir les clients. Si une sortie ne peut pas être annulée, annulez ses réservations dans « Réservations ». Supprimez ensuite le programme de nouveau."])]
+    public function test_several_upcoming_bookings_are_counted_and_the_earliest_is_named(string $locale, string $reason): void
+    {
+        $program = $this->program();
+        $this->booking($program, '2026-08-01 14:30:00');
+        $this->booking($program, '2026-07-16 14:30:00');
+
+        $this->deleteProgram($program, $locale)->assertJsonPath('results.0.errors.program', [$reason]);
+    }
+
+    public function test_the_deletion_works_once_the_trip_is_cancelled_and_its_guest_is_told(): void
+    {
+        $program = $this->program();
+        $trip = $this->booking($program, '2026-07-16 14:30:00', null, ['contact_email' => 'marie@example.com'])->trip;
+
+        $this->upload([
+            ['op' => 'PUT', 'type' => 'voyages', 'id' => $trip->getKey(), 'data' => [
+                'program_id' => $program->getKey(), 'trip_id' => $trip->getKey(), 'water_route_id' => $trip->product->water_route_id, 'status' => 'cancelled',
+            ]],
+            ['op' => 'DELETE', 'type' => 'programs', 'id' => $program->getKey()],
+        ])->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+        $this->assertModelMissing($program);
+        $this->assertCount(1, Mail::mailer()->getSymfonyTransport()->messages());
     }
 
     public function test_the_deletion_works_once_the_arrival_is_marked(): void
@@ -361,6 +432,18 @@ class PowerSyncUploadProgramDeletionTest extends TestCase
         $trip = Trip::factory()->withWaterRoute()->forProgram($program)->create(['scheduled_departure_at' => $scheduledAt]);
 
         return Voyage::factory()->forTrip($trip)->create(['status' => $status]);
+    }
+
+    /**
+     * @param  array<string, string|null>  $attributes
+     */
+    private function booking(Program $program, string $departureAt, ?VoyageStatus $status = null, array $attributes = []): Booking
+    {
+        $trip = $status === null
+            ? Trip::factory()->withWaterRoute()->forProgram($program)->create(['scheduled_departure_at' => $departureAt])
+            : $this->departure($program, $status, $departureAt)->trip;
+
+        return tap(Booking::factory()->forTrip($trip)->create(), static fn (Booking $booking) => $booking->forceFill($attributes)->save());
     }
 
     private function deleteProgram(Program $program, string $locale = 'en-CA'): TestResponse

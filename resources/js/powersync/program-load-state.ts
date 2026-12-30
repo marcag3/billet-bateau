@@ -1,6 +1,6 @@
 import type { SyncStatus } from "@powersync/common";
 import type { PowerSyncDatabase } from "@powersync/web";
-import { computed, shallowRef } from "vue";
+import { computed, shallowRef, watch } from "vue";
 import {
     activeProgramIdRef,
     powerSyncDbRef,
@@ -32,6 +32,31 @@ export const programLoadState = computed((): ProgramLoadState => {
 
     return lastAnswer.value.isLoaded ? "loaded" : "missing";
 });
+
+const LOAD_WAIT_MS = 5_000;
+
+/**
+ * Before a question that counts rows of the open program, just after it was opened: resolves once they are here, or after
+ * 5 seconds. Without a network they may never come, and the server has the last word.
+ */
+export function waitForProgramLoad(): Promise<void> {
+    return new Promise((resolve) => {
+        const finish = (): void => {
+            clearTimeout(timer);
+            stop();
+            resolve();
+        };
+        const timer = setTimeout(finish, LOAD_WAIT_MS);
+        const stop = watch(programLoadState, (state) => {
+            if (state === "loaded") {
+                finish();
+            }
+        });
+        if (programLoadState.value === "loaded") {
+            finish();
+        }
+    });
+}
 
 /** Not `statusForPriority()`: it answers yes as soon as any program is synced. */
 function hasSyncedProgram(status: SyncStatus, programId: string): boolean {

@@ -143,7 +143,7 @@ class CancellationMailAfterDeletionTest extends TestCase
     {
         $this->upload(['op' => 'PATCH', 'type' => 'bookings', 'id' => $this->booking->getKey(), 'data' => ['contact_name' => 'Marie-Eve']]);
         $this->assertDatabaseCount('jobs', 1);
-        $this->upload($this->deletion());
+        $this->program->delete();
 
         $this->work();
 

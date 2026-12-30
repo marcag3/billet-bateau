@@ -91,10 +91,7 @@ class Trip extends Model
      */
     public function isRestorable(): bool
     {
-        $timezone = ProgramTimezone::resolve($this->program);
-        $day = $this->scheduled_departure_at->toImmutable()->setTimezone($timezone)->toDateString();
-
-        return ProgramTimezone::today($this->program) <= $day;
+        return $this->scheduled_departure_at->gte(ProgramTimezone::startOfToday($this->program));
     }
 
     /**

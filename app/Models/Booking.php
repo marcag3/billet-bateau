@@ -199,6 +199,18 @@ class Booking extends Model
     }
 
     /**
+     * Confirmed, or still held for its guest.
+     *
+     * @param  Builder<Booking>  $query
+     */
+    public function scopeNotExpired(Builder $query): void
+    {
+        $query->where(static function (Builder $query): void {
+            $query->whereNull('confirmation_expires_at')->orWhere('confirmation_expires_at', '>', now());
+        });
+    }
+
+    /**
      * Upcoming bookings of a guest that hold seats, in any program.
      *
      * @param  Builder<Booking>  $query
@@ -207,9 +219,7 @@ class Booking extends Model
     {
         $query
             ->forEmail($email)
-            ->where(static function (Builder $query): void {
-                $query->whereNull('confirmation_expires_at')->orWhere('confirmation_expires_at', '>', now());
-            })
+            ->notExpired()
             ->whereHas('trip', static function (Builder $query): void {
                 $query->where('scheduled_departure_at', '>', now());
             });

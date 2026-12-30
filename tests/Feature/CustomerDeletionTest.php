@@ -82,7 +82,10 @@ class CustomerDeletionTest extends TestCase
     public static function waysToLoseABooking(): array
     {
         return [
-            'staff delete the program' => [static fn (self $test) => $test->upload('DELETE', 'programs', $test->program->getKey())],
+            'staff delete the program' => [static function (self $test): void {
+                $test->program->trips()->update(['scheduled_departure_at' => now()->subWeek()]);
+                $test->upload('DELETE', 'programs', $test->program->getKey());
+            }],
             'someone deletes the program in the database' => [static fn (self $test) => DB::delete('DELETE FROM programs WHERE id = ?', [$test->program->getKey()])],
             'someone deletes the booking for good' => [static fn (self $test, Booking $booking) => $booking->forceDelete()],
             'staff correct the address' => [static fn (self $test, Booking $booking) => $test->upload('PATCH', 'bookings', $booking->getKey(), ['contact_email' => 'marie@example.org'])],

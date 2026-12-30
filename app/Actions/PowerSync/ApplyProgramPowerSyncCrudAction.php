@@ -8,6 +8,7 @@ use App\Data\PowerSync\Programs\ProgramPutData;
 use App\Data\PowerSync\Values\SlugNormalizer;
 use App\Enums\ProgramRole;
 use App\Enums\VoyageStatus;
+use App\Models\Booking;
 use App\Models\Program;
 use App\Models\User;
 use App\Models\Voyage;
@@ -18,6 +19,7 @@ use App\Support\ProgramTimezone;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -64,6 +66,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->assertNobodyOnBoard($program);
+        $this->assertNobodyExpected($program);
 
         $previousBannerKey = $program->banner_object_key;
         $program->delete();
@@ -97,12 +100,54 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
             'program' => [trans_choice(
                 'Guests are on board the voyage of :day at :time. In “Voyages”, mark its arrival, or delete it if it never left. Then delete the program again.|Guests are on board :count voyages, the first on :day at :time. In “Voyages”, mark their arrival, or delete those that never left. Then delete the program again.',
                 $departures->count(),
-                [
-                    'day' => ProgramTimezone::formatDay($first, app()->getLocale(), $program),
-                    'time' => ProgramTimezone::formatTime($first, app()->getLocale(), $program),
-                ],
+                $this->dayAndTime($first, $program),
             )],
         ]);
+    }
+
+    /**
+     * A deletion tells no guest, unlike the cancellation of their trip: they would come to the dock. A trip of today that
+     * has not left is only late, and the app still lets staff cancel it. Same rule as `upcomingDepartures()` in
+     * `useCancellationDialogs.ts`. Must run under the lock of the program.
+     *
+     * @throws ValidationException
+     */
+    private function assertNobodyExpected(Program $program): void
+    {
+        $bookings = Booking::query()
+            ->whereBelongsTo($program)
+            ->notExpired()
+            ->whereHas('trip', static fn (Builder $trips) => $trips
+                ->where('scheduled_departure_at', '>=', ProgramTimezone::startOfToday($program))
+                ->whereDoesntHave('voyages', static fn (Builder $voyages) => $voyages
+                    ->whereIn('status', [VoyageStatus::Underway, VoyageStatus::Completed, VoyageStatus::Cancelled])))
+            ->with('trip')
+            ->get();
+
+        if ($bookings->isEmpty()) {
+            return;
+        }
+
+        $first = $bookings->min(static fn (Booking $booking): ?CarbonInterface => $booking->trip?->scheduled_departure_at);
+
+        throw ValidationException::withMessages([
+            'program' => [trans_choice(
+                'A booking is still to come, on :day at :time. First cancel its trip in “Control panel”, to tell the guest. If the trip cannot be cancelled, cancel the booking in “Bookings”. Then delete the program again.|:count bookings are still to come, the first on :day at :time. First cancel your upcoming trips in “Control panel”, to tell the guests. If a trip cannot be cancelled, cancel its bookings in “Bookings”. Then delete the program again.',
+                $bookings->count(),
+                $this->dayAndTime($first, $program),
+            )],
+        ]);
+    }
+
+    /**
+     * @return array{day: string, time: string}
+     */
+    private function dayAndTime(CarbonInterface $instant, Program $program): array
+    {
+        return [
+            'day' => ProgramTimezone::formatDay($instant, app()->getLocale(), $program),
+            'time' => ProgramTimezone::formatTime($instant, app()->getLocale(), $program),
+        ];
     }
 
     protected function patchesExistingRow(string $id): bool

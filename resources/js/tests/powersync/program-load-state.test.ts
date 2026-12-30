@@ -11,6 +11,7 @@ import {
     programLoadState,
     readProgramLoad,
     resetProgramLoad,
+    waitForProgramLoad,
 } from "../../powersync/program-load-state";
 
 /** The status of a device which keeps a subscription to each of these programs. */
@@ -70,6 +71,26 @@ describe("whether the data of the open program are on the device", () => {
         await readProgramLoad(db, "paris");
 
         expect(programLoadState.value).toBe("missing");
+    });
+
+    it("lets a question wait for the rows of a program that was just opened, but not for ever", async () => {
+        vi.useFakeTimers();
+        const isOver = vi.fn();
+        const db = openDevice(statusWith({ paris: false }));
+        await readProgramLoad(db, "paris");
+
+        void waitForProgramLoad().then(isOver);
+        await vi.advanceTimersByTimeAsync(4_900);
+        expect(isOver).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(isOver).toHaveBeenCalledOnce();
+
+        void waitForProgramLoad().then(isOver);
+        applyProgramLoadFromStatus(statusWith({ paris: true }));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(isOver).toHaveBeenCalledTimes(2);
+
+        await waitForProgramLoad();
     });
 
     it("says that a program without any row is loaded once PowerSync has synced it", async () => {
