@@ -156,6 +156,12 @@ class PublicPagePreviewTest extends TestCase
         );
     }
 
+    public function test_a_missing_file_of_the_build_is_not_a_page(): void
+    {
+        $this->get('/build/assets/AppProfilePage-gone.js')->assertNotFound();
+        $this->get('/builders')->assertOk();
+    }
+
     public function test_general_image_exists_at_the_announced_size(): void
     {
         $size = getimagesize(public_path('images/sharing.png'));

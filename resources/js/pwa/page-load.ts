@@ -14,7 +14,7 @@ import {
 type PageLoadFailure = {
     /** The page that was asked for, as `router.push()` takes it. */
     address: string;
-    /** A `ServerUnreachableError` when a connection would be enough. */
+    /** A `ServerUnreachableError` when a connection would be enough, not when the server fails. */
     error: unknown;
 };
 
@@ -27,13 +27,13 @@ const PROBE_TIMEOUT_MS = 5_000;
 export const pageLoadFailure = shallowRef<PageLoadFailure | null>(null);
 
 /**
- * What a load of this address would show: the page of the server, something else that answers in its place, such as an
- * error or the login page of a Wi-Fi, or nothing. Only then does the service worker open the page stored on the device:
+ * What a load of this address would show: the page of the server, its error, something else that answers in its place,
+ * such as the login page of a Wi-Fi, or nothing. Only then does the service worker open the page stored on the device:
  * see `respondWithShell()`. It leaves this request alone, which is not a page load.
  *
  * The browser gives the same error for a script that a new version replaced and for a network that is cut.
  */
-async function askForPage(address: string): Promise<"page" | "other" | "nothing"> {
+async function askForPage(address: string): Promise<"page" | "error" | "other" | "nothing"> {
     try {
         const answer = await askUntilSessionStays(() =>
             fetchFromServer(address, {
@@ -47,7 +47,11 @@ async function askForPage(address: string): Promise<"page" | "other" | "nothing"
             return "nothing";
         }
 
-        return answer.ok && answer.headers.has(APP_PAGE_HEADER) ? "page" : "other";
+        if (!answer.ok) {
+            return "error";
+        }
+
+        return answer.headers.has(APP_PAGE_HEADER) ? "page" : "other";
     } catch {
         return "nothing";
     }
@@ -115,7 +119,7 @@ export function registerLazyChunkReloadHandlers(router: Router): void {
             return;
         }
 
-        if (isAnswering) {
+        if (isAnswering || answer === "error") {
             pageLoadFailure.value = { address: to.fullPath, error };
         } else {
             reportUnreachable(to, error);

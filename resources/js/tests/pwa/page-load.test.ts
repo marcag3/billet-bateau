@@ -91,6 +91,7 @@ describe('a page whose script does not load', () => {
         expect(sessionStorage.getItem(GUARD_KEY)).toBeNull();
         expect(router.currentRoute.value.path).toBe('/programs');
         expect(pwa.pageLoadFailure.value?.address).toBe('/profile');
+        expect(pwa.pageLoadFailure.value?.error).toMatchObject({ name: 'ServerUnreachableError' });
     });
 
     it.each([
@@ -108,6 +109,8 @@ describe('a page whose script does not load', () => {
         expect(location.assign).not.toHaveBeenCalled();
         expect(router.currentRoute.value.path).toBe('/programs');
         expect(pwa.pageLoadFailure.value?.address).toBe('/profile');
+        // Not a missing network: people would look for the trouble in the wrong place.
+        expect(pwa.pageLoadFailure.value?.error).toEqual(chunkError());
     });
 
     it('loads the page that was asked for when the server answers: a new version replaced its script', async () => {

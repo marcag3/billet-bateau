@@ -70,4 +70,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
 Route::get('/programs/{identifier}', [PublicPageController::class, 'program'])->name('public.program');
 
-Route::fallback([PublicPageController::class, 'show'])->name('public.spa');
+// Not for the files of the build: a browser would read the page in place of a script that is gone.
+Route::fallback([PublicPageController::class, 'show'])
+    ->where('fallbackPlaceholder', '(?!build/).*')
+    ->name('public.spa');
