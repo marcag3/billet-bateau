@@ -147,6 +147,54 @@ describe('AppControlAdminTable', () => {
         expect(names()).toEqual(['Julie', 'Sam']);
     });
 
+    describe.each([{ isPhone: false }, { isPhone: true }])('with more rows than a page holds (phone: $isPhone)', ({ isPhone }) => {
+        const season = Array.from({ length: 60 }, (_, index) => ({ id: String(index), name: `Client ${index + 10}` }));
+
+        function openSeason(props: Record<string, unknown> = {}) {
+            const wrapper = mountTable({ isPhone, attachTo: document.body, props: { rows: season, ...props } });
+            const next = () => wrapper.get('.q-table__bottom button:nth-last-child(2)').trigger('click');
+
+            return { wrapper, next, shown: () => wrapper.findAll(isPhone ? 'article' : 'tbody tr').map((row) => /Client \d+/.exec(row.text())?.[0]) };
+        }
+
+        it('draws the first ones, and the next ones on demand', async () => {
+            const { shown, next } = openSeason();
+
+            expect([shown().length, shown()[0]]).toEqual([25, 'Client 10']);
+            await next();
+            expect([shown().length, shown()[0]]).toEqual([25, 'Client 35']);
+        });
+
+        it('has no pager for the rows of a day', () => {
+            const { wrapper, shown } = openSeason({ rows: season.slice(0, 25) });
+
+            expect(shown()).toHaveLength(25);
+            expect(wrapper.find('.q-table__bottom').exists()).toBe(false);
+        });
+
+        it.each([
+            ['a search', { search: 'client' }],
+            ['a filter', { filterValues: ['cancelled'] }],
+        ])('goes back to the first page for %s, but not for a row that another device changed', async (_what, change) => {
+            const { wrapper, shown, next } = openSeason({ filterValues: [] });
+            await next();
+
+            await wrapper.setProps({ rows: [...season], filterValues: [] });
+            expect(shown()[0]).toBe('Client 35');
+
+            await wrapper.setProps(change);
+            expect(shown()[0]).toBe('Client 10');
+        });
+
+        it('moves the focus to a row of another page', async () => {
+            const { wrapper } = openSeason();
+
+            await wrapper.vm.focusRow('59');
+
+            expect(document.activeElement?.getAttribute('aria-label')).toBe('Ouvrir : Client 69');
+        });
+    });
+
     it('does not offer to open rows that have no name', () => {
         const props = { rowName: undefined };
 

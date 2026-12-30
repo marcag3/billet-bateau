@@ -31,6 +31,7 @@
             :columns="tableColumns"
             :no-data-label="noDataLabel"
             :hidden-matches="hiddenMatches"
+            :filter-values="[selectedDateYmd, showAllDates, selectedStatuses]"
             :search-placeholder="t('programsControlAdmin.searchVoyagesPlaceholder')"
             default-sort-column="departure"
             :row-name="voyageRowName"
@@ -89,10 +90,11 @@ import { useLiveQuery } from '../composables/useLiveQuery';
 import { eq } from '@tanstack/db';
 import type { QTableProps } from 'quasar';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { passengersLeaving, voyagesLeaving } from '../powersync/departure-queries';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { formatIsoInTimezone, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from '../composables/useControlDayDateRoute';
-import { choiceFilter, dayFilter, useControlTableSearch } from '../composables/useControlTableSearch';
+import { choiceFilter, dayFilter, useControlTableSearch, useDeparturesToRead } from '../composables/useControlTableSearch';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { tripDisplayStatusLabel } from '../utilities/trip-display-status';
 import { boardedPeople, type Boarding } from '../utilities/boarded-people';
@@ -152,6 +154,9 @@ const {
 
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
+const reading = useDeparturesToRead(dayView);
+const { searchText, departuresToRead } = reading;
+
 const statusFilterOptions = computed(() =>
     VOYAGE_STATUSES.map((status) => ({
         label: tripDisplayStatusLabel(status, t),
@@ -170,18 +175,13 @@ const { data: voyagesRaw } = useLiveQuery(
             return undefined;
         }
 
-        return qb
-            .from({ v: voyagesCol })
-            .leftJoin({ trip: tripsCol }, ({ v, trip }) => eq(v.trip_id, trip.id))
-            .leftJoin({ product: productsCol }, ({ trip, product }) =>
-                eq(trip.product_id, product.id),
-            )
-            .where(({ v }) => eq(v.program_id, pid))
-            .select(({ v, trip, product }) => ({
-                id: v.id,
-                status: v.status,
-                trip_id: v.trip_id,
-                scheduled_departure_at: v.scheduled_departure_at,
+        return voyagesLeaving(qb, { trips: tripsCol, voyages: voyagesCol }, pid, departuresToRead.value)
+            .leftJoin({ product: productsCol }, ({ trip, product }) => eq(trip.product_id, product.id))
+            .select(({ voyage, trip, product }) => ({
+                id: voyage.id,
+                status: voyage.status,
+                trip_id: voyage.trip_id,
+                scheduled_departure_at: voyage.scheduled_departure_at,
                 productName: product.name,
                 tripDepartureAt: trip.scheduled_departure_at,
             }));
@@ -191,28 +191,32 @@ const { data: voyagesRaw } = useLiveQuery(
         powersync.collections.trips,
         powersync.collections.products,
         activeProgramIdRef,
+        departuresToRead,
     ],
 );
 
 const { data: passengersRaw } = useLiveQuery(
     (qb) => {
-        const passengersCol = powersync.collections.passengers.value;
-        const voyagesCol = powersync.collections.voyages.value;
+        const trips = powersync.collections.trips.value;
+        const voyages = powersync.collections.voyages.value;
+        const passengers = powersync.collections.passengers.value;
         const pid = activeProgramIdRef.value.trim();
-        if (!passengersCol || !voyagesCol || pid.length === 0) {
+        if (!trips || !voyages || !passengers || pid.length === 0) {
             return undefined;
         }
-        return qb
-            .from({ p: passengersCol })
-            .innerJoin({ v: voyagesCol }, ({ p, v }) => eq(p.voyage_id, v.id))
-            .where(({ v }) => eq(v.program_id, pid))
-            .select(({ p, v }) => ({
-                id: p.id,
-                voyage_id: v.id,
-                booking_ticket_id: p.booking_ticket_id,
-            }));
+        return passengersLeaving(qb, { trips, voyages, passengers }, pid, departuresToRead.value).select(({ passenger, voyage }) => ({
+            id: passenger.id,
+            voyage_id: voyage.id,
+            booking_ticket_id: passenger.booking_ticket_id,
+        }));
     },
-    [powersync.collections.passengers, powersync.collections.voyages, activeProgramIdRef],
+    [
+        powersync.collections.trips,
+        powersync.collections.voyages,
+        powersync.collections.passengers,
+        activeProgramIdRef,
+        departuresToRead,
+    ],
 );
 
 const passengerCountByVoyageId = computed(() => {
@@ -242,7 +246,8 @@ const voyages = computed((): VoyageTableRow[] | null => {
     );
 });
 
-const { searchText, tableRows, hiddenMatches, noDataLabel } = useControlTableSearch<VoyageTableRow>({
+const { tableRows, hiddenMatches, noDataLabel } = useControlTableSearch<VoyageTableRow>({
+    reading,
     rows: voyages,
     table: useTemplateRef<InstanceType<typeof AppControlAdminTable>>('table'),
     searchableFields: [

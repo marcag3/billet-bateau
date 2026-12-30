@@ -1,6 +1,8 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { tripDepartureMatchesLocalDateYmd } from '../powersync/control-panel-queries';
+import type { DepartureRange } from '../powersync/departure-queries';
 import { findHiddenRows } from '../utilities/control-admin-table-filters';
+import { programDayRange } from '../utilities/program-timezone-datetime';
 import { filterRowsBySearch } from '../utilities/text-search';
 import type { useControlDayDateRoute } from './useControlDayDateRoute';
 
@@ -59,6 +61,28 @@ export function choiceFilter<T>(
     };
 }
 
+/**
+ * What a table reads: the departures of the chosen day only, since a phone takes seconds to read a season, or every date
+ * once a search finds nothing on the day, until staff clear it.
+ */
+export function useDeparturesToRead({
+    selectedDateYmd,
+    showAllDates,
+    programTimezone,
+}: ReturnType<typeof useControlDayDateRoute>) {
+    /** Empty while staff do not search. */
+    const searchText = ref('');
+    const isSearchingEveryDate = ref(false);
+    /** Null for every date. */
+    const departuresToRead = computed((): DepartureRange | null =>
+        showAllDates.value || isSearchingEveryDate.value
+            ? null
+            : programDayRange(selectedDateYmd.value, programTimezone.value),
+    );
+
+    return { searchText, isSearchingEveryDate, departuresToRead };
+}
+
 /** Rows that match the search but that the filters hide, for the table to offer them when it is empty. */
 export type HiddenMatch = {
     text: string;
@@ -71,21 +95,20 @@ export type HiddenMatch = {
 
 /** Searches the rows of a control table through its filters, and beyond them when nothing is left to show. */
 export function useControlTableSearch<T extends ControlTableRow>(options: {
-    /** Empty while staff do not search. A page gives its own to read other rows for a search. */
-    searchText?: Ref<string>;
+    reading: ReturnType<typeof useDeparturesToRead>;
     /** Null until they are loaded. */
     rows: Ref<T[] | null>;
     searchableFields: Array<(row: T) => string | null | undefined>;
     /** Also searched as a phone number, whatever its separators. */
     phoneField?: (row: T) => string | null | undefined;
     filters: ControlTableFilter<T>[];
-    table: Readonly<Ref<{ focusRow: (id: string) => void } | null>>;
+    table: Readonly<Ref<{ focusRow: (id: string) => Promise<void> } | null>>;
     foundLabel: (count: number, reasons: string) => string;
     emptyLabel: () => string;
     notFoundLabel: () => string;
 }) {
     const { rows, searchableFields, phoneField, filters, table } = options;
-    const searchText = options.searchText ?? ref('');
+    const { searchText, isSearchingEveryDate } = options.reading;
     const isSearching = computed(() => searchText.value.trim().length > 0);
 
     const foundRows = computed(
@@ -94,6 +117,14 @@ export function useControlTableSearch<T extends ControlTableRow>(options: {
     const tableRows = computed(
         () => foundRows.value && filters.reduce((kept, filter) => filter.apply(kept), foundRows.value),
     );
+
+    watch([isSearching, tableRows], ([searching, shown]) => {
+        if (!searching) {
+            isSearchingEveryDate.value = false;
+        } else if (shown?.length === 0) {
+            isSearchingEveryDate.value = true;
+        }
+    });
 
     const hiddenMatches = computed((): HiddenMatch[] => {
         if (!isSearching.value || foundRows.value === null || tableRows.value?.length !== 0) {
@@ -130,7 +161,7 @@ export function useControlTableSearch<T extends ControlTableRow>(options: {
             const row = shown && nearestDeparture(shown);
             if (isRevealing && row != null) {
                 isRevealing = false;
-                table.value?.focusRow(row.id);
+                void table.value?.focusRow(row.id);
             }
         },
         { flush: 'post' },
@@ -145,7 +176,7 @@ export function useControlTableSearch<T extends ControlTableRow>(options: {
         }
     });
 
-    return { searchText, tableRows, hiddenMatches, noDataLabel };
+    return { tableRows, hiddenMatches, noDataLabel };
 }
 
 /** The next departure, else the last one. */

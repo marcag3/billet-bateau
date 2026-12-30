@@ -7,17 +7,8 @@
  * @see https://tanstack.com/db/latest/docs/guides/live-queries
  */
 
-import {
-    and,
-    eq,
-    gte,
-    inArray,
-    lt,
-    toArray,
-    type InitialQueryBuilder,
-    type QueryResult,
-} from '@tanstack/db';
-import { queryRef } from './live-query-casts';
+import { eq, inArray, toArray, type InitialQueryBuilder, type QueryResult } from '@tanstack/db';
+import { leavesIn, type DepartureRange } from './departure-queries';
 import { joinTripsWithRelationsFrom, type TripWithRelationsRow } from './joined-queries';
 import type { ControlPanelQueryCollections } from './control-panel-collection-types';
 import { boardedPeople } from '../utilities/boarded-people';
@@ -101,7 +92,7 @@ export function buildProgramTripsJoinedSubquery(
  * The trips whose bookings and passengers a page reads: those that leave between two instants, `to` left out, or
  * these ones. There is no default, because a season is too much for a phone.
  */
-export type TripScope = { from: string; to: string } | { tripIds: string[] };
+export type TripScope = Required<DepartureRange> | { tripIds: string[] };
 
 /**
  * Trips with nested includes: bookings (tickets) and voyages (passengers + pivots).
@@ -115,13 +106,7 @@ export function buildControlPanelTripCardsQuery(
     scope: TripScope,
 ) {
     const programTrips = buildProgramTripsJoinedSubquery(qb, cols, programId).where(({ trip }) =>
-        'tripIds' in scope
-            ? inArray(trip.id, scope.tripIds)
-            : and(
-                  // The collections yield `Date` objects.
-                  gte(queryRef(trip).scheduled_departure_at, new Date(scope.from)),
-                  lt(queryRef(trip).scheduled_departure_at, new Date(scope.to)),
-              ),
+        'tripIds' in scope ? inArray(trip.id, scope.tripIds) : leavesIn(trip, scope),
     );
 
     return qb

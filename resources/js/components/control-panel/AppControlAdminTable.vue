@@ -14,7 +14,7 @@
         :table-row-class-fn="rowClass"
         :binary-state-sort="true"
         :rows-per-page-options="rowsPerPageOptions"
-        :hide-pagination="rowsPerPageOptions.length === 0"
+        :hide-pagination="!hasSeveralPages"
         v-on="rowName ? { rowClick: onRowClick } : {}"
     >
         <template v-if="hiddenMatches.length > 0 && rowName" #no-data>
@@ -118,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, useSlots, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, useSlots, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar, type QTableProps } from 'quasar';
 import type { HiddenMatch } from '../../composables/useControlTableSearch';
@@ -154,15 +154,18 @@ const props = withDefaults(
         rowClass?: (row: TableRow) => string;
         /** Names a row that opens with `rowClick`. Without it, the rows do not open. */
         rowName?: (row: TableRow) => string;
-        /** Without it, every row shows at once. */
+        /** The first one is for a phone, which takes half a minute to draw a season. 0 shows every row. */
         rowsPerPageOptions?: number[];
+        /** What chooses the rows, besides the search: the table goes back to its first page when it changes. */
+        filterValues?: unknown[];
     }>(),
     {
         noDataLabel: '',
         hiddenMatches: () => [],
         searchPlaceholder: '',
         defaultSortColumn: 'departure',
-        rowsPerPageOptions: () => [],
+        rowsPerPageOptions: () => [25, 50, 100],
+        filterValues: () => [],
     },
 );
 
@@ -212,21 +215,36 @@ watch(emptySearchMessage, (message) => {
 
 onUnmounted(() => clearTimeout(announcementTimer));
 
-const table = useTemplateRef<{ $el: HTMLElement }>('table');
-
-/** Moves the focus to the button that opens a row, and scrolls to it. */
-function focusRow(id: string): void {
-    table.value?.$el.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)?.focus();
-}
-
-defineExpose({ focusRow });
+const table = useTemplateRef<{ $el: HTMLElement; filteredSortedRows: readonly TableRow[] }>('table');
 
 const pagination = ref({
     sortBy: props.defaultSortColumn,
     descending: false,
     page: 1,
-    rowsPerPage: props.rowsPerPageOptions[0] ?? 0,
+    rowsPerPage: props.rowsPerPageOptions[0],
 });
+
+const hasSeveralPages = computed(() => (props.rows?.length ?? 0) > props.rowsPerPageOptions[0]);
+
+watch(
+    () => JSON.stringify([search.value, props.filterValues, pagination.value.sortBy, pagination.value.descending]),
+    () => {
+        pagination.value.page = 1;
+    },
+);
+
+/** Moves the focus to the button that opens a row, and scrolls to it. */
+async function focusRow(id: string): Promise<void> {
+    const { rowsPerPage } = pagination.value;
+    const index = table.value?.filteredSortedRows.findIndex((row) => row.id === id) ?? -1;
+    if (index >= 0 && rowsPerPage > 0) {
+        pagination.value.page = Math.floor(index / rowsPerPage) + 1;
+        await nextTick();
+    }
+    table.value?.$el.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)?.focus();
+}
+
+defineExpose({ focusRow });
 
 const sortOptions = computed(() =>
     props.columns

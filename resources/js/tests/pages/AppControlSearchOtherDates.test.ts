@@ -173,11 +173,29 @@ describe.each([
     });
 });
 
-describe('what the bookings page reads', () => {
+it.each([AppControlBookingsPage, AppControlVoyagesPage])('reaches the next departure on the page of the table that holds it', async (page) => {
+    const past = Array.from({ length: 30 }, (_, index) => ({ name: `Julie ${index}`, day: '2026-07-01' }));
+    const { search, click, names } = await openPage(page, [
+        ...past,
+        { name: 'Julie prochaine', day: TOMORROW },
+        { name: 'Alex', day: TODAY },
+    ]);
+
+    await search('julie');
+    await click('Afficher');
+
+    expect(names()).toHaveLength(6);
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('Julie prochaine');
+});
+
+describe.each([
+    { title: 'bookings', page: AppControlBookingsPage },
+    { title: 'voyages', page: AppControlVoyagesPage },
+])('what the page of the $title reads', ({ page }) => {
     it('is the chosen day, even for a search that finds someone there', async () => {
         const { voyagesLeaving } = vi.mocked(departureQueries);
         voyagesLeaving.mockClear();
-        const { search, names } = await openPage(AppControlBookingsPage, [
+        const { search, names } = await openPage(page, [
             { name: 'Alex', day: TODAY },
             { name: 'Alexandra', day: TOMORROW },
         ]);
