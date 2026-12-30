@@ -9,6 +9,7 @@ import type {
     PowerSyncCollectionKey,
     PowerSyncCollections,
 } from "./collection-factories";
+import { formatSyncErrorMessage } from "./sync-error";
 import { whileWriting } from "./writes-in-progress";
 
 /** The local database is closed, not open yet, or already the one of someone else. */
@@ -122,9 +123,65 @@ async function saveInQueue(
             }),
     } as unknown as CommonPowerSyncDatabase;
     const mutations = withProgram(changes.flatMap((transaction) => transaction.mutations), openProgramId);
-    await new PowerSyncTransactor({ database: numbered }).applyTransaction({ mutations } as unknown as Transaction);
+    try {
+        await new PowerSyncTransactor({ database: numbered }).applyTransaction({ mutations } as unknown as Transaction);
+    } catch (error: unknown) {
+        const created = findCreatedElsewhere(error, mutations);
+        throw created === undefined ? error : new RowExistsError(created, { cause: error });
+    }
 
     return actionId;
+}
+
+/** How SQLite refuses an id that is taken. */
+const ROW_EXISTS_PATTERN = /UNIQUE constraint failed: ps_data__(\w+)\.id/;
+
+/** Another tab saved a row with the same id, such as the departure of a trip, before this one received it. */
+class RowExistsError extends Error {
+    public constructor(
+        public readonly created: PendingMutation,
+        options: ErrorOptions,
+    ) {
+        super("Another tab has just created the same row.", options);
+        this.name = "RowExistsError";
+    }
+}
+
+function findCreatedElsewhere(error: unknown, mutations: PendingMutation[]): PendingMutation | undefined {
+    const table = ROW_EXISTS_PATTERN.exec(formatSyncErrorMessage(error))?.[1] as PowerSyncCollectionKey | undefined;
+
+    return (
+        table &&
+        mutations.find(({ type, collection }) => type === "insert" && Object.is(collection, readyCollection(table)))
+    );
+}
+
+/** The row of the other tab is already in the database: only its way to the list of this one is left. */
+const ROW_ARRIVAL_MS = 3_000;
+const ROW_LOOK_INTERVAL_MS = 50;
+
+/**
+ * Runs an action that may create a row whose id is not its own, such as the departure of a trip. When another tab
+ * created it meanwhile, runs it again once this tab has that row: the action then reads it like any other.
+ *
+ * @param save reads all that it needs again each time, and saves with one `writeTogether()`: a refusal leaves nothing
+ */
+export async function againOnceCreated<T>(save: () => Promise<T>): Promise<T> {
+    try {
+        return await save();
+    } catch (error: unknown) {
+        if (!(error instanceof RowExistsError)) {
+            throw error;
+        }
+
+        const { collection, key } = error.created;
+        const deadline = performance.now() + ROW_ARRIVAL_MS;
+        while (!collection.has(key) && performance.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, ROW_LOOK_INTERVAL_MS));
+        }
+
+        return save();
+    }
 }
 
 /**

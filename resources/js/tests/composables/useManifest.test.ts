@@ -204,6 +204,40 @@ describe('boarding', () => {
         expect(notices().map(([type]) => type)).toEqual(['negative', 'positive']);
     });
 
+    describe('when another tab has just created the departure, and this one does not know it yet', () => {
+        /** The database refuses the same departure twice, then the row of the other tab arrives. */
+        function createElsewhere(voyages: ReturnType<typeof onDevice>['collections']['voyages'], status: string): void {
+            saveAction.mockImplementationOnce(async () => {
+                void vi
+                    .waitFor(() => expect(voyages.has('trip-1')).toBe(false))
+                    .then(() => voyages.insert({ id: 'trip-1', trip_id: 'trip-1', status }));
+                throw new Error('UNIQUE constraint failed: ps_data__voyages.id');
+            });
+        }
+
+        it('boards on that departure, once', async () => {
+            const { collections, column } = onDevice();
+            createElsewhere(collections.voyages, 'ready');
+
+            await board(cardWith([alex, sam]));
+
+            expect(column('voyages', 'id')).toEqual(['trip-1']);
+            expect(column('passengers', 'booking_ticket_id')).toEqual(['alex', 'sam']);
+            expect(column('passengers', 'voyage_id')).toEqual(['trip-1', 'trip-1']);
+            expect(notices()).toEqual([['positive', 'programsControl.checkInSuccess']]);
+        });
+
+        it('boards nobody when the other tab cancelled the trip', async () => {
+            const { collections, column } = onDevice();
+            createElsewhere(collections.voyages, 'cancelled');
+
+            await board(cardWith([alex]), [alex]);
+
+            expect(column('passengers', 'id')).toEqual([]);
+            expect(notices()).toEqual([['negative', 'programsControl.departureFinished']]);
+        });
+    });
+
     describe('when another device changed the list meanwhile', () => {
         const passengerOf = (ticketId: string) => ({
             id: `other-${ticketId}`,

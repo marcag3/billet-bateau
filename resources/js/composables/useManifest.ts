@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
-import { readyCollection, writeTogether, type SavedChange, type WriteRow } from '../powersync/local-writes';
+import { againOnceCreated, readyCollection, writeTogether, type SavedChange, type WriteRow } from '../powersync/local-writes';
 import {
     ticketBoardingBlock,
     type ControlPanelBookingTicketRow,
@@ -35,9 +35,12 @@ export function useManifest() {
     const { confirmBooking, createWalkInBooking } = useBookingAdminCrud();
     const { voyageFieldsOf, insertVoyage } = useControlVoyageAdminOps();
 
-    const saveInTurn: typeof saveAndAnnounce = (save, announcement) => inSeatTurn(() => saveAndAnnounce(save, announcement));
+    // The turn is the one of this tab: another one may create the departure of the same trip meanwhile.
+    const saveInTurn: typeof saveAndAnnounce = (save, announcement) =>
+        inSeatTurn(() => saveAndAnnounce(() => againOnceCreated(save), announcement));
 
-    const saveInTurnUntilOver: typeof saveUntilOver = (save, announcement) => inSeatTurn(() => saveUntilOver(save, announcement));
+    const saveInTurnUntilOver: typeof saveUntilOver = (save, announcement) =>
+        inSeatTurn(() => saveUntilOver(() => againOnceCreated(save), announcement));
 
     /** @param block Of `voyageActionBlock()`. */
     function assertPossible(block: string | null): void {
