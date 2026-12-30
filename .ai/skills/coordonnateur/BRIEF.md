@@ -12,7 +12,7 @@ The output of a command is cut at about 60 KB: read one page of a diff per comma
 
 A product decision that the ticket and the prompt leave open and that would be costly to reverse: stop, and report the question with options. Take the smaller ones and list them in your report.
 
-For a group, each ticket gets its own commit, and the group gets one pass in the app and one full check. A small ticket ends where its text ends: fix the case it names, and put its neighbours in the report. One that turns out larger than about 20 minutes leaves the group: say so in the report, with what you found.
+For a group, each ticket gets its own commit, and the group gets one pass in the app and one full check. A small ticket ends where its text ends: fix the case it names, and put its neighbours in the report. Two cases are never neighbours, and belong to the ticket: one that your change creates, and one of the class that you named in the design you chose. One that turns out larger than about 20 minutes leaves the group: say so in the report, with what you found.
 
 ## 1. Implement, test first
 
@@ -24,12 +24,13 @@ For a group, each ticket gets its own commit, and the group gets one pass in the
 - When you change or remove a sentence, a rule or the shape of a query, search both `tests` and `resources/js/tests` for it: the old ones still expect it, often in the other language.
 - An upload payload may gain an optional field that old queued writes leave out. Any other change of its shape needs the user: stop and report.
 - Where your change reads, waits, then writes, ask what happens when another device, another tab or another person changes the same rows in between, or when the answer comes late. Test it: `tests/Support/RunsSimultaneousRequests.php` stops a request in the middle while another one runs.
+- Think of the next person on the same device or in the same browser: what they see, and what they send in the name of the one before.
 - Think of the devices that stayed offline with an old queue, of the existing rows that break a new rule and must stay editable, and of staff and guests, who do not see the same screens.
 - After you edit the sync config, restart `powersync`. Run a new migration on the local database.
 
 ## 2. Try it
 
-Try what is visible in the app, at desktop and phone size, after reading `docs/agents/offline-testing.md`: a scenario by default, with the keyboard too. The local database is disposable: change it freely, and leave it as `composer fresh` makes it when you are done. Whatever you could not try goes in the report.
+Try what is visible in the app, at desktop and phone size, after reading `docs/agents/offline-testing.md`: a scenario by default, with the keyboard too. Read the real names of the buttons on the page before you write the scenario. A click that Chromium cannot make is a defect of the app until you prove otherwise. The local database is disposable: change it freely, and leave it as `composer fresh` makes it when you are done. Whatever you could not try goes in the report.
 
 When you reorganize code and people must notice nothing, play the same probe on both versions with `docs/agents/compare.sh <base> <probe.php|probe.ts>`: its header says how to write the probe.
 
@@ -38,7 +39,7 @@ When you reorganize code and people must notice nothing, play the same probe on 
 - While you iterate, run only the affected tests, and ESLint on the files you changed: many rules of this project are there. The full check comes once, on the commit.
 - Review your diff once for scope and leftovers.
 - Commit by explicit path, and leave the files you did not change as they are, without a stash. One commit, or a few that each stand alone, with `(#<ticket>)` at the end of the subject and the `Deploy:` trailers, if any, and the attribution line of the prompt at the end of the message.
-- Run `docs/agents/check-commit.sh` on the host, in the foreground with a timeout of 10 minutes, and fix what fails until it ends with « OK »: it runs `composer check` and, if needed, the whole PHP suite on your last commit, in 1 to 3 minutes. Your report comes after its result.
+- Run `docs/agents/check-commit.sh` on the host, chained to the commit with `&&` (a hook may refuse it), with `run_in_background`, and wait for its notification. It runs `composer check` and, if needed, the whole PHP suite on your last commit, in 1 to 4 minutes. Fix what fails until it ends with « OK »: your report comes after its result.
 
 ## 4. Report
 

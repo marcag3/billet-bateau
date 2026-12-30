@@ -40,6 +40,8 @@ Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send 
 
 What the server never deletes because another row uses it is in `DELETION_RULES`, on the device too: a page says why in place of its button (`useDeletionBlocks()`), and `deleteUnused()` checks again at the click. Keep it like the appliers.
 
+A row shows a change before the device has saved it, and the device may still take it back. A form follows its row with `useSavedValues()` or `useFollowedRow()`, and saves only `changesOf()`. What a form locks, hides or closes because of its row reads `useSettledRow()`. A check before a write reads the row itself. An action that may create a row whose id is not its own, such as a departure, runs in `againOnceCreated()`: another tab may create it first.
+
 ## Runtime
 
 - In dev, `deploy/config/powersync` is bind-mounted. After you edit the sync config, run `docker compose restart powersync`.
@@ -77,7 +79,7 @@ PHP, Composer and npm run inside the `laravel.test` container. These instruction
 
 Before every push, `composer check` must pass, along with the PHP tests your change affects. It runs Pint, PHPStan, typecheck, ESLint, knip (unused files and exports) and Vitest without changing a file, and its final table shows which one failed.
 
-A pre-commit hook (`.githooks/pre-commit`) runs the typecheck and ESLint on what is committed, in 15 seconds, and refuses a commit that fails. `composer setup` turns it on. Vitest and the PHP tests are yours to run before the commit: read their result first.
+A pre-commit hook (`.githooks/pre-commit`) runs the typecheck and ESLint on what is committed, in 15 seconds, and refuses a commit that fails. Another one refuses a `Deploy:` line that git would not list. `composer setup` turns them on. Vitest and the PHP tests are yours to run before the commit: read their result first.
 
 When another session has changes in the tree, they can fail these checks or hide a failure. `docs/agents/check-commit.sh`, run on the host, does the same checks and the PHP suite on a clean copy of the last commit, and remembers a success for a day.
 
