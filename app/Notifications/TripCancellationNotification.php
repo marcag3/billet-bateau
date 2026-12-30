@@ -3,10 +3,10 @@
 namespace App\Notifications;
 
 use App\Models\Booking;
-use App\Notifications\Concerns\KeepsLetter;
 use App\Notifications\Concerns\OutlivesItsBooking;
 use App\Support\BookingMail;
 use App\Support\BookingMailFormatter;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -14,13 +14,9 @@ use Illuminate\Notifications\Notification;
 /**
  * Staff cancelled the trip. When only the booking is cancelled, its guest gets {@see BookingCancellationNotification}.
  */
-class TripCancellationNotification extends Notification implements KeepsLetter, ShouldQueueAfterCommit
+class TripCancellationNotification extends Notification implements ShouldBeEncrypted, ShouldQueueAfterCommit
 {
     use OutlivesItsBooking;
-
-    public function __construct(
-        public ?Booking $booking,
-    ) {}
 
     protected function isStillTrue(Booking $booking): bool
     {

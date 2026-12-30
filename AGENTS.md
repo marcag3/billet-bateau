@@ -32,7 +32,7 @@ The entries of one action of staff share a `tx_id`, because the client writes th
 
 Each request of the staff app, the exchanges of PowerSync included, names the owner of the local data (`X-Local-Data-Owner`). `EnsureLocalDataOwner` refuses the whole request with a 409 when the session belongs to someone else, who may have signed in from another tab: the queue stays on the device, and the client follows the new session.
 
-Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send turns a mail outage into a failed upload. An email that its guest must get even when the program is deleted meanwhile, such as a cancellation, is a `KeepsLetter`.
+Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send turns a mail outage into a failed upload. An email that its guest must get even when the program is deleted meanwhile, such as a cancellation, uses `OutlivesItsBooking`.
 
 ## Telling staff
 

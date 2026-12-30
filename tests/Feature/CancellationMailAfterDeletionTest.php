@@ -17,12 +17,14 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Mime\Email;
 use Tests\TestCase;
@@ -97,7 +99,7 @@ class CancellationMailAfterDeletionTest extends TestCase
         // Its page is gone.
         $this->assertStringNotContainsString('harbor-tours', (string) $mail->getHtmlBody());
         $this->assertStringContainsString('METHOD:CANCEL', $mail->getAttachments()[0]->getBody());
-        $this->assertNothingIsLeftOfTheGuest();
+        $this->assertDatabaseCount('jobs', 0);
     }
 
     /**
@@ -157,14 +159,40 @@ class CancellationMailAfterDeletionTest extends TestCase
         $this->work();
 
         $this->assertStringContainsString('Marie-Eve', (string) $this->sentMails()->sole()->getTextBody());
-        $this->assertNothingIsLeftOfTheGuest();
+        $this->assertDatabaseCount('jobs', 0);
     }
 
-    public function test_an_email_that_never_leaves_forgets_what_it_says(): void
+    /**
+     * It is not encrypted, and has the booking alone: serialization leaves out a letter that is null.
+     */
+    #[TestWith([false, 1], 'its booking is there')]
+    #[TestWith([true, 0], 'its booking is deleted')]
+    public function test_a_job_queued_before_letters_existed_still_runs(bool $isDeleted, int $emails): void
+    {
+        $this->upload($this->tripCancellation());
+        $payload = json_decode((string) DB::table('jobs')->value('payload'), true);
+        $job = unserialize(Crypt::decrypt($payload['data']['command']));
+        (new ReflectionProperty($job->notification, 'letter'))->setValue($job->notification, null);
+        $job->shouldBeEncrypted = false;
+        $payload['data']['command'] = serialize($job);
+        $this->assertStringNotContainsString('letter', $payload['data']['command']);
+        DB::table('jobs')->update(['payload' => json_encode($payload)]);
+        if ($isDeleted) {
+            $this->upload($this->deletion());
+        }
+
+        $this->work();
+
+        $this->assertCount($emails, $this->sentMails());
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+    }
+
+    public function test_an_email_that_never_leaves_names_nobody_in_clear_and_goes_after_a_week(): void
     {
         $this->upload($this->tripCancellation());
         $this->upload($this->deletion());
-        $this->assertStringNotContainsString('Marie', DB::table('jobs')->value('payload'));
+        $this->assertStringNotContainsStringIgnoringCase('marie', DB::table('jobs')->value('payload'));
         Mail::extend('down', static fn () => throw new RuntimeException('The mail server is down.'));
         config(['mail.mailers.down' => ['transport' => 'down'], 'mail.default' => 'down']);
 
@@ -174,26 +202,14 @@ class CancellationMailAfterDeletionTest extends TestCase
         }
 
         $this->assertDatabaseCount('failed_jobs', 1);
-        $this->assertStringNotContainsString('Marie', DB::table('failed_jobs')->get()->toJson());
-        $this->assertNothingIsLeftOfTheGuest();
+        $this->assertStringNotContainsStringIgnoringCase('marie', DB::table('failed_jobs')->get()->toJson());
 
-        // The address stays with the failure, for a week.
         $prune = $this->scheduledPrune();
         Artisan::call(Str::after((string) $prune->command, "'artisan' "));
         $this->assertDatabaseCount('failed_jobs', 1);
         $this->travel(8)->days();
         Artisan::call(Str::after((string) $prune->command, "'artisan' "));
         $this->assertDatabaseCount('failed_jobs', 0);
-    }
-
-    /**
-     * Nothing waits in the queue, nor for it.
-     */
-    private function assertNothingIsLeftOfTheGuest(): void
-    {
-        $this->assertDatabaseCount('jobs', 0);
-        $kept = array_filter(array_keys(Cache::store('array')->getStore()->all()), static fn (string $key): bool => str_contains($key, 'letter|'));
-        $this->assertSame([], $kept);
     }
 
     /**

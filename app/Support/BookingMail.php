@@ -4,7 +4,7 @@ namespace App\Support;
 
 use App\Enums\BookingCancelledBy;
 use App\Models\Booking;
-use App\Notifications\Concerns\KeepsLetter;
+use App\Notifications\Concerns\OutlivesItsBooking;
 use App\Support\Bookings\BookingSnapshot;
 use App\Support\Bookings\GuestBookingRights;
 use App\Support\Calendar\BookingIcsGenerator;
@@ -62,21 +62,15 @@ final class BookingMail
             return false;
         }
 
-        $notification->locale(AppLocale::normalize($booking->contact_locale));
-
-        if ($notification instanceof KeepsLetter) {
-            // Without it, the email still leaves as long as the booking is there.
-            rescue(static fn () => $notification->keepLetter());
-        }
-
-        Notifications::route('mail', $booking->contact_email)->notify($notification);
+        Notifications::route('mail', $booking->contact_email)
+            ->notify($notification->locale(AppLocale::normalize($booking->contact_locale)));
 
         return true;
     }
 
     /**
      * Loads at once what the emails read, for a list whose emails are written right away, as reminders are, or a
-     * cancellation ({@see KeepsLetter}). The queue reads each booking anew: before another email, this is useless.
+     * cancellation ({@see OutlivesItsBooking}). The queue reads each booking anew: before another email, this is useless.
      *
      * @param  Collection<int, Booking>  $bookings
      */

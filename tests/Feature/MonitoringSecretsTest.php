@@ -2,7 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BookingCancelledBy;
+use App\Models\Booking;
+use App\Models\Trip;
 use App\Models\User;
+use App\Notifications\BookingCancellationNotification;
+use App\Support\BookingMail;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
@@ -13,6 +18,7 @@ use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Laravel\Telescope\Contracts\EntriesRepository;
 use Laravel\Telescope\EntryType;
@@ -252,6 +258,55 @@ class MonitoringSecretsTest extends TestCase
         Telescope::store($this->app->make(EntriesRepository::class));
 
         $this->assertSame('Failed on /invite/[Filtered]', $this->telescopeEntry(EntryType::JOB)['exception']['message']);
+    }
+
+    /**
+     * The job carries what the email says, for when its booking is deleted before it leaves.
+     */
+    public function test_records_a_cancellation_email_that_fails_without_what_it_says(): void
+    {
+        $name = Str::random(20);
+        $this->failToSendACancellation($this->cancelledBooking($name));
+
+        $this->assertMonitoringHoldsNone([$name]);
+    }
+
+    /**
+     * Telescope keeps the whole job of a tag that someone monitors.
+     */
+    public function test_a_monitored_job_of_a_cancellation_is_recorded_without_its_letter(): void
+    {
+        $booking = $this->cancelledBooking('Marie');
+        $entries = $this->app->make(EntriesRepository::class);
+        $entries->monitor([Booking::class.':'.$booking->getKey()]);
+        $entries->loadMonitoredTags();
+
+        $this->failToSendACancellation($booking);
+
+        $job = DB::table('telescope_entries')->where('type', EntryType::JOB)->sole()->content;
+        $this->assertStringContainsString('BookingCancellationNotification', $job);
+        $this->assertStringNotContainsString('introLines', $job);
+    }
+
+    private function cancelledBooking(string $name): Booking
+    {
+        return Booking::factory()->forTrip(Trip::factory()->create(['scheduled_departure_at' => now()->addWeek()]))->create([
+            'contact_name' => $name, 'contact_email' => self::EMAIL, 'deleted_at' => now(), 'cancelled_by' => BookingCancelledBy::Staff,
+        ]);
+    }
+
+    private function failToSendACancellation(Booking $booking): void
+    {
+        Mail::extend('down', static fn () => throw new RuntimeException('The mail server is down.'));
+        config(['mail.mailers.down' => ['transport' => 'down'], 'mail.default' => 'down']);
+
+        try {
+            BookingMail::send($booking, new BookingCancellationNotification($booking));
+            $this->fail('The email left.');
+        } catch (RuntimeException $exception) {
+            report($exception);
+        }
+        Telescope::store($this->app->make(EntriesRepository::class));
     }
 
     /**
