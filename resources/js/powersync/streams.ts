@@ -18,8 +18,12 @@ let programScopeUnsubscribe: null | (() => void) = null;
 
 let programScopeAttachSeq = 0;
 
-/** Leaves the open program. `user_scope` has no subscription here: `auto_subscribe` makes it. */
+/**
+ * Leaves the open program, even if its subscription has not arrived yet. `user_scope` has no subscription here:
+ * `auto_subscribe` makes it.
+ */
 export function detachProgramScopeStream(): void {
+    programScopeAttachSeq += 1;
     const unsubscribe = programScopeUnsubscribe;
     programScopeUnsubscribe = null;
 
@@ -31,7 +35,7 @@ export function detachProgramScopeStream(): void {
 }
 
 function subscribeToProgram(db: PowerSyncDatabase, programId: string): void {
-    const attachSeq = ++programScopeAttachSeq;
+    const attachSeq = programScopeAttachSeq;
 
     void db
         .syncStream(PROGRAM_SCOPE_STREAM, { program_id: programId })
