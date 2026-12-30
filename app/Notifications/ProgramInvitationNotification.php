@@ -2,20 +2,21 @@
 
 namespace App\Notifications;
 
+use App\Actions\SendProgramInvitationAction;
 use App\Models\ProgramInvitation;
 use App\Support\BookingMailFormatter;
 use App\Support\ProgramTimezone;
-use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
+/**
+ * Not queueable: it holds a token. {@see SendProgramInvitationAction} is the job.
+ */
 class ProgramInvitationNotification extends Notification
 {
-    use Queueable;
-
     public function __construct(
         public ProgramInvitation $invitation,
-        public string $plainToken,
+        #[\SensitiveParameter] public string $plainToken,
     ) {}
 
     /**

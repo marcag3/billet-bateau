@@ -8,17 +8,18 @@ use App\Models\User;
 use App\Notifications\ProgramInvitationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Events\JobQueueing;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
+use Tests\Support\SendsQueuedEmails;
 use Tests\TestCase;
 
 class ProgramInvitationTest extends TestCase
 {
     use RefreshDatabase;
+    use SendsQueuedEmails;
 
     public function test_non_owner_cannot_create_invitation(): void
     {
@@ -66,17 +67,41 @@ class ProgramInvitationTest extends TestCase
 
     public function test_the_invitation_is_kept_while_the_mail_server_is_down_and_its_email_leaves_later(): void
     {
-        config(['queue.default' => 'database', 'mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1]);
+        $this->stopMailServer();
         $this->invite('new-admin@example.com')->assertCreated();
-
         $this->assertDatabaseCount('jobs', 1);
-        $this->assertDoesNotMatchRegularExpression('/\b[A-Za-z0-9]{64}\b/', (string) DB::table('jobs')->value('payload'), 'The queue holds no token.');
+        $this->assertQueueHoldsNoToken();
 
-        Notification::fake();
-        Artisan::call('queue:work', ['--once' => true]);
+        // An outage of four hours.
+        $start = now();
+        while ($start->diffInHours(now()) < 4) {
+            $this->runDueJobs();
+            $this->assertDatabaseCount('jobs', 1);
+            $this->travel(10)->minutes();
+        }
+        $this->assertGreaterThan(3, DB::table('jobs')->value('attempts'));
+
+        $this->startMailServer();
+        $this->travel(1)->hours();
+        $this->runDueJobs();
 
         $this->assertDatabaseEmpty('jobs');
-        $this->getJson('/invite/'.$this->sentToken())->assertOk()->assertJsonPath('data.email', 'new-admin@example.com');
+        [$email] = $this->emailsTo('new-admin@example.com');
+        $token = $this->tokenIn($email, '~/app/invite/([A-Za-z0-9]{64})~');
+        $this->getJson("/invite/{$token}")->assertOk()->assertJsonPath('data.email', 'new-admin@example.com');
+    }
+
+    public function test_an_invitation_of_a_program_deleted_before_its_email_leaves_sends_nothing(): void
+    {
+        config(['queue.default' => 'database']);
+        $this->invite('new-admin@example.com')->assertCreated();
+        Program::query()->sole()->delete();
+
+        $this->runDueJobs();
+
+        $this->assertDatabaseEmpty('jobs');
+        $this->assertDatabaseEmpty('failed_jobs');
+        $this->assertSame([], $this->emailsTo('new-admin@example.com'));
     }
 
     public function test_an_invitation_revoked_before_its_email_leaves_sends_nothing(): void
@@ -86,7 +111,7 @@ class ProgramInvitationTest extends TestCase
         $this->invite('new-admin@example.com')->assertCreated();
         ProgramInvitation::query()->sole()->update(['revoked_at' => now()]);
 
-        Artisan::call('queue:work', ['--once' => true]);
+        $this->runDueJobs();
 
         $this->assertDatabaseEmpty('jobs');
         Notification::assertNothingSent();
@@ -415,17 +440,5 @@ class ProgramInvitationTest extends TestCase
         $program->users()->attach($owner, ['role' => 'owner']);
 
         return $this->actingAs($owner)->postJson("/api/programs/{$program->id}/invitations", ['email' => $email]);
-    }
-
-    private function sentToken(): string
-    {
-        $token = '';
-        Notification::assertSentOnDemand(ProgramInvitationNotification::class, function (ProgramInvitationNotification $notification) use (&$token): bool {
-            $token = $notification->plainToken;
-
-            return true;
-        });
-
-        return $token;
     }
 }

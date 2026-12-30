@@ -15,15 +15,9 @@ use Illuminate\Validation\ValidationException;
 
 class ProgramInvitationAcceptController extends Controller
 {
-    public static function hashToken(string $token): string
-    {
-        return hash('sha256', $token);
-    }
-
     public function show(string $token): JsonResponse
     {
-        $hash = self::hashToken($token);
-        $invitation = ProgramInvitation::query()->where('token_hash', $hash)->with('program')->first();
+        $invitation = ProgramInvitation::findByToken($token);
 
         if ($invitation === null) {
             return response()->json([
@@ -65,8 +59,7 @@ class ProgramInvitationAcceptController extends Controller
 
     public function accept(AcceptProgramInvitationRequest $request, string $token): JsonResponse
     {
-        $hash = self::hashToken($token);
-        $invitation = ProgramInvitation::query()->where('token_hash', $hash)->with('program')->first();
+        $invitation = ProgramInvitation::findByToken($token);
 
         if ($invitation === null) {
             throw ValidationException::withMessages([

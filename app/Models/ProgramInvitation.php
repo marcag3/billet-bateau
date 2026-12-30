@@ -43,6 +43,16 @@ class ProgramInvitation extends Model
         ];
     }
 
+    public static function findByToken(#[\SensitiveParameter] string $token): ?self
+    {
+        return self::query()->where('token_hash', self::hashToken($token))->with('program')->first();
+    }
+
+    public static function hashToken(#[\SensitiveParameter] string $token): string
+    {
+        return hash('sha256', $token);
+    }
+
     /** @return BelongsTo<Program, $this> */
     public function program(): BelongsTo
     {

@@ -47,7 +47,7 @@ class ProgramInvitationController extends Controller
                 'email' => $email,
                 'role' => ProgramRole::Admin->value,
                 // Of a token that nobody has: the job creates the one of the link.
-                'token_hash' => hash('sha256', Str::random(64)),
+                'token_hash' => ProgramInvitation::hashToken(Str::random(64)),
                 'expires_at' => now()->addDays(7),
             ]);
 
