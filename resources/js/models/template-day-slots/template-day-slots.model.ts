@@ -14,19 +14,11 @@ export interface CreateTemplateDaySlotParams {
     internalNotes: string | null;
 }
 
-export interface PatchTemplateDaySlotParams {
-    departureTime?: string;
-    product?: SlotProduct;
-    ticketSetup?: string | null;
-    internalNotes?: string | null;
-    sortOrder?: number;
-}
-
 /**
  * The product decides of the trips. The other columns are a copy from when it was chosen: devices that still
  * run an older app read them, and they describe the slot once its product is deleted.
  */
-function productColumns(product: SlotProduct) {
+export function productColumns(product: SlotProduct) {
     return {
         product_id: product.id,
         capacity: product.capacity,
@@ -50,35 +42,6 @@ export async function createTemplateDaySlotRow(
             ...productColumns(params.product),
             ticket_setup: params.ticketSetup,
             internal_notes: params.internalNotes,
-        }),
-    );
-}
-
-/**
- * Update an existing template day slot row.
- */
-export async function patchTemplateDaySlotRow(
-    id: string,
-    params: PatchTemplateDaySlotParams,
-): Promise<SavedChange> {
-    return writeLocally("template_day_slots", (templateDaySlots) =>
-        templateDaySlots.update(id, (draft) => {
-            if (params.departureTime !== undefined) {
-                draft.departure_time = params.departureTime;
-            }
-            // Without a new product, the server would read a change of these columns as one from an older app.
-            if (params.product !== undefined && params.product.id !== draft.product_id) {
-                Object.assign(draft, productColumns(params.product));
-            }
-            if (params.ticketSetup !== undefined) {
-                draft.ticket_setup = params.ticketSetup;
-            }
-            if (params.internalNotes !== undefined) {
-                draft.internal_notes = params.internalNotes;
-            }
-            if (params.sortOrder !== undefined) {
-                draft.sort_order = params.sortOrder;
-            }
         }),
     );
 }

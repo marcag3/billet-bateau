@@ -18,7 +18,8 @@ const mocks = vi.hoisted(() => ({
     actualCrud: undefined as unknown as () => ReturnType<typeof useBookingAdminCrud>,
     context: {} as Record<string, unknown>,
     updateBooking: vi.fn(),
-    updateBookingTicket: vi.fn(),
+    restoreBooking: vi.fn(),
+    updateTicketAnswers: vi.fn(),
     confirmBooking: vi.fn(),
     notify: vi.fn(),
     confirm: vi.fn(),
@@ -41,7 +42,8 @@ vi.mock('../../composables/useBookingAdminCrud', async (importOriginal) => {
     const useBookingAdminCrud = () => ({
         ...original.useBookingAdminCrud(),
         updateBooking: mocks.updateBooking,
-        updateBookingTicket: mocks.updateBookingTicket,
+        restoreBooking: mocks.restoreBooking,
+        updateTicketAnswers: mocks.updateTicketAnswers,
         confirmBooking: mocks.confirmBooking,
     });
     return { ...original, useBookingAdminCrud };
@@ -143,7 +145,7 @@ describe('useControlBookingEditForm', () => {
         expect(mocks.updateBooking).toHaveBeenCalledWith(
             expect.any(Function),
             'booking-1',
-            { contactName: 'Alicia' },
+            { contact_name: 'Alicia' },
         );
     });
 
@@ -157,7 +159,7 @@ describe('useControlBookingEditForm', () => {
         expect(mocks.updateBooking).toHaveBeenCalledWith(
             expect.any(Function),
             'booking-1',
-            { contactName: 'Alicia' },
+            { contact_name: 'Alicia' },
         );
 
         mocks.updateBooking.mockClear();
@@ -169,10 +171,10 @@ describe('useControlBookingEditForm', () => {
 
     it('has nothing left to save after a phone number and a name pasted with invisible marks', async () => {
         const { bookings } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
-        mocks.updateBooking.mockImplementationOnce((_write: unknown, id: string, saved: { contactPhone: string; contactName: string }) => {
+        mocks.updateBooking.mockImplementationOnce((_write: unknown, id: string, saved: { contact_phone: string; contact_name: string }) => {
             bookings.value.update(id, (draft) => {
-                draft.contact_phone = saved.contactPhone;
-                draft.contact_name = saved.contactName;
+                draft.contact_phone = saved.contact_phone;
+                draft.contact_name = saved.contact_name;
             });
         });
         const form = await mountForm();
@@ -186,7 +188,7 @@ describe('useControlBookingEditForm', () => {
         expect(mocks.updateBooking).toHaveBeenCalledWith(
             expect.any(Function),
             'booking-1',
-            expect.objectContaining({ contactPhone: '514 555-1234', contactName: 'Zoé Roy' }),
+            expect.objectContaining({ contact_phone: '514 555-1234', contact_name: 'Zoé Roy' }),
         );
         expect(form.contactName.value).toBe('Zoé Roy');
         expect(form.contactPhone.value).toBe('514 555-1234');
@@ -203,7 +205,7 @@ describe('useControlBookingEditForm', () => {
         expect(mocks.updateBooking).toHaveBeenCalledWith(
             expect.any(Function),
             'booking-1',
-            expect.objectContaining({ contactEmail: null, contactPhone: null }),
+            expect.objectContaining({ contact_email: null, contact_phone: null }),
         );
     });
 
@@ -329,7 +331,7 @@ describe('useControlBookingEditForm', () => {
 
             await mocks.confirm.mock.lastCall?.[0].onOk();
 
-            expect(mocks.updateBooking).not.toHaveBeenCalled();
+            expect(mocks.restoreBooking).not.toHaveBeenCalled();
             expect(mocks.notify.mock.lastCall?.[0].message).toBe('programsControl.capacityFull');
         });
 
@@ -350,6 +352,25 @@ describe('useControlBookingEditForm', () => {
             expect(mocks.updateBooking).not.toHaveBeenCalled();
             expect(mocks.notify.mock.lastCall?.[0].message).toBe('programsControl.capacityFull');
         });
+    });
+
+    it('moves and restores a cancelled booking as one change, that staff vouch for', async () => {
+        mocks.updateBooking.mockImplementationOnce(mocks.actualCrud().updateBooking);
+        const { bookings } = mocks.context.collections as Record<string, ReturnType<typeof collectionOf>>;
+        bookings.value.delete('booking-2');
+        bookings.value.update('booking-1', (draft) => {
+            Object.assign(draft, { deleted_at: '2026-06-15T12:00:00Z', cancelled_by: 'staff', confirmation_expires_at: '2026-06-15T12:00:00Z' });
+        });
+        const form = await mountForm();
+        form.tripId.value = 'trip-2';
+        await flushPromises();
+        saveAction.mockClear();
+        await form.onSaveSubmit();
+
+        const changesOfBooking = saveAction.mock.lastCall![0].filter(({ key }) => key === 'booking-1');
+        expect(changesOfBooking.map(({ changes }) => changes)).toEqual([
+            { trip_id: 'trip-2', deleted_at: null, cancelled_by: null, confirmation_expires_at: null },
+        ]);
     });
 
     describe('at the same time as a boarding on this device', () => {
@@ -376,7 +397,7 @@ describe('useControlBookingEditForm', () => {
         /** The boarding starts once the seats are counted, before the booking is written. */
         async function boardDuringWrite(act: () => Promise<unknown>, boardGuest: () => Promise<unknown>) {
             let boarding: Promise<unknown> | undefined;
-            for (const write of [mocks.updateBooking, mocks.confirmBooking]) {
+            for (const write of [mocks.updateBooking, mocks.restoreBooking, mocks.confirmBooking]) {
                 const actual = write.getMockImplementation()!;
                 write.mockImplementation((...args: unknown[]) => {
                     boarding ??= boardGuest();
@@ -394,8 +415,9 @@ describe('useControlBookingEditForm', () => {
         }
 
         beforeEach(() => {
-            const { updateBooking, confirmBooking } = mocks.actualCrud();
+            const { updateBooking, restoreBooking, confirmBooking } = mocks.actualCrud();
             mocks.updateBooking.mockImplementation(updateBooking);
+            mocks.restoreBooking.mockImplementation(restoreBooking);
             mocks.confirmBooking.mockImplementation(confirmBooking);
             table('water_routes').insert({ id: 'route-1', name: 'Boucle' });
             table('products').update('product-1', (draft) => {
@@ -849,9 +871,9 @@ describe('useControlBookingEditForm', () => {
     });
 
     it('saves the booking and the answers of its tickets as one action, or nothing', async () => {
-        const { updateBooking, updateBookingTicket } = mocks.actualCrud();
+        const { updateBooking, updateTicketAnswers } = mocks.actualCrud();
         mocks.updateBooking.mockImplementationOnce(updateBooking).mockImplementationOnce(updateBooking);
-        mocks.updateBookingTicket.mockImplementation(updateBookingTicket);
+        mocks.updateTicketAnswers.mockImplementation(updateTicketAnswers);
         const { programs, bookings, booking_tickets: tickets } = mocks.context.collections as Record<
             string,
             ReturnType<typeof collectionOf>
@@ -914,16 +936,16 @@ describe('useControlBookingEditForm', () => {
         }
 
         beforeEach(async () => {
-            const { updateBooking, updateBookingTicket } = mocks.actualCrud();
+            const { updateBooking, updateTicketAnswers } = mocks.actualCrud();
             mocks.updateBooking.mockImplementation(updateBooking);
-            mocks.updateBookingTicket.mockImplementation(updateBookingTicket);
+            mocks.updateTicketAnswers.mockImplementation(updateTicketAnswers);
             await setQuestions(['Swim?', 'Allergies?']);
             await setAnswers('ticket-1', { 'Swim?': 'Yes', 'Allergies?': 'Nuts' });
             await setAnswers('ticket-2', { 'Swim?': 'Yes', 'Allergies?': 'Nuts' });
         });
         afterEach(() => {
             mocks.updateBooking.mockReset();
-            mocks.updateBookingTicket.mockReset();
+            mocks.updateTicketAnswers.mockReset();
         });
 
         it('stay as they were typed when the device refuses them, and the next try saves them', async () => {
@@ -1169,13 +1191,13 @@ describe('useControlBookingEditForm', () => {
         form.contactName.value = 'Alicia';
         await form.onSaveSubmit();
         expect(mocks.updateBooking).toHaveBeenCalledTimes(1);
-        expect(mocks.updateBookingTicket).not.toHaveBeenCalled();
+        expect(mocks.updateTicketAnswers).not.toHaveBeenCalled();
 
         form.customAnswers.value = ['Yes'];
         await form.onSaveSubmit();
-        expect(mocks.updateBookingTicket.mock.calls).toEqual([
-            [expect.any(Function), 'ticket-1', { customFieldMap: { 'Swim?': 'Yes' } }],
-            [expect.any(Function), 'ticket-2', { customFieldMap: { 'Swim?': 'Yes' } }],
+        expect(mocks.updateTicketAnswers.mock.calls).toEqual([
+            [expect.any(Function), 'ticket-1', { 'Swim?': 'Yes' }],
+            [expect.any(Function), 'ticket-2', { 'Swim?': 'Yes' }],
         ]);
     });
 });

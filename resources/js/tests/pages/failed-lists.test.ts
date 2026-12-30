@@ -171,6 +171,7 @@ describe('the control panel when a list could not load', () => {
         document.querySelector<HTMLButtonElement>('#trip-boarding button.bg-primary')!.click();
         await settleDialogs();
         await loadAfterAll(name);
+        expect(document.querySelector('[role="dialog"]')!.textContent).toContain(name === 'voyage_boat' ? 'Le Huard' : 'Ariane');
 
         button(fr.programsControl.confirmDepart).click();
         await settleDialogs();
@@ -179,6 +180,62 @@ describe('the control panel when a list could not load', () => {
 
         expect(table('voyages').get('boarding')).toMatchObject({ status: 'underway' });
         expect(table(name).toArray.map(({ voyage_id }) => voyage_id).sort()).toEqual(['boarding', 'underway']);
+    });
+});
+
+describe('a boat that another device assigns while staff are about to depart', () => {
+    beforeEach(() => {
+        table('boats').insert({ id: 'boat-2', program_id, name: 'Le Colvert', capacity: 4, retired_at: null });
+        // Only the trip that is boarding: nothing to ask about the other one.
+        table('voyages').update('underway', (draft) => void Object.assign(draft, { status: 'completed' }));
+    });
+    const assignElsewhere = async () => {
+        table('voyage_boat').insert({ id: 'boat-of-other-device', program_id, voyage_id: 'boarding', boat_id: 'boat-2' });
+        await settleDialogs();
+    };
+    const boatsOf = (voyageId: string) =>
+        table('voyage_boat').toArray.filter(({ voyage_id }) => voyage_id === voyageId).map(({ boat_id }) => boat_id).sort();
+    const removeGuide = async (root: ParentNode) => {
+        const chip = [...root.querySelectorAll('.q-chip')].find(({ textContent }) => textContent?.includes('Ariane'));
+        chip!.querySelector<HTMLElement>('.q-chip__icon--remove')!.click();
+        await settleDialogs();
+    };
+
+    it.each([{ changes: 'nothing' }, { changes: 'the guides' }])('stays when they change $changes in the dialog', async ({ changes }) => {
+        await openPanel();
+        document.querySelector<HTMLButtonElement>('#trip-boarding button.bg-primary')!.click();
+        await settleDialogs();
+        const dialog = document.querySelector('[role="dialog"]')!;
+        if (changes === 'the guides') {
+            await removeGuide(dialog);
+        }
+
+        await assignElsewhere();
+        expect(dialog.textContent).toContain('Le Colvert');
+        button(fr.programsControl.confirmDepart).click();
+        await settleDialogs();
+
+        expect(table('voyages').get('boarding')).toMatchObject({ status: 'underway' });
+        expect(boatsOf('boarding')).toEqual(['boat-1', 'boat-2']);
+        expect(table('voyage_guide').has('guide-of-boarding')).toBe(changes === 'nothing');
+    });
+
+    it.each([{ changes: 'nothing' }, { changes: 'the guides' }])('stays when they change $changes on the page of the voyage', async ({ changes }) => {
+        // The device learns it during the question about the boat on the water.
+        table('voyages').update('underway', (draft) => void Object.assign(draft, { status: 'underway' }));
+        await openVoyage('boarding');
+        if (changes === 'the guides') {
+            await removeGuide(document.body);
+        }
+        button(fr.programsControl.depart).click();
+        await settleDialogs();
+        await assignElsewhere();
+        button(fr.programsControl.departAnyway).click();
+        await settleDialogs();
+
+        expect(table('voyages').get('boarding')).toMatchObject({ status: 'underway' });
+        expect(boatsOf('boarding')).toEqual(['boat-1', 'boat-2']);
+        expect(table('voyage_guide').has('guide-of-boarding')).toBe(changes === 'nothing');
     });
 });
 

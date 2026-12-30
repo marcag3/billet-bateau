@@ -3,6 +3,7 @@ import { shallowRef } from 'vue';
 import { useControlVoyageAdminOps } from '../../composables/useControlVoyageAdminOps';
 import { appPowerSyncSchema } from '../../powersync/app.powersync-schema';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
+import type { FormChanges } from '../../utilities/form-changes';
 import { saveAction } from '../mocks/in-memory-transactor';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { powerSyncContext } from '../mocks/powersync-context';
@@ -484,7 +485,7 @@ describe('updateVoyage', () => {
         const { voyages } = useCollections({ voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status }] });
 
         await expect(
-            useControlVoyageAdminOps().updateVoyage('voyage-1', { tripId: 'trip-2' }, { boatIds: [], guideIds: [] }),
+            useControlVoyageAdminOps().updateVoyage('voyage-1', { tripId: 'trip-2' } as FormChanges<{ tripId: string }>, {} as FormChanges<object>),
         ).rejects.toThrow('programsControl.departureFinished');
 
         expect(voyages.get('voyage-1')?.trip_id).toBe('trip-1');

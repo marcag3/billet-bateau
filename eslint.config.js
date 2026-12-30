@@ -80,20 +80,20 @@ const restrictedSyntax = [
 ];
 
 const followsRow = '[callee.name=/^use(SavedValues|FollowedRow)$/]';
-const formValues = '[object.name=/^(values|submitted|form|\\w+(Values|Form))$/]';
-const savedChangesSyntax = [
-    {
-        selector: `VariableDeclarator[init.type="CallExpression"]:not(:has(ObjectPattern > Property[key.name="changesOf"])) > CallExpression${followsRow}, ExpressionStatement > CallExpression${followsRow}`,
-        message: 'Take `changesOf` too, and save only what it gives: the other fields may be older than the row, and would undo what another device changed.',
-    },
-    {
-        selector: [
-            `CallExpression[callee.property.name="update"] AssignmentExpression[left.object.name=/^(draft|row)$/] MemberExpression${formValues}`,
-            `CallExpression[callee.property.name="update"] CallExpression[callee.object.name="Object"][callee.property.name="assign"] :matches(MemberExpression${formValues}, Identifier[name=/^(values|submitted|form|\\w+(Values|Form))$/])`,
-        ].join(', '),
-        message: 'A field that nobody changed may be older than the row, and would undo what another device changed. Use `applyChanges()` with `changesOf()`.',
-    },
-];
+const changesOfSyntax = {
+    selector: `VariableDeclarator[init.type="CallExpression"]:not(:has(ObjectPattern > Property[key.name="changesOf"])) > CallExpression${followsRow}, ExpressionStatement > CallExpression${followsRow}`,
+    message: 'Take `changesOf` too, and save only what it gives: the other fields may be older than the row, and would undo what another device changed.',
+};
+/** The name of the value does not say whether a form gave it. Only a constant and the image that was just sent are sure. */
+const writtenRowSyntax = {
+    selector: [
+        'CallExpression[callee.property.name="update"] AssignmentExpression[left.type="MemberExpression"]:not([right.type="Literal"], [left.property.name=/^banner_/])',
+        'CallExpression[callee.property.name="update"] CallExpression[callee.object.name="Object"][callee.property.name="assign"]',
+    ].join(', '),
+    message: 'A field that nobody changed may be older than the row, and would undo what another device changed. Use `applyChanges()` with `changesOf()`.',
+};
+/** What staff do with a button, not with a form. The functions that save a form take `FormChanges` there. */
+const actionsOfStaff = ['resources/js/composables/{useBookingAdminCrud,useControlVoyageAdminOps,useManifest}.ts'];
 
 const searchSyntax = {
     selector:
@@ -575,15 +575,21 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax, ...savedChangesSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax, ...savedChangesSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax, changesOfSyntax, writtenRowSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax, changesOfSyntax, writtenRowSyntax, ...restrictedTemplateSyntax],
+        },
+    },
+    {
+        files: actionsOfStaff,
+        rules: {
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax],
         },
     },
     {
         files: ['resources/js/{models,utilities,validation}/**/*.ts'],
         ignores: ['resources/js/utilities/locales/**'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, writtenErrorSyntax, unionSyntax, trimmedStringSyntax, ruleWithoutMessageSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, writtenErrorSyntax, unionSyntax, trimmedStringSyntax, ruleWithoutMessageSyntax, writtenRowSyntax],
         },
     },
     {

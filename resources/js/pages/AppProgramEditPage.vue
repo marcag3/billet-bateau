@@ -165,6 +165,7 @@ async function onUpdateProgram({
             programs.update(id, (draft) => {
                 applyChanges(draft, changes as FormChanges<ProgramEditFormValues>, PROGRAM_COLUMNS);
                 if (changedBookingQuestions !== undefined) {
+                    // eslint-disable-next-line no-restricted-syntax -- The form gives them only when staff changed them.
                     draft.booking_questions = JSON.stringify(changedBookingQuestions);
                 }
             }),

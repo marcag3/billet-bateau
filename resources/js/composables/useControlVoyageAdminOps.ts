@@ -14,6 +14,7 @@ import { hasFailedList } from '../powersync/given-up-lists';
 import { rowsSoFar } from '../powersync/live-query-casts';
 import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
+import type { FormChanges } from '../utilities/form-changes';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
 import { findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
 import { NothingLeftToDoError, UserFacingError } from '../utilities/user-facing-error';
@@ -248,8 +249,8 @@ export function useControlVoyageAdminOps() {
      */
     async function updateVoyage(
         voyageId: string,
-        input: Partial<VoyageUpsertInput>,
-        pivots: Partial<VoyagePivotInput>,
+        input: FormChanges<Omit<VoyageUpsertInput, 'programId' | 'status' | 'cancellationReason'>>,
+        pivots: FormChanges<VoyagePivotInput>,
     ): Promise<SavedChange> {
         const saved = await savedPivots();
         assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'edit'));
@@ -280,7 +281,7 @@ export function useControlVoyageAdminOps() {
         trip: TripWithRelationsRow;
         /** On the page of one departure, which may not be the current one of the trip. */
         voyageId?: string;
-        /** Null to leave the planned ones as they are, because staff could not see them. The same for the guides. */
+        /** Null when staff did not change them: the planned ones stay, with those that another device just added. */
         boatIds: string[] | null;
         guideIds: string[] | null;
         undo?: VoyageUndoInput;

@@ -102,11 +102,13 @@ export function useControlBookingEditForm(
     const { saveAndAnnounce } = useChangeAnnouncement();
     const {
         updateBooking,
+        restoreBooking,
         confirmBooking,
         cancelBooking,
         deleteBooking,
         insertBookingTicket,
         updateBookingTicket,
+        updateTicketAnswers,
         clearSeatReleases,
         removeBookingTicket,
     } = useBookingAdminCrud();
@@ -590,18 +592,14 @@ export function useControlBookingEditForm(
                     throw new LocalDataNotReadyError();
                 }
                 const answers = { ...savedAnswers.value, ...(changedAnswersOf(customFieldMap) as Record<string, string>) };
-                tickets.value.forEach((ticket) => updateBookingTicket(write, ticket.id, { customFieldMap: answers }));
+                tickets.value.forEach((ticket) => updateTicketAnswers(write, ticket.id, answers));
             }
         };
 
         await saveAndAnnounce(
             async () => {
-                const { tripId, ...contact } = changesOf(values);
-                const changes = {
-                    contactName: contact.contact_name,
-                    contactEmail: contact.contact_email,
-                    contactPhone: contact.contact_phone,
-                };
+                const changes = changesOf(values);
+                const { tripId } = changes;
                 if (tripId !== undefined && tripId !== savedTripId()) {
                     return takeSeats(
                         () => {
@@ -611,11 +609,7 @@ export function useControlBookingEditForm(
                         },
                         () =>
                             writeTogether((write) => {
-                                updateBooking(write, bookingId.value, {
-                                    ...changes,
-                                    tripId,
-                                    ...(isCancelled.value ? { deletedAt: null } : {}),
-                                });
+                                updateBooking(write, bookingId.value, changes, { restores: isCancelled.value });
                                 clearSeatReleases(write, tickets.value.filter(isSeatReleased).map((ticket) => ticket.id));
                                 saveAnswers(write);
                             }),
@@ -700,7 +694,7 @@ export function useControlBookingEditForm(
                             // Another device may have sold the seats while the question was open.
                             takeSeats(
                                 () => ({ tripId: savedTripId(), count: ownSeatCount.value }),
-                                () => writeTogether((write) => updateBooking(write, bookingId.value, { deletedAt: null })),
+                                () => writeTogether((write) => restoreBooking(write, bookingId.value)),
                             ),
                         {
                             kind: 'saved',

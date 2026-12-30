@@ -100,7 +100,7 @@ import {
 import {
     createTemplateDaySlotRow,
     deleteTemplateDaySlotRow,
-    patchTemplateDaySlotRow,
+    productColumns,
 } from "../models/template-day-slots/template-day-slots.model";
 import {
     createTemplateDayFormSchema,
@@ -564,12 +564,17 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
         async () => {
             if (slotId !== null) {
                 const changes = changedSlotFieldsOf(slotFields(form));
-                const saved = await patchTemplateDaySlotRow(slotId, {
-                    departureTime: changes.departureTime && normalizeTime(changes.departureTime),
-                    product: changes.productId === undefined ? undefined : product,
-                    ticketSetup: changes.ticketSetup && serializeTicketSetup(changes.ticketSetup),
-                    internalNotes: changes.internalNotes === undefined ? undefined : notesOf(changes.internalNotes),
-                });
+                const saved = await writeLocally("template_day_slots", (templateDaySlots) =>
+                    templateDaySlots.update(String(slotId), (draft) =>
+                        applyChanges(draft, changes, {
+                            departureTime: (time) => ({ departure_time: normalizeTime(time) }),
+                            // The server would read a change of the other columns alone as one from an older app.
+                            productId: () => (product.id === draft.product_id ? {} : productColumns(product)),
+                            ticketSetup: (setup) => ({ ticket_setup: serializeTicketSetup(setup) }),
+                            internalNotes: (notes) => ({ internal_notes: notesOf(notes) }),
+                        }),
+                    ),
+                );
                 closeSlotDialog();
                 return saved;
             } else {

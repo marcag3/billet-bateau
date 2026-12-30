@@ -82,7 +82,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import type { QPage } from "quasar";
@@ -287,9 +287,27 @@ function formatTicketTypePrice(tt: BookingTicketTypeOption): string {
 
 const departModalOpen = ref(false);
 const departSubmitting = ref(false);
-const departCard = ref<ControlPanelTripCardModel | null>(null);
-/** Of the card, when it opened. Null when they could not load: a list that answers later must not lose them. */
-const plannedCrew = ref<{ boatIds: string[] | null; guideIds: string[] | null }>({ boatIds: [], guideIds: [] });
+const departTripId = ref("");
+const departCard = shallowRef<ControlPanelTripCardModel | null>(null);
+/** Null when they could not load. */
+const plannedCrew = shallowRef<{ boatIds: string[] | null; guideIds: string[] | null }>({ boatIds: null, guideIds: null });
+
+function showDeparture(card: ControlPanelTripCardModel): void {
+    departCard.value = card;
+    plannedCrew.value = {
+        boatIds: hasFailedList("voyage_boat") ? null : card.initialBoatIds,
+        guideIds: hasFailedList("voyage_guide") ? null : card.initialGuideIds,
+    };
+}
+
+/** Another device can change the plan while the dialog is open. The last card stays while the data reloads. */
+const { card: liveDepartCard } = followTripCard(departTripId);
+watch(liveDepartCard, (card) => {
+    if (card !== null) {
+        showDeparture(card);
+    }
+});
+
 const departCounts = computed(() =>
     departCard.value == null
         ? { boarded: 0, expected: 0 }
@@ -436,11 +454,8 @@ function undoOf(card: ControlPanelTripCardModel): VoyageUndoInput {
 }
 
 function openDepartModal(card: ControlPanelTripCardModel): void {
-    departCard.value = card;
-    plannedCrew.value = {
-        boatIds: hasFailedList("voyage_boat") ? null : card.initialBoatIds,
-        guideIds: hasFailedList("voyage_guide") ? null : card.initialGuideIds,
-    };
+    departTripId.value = String(card.trip.id);
+    showDeparture(card);
     departModalOpen.value = true;
 }
 
@@ -455,8 +470,8 @@ async function onConfirmDepart(payload: {
     const isConfirmed = await conflictDialog.value?.confirmDeparture({
         tripId: String(card.trip.id),
         voyageId: card.voyage?.id ?? null,
-        boatIds: payload.boatIds ?? [],
-        guideIds: payload.guideIds ?? [],
+        boatIds: payload.boatIds ?? plannedCrew.value.boatIds ?? [],
+        guideIds: payload.guideIds ?? plannedCrew.value.guideIds ?? [],
     });
     if (!isConfirmed) {
         return;

@@ -440,7 +440,13 @@ const { hasChanges: hasTypedChanges, changesOf } = useSavedValues(
             },
         };
     },
-    { asSaved: { boatIds: inAnyOrder, guideIds: inAnyOrder }, isLocked: () => !fieldsEditable.value },
+    {
+        asSaved: { boatIds: inAnyOrder, guideIds: inAnyOrder },
+        isLocked: (field) =>
+            !fieldsEditable.value ||
+            (field === 'boatIds' && areBoatsUnknown.value) ||
+            (field === 'guideIds' && areGuidesUnknown.value),
+    },
 );
 
 const times = { scheduledDepartureAt, startedAt, arrivedAt };
@@ -520,7 +526,7 @@ const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
             updateVoyage(
                 voyageId.value,
                 { tripId: changes.tripId, waterRouteId: changes.waterRouteId, ...changedTimes },
-                { boatIds: changes.boatIds, guideIds: changes.guideIds },
+                changes,
             ),
         {
             kind: 'saved',
@@ -563,11 +569,7 @@ async function onDepart(): Promise<void> {
         return;
     }
     const assignments = { boatIds: [...boatIds.value], guideIds: [...guideIds.value] };
-    // Said now: a list that answers during the question must not lose its boats.
-    const chosen = {
-        boatIds: areBoatsUnknown.value ? null : assignments.boatIds,
-        guideIds: areGuidesUnknown.value ? null : assignments.guideIds,
-    };
+    const changes = changesOf(assignments);
     isDeparting.value = true;
     try {
         const isConfirmed = await conflictDialog.value?.confirmDeparture({
@@ -576,7 +578,12 @@ async function onDepart(): Promise<void> {
             ...assignments,
         });
         if (isConfirmed) {
-            await startDeparture({ trip, voyageId: voyage.id, ...chosen });
+            await startDeparture({
+                trip,
+                voyageId: voyage.id,
+                boatIds: changes.boatIds ?? null,
+                guideIds: changes.guideIds ?? null,
+            });
         }
     } finally {
         isDeparting.value = false;

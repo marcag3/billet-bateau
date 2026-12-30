@@ -204,10 +204,8 @@ describe('AppProgramControlPanelPage at 14:10', () => {
             button(fr.programsControl.confirmDepart).click();
             await flushPromises();
             expect(mocks.startDeparture).toHaveBeenCalledOnce();
-            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({
-                boatIds: ['boat-1'],
-                guideIds: ['guide-1'],
-            });
+            // Nobody changed them: another device may have, and the departure keeps them.
+            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: null, guideIds: null });
         };
 
         await confirmDeparture(false);

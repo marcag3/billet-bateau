@@ -54,7 +54,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useDepartureBoats } from '../../composables/useDepartureBoats';
-import { useFormBaseline } from '../../composables/useFormBaseline';
+import { useFollowedRow } from '../../composables/useSavedValues';
 import type { SelectOption } from '../../composables/useSelectChoices';
 import { inAnyOrder } from '../../utilities/in-any-order';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
@@ -68,7 +68,7 @@ const props = defineProps<{
     /** Null while they load. */
     boatOptions: SelectOption[] | null;
     guideOptions: SelectOption[] | null;
-    /** The planned ones. Null when they could not load: nobody chooses then, and they stay as they are. */
+    /** The planned ones, as they are now. Null when they could not load: nobody chooses then, and they stay as they are. */
     initialBoatIds: string[] | null;
     initialGuideIds: string[] | null;
     /** The time of the trip and the planned one, only when they differ. */
@@ -82,6 +82,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
+    /** What staff changed. Null leaves the planned ones as they are, with those that another device just added. */
     confirm: [payload: { boatIds: string[] | null; guideIds: string[] | null }];
 }>();
 
@@ -89,10 +90,26 @@ const { t } = useI18n();
 
 const selectedBoatIds = ref<string[]>([]);
 const selectedGuideIds = ref<string[]>([]);
-const { hasChanges, markUnchanged } = useFormBaseline(() => [
-    inAnyOrder(selectedBoatIds.value),
-    inAnyOrder(selectedGuideIds.value),
-]);
+/** Each opening starts from the plan again. */
+const openings = ref(0);
+const { hasChanges, changesOf } = useFollowedRow(
+    () => ({
+        id: String(openings.value),
+        values: { boatIds: props.initialBoatIds ?? [], guideIds: props.initialGuideIds ?? [] },
+    }),
+    {
+        read: (field) => (field === 'boatIds' ? selectedBoatIds.value : selectedGuideIds.value),
+        write: (values, kept) => {
+            selectedBoatIds.value = [...(kept.boatIds ?? values.boatIds)];
+            selectedGuideIds.value = [...(kept.guideIds ?? values.guideIds)];
+        },
+        isSaving: computed(() => props.submitting),
+    },
+    {
+        asSaved: { boatIds: inAnyOrder, guideIds: inAnyOrder },
+        isLocked: (field) => (field === 'boatIds' ? props.initialBoatIds : props.initialGuideIds) === null,
+    },
+);
 
 const wasSubmitted = ref(false);
 const { noBoatNotice, boatsBlock } = useDepartureBoats(() => props.initialBoatIds && selectedBoatIds.value, () => props.boatOptions);
@@ -101,13 +118,10 @@ const boatsError = computed((): string | null => (wasSubmitted.value ? boatsBloc
 watch(
     () => props.open,
     (isOpen) => {
-        if (!isOpen) {
-            return;
+        if (isOpen) {
+            openings.value += 1;
+            wasSubmitted.value = false;
         }
-        selectedBoatIds.value = [...(props.initialBoatIds ?? [])];
-        selectedGuideIds.value = [...(props.initialGuideIds ?? [])];
-        wasSubmitted.value = false;
-        markUnchanged();
     },
 );
 
@@ -118,10 +132,8 @@ function onSubmit(): void {
     }
     wasSubmitted.value = true;
     if (boatsError.value === null) {
-        emit('confirm', {
-            boatIds: props.initialBoatIds && selectedBoatIds.value,
-            guideIds: props.initialGuideIds && selectedGuideIds.value,
-        });
+        const changes = changesOf({ boatIds: selectedBoatIds.value, guideIds: selectedGuideIds.value });
+        emit('confirm', { boatIds: changes.boatIds ?? null, guideIds: changes.guideIds ?? null });
     }
 }
 

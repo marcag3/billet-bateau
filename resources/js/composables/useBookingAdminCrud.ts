@@ -1,18 +1,11 @@
 import { useI18n } from 'vue-i18n';
 import { monotonicFactory, ulid } from 'ulid';
+import type { BookingEditFormValues, BookingTicketRowValues } from '../models/bookings/bookings.validation';
 import { readyCollection, writeLocally, type SavedChange, type WriteRow } from '../powersync/local-writes';
 import { bookingActionBlock, bookingSituation } from '../utilities/booking-actions';
+import { applyChanges, type FormChanges } from '../utilities/form-changes';
 import { UserFacingError } from '../utilities/user-facing-error';
 import { useChangeAnnouncement } from './useChangeAnnouncement';
-
-export type BookingUpsertInput = {
-    programId: string;
-    tripId: string;
-    contactName: string;
-    contactEmail: string | null;
-    contactPhone: string | null;
-    deletedAt?: string | null;
-};
 
 function softDeleteTimestamp(): string {
     return new Date().toISOString();
@@ -38,6 +31,9 @@ export type WalkInBookingUpsertInput = {
 };
 
 type WalkInBookingIds = { bookingId: string; ticketIds: string[] };
+
+/** The server clears the last one too: staff who move or restore a booking vouch for the guest. */
+const RESTORED = { deleted_at: null, cancelled_by: null, confirmation_expires_at: null };
 
 function normalizeOptionalEmail(email: string | null): string | null {
     const trimmed = String(email ?? '').trim();
@@ -71,36 +67,34 @@ export function useBookingAdminCrud() {
     const { t } = useI18n();
     const { saveAndAnnounce } = useChangeAnnouncement();
 
-    function updateBooking(write: WriteRow, bookingId: string, input: Partial<BookingUpsertInput>): void {
+    /**
+     * Saves what staff changed in the form of a booking.
+     *
+     * @param restores Whether it was cancelled. In the same change: the upload then sends one entry for the booking.
+     */
+    function updateBooking(
+        write: WriteRow,
+        bookingId: string,
+        changes: FormChanges<BookingEditFormValues>,
+        { restores = false } = {},
+    ): void {
         write('bookings', (bookings) =>
             bookings.update(bookingId, (draft) => {
-                const isMoved =
-                    input.tripId != null && input.tripId.trim() !== String(draft.trip_id ?? '').trim();
-                if (isMoved || input.deletedAt === null) {
-                    // The server does the same: staff who move or restore a booking vouch for the guest.
-                    draft.confirmation_expires_at = null;
-                }
-                if (input.programId != null) {
-                    draft.program_id = input.programId.trim();
-                }
-                if (input.tripId != null) {
-                    draft.trip_id = input.tripId.trim();
-                }
-                if (input.contactName != null) {
-                    draft.contact_name = input.contactName.trim();
-                }
-                if (input.contactEmail !== undefined) {
-                    draft.contact_email = normalizeOptionalEmail(input.contactEmail);
-                }
-                if (input.contactPhone !== undefined) {
-                    draft.contact_phone = normalizeOptionalPhone(input.contactPhone);
-                }
-                if (input.deletedAt !== undefined) {
-                    draft.deleted_at = input.deletedAt;
-                    draft.cancelled_by = input.deletedAt == null ? null : 'staff';
+                applyChanges(draft, changes, {
+                    tripId: (trip_id) => (trip_id === draft.trip_id ? {} : { trip_id, confirmation_expires_at: null }),
+                    contact_name: (contact_name) => ({ contact_name }),
+                    contact_email: (contact_email) => ({ contact_email: normalizeOptionalEmail(contact_email) }),
+                    contact_phone: (contact_phone) => ({ contact_phone: normalizeOptionalPhone(contact_phone) }),
+                });
+                if (restores) {
+                    Object.assign(draft, RESTORED);
                 }
             }),
         );
+    }
+
+    function restoreBooking(write: WriteRow, bookingId: string): void {
+        write('bookings', (bookings) => bookings.update(bookingId, (draft) => void Object.assign(draft, RESTORED)));
     }
 
     /** Staff confirm for a guest who has not confirmed their email address. */
@@ -165,24 +159,25 @@ export function useBookingAdminCrud() {
         );
     }
 
-    function updateBookingTicket(write: WriteRow, ticketId: string, input: Partial<BookingTicketUpsertInput>): void {
+    /** Saves what staff changed in the form of a ticket. */
+    function updateBookingTicket(write: WriteRow, ticketId: string, changes: FormChanges<BookingTicketRowValues>): void {
+        write('booking_tickets', (bookingTickets) =>
+            bookingTickets.update(ticketId, (draft) =>
+                applyChanges(draft, changes, {
+                    ticketTypeId: (ticket_type_id) => ({ ticket_type_id }),
+                    name: (name) => ({ name }),
+                    email: (email) => ({ email: normalizeOptionalEmail(email) }),
+                    country: (country) => ({ country: country.toUpperCase() }),
+                }),
+            ),
+        );
+    }
+
+    /** @param customFieldMap Every answer: those that staff did not change come from the row. */
+    function updateTicketAnswers(write: WriteRow, ticketId: string, customFieldMap: Record<string, string>): void {
         write('booking_tickets', (bookingTickets) =>
             bookingTickets.update(ticketId, (draft) => {
-                if (input.ticketTypeId != null) {
-                    draft.ticket_type_id = input.ticketTypeId.trim();
-                }
-                if (input.name != null) {
-                    draft.name = input.name.trim();
-                }
-                if (input.email !== undefined) {
-                    draft.email = normalizeOptionalEmail(input.email);
-                }
-                if (input.country != null) {
-                    draft.country = input.country.trim().toUpperCase();
-                }
-                if (input.customFieldMap != null) {
-                    draft.custom_fields = JSON.stringify(input.customFieldMap);
-                }
+                draft.custom_fields = JSON.stringify(customFieldMap);
             }),
         );
     }
@@ -250,11 +245,13 @@ export function useBookingAdminCrud() {
 
     return {
         updateBooking,
+        restoreBooking,
         confirmBooking,
         cancelBooking,
         deleteBooking,
         insertBookingTicket,
         updateBookingTicket,
+        updateTicketAnswers,
         clearSeatReleases,
         removeBookingTicket,
         createWalkInBooking,

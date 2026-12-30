@@ -593,7 +593,8 @@ describe('the actions on the voyage', () => {
                 expect(question()).toBeNull();
             });
             expect(mocks.startDeparture).toHaveBeenCalledOnce();
-            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: ['boat-1'] });
+            // Nobody changed them: those that another device adds stay too.
+            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: null, guideIds: null });
         });
 
         it.each([
@@ -622,7 +623,7 @@ describe('the actions on the voyage', () => {
             await departButton(form).trigger('click');
             await flushPromises();
 
-            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: ['boat-1'] });
+            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: null });
         });
 
         it('says that it starts without a boat when the list of the boats could not load', async () => {
@@ -637,7 +638,7 @@ describe('the actions on the voyage', () => {
             await flushPromises();
             failedLists.value = new Set();
 
-            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: [] });
+            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: null });
         });
 
         it('starts once on a double click', async () => {

@@ -113,14 +113,38 @@ describe('AppControlPanelStartVoyageModal', () => {
         expect(boats().getAttribute('aria-invalid')).toBeNull();
     });
 
-    it('keeps the choices when the trip changes meanwhile', async () => {
-        const { wrapper, choose } = await openDialog();
-        await choose(fr.programsControl.selectBoats, ['boat-1']);
+    it('follows the plan that another device changes, and sends only what staff changed here', async () => {
+        const { wrapper, choose } = await openDialog({ initialBoatIds: ['boat-1'], guideOptions: [{ label: 'Marie', value: 'guide-1' }, { label: 'Paul', value: 'guide-2' }] });
+        await choose(fr.programsControl.selectGuides, ['guide-2']);
 
-        await wrapper.setProps({ boardedCount: 2, initialBoatIds: [], initialGuideIds: ['guide-1'] });
+        await wrapper.setProps({ boardedCount: 2, initialBoatIds: ['boat-1', 'boat-2'], initialGuideIds: ['guide-1'] });
+        expect(chips()).toEqual(['Alouette', fr.programsControl.boatNotFound, 'Paul']);
+        await wrapper.setProps({ boatOptions: [{ label: 'Alouette', value: 'boat-1' }, { label: 'Huard', value: 'boat-2' }] });
         await confirm();
 
-        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: [] }]]);
+        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: null, guideIds: ['guide-2'] }]]);
+    });
+
+    it('shows the plan again when it opens again, and not what was chosen before', async () => {
+        const { wrapper, choose } = await openDialog({ initialBoatIds: ['boat-1'] });
+        await choose(fr.programsControl.selectGuides, ['guide-1']);
+        await wrapper.setProps({ open: false });
+        await settleDialogs();
+        await wrapper.setProps({ open: true });
+        await settleDialogs();
+
+        expect(chips()).toEqual(['Alouette']);
+    });
+
+    it('locks the boats that could not load, then shows them once they answer', async () => {
+        const { wrapper } = await openDialog({ initialBoatIds: null });
+        expect(boats().getAttribute('aria-disabled') ?? boats().hasAttribute('disabled')).toBeTruthy();
+
+        await wrapper.setProps({ initialBoatIds: ['boat-1'] });
+        expect(chips()).toEqual(['Alouette']);
+        await confirm();
+
+        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: null, guideIds: null }]]);
     });
 
     it('shows no id while the boats and the guides load, and keeps the chosen ones', async () => {
@@ -140,7 +164,7 @@ describe('AppControlPanelStartVoyageModal', () => {
         expect(chips()).toEqual(['Alouette', 'Marie']);
 
         await confirm();
-        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: ['guide-1'] }]]);
+        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: null, guideIds: null }]]);
     });
 
     it('says that a chosen boat or guide is gone, without its id, until staff remove it', async () => {
@@ -172,7 +196,7 @@ describe('AppControlPanelStartVoyageModal', () => {
             await confirm();
             failedLists.value = new Set();
 
-            expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: ['guide-1'] }]]);
+            expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: null, guideIds: null }]]);
         },
     );
 
@@ -187,7 +211,7 @@ describe('AppControlPanelStartVoyageModal', () => {
         await confirm();
         failedLists.value = new Set();
 
-        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: [], guideIds: [] }]]);
+        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: null, guideIds: null }]]);
     });
 
     it('waits for the boats that still load before it departs without one', async () => {
