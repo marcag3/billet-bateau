@@ -114,30 +114,14 @@ describe('startDeparture', () => {
         expect(collections.voyage_guide.size).toBe(1);
     });
 
-    it('leaves out a boat and a guide that are gone, as the server would refuse the whole departure', async () => {
-        const collections = useCollections();
-
-        expect(await depart({ boatIds: ['gone', 'boat-2'], guideIds: ['gone'] })).toBe(true);
-
-        expect(collections.voyages.toArray).toMatchObject([{ status: 'underway' }]);
-        expect(boatsOf(collections)).toEqual([['trip-1', 'boat-2']]);
-        expect(collections.voyage_guide.size).toBe(0);
-        expect(mocks.notify.mock.calls).toMatchObject([
-            [{ type: 'positive', message: 'programsControl.departSuccess programsControl.leftOut' }],
-        ]);
-    });
-
-    it.each([
-        { boatIds: [], message: 'programsControl.boatsRequired' },
-        { boatIds: ['gone', 'gone-too'], message: 'programsControl.boatsGone' },
-    ])('refuses without a boat that exists: $boatIds', async ({ boatIds, message }) => {
+    it('refuses without a boat', async () => {
         const collections = useCollections({ voyages: [{ id: 'trip-1', trip_id: 'trip-1', status: 'ready' }] });
 
-        expect(await depart({ boatIds })).toBe(false);
+        expect(await depart({ boatIds: [] })).toBe(false);
 
         expect(collections.voyages.toArray).toMatchObject([{ status: 'ready' }]);
         expect(collections.voyage_boat.size).toBe(0);
-        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message }]]);
+        expect(mocks.notify.mock.calls).toEqual([[{ type: 'negative', message: 'programsControl.boatsRequired' }]]);
     });
 
     it('departs with what staff chose when the device cannot load its boats and guides', async () => {
@@ -493,34 +477,6 @@ describe('deleteVoyage', () => {
         await useControlVoyageAdminOps().deleteVoyage('voyage-1', ['passenger-1']);
 
         expect(remove.mock.lastCall?.[1]?.metadata).toEqual({ seen_passenger_ids: ['passenger-1'] });
-    });
-});
-
-describe('a boat or a guide that goes between the check of the form and the save', () => {
-    const { createVoyage, updateVoyage } = useControlVoyageAdminOps();
-    const fields = { programId: 'program-1', tripId: 'trip-1', waterRouteId: 'route-1' };
-
-    it.each([
-        { boatIds: ['boat-1', 'gone'], guideIds: [] },
-        { boatIds: ['boat-1'], guideIds: ['gone'] },
-    ])('refuses the whole save: $boatIds, $guideIds', async (crew) => {
-        const created = useCollections();
-        await expect(createVoyage(fields, crew)).rejects.toThrow('common.choicesGone');
-        expect(Object.values(created).map(({ size }) => size)).toEqual([0, 0, 0]);
-
-        const updated = useCollections({ voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status: 'ready' }] });
-        await expect(updateVoyage('voyage-1', { tripId: 'trip-2' }, crew)).rejects.toThrow('common.choicesGone');
-        expect(updated.voyages.get('voyage-1')?.trip_id).toBe('trip-1');
-        expect(updated.voyage_boat.size + updated.voyage_guide.size).toBe(0);
-    });
-
-    it('still saves the rest of a voyage whose boats staff did not change', async () => {
-        const { voyages } = useCollections({
-            voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status: 'ready' }],
-            voyage_boat: [{ id: 'vb-1', voyage_id: 'voyage-1', boat_id: 'gone' }],
-        });
-        await updateVoyage('voyage-1', { tripId: 'trip-2' }, {});
-        expect(voyages.get('voyage-1')?.trip_id).toBe('trip-2');
     });
 });
 

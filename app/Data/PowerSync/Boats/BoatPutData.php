@@ -22,6 +22,7 @@ final class BoatPutData extends Data
         #[WithCast(TrimmedNullableStringCast::class)]
         public ?string $notes = null,
         public ?string $boat_type_id = null,
+        public ?string $retired_at = null,
     ) {}
 
     /**
@@ -35,6 +36,7 @@ final class BoatPutData extends Data
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
             'boat_type_id' => ['nullable', 'ulid', 'exists:boat_types,id'],
+            'retired_at' => ['nullable', 'date'],
         ];
     }
 }

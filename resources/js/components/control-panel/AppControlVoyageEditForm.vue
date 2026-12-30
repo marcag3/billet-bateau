@@ -465,16 +465,18 @@ function assignmentLabel({ id, name }: { id: string; name: string | null }): str
 }
 
 const boatOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value)?.map((b) => ({
+    liveQueryRows<{ id: string; name: string | null; retired_at: string | null }>(boatsRaw.value)?.map((b) => ({
         value: String(b.id),
         label: assignmentLabel(b),
+        isRetired: b.retired_at != null,
     })) ?? null,
 );
 
 const guideOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value)?.map((g) => ({
+    liveQueryRows<{ id: string; name: string | null; retired_at: string | null }>(guidesRaw.value)?.map((g) => ({
         value: String(g.id),
         label: assignmentLabel(g),
+        isRetired: g.retired_at != null,
     })) ?? null,
 );
 
@@ -530,7 +532,7 @@ async function onDepart(): Promise<void> {
     if (trip == null || voyage == null || isDeparting.value) {
         return;
     }
-    const block = departureBoatsBlock(boatIds.value, boatOptions.value?.map(({ value }) => value));
+    const block = departureBoatsBlock(boatIds.value);
     if (block !== null) {
         notifyError(null, t(block));
         return;

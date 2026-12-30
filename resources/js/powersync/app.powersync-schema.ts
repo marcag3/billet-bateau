@@ -56,6 +56,7 @@ const boatsTable = new Table({
     name: column.text,
     capacity: column.integer,
     notes: column.text,
+    retired_at: column.text,
 }, queueWith('program_id', 'name'));
 
 const productsTable = new Table({
@@ -149,6 +150,7 @@ const guidesTable = new Table({
     program_id: column.text,
     name: column.text,
     staff_user_id: column.text,
+    retired_at: column.text,
 }, queueWith('program_id', 'name'));
 
 const voyagesTable = new Table({

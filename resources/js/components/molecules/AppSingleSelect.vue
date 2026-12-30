@@ -25,7 +25,6 @@
 import type { QSelect } from 'quasar';
 import { computed, ref, useTemplateRef } from 'vue';
 import { useSelectChoices, type ChoiceRules, type SelectChoices, type SelectFieldProps } from '../../composables/useSelectChoices';
-import { rowsSoFar } from '../../powersync/live-query-casts';
 import { filterRowsBySearch } from '../../utilities/text-search';
 
 /** The other ones go to the `q-select`. */
@@ -40,14 +39,14 @@ const props = defineProps<
 /** The id of the chosen row. One that still loads or is gone stays chosen. */
 const model = defineModel<string | null>({ required: true });
 
-const { rows, isLoading, labelOf, allRules } = useSelectChoices(
+const { offeredRows, isLoading, labelOf, allRules } = useSelectChoices(
     props,
     () => (model.value ? [model.value] : []),
     'common.choiceGone',
 );
 
 const searchText = ref('');
-const shownOptions = computed(() => filterRowsBySearch(rowsSoFar(rows.value), searchText.value, [({ label }) => label]));
+const shownOptions = computed(() => filterRowsBySearch(offeredRows.value, searchText.value, [({ label }) => label]));
 
 function onFilter(typed: string, update: (change: () => void) => void): void {
     update(() => {

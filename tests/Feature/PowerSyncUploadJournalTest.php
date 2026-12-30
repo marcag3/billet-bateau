@@ -93,9 +93,9 @@ class PowerSyncUploadJournalTest extends TestCase
         $this->upload([$other])->assertJsonPath('results.0.status', 'applied');
 
         $log->shouldHaveReceived('error')->once();
-        $isDeleted = $other['op'] === 'DELETE';
-        $this->assertDatabaseHas('boats', ['id' => $first['id'], 'name' => $isDeleted ? 'Canoe' : $other['data']['name']]);
-        $isDeleted && $this->assertDatabaseMissing('boats', ['id' => $other['id']]);
+        $isRetired = $other['op'] === 'DELETE';
+        $this->assertDatabaseHas('boats', ['id' => $first['id'], 'name' => $isRetired ? 'Canoe' : $other['data']['name']]);
+        $isRetired && $this->assertDatabaseMissing('boats', ['id' => $other['id'], 'retired_at' => null]);
 
         // Both are known from now on.
         $this->upload([$first]);

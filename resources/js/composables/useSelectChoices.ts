@@ -1,12 +1,19 @@
 import type { QSelectProps, ValidationRule } from 'quasar';
 import { computed, inject } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { rowsSoFar } from '../powersync/live-query-casts';
 import { failedLists } from '../powersync/failed-lists';
 import { goneIds } from '../utilities/gone-ids';
 import { formSendingKey } from '../validation/form-sending';
 
 /** The value is a string, like every id: 12 and « 12 » would not match. */
-export type SelectOption = { label: string; value: string; disable?: boolean };
+export type SelectOption = {
+    label: string;
+    value: string;
+    disable?: boolean;
+    /** Only offered where it is already chosen, with a mark after its label. */
+    isRetired?: boolean;
+};
 
 /** What a select offers: rows of the program, or choices that are written in the code. */
 export type SelectChoices =
@@ -27,8 +34,8 @@ export type SelectChoices =
 /** When a form does not send what is chosen. */
 export type ChoiceRules = {
     /**
-     * For options that leave out rows that exist, or a form that does without the ones that are gone: it says by itself
-     * when it refuses one. Otherwise an `AppForm` does not send a chosen row that is gone, as the server would refuse it.
+     * For options that leave out rows that exist: the form says by itself when it refuses one. Otherwise an `AppForm`
+     * does not send a chosen row that is gone, as the server would refuse it.
      */
     allowsMissing?: boolean;
     rules?: ValidationRule[];
@@ -69,12 +76,17 @@ export function useSelectChoices(
     const { t } = useI18n();
     /** Null while they load, and when they could not. */
     const rows = computed(() => choices.fixedOptions ?? choices.options ?? null);
+    const offeredRows = computed(() =>
+        rowsSoFar(rows.value)
+            .filter(({ value, isRetired }) => !isRetired || chosenIds().includes(value))
+            .map((row) => (row.isRetired ? { ...row, label: t('retirement.name', { name: row.label }) } : row)),
+    );
     /**
      * A field does not know which list its options come from: once any list has failed, none waits. Nobody is misled, as
      * « not loaded » is also true of a list that still loads, and `AppFailedListsNotice` says what to do.
      */
     const isLoading = computed(() => rows.value === null && failedLists.value.size === 0);
-    const names = computed(() => rows.value && new Map(rows.value.map(({ value, label }) => [value, label])));
+    const names = computed(() => rows.value && new Map(offeredRows.value.map(({ value, label }) => [value, label])));
 
     function labelOf(value: string): string {
         if (names.value === null) {
@@ -100,5 +112,5 @@ export function useSelectChoices(
         return [() => !isGone || t(goneMessage), ...formRules];
     });
 
-    return { rows, isLoading, labelOf, allRules };
+    return { offeredRows, isLoading, labelOf, allRules };
 }

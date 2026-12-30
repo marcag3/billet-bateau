@@ -17,6 +17,7 @@ final class GuidePatchData extends Data
         #[WithCast(TrimmedStringCast::class)]
         public string|Optional|null $name = new Optional,
         public string|Optional|null $staff_user_id = new Optional,
+        public string|Optional|null $retired_at = new Optional,
     ) {}
 
     /**

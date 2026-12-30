@@ -158,27 +158,6 @@ class PowerSyncUploadBoatTest extends TestCase
         $this->assertSame('New label', $boatType->name);
     }
 
-    public function test_delete_removes_owned_boat(): void
-    {
-        $user = User::factory()->create();
-        $program = Program::factory()->withOwner($user)->create();
-        $boat = Boat::factory()->create([
-            'program_id' => $program->getKey(),
-        ]);
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'DELETE',
-                    'type' => 'boats',
-                    'id' => $boat->getKey(),
-                ],
-            ],
-        ])->assertOk();
-
-        $this->assertDatabaseMissing('boats', ['id' => $boat->getKey()]);
-    }
-
     public function test_put_forbids_non_member_from_overwriting_another_users_boat_type(): void
     {
         $owner = User::factory()->create();

@@ -23,13 +23,16 @@
                 <q-item-label v-if="deletionBlock" caption class="wrap-anywhere">{{ deletionBlock }}</q-item-label>
             </div>
         </q-item-section>
-        <q-item-section v-if="!noDelete && !deletionBlock" side>
+        <q-item-section v-if="$slots.action" side class="z-1">
+            <slot name="action" />
+        </q-item-section>
+        <q-item-section v-else-if="!noDelete && !deletionBlock" side class="z-1">
             <q-btn
                 flat
                 dense
                 color="negative"
                 icon="delete"
-                class="entity-delete min-h-11!"
+                class="min-h-11!"
                 :label="t('common.delete')"
                 :aria-label="t('common.actionNamed', { action: t('common.delete'), name: title })"
                 @click="emit('delete')"
@@ -43,7 +46,10 @@ import { useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
 
-/** A row of `AppEntityList`: a click anywhere on it opens the record, except on its « Delete » button. */
+/**
+ * A row of `AppEntityList`: a click anywhere on it opens the record, except on its « Delete » button, or on what the slot
+ * `action` puts in its place.
+ */
 defineProps<{
     title: string;
     caption?: string;
@@ -67,7 +73,7 @@ const captionId = useId();
 </script>
 
 <style scoped>
-/* The button or the link covers the whole row. « Delete » stays above it. */
+/* The button or the link covers the whole row. The action stays above it. */
 .entity-open::after {
     content: '';
     position: absolute;
@@ -82,9 +88,5 @@ const captionId = useId();
 .entity-open:focus-visible::after {
     outline: 2px solid var(--q-primary);
     outline-offset: -2px;
-}
-
-.entity-delete {
-    z-index: 1;
 }
 </style>

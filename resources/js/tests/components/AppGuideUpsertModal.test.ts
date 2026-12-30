@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({ getAppPowerSyncContext: () => powerSyncContext(mocks.context) }));
 
-const guide: GuideOutput = { id: 'guide-1', program_id: 'program-1', name: 'Marie', staff_user_id: null };
+const guide: GuideOutput = { id: 'guide-1', program_id: 'program-1', name: 'Marie', staff_user_id: null, retired_at: null };
 
 let wrapper: VueWrapper;
 

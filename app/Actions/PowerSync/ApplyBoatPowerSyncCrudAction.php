@@ -5,6 +5,7 @@ namespace App\Actions\PowerSync;
 use App\Data\PowerSync\Boats\BoatPatchData;
 use App\Data\PowerSync\Boats\BoatPutData;
 use App\Models\Boat;
+use Carbon\CarbonImmutable;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -25,6 +26,10 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
         return BoatPatchData::class;
     }
 
+    /**
+     * Retires it: the departures that have it keep it, those made offline meanwhile too. Only an app not updated yet
+     * deletes one.
+     */
     protected function applyDelete(string $id, string $userId): void
     {
         $boat = Boat::query()->whereKey($id)->first();
@@ -35,7 +40,8 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertProgramManaged($boat->program_id, $userId);
 
-        $boat->delete();
+        $boat->retired_at ??= now();
+        $boat->save();
     }
 
     protected function patchesExistingRow(string $id): bool
@@ -59,6 +65,7 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
                 'notes' => $data->notes,
                 'boat_type_id' => $data->boat_type_id,
                 'program_id' => $data->program_id,
+                'retired_at' => $data->retired_at,
             ],
         );
     }
@@ -91,6 +98,10 @@ final class ApplyBoatPowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($data->boat_type_id instanceof Optional)) {
             $this->assertBoatTypeBelongsToProgram($data->boat_type_id, (string) $boat->program_id);
             $boat->boat_type_id = $data->boat_type_id;
+        }
+
+        if (! ($data->retired_at instanceof Optional)) {
+            $boat->retired_at = $data->retired_at === null ? null : CarbonImmutable::parse($data->retired_at);
         }
 
         $boat->save();

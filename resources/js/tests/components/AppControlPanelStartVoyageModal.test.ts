@@ -143,41 +143,20 @@ describe('AppControlPanelStartVoyageModal', () => {
         expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: ['guide-1'] }]]);
     });
 
-    it('says that a chosen boat or guide is gone, without its id, and lets staff remove it', async () => {
+    it('says that a chosen boat or guide is gone, without its id, until staff remove it', async () => {
         const { wrapper } = await openDialog({ initialBoatIds: ['boat-1', 'boat-9'], initialGuideIds: ['guide-9'] });
         const { boatNotFound, guideNotFound } = fr.programsControl;
         expect(chips()).toEqual(['Alouette', boatNotFound, guideNotFound]);
         expect(dialog().outerHTML).not.toMatch(/(boat|guide)-9/);
 
-        dialog().querySelectorAll<HTMLElement>('.q-chip__icon--remove')[1]?.click();
-        await flushPromises();
+        for (const missing of [2, 1]) {
+            await confirm();
+            expect(wrapper.emitted('confirm')).toBeUndefined();
+            dialog().querySelectorAll<HTMLElement>('.q-chip__icon--remove')[missing]?.click();
+            await flushPromises();
+        }
         await confirm();
-        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: ['guide-9'] }]]);
-    });
-
-    it('asks for a boat that exists when the chosen one is gone, until there is one', async () => {
-        const { wrapper, choose } = await openDialog({ initialBoatIds: ['boat-1'] });
-        await wrapper.setProps({ boatOptions: [{ label: 'Goéland', value: 'boat-2' }] });
-        expect(boats().getAttribute('aria-invalid')).toBeNull();
-
-        await confirm();
-        expect(wrapper.emitted('confirm')).toBeUndefined();
-        expect(document.activeElement).toBe(boats());
-        expect(document.getElementById(boats().getAttribute('aria-describedby') ?? '')?.textContent).toContain(
-            fr.programsControl.boatsGone,
-        );
-
-        await choose(fr.programsControl.selectBoats, ['boat-1', 'boat-2']);
-        expect(boats().getAttribute('aria-invalid')).toBeNull();
-        await confirm();
-        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1', 'boat-2'], guideIds: [] }]]);
-    });
-
-    it('never stops the departure for a guide who is gone, nor for one boat among several', async () => {
-        const { wrapper } = await openDialog({ initialBoatIds: ['boat-9', 'boat-1'], initialGuideIds: ['guide-9'] });
-        await confirm();
-
-        expect(wrapper.emitted('confirm')).toHaveLength(1);
+        expect(wrapper.emitted('confirm')).toEqual([[{ boatIds: ['boat-1'], guideIds: [] }]]);
     });
 
     it.each([{ failed: [] }, { failed: ['boats', 'guides'] as const }])(

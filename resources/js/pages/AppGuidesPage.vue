@@ -15,17 +15,24 @@
 
         <AppEntityList>
             <AppEmptyListRow
-                :rows="guides"
+                :rows="inService"
                 :message="t('guidesList.empty')"
             />
             <AppEntityListItem
-                v-for="row in guides"
+                v-for="row in inService"
                 :key="String(row.id)"
                 :title="guideDisplayName(row)"
                 @open="guideModalRef?.openEditModal(row)"
-                @delete="confirmDelete(row)"
-            />
+            >
+                <template #action>
+                    <q-btn flat dense no-caps color="primary" icon="archive" class="min-h-11!" :label="t('retirement.retire')"
+                        :aria-label="t('common.actionNamed', { action: t('retirement.retire'), name: guideDisplayName(row) })"
+                        @click="confirmRetire({ id: row.id, name: guideDisplayName(row) })" />
+                </template>
+            </AppEntityListItem>
         </AppEntityList>
+
+        <AppRetiredList :rows="retired" @open="openRetired" @put-back="putBack" />
 
         <AppGuideUpsertModal ref="guideModalRef" />
     </AppEntityIndexPageLayout>
@@ -34,25 +41,23 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
-import { writeLocally } from "../powersync/local-writes";
-import { liveQueryRows } from "../powersync/live-query-casts";
+import { liveQueryRows, rowsSoFar } from "../powersync/live-query-casts";
 import type { GuideOutput } from "../powersync/guides.collection";
-import { useConfirmDialog } from "../composables/useConfirmDialog";
+import { useRetirement } from "../composables/useRetirement";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEntityList from "../components/ui/AppEntityList.vue";
 import AppEntityListItem from "../components/ui/AppEntityListItem.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
+import AppRetiredList from "../components/molecules/AppRetiredList.vue";
 import AppGuideUpsertModal from "../components/organisms/AppGuideUpsertModal.vue";
 
 const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
-const { saveAndAnnounce } = useChangeAnnouncement();
-const { confirm } = useConfirmDialog();
+const { confirmRetire, putBack } = useRetirement("guides");
 const guidesCollection = powersync.collections.guides;
 const activeProgramIdRef = powersync.activeProgramIdRef;
 
@@ -72,6 +77,12 @@ const { data: guidesRaw } = useLiveQuery(
 );
 
 const guides = computed(() => liveQueryRows<GuideOutput>(guidesRaw.value));
+const inService = computed(() => guides.value && guides.value.filter(({ retired_at }) => retired_at == null));
+const retired = computed(() =>
+    rowsSoFar(guides.value)
+        .filter(({ retired_at }) => retired_at != null)
+        .map((row) => ({ id: row.id, name: guideDisplayName(row) })),
+);
 
 const guideModalRef = ref<InstanceType<typeof AppGuideUpsertModal> | null>(
     null,
@@ -85,22 +96,10 @@ function guideDisplayName(row: GuideOutput): string {
     return String(n).trim();
 }
 
-function confirmDelete(row: GuideOutput): void {
-    confirm({
-        title: t("guidesList.deleteConfirmTitle"),
-        message: t("guidesList.deleteConfirmMessage", {
-            name: guideDisplayName(row),
-        }),
-        okLabel: t("common.delete"),
-        cancelLabel: t("common.keep"),
-        isDestructive: true,
-        onOk: async () => {
-            await saveAndAnnounce(() => writeLocally("guides", (guides) => guides.delete(String(row.id))), {
-                kind: "deleted",
-                done: t("guidesList.deleted"),
-                errorGeneric: t("guidesList.errorGeneric"),
-            });
-        },
-    });
+function openRetired(id: string): void {
+    const row = guides.value?.find((guide) => guide.id === id);
+    if (row !== undefined) {
+        guideModalRef.value?.openEditModal(row);
+    }
 }
 </script>

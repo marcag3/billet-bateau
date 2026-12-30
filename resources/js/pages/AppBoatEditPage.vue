@@ -38,20 +38,21 @@
             <AppForm @submit="submit">
                 <div class="column gap-4">
                     <q-input v-model="editName" v-bind="editNameProps" outlined :label="t('boatsList.name')"
-                        :disable="isSubmitting || isDeleting" />
+                        :disable="isSubmitting" />
                     <AppWholeNumberField v-model="editCapacity" v-bind="editCapacityProps" outlined
                         :label="t('boatsList.capacity')" :hint="t('boatsList.capacityHint')"
-                        :disable="isSubmitting || isDeleting" />
+                        :disable="isSubmitting" />
                     <q-input v-model="editNotes" v-bind="editNotesProps" type="textarea" autogrow outlined
-                        :label="t('boatsList.notes')" :disable="isSubmitting || isDeleting" />
+                        :label="t('boatsList.notes')" :disable="isSubmitting" />
                     <AppBoatTypeSelectField v-model="editBoatTypeId" v-bind="editBoatTypeIdProps"
                         :program-id="programId" :label="t('boatsList.boatType')"
-                        :disable="isSubmitting || isDeleting" />
+                        :disable="isSubmitting" />
                     <div class="row gap-2">
-                        <AppSubmitButton :label="t('boatsList.saveChanges')"
-                            :disable="isDeleting" />
-                        <q-btn flat color="negative" icon="delete" :label="t('boatsList.delete')"
-                            :disable="isSubmitting || isDeleting" @click="confirmDelete" />
+                        <AppSubmitButton :label="t('boatsList.saveChanges')" />
+                        <!-- One button, which keeps the focus when its action changes. -->
+                        <q-btn flat color="primary" :icon="isRetired ? 'undo' : 'archive'"
+                            :label="t(isRetired ? 'retirement.putBack' : 'retirement.retire')" :disable="isSubmitting"
+                            @click="toggleRetirement" />
                     </div>
                 </div>
             </AppForm>
@@ -61,7 +62,7 @@
 
 <script setup lang="ts">
 import { useForm } from "vee-validate";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -76,8 +77,8 @@ import { rowsSoFar } from "../powersync/live-query-casts";
 import { writeLocally } from "../powersync/local-writes";
 
 const powersync = getAppPowerSyncContext();
-import { useConfirmDialog } from "../composables/useConfirmDialog";
 import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
+import { useRetirement } from "../composables/useRetirement";
 import { useSavedValues } from "../composables/useSavedValues";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppSingleSelect from "../components/molecules/AppSingleSelect.vue";
@@ -90,8 +91,8 @@ import AppWholeNumberField from "../components/ui/AppWholeNumberField.vue";
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const { confirm } = useConfirmDialog();
 const { saveAndAnnounce } = useChangeAnnouncement();
+const { confirmRetire, putBack } = useRetirement("boats");
 const boatsCollection = powersync.collections.boats;
 
 const programId = computed(() => String(route.params.programId ?? "").trim());
@@ -129,8 +130,6 @@ const neighbors = computed(() => {
     };
 });
 
-const isDeleting = ref(false);
-
 const backTo = computed(() => ({
     name: "boats.list" as const,
     params: { programId: programId.value },
@@ -145,10 +144,17 @@ const showNotFound = computed(
         currentBoat.value == null,
 );
 
+function boatLabel({ name, retired_at }: { name: string | null; retired_at: string | null }): string {
+    const label = name ?? t("boatsList.untitled");
+    return retired_at == null ? label : t("retirement.name", { name: label });
+}
+
+const isRetired = computed(() => currentBoat.value?.retired_at != null);
+
 const formSectionLabel = computed(() => {
     const b = currentBoat.value;
     if (b) {
-        return String(b.name ?? t("boatsList.editPageTitle"));
+        return boatLabel(b);
     }
     return t("boatsList.editPageTitle");
 });
@@ -156,7 +162,7 @@ const formSectionLabel = computed(() => {
 /** They show with the boat of the page, which is loaded with them. */
 const boatSwitcherOptions = computed(() =>
     rowsSoFar(boats.value).map((b) => ({
-        label: String(b.name ?? ""),
+        label: boatLabel(b),
         value: String(b.id),
     })),
 );
@@ -256,38 +262,16 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
     );
 });
 
-function confirmDelete() {
+function toggleRetirement(): void {
     const b = currentBoat.value;
     if (!b) {
         return;
     }
-    confirm({
-        title: t("boatsList.deleteConfirmTitle"),
-        message: t("boatsList.deleteConfirmMessage", {
-            name: String(b.name ?? ""),
-        }),
-        okLabel: t("common.delete"),
-        cancelLabel: t("common.keep"),
-        isDestructive: true,
-        onOk: async () => {
-            isDeleting.value = true;
-            await saveAndAnnounce(
-                async () => {
-                    const saved = await writeLocally("boats", (boats) => boats.delete(String(b.id)));
-                    await router.push({
-                        name: "boats.list",
-                        params: { programId: programId.value },
-                    });
-                    return saved;
-                },
-                {
-                    kind: "deleted",
-                    done: t("boatsList.deleted"),
-                    errorGeneric: t("boatsList.errorGeneric"),
-                },
-            );
-            isDeleting.value = false;
-        },
-    });
+    const boat = { id: b.id, name: b.name ?? t("boatsList.untitled") };
+    if (isRetired.value) {
+        void putBack(boat);
+    } else {
+        confirmRetire(boat);
+    }
 }
 </script>

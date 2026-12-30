@@ -136,6 +136,7 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
                         program_id: programId,
                         name: values.name,
                         staff_user_id: null,
+                        retired_at: null,
                     }),
                 );
             }

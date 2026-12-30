@@ -2,7 +2,7 @@
     <!-- eslint-disable-next-line vue/no-restricted-syntax -- With `AppSingleSelect`, the only ones that give a label to a missing row. -->
     <q-select
         v-model="model"
-        :options="rows ?? []"
+        :options="offeredRows"
         :loading="isLoading"
         :option-label="optionLabel"
         :rules="allRules"
@@ -40,7 +40,7 @@ const model = defineModel<string[]>({
     set: (ids: string[] | null) => ids ?? [],
 });
 
-const { rows, isLoading, labelOf, allRules } = useSelectChoices(props, () => model.value, 'common.choicesGone');
+const { offeredRows, isLoading, labelOf, allRules } = useSelectChoices(props, () => model.value, 'common.choicesGone');
 
 /** Quasar gives the id itself when no option has it, or the option that had it before. */
 function optionLabel(option: SelectOption | string): string {

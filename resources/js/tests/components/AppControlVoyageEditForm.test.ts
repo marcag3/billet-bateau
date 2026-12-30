@@ -571,9 +571,8 @@ describe('the actions on the voyage', () => {
 
         it.each([
             { chosen: [], message: 'programsControl.boatsRequired' },
-            { chosen: ['gone'], message: 'programsControl.boatsGone' },
-            { chosen: ['gone', 'boat-1'], message: null },
-        ])('needs a boat that exists: $chosen', async ({ chosen, message }) => {
+            { chosen: ['boat-1'], message: null },
+        ])('needs a boat: $chosen', async ({ chosen, message }) => {
             const form = await mountReady('completed');
             await chooseBoats(form, chosen);
             await departButton(form).trigger('click');

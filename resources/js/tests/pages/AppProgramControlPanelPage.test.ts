@@ -188,6 +188,7 @@ describe('AppProgramControlPanelPage at 14:10', () => {
     it('closes the departure dialog only once the departure started', async () => {
         mocks.collections = {
             boats: shallowRef(localCollection([{ id: 'boat-1', program_id: 'p1', name: 'Rabaska 1', capacity: 4 }])),
+            guides: shallowRef(localCollection([{ id: 'guide-1', program_id: 'p1', name: 'Marie' }])),
         };
         const boarding = trip('14:30', 'ready');
         Object.assign(boarding, { initialBoatIds: ['boat-1'], initialGuideIds: ['guide-1'] });
@@ -221,6 +222,7 @@ describe('AppProgramControlPanelPage at 14:10', () => {
             voyages: shallowRef(collection),
             voyage_boat: shallowRef(localCollection([{ id: 'vb-1', voyage_id: 'v-0', boat_id: 'boat-1' }])),
             boats: shallowRef(localCollection([{ id: 'boat-1', program_id: 'p1', name: 'Rabaska 1', capacity: 4 }])),
+            guides: shallowRef(localCollection([{ id: 'guide-1', program_id: 'p1', name: 'Marie' }])),
         });
         const boarding = trip('14:30', 'ready');
         Object.assign(boarding, { initialBoatIds: ['boat-1'], initialGuideIds: ['guide-1'] });
@@ -266,7 +268,7 @@ describe('AppProgramControlPanelPage at 14:10', () => {
         await flushPromises();
 
         expect(wrapper.getComponent(AppControlPanelStartVoyageModal).props('guideOptions')).toEqual([
-            { value: 'guide-1', label: 'Marie' },
+            { value: 'guide-1', label: 'Marie', isRetired: false },
         ]);
     });
 
@@ -296,6 +298,7 @@ describe('AppProgramControlPanelPage at 14:10', () => {
     it('names the trip in the notice of a departure or an arrival confirmed after the panel changed day', async () => {
         mocks.collections = {
             boats: shallowRef(localCollection([{ id: 'boat-1', program_id: 'p1', name: 'Rabaska 1', capacity: 4 }])),
+            guides: shallowRef(localCollection([{ id: 'guide-1', program_id: 'p1', name: 'Marie' }])),
         };
         const boarding = trip('14:30', 'ready');
         Object.assign(boarding, { initialBoatIds: ['boat-1'], initialGuideIds: ['guide-1'] });

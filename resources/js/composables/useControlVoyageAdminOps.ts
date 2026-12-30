@@ -12,8 +12,7 @@ import {
 import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
-import { goneIds } from '../utilities/gone-ids';
-import { departureBoatsBlock, findTripVoyage, leftOutNote, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
+import { departureBoatsBlock, findTripVoyage, newTripVoyageId, voyageActionBlock } from '../utilities/trip-voyage';
 import { NothingLeftToDoError, UserFacingError } from '../utilities/user-facing-error';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import type { VoyageOutput } from '../powersync/voyages.collection';
@@ -69,32 +68,6 @@ export function useControlVoyageAdminOps() {
         ]);
 
         return { boats, guides };
-    }
-
-    /** Null when the device cannot load them: the server then has the last word. */
-    async function existingIds(name: 'boats' | 'guides'): Promise<string[] | null> {
-        const collection = readyCollection(name);
-        try {
-            return (await collection.toArrayWhenReady()).map(({ id }) => String(id));
-        } catch {
-            return null;
-        }
-    }
-
-    /**
-     * The chosen boats and guides that are gone: the server refuses the whole action for one. The form says it too, but
-     * one may go just after.
-     */
-    async function goneAssignments({ boatIds = [], guideIds = [] }: Partial<VoyagePivotInput>): Promise<VoyagePivotInput> {
-        const [existingBoatIds, existingGuideIds] = await Promise.all([existingIds('boats'), existingIds('guides')]);
-
-        return { boatIds: goneIds(boatIds, existingBoatIds), guideIds: goneIds(guideIds, existingGuideIds) };
-    }
-
-    function assertNoneGone(gone: VoyagePivotInput): void {
-        if (gone.boatIds.length + gone.guideIds.length > 0) {
-            throw new UserFacingError(t('common.choicesGone'));
-        }
     }
 
     /**
@@ -211,8 +184,7 @@ export function useControlVoyageAdminOps() {
         pivots: VoyagePivotInput,
     ): Promise<SavedChange<string>> {
         return againOnceCreated(async () => {
-            const [voyages, saved, gone] = await Promise.all([savedVoyages(), savedPivots(), goneAssignments(pivots)]);
-            assertNoneGone(gone);
+            const [voyages, saved] = await Promise.all([savedVoyages(), savedPivots()]);
 
             return writeTogether((write) => {
                 const voyageId = insertVoyage(write, voyages, input);
@@ -263,9 +235,8 @@ export function useControlVoyageAdminOps() {
         input: Partial<VoyageUpsertInput>,
         pivots: Partial<VoyagePivotInput>,
     ): Promise<SavedChange> {
-        const [saved, gone] = await Promise.all([savedPivots(), goneAssignments(pivots)]);
+        const saved = await savedPivots();
         assertPossible(voyageActionBlock(await savedVoyage(voyageId), 'edit'));
-        assertNoneGone(gone);
 
         return writeTogether((write) => {
             changeVoyage(write, voyageId, input);
@@ -288,11 +259,7 @@ export function useControlVoyageAdminOps() {
         );
     }
 
-    /**
-     * Leaves without the boats and the guides that are gone, and says so: staff are on the dock. At least one boat is left.
-     *
-     * @returns Whether the departure started. If not, staff were told why.
-     */
+    /** Returns whether the departure started. If not, staff were told why. */
     async function startDeparture(input: {
         trip: TripWithRelationsRow;
         /** On the page of one departure, which may not be the current one of the trip. */
@@ -306,14 +273,12 @@ export function useControlVoyageAdminOps() {
             () =>
                 againOnceCreated(async () => {
                     const voyageFields = voyageFieldsOf(input.trip);
-                    const [voyages, saved, gone] = await Promise.all([savedVoyages(), savedPivots(), goneAssignments(input)]);
+                    const [voyages, saved] = await Promise.all([savedVoyages(), savedPivots()]);
                     // Another device may have changed or created it since.
                     const voyage = findTripVoyage(voyages, String(input.trip.id), input.voyageId);
                     assertPossible(voyageActionBlock(voyage, 'depart'));
 
-                    const boatIds = input.boatIds.filter((id) => !gone.boatIds.includes(id));
-                    const guideIds = input.guideIds.filter((id) => !gone.guideIds.includes(id));
-                    const boatsBlock = departureBoatsBlock(input.boatIds, boatIds);
+                    const boatsBlock = departureBoatsBlock(input.boatIds);
                     if (boatsBlock !== null) {
                         throw new UserFacingError(t(boatsBlock));
                     }
@@ -323,16 +288,15 @@ export function useControlVoyageAdminOps() {
                         if (voyage !== null) {
                             changeVoyage(write, voyageId, voyageFields);
                         }
-                        syncVoyagePivots(write, voyageId, { boatIds, guideIds }, saved);
+                        syncVoyagePivots(write, voyageId, { boatIds: input.boatIds, guideIds: input.guideIds }, saved);
                         changeVoyage(write, voyageId, { status: 'underway', startedAt: new Date().toISOString() });
 
-                        return { voyageId, gone };
+                        return { voyageId };
                     });
                 }),
             {
                 kind: 'saved',
                 done: t('programsControl.departSuccess'),
-                note: ({ gone }) => leftOutNote(t, gone.boatIds.length, gone.guideIds.length),
                 action: undo && {
                     label: t('programsControlAdmin.revertDepart'),
                     caption: undo.caption,

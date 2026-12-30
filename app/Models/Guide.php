@@ -21,6 +21,7 @@ class Guide extends Model
         'program_id',
         'name',
         'staff_user_id',
+        'retired_at',
         'created_at',
         'updated_at',
     ];
@@ -28,6 +29,7 @@ class Guide extends Model
     protected function casts(): array
     {
         return [
+            'retired_at' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];

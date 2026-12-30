@@ -230,6 +230,7 @@ const boatOptions = computed((): SelectOption[] | null => {
         return {
             value: String(b.id),
             label: `${String(b.name ?? "")}${onWaterMark(String(b.id))}${cap}`,
+            isRetired: b.retired_at != null,
         };
     });
 });
@@ -238,32 +239,22 @@ const guideOptions = computed((): SelectOption[] | null => {
     return guidesRaw.value && guidesRaw.value.map((g) => ({
         value: String(g.id),
         label: `${String(g.name ?? "")}${onWaterMark(String(g.id))}`,
+        isRetired: g.retired_at != null,
     }));
 });
 
-const boatNamesById = computed((): Record<string, string> => {
-    const names: Record<string, string> = {};
-    for (const boat of rowsSoFar(boatsRaw.value)) {
-        const id = String(boat.id ?? "").trim();
-        if (id.length === 0) {
-            continue;
-        }
-        names[id] = String(boat.name ?? "").trim() || "—";
-    }
-    return names;
-});
+/** The names of the boats or of the guides, by id. */
+function crewNames(rows: { id: string; name: string | null; retired_at: string | null }[]): Record<string, string> {
+    return Object.fromEntries(
+        rows.map(({ id, name, retired_at }) => {
+            const label = name?.trim() || "—";
+            return [id, retired_at == null ? label : t("retirement.name", { name: label })];
+        }),
+    );
+}
 
-const guideNamesById = computed((): Record<string, string> => {
-    const names: Record<string, string> = {};
-    for (const guide of rowsSoFar(guidesRaw.value)) {
-        const id = String(guide.id ?? "").trim();
-        if (id.length === 0) {
-            continue;
-        }
-        names[id] = String(guide.name ?? "").trim() || "—";
-    }
-    return names;
-});
+const boatNamesById = computed(() => crewNames(rowsSoFar(boatsRaw.value)));
+const guideNamesById = computed(() => crewNames(rowsSoFar(guidesRaw.value)));
 
 const ticketTypeOptions = computed((): BookingTicketTypeOption[] | null => {
     return ticketTypesRaw.value && ticketTypesRaw.value.map((tt) => ({

@@ -24,7 +24,6 @@
                         :options="boatOptions"
                         :missing-label="t('programsControl.boatNotFound')"
                         :label="t('programsControl.selectBoats')"
-                        allows-missing
                         :error="boatsError !== null"
                         :error-message="boatsError ?? ''"
                     />
@@ -32,7 +31,6 @@
                         v-model="selectedGuideIds"
                         :options="guideOptions"
                         :missing-label="t('programsControl.guideNotFound')"
-                        allows-missing
                         :label="t('programsControl.selectGuides')"
                     />
                 </q-card-section>
@@ -94,7 +92,7 @@ const { hasChanges, markUnchanged } = useFormBaseline(() => [
 
 const wasSubmitted = ref(false);
 const boatsError = computed((): string | null => {
-    const block = departureBoatsBlock(selectedBoatIds.value, props.boatOptions?.map(({ value }) => value));
+    const block = departureBoatsBlock(selectedBoatIds.value);
     return wasSubmitted.value && block !== null ? t(block) : null;
 });
 

@@ -24,6 +24,7 @@ final class BoatPatchData extends Data
         public int|Optional|null $capacity = new Optional,
         public string|Optional|null $boat_type_id = new Optional,
         public string|Optional|null $program_id = new Optional,
+        public string|Optional|null $retired_at = new Optional,
     ) {}
 
     /**

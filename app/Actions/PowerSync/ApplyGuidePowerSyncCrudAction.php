@@ -6,6 +6,7 @@ use App\Data\PowerSync\Guides\GuidePatchData;
 use App\Data\PowerSync\Guides\GuidePutData;
 use App\Models\Guide;
 use App\Models\Program;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
@@ -25,6 +26,10 @@ final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
         return GuidePatchData::class;
     }
 
+    /**
+     * Retires it: the departures that have it keep it, those made offline meanwhile too. Only an app not updated yet
+     * deletes one.
+     */
     protected function applyDelete(string $id, string $userId): void
     {
         $guide = Guide::query()->whereKey($id)->first();
@@ -34,7 +39,9 @@ final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->assertProgramManaged((string) $guide->program_id, $userId);
-        $guide->delete();
+
+        $guide->retired_at ??= now();
+        $guide->save();
     }
 
     protected function patchesExistingRow(string $id): bool
@@ -56,6 +63,7 @@ final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
                 'program_id' => $dto->program_id,
                 'name' => $dto->name,
                 'staff_user_id' => $dto->staff_user_id,
+                'retired_at' => $dto->retired_at,
             ],
         );
     }
@@ -81,6 +89,10 @@ final class ApplyGuidePowerSyncCrudAction extends PowerSyncCrudAction
         if (! ($dto->staff_user_id instanceof Optional)) {
             $this->assertStaffUserBelongsToProgram($dto->staff_user_id, $programId);
             $guide->staff_user_id = $dto->staff_user_id;
+        }
+
+        if (! ($dto->retired_at instanceof Optional)) {
+            $guide->retired_at = $dto->retired_at === null ? null : CarbonImmutable::parse($dto->retired_at);
         }
 
         $guide->save();

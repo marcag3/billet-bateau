@@ -8,6 +8,7 @@ export const guidesSchema = z.object({
     program_id: z.string().nullable().default(null),
     name: z.string().nullable().default(null),
     staff_user_id: z.string().nullable().default(null),
+    retired_at: z.string().nullable().default(null),
 });
 
 export type GuideOutput = z.output<typeof guidesSchema>;

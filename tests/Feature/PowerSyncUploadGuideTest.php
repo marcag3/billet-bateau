@@ -69,25 +69,6 @@ class PowerSyncUploadGuideTest extends TestCase
         ]);
     }
 
-    public function test_delete_removes_guide(): void
-    {
-        $user = User::factory()->create();
-        $program = Program::factory()->withOwner($user)->create();
-        $guide = Guide::factory()->create(['program_id' => $program->getKey()]);
-
-        $this->actingAs($user)->postJson('/api/powersync/upload', [
-            'crud' => [
-                [
-                    'op' => 'DELETE',
-                    'type' => 'guides',
-                    'id' => $guide->getKey(),
-                ],
-            ],
-        ])->assertOk();
-
-        $this->assertDatabaseMissing('guides', ['id' => $guide->getKey()]);
-    }
-
     public function test_put_guide_forbids_non_member(): void
     {
         $owner = User::factory()->create();

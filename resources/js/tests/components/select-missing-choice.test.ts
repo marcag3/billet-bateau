@@ -157,3 +157,19 @@ it.each([
 
     expect(wrapper.find('.q-field--with-bottom').exists()).toBe(false);
 });
+
+it('offers a retired row only where it is chosen, and says that it is retired', async () => {
+    openForm(
+        { options: [...routes, { value: 'old', label: 'Vieux canal', isRetired: true }, { value: 'older', label: 'Écluse', isRetired: true }] },
+        { route: ['old'], name: 'Rabaska' },
+    );
+    control().click();
+    await settleDialogs();
+
+    const offered = () => [...document.querySelectorAll('[role=option]')].map((option) => option.textContent?.trim());
+    expect(offered()).toEqual(['Boucle', 'Vieux canal (retiré)']);
+    expect(document.querySelector('.q-chip')?.textContent).toContain('Vieux canal (retiré)');
+
+    await send();
+    expect(save).toHaveBeenCalledExactlyOnceWith({ route: ['old'], name: 'Rabaska' });
+});

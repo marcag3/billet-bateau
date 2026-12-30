@@ -390,7 +390,7 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
      * The app offers these deletions, since nothing that it shows uses the row any more.
      */
     #[DataProvider('rowsOfADeletedDeparture')]
-    public function test_what_only_a_deleted_departure_used_can_be_deleted(string $type, bool $isDepartureLost): void
+    public function test_what_only_a_deleted_departure_used_can_be_deleted(string $type): void
     {
         $crud = [$this->creation(), ...$this->crew()];
         $this->uploadWithoutNotice($crud);
@@ -400,28 +400,24 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
         $id = match ($type) {
             'water_routes' => $this->trip->product->water_route_id,
             'trips' => $this->trip->getKey(),
-            'boats' => $this->boat->getKey(),
-            'guides' => $this->guide->getKey(),
         };
 
         $this->uploadWithoutNotice([$this->entry('DELETE', $type, $id)]);
 
         $this->assertDatabaseMissing($type, ['id' => $id]);
-        $this->assertDatabaseCount('voyages', $isDepartureLost ? 0 : 1);
+        $this->assertDatabaseEmpty('voyages');
         $this->upload([$this->entry('PUT', 'passengers', (string) Str::ulid(), ['voyage_id' => $this->trip->getKey(), 'name' => 'Luc Roy'])])
-            ->assertJsonPath('results.0.status', $isDepartureLost ? 'rejected' : 'applied');
+            ->assertJsonPath('results.0.status', 'rejected');
     }
 
     /**
-     * @return array<string, array{string, bool}>
+     * @return array<string, array{string}>
      */
     public static function rowsOfADeletedDeparture(): array
     {
         return [
-            'route' => ['water_routes', true],
-            'trip' => ['trips', true],
-            'boat' => ['boats', false],
-            'guide' => ['guides', false],
+            'route' => ['water_routes'],
+            'trip' => ['trips'],
         ];
     }
 

@@ -97,6 +97,7 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
                     name: values.name,
                     capacity: values.capacity,
                     notes: notes.length > 0 ? notes : null,
+                    retired_at: null,
                 }),
             );
             resetForm();

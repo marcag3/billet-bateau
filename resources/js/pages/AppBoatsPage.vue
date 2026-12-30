@@ -10,8 +10,8 @@
         </template>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            <AppEmptyListRow class="col-span-full" :rows="boats" :message="t('boatsList.empty')" />
-            <div v-for="b in boats" :key="String(b.id)">
+            <AppEmptyListRow class="col-span-full" :rows="inService" :message="t('boatsList.empty')" />
+            <div v-for="b in inService" :key="String(b.id)">
                 <q-card class="full-height">
                     <router-link class="boat-card group block full-height relative-position rounded-borders"
                         :to="{ name: 'boats.edit', params: { programId, boatId: String(b.id) } }">
@@ -30,6 +30,8 @@
                 </q-card>
             </div>
         </div>
+
+        <AppRetiredList :rows="retired" @put-back="putBack" />
     </AppEntityIndexPageLayout>
 </template>
 
@@ -39,16 +41,20 @@ import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { useLiveQuery } from "../composables/useLiveQuery";
 import { eq } from "@tanstack/db";
+import { useRetirement } from "../composables/useRetirement";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { joinBoatsWithBoatTypes } from "../powersync/joined-queries";
+import { rowsSoFar } from "../powersync/live-query-casts";
 import { mediaObjectPublicUrl } from "../utilities/media-url";
 import AppEntityIndexPageLayout from "../layouts/AppEntityIndexPageLayout.vue";
 import AppCaptionedImage from "../components/ui/AppCaptionedImage.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppEmptyListRow from "../components/ui/AppEmptyListRow.vue";
+import AppRetiredList from "../components/molecules/AppRetiredList.vue";
 
 const powersync = getAppPowerSyncContext();
 const { t } = useI18n();
+const { putBack } = useRetirement("boats");
 const route = useRoute();
 const boatsCollection = powersync.collections.boats;
 const boatTypesCollection = powersync.collections.boat_types;
@@ -68,6 +74,17 @@ const { data: boats } = useLiveQuery(
 );
 
 const programId = computed(() => String(route.params.programId ?? "").trim());
+
+const inService = computed(() => boats.value && boats.value.filter(({ retired_at }) => retired_at == null));
+const retired = computed(() =>
+    rowsSoFar(boats.value)
+        .filter(({ retired_at }) => retired_at != null)
+        .map((b) => ({
+            id: String(b.id),
+            name: boatDisplayTitle(b),
+            to: { name: "boats.edit", params: { programId: programId.value, boatId: String(b.id) } },
+        })),
+);
 
 function boatDisplayTitle(b: Record<string, unknown>): string {
     const n = b.name;

@@ -705,6 +705,20 @@ export default {
         signOut: "Se déconnecter",
         signOutFailed: "La déconnexion a échoué. Réessayez.",
     },
+    /** Boats and guides, which are never deleted. */
+    retirement: {
+        title: "Retirés du service",
+        retire: "Retirer",
+        putBack: "Remettre en service",
+        keep: "Garder en service",
+        name: "{name} (retiré)",
+        retireDone: "« {name} » est retiré du service.",
+        putBackDone: "« {name} » est remis en service.",
+        confirmTitle: "Retirer « {name} » ?",
+        errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
+        confirmMessage:
+            "« {name} » ne sera plus proposé pour un voyage, mais reste sur ceux qui l'ont déjà. Vous pourrez le remettre en service.",
+    },
     boatsList: {
         title: "Bateaux",
         addNew: "Ajouter un bateau",
@@ -716,8 +730,7 @@ export default {
         previousBoat: "Précédent",
         nextBoat: "Suivant",
         positionInList: "{index} sur {total}",
-        notFound:
-            "Ce bateau ne figure pas à la liste de ce programme ou a été supprimé.",
+        notFound: "Ce bateau ne figure pas à la liste de ce programme.",
         saveChanges: "Enregistrer",
         name: "Nom",
         capacity: "Capacité",
@@ -731,11 +744,6 @@ export default {
         empty: "Aucun bateau pour le moment. Utilisez Ajouter un bateau pour en créer un.",
         created: "Bateau enregistré.",
         changesSaved: "Bateau mis à jour.",
-        deleted: "Bateau supprimé.",
-        delete: "Supprimer",
-        deleteConfirmTitle: "Supprimer le bateau ?",
-        deleteConfirmMessage:
-            "Supprimer « {name} » ? Cette action est définitive.",
         nameRequired: "Le nom est obligatoire.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
     },
@@ -752,10 +760,6 @@ export default {
         empty: "Aucun guide. Utilisez Ajouter un guide pour en créer un.",
         created: "Guide enregistré.",
         changesSaved: "Guide mis à jour.",
-        deleted: "Guide supprimé.",
-        deleteConfirmTitle: "Supprimer le guide ?",
-        deleteConfirmMessage:
-            'Supprimer « {name} » ? Cette action est irréversible.',
         errorGeneric: "Une erreur s'est produite. Veuillez réessayer.",
     },
     tripsList: {
@@ -1037,7 +1041,6 @@ export default {
         selectBoats: "Bateaux",
         selectGuides: "Guides",
         boatsRequired: "Sélectionnez au moins un bateau.",
-        boatsGone: "Sélectionnez un bateau qui existe encore.",
         boatNotFound: "Bateau introuvable",
         guideNotFound: "Guide introuvable",
         tripNotFound: "Sortie introuvable",
@@ -1069,10 +1072,6 @@ export default {
         arriveConfirmButton: "Marquer l'arrivée",
         notArrived: "Pas encore",
         departSuccess: "Départ lancé.",
-        leftOutBoats: "un bateau | {count} bateaux",
-        leftOutGuides: "un guide | {count} guides",
-        leftOutBoth: "{boats} et {guides}",
-        leftOut: "Non enregistré, car supprimé : {names}. | Non enregistrés, car supprimés : {names}.",
         arriveSuccess: "Arrivée enregistrée.",
         passengerRemoved: "Passager retiré.",
         passengerAlreadyRemoved: "Cette personne n'est plus sur le manifeste.",

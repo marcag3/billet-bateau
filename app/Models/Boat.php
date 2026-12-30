@@ -23,6 +23,7 @@ class Boat extends Model
         'name',
         'capacity',
         'notes',
+        'retired_at',
         'created_at',
         'updated_at',
     ];
@@ -31,6 +32,7 @@ class Boat extends Model
     {
         return [
             'capacity' => 'integer',
+            'retired_at' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];

@@ -17,6 +17,7 @@ final class GuidePutData extends Data
         #[WithCast(TrimmedStringCast::class)]
         public string $name,
         public ?string $staff_user_id = null,
+        public ?string $retired_at = null,
     ) {}
 
     /**
@@ -28,6 +29,7 @@ final class GuidePutData extends Data
             'program_id' => ['required', 'ulid'],
             'name' => ['required', 'string', 'max:255'],
             'staff_user_id' => ['nullable', 'ulid', 'exists:users,id'],
+            'retired_at' => ['nullable', 'date'],
         ];
     }
 }

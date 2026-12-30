@@ -103,7 +103,7 @@ final class DeletedDepartures
     }
 
     /**
-     * Keeps the departure whose creation is refused with the rest of its action, such as a start with a boat that is gone,
+     * Keeps the departure whose creation is refused with the rest of its action, such as a start without any boat,
      * as a deleted one: a guest who boarded on it, in this action or a later one, then brings it back.
      */
     public function rememberRefusedCreation(int $position): void

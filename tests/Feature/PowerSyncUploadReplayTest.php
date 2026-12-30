@@ -403,6 +403,9 @@ class PowerSyncUploadReplayTest extends TestCase
         return [
             $boat,
             $this->entry('PATCH', 'boats', $boat['id'], ['name' => 'Canoe']),
+            $this->entry('PATCH', 'boats', $boat['id'], ['retired_at' => $this->at('11:50')]),
+            $this->entry('PATCH', 'boats', $boat['id'], ['retired_at' => null]),
+            $this->entry('DELETE', 'guides', $this->guide->getKey()),
             $day,
             $this->entry('PUT', 'template_day_dates', (string) Str::ulid(), [
                 ...$programId, 'template_day_id' => $day['id'], 'service_date' => '2026-07-02',

@@ -52,6 +52,7 @@ export function joinBoatsWithBoatTypes<
             name: queryRef(b).name,
             capacity: queryRef(b).capacity,
             notes: queryRef(b).notes,
+            retired_at: queryRef(b).retired_at,
             boatTypeName: queryRef(bt).name,
             boatTypeBannerObjectKey: queryRef(bt).banner_object_key,
         }));

@@ -128,18 +128,20 @@ const waterRouteOptions = computed(() =>
 const { data: boatsRaw } = useProgramBoats(powersync.activeProgramIdRef);
 
 const boatOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null }>(boatsRaw.value)?.map((b) => ({
+    liveQueryRows<{ id: string; name: string | null; retired_at: string | null }>(boatsRaw.value)?.map((b) => ({
         value: String(b.id),
         label: `${b.name ?? '—'}${onWaterMark(b.id)}`,
+        isRetired: b.retired_at != null,
     })) ?? null,
 );
 
 const { data: guidesRaw } = useProgramGuides(powersync.activeProgramIdRef);
 
 const guideOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null }>(guidesRaw.value)?.map((g) => ({
+    liveQueryRows<{ id: string; name: string | null; retired_at: string | null }>(guidesRaw.value)?.map((g) => ({
         value: String(g.id),
         label: `${g.name ?? '—'}${onWaterMark(g.id)}`,
+        isRetired: g.retired_at != null,
     })) ?? null,
 );
 

@@ -83,7 +83,7 @@ streams:
         FROM boat_types
         WHERE boat_types.program_id IN opened_program_id
       - |
-        SELECT id, boat_type_id, program_id, name, capacity, notes
+        SELECT id, boat_type_id, program_id, name, capacity, notes, retired_at
         FROM boats
         WHERE boats.program_id IN opened_program_id
       - |
@@ -163,7 +163,7 @@ streams:
         FROM water_routes
         WHERE water_routes.program_id IN opened_program_id
       - |
-        SELECT id, program_id, name, staff_user_id
+        SELECT id, program_id, name, staff_user_id, retired_at
         FROM guides
         WHERE guides.program_id IN opened_program_id
       - |
