@@ -7,7 +7,13 @@ use App\Models\ProgramInvitation;
 use App\Models\User;
 use App\Notifications\ProgramInvitationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\Events\JobQueueing;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Testing\TestResponse;
+use RuntimeException;
 use Tests\TestCase;
 
 class ProgramInvitationTest extends TestCase
@@ -56,6 +62,45 @@ class ProgramInvitationTest extends TestCase
             return strlen($notification->plainToken) === 64
                 && $notification->locale === 'fr';
         });
+    }
+
+    public function test_the_invitation_is_kept_while_the_mail_server_is_down_and_its_email_leaves_later(): void
+    {
+        config(['queue.default' => 'database', 'mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1]);
+        $this->invite('new-admin@example.com')->assertCreated();
+
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertDoesNotMatchRegularExpression('/\b[A-Za-z0-9]{64}\b/', (string) DB::table('jobs')->value('payload'), 'The queue holds no token.');
+
+        Notification::fake();
+        Artisan::call('queue:work', ['--once' => true]);
+
+        $this->assertDatabaseEmpty('jobs');
+        $this->getJson('/invite/'.$this->sentToken())->assertOk()->assertJsonPath('data.email', 'new-admin@example.com');
+    }
+
+    public function test_an_invitation_revoked_before_its_email_leaves_sends_nothing(): void
+    {
+        config(['queue.default' => 'database']);
+        Notification::fake();
+        $this->invite('new-admin@example.com')->assertCreated();
+        ProgramInvitation::query()->sole()->update(['revoked_at' => now()]);
+
+        Artisan::call('queue:work', ['--once' => true]);
+
+        $this->assertDatabaseEmpty('jobs');
+        Notification::assertNothingSent();
+    }
+
+    public function test_an_invitation_whose_email_cannot_be_queued_changes_nothing(): void
+    {
+        config(['queue.default' => 'database']);
+        $earlier = ProgramInvitation::factory()->pending()->create(['email' => 'new-admin@example.com']);
+        Event::listen(JobQueueing::class, static fn () => throw new RuntimeException('Server stopped.'));
+
+        $this->invite('new-admin@example.com', $earlier->program)->assertServerError();
+
+        $this->assertTrue(ProgramInvitation::query()->sole()->isPending());
     }
 
     public function test_owner_invitation_uses_submitted_locale_for_notification(): void
@@ -361,5 +406,26 @@ class ProgramInvitationTest extends TestCase
         ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['token']);
+    }
+
+    private function invite(string $email, ?Program $program = null): TestResponse
+    {
+        $owner = User::factory()->create();
+        $program ??= Program::factory()->create();
+        $program->users()->attach($owner, ['role' => 'owner']);
+
+        return $this->actingAs($owner)->postJson("/api/programs/{$program->id}/invitations", ['email' => $email]);
+    }
+
+    private function sentToken(): string
+    {
+        $token = '';
+        Notification::assertSentOnDemand(ProgramInvitationNotification::class, function (ProgramInvitationNotification $notification) use (&$token): bool {
+            $token = $notification->plainToken;
+
+            return true;
+        });
+
+        return $token;
     }
 }
