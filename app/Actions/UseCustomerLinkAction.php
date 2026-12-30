@@ -62,6 +62,9 @@ final class UseCustomerLinkAction
                 $booking = $locked?->trashed() ? null : $locked;
             }
 
+            // The bookings come before the links, as for whoever deletes them.
+            $guest = $link !== null && $link->booking_id === null ? Customer::whoMaySignIn($link->email, isLocked: true) : null;
+
             $link = $link === null ? null : CustomerLink::query()->whereKey($link->getKey())->lockForUpdate()->first();
 
             if ($link === null || $this->refusal($link, $booking) !== null) {
@@ -71,7 +74,7 @@ final class UseCustomerLinkAction
             if ($booking === null) {
                 $link->update(['used_at' => now()]);
 
-                return $this->account(Customer::whoMaySignIn($link->email) ?? $this->refuse());
+                return $this->account($guest ?? $this->refuse());
             }
 
             CustomerLink::useAllOf($booking);

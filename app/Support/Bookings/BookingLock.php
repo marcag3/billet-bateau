@@ -11,7 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The locks of whoever changes a booking, always taken in the same order to avoid deadlocks: the trips by id, the
- * booking, then the voyages. Must run inside a transaction.
+ * booking, then the voyages, and last the account of the guest, which the database locks too. Must run inside a
+ * transaction.
  */
 final class BookingLock
 {

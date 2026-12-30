@@ -178,6 +178,8 @@ final class CreatePublicBookingAction
                 ]);
             }
 
+            // Without their account, the guest confirms by email, and gets a new one.
+            $customer = $customer?->stillThere();
             $bookingId = (string) Str::ulid();
             $plainCancelToken = Str::random(64);
             $contactPhone = $data->contact_phone === null || trim($data->contact_phone) === ''

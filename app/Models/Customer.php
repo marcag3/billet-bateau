@@ -14,6 +14,9 @@ use Illuminate\Support\Str;
 /**
  * A guest who confirmed their email address. Signs in with an emailed link, on the `customer` guard
  * only: not a staff {@see User}, and without API tokens, so Sanctum never accepts one.
+ *
+ * The database deletes the account for good, and signs the guest out, with their last booking (in any program and in any
+ * state): see the migration `2026_12_29_235500`. They get one back by booking again.
  */
 class Customer extends Authenticatable
 {
@@ -77,18 +80,32 @@ class Customer extends Authenticatable
     /**
      * Who may sign in with an address: its account or, for a guest whom staff booked, a new one filled from
      * their latest booking. The new one is not saved: only a link opened by its owner creates an account.
+     *
+     * @param  bool  $isLocked  In a transaction, to save the account: whoever deletes the bookings waits, and then finds it.
      */
-    public static function whoMaySignIn(string $email): ?self
+    public static function whoMaySignIn(string $email, bool $isLocked = false): ?self
     {
-        $customer = self::query()->where('email', self::normalizeEmail($email))->first();
+        $customer = self::query()->where('email', self::normalizeEmail($email))->when($isLocked, static fn (Builder $query): Builder => $query->sharedLock())->first();
 
         if ($customer !== null) {
             return $customer;
         }
 
-        $booking = Booking::query()->confirmedForEmail($email)->latest()->first();
+        // All of them: with a limit, the deletion of the latest one while this waits would hide the others.
+        $bookings = Booking::query()->confirmedForEmail($email)->latest()
+            ->when($isLocked, static fn (Builder $query): Builder => $query->sharedLock())
+            ->get();
 
-        return $booking === null ? null : self::fromBooking($booking);
+        return $bookings->isEmpty() ? null : self::fromBooking($bookings[0]);
+    }
+
+    /**
+     * The account as it still is, for a booking to join: it may have lost its last booking since the request began. It
+     * then stays until the end of the transaction. Comes after the locks of the trips and of the booking.
+     */
+    public function stillThere(): ?self
+    {
+        return self::query()->whereKey($this->getKey())->sharedLock()->first();
     }
 
     /** Not saved. */

@@ -93,8 +93,10 @@ final class PublicBookingHoldAction
 
             BookingEmailLimit::hit($locked);
 
-            if ($signedInCustomer?->email === $email) {
-                $this->lifecycle->confirmByGuest($locked, $signedInCustomer);
+            $customer = $signedInCustomer?->email === $email ? $signedInCustomer->stillThere() : null;
+
+            if ($customer !== null) {
+                $this->lifecycle->confirmByGuest($locked, $customer);
                 CustomerLink::useAllOf($locked);
             } else {
                 $locked->save();
