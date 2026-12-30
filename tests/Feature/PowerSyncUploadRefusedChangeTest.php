@@ -93,7 +93,11 @@ class PowerSyncUploadRefusedChangeTest extends TestCase
         }
         $this->upload(['Luc'])->assertJsonPath('results.0.status', 'rejected');
 
-        $this->assertSame([$sent, 'Luc'], $this->keptChanges());
+        // Without a number, nothing orders two changes of the same transaction.
+        $kept = $this->keptChanges();
+        $this->assertCount(2, $kept);
+        $this->assertContains($sent, $kept);
+        $this->assertContains('Luc', $kept);
         $this->assertStringNotContainsString('Marie', serialize(array_column($this->logged, 'context')));
     }
 
