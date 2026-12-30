@@ -40,12 +40,10 @@ final class ApplyTicketTypePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->assertProgramManaged((string) $ticketType->program_id, $userId);
-
-        if ($ticketType->bookingTickets()->exists()) {
-            throw ValidationException::withMessages([
-                'id' => __('Cannot delete a ticket type that is still used by booking tickets.'),
-            ]);
-        }
+        $this->assertUnused($ticketType, [
+            'bookingTickets' => __('Cannot delete a ticket type that is still used by booking tickets.'),
+            'dependentTicketTypes' => __('Cannot delete a ticket type that another one depends on.'),
+        ]);
 
         $ticketType->delete();
     }

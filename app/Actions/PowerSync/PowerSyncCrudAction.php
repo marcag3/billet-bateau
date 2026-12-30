@@ -9,6 +9,7 @@ use App\Models\Program;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
 use Lorisleiva\Actions\Concerns\AsAction;
@@ -126,6 +127,23 @@ abstract class PowerSyncCrudAction
     {
         if ($incomingProgramId !== null && (string) $existingProgramId !== $incomingProgramId) {
             throw new AuthorizationException;
+        }
+    }
+
+    /**
+     * Refuses to delete a row that another one uses, and tells staff why. The foreign keys refuse it too, without a word.
+     * Keep it like `DELETION_RULES` of the client (`resources/js/powersync/deletions.ts`).
+     *
+     * @param  array<string, string>  $reasons  by the relation to what uses it
+     *
+     * @throws ValidationException
+     */
+    protected function assertUnused(Model $row, array $reasons): void
+    {
+        foreach ($reasons as $relation => $reason) {
+            if ($row->newQuery()->whereKey($row->getKey())->has($relation)->exists()) {
+                throw ValidationException::withMessages(['id' => $reason]);
+            }
         }
     }
 

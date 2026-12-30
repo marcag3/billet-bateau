@@ -334,20 +334,6 @@ class PowerSyncUploadTemplateDayTest extends TestCase
         $this->assertDatabaseHas('template_day_slots', ['id' => $slotId, 'product_id' => null]);
     }
 
-    public function test_deleting_a_product_keeps_its_template_day_slots(): void
-    {
-        $templateDay = $this->templateDay();
-        $product = Product::factory()->forProgram($templateDay->program)->create();
-        $slot = TemplateDaySlot::factory()->forTemplateDay($templateDay)->create(['product_id' => $product->getKey()]);
-
-        $this->actingAs($templateDay->program->users()->firstOrFail())->postJson('/api/powersync/upload', [
-            'crud' => [['op' => 'DELETE', 'type' => 'products', 'id' => $product->getKey()]],
-        ])->assertJsonPath('results.0.status', 'applied');
-
-        $this->assertModelMissing($product);
-        $this->assertNull($slot->refresh()->product_id);
-    }
-
     public function test_slot_queued_before_products_gets_the_first_product_that_matches(): void
     {
         $templateDay = $this->templateDay();

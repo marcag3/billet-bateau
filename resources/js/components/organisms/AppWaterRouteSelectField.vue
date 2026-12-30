@@ -70,7 +70,6 @@ import { deleteUnused } from "../../powersync/deletions";
 import { useConfirmDialog } from "../../composables/useConfirmDialog";
 import { useChangeAnnouncement } from "../../composables/useChangeAnnouncement";
 import { useDeletionBlocks } from "../../composables/useDeletionBlocks";
-import { useProgramProducts } from "../../composables/useProgramProducts";
 import type { SelectOption } from "../../composables/useSelectChoices";
 import { useProgramWaterRoutes } from "../../composables/useProgramWaterRoutes";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
@@ -97,39 +96,17 @@ const { deletionBlockOf } = useDeletionBlocks("water_routes");
 const programIdRef = toRef(props, "programId");
 const { data: waterRoutes } = useProgramWaterRoutes(programIdRef);
 
-const { data: products } = useProgramProducts(programIdRef);
-
-/** Null until the products are loaded: a route is not unused before. */
-const usedWaterRouteIds = computed(() => {
-    if (products.value === null) {
-        return null;
-    }
-    const ids = new Set<string>();
-    for (const product of products.value) {
-        const waterRouteId = product.water_route_id;
-        if (waterRouteId != null && String(waterRouteId).trim() !== "") {
-            ids.add(String(waterRouteId));
-        }
-    }
-    return ids;
-});
-
 const optionItems = computed(() =>
     waterRoutes.value && waterRoutes.value.map((wr) => ({
         label: String(wr.name ?? ""),
         value: String(wr.id),
-        unused: usedWaterRouteIds.value?.has(String(wr.id)) === false,
     })),
 );
 const selectedOption = computed(() =>
     optionItems.value?.find((option) => option.value === props.modelValue),
 );
-/**
- * As `deletionBlockOf()`, for the chosen route. The deletion takes a route off its products, so it is only offered,
- * and only refused in words, when none has it.
- */
 const selectedDeletionBlock = computed(() =>
-    selectedOption.value?.unused ? deletionBlockOf(selectedOption.value.value) : undefined,
+    selectedOption.value && deletionBlockOf(selectedOption.value.value),
 );
 const deletionReason = computed(() =>
     selectedDeletionBlock.value ? t(selectedDeletionBlock.value) : undefined,

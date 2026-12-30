@@ -87,12 +87,14 @@ describe('a chosen record that is gone', () => {
 });
 
 describe.each([
-    { field: AppWaterRouteSelectField, users: 'products' },
-    { field: AppBoatTypeSelectField, users: 'boats' },
-])('while the $users load', ({ field, users }) => {
-    it('does not offer to delete what they may use', async () => {
+    { field: AppWaterRouteSelectField, users: 'products', reason: en.waterRoutesList.deleteBlockedByProduct },
+    { field: AppWaterRouteSelectField, users: 'voyages', reason: en.waterRoutesList.deleteBlocked },
+    { field: AppBoatTypeSelectField, users: 'boats', reason: en.boatTypesList.deleteBlocked },
+    { field: AppBoatTypeSelectField, users: 'products', reason: en.boatTypesList.deleteBlockedByProduct },
+])('while the $users load', ({ field, users, reason }) => {
+    it('does not offer to delete what they may use, then says why', async () => {
         const { collection, finish } = loadingCollection([{ id: 'user-1', program_id: programId, water_route_id: 'used', boat_type_id: 'used' }]);
-        mocks.collections[users] = shallowRef(collection);
+        Object.assign(mocks.collections, { boats: shallowRef(localCollection()), [users]: shallowRef(collection) });
         const wrapper = mount(field, {
             props: { modelValue: 'used', programId, label: 'Field' },
             global: { plugins: [[Quasar, quasarOptions], i18n] },
@@ -100,10 +102,12 @@ describe.each([
         await flushPromises();
         expect(wrapper.find('[aria-label="Edit: Loop"]').exists()).toBe(true);
         expect(wrapper.find('[aria-label="Delete: Loop"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain(reason);
 
         finish();
         await flushPromises();
         expect(wrapper.find('[aria-label="Delete: Loop"]').exists()).toBe(false);
+        expect(wrapper.text()).toContain(reason);
     });
 });
 

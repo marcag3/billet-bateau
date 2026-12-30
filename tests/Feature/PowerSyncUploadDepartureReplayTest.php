@@ -402,6 +402,9 @@ class PowerSyncUploadDepartureReplayTest extends TestCase
             'trips' => $this->trip->getKey(),
         };
 
+        // A product that has the route would keep it too.
+        $this->trip->product->update(['water_route_id' => null]);
+
         $this->uploadWithoutNotice([$this->entry('DELETE', $type, $id)]);
 
         $this->assertDatabaseMissing($type, ['id' => $id]);

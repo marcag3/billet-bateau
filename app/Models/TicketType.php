@@ -57,4 +57,12 @@ class TicketType extends Model
     {
         return $this->hasMany(BookingTicket::class, 'ticket_type_id');
     }
+
+    /**
+     * @return HasMany<TicketType, $this>
+     */
+    public function dependentTicketTypes(): HasMany
+    {
+        return $this->hasMany(self::class, 'depends_on_ticket_type_id');
+    }
 }

@@ -873,6 +873,8 @@ export default {
         deleteConfirmMessage: 'Remove "{name}"? This cannot be undone.',
         inUse: "Used by trips",
         deleteBlocked: "Trips use this product. It cannot be deleted.",
+        inUseByTemplateDay: "Used by a template day",
+        deleteBlockedByTemplateDay: "A template day uses this product. It cannot be deleted.",
         errorGeneric: "Something went wrong. Please try again.",
     },
     waterRoutesList: {
@@ -903,6 +905,7 @@ export default {
         deleteConfirmTitle: "Delete water route?",
         deleteConfirmMessage: 'Remove "{name}"? This cannot be undone.',
         deleteBlocked: "A voyage uses this water route. It cannot be deleted.",
+        deleteBlockedByProduct: "A product uses this water route. It cannot be deleted.",
         errorGeneric: "Something went wrong. Please try again.",
         traceTooShort: "Add at least one more point on the map, or clear the trace.",
     },
@@ -932,6 +935,8 @@ export default {
         deleteConfirmMessage: 'Remove "{title}"? This cannot be undone.',
         inUse: "Used by bookings",
         deleteBlocked: "Bookings, cancelled or not, use this ticket type. It cannot be deleted.",
+        inUseByTicketType: "Another ticket type depends on it",
+        deleteBlockedByTicketType: "Another ticket type depends on this one. It cannot be deleted.",
         errorGeneric: "Something went wrong. Please try again.",
         validationTitleRequired: "Title is required.",
         validationPrice:
@@ -961,7 +966,9 @@ export default {
         deleted: "Boat type removed.",
         deleteConfirmTitle: "Delete boat type?",
         deleteConfirmMessage:
-            'Remove "{name}"? Boats using this type will keep their link cleared.',
+            'Remove "{name}"? This cannot be undone.',
+        deleteBlocked: "A boat, retired or not, uses this type. It cannot be deleted.",
+        deleteBlockedByProduct: "A product uses this type. It cannot be deleted.",
         errorGeneric: "Something went wrong. Please try again.",
         imageUploadFailed:
             "Boat type was saved, but its image could not be uploaded. Try again.",

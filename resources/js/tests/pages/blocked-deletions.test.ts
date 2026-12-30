@@ -18,8 +18,9 @@ const program_id = 'program-1';
 
 describe.each([
     { page: AppProductsPage, table: 'products', users: 'trips', column: 'product_id', reason: fr.productsList.inUse },
+    { page: AppProductsPage, table: 'products', users: 'template_day_slots', column: 'product_id', reason: fr.productsList.inUseByTemplateDay },
     { page: AppTicketTypesPage, table: 'ticket_types', users: 'booking_tickets', column: 'ticket_type_id', reason: fr.ticketTypesList.inUse },
-])('the list of $table', ({ page, table, users, column, reason }) => {
+])('the list of $table with its $users', ({ page, table, users, column, reason }) => {
     it('offers to delete only what no $users uses, once they are loaded, and says why for the others', async () => {
         const { collection, finish } = loadingCollection([{ id: 'user', program_id, [column]: 'used' }]);
         const rows = ['used', 'free'].map((id) => ({ id, program_id, name: id, title: id }));

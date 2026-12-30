@@ -1,6 +1,6 @@
 <template>
     <AppSingleSelect ref="selectRef" :model-value="modelValue" :options="optionItems" :missing-label="t('programsControl.boatTypeNotFound')"
-        :label="label" :hint="hint" :disable="disable" clearable v-bind="$attrs" @update:model-value="emit('update:modelValue', $event)">
+        :label="label" :hint="deletionReason ?? hint" :disable="disable" clearable v-bind="$attrs" @update:model-value="emit('update:modelValue', $event)">
         <template #after>
             <template v-if="selectedOption">
                 <q-btn
@@ -13,7 +13,7 @@
                     @click="onEdit(selectedOption)"
                 />
                 <q-btn
-                    v-if="selectedOption.unused"
+                    v-if="selectedDeletionBlock === null"
                     flat
                     round
                     dense
@@ -53,10 +53,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, toRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { writeLocally } from '../../powersync/local-writes';
+import { deleteUnused } from '../../powersync/deletions';
 import { useConfirmDialog } from '../../composables/useConfirmDialog';
 import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
-import { useProgramBoats } from '../../composables/useProgramBoats';
+import { useDeletionBlocks } from '../../composables/useDeletionBlocks';
 import type { SelectOption } from '../../composables/useSelectChoices';
 import { useProgramBoatTypes } from '../../composables/useProgramBoatTypes';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
@@ -78,37 +78,22 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const { confirm } = useConfirmDialog();
 const { saveAndAnnounce } = useChangeAnnouncement();
+const { deletionBlockOf } = useDeletionBlocks('boat_types');
 
 const programIdRef = toRef(props, 'programId');
 const { data: boatTypes } = useProgramBoatTypes(programIdRef);
-
-const { data: boats } = useProgramBoats(programIdRef);
-
-/** Null until the boats are loaded: a boat type is not unused before. */
-const usedTypeIds = computed(() => {
-    if (boats.value === null) {
-        return null;
-    }
-    const ids = new Set<string>();
-    for (const b of boats.value) {
-        const btId = b.boat_type_id;
-        if (btId != null && String(btId).length > 0) {
-            ids.add(String(btId));
-        }
-    }
-    return ids;
-});
 
 const optionItems = computed(() =>
     boatTypes.value && boatTypes.value.map((bt) => ({
         label: String(bt.name ?? ''),
         value: String(bt.id),
-        unused: usedTypeIds.value?.has(String(bt.id)) === false,
     })),
 );
 const selectedOption = computed(() =>
     optionItems.value?.find((option) => option.value === props.modelValue),
 );
+const selectedDeletionBlock = computed(() => selectedOption.value && deletionBlockOf(selectedOption.value.value));
+const deletionReason = computed(() => (selectedDeletionBlock.value ? t(selectedDeletionBlock.value) : undefined));
 const selectRef = useTemplateRef('selectRef');
 const formRef = useTemplateRef<InstanceType<typeof AppBoatTypeForm>>('formRef');
 
@@ -156,7 +141,7 @@ function onDelete(option: SelectOption) {
         onOk: async () => {
             await saveAndAnnounce(
                 async () => {
-                    const saved = await writeLocally('boat_types', (boatTypes) => boatTypes.delete(option.value));
+                    const saved = await deleteUnused('boat_types', option.value);
                     emit('update:modelValue', null);
                     // The button that had the focus is gone.
                     void nextTick(() => selectRef.value?.focus());

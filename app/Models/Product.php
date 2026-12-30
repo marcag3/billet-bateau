@@ -89,4 +89,12 @@ class Product extends Model
     {
         return $this->hasMany(Trip::class, 'product_id');
     }
+
+    /**
+     * @return HasMany<TemplateDaySlot, $this>
+     */
+    public function templateDaySlots(): HasMany
+    {
+        return $this->hasMany(TemplateDaySlot::class, 'product_id');
+    }
 }

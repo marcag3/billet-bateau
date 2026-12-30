@@ -8,7 +8,6 @@ use App\Data\PowerSync\WaterRoutes\WaterRoutePutData;
 use App\Models\Voyage;
 use App\Models\WaterRoute;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -38,12 +37,10 @@ final class ApplyWaterRoutePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->assertProgramManaged($route->program_id, $userId);
-
-        if ($route->voyages()->exists()) {
-            throw ValidationException::withMessages([
-                'id' => __('Cannot delete a water route that is still used by a voyage.'),
-            ]);
-        }
+        $this->assertUnused($route, [
+            'voyages' => __('Cannot delete a water route that is still used by a voyage.'),
+            'products' => __('Cannot delete a water route that is still used by a product.'),
+        ]);
 
         // Without its route, a deleted departure cannot come back.
         Voyage::onlyTrashed()->whereBelongsTo($route)->forceDelete();

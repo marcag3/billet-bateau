@@ -37,6 +37,10 @@ final class ApplyBoatTypePowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->assertProgramManaged($boatType->program_id, $userId);
+        $this->assertUnused($boatType, [
+            'boats' => __('Cannot delete a boat type that is still used by a boat, retired or not.'),
+            'products' => __('Cannot delete a boat type that is still used by a product.'),
+        ]);
 
         $previousBannerKey = $boatType->banner_object_key;
         $boatType->delete();

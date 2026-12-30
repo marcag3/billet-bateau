@@ -893,6 +893,8 @@ export default {
             "Supprimer « {name} » ? Cette action est définitive.",
         inUse: "Utilisé par des sorties",
         deleteBlocked: "Des sorties utilisent ce produit. Il ne peut pas être supprimé.",
+        inUseByTemplateDay: "Utilisé par une journée type",
+        deleteBlockedByTemplateDay: "Une journée type utilise ce produit. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
     },
     waterRoutesList: {
@@ -924,6 +926,7 @@ export default {
         deleteConfirmMessage:
             "Supprimer « {name} » ? Cette action est définitive.",
         deleteBlocked: "Un voyage utilise ce parcours. Il ne peut pas être supprimé.",
+        deleteBlockedByProduct: "Un produit utilise ce parcours. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         traceTooShort: "Ajoutez au moins un autre point sur la carte, ou effacez le tracé.",
     },
@@ -955,6 +958,8 @@ export default {
         inUse: "Utilisé par des réservations",
         deleteBlocked:
             "Des réservations, annulées ou non, utilisent ce type de billet. Il ne peut pas être supprimé.",
+        inUseByTicketType: "Un autre type de billet en dépend",
+        deleteBlockedByTicketType: "Un autre type de billet dépend de celui-ci. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         validationTitleRequired: "Le titre est obligatoire.",
         validationPrice:
@@ -984,7 +989,9 @@ export default {
         deleted: "Type supprimé.",
         deleteConfirmTitle: "Supprimer le type ?",
         deleteConfirmMessage:
-            "Supprimer « {name} » ? Les bateaux liés verront ce type effacé.",
+            "Supprimer « {name} » ? Cette action est définitive.",
+        deleteBlocked: "Un bateau, retiré ou non, utilise ce type. Il ne peut pas être supprimé.",
+        deleteBlockedByProduct: "Un produit utilise ce type. Il ne peut pas être supprimé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
         imageUploadFailed:
             "Le type a été enregistré, mais l'image n'a pas pu être envoyée. Réessayez.",

@@ -7,7 +7,6 @@ use App\Data\PowerSync\Products\ProductPatchData;
 use App\Data\PowerSync\Products\ProductPutData;
 use App\Models\Product;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -39,12 +38,10 @@ final class ApplyProductPowerSyncCrudAction extends PowerSyncCrudAction
         }
 
         $this->assertProgramManaged((string) $product->program_id, $userId);
-
-        if ($product->trips()->exists()) {
-            throw ValidationException::withMessages([
-                'id' => __('Cannot delete a product that is still used by trips.'),
-            ]);
-        }
+        $this->assertUnused($product, [
+            'trips' => __('Cannot delete a product that is still used by trips.'),
+            'templateDaySlots' => __('Cannot delete a product that is still used by a template day.'),
+        ]);
 
         $previousBannerKey = $product->banner_object_key;
         $product->delete();
