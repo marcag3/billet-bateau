@@ -909,6 +909,8 @@ export default {
             "Cliquez sur la carte pour ajouter des points (minimum deux points).",
         traceKeys: "Au clavier : les flèches déplacent la carte, + et − changent le zoom, Entrée ajoute un point au centre.",
         tracePoints: "Aucun point sur le tracé | {count} point sur le tracé | {count} points sur le tracé",
+        traceZoomIn: "Agrandir la carte",
+        traceZoomOut: "Réduire la carte",
         traceUndo: "Annuler le dernier point",
         traceClear: "Effacer le tracé",
         create: "Créer",

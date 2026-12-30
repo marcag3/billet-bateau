@@ -887,6 +887,8 @@ export default {
             "Click the map to add points along the route (minimum two points).",
         traceKeys: "With the keyboard: the arrows move the map, + and − zoom, Enter adds a point at the center.",
         tracePoints: "No points on the trace | {count} point on the trace | {count} points on the trace",
+        traceZoomIn: "Zoom in",
+        traceZoomOut: "Zoom out",
         traceUndo: "Undo last point",
         traceClear: "Clear trace",
         create: "Create",

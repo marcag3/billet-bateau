@@ -137,7 +137,7 @@ const emit = defineEmits<{
     (e: 'update:modelValue', value: string): void;
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { resolveUserCoordinates } = useUserGeolocation();
 
 const mapContainerRef = ref<HTMLElement | null>(null);
@@ -337,6 +337,18 @@ function setMapInteractionDisabled(disabled: boolean): void {
     }
 }
 
+/** Leaflet names them in English, once. */
+function nameZoomButtons(): void {
+    for (const [selector, name] of [
+        ['.leaflet-control-zoom-in', t('waterRoutesList.traceZoomIn')],
+        ['.leaflet-control-zoom-out', t('waterRoutesList.traceZoomOut')],
+    ]) {
+        const button = mapContainerRef.value?.querySelector(selector);
+        button?.setAttribute('title', name);
+        button?.setAttribute('aria-label', name);
+    }
+}
+
 function initMap(): void {
     const el = mapContainerRef.value;
     if (!el) {
@@ -347,6 +359,7 @@ function initMap(): void {
         zoomControl: true,
         attributionControl: true,
     }).setView(fallbackCenter, 12);
+    nameZoomButtons();
 
     leafletTileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution:
@@ -390,6 +403,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
     destroyMap();
 });
+
+watch(locale, nameZoomButtons);
 
 watch(
     () => props.modelValue,
