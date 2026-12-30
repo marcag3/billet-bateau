@@ -42,7 +42,7 @@ What the server never deletes because another row uses it is in `DELETION_RULES`
 
 Staff never delete a boat or a guide, which a departure made offline may still name: they retire it (`retired_at`, `useRetirement()`), and the server applies the deletion of an older app as a retirement, with a warning. The selects offer a retired one only where it is already chosen (`isRetired`).
 
-A row shows a change before the device has saved it, and the device may still take it back. A form follows its row with `useSavedValues()` or `useFollowedRow()`, and saves only `changesOf()`. What a form locks, hides or closes because of its row reads `useSettledRow()`. A check before a write reads the row itself. An action that may create a row whose id is not its own, such as a departure, runs in `againOnceCreated()`: another tab may create it first.
+A row shows a change before the device has saved it, and the device may still take it back. A form follows its row with `useSavedValues()` or `useFollowedRow()`, and saves only `changesOf()`, which `applyChanges()` writes on the row: the other fields may be older than what another device changed. A dialog takes its row from `useEditedRow()`, not a copy. What a form locks, hides or closes because of its row reads `useSettledRow()`. A check before a write reads the row itself. An action that may create a row whose id is not its own, such as a departure, runs in `againOnceCreated()`: another tab may create it first.
 
 ## Runtime
 

@@ -80,6 +80,7 @@ const powersync = getAppPowerSyncContext();
 import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import { useRetirement } from "../composables/useRetirement";
 import { useSavedValues } from "../composables/useSavedValues";
+import { applyChanges } from "../utilities/form-changes";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppSingleSelect from "../components/molecules/AppSingleSelect.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
@@ -186,7 +187,7 @@ const [editCapacity, editCapacityProps] = quasarField("capacity");
 const [editNotes, editNotesProps] = quasarField("notes");
 const [editBoatTypeId, editBoatTypeIdProps] = quasarField("boatTypeId");
 
-const { hasChanges } = useSavedValues(form, () => {
+const { hasChanges, changesOf } = useSavedValues(form, () => {
     const b = currentBoat.value;
     if (!b) {
         return null;
@@ -237,23 +238,19 @@ const submit = handleSubmit(async (values: BoatCreateFormValues) => {
     if (id.length === 0) {
         return;
     }
+    const changes = changesOf(values);
     await saveAndAnnounce(
-        async () => {
-            const notes = String(values.notes ?? "").trim();
-            const nextType = values.boatTypeId;
-            const nextTypeId =
-                nextType != null && String(nextType).length > 0
-                    ? String(nextType)
-                    : null;
-            return writeLocally("boats", (boats) =>
-                boats.update(id, (draft) => {
-                    draft.name = String(values.name).trim();
-                    draft.capacity = values.capacity;
-                    draft.notes = notes.length > 0 ? notes : null;
-                    draft.boat_type_id = nextTypeId;
-                }),
-            );
-        },
+        () =>
+            writeLocally("boats", (boats) =>
+                boats.update(id, (draft) =>
+                    applyChanges(draft, changes, {
+                        name: (name) => ({ name }),
+                        capacity: (capacity) => ({ capacity }),
+                        notes: (notes) => ({ notes: notes?.trim() || null }),
+                        boatTypeId: (typeId) => ({ boat_type_id: typeId || null }),
+                    }),
+                ),
+            ),
         {
             kind: "saved",
             done: t("boatsList.changesSaved"),

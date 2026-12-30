@@ -68,14 +68,18 @@ const ADDRESS_MAX_LENGTHS = { line: 255, city: 120, postalCode: 32, country: 120
 const addressText = (t: Translator, max: number) =>
     z.preprocess(coerceStringInput, zTrimmedString().max(max, t('common.tooLong', { max })));
 
-const programAddress = (t: Translator) =>
-    z.object({
-        line_1: addressText(t, ADDRESS_MAX_LENGTHS.line),
-        line_2: addressText(t, ADDRESS_MAX_LENGTHS.line),
-        city: addressText(t, ADDRESS_MAX_LENGTHS.city),
-        postal_code: addressText(t, ADDRESS_MAX_LENGTHS.postalCode),
-        country: addressText(t, ADDRESS_MAX_LENGTHS.country),
-    });
+/** Beside the other fields rather than in one of them: two devices may each correct a line. */
+const programAddress = (t: Translator) => ({
+    line1: addressText(t, ADDRESS_MAX_LENGTHS.line),
+    line2: addressText(t, ADDRESS_MAX_LENGTHS.line),
+    city: addressText(t, ADDRESS_MAX_LENGTHS.city),
+    postalCode: addressText(t, ADDRESS_MAX_LENGTHS.postalCode),
+    country: addressText(t, ADDRESS_MAX_LENGTHS.country),
+});
+
+type ProgramAddressValues = Record<keyof ReturnType<typeof programAddress>, string>;
+
+export const EMPTY_PROGRAM_ADDRESS: ProgramAddressValues = { line1: '', line2: '', city: '', postalCode: '', country: '' };
 
 function withProgramDateOrder<T extends z.ZodRawShape>(t: Translator, base: z.ZodObject<T>) {
     return base.superRefine((data, ctx) => {
@@ -110,7 +114,7 @@ function createProgramCreateZodSchema(t: Translator) {
             endDate: isoYmd(t),
             timezone: programTimezone(t),
             emailSignature: emailSignature(t),
-            address: programAddress(t),
+            ...programAddress(t),
         }),
     );
 }
@@ -128,13 +132,7 @@ export function createEmptyProgramCreateFormValues(): ProgramCreateFormValues {
         endDate: range.endDate,
         timezone: DEFAULT_PROGRAM_TIMEZONE,
         emailSignature: '',
-        address: {
-            line_1: '',
-            line_2: '',
-            city: '',
-            postal_code: '',
-            country: '',
-        },
+        ...EMPTY_PROGRAM_ADDRESS,
     };
 }
 
@@ -172,7 +170,7 @@ export function createProgramEditZodSchema(t: Translator, saved?: () => SavedPro
             endDate: isoYmd(t),
             timezone: programTimezone(t, () => saved?.()?.timezone ?? ''),
             emailSignature: emailSignature(t),
-            address: programAddress(t),
+            ...programAddress(t),
         }),
     );
 }

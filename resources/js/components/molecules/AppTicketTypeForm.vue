@@ -94,6 +94,7 @@ import {
 import type { SelectOption } from "../../composables/useSelectChoices";
 import { useSavedValues } from "../../composables/useSavedValues";
 import { parsePriceInput } from "../../utilities/price-input";
+import type { FormChanges } from "../../utilities/form-changes";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import AppForm from "../ui/AppForm.vue";
 import AppSingleSelect from "./AppSingleSelect.vue";
@@ -111,7 +112,8 @@ const props = defineProps<{
     referenceTicketTypeOptions: SelectOption[] | null;
     /** Current ticket type id when editing (excluded from reference options). */
     editingTicketTypeId?: string;
-    submitFn: (values: TicketTypeFormValues) => Promise<void>;
+    /** `changes` is for a saved row, which may have changed since. */
+    submitFn: (values: TicketTypeFormValues, changes: FormChanges<TicketTypeFormValues>) => Promise<void>;
 }>();
 
 const { t, locale } = useI18n();
@@ -143,7 +145,7 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-const { hasChanges } = useSavedValues(
+const { hasChanges, changesOf } = useSavedValues(
     form,
     () => ({
         id: props.editingTicketTypeId ?? "",
@@ -161,5 +163,5 @@ const { hasChanges } = useSavedValues(
     },
 );
 
-const submit = handleSubmit((values) => props.submitFn(values));
+const submit = handleSubmit((values) => props.submitFn(values, changesOf(values)));
 </script>

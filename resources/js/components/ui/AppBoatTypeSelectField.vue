@@ -43,7 +43,6 @@
             </q-card-section>
             <q-card-section>
                 <AppBoatTypeForm :program-id="programId" :boat-type-id="boatTypeFormBoatTypeId"
-                    :initial-name="boatTypeFormInitialName"
                     @success="onBoatTypeFormSuccess" />
             </q-card-section>
         </q-card>
@@ -97,7 +96,6 @@ const deletionReason = computed(() => (selectedDeletionBlock.value ? t(selectedD
 const selectRef = useTemplateRef('selectRef');
 const boatTypeFormDialogOpen = ref(false);
 const boatTypeFormBoatTypeId = ref<string | null>(null);
-const boatTypeFormInitialName = ref('');
 
 const boatTypeFormDialogTitle = computed(() =>
     boatTypeFormBoatTypeId.value != null && boatTypeFormBoatTypeId.value.length > 0
@@ -107,7 +105,6 @@ const boatTypeFormDialogTitle = computed(() =>
 
 function openBoatTypeFormCreate(): void {
     boatTypeFormBoatTypeId.value = null;
-    boatTypeFormInitialName.value = '';
     boatTypeFormDialogOpen.value = true;
 }
 
@@ -124,7 +121,6 @@ function onBoatTypeFormSuccess(payload: { id: string; mode: 'create' | 'edit' })
 
 function onEdit(option: SelectOption) {
     boatTypeFormBoatTypeId.value = option.value;
-    boatTypeFormInitialName.value = option.label;
     boatTypeFormDialogOpen.value = true;
 }
 

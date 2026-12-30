@@ -399,6 +399,41 @@ class PowerSyncUploadTicketTypeBookingTicketTest extends TestCase
         ]);
     }
 
+    public function test_patch_checks_the_reference_ticket_and_its_maximum_together_when_only_one_comes(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create();
+        [$adult, $student] = TicketType::factory()->count(2)->create(['program_id' => $program->getKey()]);
+        $child = TicketType::factory()->create([
+            'program_id' => $program->getKey(),
+            'depends_on_ticket_type_id' => $adult->getKey(),
+            'max_per_reference_ticket' => 2,
+        ]);
+        $changes = [
+            ['max_per_reference_ticket' => 3],
+            ['depends_on_ticket_type_id' => $student->getKey()],
+            ['depends_on_ticket_type_id' => null],
+        ];
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => array_map(static fn (array $data): array => [
+                'op' => 'PATCH',
+                'type' => 'ticket_types',
+                'id' => $child->getKey(),
+                'data' => $data,
+            ], $changes),
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'applied')
+            ->assertJsonPath('results.1.status', 'applied')
+            ->assertJsonPath('results.2.status', 'rejected');
+
+        $this->assertDatabaseHas('ticket_types', [
+            'id' => $child->getKey(),
+            'depends_on_ticket_type_id' => $student->getKey(),
+            'max_per_reference_ticket' => 3,
+        ]);
+    }
+
     public function test_patch_updates_booking_ticket(): void
     {
         $user = User::factory()->create();

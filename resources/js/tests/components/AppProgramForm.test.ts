@@ -258,7 +258,7 @@ describe('the limits of the address and of the slug of a program', () => {
         await submit(wrapper);
         expect(submitFn).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({
-                values: expect.objectContaining({ address: expect.objectContaining({ city: 'é'.repeat(120) }) }),
+                values: expect.objectContaining({ city: 'é'.repeat(120) }),
             }),
         );
     });

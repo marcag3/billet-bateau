@@ -12,6 +12,7 @@ import {
     programWallClockToIso,
     toIsoOrNull,
 } from "../utilities/program-timezone-datetime";
+import { applyChanges, type FormChanges } from "../utilities/form-changes";
 import { UserFacingError } from "../utilities/user-facing-error";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { rowsSoFar } from "../powersync/live-query-casts";
@@ -338,7 +339,8 @@ export function useTripModalUpsert(
     }
 
     async function submitUpdateTrip(
-        values: TripUpsertFormValues,
+        _values: TripUpsertFormValues,
+        changes: FormChanges<TripUpsertFormValues>,
     ): Promise<void> {
         const id = editTripId.value;
         const tr = currentTrip.value;
@@ -347,11 +349,11 @@ export function useTripModalUpsert(
         }
         const timezone = programTimezone.value;
         const saved = isoToProgramDateAndTime(String(tr.scheduled_departure_at ?? ""), timezone);
+        // Another device may have changed the other half since.
+        const { scheduledDepartureDate: date = saved.date, scheduledDepartureTime: time = saved.time } = changes;
         // The fields have no seconds: writing a time that nobody changed could move the trip, and tell its guests.
         const newDepartureAt =
-            saved.date === values.scheduledDepartureDate && saved.time === values.scheduledDepartureTime
-                ? null
-                : programWallClockToIso(values.scheduledDepartureDate, values.scheduledDepartureTime, timezone);
+            saved.date === date && saved.time === time ? null : programWallClockToIso(date, time, timezone);
         const { isConfirmed, isEmailAnnounced } =
             newDepartureAt === null
                 ? { isConfirmed: true, isEmailAnnounced: false }
@@ -364,21 +366,17 @@ export function useTripModalUpsert(
             ? { announced_previous_departure_at: toIsoOrNull(tr.scheduled_departure_at) }
             : undefined;
         await saveAndAnnounce(
-            async () => {
-                const ticketSetup = serializeTicketSetup(values.ticketSetup);
-                // The server writes the same JSON in another order: that is not a change to upload.
-                const isTicketSetupChanged =
-                    ticketSetup !== serializeTicketSetup(parseTicketSetup(tr.ticket_setup));
+            () => {
+                const departure = newDepartureAt === null ? {} : { scheduled_departure_at: newDepartureAt };
                 return writeLocally("trips", (trips) =>
-                    trips.update(id, { metadata }, (draft) => {
-                        if (newDepartureAt !== null) {
-                            draft.scheduled_departure_at = newDepartureAt;
-                        }
-                        draft.product_id = values.productId;
-                        if (isTicketSetupChanged) {
-                            draft.ticket_setup = ticketSetup;
-                        }
-                    }),
+                    trips.update(id, { metadata }, (draft) =>
+                        applyChanges(draft, changes, {
+                            scheduledDepartureDate: () => departure,
+                            scheduledDepartureTime: () => departure,
+                            productId: (productId) => ({ product_id: productId }),
+                            ticketSetup: (setup) => ({ ticket_setup: serializeTicketSetup(setup) }),
+                        }),
+                    ),
                 );
             },
             {

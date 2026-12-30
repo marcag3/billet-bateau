@@ -1,11 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { boatsSchema } from '../../powersync/boats.collection';
 import { programSchema } from '../../powersync/programs.collection';
 import { programUserSchema } from '../../powersync/program-user.collection';
 import { productsSchema } from '../../powersync/products.collection';
 import { tripsSchema } from '../../powersync/trips.collection';
 
+const schemas = Object.values(
+    import.meta.glob<Record<string, unknown>>('../../powersync/*.collection.ts', { eager: true }),
+).flatMap((module) => Object.entries(module).filter((entry): entry is [string, z.ZodObject] => entry[1] instanceof z.ZodObject));
+
 describe('PowerSync collection Zod schemas', () => {
+    it.each(schemas)('%s takes the rows that it gives: a change of one column checks the whole row', (_name, schema) => {
+        const samples = [1, '2026-06-15T15:00:00Z', '#08758A', 'text'];
+        const row = Object.fromEntries(
+            Object.entries(schema.shape).map(([column, field]) => [
+                column,
+                samples.find((sample) => (field as z.ZodType).safeParse(sample).success),
+            ]),
+        );
+        const given = schema.parse(row);
+
+        expect(schema.parse(given)).toEqual(given);
+    });
+
     it('parses program rows without timestamp columns', () => {
         const parsed = programSchema.parse({
             id: '01HQABCDEFGHJKMNPQRSTVWXYZ',

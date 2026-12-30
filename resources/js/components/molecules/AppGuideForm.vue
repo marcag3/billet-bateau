@@ -27,6 +27,7 @@ import {
     type GuideFormValues,
 } from "../../models/guides/guides.validation";
 import { useSavedValues } from "../../composables/useSavedValues";
+import type { FormChanges } from "../../utilities/form-changes";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import AppForm from "../ui/AppForm.vue";
 
@@ -37,7 +38,8 @@ const props = defineProps<{
      */
     seed: Partial<GuideFormValues> | null;
     disabled?: boolean;
-    submitFn: (values: GuideFormValues) => Promise<void>;
+    /** `changes` is for a saved row, which may have changed since. */
+    submitFn: (values: GuideFormValues, changes: FormChanges<GuideFormValues>) => Promise<void>;
 }>();
 
 const { t } = useI18n();
@@ -56,7 +58,7 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-const { hasChanges } = useSavedValues(form, () => ({ id: "", values: { ...createEmptyGuideFormValues(), ...props.seed } }));
+const { hasChanges, changesOf } = useSavedValues(form, () => ({ id: "", values: { ...createEmptyGuideFormValues(), ...props.seed } }));
 
-const submit = handleSubmit((values) => props.submitFn(values));
+const submit = handleSubmit((values) => props.submitFn(values, changesOf(values)));
 </script>

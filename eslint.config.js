@@ -79,6 +79,22 @@ const restrictedSyntax = [
     },
 ];
 
+const followsRow = '[callee.name=/^use(SavedValues|FollowedRow)$/]';
+const formValues = '[object.name=/^(values|submitted|form|\\w+(Values|Form))$/]';
+const savedChangesSyntax = [
+    {
+        selector: `VariableDeclarator[init.type="CallExpression"]:not(:has(ObjectPattern > Property[key.name="changesOf"])) > CallExpression${followsRow}, ExpressionStatement > CallExpression${followsRow}`,
+        message: 'Take `changesOf` too, and save only what it gives: the other fields may be older than the row, and would undo what another device changed.',
+    },
+    {
+        selector: [
+            `CallExpression[callee.property.name="update"] AssignmentExpression[left.object.name=/^(draft|row)$/] MemberExpression${formValues}`,
+            `CallExpression[callee.property.name="update"] CallExpression[callee.object.name="Object"][callee.property.name="assign"] :matches(MemberExpression${formValues}, Identifier[name=/^(values|submitted|form|\\w+(Values|Form))$/])`,
+        ].join(', '),
+        message: 'A field that nobody changed may be older than the row, and would undo what another device changed. Use `applyChanges()` with `changesOf()`.',
+    },
+];
+
 const searchSyntax = {
     selector:
         'CallExpression[callee.property.name=/^(includes|startsWith|indexOf|search|match)$/][callee.object.callee.property.name=/^to(Locale)?LowerCase$/]',
@@ -559,8 +575,8 @@ export default tseslint.config(
     {
         files: ['resources/js/{components,composables,layouts,pages}/**/*.{ts,vue}'],
         rules: {
-            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax],
-            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax, ...restrictedTemplateSyntax],
+            'no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax, ...savedChangesSyntax],
+            'vue/no-restricted-syntax': [...restrictedSyntax, loadedRowsSyntax, unloadedRowsSyntax, cancelledBookingSyntax, countedRowsSyntax, localWriteSyntax, announcedChangeSyntax, searchSyntax, shownErrorSyntax, writtenErrorSyntax, keptTextSyntax, schemaMadeOnceSyntax, setErrorsSyntax, voyageStatusSyntax, signedInSyntax, ...savedChangesSyntax, ...restrictedTemplateSyntax],
         },
     },
     {

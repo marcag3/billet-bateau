@@ -53,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
@@ -64,6 +64,9 @@ import type { GuideOutput } from "../../powersync/guides.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
 import { useChangeAnnouncement } from "../../composables/useChangeAnnouncement";
+import { useEditedRow } from "../../composables/useEditedRow";
+import { useProgramGuides } from "../../composables/useProgramGuides";
+import { applyChanges, type FormChanges } from "../../utilities/form-changes";
 import { UserFacingError } from "../../utilities/user-facing-error";
 
 const { t } = useI18n();
@@ -72,8 +75,10 @@ const { saveAndAnnounce } = useChangeAnnouncement();
 
 const dialogModel = ref(false);
 const modalMode = ref<"create" | "edit">("create");
-const editingId = ref("");
-const formSeed = ref<Partial<GuideFormValues> | null>(null);
+const { data: guides } = useProgramGuides(powersync.activeProgramIdRef);
+const { openedRow, editedRow } = useEditedRow<GuideOutput>(() => guides.value);
+const editingId = computed(() => String(editedRow.value?.id ?? ""));
+const formSeed = computed(() => editedRow.value && rowToFormValues(editedRow.value));
 
 function rowToFormValues(row: GuideOutput): GuideFormValues {
     return {
@@ -87,8 +92,7 @@ function closeModal(): void {
 
 function resetModalState(): void {
     modalMode.value = "create";
-    editingId.value = "";
-    formSeed.value = null;
+    openedRow.value = null;
 }
 
 function onDialogHide(): void {
@@ -97,20 +101,18 @@ function onDialogHide(): void {
 
 function openCreateModal(): void {
     modalMode.value = "create";
-    editingId.value = "";
-    formSeed.value = null;
+    openedRow.value = null;
     dialogModel.value = true;
 }
 
 function openEditModal(row: GuideOutput): void {
     modalMode.value = "edit";
-    editingId.value = String(row.id ?? "").trim();
-    formSeed.value = rowToFormValues(row);
+    openedRow.value = row;
     dialogModel.value = true;
 }
 
-async function onSubmitGuide(values: GuideFormValues): Promise<void> {
-    const idSnapshot = editingId.value.trim();
+async function onSubmitGuide(values: GuideFormValues, changes: FormChanges<GuideFormValues>): Promise<void> {
+    const idSnapshot = editingId.value;
     const wasEditing = idSnapshot.length > 0;
 
     await saveAndAnnounce(
@@ -118,9 +120,7 @@ async function onSubmitGuide(values: GuideFormValues): Promise<void> {
             let saved;
             if (wasEditing) {
                 saved = await writeLocally("guides", (guides) =>
-                    guides.update(idSnapshot, (draft) => {
-                        draft.name = values.name;
-                    }),
+                    guides.update(idSnapshot, (draft) => applyChanges(draft, changes, { name: (name) => ({ name }) })),
                 );
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();

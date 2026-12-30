@@ -71,6 +71,9 @@ import type { ProductOutput } from "../../powersync/products.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
 import { useChangeAnnouncement } from "../../composables/useChangeAnnouncement";
+import { useEditedRow } from "../../composables/useEditedRow";
+import { useProgramProducts } from "../../composables/useProgramProducts";
+import { applyChanges, type FormChanges } from "../../utilities/form-changes";
 import { UserFacingError } from "../../utilities/user-facing-error";
 
 const { t } = useI18n();
@@ -79,11 +82,14 @@ const { saveAndAnnounce } = useChangeAnnouncement();
 
 const dialogModel = ref(false);
 const modalMode = ref<"create" | "edit">("create");
-const editingId = ref("");
-const existingBannerKey = ref<string | null>(null);
-const formSeed = ref<Partial<ProductUpsertFormSeed> | null>(null);
 
 const activeProgramId = computed(() => powersync.activeProgramIdRef.value.trim());
+
+const { data: products } = useProgramProducts(activeProgramId);
+const { openedRow, editedRow } = useEditedRow<ProductOutput>(() => products.value);
+const editingId = computed(() => String(editedRow.value?.id ?? ""));
+const existingBannerKey = computed(() => editedRow.value?.banner_object_key || null);
+const formSeed = computed(() => editedRow.value && rowToFormValues(editedRow.value));
 
 function normalizeDescription(value: unknown): string {
     return String(value ?? "").trim();
@@ -119,9 +125,7 @@ function closeModal(): void {
 
 function resetModalState(): void {
     modalMode.value = "create";
-    editingId.value = "";
-    existingBannerKey.value = null;
-    formSeed.value = null;
+    openedRow.value = null;
 }
 
 function onDialogHide(): void {
@@ -130,40 +134,36 @@ function onDialogHide(): void {
 
 function openCreateModal(): void {
     modalMode.value = "create";
-    editingId.value = "";
-    existingBannerKey.value = null;
-    formSeed.value = null;
+    openedRow.value = null;
     dialogModel.value = true;
 }
 
 function openEditModal(row: ProductOutput): void {
     modalMode.value = "edit";
-    editingId.value = String(row.id ?? "").trim();
-    existingBannerKey.value =
-        row.banner_object_key == null || String(row.banner_object_key).trim() === ""
-            ? null
-            : String(row.banner_object_key);
-    formSeed.value = rowToFormValues(row);
+    openedRow.value = row;
     dialogModel.value = true;
 }
 
-async function onSubmitProduct(values: ProductUpsertFormValues): Promise<string | null> {
-    const idSnapshot = editingId.value.trim();
+async function onSubmitProduct(
+    values: ProductUpsertFormValues,
+    changes: FormChanges<ProductUpsertFormValues>,
+): Promise<string | null> {
+    const idSnapshot = editingId.value;
     const wasEditing = idSnapshot.length > 0;
 
     const savedId = await saveAndAnnounce(
         async () => {
             if (wasEditing) {
                 const saved = await writeLocally("products", (products) =>
-                    products.update(idSnapshot, (draft) => {
-                        draft.name = values.name;
-                        draft.description = descriptionForPersistence(
-                            values.description,
-                        );
-                        draft.capacity = values.capacity;
-                        draft.boat_type_id = values.boatTypeId;
-                        draft.water_route_id = values.waterRouteId;
-                    }),
+                    products.update(idSnapshot, (draft) =>
+                        applyChanges(draft, changes, {
+                            name: (name) => ({ name }),
+                            description: (text) => ({ description: descriptionForPersistence(text) }),
+                            capacity: (capacity) => ({ capacity }),
+                            boatTypeId: (id) => ({ boat_type_id: id }),
+                            waterRouteId: (id) => ({ water_route_id: id }),
+                        }),
+                    ),
                 );
                 return { ...saved, value: idSnapshot };
             }

@@ -53,11 +53,12 @@ import { computed, ref, watch } from "vue";
 import type { ProgramEditFormValues } from "../models/programs/programs.validation";
 import {
     programToFormValues,
-    toProgramDraftPatch,
+    PROGRAM_COLUMNS,
 } from "../models/programs/program-form";
 import type { ProgramFormSubmitPayload } from "../models/programs/program-form";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import { writeLocally } from "../powersync/local-writes";
+import { applyChanges, type FormChanges } from "../utilities/form-changes";
 import { describeError } from "../utilities/describe-error";
 import { withControlDayView } from "../utilities/control-context-route";
 import { programBannerPreviewUrlFromObjectKey } from "../utilities/program-banner-url";
@@ -148,8 +149,8 @@ function onBannerUploaded(publicUrl: string): void {
 }
 
 async function onUpdateProgram({
-    values,
-    bookingQuestions,
+    changes,
+    changedBookingQuestions,
 }: ProgramFormSubmitPayload): Promise<string | null> {
     errorMessage.value = "";
 
@@ -160,11 +161,12 @@ async function onUpdateProgram({
     }
 
     try {
-        const formValues = values as ProgramEditFormValues;
-
         const saved = await writeLocally("programs", (programs) =>
             programs.update(id, (draft) => {
-                Object.assign(draft, toProgramDraftPatch(formValues, bookingQuestions, draft.booking_questions ?? null));
+                applyChanges(draft, changes as FormChanges<ProgramEditFormValues>, PROGRAM_COLUMNS);
+                if (changedBookingQuestions !== undefined) {
+                    draft.booking_questions = JSON.stringify(changedBookingQuestions);
+                }
             }),
         );
         announce(saved, {

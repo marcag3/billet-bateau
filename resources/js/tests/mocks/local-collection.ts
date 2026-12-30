@@ -1,10 +1,19 @@
 import { createCollection, localOnlyCollectionOptions, type SyncConfig } from '@tanstack/db';
+import type { ZodType } from 'zod';
 import { tanstackCollectionDefaults } from '../../powersync/collection-defaults';
 
-/** A collection in memory, with the same automatic indexes as the collections of the app. */
-export function localCollection<T extends { id?: unknown }>(rows: T[] = []) {
+/**
+ * A collection in memory, with the same automatic indexes as the collections of the app.
+ *
+ * @param schema That of the app, for a test that writes: it checks the whole row at each change.
+ */
+export function localCollection<T extends { id?: unknown }>(rows: T[] = [], schema?: ZodType<T>) {
     return createCollection({
-        ...localOnlyCollectionOptions({ getKey: (row: T) => String(row.id), initialData: rows }),
+        ...localOnlyCollectionOptions({
+            getKey: (row: T) => String(row.id),
+            initialData: schema ? rows.map((row) => schema.parse(row)) : rows,
+        }),
+        ...(schema && ({ schema } as object)),
         ...tanstackCollectionDefaults,
     });
 }

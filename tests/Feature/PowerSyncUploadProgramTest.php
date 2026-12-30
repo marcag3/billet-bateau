@@ -141,6 +141,29 @@ class PowerSyncUploadProgramTest extends TestCase
         ]);
     }
 
+    public function test_patch_checks_one_date_against_the_saved_other_one(): void
+    {
+        $user = User::factory()->create();
+        $program = Program::factory()->withOwner($user)->create(['start_date' => '2026-05-01', 'end_date' => '2026-09-01']);
+
+        $this->actingAs($user)->postJson('/api/powersync/upload', [
+            'crud' => array_map(static fn (string $endDate): array => [
+                'op' => 'PATCH',
+                'type' => 'programs',
+                'id' => $program->getKey(),
+                'data' => ['end_date' => $endDate],
+            ], ['2026-10-01', '2026-04-01']),
+        ])->assertOk()
+            ->assertJsonPath('results.0.status', 'applied')
+            ->assertJsonPath('results.1.status', 'rejected');
+
+        $this->assertDatabaseHas('programs', [
+            'id' => $program->getKey(),
+            'start_date' => '2026-05-01',
+            'end_date' => '2026-10-01',
+        ]);
+    }
+
     public function test_delete_removes_owned_program(): void
     {
         $user = User::factory()->create();

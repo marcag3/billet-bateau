@@ -76,6 +76,7 @@ import { useChangeAnnouncement } from '../../composables/useChangeAnnouncement';
 import { useNotifyErrorFromCatch } from '../../composables/useNotifyErrorFromCatch';
 import { formatWaterRouteDurationLabel } from '../../utilities/public-booking-trip-display';
 import { defaultPreparationMinutes, timeOnWaterMinutes } from '../../utilities/water-route-times';
+import { applyChanges } from '../../utilities/form-changes';
 import { UserFacingError } from '../../utilities/user-facing-error';
 import { parseWholeNumber, WHOLE_NUMBER_MAX } from '../../validation/zod-fields';
 import AppPolylineTraceField from './AppPolylineTraceField.vue';
@@ -112,7 +113,6 @@ const {
     handleSubmit,
     defineField,
     isSubmitting,
-    isFieldDirty,
     setFieldTouched,
     validateField,
     values,
@@ -166,7 +166,7 @@ const isEditMode = computed(
     () => props.waterRouteId != null && String(props.waterRouteId).length > 0,
 );
 
-const { hasChanges } = useSavedValues(form, () => {
+const { hasChanges, changesOf } = useSavedValues(form, () => {
     const id = waterRouteIdRef.value;
     if (id.length === 0) {
         return { id, values: createEmptyWaterRouteFormValues() };
@@ -193,22 +193,20 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
         if (programId.length === 0) {
             throw new UserFacingError(t('common.selectProgramFirst'));
         }
-        const trace = submitted.traceGeoJson.trim() || null;
+        const traceOf = (text: string) => text.trim() || null;
 
         if (isEditMode.value) {
             const id = String(props.waterRouteId);
-            // Shown by default, but the server may have another one that this device has not received.
-            const isPreparationUnknown =
-                editedRoute.value?.preparation_minutes == null && !isFieldDirty('preparationMinutes');
+            const changes = changesOf(submitted);
             const saved = await writeLocally('water_routes', (waterRoutes) =>
-                waterRoutes.update(id, (draft) => {
-                    draft.name = submitted.name;
-                    draft.duration_minutes = submitted.durationMinutes;
-                    if (!isPreparationUnknown) {
-                        draft.preparation_minutes = submitted.preparationMinutes;
-                    }
-                    draft.trace = trace;
-                }),
+                waterRoutes.update(id, (draft) =>
+                    applyChanges(draft, changes, {
+                        name: (name) => ({ name }),
+                        durationMinutes: (minutes) => ({ duration_minutes: minutes }),
+                        preparationMinutes: (minutes) => ({ preparation_minutes: minutes }),
+                        traceGeoJson: (text) => ({ trace: traceOf(text) }),
+                    }),
+                ),
             );
             announce(saved, { kind: 'saved', done: t('waterRoutesList.updated') });
             emit('success', { id, mode: 'edit' });
@@ -221,7 +219,7 @@ const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
                 id,
                 program_id: programId,
                 name: submitted.name,
-                trace,
+                trace: traceOf(submitted.traceGeoJson),
                 duration_minutes: submitted.durationMinutes,
                 preparation_minutes: submitted.preparationMinutes,
             }),

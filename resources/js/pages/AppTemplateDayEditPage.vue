@@ -108,13 +108,14 @@ import {
 } from "../models/template-days/template-days.validation";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { normalizeTime } from "../utilities/datetime-input";
+import { applyChanges } from "../utilities/form-changes";
 import { formatIsoInTimezone } from "../utilities/program-timezone-datetime";
 import { formatSlotTime, slotProduct, slotTimeHm } from "../utilities/template-day-slot";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
-import { useFormBaseline } from "../composables/useFormBaseline";
+import { useEditedRow } from "../composables/useEditedRow";
 import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
 import { useProgramProductDetails } from "../composables/useProgramProductDetails";
-import { useSavedValues } from "../composables/useSavedValues";
+import { useFollowedRow, useSavedValues } from "../composables/useSavedValues";
 import AppEntityEditPageLayout from "../layouts/AppEntityEditPageLayout.vue";
 import AppDayCalendar from "../components/molecules/AppDayCalendar.vue";
 import AppFormDialog from "../components/molecules/AppFormDialog.vue";
@@ -198,20 +199,19 @@ const nameForm = useForm<TemplateDayFormValues>({
 const { isSubmitting: isSavingName } = nameForm;
 const [editName, editNameProps] = createQuasarFieldBinder(nameForm.defineField)("name");
 
-const { hasChanges: hasNameChanges } = useSavedValues(nameForm, () => {
+const { hasChanges: hasNameChanges, changesOf: changedNameOf } = useSavedValues(nameForm, () => {
     const td = currentTemplateDay.value;
     return td === null ? null : { id: String(td.id), values: { name: String(td.name ?? "") } };
 });
 
-const saveName = nameForm.handleSubmit(async ({ name }) => {
+const saveName = nameForm.handleSubmit(async (values) => {
     const td = currentTemplateDay.value;
     if (!td) return;
+    const changes = changedNameOf(values);
     await saveAndAnnounce(
         () =>
             writeLocally("template_days", (templateDays) =>
-                templateDays.update(String(td.id), (draft) => {
-                    draft.name = name;
-                }),
+                templateDays.update(String(td.id), (draft) => applyChanges(draft, changes, { name: (name) => ({ name }) })),
             ),
         {
             kind: "saved",
@@ -396,18 +396,48 @@ function openEditSlotDialogByEventId(id: string): void {
 // --- Slot dialog ---
 
 const slotDialogOpen = ref(false);
-const editingSlotId = ref<string | null>(null);
+const { openedRow: openedSlot, editedRow: editedSlot } = useEditedRow<TemplateDaySlotOutput>(() => sortedSlots.value);
+const editingSlotId = computed(() => editedSlot.value?.id ?? null);
 const slotForm = ref<SlotFormState>(createEmptySlotForm());
-const { hasChanges: hasSlotChanges, markUnchanged: markSlotUnchanged } = useFormBaseline(() => {
-    const { departureTime, productId, internalNotes } = slotForm.value;
-    return [departureTime, productId, comparableTicketSetup(slotForm.value), internalNotes];
-});
-const editedSlot = computed(() => sortedSlots.value?.find(({ id }) => id === editingSlotId.value));
-const formerSlotDetails = computed(() => (editedSlot.value === undefined ? "" : shapeDetails(editedSlot.value)));
+/** What the dialog shows first for a slot to add. Each one has its number. */
+const newSlot = ref({ number: 0, values: createEmptySlotForm() });
+const formerSlotDetails = computed(() => (editedSlot.value === null ? "" : shapeDetails(editedSlot.value)));
 const savedTicketSetup = computed(() =>
-    editedSlot.value === undefined ? null : parseTicketSetup(editedSlot.value.ticket_setup),
+    editedSlot.value === null ? null : parseTicketSetup(editedSlot.value.ticket_setup),
 );
 const isSavingSlot = ref(false);
+
+function slotToFormValues(slot: TemplateDaySlotOutput): SlotFormState {
+    return {
+        departureTime: slotTimeHm(slot.departure_time),
+        // A slot opens from the calendar, which waits for the products.
+        productId: slotProduct(slot, rowsSoFar(products.value))?.id ?? null,
+        ...parseTicketSetup(slot.ticket_setup),
+        internalNotes: slot.internal_notes ?? "",
+    };
+}
+
+/** The fields that one column holds count for one. */
+function slotFields({ departureTime, productId, internalNotes, ...ticketSetup }: SlotFormState) {
+    return { departureTime, productId, internalNotes, ticketSetup };
+}
+
+const { hasChanges: hasSlotChanges, changesOf: changedSlotFieldsOf } = useFollowedRow(
+    () =>
+        editedSlot.value === null
+            ? { id: `new-${newSlot.value.number}`, values: slotFields(newSlot.value.values) }
+            : { id: editedSlot.value.id, values: slotFields(slotToFormValues(editedSlot.value)) },
+    {
+        read: (field) => slotFields(slotForm.value)[field],
+        write: (values, kept) => {
+            const { ticketSetup, ...fields } = { ...values, ...kept };
+            slotForm.value = { ...fields, ...ticketSetup };
+        },
+        // The next slot to add shows as soon as this one is saved.
+        isSaving: computed(() => isSavingSlot.value && editedSlot.value !== null),
+    },
+    { asSaved: { ticketSetup: comparableTicketSetup } },
+);
 const isDeletingSlot = ref(false);
 const templateDaySlotFormRef = ref<{
     prepareAddModeFocus: () => void;
@@ -421,7 +451,6 @@ function onSlotDialogShow(): void {
 }
 
 function openAddSlotDialog(prefill?: { departureTime?: string }): void {
-    editingSlotId.value = null;
     const form = createEmptySlotForm();
     const raw = prefill?.departureTime?.trim() ?? "";
     if (raw.length > 0) {
@@ -430,33 +459,23 @@ function openAddSlotDialog(prefill?: { departureTime?: string }): void {
             form.departureTime = hm;
         }
     }
-    slotForm.value = form;
-    markSlotUnchanged();
+    showNewSlot(form);
     slotDialogOpen.value = true;
 }
 
+function showNewSlot(values: SlotFormState): void {
+    openedSlot.value = null;
+    newSlot.value = { number: newSlot.value.number + 1, values };
+}
+
 function openEditSlotDialog(slot: TemplateDaySlotOutput) {
-    editingSlotId.value = String(slot.id);
-    const ticketState = parseTicketSetup(slot.ticket_setup);
-    slotForm.value = {
-        departureTime: slotTimeHm(slot.departure_time),
-        // A slot opens from the calendar, which waits for the products.
-        productId: slotProduct(slot, rowsSoFar(products.value))?.id ?? null,
-        ticketPolicy: ticketState.ticketPolicy,
-        allowedTicketTypeIds: ticketState.allowedTicketTypeIds,
-        minPerBooking: ticketState.minPerBooking,
-        maxPerBooking: ticketState.maxPerBooking,
-        constraintNotes: ticketState.constraintNotes,
-        internalNotes: slot.internal_notes ?? "",
-    };
-    markSlotUnchanged();
+    openedSlot.value = slot;
     slotDialogOpen.value = true;
 }
 
 function closeSlotDialog() {
     slotDialogOpen.value = false;
-    editingSlotId.value = null;
-    slotForm.value = createEmptySlotForm();
+    showNewSlot(createEmptySlotForm());
 }
 
 function formatDepartureTimeForConfirm(raw: string): string {
@@ -536,22 +555,20 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
         return;
     }
 
-    const ticketSetupJson = serializeTicketSetup(form);
-    const normalizedTime = normalizeTime(form.departureTime);
-    const isEdit = editingSlotId.value != null;
+    const slotId = editingSlotId.value;
+    const isEdit = slotId !== null;
+    const notesOf = (text: string) => (text.length > 0 ? text : null);
 
     isSavingSlot.value = true;
     await saveAndAnnounce(
         async () => {
-            if (isEdit && editingSlotId.value) {
-                const saved = await patchTemplateDaySlotRow(editingSlotId.value, {
-                    departureTime: normalizedTime,
-                    product,
-                    ticketSetup: ticketSetupJson,
-                    internalNotes:
-                        form.internalNotes.length > 0
-                            ? form.internalNotes
-                            : null,
+            if (slotId !== null) {
+                const changes = changedSlotFieldsOf(slotFields(form));
+                const saved = await patchTemplateDaySlotRow(slotId, {
+                    departureTime: changes.departureTime && normalizeTime(changes.departureTime),
+                    product: changes.productId === undefined ? undefined : product,
+                    ticketSetup: changes.ticketSetup && serializeTicketSetup(changes.ticketSetup),
+                    internalNotes: changes.internalNotes === undefined ? undefined : notesOf(changes.internalNotes),
                 });
                 closeSlotDialog();
                 return saved;
@@ -559,19 +576,15 @@ async function submitSlotDialog(closeAfter: boolean): Promise<void> {
                 const saved = await createTemplateDaySlotRow({
                     templateDayId: templateDayId.value,
                     sortOrder: getNextSortOrder(),
-                    departureTime: normalizedTime,
+                    departureTime: normalizeTime(form.departureTime),
                     product,
-                    ticketSetup: ticketSetupJson,
-                    internalNotes:
-                        form.internalNotes.length > 0
-                            ? form.internalNotes
-                            : null,
+                    ticketSetup: serializeTicketSetup(form),
+                    internalNotes: notesOf(form.internalNotes),
                 });
                 if (closeAfter) {
                     closeSlotDialog();
                 } else {
-                    slotForm.value = cloneSlotFormForAddAnother(form);
-                    markSlotUnchanged();
+                    showNewSlot(cloneSlotFormForAddAnother(form));
                     templateDaySlotFormRef.value?.prepareAddModeFocus();
                 }
                 return saved;

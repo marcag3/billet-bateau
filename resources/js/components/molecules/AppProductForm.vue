@@ -41,6 +41,7 @@ import { useSavedValues } from "../../composables/useSavedValues";
 import { useNotifyErrorFromCatch } from "../../composables/useNotifyErrorFromCatch";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import { writeLocally } from "../../powersync/local-writes";
+import type { FormChanges } from "../../utilities/form-changes";
 import { mediaObjectPublicUrl } from "../../utilities/media-url";
 import AppBoatTypeSelectField from "../ui/AppBoatTypeSelectField.vue";
 import AppForm from "../ui/AppForm.vue";
@@ -54,8 +55,11 @@ const props = defineProps<{
     persistedProductId?: string;
     existingBannerKey?: string | null;
     disabled?: boolean;
-    /** Gives the id of the saved product, or null when it could not be saved. */
-    submitFn: (values: ProductUpsertFormValues) => Promise<string | null>;
+    /**
+     * Gives the id of the saved product, or null when it could not be saved. `changes` is for a saved row, which may
+     * have changed since.
+     */
+    submitFn: (values: ProductUpsertFormValues, changes: FormChanges<ProductUpsertFormValues>) => Promise<string | null>;
 }>();
 
 const emit = defineEmits<{
@@ -94,7 +98,7 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-const { hasChanges: hasTypedChanges } = useSavedValues(
+const { hasChanges: hasTypedChanges, changesOf } = useSavedValues(
     form,
     () => ({
         id: persistedProductId.value,
@@ -144,7 +148,7 @@ async function onRemovePersistedBanner(): Promise<void> {
 }
 
 const submit = handleSubmit(async (values) => {
-    const productId = await props.submitFn(values);
+    const productId = await props.submitFn(values, changesOf(values));
     if (productId === null) {
         return;
     }

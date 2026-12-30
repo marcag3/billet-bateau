@@ -69,8 +69,10 @@ import type { TicketTypeOutput } from "../../powersync/ticket-types.collection";
 import { getAppPowerSyncContext } from "../../powersync/app-powersync.runtime";
 import { writeLocally } from "../../powersync/local-writes";
 import { formatPriceInput, parsePriceInput } from "../../utilities/price-input";
+import { applyChanges, type FormChanges } from "../../utilities/form-changes";
 import { UserFacingError } from "../../utilities/user-facing-error";
 import { useChangeAnnouncement } from "../../composables/useChangeAnnouncement";
+import { useEditedRow } from "../../composables/useEditedRow";
 import { useProgramTicketTypes } from "../../composables/useProgramTicketTypes";
 
 const { t, locale } = useI18n();
@@ -78,9 +80,12 @@ const powersync = getAppPowerSyncContext();
 const { saveAndAnnounce } = useChangeAnnouncement();
 
 const { data: ticketTypes } = useProgramTicketTypes(powersync.activeProgramIdRef);
+const { openedRow, editedRow } = useEditedRow<TicketTypeOutput>(() => ticketTypes.value);
+const editingId = computed(() => String(editedRow.value?.id ?? ""));
+const formSeed = computed(() => editedRow.value && rowToFormValues(editedRow.value));
 
 const referenceTicketTypeOptions = computed(() => {
-    const currentId = editingId.value.trim();
+    const currentId = editingId.value;
     return ticketTypes.value && ticketTypes.value
         .filter((row) => row.id !== currentId)
         .map((row) => ({ value: row.id, label: row.title || "—" }));
@@ -88,8 +93,6 @@ const referenceTicketTypeOptions = computed(() => {
 
 const dialogModel = ref(false);
 const modalMode = ref<"create" | "edit">("create");
-const editingId = ref("");
-const formSeed = ref<Partial<TicketTypeFormValues> | null>(null);
 
 /**
  * @param {TicketTypeOutput} row
@@ -131,8 +134,7 @@ function closeModal(): void {
  */
 function resetModalState(): void {
     modalMode.value = "create";
-    editingId.value = "";
-    formSeed.value = null;
+    openedRow.value = null;
 }
 
 /**
@@ -147,8 +149,7 @@ function onDialogHide(): void {
  */
 function openCreateModal(): void {
     modalMode.value = "create";
-    editingId.value = "";
-    formSeed.value = null;
+    openedRow.value = null;
     dialogModel.value = true;
 }
 
@@ -158,34 +159,34 @@ function openCreateModal(): void {
  */
 function openEditModal(row: TicketTypeOutput): void {
     modalMode.value = "edit";
-    editingId.value = String(row.id ?? "").trim();
-    formSeed.value = rowToFormValues(row);
+    openedRow.value = row;
     dialogModel.value = true;
 }
 
-/**
- * @param {TicketTypeFormValues} values
- * @returns {Promise<void>}
- */
-async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
-    const idSnapshot = editingId.value.trim();
+async function onSubmitTicketType(
+    values: TicketTypeFormValues,
+    changes: FormChanges<TicketTypeFormValues>,
+): Promise<void> {
+    const idSnapshot = editingId.value;
     const wasEditing = idSnapshot.length > 0;
-    const priceCents = parsePriceInput(values.price) ?? null;
+    const priceCentsOf = (text: string) => parsePriceInput(text) ?? null;
 
     await saveAndAnnounce(
         async () => {
             let saved;
             if (wasEditing) {
                 saved = await writeLocally("ticket_types", (ticketTypes) =>
-                    ticketTypes.update(idSnapshot, (draft) => {
-                        draft.title = values.title;
-                        draft.price_cents = priceCents;
-                        draft.is_pay_what_you_can = values.isPayWhatYouCan ? 1 : 0;
-                        draft.min_per_purchase = values.minPerPurchase;
-                        draft.max_per_purchase = values.maxPerPurchase;
-                        draft.depends_on_ticket_type_id = values.dependsOnTicketTypeId;
-                        draft.max_per_reference_ticket = values.maxPerReferenceTicket;
-                    }),
+                    ticketTypes.update(idSnapshot, (draft) =>
+                        applyChanges(draft, changes, {
+                            title: (title) => ({ title }),
+                            price: (text) => ({ price_cents: priceCentsOf(text) }),
+                            isPayWhatYouCan: (isFree) => ({ is_pay_what_you_can: isFree ? 1 : 0 }),
+                            minPerPurchase: (min) => ({ min_per_purchase: min }),
+                            maxPerPurchase: (max) => ({ max_per_purchase: max }),
+                            dependsOnTicketTypeId: (id) => ({ depends_on_ticket_type_id: id }),
+                            maxPerReferenceTicket: (max) => ({ max_per_reference_ticket: max }),
+                        }),
+                    ),
                 );
             } else {
                 const programId = powersync.activeProgramIdRef.value.trim();
@@ -198,7 +199,7 @@ async function onSubmitTicketType(values: TicketTypeFormValues): Promise<void> {
                         id,
                         program_id: programId,
                         title: values.title,
-                        price_cents: priceCents,
+                        price_cents: priceCentsOf(values.price),
                         is_pay_what_you_can: values.isPayWhatYouCan ? 1 : 0,
                         min_per_purchase: values.minPerPurchase ?? 0,
                         max_per_purchase: values.maxPerPurchase,

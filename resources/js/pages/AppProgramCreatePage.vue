@@ -51,7 +51,6 @@ import {
     normalizeThemeColor,
     buildInitialProgramSlug,
     isProgramArchivedByEndDateYmd,
-    normalizeAddressRowFields,
 } from "../utilities/program-helpers";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
@@ -95,7 +94,6 @@ async function onCreateProgram({
         const formValues = values as ProgramCreateFormValues;
         const id = ulid();
         const themeColor = normalizeThemeColor(formValues.themeColor);
-        const addressFields = normalizeAddressRowFields({ ...formValues.address });
 
         const saved = await writeLocally("programs", (programs) =>
             programs.insert({
@@ -115,11 +113,11 @@ async function onCreateProgram({
                 email_signature: formValues.emailSignature.trim().length > 0
                     ? formValues.emailSignature.trim()
                     : null,
-                line_1: addressFields.line_1,
-                line_2: addressFields.line_2,
-                city: addressFields.city,
-                postal_code: addressFields.postal_code,
-                country: addressFields.country,
+                line_1: formValues.line1 || null,
+                line_2: formValues.line2 || null,
+                city: formValues.city || null,
+                postal_code: formValues.postalCode || null,
+                country: formValues.country || null,
                 banner_object_key: null,
                 banner_mime_type: null,
                 banner_size_bytes: null,

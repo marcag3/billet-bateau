@@ -1,11 +1,6 @@
 import { DEFAULT_PROGRAM_TIMEZONE } from '../../composables/useTimezoneOptions';
 import type { ProgramOutput } from '../../powersync/programs.collection';
-import { normalizeAddressRowFields } from '../../utilities/program-helpers';
-import {
-    areSameBookingQuestions,
-    parseBookingQuestionsInput,
-    parseProgramBookingQuestions,
-} from '../../utilities/program-booking-questions';
+import type { FormChanges } from '../../utilities/form-changes';
 import type {
     ProgramCreateFormValues,
     ProgramEditFormValues,
@@ -14,6 +9,10 @@ import type {
 export type ProgramFormSubmitPayload = {
     values: ProgramCreateFormValues | ProgramEditFormValues;
     bookingQuestions: string[];
+    /** What changed in a saved program, whose row may have changed since. */
+    changes: FormChanges<ProgramCreateFormValues | ProgramEditFormValues>;
+    /** Undefined when they did not change. */
+    changedBookingQuestions: string[] | undefined;
 };
 
 export function programToFormValues(p: ProgramOutput): ProgramEditFormValues {
@@ -41,63 +40,30 @@ export function programToFormValues(p: ProgramOutput): ProgramEditFormValues {
                 ? String(p.timezone).trim()
                 : DEFAULT_PROGRAM_TIMEZONE,
         isActive: p.is_active ?? true,
-        address: {
-            line_1: typeof p.line_1 === 'string' ? String(p.line_1) : '',
-            line_2: typeof p.line_2 === 'string' ? String(p.line_2) : '',
-            city: typeof p.city === 'string' ? String(p.city) : '',
-            postal_code:
-                typeof p.postal_code === 'string' ? String(p.postal_code) : '',
-            country: typeof p.country === 'string' ? String(p.country) : '',
-        },
+        line1: p.line_1 ?? '',
+        line2: p.line_2 ?? '',
+        city: p.city ?? '',
+        postalCode: p.postal_code ?? '',
+        country: p.country ?? '',
     } satisfies ProgramEditFormValues;
 }
 
-export type ProgramDraftPatch = {
-    name: string;
-    description: string | null;
-    theme_color: string;
-    slug: string;
-    is_active: number;
-    start_date: string;
-    end_date: string;
-    booking_questions: string | null;
-    email_signature: string | null;
-    timezone: string;
-    line_1: string | null;
-    line_2: string | null;
-    city: string | null;
-    postal_code: string | null;
-    country: string | null;
-};
+const textOrNull = (text: string): string | null => text.trim() || null;
 
-/**
- * @param savedQuestions the column as it is: the same list stays written the same way, so that it is not sent
- */
-export function toProgramDraftPatch(
-    values: ProgramEditFormValues,
-    bookingQuestions: string[],
-    savedQuestions: string | null,
-): ProgramDraftPatch {
-    const addressFields = normalizeAddressRowFields({ ...values.address });
-    const areQuestionsSaved = areSameBookingQuestions(
-        bookingQuestions,
-        parseBookingQuestionsInput(parseProgramBookingQuestions(savedQuestions)),
-    );
-    return {
-        name: values.name,
-        description: values.description.length > 0 ? values.description : null,
-        theme_color: values.themeColor,
-        slug: values.slug,
-        is_active: values.isActive ? 1 : 0,
-        start_date: values.startDate,
-        end_date: values.endDate,
-        booking_questions: areQuestionsSaved ? savedQuestions : JSON.stringify(bookingQuestions),
-        email_signature: values.emailSignature.length > 0 ? values.emailSignature : null,
-        timezone: values.timezone,
-        line_1: addressFields.line_1,
-        line_2: addressFields.line_2,
-        city: addressFields.city,
-        postal_code: addressFields.postal_code,
-        country: addressFields.country,
-    };
-}
+/** The columns of each field of the form, to save what changed. The questions are not one of its fields. */
+export const PROGRAM_COLUMNS = {
+    name: (name) => ({ name }),
+    description: (text) => ({ description: textOrNull(text) }),
+    themeColor: (color) => ({ theme_color: color }),
+    slug: (slug) => ({ slug }),
+    isActive: (isActive) => ({ is_active: isActive ? 1 : 0 }),
+    startDate: (date) => ({ start_date: date }),
+    endDate: (date) => ({ end_date: date }),
+    emailSignature: (text) => ({ email_signature: textOrNull(text) }),
+    timezone: (timezone) => ({ timezone }),
+    line1: (text) => ({ line_1: textOrNull(text) }),
+    line2: (text) => ({ line_2: textOrNull(text) }),
+    city: (text) => ({ city: textOrNull(text) }),
+    postalCode: (text) => ({ postal_code: textOrNull(text) }),
+    country: (text) => ({ country: textOrNull(text) }),
+} satisfies { [K in keyof ProgramEditFormValues]: (value: ProgramEditFormValues[K]) => object };

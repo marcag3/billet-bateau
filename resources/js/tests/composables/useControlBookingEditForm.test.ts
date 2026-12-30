@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, ref, shallowRef } from 'vue';
 import type { useBookingAdminCrud } from '../../composables/useBookingAdminCrud';
+import type { BookingTicketRowValues } from '../../models/bookings/bookings.validation';
+import type { FormChanges } from '../../utilities/form-changes';
 import { useControlBookingEditForm } from '../../composables/useControlBookingEditForm';
 import { useManifest } from '../../composables/useManifest';
 import { useTripCardLoader } from '../../composables/useTripCardRows';
@@ -67,6 +69,11 @@ function booking(id: string, tripId: string) {
 
 function ticket(id: string, bookingId: string) {
     return { id, booking_id: bookingId, name: 'Guest', custom_fields: null, released_at: null };
+}
+
+/** As the dialog does, once each of these fields was typed. */
+function submitTicket(form: Awaited<ReturnType<typeof mountForm>>, values: BookingTicketRowValues): Promise<void> {
+    return form.onSubmitTicket(values, values as FormChanges<BookingTicketRowValues>);
 }
 
 async function mountForm() {
@@ -407,7 +414,7 @@ describe('useControlBookingEditForm', () => {
         it('gives the last seat to the ticket added first', async () => {
             const form = await mountForm();
 
-            await together(() => form.onSubmitTicket(newTicket), boardKim);
+            await together(() => submitTicket(form, newTicket), boardKim);
 
             expect(table('booking_tickets').toArray.map(({ name }) => name)).toContain('Lou');
             expect(boarded()).toEqual([]);
@@ -417,7 +424,7 @@ describe('useControlBookingEditForm', () => {
         it('gives the last seat to the guest who boards first', async () => {
             const form = await mountForm();
 
-            await together(boardKim, () => form.onSubmitTicket(newTicket));
+            await together(boardKim, () => submitTicket(form, newTicket));
 
             expect(table('booking_tickets').toArray.map(({ name }) => name)).not.toContain('Lou');
             expect(boarded()).toEqual(['ticket-kim']);
@@ -486,7 +493,7 @@ describe('useControlBookingEditForm', () => {
         it('does not add a ticket to a booking whose guest boards just before', async () => {
             const form = await mountForm();
 
-            await together(() => board('ticket-1', 'booking-1'), () => form.onSubmitTicket(newTicket));
+            await together(() => board('ticket-1', 'booking-1'), () => submitTicket(form, newTicket));
 
             expect(notices()).toEqual([BOARDED, 'programsControlAdmin.ticketsLockedByCheckIn']);
             expect(table('booking_tickets').toArray.map(({ name }) => name)).not.toContain('Lou');
@@ -692,7 +699,7 @@ describe('useControlBookingEditForm', () => {
                 vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
                 void startBoarding('ticket-kim', 'booking-kim');
 
-                const presses = [form.onSubmitTicket(newTicket), form.onSubmitTicket(newTicket)];
+                const presses = [submitTicket(form, newTicket), submitTicket(form, newTicket)];
                 await vi.advanceTimersByTimeAsync(9_000);
                 expect(form.isSavingTicket.value).toBe(true);
                 expect(notices()).toEqual([]);
@@ -711,7 +718,7 @@ describe('useControlBookingEditForm', () => {
 
                 await form.onSaveSubmit();
                 form.openEditTicket(table('booking_tickets').get('ticket-1') as never);
-                await form.onSubmitTicket(newTicket);
+                await submitTicket(form, newTicket);
 
                 expect(notices()).toEqual(['programsControlAdmin.bookingSaved', 'programsControlAdmin.ticketSaved']);
             });
@@ -1100,7 +1107,7 @@ describe('useControlBookingEditForm', () => {
             table('booking_tickets').delete('ticket-2');
             const form = await mountForm();
             await withoutProgram(() =>
-                form.onSubmitTicket({ ticketTypeId: 'type-1', name: 'Lou', email: '', country: 'CA' }),
+                submitTicket(form, { ticketTypeId: 'type-1', name: 'Lou', email: '', country: 'CA' }),
             );
 
             expect(mocks.notify.mock.lastCall?.[0]).toMatchObject({ type: 'negative', message: NOT_READY });
@@ -1136,7 +1143,7 @@ describe('useControlBookingEditForm', () => {
             const form = await mountForm();
             form.customAnswers.value = ['No', 'Milk'];
             const addTicket = () =>
-                form.onSubmitTicket({ ticketTypeId: 'type-1', name: 'Lou', email: '', country: 'CA' });
+                submitTicket(form, { ticketTypeId: 'type-1', name: 'Lou', email: '', country: 'CA' });
             refuseNextAction();
             await addTicket();
             await flushPromises();

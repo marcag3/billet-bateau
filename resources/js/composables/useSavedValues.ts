@@ -2,6 +2,7 @@ import type { FormContext, GenericObject, Path, PathValue } from 'vee-validate';
 import { computed, nextTick, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import { isWritingLocally } from '../powersync/writes-in-progress';
 import { cleanText } from '../utilities/clean-text';
+import type { FormChanges } from '../utilities/form-changes';
 
 /** A saved row, as its form edits it. */
 export type SavedRow<T> = {
@@ -21,7 +22,7 @@ export type SavedValuesOptions<T> = {
 
 type FollowedRow<T> = {
     hasChanges: ComputedRef<boolean>;
-    changesOf: <V extends { [K in keyof T]?: unknown }>(values: V) => Partial<V>;
+    changesOf: <V extends { [K in keyof T]?: unknown }>(values: V) => FormChanges<V>;
 };
 
 /** A number typed as a text, and an empty value, are the same in a field. */
@@ -174,8 +175,8 @@ export function useFollowedRow<T extends object>(
 
     const hasChanges = computed(() => (Object.keys(base.value?.values ?? {}) as (keyof T)[]).some(isChanged));
 
-    function changesOf<V extends { [K in keyof T]?: unknown }>(values: V): Partial<V> {
-        return Object.fromEntries(Object.entries(values).filter(([field]) => isChanged(field as keyof T))) as Partial<V>;
+    function changesOf<V extends { [K in keyof T]?: unknown }>(values: V): FormChanges<V> {
+        return Object.fromEntries(Object.entries(values).filter(([field]) => isChanged(field as keyof T))) as FormChanges<V>;
     }
 
     return { hasChanges, changesOf };
@@ -199,8 +200,7 @@ export function useSavedValues<T extends GenericObject>(
             write: (values, kept, unchanged, isSaved) => {
                 // A copy: the reset writes into the values that the form holds.
                 const typed = JSON.parse(JSON.stringify(kept)) as Partial<T>;
-                // The whole form is reset, as `resetField('address')` does not reach the fields that it holds, such as
-                // « address.city ». The errors of these go with « address ».
+                // The error of « ticketSetup.minPerBooking » goes with « ticketSetup ».
                 const errors = Object.entries(form.errors.value).filter(([path]) => unchanged.includes(path.split(/[.[]/)[0]));
                 const isTouched = (path: string): [string, boolean] => [path, form.isFieldTouched(path as Path<T>)];
                 // The submit touched every field: once saved, an error waits again for the focus to leave its field.

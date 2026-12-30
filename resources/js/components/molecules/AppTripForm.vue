@@ -53,6 +53,7 @@ import { useLaterDayEndHint } from "../../composables/useLaterDayEndHint";
 import { useProgram } from "../../composables/useProgram";
 import { useSavedValues } from "../../composables/useSavedValues";
 import { resolveProgramTimezone } from "../../utilities/program-timezone-datetime";
+import type { FormChanges } from "../../utilities/form-changes";
 import { createQuasarFieldBinder } from "../../validation/quasar-vee-fields";
 import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 import AppProductSelectField from "../organisms/AppProductSelectField.vue";
@@ -67,7 +68,8 @@ const props = defineProps<{
     seed: Partial<TripUpsertFormValues> | null;
     /** While the trip is deleted. */
     disabled?: boolean;
-    submitFn: (values: TripUpsertFormValues) => Promise<void>;
+    /** `changes` is for a saved row, which may have changed since. */
+    submitFn: (values: TripUpsertFormValues, changes: FormChanges<TripUpsertFormValues>) => Promise<void>;
 }>();
 
 const { t } = useI18n();
@@ -113,9 +115,9 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-const { hasChanges } = useSavedValues(form, () => ({ id: "", values: { ...emptyValues(), ...props.seed } }), {
+const { hasChanges, changesOf } = useSavedValues(form, () => ({ id: "", values: { ...emptyValues(), ...props.seed } }), {
     asSaved: { ticketSetup: comparableTicketSetup },
 });
 
-const submit = handleSubmit((values) => props.submitFn(values));
+const submit = handleSubmit((values) => props.submitFn(values, changesOf(values)));
 </script>

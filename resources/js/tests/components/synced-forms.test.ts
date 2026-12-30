@@ -135,7 +135,7 @@ describe('a record whose numbers are older than the limit', () => {
         await rename(wrapper, fr.productsList.name);
 
         await vi.waitFor(() =>
-            expect(submitFn).toHaveBeenCalledWith(expect.objectContaining({ name: 'Après', capacity: 20_000 })),
+            expect(submitFn).toHaveBeenCalledWith(expect.objectContaining({ name: 'Après', capacity: 20_000 }), { name: 'Après' }),
         );
     });
 });

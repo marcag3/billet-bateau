@@ -155,7 +155,7 @@ describe.each([
         await flushPromises();
 
         expect(wrapper.getComponent({ name: form }).props()).toMatchObject(
-            collection === 'water_routes' ? { waterRouteId: 'used' } : { boatTypeId: 'used', initialName: 'Loop' },
+            collection === 'water_routes' ? { waterRouteId: 'used' } : { boatTypeId: 'used' },
         );
     });
 

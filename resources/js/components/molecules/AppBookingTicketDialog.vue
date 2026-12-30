@@ -48,12 +48,13 @@
 
 <script setup lang="ts">
 import { useForm } from 'vee-validate';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { SelectOption } from '../../composables/useSelectChoices';
+import { useSavedValues } from '../../composables/useSavedValues';
 import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 import { createBookingTicketRowSchema, type BookingTicketRowValues } from '../../models/bookings/bookings.validation';
-import { cleanText } from '../../utilities/clean-text';
+import type { FormChanges } from '../../utilities/form-changes';
 import { createQuasarFieldBinder } from '../../validation/quasar-vee-fields';
 import AppCountrySelect from './AppCountrySelect.vue';
 import AppSingleSelect from './AppSingleSelect.vue';
@@ -65,7 +66,7 @@ const props = defineProps<{
     title: string;
     submitLabel: string;
     submitting: boolean;
-    /** Read when the dialog opens. */
+    /** Those of the ticket as it is now, or the first ones of a new one. */
     initialValues: BookingTicketRowValues;
     /** Null while they load. */
     ticketTypeOptions: SelectOption[] | null;
@@ -78,15 +79,18 @@ defineSlots<{
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
-    submit: [values: BookingTicketRowValues];
+    /** `changes` is for a saved ticket, which may have changed since. */
+    submit: [values: BookingTicketRowValues, changes: FormChanges<BookingTicketRowValues>];
 }>();
 
 const { t } = useI18n();
 
-const { handleSubmit, defineField, resetForm, values } = useForm<BookingTicketRowValues>({
+const form = useForm<BookingTicketRowValues>({
     validationSchema: computed(() => createBookingTicketRowSchema(t)),
     initialValues: props.initialValues,
 });
+
+const { handleSubmit, defineField } = form;
 
 const quasarField = createQuasarFieldBinder(defineField);
 const [ticketTypeId, ticketTypeIdProps] = quasarField('ticketTypeId');
@@ -94,24 +98,21 @@ const [name, nameProps] = quasarField('name');
 const [email, emailProps] = quasarField('email');
 const [country, countryProps] = quasarField('country');
 
-const hasChanges = computed(() =>
-    (Object.keys(props.initialValues) as (keyof BookingTicketRowValues)[]).some(
-        (field) => cleanText(values[field] ?? '') !== cleanText(props.initialValues[field] ?? ''),
-    ),
-);
-
-const { confirmDiscard } = useUnsavedChanges(() => t('unsavedChanges.ticket'), { isOpen: () => props.open });
-
+/** Each time the dialog opens, it forgets what was given up. */
+const openingCount = ref(0);
 watch(
     () => props.open,
     (isOpen) => {
-        if (isOpen) {
-            // Only when it opens: `initialValues` is not watched.
-            // eslint-disable-next-line no-restricted-syntax
-            resetForm({ values: { ...props.initialValues } });
-        }
+        openingCount.value += isOpen ? 1 : 0;
     },
 );
+
+const { hasChanges, changesOf } = useSavedValues(form, () => ({
+    id: String(openingCount.value),
+    values: props.initialValues,
+}));
+
+const { confirmDiscard } = useUnsavedChanges(() => t('unsavedChanges.ticket'), { isOpen: () => props.open });
 
 async function onOpenUpdate(isOpen: boolean): Promise<void> {
     if (isOpen || (await confirmDiscard())) {
@@ -119,5 +120,5 @@ async function onOpenUpdate(isOpen: boolean): Promise<void> {
     }
 }
 
-const onSubmit = handleSubmit((ticket) => emit('submit', ticket));
+const onSubmit = handleSubmit((ticket) => emit('submit', ticket, changesOf(ticket)));
 </script>

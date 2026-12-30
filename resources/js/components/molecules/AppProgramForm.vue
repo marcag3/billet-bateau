@@ -133,6 +133,7 @@ import {
     createEmptyProgramEditFormValues,
     type ProgramCreateFormValues,
     type ProgramEditFormValues,
+    EMPTY_PROGRAM_ADDRESS,
 } from "../../models/programs/programs.validation";
 import type { ProgramFormSubmitPayload } from "../../models/programs/program-form";
 import {
@@ -228,11 +229,11 @@ const [endDate, endDateProps] = quasarField("endDate");
 const [timezone, timezoneProps] = quasarField("timezone");
 const [emailSignature, emailSignatureProps] = quasarField("emailSignature");
 const [isActive, isActiveProps] = quasarField("isActive");
-const [line1, line1Props] = quasarField("address.line_1");
-const [line2, line2Props] = quasarField("address.line_2");
-const [city, cityProps] = quasarField("address.city");
-const [postalCode, postalCodeProps] = quasarField("address.postal_code");
-const [country, countryProps] = quasarField("address.country");
+const [line1, line1Props] = quasarField("line1");
+const [line2, line2Props] = quasarField("line2");
+const [city, cityProps] = quasarField("city");
+const [postalCode, postalCodeProps] = quasarField("postalCode");
+const [country, countryProps] = quasarField("country");
 
 const slugBinding = isEditMode ? quasarField("slug") : null;
 const slug = slugBinding?.[0];
@@ -243,7 +244,7 @@ const fieldsDisabled = computed(
 );
 
 /** A new program has its first values for a row. */
-const { hasChanges: hasTypedChanges } = useSavedValues<ProgramCreateFormValues | ProgramEditFormValues>(
+const { hasChanges: hasTypedChanges, changesOf } = useSavedValues<ProgramCreateFormValues | ProgramEditFormValues>(
     form,
     () => {
         const values = isEditMode ? props.seed : createEmptyProgramCreateFormValues();
@@ -252,7 +253,7 @@ const { hasChanges: hasTypedChanges } = useSavedValues<ProgramCreateFormValues |
     { onReset: () => imageUploadField.value?.clearSelection() },
 );
 
-const { hasChanges: hasChangedQuestions } = useFollowedRow(
+const { hasChanges: hasChangedQuestions, changesOf: changedQuestionsOf } = useFollowedRow(
     () => (isEditMode && props.seed === null ? null : { id: props.programId, values: { questions: props.bookingQuestionSeed ?? [] } }),
     {
         read: () => bookingQuestionRows.value,
@@ -298,14 +299,19 @@ const submit = handleSubmit(
 
 /** A field of a closed panel cannot take the focus. */
 function openAddressToCorrect(): void {
-    if (Object.keys(errors.value).some((path) => path.startsWith("address."))) {
+    if (Object.keys(EMPTY_PROGRAM_ADDRESS).some((field) => field in errors.value)) {
         isAddressOpen.value = true;
     }
 }
 
 async function save(values: ProgramCreateFormValues | ProgramEditFormValues): Promise<void> {
     const bookingQuestions = parseBookingQuestionsInput(bookingQuestionRows.value);
-    const programId = await props.submitFn({ values, bookingQuestions });
+    const programId = await props.submitFn({
+        values,
+        bookingQuestions,
+        changes: changesOf(values),
+        changedBookingQuestions: changedQuestionsOf({ questions: bookingQuestions }).questions,
+    });
     if (programId === null) {
         return;
     }

@@ -16,24 +16,22 @@ describe('Program edit schema normalization', () => {
             startDate: '2026-06-01',
             endDate: '2026-06-30',
             timezone: DEFAULT_PROGRAM_TIMEZONE,
-            address: {
-                line_1: '  123 Pier Road  ',
-                line_2: '  ',
-                city: '  Kingston  ',
-                postal_code: '  K7L 2Y7  ',
-                country: '  Canada  ',
-            },
+            line1: '  123 Pier Road  ',
+            line2: '  ',
+            city: '  Kingston  ',
+            postalCode: '  K7L 2Y7  ',
+            country: '  Canada  ',
         });
 
         expect(parsed.name).toBe('Harbor North');
         expect(parsed.description).toBe('Optional description');
         expect(parsed.themeColor).toBe('#A1B2C3');
         expect(parsed.slug).toBe('boat-program');
-        expect(parsed.address).toEqual({
-            line_1: '123 Pier Road',
-            line_2: '',
+        expect(parsed).toMatchObject({
+            line1: '123 Pier Road',
+            line2: '',
             city: 'Kingston',
-            postal_code: 'K7L 2Y7',
+            postalCode: 'K7L 2Y7',
             country: 'Canada',
         });
     });

@@ -228,7 +228,7 @@ describe('AppWaterRouteForm', () => {
 
         await wrapper!.get('[data-testid="polyline-trace-clear"]').trigger('click');
         expect(hasChanges(wrapper!)).toBe(false);
-        expect(await save()).toMatchObject({ trace: null });
+        expect(await save()).toEqual({});
     });
 
     describe('preparation time', () => {
@@ -280,14 +280,14 @@ describe('AppWaterRouteForm', () => {
             await input('Preparation').setValue('0');
             await flushPromises();
 
-            expect(await save()).toMatchObject({ duration_minutes: 60, preparation_minutes: 0 });
+            expect(await save()).toEqual({ preparation_minutes: 0 });
         });
 
         it('leaves out the preparation time that this device has not received', async () => {
             await openRoute({ duration_minutes: 10, preparation_minutes: null });
             expect(input('Preparation').element.value).toBe('0');
 
-            expect(await save()).not.toHaveProperty('preparation_minutes');
+            expect(await save()).toEqual({});
         });
     });
 });

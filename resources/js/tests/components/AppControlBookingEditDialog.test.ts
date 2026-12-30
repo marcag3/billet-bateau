@@ -1132,4 +1132,26 @@ describe('AppControlBookingEditDialog', () => {
         expect(collections().booking_tickets.value.has('t3')).toBe(false);
         expect(document.activeElement).not.toBe(document.body);
     });
+
+    it('saves only what was typed on a ticket, and shows what another device changes meanwhile', async () => {
+        await openSheet();
+        await press('Modifier le billet de Luc');
+        const dialog = document.querySelector('[aria-labelledby="booking-ticket-title"]') as HTMLElement;
+        const tickets = collections().booking_tickets.value;
+        await type(field('Courriel (facultatif)', dialog), 'luc@example.com');
+
+        tickets.update('t3', (draft) => {
+            draft.name = 'Lucas';
+        });
+        await settle();
+        expect(field('Nom', dialog).value).toBe('Lucas');
+        expect(field('Courriel (facultatif)', dialog).value).toBe('luc@example.com');
+
+        dialog.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await settle();
+        expect(tickets.get('t3')).toMatchObject({ name: 'Lucas', email: 'luc@example.com' });
+        expect(saveAction.mock.lastCall?.[0].map(({ changes }: { changes: Row }) => changes)).toEqual([
+            { email: 'luc@example.com' },
+        ]);
+    });
 });

@@ -33,6 +33,7 @@ import { useConfirmDialog } from './useConfirmDialog';
 import { useControlBookingCheckIn } from './useControlBookingCheckIn';
 import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { useNotifyErrorFromCatch } from './useNotifyErrorFromCatch';
+import { useEditedRow } from './useEditedRow';
 import { useFollowedRow, useSavedValues, useSettledRow } from './useSavedValues';
 import {
     bookingActionBlock,
@@ -53,6 +54,7 @@ import {
     parseBookingTicketCustomFields,
     parseProgramBookingQuestions,
 } from '../utilities/program-booking-questions';
+import type { FormChanges } from '../utilities/form-changes';
 import { formatDepartureParts, formatSpokenTime } from '../utilities/program-timezone-datetime';
 import { formatTicketTypePrice } from '../utilities/ticket-type-display';
 import { formatTripSelectLabel } from '../utilities/trip-select-label';
@@ -117,9 +119,7 @@ export function useControlBookingEditForm(
 
     const ticketDialogOpen = ref(false);
     const isSavingTicket = ref(false);
-    /** Null while the dialog adds a ticket. */
-    const editedTicketId = ref<string | null>(null);
-    const ticketInitialValues = ref<BookingTicketRowValues>({
+    const newTicketValues = ref<BookingTicketRowValues>({
         ticketTypeId: '',
         name: '',
         email: '',
@@ -195,6 +195,21 @@ export function useControlBookingEditForm(
         [...rowsSoFar(liveQueryRows<BookingTicketOutput>(ticketsRaw.value))].sort((a, b) =>
             a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
         ),
+    );
+
+    const { openedRow: openedTicket, editedRow: editedTicket } = useEditedRow(() => tickets.value);
+    /** Null while the dialog adds a ticket. */
+    const editedTicketId = computed(() => editedTicket.value?.id ?? null);
+    const ticketInitialValues = computed(
+        (): BookingTicketRowValues =>
+            editedTicket.value === null
+                ? newTicketValues.value
+                : {
+                      ticketTypeId: String(editedTicket.value.ticket_type_id ?? ''),
+                      name: String(editedTicket.value.name ?? ''),
+                      email: String(editedTicket.value.email ?? ''),
+                      country: String(editedTicket.value.country ?? DEFAULT_COUNTRY_CODE),
+                  },
     );
 
     const { answersByQuestion, customAnswers, answerValidation } = useBookingCustomAnswers(bookingQuestions);
@@ -767,8 +782,8 @@ export function useControlBookingEditForm(
             onAnswersMissing();
             return;
         }
-        editedTicketId.value = null;
-        ticketInitialValues.value = {
+        openedTicket.value = null;
+        newTicketValues.value = {
             ticketTypeId: '',
             name: String(currentBooking.value?.contact_name ?? ''),
             email: String(currentBooking.value?.contact_email ?? ''),
@@ -778,17 +793,14 @@ export function useControlBookingEditForm(
     }
 
     function openEditTicket(ticket: BookingTicketOutput): void {
-        editedTicketId.value = ticket.id;
-        ticketInitialValues.value = {
-            ticketTypeId: String(ticket.ticket_type_id ?? ''),
-            name: String(ticket.name ?? ''),
-            email: String(ticket.email ?? ''),
-            country: String(ticket.country ?? DEFAULT_COUNTRY_CODE),
-        };
+        openedTicket.value = ticket;
         ticketDialogOpen.value = true;
     }
 
-    async function onSubmitTicket(values: BookingTicketRowValues): Promise<void> {
+    async function onSubmitTicket(
+        values: BookingTicketRowValues,
+        changes: FormChanges<BookingTicketRowValues>,
+    ): Promise<void> {
         if (isSavingTicket.value) {
             return;
         }
@@ -808,7 +820,7 @@ export function useControlBookingEditForm(
             async () => {
                 let saved;
                 if (ticketId !== null) {
-                    saved = await writeTogether((write) => updateBookingTicket(write, ticketId, values));
+                    saved = await writeTogether((write) => updateBookingTicket(write, ticketId, changes));
                 } else {
                     saved = await takeSeats(
                         () => {

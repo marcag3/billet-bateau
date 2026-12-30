@@ -65,12 +65,12 @@ import type { BoatTypeOutput } from '../../powersync/boat-types.collection';
 import AppImageUploadField from './AppImageUploadField.vue';
 import AppForm from '../ui/AppForm.vue';
 import AppSubmitButton from '../ui/AppSubmitButton.vue';
+import { applyChanges } from '../../utilities/form-changes';
 import { mediaObjectPublicUrl } from '../../utilities/media-url';
 
 const props = defineProps<{
     programId: string;
     boatTypeId: string | null;
-    initialName?: string;
 }>();
 
 const emit = defineEmits<{
@@ -115,18 +115,27 @@ const { data: boatTypeRows } = useLiveQuery(
     [boatTypesCollection, boatTypeIdRef],
 );
 
-const bannerPreviewUrl = computed(() => {
-    const row = liveQueryRow<BoatTypeOutput>(boatTypeRows.value?.[0]);
-    return mediaObjectPublicUrl(row?.banner_object_key);
-});
+const editedBoatType = computed(() => liveQueryRow<BoatTypeOutput>(boatTypeRows.value?.[0]));
+
+const bannerPreviewUrl = computed(() => mediaObjectPublicUrl(editedBoatType.value?.banner_object_key));
 
 const isEditMode = computed(
     () => props.boatTypeId != null && String(props.boatTypeId).length > 0,
 );
 
-const { hasChanges: hasTypedChanges } = useSavedValues(form, () => ({ id: boatTypeIdRef.value, values: { name: props.initialName ?? '' } }), {
-    onReset: () => bannerUploadField.value?.clearSelection(),
-});
+const { hasChanges: hasTypedChanges, changesOf } = useSavedValues(
+    form,
+    () => {
+        const id = boatTypeIdRef.value;
+        const row = editedBoatType.value;
+        if (id === '') {
+            return { id, values: createEmptyBoatTypeFormValues() };
+        }
+
+        return row ? { id, values: { name: String(row.name ?? '') } } : null;
+    },
+    { onReset: () => bannerUploadField.value?.clearSelection() },
+);
 
 async function uploadBannerIfNeeded(boatTypeUlid: string): Promise<void> {
     const result = await bannerUploadField.value?.uploadIfNeeded();
@@ -174,10 +183,9 @@ const submit = handleSubmit(async (values: BoatTypeFormValues) => {
     try {
         if (isEditMode.value) {
             const id = String(props.boatTypeId);
+            const changes = changesOf(values);
             const saved = await writeLocally('boat_types', (boatTypes) =>
-                boatTypes.update(id, (draft) => {
-                    draft.name = values.name;
-                }),
+                boatTypes.update(id, (draft) => applyChanges(draft, changes, { name: (name) => ({ name }) })),
             );
             announce(saved, { kind: 'saved', done: t('boatTypesList.updated') });
             emit('success', { id, mode: 'edit' });

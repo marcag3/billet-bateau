@@ -46,7 +46,6 @@ async function createProgram(values: { endDate: string; isActive: boolean }) {
             startDate: '2020-01-01',
             timezone: 'America/Toronto',
             emailSignature: '',
-            address: {},
             ...values,
         },
         bookingQuestions: [],
