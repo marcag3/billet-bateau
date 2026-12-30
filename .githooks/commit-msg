@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Refuses a message with a `Deploy:` line that git does not read as a trailer: the list of the steps for the next deploy
+# would miss it (see AGENTS.md, « Commits »). A trailer is in the last paragraph, with the attribution line.
+set -euo pipefail
+
+message=$(git stripspace --strip-comments <"$1")
+written=$(grep -ciE '^[[:space:]]*Deploy[[:space:]]*:' <<<"$message" || true)
+read_by_git=$(git interpret-trailers --parse <<<"$message" | grep -c '^Deploy: *[^ ]' || true)
+
+if [ "$written" != "$read_by_git" ]; then
+    echo "commit-msg: git reads $read_by_git of the $written « Deploy: » lines as trailers."
+    echo "Put each one in the last paragraph of the message, just above the attribution line, without a blank line between them:"
+    echo
+    echo "    Deploy: <what to do>"
+    echo "    Co-Authored-By: …"
+    exit 1
+fi

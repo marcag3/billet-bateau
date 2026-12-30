@@ -10,7 +10,7 @@ PHP, Composer and npm run inside the `laravel.test` container. These instruction
 
 Before every push, `composer check` must pass, along with the PHP tests your change affects. It runs Pint, PHPStan, typecheck, ESLint, knip (unused files and exports) and Vitest without changing a file, and its final table shows which one failed.
 
-A pre-commit hook (`.githooks/pre-commit`) runs the typecheck and ESLint on what is committed, in 15 seconds, and refuses a commit that fails. `composer setup` turns it on. Vitest and the PHP tests are yours to run before the commit: read their result first.
+A pre-commit hook (`.githooks/pre-commit`) runs the typecheck and ESLint on what is committed, in 15 seconds, and refuses a commit that fails. Another one refuses a `Deploy:` line that git would not list. `composer setup` turns them on. Vitest and the PHP tests are yours to run before the commit: read their result first.
 
 When another session has changes in the tree, they can fail these checks or hide a failure. `docs/agents/check-commit.sh`, run on the host, does the same checks and the PHP suite on a clean copy of the last commit, and remembers a success for a day.
 
