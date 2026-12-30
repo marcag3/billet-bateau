@@ -14,15 +14,20 @@ The first two need the account of `LocalDemoSeeder` and serve the last build: ru
 
 Write it in a folder of its own in your scratchpad, then run `docs/agents/browser.sh <scenario.py>` on the host. `docs/agents/app_browser.py` starts with an example, and has the sign-in, the page changes, the state of the sync, the network and the emails. Several scenarios can run at once.
 
+- Before you write a scenario for a page that you do not know, run one that only opens it and calls `await app.describe()`: it prints the buttons, links and fields, with the role and the name that `get_by_role()` takes. The name is often longer than the text on the screen, and an icon has one too: the cross of a dialog can be « Annuler ».
 - `app.network.set("refuse")` cuts everything, `set("up", "refuse")` only the sync service. The browser still believes it is online: `await app.go_offline()` is a phone without network, once the app is ready to start without one, and `go_online()` brings it back.
 - `app.network.set("wifi")` is a Wi-Fi that asks to sign in: its page answers with a success in place of the servers, for every address, with the title `WIFI_PAGE`.
+- `app.network.lose_answers("/bookings")` lets the server do the writes to an address that ends like this, and loses its answers; `give_answers()` brings them back and says how many were lost. Chromium sends a POST again by itself when a reused connection is cut, so the server may get one 7 times.
 - To block the queue: `await app.context.route("**/api/powersync/upload", lambda route: route.fulfill(status=500))`, then `app.context.unroute(…)` with the same address.
 - `await app.fail_writes("booking_tickets")` makes the local database refuse the writes to this table, and `fail_writes(None)` accepts them again.
 - `await app.hold_writes("bookings")` is a slow save: act, `await app.wait_until_held()`, look at the page, then `await app.release_writes()`.
+- `await app.hold_database()` makes the local database wait for another tab, reads included, until `release_database()`. The app says that its data does not answer after 30 seconds.
+- `CPUS=0.5 docs/agents/browser.sh <scenario.py>` slows everything down, the worker of the local database included, which the slowdown of Chromium does not reach. It halves the speed of one worker.
 - `await app.fail_reads("trips")` then `await page.reload()` starts the app with a list that cannot load, until `fail_reads(None)`.
 - `other = await app.second_device()` opens a second device, with its own `sign_in()`, `page` and `network`: one can change a trip while the other is offline or has a dialog open.
 - `composer fresh`, in the container, makes the local database again from the seeders, with new demo trips that leave from now on. `LocalDemoSeeder` alone does not put back a trip whose status you changed: it adds a second one with the same guests. A new database gives new ids: use `{program}`, and never run it while another scenario runs.
-- `sign_in()` takes back the session of an earlier run, which all the scenarios share: started together, one signs in and the others wait for it. Pass `again=True` to try the sign-in itself, or when the scenario signs out or ends the session.
+- `sign_in()` takes back the session of an earlier run, which all the scenarios share: started together, one signs in and the others wait for it. Pass `again=True` to try the sign-in itself, or when the scenario signs out or ends the session. It clears the cache of the server when the limit of sign-ins stops it.
+- `await app.sign_in(SECOND_EMAIL)` signs in as a colleague, who only has the main program: on the same device after someone else, or on a `second_device()`.
 - To make a demo trip leave from its card, also click « Partir quand même »: the boat is still on the water with older demo trips. Reverting the departure leaves its `voyage_boat` row: delete it.
 - `trip = await app.new_trip({contact: [contact, "Luc"]}, minutes=60)`, with `contact = unique("Marie")`, adds a trip that nobody else uses and that has not left. Start from it for anything that boards, sells, cancels or leaves.
 - `await app.trips()` gives the trips of the program with their departure, status, capacity, tickets, people on board and contacts: for a state that is long to reach by hand, such as an overbooked or a completed one.
@@ -36,11 +41,13 @@ Write it in a folder of its own in your scratchpad, then run `docs/agents/browse
 - `await app.open_changes_to_check()` opens the list of what the server refused or warned about, and returns its texts.
 - `await app.record_texts("main [role=status]")` records what this selector shows, even for an instant, and `recorded_texts()` with the same selector returns it.
 - `await app.open_public_link("hold")`, `"login"`, `"attend"` or `"cancel"` opens a link of a guest that nobody has used, as each one works only once.
-- `unique("Essai")` gives a name that no earlier run left behind.
+- `await app.cut_texts("main")` gives the visible texts of a selector or a locator that a person cannot read whole, each with what shows: `[]` when nothing is cut or covered.
+- `await app.current_route()` gives the page that the router shows. During a Back that waits, `location.pathname` is already the next one.
+- `unique("Essai")` gives a name that no earlier run left behind, and `new_id()` an id like those of the server.
 - `await app.wait_until_notices_leave()` before you repeat an action that gives the same notice, or look at what one covers.
 - `await app.click_header(name)` clicks a button of the app bar, which hides while the page is scrolled down, and `app.dialog()` finds the dialog on top, confirmations included.
 - Before you cut the network, wait for a row of the page: `sign_in()` does not load the data of the program, and the page then says that the program was never loaded.
-- Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`, or `app.wait_until_told()` for a refusal or a warning of the server) rather than for a duration. An action gives up after 10 seconds, and the failure prints the address, the dialogs, the notices, the fields and the buttons of the page, with the disabled ones: read them before the picture. A trap that caught you belongs in `app_browser.py` as a function rather than here as a line.
+- Wait for what the page must show (`expect(…)`, `app.wait_until_sent()`, or `app.wait_until_told()` for a refusal or a warning of the server) rather than for a duration. An action gives up after 10 seconds, and the failure prints what `describe()` does: read it before the picture. A trap that caught you belongs in `app_browser.py` as a function rather than here as a line.
 
 ## Call the API
 
@@ -83,12 +90,14 @@ Every collection loads at the start, so a page opened directly has them all. Tan
 
 ## Tell a regression from an old bug
 
-When something hangs after your change, run the same steps on the build of the last commit before you debug. Make that build outside the working tree, which other sessions share:
+When something hangs after your change, run the same scenario on the frontend of the last commit before you debug:
 
 ```sh
-copy=$(mktemp -d) && git archive HEAD | tar -x -C "$copy" && mkdir "$copy/vendor" "$copy/node_modules" && cp .env "$copy/.env"
-docker compose run --rm --no-deps -T -v "$copy:/var/www/html" -v "$PWD/vendor:/var/www/html/vendor" \
-  -v "$PWD/node_modules:/var/www/html/node_modules" laravel.test npm run build </dev/null
+BUILD=HEAD docs/agents/browser.sh <scenario.py>   # any commit
 ```
 
-Keep a copy of `public/build`, replace it with `$copy/public/build` for the time of the test, then put yours back.
+It builds the commit outside the working tree, once, and serves it from a second server, with the PHP and the database of the working tree. `public/build` does not change, so the other sessions notice nothing.
+
+## Try an update of the app
+
+Run `npm run build`, then the scenario with `BUILD=<older commit>`: it starts on the older frontend, and `app.network.deploy()` goes to the one of the working tree while the app is open, as a deploy does.

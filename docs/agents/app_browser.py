@@ -15,8 +15,8 @@ Write a scenario outside the repo and run it with `docs/agents/browser.sh <scena
 
 `run()` starts by naming the texts of the scenario that the app does not have, and `sign_in()` stops at a `go()` whose
 address the staff app does not have. `page.goto()` stops there too, once the page has loaded. When a scenario fails, it prints what
-the page shows: its address, dialogs, notices, fields and buttons. `await app.describe()` prints the same at any time:
-start with it on a page that you do not know, rather than guess its names.
+the page shows: its address, dialogs, notices, and the buttons, links and fields with the names that `get_by_role()` takes.
+`await app.describe()` prints the same at any time: start with it on a page that you do not know, rather than guess its names.
 
 Pass `phone=True` or `locale="en-CA"` to `run()`, `scale=2` for sharp pictures, and `servers` for another stack
 than the one of the working tree. The files of the folder of the scenario are in /work.
@@ -32,20 +32,23 @@ import json
 import os
 import re
 import shutil
+import socket
 import sys
 import time
 import urllib.parse
 import urllib.request
 import uuid
+from collections import Counter
 
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import async_playwright, expect
 
-__all__ = ["DEMO_NAME", "ORIGIN", "WIFI_PAGE", "expect", "mails", "re", "run", "sys", "unique"]
+__all__ = ["DEMO_NAME", "ORIGIN", "SECOND_EMAIL", "WIFI_PAGE", "asyncio", "expect", "mails", "new_id", "re", "run", "sys", "unique"]
 
 ORIGIN = "http://127.0.0.1"
 DEMO_NAME = "Essai local"  # the main program of LocalDemoSeeder, which has a second one: « Essai Paris »
 EMAIL, PASSWORD = "local-demo@example.com", "local-demo"
+SECOND_EMAIL = "local-demo-2@example.com"  # a colleague in the main program only, with the same password
 MAILPIT = "http://127.0.0.1:8025/api/v1"
 PROFILE = "/tmp/profile"
 SESSIONS = "/sessions"  # kept between two runs by browser.sh
@@ -158,16 +161,6 @@ VISIBLE_STATE = """() => {
     const texts = (selector, size) => [...document.querySelectorAll(selector)].filter(isVisible)
         .map((element) => (element.getAttribute('aria-label') || element.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, size))
         .filter(Boolean);
-    // The names that `get_by_label()` finds, one for each field: a name that comes twice needs a closer selector.
-    const fields = [...document.querySelectorAll('input, textarea, select, [role=combobox], [contenteditable=true]')]
-        .filter((control) => isVisible(control.closest('.q-field, .q-checkbox, .q-toggle, .q-radio') ?? control))
-        .map((control) => {
-            const box = control.closest('.q-checkbox, .q-toggle, .q-radio');
-            const name = box?.getAttribute('aria-label') || box?.innerText || control.getAttribute('aria-label') || control.closest('label')?.querySelector('.q-field__label')?.innerText
-                || control.labels?.[0]?.innerText || control.placeholder || control.name || control.type;
-            const value = box ? (box.getAttribute('aria-checked') === 'true' ? 'on' : 'off') : control.type === 'password' ? '' : control.value || control.closest('.q-field')?.querySelector('.q-field__native')?.innerText;
-            return `${name}${value ? ` = ${value}` : ''}`.replace(/\\s+/g, ' ').trim().slice(0, 80);
-        });
     return {
         address: location.pathname + location.search,
         dialogs: texts('.q-dialog .q-dialog__inner', 400),
@@ -175,12 +168,75 @@ VISIBLE_STATE = """() => {
         notices: texts('.q-notification', 200),
         'earlier notices': window.shownNotices ?? [],
         alerts: texts('[role=alert]', 200),
-        fields: fields.slice(0, 40),
         errors: texts('.q-field--error .q-field__messages', 100),
-        buttons: [...new Set(texts('button, [role=button], a.q-btn', 60))].slice(0, 60),
-        disabled: texts(':is(button, [role=button], a.q-btn):is(:disabled, [aria-disabled=true])', 60),
         page: texts('main', 500),
     };
+}"""
+
+CONTROLS = "button|link|textbox|searchbox|combobox|checkbox|radio|switch|spinbutton|slider|tab|option|menuitem"
+
+# `App.cut_texts()`: what a person cannot read. A point of a character counts as shown when the browser finds its element
+# there, whatever cuts it, and nothing opaque lies over it. An icon is a text too, and `sr-only` is hidden on purpose.
+CUT_TEXTS = """(roots) => {
+    const style = document.head.appendChild(document.createElement('style'));
+    style.textContent = '* { pointer-events: auto !important; scroll-behavior: auto !important }'; // else some elements are not found
+    const scrolled = new Map([[document.scrollingElement, scrollY]]);
+    const isOpaque = (element) => {
+        const { backgroundColor, backgroundImage, opacity } = getComputedStyle(element);
+        const alpha = backgroundColor.startsWith('rgb(') ? 1 : (backgroundColor.match(/[,/] *([0-9.]+)\\)$/)?.[1] ?? 1);
+        return opacity > 0.5 && (alpha > 0.5 || backgroundImage !== 'none' || element.matches('img, video, canvas'));
+    };
+    const isShown = (element, x, y) => {
+        const stack = document.elementsFromPoint(x, y);
+        const index = stack.indexOf(element);
+        return index >= 0 && !stack.slice(0, index).some(isOpaque);
+    };
+    const cut = [];
+    for (const root of roots) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+            const node = walker.currentNode;
+            const element = node.parentElement;
+            if (!node.data.trim() || element.closest('.q-icon, .sr-only, script, style') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+            // Only a person scrolls: `scrollIntoView()` also moves what `overflow: hidden` cuts.
+            const clips = [];
+            for (let box = element; box; box = box.parentElement) {
+                if (getComputedStyle(box).overflowY === 'hidden' || getComputedStyle(box).overflowX === 'hidden') clips.push([box, box.scrollLeft, box.scrollTop]);
+                else if (box.scrollTop && !scrolled.has(box)) scrolled.set(box, box.scrollTop);
+            }
+            element.scrollIntoView({ block: 'center', inline: 'center' });
+            clips.forEach(([box, left, top]) => box.scrollTo(left, top));
+            const reach = parseFloat(getComputedStyle(element).fontSize) * 0.3;
+            let shown = '';
+            for (let index = 0; index < node.length; index++) {
+                const range = document.createRange();
+                range.setStart(node, index);
+                range.setEnd(node, index + 1);
+                const box = [...range.getClientRects()].pop();
+                if (!box?.width || !node.data[index].trim()) shown += ' ';
+                else {
+                    const middle = (box.top + box.bottom) / 2;
+                    const corners = [[box.left + 1, middle - reach], [box.right - 1, middle - reach], [box.left + 1, middle + reach], [box.right - 1, middle + reach]];
+                    shown += corners.every(([x, y]) => isShown(element, x, y)) ? node.data[index] : '';
+                }
+            }
+            const clean = (text) => text.replace(/\\s+/g, ' ').trim();
+            if (clean(shown) !== clean(node.data)) cut.push(`${clean(node.data)} → ${clean(shown)}`);
+        }
+    }
+    scrolled.forEach((top, box) => box.scrollTo({ top }));
+    style.remove();
+    return cut;
+}"""
+
+# The lock that the database of PowerSync takes for each read and write, whatever the tab or the worker.
+HOLD_DATABASE = """async () => {
+    const files = (await indexedDB.databases()).map(({ name }) => name).filter((name) => name.endsWith('.db'));
+    if (files.length === 0) throw new Error('No local database in this browser: sign in first.');
+    window.lockNames = files.map((file) => `lock##IDB(${file}):/${file}##access`);
+    await Promise.all(window.lockNames.map((name) => new Promise((resolve) => {
+        navigator.locks.request(name, () => new Promise(() => resolve()));
+    })));
 }"""
 
 # No CSRF token: Laravel accepts a request that the browser marks as coming from the same origin (Sec-Fetch-Site).
@@ -206,13 +262,15 @@ class Network:
 
     def __init__(self, servers=SERVERS):
         self.servers = servers
+        self.app_port = int(os.environ.get("BUILD_PORT") or servers["app"])  # the build of BUILD=<commit>, from browser.sh
+        self.lost_path, self.lost = None, 0
         self.app = self.sync = self.photos = "up"
         self.open = {name: set() for name in servers}
         self.ports = {}  # free ones, so that several scenarios can run at once
 
     async def start(self):
-        for name, target in self.servers.items():
-            server = await asyncio.start_server(lambda r, w, t=target, n=name: self.serve(r, w, t, n), "127.0.0.1", 0)
+        for name in self.servers:
+            server = await asyncio.start_server(lambda r, w, n=name: self.serve(r, w, n), "127.0.0.1", 0)
             self.ports[name] = server.sockets[0].getsockname()[1]
 
     def set(self, app, sync=None):
@@ -224,13 +282,43 @@ class Network:
                 for writer in list(self.open.get(name, ())):
                     writer.close()
 
-    async def serve(self, reader, writer, target, name):
+    def deploy(self):
+        """Goes from the build of `BUILD=<commit>` to the one of the working tree, as a deploy does while the app is open."""
+        if self.app_port == self.servers["app"]:
+            raise ValueError("Nothing to deploy: run the scenario with BUILD=<commit> before browser.sh, and deploy once.")
+        self.app_port = self.servers["app"]
+        for writer in list(self.open["app"]):
+            writer.close()
+
+    def lose_answers(self, path):
+        """The server does what the writes to this address ask, but its answer is lost, until `give_answers()`.
+
+        `path` is the end of the address, without the query. Chromium sends a POST again by itself when the connection that
+        it reused is cut: the server may get the same one up to 7 times before the app hears of a failure.
+        """
+        self.lost_path, self.lost = path, 0
+
+    def give_answers(self):
+        """The answers come back. Returns how many were lost, and fails when none was: the scenario then proved nothing."""
+        path, self.lost_path = self.lost_path, None
+        if self.lost == 0:
+            raise AssertionError(f"No answer was lost: no write to an address that ends with {path!r} got one.")
+        return self.lost
+
+    def is_lost(self, request):
+        """Whether these bytes start a write whose answer is to lose."""
+        line = re.match(rb"(POST|PUT|PATCH|DELETE) ([^ ?]+)", request)
+        return self.lost_path is not None and line is not None and line[2].decode().endswith(self.lost_path)
+
+    async def serve(self, reader, writer, name):
         self.open[name].add(writer)
         mode = getattr(self, name)
         try:
             if mode == "up":
-                upstream_reader, upstream = await asyncio.open_connection("127.0.0.1", target)
-                await asyncio.gather(self.pipe(reader, upstream), self.pipe(upstream_reader, writer, True))
+                port = self.app_port if name == "app" else self.servers[name]
+                upstream_reader, upstream = await asyncio.open_connection("127.0.0.1", port)
+                exchange = {"is_lost": False}
+                await asyncio.gather(self.pipe(reader, upstream, exchange), self.pipe(upstream_reader, writer, exchange, True))
             elif mode == "hang":
                 while await reader.read(65536):
                     pass
@@ -246,9 +334,14 @@ class Network:
             self.open[name].discard(writer)
             writer.close()
 
-    async def pipe(self, reader, writer, is_answer=False):
+    async def pipe(self, reader, writer, exchange, is_answer=False):
         try:
             while data := await reader.read(65536):
+                if not is_answer and self.is_lost(data):
+                    exchange["is_lost"] = True
+                if is_answer and exchange["is_lost"]:
+                    self.lost += 1
+                    break
                 if is_answer and data.startswith(b"HTTP/1.1 "):
                     head = data.split(b"\r\n\r\n", 1)[0].lower()
                     extra = "\r\n"
@@ -269,7 +362,7 @@ class App:
     def __init__(self, playwright, network, phone, locale, profile=PROFILE, scale=1):
         self.playwright, self.network, self.phone, self.locale, self.profile = playwright, network, phone, locale, profile
         self.scale = scale
-        self.context = self.page = self.program = self.second = None
+        self.context = self.page = self.program = self.second = self.lock_tab = None
 
     async def open(self):
         """Opens the browser on its profile: after `close()`, a cold start with the same local data."""
@@ -323,6 +416,7 @@ class App:
     async def second_device(self):
         """Opens another browser, to sign in on too. It has its own local data and its own `network` to cut."""
         network = Network(self.network.servers)
+        network.app_port = self.network.app_port
         await network.start()
         self.second = App(self.playwright, network, self.phone, self.locale, f"{self.profile}-2", self.scale)
         await self.second.open()
@@ -345,8 +439,20 @@ class App:
         return page
 
     async def wait_until_offline_ready(self):
-        """Until the service worker holds the app: before that, a page load without network fails."""
+        """Until the service worker holds the app: before that, a page load without network fails.
+
+        Fails at once when nobody is signed in: the app only installs its service worker for staff.
+        """
+        if self.page.url.startswith(ORIGIN) and not self.page.url.startswith(f"{ORIGIN}/app"):
+            raise AssertionError(f"Never ready to start offline: only the staff app does, not {self.page.url}. Cut it with network.set().")
         # The error page of the browser has no service worker.
+        never = await self.page.evaluate(
+            """async () => navigator.serviceWorker && !(await navigator.serviceWorker.getRegistration())
+                && fetch('/api/auth/me', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000) })
+                    .then((answer) => answer.status === 401, () => false)"""
+        )
+        if never:
+            raise AssertionError("Never ready to start offline: nobody is signed in, so the app does not install its service worker. Call sign_in() first.")
         ready = self.page.evaluate("navigator.serviceWorker?.ready.then(() => null)")
         await asyncio.wait_for(ready, START_TIMEOUT_MS / 1000)
 
@@ -363,7 +469,9 @@ class App:
     async def sign_in(self, email=EMAIL, password=PASSWORD, program=DEMO_NAME, again=False):
         """Signs in to the staff app, and waits for this program and the end of the sync. Another account needs its `program`.
 
-        Takes back the session of an earlier run when it still works, as the server only allows 5 sign-ins a minute.
+        `await app.sign_in(SECOND_EMAIL)` signs in as a colleague, who only has the main program.
+
+        Takes back the session of an earlier run when it still works.
         Pass `again=True` to fill the form all the same: to try the sign-in itself, or before the scenario signs out or
         ends the session, which the other runs share.
         """
@@ -427,12 +535,14 @@ class App:
         await self.page.goto(f"{ORIGIN}/app/login")
         await self.page.fill("input[type=email]", email, timeout=START_TIMEOUT_MS)
         await self.page.fill("input[type=password]", password)
-        async with self.page.expect_response(lambda r: urllib.parse.urlparse(r.url).path == "/login" and r.request.method == "POST") as answer:
-            await self.page.click("button[type=submit]")
-        if (await answer.value).status == 429:
-            print("sign-in limit: 5 a minute for an account, all scenarios together. Trying again in a minute.", flush=True)
-            await asyncio.sleep(61)
-            await self.page.click("button[type=submit]")
+        for _ in range(2):
+            async with self.page.expect_response(lambda r: urllib.parse.urlparse(r.url).path == "/login" and r.request.method == "POST") as answer:
+                await self.page.click("button[type=submit]")
+            if (status := (await answer.value).status) != 429:
+                break
+            await asyncio.to_thread(clear_cache)  # 5 sign-ins a minute for an account, all scenarios together
+        if status >= 400:
+            raise AssertionError(f"The server refused to sign in {email} ({status}). LocalDemoSeeder adds the accounts.")
 
     async def go(self, path):
         """Changes page without loading the app again. `path` has no /app, and may hold {program}.
@@ -452,6 +562,10 @@ class App:
             await asyncio.wait_for(change, 10)
         except TimeoutError:
             raise TimeoutError(f"go({path!r}) did not end: a form with unsaved changes may ask to confirm.") from None
+
+    async def current_route(self):
+        """The address of the page that the router shows, without /app. During a Back that waits, the one of the browser is already the next."""
+        return await self.page.evaluate(f"{ROUTER}.currentRoute.value.fullPath")
 
     async def open_public_link(self, kind):
         """Opens a new link of a guest, that nobody has used, and returns its address without the origin.
@@ -560,6 +674,22 @@ class App:
         if count == 0:
             raise AssertionError("No write was held.")
 
+    async def hold_database(self):
+        """Makes the local database wait for another tab, reads included, in every tab and worker, until `release_database()`."""
+        self.lock_tab = await self.context.new_page()
+        # An empty page of the origin, even without network.
+        await self.lock_tab.route("**", lambda route: route.fulfill(content_type="text/html", body=""))
+        await self.lock_tab.goto(f"{ORIGIN}/other-tab")
+        await self.page.bring_to_front()
+        await self.lock_tab.evaluate(HOLD_DATABASE)
+
+    async def release_database(self):
+        """Lets the database go on. Fails when nothing waited for it: the scenario then proved nothing."""
+        waiting = await self.lock_tab.evaluate("async () => (await navigator.locks.query()).pending.some(({ name }) => window.lockNames.includes(name))")
+        await self.lock_tab.close()
+        if not waiting:
+            raise AssertionError("Nothing waited for the local database.")
+
     async def fail_reads(self, table):
         """Makes the list of this table fail to load on the device, until `fail_reads(None)`.
 
@@ -658,10 +788,27 @@ class App:
         exact = options.filter(has_text=re.compile(rf"^\s*{re.escape(option)}\s*$")) if isinstance(option, str) else wanted
         await (exact.first if await exact.count() else wanted).click()
 
+    async def cut_texts(self, within):
+        """The visible texts of an element, a selector or a locator, that a person cannot read whole, each with what shows: « 23:30 → 23: ».
+
+        Cut by a box or by the side of the window, or under something else. Scrolls to each text first, and back at the end.
+        """
+        elements = self.page.locator(within) if isinstance(within, str) else within
+        if await elements.count() == 0:
+            raise AssertionError(f"No element {within} to look for cut texts in.")
+        return await elements.evaluate_all(CUT_TEXTS)
+
     async def describe(self):
         """Prints what the page shows, in text."""
+
+        async def read():
+            state = await self.page.evaluate(VISIBLE_STATE)
+            snapshot = await self.page.locator("body").aria_snapshot()
+            passwords = await self.page.evaluate("[...document.querySelectorAll('input[type=password]')].map((field) => field.value)")
+            return state | controls(snapshot, passwords)
+
         try:
-            state = await asyncio.wait_for(self.page.evaluate(VISIBLE_STATE), 5)
+            state = await asyncio.wait_for(read(), 5)
         except Exception as error:
             state = {"unreadable": str(error).splitlines()[:1]}
         for name, value in state.items():
@@ -704,12 +851,50 @@ class App:
                 return
 
 
+def controls(snapshot, passwords):
+    """The buttons, links and fields of an ARIA snapshot by part of the page, with their role, name, state and value."""
+    parts, part = {}, "elsewhere"
+    for line in snapshot.splitlines():
+        indent, text = re.match(r"( *)- (.*)", line).groups() if re.match(r" *- ", line) else ("", "")
+        # A name with a colon comes between quotes: « 'button "Supprimer : Marie"': Supprimer ».
+        if quoted := re.match(r"'((?:[^']|'')*)'(.*)", text):
+            text = quoted[1].replace("''", "'") + quoted[2]
+        found = re.match(r'(\w+)(?: ("(?:[^"\\]|\\.)*"))?((?: \[[^\]]+\])*)(?:: ?(.*))?$', text)
+        if not found:
+            continue
+        role, name, state, value = found.groups()
+        if not indent:
+            part = "elsewhere" if re.fullmatch(CONTROLS, role) else " ".join(filter(None, (role, name)))
+        if re.fullmatch(CONTROLS, role):
+            is_field = role in ("textbox", "searchbox", "combobox", "spinbutton")
+            value = f" = {value[:60]}" if is_field and value and value.strip('"') not in passwords else ""
+            parts.setdefault(part, []).append(f"{role} {name or '(no name)'}{state}{value}")
+
+    return {
+        part: [text if times == 1 else f"{text} ×{times}" for text, times in Counter(found).items()][:60] for part, found in parts.items()
+    }
+
+
+def local_env():
+    lines = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.env")).read().splitlines()
+    return {name: value.strip("\"'") for name, _, value in (line.partition("=") for line in lines)}
+
+
+def clear_cache():
+    """Like `php artisan cache:clear`, which also forgets the limits. The sessions are in another database of Redis."""
+    env = local_env()
+    with socket.create_connection(("127.0.0.1", int(env.get("FORWARD_REDIS_PORT") or 6379)), 5) as redis:
+        redis.sendall(f"SELECT {env.get('REDIS_CACHE_DB') or 1}\r\nFLUSHDB\r\nQUIT\r\n".encode())
+        answer = b"".join(iter(lambda: redis.recv(1024), b""))
+    if answer != b"+OK\r\n" * 3:
+        raise RuntimeError(f"The cache was not cleared: {answer}")
+
+
 def run_sql(query, values):
     import psycopg  # only in the image of browser.sh
     from psycopg.rows import dict_row
 
-    lines = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.env")).read().splitlines()
-    env = {name: value.strip("\"'") for name, _, value in (line.partition("=") for line in lines)}
+    env = local_env()
     with psycopg.connect(
         host="127.0.0.1",
         port=env.get("FORWARD_DB_PORT") or 5432,

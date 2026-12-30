@@ -4,8 +4,6 @@ The device must keep its name, and never give a number twice, even after a sign-
 promise it, so run this after an update of its SDK. It also loses an answer, as a bad network does.
 """
 
-import asyncio
-
 from app_browser import *
 
 UPLOAD = "/api/powersync/upload"
@@ -21,26 +19,19 @@ async def add_guide(app, name, notice):
 
 async def scenario(app):
     page = await app.sign_in(again=True)
-    lost = []
-    sent_again = asyncio.Event()
-
-    async def lose_answer(route):
-        lost.append((await route.fetch()).status)
-        await route.abort()
-        if len(lost) > 1:
-            sent_again.set()
-
-    await app.context.route(f"**{UPLOAD}", lose_answer)
+    app.network.lose_answers(UPLOAD)
     name = unique("Guide")
     await add_guide(app, name, "Le serveur n'a pas encore répondu.")
-    await asyncio.wait_for(sent_again.wait(), 60)
-    await app.context.unroute(f"**{UPLOAD}", lose_answer)
+    async with asyncio.timeout(60):
+        while len(app.sent(UPLOAD)) < 2:
+            await asyncio.sleep(0.2)
+    lost = app.network.give_answers()
     await app.wait_until_sent()
 
     first, *_, last = app.sent(UPLOAD)
-    assert lost[0] == 200 and first == last, (lost, first, last)
+    assert first == last, (first, last)
     await expect(page.get_by_text(name, exact=True)).to_have_count(1)
-    print(f"answer lost {len(lost)} times: device {last['client_id']}, number {last['crud'][0]['op_id']} each time", flush=True)
+    print(f"answer lost {lost} times: device {last['client_id']}, number {last['crud'][0]['op_id']} each time", flush=True)
 
     await page.get_by_role("button", name=re.compile("menu utilisateur")).click()
     await page.get_by_text("Se déconnecter", exact=True).click()
