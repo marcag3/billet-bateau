@@ -20,7 +20,11 @@ final class StaffSession
 
         if ($guard->check()) {
             $guard->logoutCurrentDevice();
+            SignIns::endAll();
             $request->session()->invalidate();
         }
+
+        // Their session may be over while a copy of it is not.
+        SignIns::end('web');
     }
 }

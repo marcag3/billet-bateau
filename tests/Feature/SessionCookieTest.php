@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\DropEndedSignIns;
 use App\Models\Customer;
 use App\Models\User;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -10,12 +11,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cookie;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\SendsRequestsAsABrowser;
 use Tests\TestCase;
 
 /**
@@ -25,23 +25,18 @@ use Tests\TestCase;
 class SessionCookieTest extends TestCase
 {
     use RefreshDatabase;
-
-    private string $sessions;
+    use SendsRequestsAsABrowser;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        // Kept from one request to the next, unlike the attributes of the `array` driver, which leak between them.
-        $this->sessions = storage_path('framework/testing/sessions-'.uniqid());
-        File::ensureDirectoryExists($this->sessions);
-        config(['session.driver' => 'file', 'session.files' => $this->sessions]);
-        $this->withCredentials();
+        $this->openSessionStore();
     }
 
     protected function tearDown(): void
     {
-        File::deleteDirectory($this->sessions);
+        $this->deleteSessionStore();
 
         parent::tearDown();
     }
@@ -112,9 +107,9 @@ class SessionCookieTest extends TestCase
         foreach ($routes as $route) {
             $middleware = Route::gatherRouteMiddleware($route);
             $ofSession = array_values(array_filter($middleware, fn (mixed $name): bool => is_string($name)
-                && (str_contains($name, 'Sanctum\\Http') || in_array($name, [EncryptCookies::class, StartSession::class, PreventRequestForgery::class], true))));
+                && (str_contains($name, 'Sanctum\\Http') || in_array($name, [EncryptCookies::class, StartSession::class, DropEndedSignIns::class, PreventRequestForgery::class], true))));
 
-            $this->assertSame([EncryptCookies::class, StartSession::class, PreventRequestForgery::class, AuthenticateSession::class], $ofSession, $route->uri());
+            $this->assertSame([EncryptCookies::class, StartSession::class, DropEndedSignIns::class, PreventRequestForgery::class, AuthenticateSession::class], $ofSession, $route->uri());
         }
     }
 
@@ -129,14 +124,7 @@ class SessionCookieTest extends TestCase
      */
     private function send(string $method, string $uri, ?string $session = null, array $headers = [], array $data = []): TestResponse
     {
-        // Another request finds nothing in memory.
-        $this->app['session']->forgetDrivers();
-        $this->app->forgetInstance('session.store');
-        Auth::forgetGuards();
-        Cookie::flushQueuedCookies();
-        $this->defaultCookies = $session === null ? [] : [config('session.cookie') => $session];
-
-        return $this->json($method, $uri, $data, $headers);
+        return $this->sendWith($session === null ? [] : [config('session.cookie') => $session], $method, $uri, $data, $headers);
     }
 
     private function sessionOf(TestResponse $response): string
