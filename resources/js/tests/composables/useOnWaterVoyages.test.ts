@@ -16,7 +16,7 @@ enableAutoUnmount(afterEach);
 
 type Row = Record<string, unknown>;
 
-function open(voyage: Row = {}, { locale = 'fr', trips = [{ id: 'trip-1', product_id: 'product-1', scheduled_departure_at: new Date('2026-06-15T15:00:00Z') }] as Row[], collections: others = {} as Record<string, unknown> } = {}) {
+function open(voyage: Row = {}, { locale = 'fr', trips = [{ id: 'trip-1', product_id: 'product-1', scheduled_departure_at: new Date('2026-06-15T15:00:00Z') }] as Row[], collections: others = {} as Record<string, unknown>, failedLists = shallowRef(new Set<string>()) } = {}) {
     const collections = {
         voyages: localCollection<Row>([
             { id: 'voyage-1', trip_id: 'trip-1', status: 'underway', started_at: new Date('2026-06-15T15:04:00Z'), ...voyage },
@@ -33,6 +33,7 @@ function open(voyage: Row = {}, { locale = 'fr', trips = [{ id: 'trip-1', produc
         guides: localCollection<Row>([{ id: 'guide-1', name: 'Marie' }]),
     };
     mocks.context = {
+        failedLists,
         collections: Object.fromEntries(Object.entries({ ...collections, ...others }).map(([name, col]) => [name, shallowRef(col)])),
     };
     let result!: ReturnType<typeof useOnWaterVoyages>;
@@ -90,6 +91,25 @@ describe('useOnWaterVoyages, on a device in Tokyo', () => {
 
         expect(voyagesOnWater.value).toMatchObject([{ boats: [{ id: 'boat-1' }] }]);
         expect(onWaterMark('boat-1')).not.toBe('');
+    });
+
+    it.each([
+        { failed: 'voyages', onWater: [] },
+        { failed: 'products', onWater: [] },
+        { failed: 'boats', onWater: [{ boats: [], guides: [{ id: 'guide-1' }] }] },
+        { failed: 'voyage_guide', onWater: [{ boats: [{ id: 'boat-1' }], guides: [] }] },
+    ])('waits no more once the $failed could not load, and keeps what it knows', async ({ failed, onWater }) => {
+        const { collection, fail } = loadingCollection([]);
+        const failedLists = shallowRef(new Set<string>());
+        const { voyagesOnWater } = open({}, { collections: { [failed]: collection }, failedLists });
+        expect(voyagesOnWater.value).toBeNull();
+
+        fail();
+        failedLists.value = new Set([failed]);
+        await nextTick();
+
+        expect(voyagesOnWater.value).toMatchObject(onWater);
+        expect(voyagesOnWater.value).toHaveLength(onWater.length);
     });
 
     it.each([

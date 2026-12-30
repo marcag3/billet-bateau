@@ -3,7 +3,7 @@
         {{ t('programsControlAdmin.voyageNotFound') }}
     </q-banner>
 
-    <template v-else-if="currentVoyage && savedAssignments && tripOptions && waterRouteOptions && boatOptions && guideOptions && voyagesOnWater">
+    <template v-else-if="currentVoyage && savedAssignments && tripOptions && voyagesOnWater">
         <AppCardSection :label="t('programsControlAdmin.voyageDetails')">
             <div class="text-body1 q-mb-md">
                 {{ t('programsControlAdmin.status') }}:

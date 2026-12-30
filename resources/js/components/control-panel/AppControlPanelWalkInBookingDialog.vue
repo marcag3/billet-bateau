@@ -20,6 +20,7 @@
                 <!-- Quasar keeps room for an error under each field, so a small gap is enough. -->
                 <q-card-section class="column gap-1">
                     <AppTicketQuantityPicker
+                        v-if="ticketTypeOptions.length > 0 || !isUnavailable"
                         class="mb-3"
                         v-model:ticket-quantities="ticketQuantities"
                         :ticket-type-options="ticketTypeOptions"

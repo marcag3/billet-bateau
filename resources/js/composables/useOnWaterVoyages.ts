@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n';
 import { useLiveQuery } from './useLiveQuery';
 import { eq } from '@tanstack/db';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import type { PowerSyncCollectionKey } from '../powersync/collection-factories';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import {
     formatSpokenTime,
@@ -41,7 +42,7 @@ export type OnWaterVoyage = {
  * program, so the active one is enough.
  */
 export function useOnWaterVoyages(timezone: Readonly<Ref<string>>) {
-    const { collections } = getAppPowerSyncContext();
+    const { collections, failedLists } = getAppPowerSyncContext();
     const { t, locale } = useI18n();
     const nowMs = useCurrentTime();
 
@@ -147,11 +148,22 @@ export function useOnWaterVoyages(timezone: Readonly<Ref<string>>) {
             .map((row) => ({ id: String(row.id), name: row.name?.trim() || '—' }));
     }
 
-    /** The one that left first comes first. Null until they are loaded, with their boats and guides. */
+    /**
+     * The rows, null while they load, and none once a list that they need has failed: a departure would wait for ever for
+     * what is only a warning. The page says that a list could not load.
+     */
+    function rowsOrGivenUp<T>(rows: readonly unknown[] | null, needed: PowerSyncCollectionKey[]): T[] | null {
+        return liveQueryRows<T>(rows) ?? (needed.some((name) => failedLists.value.has(name)) ? [] : null);
+    }
+
+    /**
+     * The one that left first comes first. Null until they are loaded, with their boats and guides. Those of a list that
+     * could not load are left out.
+     */
     const voyagesOnWater = computed((): OnWaterVoyage[] | null => {
-        const voyages = liveQueryRows<VoyageRow>(voyagesRaw.value);
-        const boats = liveQueryRows<AssignmentRow>(boatsRaw.value);
-        const guides = liveQueryRows<AssignmentRow>(guidesRaw.value);
+        const voyages = rowsOrGivenUp<VoyageRow>(voyagesRaw.value, ['voyages', 'trips', 'products']);
+        const boats = rowsOrGivenUp<AssignmentRow>(boatsRaw.value, ['voyage_boat', 'boats']);
+        const guides = rowsOrGivenUp<AssignmentRow>(guidesRaw.value, ['voyage_guide', 'guides']);
         if (voyages === null || boats === null || guides === null) {
             return null;
         }

@@ -582,6 +582,22 @@ describe('the actions on the voyage', () => {
             expect(mocks.notify.mock.calls.map(([notice]) => notice.message)).toEqual(message === null ? [] : [message]);
         });
 
+        it.each([['boats'], ['guides'], ['water_routes']] as const)('starts while the list of the %s could not load', async (name) => {
+            const { collection, fail } = loadingCollection([]);
+            fail();
+            const form = await mountForm({ status: 'ready' }, [], {
+                voyage_boat: collectionOf([{ id: 'vb-1', voyage_id: 'voyage-1', boat_id: 'boat-1' }]),
+                [name]: shallowRef(collection),
+            });
+            powerSyncContext(mocks.context).failedLists.value = new Set([name]);
+            await flushPromises();
+
+            await departButton(form).trigger('click');
+            await flushPromises();
+
+            expect(mocks.startDeparture.mock.lastCall?.[0]).toMatchObject({ boatIds: ['boat-1'] });
+        });
+
         it('starts once on a double click', async () => {
             const form = await mountReady('completed');
             let finish = () => {};

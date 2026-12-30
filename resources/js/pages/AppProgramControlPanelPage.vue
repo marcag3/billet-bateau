@@ -44,8 +44,8 @@
             </div>
         </div>
 
-        <!-- It opens once the ticket types are loaded: it chooses the first tickets then. -->
-        <AppControlPanelWalkInBookingDialog :open="walkInDialogOpen && ticketTypeOptions !== null"
+        <!-- It opens once the ticket types are loaded: it chooses the first tickets then. Without them, it says why. -->
+        <AppControlPanelWalkInBookingDialog :open="walkInDialogOpen && (ticketTypeOptions !== null || areTicketTypesMissing)"
             :ticket-type-options="rowsSoFar(ticketTypeOptions)" @update:open="walkInDialogOpen = $event"
             :format-ticket-type-price="formatTicketTypePrice" :booking-questions="bookingQuestions"
             :departure="walkInDeparture" :unavailable-reason="walkInUnavailableReason"
@@ -115,6 +115,7 @@ import AppControlBookingEditDialog from "../components/control-panel/AppControlB
 import type { SelectOption } from "../composables/useSelectChoices";
 import type { WalkInBookingConfirmPayload } from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import type { BookingTicketTypeOption } from "../models/public-booking/public-booking.types";
+import { failedLists } from "../powersync/failed-lists";
 import { rowsSoFar } from "../powersync/live-query-casts";
 import { parseTripTicketConstraints } from "../utilities/trip-ticket-constraints";
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
@@ -308,6 +309,9 @@ const departTimes = computed((): string[] => {
     ];
 });
 
+/** They could not load, and will not: nothing can be sold. */
+const areTicketTypesMissing = computed(() => ticketTypeOptions.value === null && failedLists.value.has("ticket_types"));
+
 const { loadGuests, suggestGuests } = useGuestSuggestions(programId, programTimezone);
 const walkInDialogOpen = ref(false);
 const walkInTripId = ref("");
@@ -319,6 +323,9 @@ const walkInDeparture = computed(() => walkInCard.value === null ? "" : namesOf(
 
 /** The trip can leave, arrive or be cancelled on another device while the form is being filled. */
 const walkInUnavailableReason = computed((): string => {
+    if (areTicketTypesMissing.value) {
+        return t("sync.listsFailed.title");
+    }
     if (!isWalkInCardReady.value) {
         return "";
     }

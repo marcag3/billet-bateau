@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { computed, ref, shallowRef, type Ref } from 'vue';
 import AppControlPanelStartVoyageModal from '../../components/control-panel/AppControlPanelStartVoyageModal.vue';
 import AppProgramControlPanelPage from '../../pages/AppProgramControlPanelPage.vue';
+import { failedLists } from '../../powersync/failed-lists';
 import fr from '../../utilities/locales/fr';
 import { button, question } from '../mocks/dialogs';
 import { mockLaneLayout } from '../mocks/lane-layout';
@@ -552,6 +553,24 @@ describe('AppProgramControlPanelPage on a day that is not today', () => {
         await openDay('underway');
         await board('Luc');
         expect(question()?.textContent).toContain(DATE);
+    });
+
+    it('says why nothing can be sold once the ticket types could not load, instead of nothing at the click', async () => {
+        const { collection, fail } = loadingCollection([]);
+        mocks.collections.ticket_types = shallowRef(collection);
+        await openDay();
+        button('Ajouter un client sans réservation (2 places libres), départ de 14 h 30').click();
+        await flushPromises();
+        expect(document.querySelector('[aria-labelledby="walk-in-title"]')).toBeNull();
+
+        fail();
+        failedLists.value = new Set(['ticket_types']);
+        await flushPromises();
+        const sale = document.querySelector('[aria-labelledby="walk-in-title"]')?.textContent;
+        failedLists.value = new Set();
+
+        expect(sale).toContain(fr.sync.listsFailed.title);
+        expect(sale).not.toContain(fr.publicBooking.noTicketTypes);
     });
 
     it('shows the date in the sale to a guest without a booking', async () => {
