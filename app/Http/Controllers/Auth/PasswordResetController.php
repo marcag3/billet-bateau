@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Actions\SendPasswordResetLinkAction;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -19,9 +20,7 @@ class PasswordResetController extends Controller
             'email' => ['required', 'string', 'email'],
         ]);
 
-        Password::sendResetLink([
-            'email' => User::normalizeEmail($validated['email']),
-        ]);
+        SendPasswordResetLinkAction::dispatch(User::normalizeEmail($validated['email']), app()->getLocale());
 
         return response()->json([
             'message' => __('If an account exists for that email, we sent a password reset link.'),

@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Auth\PasswordResetController::sendLink
-* @see app/Http/Controllers/Auth/PasswordResetController.php:16
+* @see app/Http/Controllers/Auth/PasswordResetController.php:17
 * @route '/forgot-password'
 */
 export const sendLink = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ sendLink.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\PasswordResetController::sendLink
-* @see app/Http/Controllers/Auth/PasswordResetController.php:16
+* @see app/Http/Controllers/Auth/PasswordResetController.php:17
 * @route '/forgot-password'
 */
 sendLink.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ sendLink.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\PasswordResetController::sendLink
-* @see app/Http/Controllers/Auth/PasswordResetController.php:16
+* @see app/Http/Controllers/Auth/PasswordResetController.php:17
 * @route '/forgot-password'
 */
 sendLink.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -35,7 +35,7 @@ sendLink.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Auth\PasswordResetController::reset
-* @see app/Http/Controllers/Auth/PasswordResetController.php:31
+* @see app/Http/Controllers/Auth/PasswordResetController.php:30
 * @route '/reset-password'
 */
 export const reset = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -50,7 +50,7 @@ reset.definition = {
 
 /**
 * @see \App\Http\Controllers\Auth\PasswordResetController::reset
-* @see app/Http/Controllers/Auth/PasswordResetController.php:31
+* @see app/Http/Controllers/Auth/PasswordResetController.php:30
 * @route '/reset-password'
 */
 reset.url = (options?: RouteQueryOptions) => {
@@ -59,7 +59,7 @@ reset.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Auth\PasswordResetController::reset
-* @see app/Http/Controllers/Auth/PasswordResetController.php:31
+* @see app/Http/Controllers/Auth/PasswordResetController.php:30
 * @route '/reset-password'
 */
 reset.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

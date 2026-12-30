@@ -7,11 +7,13 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Tests\Support\SendsQueuedEmails;
 use Tests\TestCase;
 
 class PasswordResetTest extends TestCase
 {
     use RefreshDatabase;
+    use SendsQueuedEmails;
 
     public function test_guest_can_load_forgot_password_spa_shell(): void
     {
@@ -44,6 +46,59 @@ class PasswordResetTest extends TestCase
             );
 
         Notification::assertSentTo($user, ResetPassword::class);
+    }
+
+    public function test_the_link_leaves_once_the_mail_server_is_back(): void
+    {
+        User::factory()->create(['email' => 'john@example.com']);
+        $this->stopMailServer();
+
+        $known = $this->postJson('/forgot-password', ['email' => 'john@example.com'])->assertOk();
+        $unknown = $this->postJson('/forgot-password', ['email' => 'unknown@example.com'])->assertOk();
+        $this->assertSame($unknown->json(), $known->json());
+        $this->runDueJobs();
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertQueueHoldsNoToken();
+
+        // Within the minute that separates two links.
+        $this->startMailServer();
+        $this->travel(31)->seconds();
+        $this->runDueJobs();
+
+        $this->assertDatabaseEmpty('jobs');
+        [$email] = $this->emailsTo('john@example.com');
+        $this->postJson('/reset-password', [
+            'token' => $this->tokenIn($email, '~/app/reset-password\?token=([a-f0-9]{64})~'),
+            'email' => 'john@example.com',
+            'password' => 'new-secure-password',
+            'password_confirmation' => 'new-secure-password',
+        ])->assertOk();
+    }
+
+    public function test_requests_made_during_an_outage_send_one_link(): void
+    {
+        User::factory()->create(['email' => 'john@example.com']);
+        config(['queue.default' => 'database']);
+        $this->postJson('/forgot-password', ['email' => 'john@example.com'])->assertOk();
+        $this->postJson('/forgot-password', ['email' => 'john@example.com'])->assertOk();
+
+        $this->runDueJobs();
+
+        $this->assertDatabaseEmpty('jobs');
+        $this->assertCount(1, $this->emailsTo('john@example.com'));
+    }
+
+    public function test_no_link_leaves_long_after_it_was_asked_for(): void
+    {
+        User::factory()->create(['email' => 'john@example.com']);
+        config(['queue.default' => 'database']);
+        $this->postJson('/forgot-password', ['email' => 'john@example.com'])->assertOk();
+
+        $this->travel(61)->minutes();
+        $this->runDueJobs();
+
+        $this->assertDatabaseEmpty('jobs');
+        $this->assertSame([], $this->emailsTo('john@example.com'));
     }
 
     public function test_send_link_for_unknown_email_returns_generic_success(): void
