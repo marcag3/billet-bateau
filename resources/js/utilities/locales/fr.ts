@@ -970,10 +970,8 @@ export default {
         name: "Nom",
         create: "Créer",
         save: "Enregistrer",
-        images: "Images",
-        imagesCreateHint: "Facultatif. JPEG, PNG ou WebP.",
-        imagesEditHint:
-            "Ajoutez des images (JPEG, PNG ou WebP). Retirez une vignette avec le bouton fermer.",
+        image: "Image",
+        imageHint: "Facultatif. JPEG, PNG ou WebP.",
         removeImage: "Retirer l'image",
         created: "Type enregistré.",
         updated: "Type mis à jour.",
@@ -982,8 +980,8 @@ export default {
         deleteConfirmMessage:
             "Supprimer « {name} » ? Les bateaux liés verront ce type effacé.",
         errorGeneric: "Une erreur est survenue. Veuillez réessayer.",
-        imagesUploadFailed:
-            "Le type a été enregistré, mais les images n'ont pas pu être envoyées. Réessayez.",
+        imageUploadFailed:
+            "Le type a été enregistré, mais l'image n'a pas pu être envoyée. Réessayez.",
     },
     seats: {
         taken: "{count} place prise | {count} place prise | {count} places prises",

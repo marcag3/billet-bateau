@@ -12,8 +12,8 @@
 
         <AppImageUploadField
             ref="bannerUploadField"
-            :label="t('boatTypesList.images')"
-            :hint="isEditMode ? t('boatTypesList.imagesEditHint') : t('boatTypesList.imagesCreateHint')"
+            :label="t('boatTypesList.image')"
+            :hint="t('boatTypesList.imageHint')"
             :disabled="isSubmitting"
             accept="image/jpeg,image/png,image/webp"
             :existing-image-url="bannerPreviewUrl"
@@ -189,7 +189,7 @@ const submit = handleSubmit(async (values: BoatTypeFormValues) => {
             try {
                 await uploadBannerIfNeeded(id);
             } catch (e) {
-                notifyError(e, t('boatTypesList.imagesUploadFailed'));
+                notifyError(e, t('boatTypesList.imageUploadFailed'));
             }
             return;
         }
@@ -212,7 +212,7 @@ const submit = handleSubmit(async (values: BoatTypeFormValues) => {
         try {
             await uploadBannerIfNeeded(id);
         } catch (e) {
-            notifyError(e, t('boatTypesList.imagesUploadFailed'));
+            notifyError(e, t('boatTypesList.imageUploadFailed'));
         }
     } catch (e) {
         notifyError(e, t('boatTypesList.errorGeneric'));

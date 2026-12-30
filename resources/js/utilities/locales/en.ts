@@ -945,10 +945,8 @@ export default {
         name: "Name",
         create: "Create",
         save: "Save",
-        images: "Images",
-        imagesCreateHint: "Optional. JPEG, PNG, or WebP.",
-        imagesEditHint:
-            "Add more images (JPEG, PNG, or WebP). Remove existing thumbnails with the close control.",
+        image: "Image",
+        imageHint: "Optional. JPEG, PNG, or WebP.",
         removeImage: "Remove image",
         created: "Boat type saved.",
         updated: "Boat type updated.",
@@ -957,8 +955,8 @@ export default {
         deleteConfirmMessage:
             'Remove "{name}"? Boats using this type will keep their link cleared.',
         errorGeneric: "Something went wrong. Please try again.",
-        imagesUploadFailed:
-            "Boat type was saved, but images could not be uploaded. Try again.",
+        imageUploadFailed:
+            "Boat type was saved, but its image could not be uploaded. Try again.",
     },
     seats: {
         taken: "{count} seats taken | {count} seat taken | {count} seats taken",
