@@ -3,8 +3,7 @@ import { useI18n } from 'vue-i18n';
 import { useLiveQuery } from './useLiveQuery';
 import { eq } from '@tanstack/db';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
-import type { PowerSyncCollectionKey } from '../powersync/collection-factories';
-import { liveQueryRows } from '../powersync/live-query-casts';
+import { rowsOrGivenUp } from '../powersync/given-up-lists';
 import {
     formatSpokenTime,
     formatYmd,
@@ -42,7 +41,7 @@ export type OnWaterVoyage = {
  * program, so the active one is enough.
  */
 export function useOnWaterVoyages(timezone: Readonly<Ref<string>>) {
-    const { collections, failedLists } = getAppPowerSyncContext();
+    const { collections } = getAppPowerSyncContext();
     const { t, locale } = useI18n();
     const nowMs = useCurrentTime();
 
@@ -146,14 +145,6 @@ export function useOnWaterVoyages(timezone: Readonly<Ref<string>>) {
         return rows
             .filter((row) => row.voyage_id === voyageId)
             .map((row) => ({ id: String(row.id), name: row.name?.trim() || '—' }));
-    }
-
-    /**
-     * The rows, null while they load, and none once a list that they need has failed: a departure would wait for ever for
-     * what is only a warning. The page says that a list could not load.
-     */
-    function rowsOrGivenUp<T>(rows: readonly unknown[] | null, needed: PowerSyncCollectionKey[]): T[] | null {
-        return liveQueryRows<T>(rows) ?? (needed.some((name) => failedLists.value.has(name)) ? [] : null);
     }
 
     /**

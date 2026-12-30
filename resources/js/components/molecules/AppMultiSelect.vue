@@ -4,6 +4,7 @@
         v-model="model"
         :options="offeredRows"
         :loading="isLoading"
+        :hint="notLoadedHint"
         :option-label="optionLabel"
         :rules="allRules"
         reactive-rules
@@ -40,7 +41,7 @@ const model = defineModel<string[]>({
     set: (ids: string[] | null) => ids ?? [],
 });
 
-const { offeredRows, isLoading, labelOf, allRules } = useSelectChoices(props, () => model.value, 'common.choicesGone');
+const { offeredRows, isLoading, notLoadedHint, labelOf, allRules } = useSelectChoices(props, () => model.value, 'common.choicesGone');
 
 /** Quasar gives the id itself when no option has it, or the option that had it before. */
 function optionLabel(option: SelectOption | string): string {

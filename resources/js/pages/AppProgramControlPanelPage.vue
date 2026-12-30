@@ -10,7 +10,11 @@
 
         <AppProgramTimezoneNotice :timezone="programTimezone" class="shrink-0" />
 
-        <template v-if="tripCards !== null && visibleTripCards.length === 0">
+        <!-- `AppFailedListsNotice` says above what to do. -->
+        <p v-if="areTripCardsMissing" class="text-body1 text-grey-9" tabindex="-1" data-focus-anchor>
+            {{ t('programsControl.tripsNotLoaded') }}
+        </p>
+        <template v-else-if="tripCards !== null && visibleTripCards.length === 0">
             <p class="text-body1 text-grey-9" tabindex="-1" data-focus-anchor>
                 {{ emptyDayMessage }}
             </p>
@@ -68,8 +72,8 @@
             :ticket-type-titles-by-id="ticketTypeTitlesById" @confirm="onConfirmReleaseSeats" />
 
         <AppControlPanelStartVoyageModal v-model:open="departModalOpen" :boat-options="boatOptions"
-            :guide-options="guideOptions" :initial-boat-ids="departCard?.initialBoatIds ?? []"
-            :initial-guide-ids="departCard?.initialGuideIds ?? []"
+            :guide-options="guideOptions" :initial-boat-ids="plannedCrew.boatIds"
+            :initial-guide-ids="plannedCrew.guideIds"
             :departure-times="departTimes" :boarded-count="departCounts.boarded" :booked-count="departCounts.expected"
             :submitting="departSubmitting" :is-loading="voyagesOnWater === null" @confirm="onConfirmDepart" />
 
@@ -115,7 +119,7 @@ import AppControlBookingEditDialog from "../components/control-panel/AppControlB
 import type { SelectOption } from "../composables/useSelectChoices";
 import type { WalkInBookingConfirmPayload } from "../components/control-panel/AppControlPanelWalkInBookingDialog.vue";
 import type { BookingTicketTypeOption } from "../models/public-booking/public-booking.types";
-import { failedLists } from "../powersync/failed-lists";
+import { hasFailedList } from "../powersync/given-up-lists";
 import { rowsSoFar } from "../powersync/live-query-casts";
 import { parseTripTicketConstraints } from "../utilities/trip-ticket-constraints";
 import { formatTicketTypePrice as formatTicketTypePriceUtil } from "../utilities/ticket-type-display";
@@ -148,6 +152,7 @@ const {
     todayYmd,
     showFinishedTrips,
     tripCards,
+    areTripCardsMissing,
     followTripCard,
     loadCard,
     tripDateYmds,
@@ -254,8 +259,8 @@ function crewNames(rows: { id: string; name: string | null; retired_at: string |
     );
 }
 
-const boatNamesById = computed(() => crewNames(rowsSoFar(boatsRaw.value)));
-const guideNamesById = computed(() => crewNames(rowsSoFar(guidesRaw.value)));
+const boatNamesById = computed(() => hasFailedList("boats", "voyage_boat") ? null : crewNames(rowsSoFar(boatsRaw.value)));
+const guideNamesById = computed(() => hasFailedList("guides", "voyage_guide") ? null : crewNames(rowsSoFar(guidesRaw.value)));
 
 const ticketTypeOptions = computed((): BookingTicketTypeOption[] | null => {
     return ticketTypesRaw.value && ticketTypesRaw.value.map((tt) => ({
@@ -283,6 +288,8 @@ function formatTicketTypePrice(tt: BookingTicketTypeOption): string {
 const departModalOpen = ref(false);
 const departSubmitting = ref(false);
 const departCard = ref<ControlPanelTripCardModel | null>(null);
+/** Of the card, when it opened. Null when they could not load: a list that answers later must not lose them. */
+const plannedCrew = ref<{ boatIds: string[] | null; guideIds: string[] | null }>({ boatIds: [], guideIds: [] });
 const departCounts = computed(() =>
     departCard.value == null
         ? { boarded: 0, expected: 0 }
@@ -310,7 +317,7 @@ const departTimes = computed((): string[] => {
 });
 
 /** They could not load, and will not: nothing can be sold. */
-const areTicketTypesMissing = computed(() => ticketTypeOptions.value === null && failedLists.value.has("ticket_types"));
+const areTicketTypesMissing = computed(() => ticketTypeOptions.value === null && hasFailedList("ticket_types"));
 
 const { loadGuests, suggestGuests } = useGuestSuggestions(programId, programTimezone);
 const walkInDialogOpen = ref(false);
@@ -430,12 +437,16 @@ function undoOf(card: ControlPanelTripCardModel): VoyageUndoInput {
 
 function openDepartModal(card: ControlPanelTripCardModel): void {
     departCard.value = card;
+    plannedCrew.value = {
+        boatIds: hasFailedList("voyage_boat") ? null : card.initialBoatIds,
+        guideIds: hasFailedList("voyage_guide") ? null : card.initialGuideIds,
+    };
     departModalOpen.value = true;
 }
 
 async function onConfirmDepart(payload: {
-    boatIds: string[];
-    guideIds: string[];
+    boatIds: string[] | null;
+    guideIds: string[] | null;
 }): Promise<void> {
     const card = departCard.value;
     if (card == null || departSubmitting.value) {
@@ -444,7 +455,8 @@ async function onConfirmDepart(payload: {
     const isConfirmed = await conflictDialog.value?.confirmDeparture({
         tripId: String(card.trip.id),
         voyageId: card.voyage?.id ?? null,
-        ...payload,
+        boatIds: payload.boatIds ?? [],
+        guideIds: payload.guideIds ?? [],
     });
     if (!isConfirmed) {
         return;

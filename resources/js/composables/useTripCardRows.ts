@@ -2,6 +2,7 @@ import { createLiveQueryCollection } from '@tanstack/db';
 import { computed, type Ref } from 'vue';
 import { useLiveQuery } from './useLiveQuery';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
+import { detailCollection, hasFailedList } from '../powersync/given-up-lists';
 import { LocalDataNotReadyError } from '../powersync/local-writes';
 import {
     areControlPanelQueryCollectionsReady,
@@ -19,15 +20,20 @@ function useTripCardCollections() {
     return computed(() => ({
         trips: collections.trips.value,
         products: collections.products.value,
-        boat_types: collections.boat_types.value,
-        water_routes: collections.water_routes.value,
+        boat_types: detailCollection('boat_types'),
+        water_routes: detailCollection('water_routes'),
         voyages: collections.voyages.value,
         passengers: collections.passengers.value,
         bookings: collections.bookings.value,
         booking_tickets: collections.booking_tickets.value,
-        voyage_boat: collections.voyage_boat.value,
-        voyage_guide: collections.voyage_guide.value,
+        voyage_boat: detailCollection('voyage_boat'),
+        voyage_guide: detailCollection('voyage_guide'),
     }));
+}
+
+/** Whether the cards of the trips will never load. Only those of a list of details are shown without it. */
+export function haveTripCardsFailed(): boolean {
+    return hasFailedList('trips', 'products', 'voyages', 'passengers', 'bookings', 'booking_tickets');
 }
 
 /**

@@ -5,6 +5,7 @@
         v-model="model"
         :options="shownOptions"
         :loading="isLoading"
+        :hint="notLoadedHint"
         :display-value="model ? labelOf(model) : ''"
         :use-input="filterable"
         :rules="allRules"
@@ -39,7 +40,7 @@ const props = defineProps<
 /** The id of the chosen row. One that still loads or is gone stays chosen. */
 const model = defineModel<string | null>({ required: true });
 
-const { offeredRows, isLoading, labelOf, allRules } = useSelectChoices(
+const { offeredRows, isLoading, notLoadedHint, labelOf, allRules } = useSelectChoices(
     props,
     () => (model.value ? [model.value] : []),
     'common.choiceGone',

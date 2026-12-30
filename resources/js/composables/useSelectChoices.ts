@@ -85,6 +85,10 @@ export function useSelectChoices(
      * « not loaded » is also true of a list that still loads, and `AppFailedListsNotice` says what to do.
      */
     const isLoading = computed(() => rows.value === null && failedLists.value.size === 0);
+    /** For an empty field: a chosen row says it by itself. */
+    const notLoadedHint = computed(() =>
+        rows.value === null && !isLoading.value && chosenIds().length === 0 ? t('common.notLoaded') : undefined,
+    );
     const names = computed(() => rows.value && new Map(offeredRows.value.map(({ value, label }) => [value, label])));
 
     function labelOf(value: string): string {
@@ -112,5 +116,5 @@ export function useSelectChoices(
         return [() => !isGone || t(goneMessage), ...formRules];
     });
 
-    return { offeredRows, isLoading, labelOf, allRules };
+    return { offeredRows, isLoading, notLoadedHint, labelOf, allRules };
 }

@@ -58,6 +58,7 @@ A row shows a change before the device has saved it, and the device may still ta
 | Connector (client upload)  | `resources/js/services/powersync.connector.ts`           |
 | Announcement of a change, and its answer | `resources/js/composables/useChangeAnnouncement.ts`, `resources/js/powersync/action-answers.ts` |
 | Deletions that the device knows are refused | `resources/js/powersync/deletions.ts` |
+| What a page shows when a list could not load | `resources/js/powersync/given-up-lists.ts` |
 | Rows that another tab of a phone receives or writes | `resources/js/powersync/other-tabs.ts` |
 | Refused writes, warnings, blocked queue | `resources/js/powersync/upload-{notices,queue-block}.ts` |
 | Upload controller          | `app/Http/Controllers/Api/PowerSyncUploadController.php` |

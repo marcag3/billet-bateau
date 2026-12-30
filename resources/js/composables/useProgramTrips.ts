@@ -4,6 +4,7 @@ import type { MaybeRefOrGetter } from 'vue';
 import { computed, toRaw, toValue } from 'vue';
 import { getAppPowerSyncContext } from '../powersync/app-powersync.runtime';
 import { buildProgramTripsJoinedSubquery } from '../powersync/control-panel-queries';
+import { detailCollection } from '../powersync/given-up-lists';
 import type { TripWithRelationsRow } from '../powersync/joined-queries';
 import { liveQueryRows } from '../powersync/live-query-casts';
 import { currentVoyageByTripId } from '../utilities/trip-voyage';
@@ -23,12 +24,15 @@ export function useProgramTrips(programId: MaybeRefOrGetter<string>) {
     const { collections } = getAppPowerSyncContext();
     const programIdTrimmed = computed(() => toValue(programId).trim());
 
+    const boatTypes = computed(() => detailCollection('boat_types'));
+    const waterRoutes = computed(() => detailCollection('water_routes'));
+
     const { data: tripRows, isReady: areTripsReady } = useLiveQuery(
         (queryBuilder) => {
             const trips = collections.trips.value;
             const products = collections.products.value;
-            const boat_types = collections.boat_types.value;
-            const water_routes = collections.water_routes.value;
+            const boat_types = boatTypes.value;
+            const water_routes = waterRoutes.value;
             const pid = programIdTrimmed.value;
             if (!trips || !products || !boat_types || !water_routes || pid.length === 0) {
                 return undefined;
@@ -37,7 +41,7 @@ export function useProgramTrips(programId: MaybeRefOrGetter<string>) {
                 .orderBy(({ trip }) => trip.scheduled_departure_at, 'asc')
                 .orderBy(({ trip }) => trip.id, 'asc');
         },
-        [collections.trips, collections.products, collections.boat_types, collections.water_routes, programIdTrimmed],
+        [collections.trips, collections.products, boatTypes, waterRoutes, programIdTrimmed],
     );
 
     const { data: voyageRows, isReady: areVoyagesReady } = useLiveQuery(

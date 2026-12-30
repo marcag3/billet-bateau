@@ -2,6 +2,7 @@ import { useI18n } from 'vue-i18n';
 import { ulid } from 'ulid';
 import {
     againOnceCreated,
+    LocalDataNotReadyError,
     NOTHING_TO_SAVE,
     readyCollection,
     writeLocally,
@@ -9,6 +10,8 @@ import {
     type SavedChange,
     type WriteRow,
 } from '../powersync/local-writes';
+import { hasFailedList } from '../powersync/given-up-lists';
+import { rowsSoFar } from '../powersync/live-query-casts';
 import { useChangeAnnouncement } from './useChangeAnnouncement';
 import { controlPanelProductTitle } from '../utilities/control-panel-day-board';
 import { formatSpokenTime, toIsoOrNull } from '../utilities/program-timezone-datetime';
@@ -61,10 +64,11 @@ export function useControlVoyageAdminOps() {
         }
     }
 
+    /** The assignments that the device has. Null for those that could not load: they stay as they are. */
     async function savedPivots() {
         const [boats, guides] = await Promise.all([
-            readyCollection('voyage_boat').toArrayWhenReady(),
-            readyCollection('voyage_guide').toArrayWhenReady(),
+            hasFailedList('voyage_boat') ? null : readyCollection('voyage_boat').toArrayWhenReady(),
+            hasFailedList('voyage_guide') ? null : readyCollection('voyage_guide').toArrayWhenReady(),
         ]);
 
         return { boats, guides };
@@ -74,16 +78,21 @@ export function useControlVoyageAdminOps() {
      * Writes only what differs from the device: another one may have assigned the same boat or guide. Without a list, the
      * boats or the guides stay as they are.
      *
+     * @param pivots Those left out or null stay as they are.
      * @param saved Of `savedPivots()`.
      */
     function syncVoyagePivots(
         write: WriteRow,
         voyageId: string,
-        pivots: Partial<VoyagePivotInput>,
+        pivots: { [Field in keyof VoyagePivotInput]?: VoyagePivotInput[Field] | null },
         saved: Awaited<ReturnType<typeof savedPivots>>,
     ): void {
-        const savedBoats = saved.boats.filter((row) => row.voyage_id === voyageId);
-        const savedGuides = saved.guides.filter((row) => row.voyage_id === voyageId);
+        // Chosen just before their list failed: the choice would be lost without a word.
+        if ((saved.boats === null && pivots.boatIds != null) || (saved.guides === null && pivots.guideIds != null)) {
+            throw new LocalDataNotReadyError();
+        }
+        const savedBoats = rowsSoFar(saved.boats).filter((row) => row.voyage_id === voyageId);
+        const savedGuides = rowsSoFar(saved.guides).filter((row) => row.voyage_id === voyageId);
         const boatIds = pivots.boatIds ?? savedBoats.map((row) => String(row.boat_id));
         const guideIds = pivots.guideIds ?? savedGuides.map((row) => String(row.guide_id));
 
@@ -264,8 +273,9 @@ export function useControlVoyageAdminOps() {
         trip: TripWithRelationsRow;
         /** On the page of one departure, which may not be the current one of the trip. */
         voyageId?: string;
-        boatIds: string[];
-        guideIds: string[];
+        /** Null to leave the planned ones as they are, because staff could not see them. The same for the guides. */
+        boatIds: string[] | null;
+        guideIds: string[] | null;
         undo?: VoyageUndoInput;
     }): Promise<boolean> {
         const { undo } = input;

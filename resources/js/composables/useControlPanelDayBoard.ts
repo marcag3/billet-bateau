@@ -15,7 +15,7 @@ import { readProgramDateBounds } from '../utilities/program-date-bounds';
 import { programDayRange } from '../utilities/program-timezone-datetime';
 import { useControlDayDateRoute } from './useControlDayDateRoute';
 import { useProgram } from './useProgram';
-import { useTripCard, useTripCardLoader, useTripCardRows } from './useTripCardRows';
+import { haveTripCardsFailed, useTripCard, useTripCardLoader, useTripCardRows } from './useTripCardRows';
 
 export type ControlPanelTripCardModel = ReturnType<typeof mapControlPanelTripCardRow>;
 
@@ -61,6 +61,8 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
         tripCardRows.value && tripCardRows.value.map((row) => mapControlPanelTripCardRow(row, nowMs.value)),
     );
 
+    const areTripCardsMissing = computed(() => tripCards.value === null && haveTripCardsFailed());
+
     /** For a dialog, which keeps its trip when the day changes at midnight or when the trip moves to another day. */
     const followTripCard = (tripId: Readonly<Ref<string>>) => useTripCard(programId, tripId, nowMs);
 
@@ -75,6 +77,7 @@ export function useControlPanelDayBoard(programId: Ref<string>, nowMs: Readonly<
         todayYmd,
         showFinishedTrips,
         tripCards,
+        areTripCardsMissing,
         followTripCard,
         loadCard,
         tripDateYmds,

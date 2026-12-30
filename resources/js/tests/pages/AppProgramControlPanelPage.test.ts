@@ -30,6 +30,7 @@ vi.mock('vue-router', async (importOriginal) => ({
 vi.mock('../../powersync/app-powersync.runtime', () => ({
     getAppPowerSyncContext: () => powerSyncContext({
         collections: mocks.collections,
+        failedLists,
     }),
 }));
 

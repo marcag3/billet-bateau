@@ -20,17 +20,19 @@
                 <q-card-section class="column gap-1">
                     <AppMultiSelect
                         v-model="selectedBoatIds"
-                        :options="boatOptions"
+                        :options="initialBoatIds && boatOptions"
                         :missing-label="t('programsControl.boatNotFound')"
                         :label="t('programsControl.selectBoats')"
+                        :disable="initialBoatIds === null"
                         :error="boatsError !== null"
                         :error-message="boatsError ?? ''"
                     />
                     <AppMultiSelect
                         v-model="selectedGuideIds"
-                        :options="guideOptions"
+                        :options="initialGuideIds && guideOptions"
                         :missing-label="t('programsControl.guideNotFound')"
                         :label="t('programsControl.selectGuides')"
+                        :disable="initialGuideIds === null"
                     />
                     <AppAlertBanner v-if="noBoatNotice !== null" role="status">{{ noBoatNotice }}</AppAlertBanner>
                 </q-card-section>
@@ -66,8 +68,9 @@ const props = defineProps<{
     /** Null while they load. */
     boatOptions: SelectOption[] | null;
     guideOptions: SelectOption[] | null;
-    initialBoatIds: string[];
-    initialGuideIds: string[];
+    /** The planned ones. Null when they could not load: nobody chooses then, and they stay as they are. */
+    initialBoatIds: string[] | null;
+    initialGuideIds: string[] | null;
     /** The time of the trip and the planned one, only when they differ. */
     departureTimes: string[];
     boardedCount: number;
@@ -79,7 +82,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
-    confirm: [payload: { boatIds: string[]; guideIds: string[] }];
+    confirm: [payload: { boatIds: string[] | null; guideIds: string[] | null }];
 }>();
 
 const { t } = useI18n();
@@ -92,7 +95,7 @@ const { hasChanges, markUnchanged } = useFormBaseline(() => [
 ]);
 
 const wasSubmitted = ref(false);
-const { noBoatNotice, boatsBlock } = useDepartureBoats(() => selectedBoatIds.value, () => props.boatOptions);
+const { noBoatNotice, boatsBlock } = useDepartureBoats(() => props.initialBoatIds && selectedBoatIds.value, () => props.boatOptions);
 const boatsError = computed((): string | null => (wasSubmitted.value ? boatsBlock.value : null));
 
 watch(
@@ -101,8 +104,8 @@ watch(
         if (!isOpen) {
             return;
         }
-        selectedBoatIds.value = [...props.initialBoatIds];
-        selectedGuideIds.value = [...props.initialGuideIds];
+        selectedBoatIds.value = [...(props.initialBoatIds ?? [])];
+        selectedGuideIds.value = [...(props.initialGuideIds ?? [])];
         wasSubmitted.value = false;
         markUnchanged();
     },
@@ -115,7 +118,10 @@ function onSubmit(): void {
     }
     wasSubmitted.value = true;
     if (boatsError.value === null) {
-        emit('confirm', { boatIds: selectedBoatIds.value, guideIds: selectedGuideIds.value });
+        emit('confirm', {
+            boatIds: props.initialBoatIds && selectedBoatIds.value,
+            guideIds: props.initialGuideIds && selectedGuideIds.value,
+        });
     }
 }
 

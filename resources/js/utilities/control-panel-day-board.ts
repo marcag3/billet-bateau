@@ -116,16 +116,20 @@ export function otherDayOfTrip(
     return ymd === programTodayYmd(timezone, nowMs) ? null : ymd;
 }
 
+/** Null for the boats or the guides whose names are null, because they could not load: « — » would say that there is none. */
 export function resolveControlPanelDepartedAssignmentLabels(
     boatIds: readonly string[],
     guideIds: readonly string[],
-    boatNamesById: Readonly<Record<string, string>>,
-    guideNamesById: Readonly<Record<string, string>>,
-): { boatLabel: string; guideLabel: string } {
+    boatNamesById: Readonly<Record<string, string>> | null,
+    guideNamesById: Readonly<Record<string, string>> | null,
+): { boatLabel: string | null; guideLabel: string | null } {
     const namesForIds = (
         ids: readonly string[],
-        namesById: Readonly<Record<string, string>>,
-    ): string => {
+        namesById: Readonly<Record<string, string>> | null,
+    ): string | null => {
+        if (namesById === null) {
+            return null;
+        }
         const labels = ids
             .map((id) => String(namesById[id] ?? '').trim())
             .filter((label) => label.length > 0);

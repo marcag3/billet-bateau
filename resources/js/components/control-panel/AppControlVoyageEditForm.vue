@@ -3,7 +3,12 @@
         {{ t('programsControlAdmin.voyageNotFound') }}
     </q-banner>
 
-    <template v-else-if="currentVoyage && savedAssignments && tripOptions && voyagesOnWater">
+    <!-- `AppFailedListsNotice` says above what to do. -->
+    <p v-else-if="currentVoyage === null && hasFailedList('voyages')" class="text-body1">
+        {{ t('programsControlAdmin.voyageNotLoaded') }}
+    </p>
+
+    <template v-else-if="currentVoyage && savedAssignments && (tripOptions || haveTripsFailed) && voyagesOnWater">
         <AppCardSection :label="t('programsControlAdmin.voyageDetails')">
             <div class="text-body1 q-mb-md">
                 {{ t('programsControlAdmin.status') }}:
@@ -61,14 +66,14 @@
                         :options="boatOptions"
                         :missing-label="t('programsControl.boatNotFound')"
                         :label="t('programsControl.selectBoats')"
-                        :disable="isSubmitting || isDeleting || !fieldsEditable"
+                        :disable="isSubmitting || isDeleting || !fieldsEditable || areBoatsUnknown"
                     />
                     <AppMultiSelect
                         v-model="guideIds"
                         :options="guideOptions"
                         :missing-label="t('programsControl.guideNotFound')"
                         :label="t('programsControl.selectGuides')"
-                        :disable="isSubmitting || isDeleting || !fieldsEditable"
+                        :disable="isSubmitting || isDeleting || !fieldsEditable || areGuidesUnknown"
                     />
                     <div class="row gap-2 flex-wrap">
                         <AppSubmitButton
@@ -149,6 +154,9 @@
 
         <AppCardSection :label="t('programsControl.passengers')">
             <q-list separator>
+                <q-item v-if="peopleOnBoard === null && hasFailedList('passengers')">
+                    <q-item-section>{{ t('common.notLoaded') }}</q-item-section>
+                </q-item>
                 <AppEmptyListRow :rows="peopleOnBoard" :message="t('programsControlAdmin.noPassengers')" />
                 <AppControlVoyagePassengerRow
                     v-for="passenger in peopleOnBoard"
@@ -185,6 +193,7 @@ import { inAnyOrder } from '../../utilities/in-any-order';
 import { canDoVoyageAction, isDepartureOffered, voyageDeadEnd } from '../../utilities/trip-voyage';
 import { getAppPowerSyncContext } from '../../powersync/app-powersync.runtime';
 import type { TripWithRelationsRow } from '../../powersync/joined-queries';
+import { hasFailedList, rowsOrGivenUp } from '../../powersync/given-up-lists';
 import { liveQueryRows } from '../../powersync/live-query-casts';
 import type { VoyageOutput } from '../../powersync/voyages.collection';
 import type { PassengerOutput } from '../../powersync/passengers.collection';
@@ -258,6 +267,8 @@ const voyageId = computed(() => String(props.voyageId ?? '').trim());
 
 const { tripOptions, tripRows, programTimezone } = useProgramTripSelectOptions();
 const { voyagesOnWater, onWaterMark } = useOnWaterVoyages(programTimezone);
+/** Their options stay null, and the page shows the rest. */
+const haveTripsFailed = computed(() => tripOptions.value === null && hasFailedList('trips', 'products'));
 const conflictDialog = useTemplateRef<InstanceType<typeof AppOnWaterConflictDialog>>('conflictDialog');
 
 const { data: voyageRaw, isReady: isVoyageReady } = useLiveQuery(
@@ -337,7 +348,11 @@ const tripMoment = computed(() => ({
 /** Why no action is possible, empty when there is one. */
 const blockedActionsReason = computed((): string => {
     const block = voyageDeadEnd(linkedVoyage.value, tripMoment.value);
-    return block === null ? '' : t(block);
+    if (block === null) {
+        return '';
+    }
+    // Without its trip, a departure looks like one whose trip was deleted.
+    return t(haveTripsFailed.value ? 'programsControl.tripsNotLoaded' : block);
 });
 
 const { data: voyageBoatPivotsRaw } = useLiveQuery(
@@ -393,10 +408,16 @@ const { data: waterRoutesRaw } = useProgramWaterRoutes(powersync.activeProgramId
 const { data: boatsRaw } = useProgramBoats(powersync.activeProgramIdRef);
 const { data: guidesRaw } = useProgramGuides(powersync.activeProgramIdRef);
 
-/** Null until they are loaded: a save would take off the boats and the guides that arrive meanwhile. */
+const areBoatsUnknown = computed(() => hasFailedList('voyage_boat'));
+const areGuidesUnknown = computed(() => hasFailedList('voyage_guide'));
+
+/**
+ * Null until they are loaded: a save would take off the boats and the guides that arrive meanwhile. None once they could
+ * not load: their field is then locked, so a save leaves them as they are.
+ */
 const savedAssignments = computed(() => {
-    const boatRows = liveQueryRows<Record<string, string | null>>(voyageBoatPivotsRaw.value);
-    const guideRows = liveQueryRows<Record<string, string | null>>(voyageGuidePivotsRaw.value);
+    const boatRows = rowsOrGivenUp<Record<string, string | null>>(voyageBoatPivotsRaw.value, ['voyage_boat']);
+    const guideRows = rowsOrGivenUp<Record<string, string | null>>(voyageGuidePivotsRaw.value, ['voyage_guide']);
     return boatRows === null || guideRows === null
         ? null
         : { boatIds: assignedIds(boatRows, 'boat_id'), guideIds: assignedIds(guideRows, 'guide_id') };
@@ -471,17 +492,17 @@ function assignmentLabel({ id, name }: { id: string; name: string | null }): str
 }
 
 const boatOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null; retired_at: string | null }>(boatsRaw.value)?.map((b) => ({
+    areBoatsUnknown.value ? null : liveQueryRows<{ id: string; name: string | null; retired_at: string | null }>(boatsRaw.value)?.map((b) => ({
         value: String(b.id),
         label: assignmentLabel(b),
         isRetired: b.retired_at != null,
     })) ?? null,
 );
 
-const { noBoatNotice, boatsBlock } = useDepartureBoats(() => boatIds.value, () => boatOptions.value);
+const { noBoatNotice, boatsBlock } = useDepartureBoats(() => (areBoatsUnknown.value ? null : boatIds.value), () => boatOptions.value);
 
 const guideOptions = computed(() =>
-    liveQueryRows<{ id: string; name: string | null; retired_at: string | null }>(guidesRaw.value)?.map((g) => ({
+    areGuidesUnknown.value ? null : liveQueryRows<{ id: string; name: string | null; retired_at: string | null }>(guidesRaw.value)?.map((g) => ({
         value: String(g.id),
         label: assignmentLabel(g),
         isRetired: g.retired_at != null,
@@ -545,6 +566,11 @@ async function onDepart(): Promise<void> {
         return;
     }
     const assignments = { boatIds: [...boatIds.value], guideIds: [...guideIds.value] };
+    // Said now: a list that answers during the question must not lose its boats.
+    const chosen = {
+        boatIds: areBoatsUnknown.value ? null : assignments.boatIds,
+        guideIds: areGuidesUnknown.value ? null : assignments.guideIds,
+    };
     isDeparting.value = true;
     try {
         const isConfirmed = await conflictDialog.value?.confirmDeparture({
@@ -553,7 +579,7 @@ async function onDepart(): Promise<void> {
             ...assignments,
         });
         if (isConfirmed) {
-            await startDeparture({ trip, voyageId: voyage.id, ...assignments });
+            await startDeparture({ trip, voyageId: voyage.id, ...chosen });
         }
     } finally {
         isDeparting.value = false;

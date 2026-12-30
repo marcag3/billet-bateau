@@ -162,8 +162,9 @@ const props = defineProps<{
     names: ControlPanelTripNames;
     programTimezone: string;
     nowMs: number;
-    boatNamesById?: Readonly<Record<string, string>>;
-    guideNamesById?: Readonly<Record<string, string>>;
+    /** Null when they, or the boats of each departure, could not load. The same for the guides. */
+    boatNamesById?: Readonly<Record<string, string>> | null;
+    guideNamesById?: Readonly<Record<string, string>> | null;
     ticketTypeTitlesById?: Readonly<Record<string, string>>;
 }>();
 
@@ -306,14 +307,14 @@ const departedAssignmentLabels = computed(() =>
     resolveControlPanelDepartedAssignmentLabels(
         props.card.initialBoatIds,
         props.card.initialGuideIds,
-        props.boatNamesById ?? {},
-        props.guideNamesById ?? {},
+        props.boatNamesById === undefined ? {} : props.boatNamesById,
+        props.guideNamesById === undefined ? {} : props.guideNamesById,
     ),
 );
 
-const departedGuideLabel = computed(() => departedAssignmentLabels.value.guideLabel);
+const departedGuideLabel = computed(() => departedAssignmentLabels.value.guideLabel ?? t('programsControl.guidesNotLoaded'));
 
-const departedBoatLabel = computed(() => departedAssignmentLabels.value.boatLabel);
+const departedBoatLabel = computed(() => departedAssignmentLabels.value.boatLabel ?? t('programsControl.boatsNotLoaded'));
 
 function forDeparture(action: string): string {
     return t('programsControl.actionForDeparture', { action, departure: props.names.departure });
