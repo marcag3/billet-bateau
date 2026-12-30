@@ -57,7 +57,8 @@ A row shows a change before the device has saved it, and the device may still ta
 | Deletions that the device knows are refused | `resources/js/powersync/deletions.ts` |
 | What a page shows when a list could not load | `resources/js/powersync/given-up-lists.ts` |
 | Rows that another tab of a phone receives or writes | `resources/js/powersync/other-tabs.ts` |
-| Which tab of a phone syncs for the others: the one on screen | `resources/js/powersync/sync-turn.ts` |
+| Which tab of a phone receives and sends for the others: the one on screen | `resources/js/powersync/sync-turn.ts` |
+| The answer to a change, handled once even when two tabs sent it | `resources/js/powersync/upload-answers.ts` |
 | Refused writes, warnings, blocked queue | `resources/js/powersync/upload-{notices,queue-block}.ts` |
 | Upload controller          | `app/Http/Controllers/Api/PowerSyncUploadController.php` |
 | Per-entity CRUD appliers   | `app/Actions/PowerSync/Apply*PowerSyncCrudAction.php`    |

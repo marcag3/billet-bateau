@@ -20,17 +20,29 @@ function openTab(id: string, { isHidden = false, lockName = 'streaming-sync', ca
     const steps: string[] = [];
     let endIteration: () => void = () => undefined;
     let iterations = 0;
+    let sendRequestCount = 0;
+    let endSending: () => void = () => undefined;
     let isAwake: Promise<void> = Promise.resolve();
 
     /** What PowerSync does in a tab, until it is told to stop. */
     const sync = {
-        webOptions: { adapter: { control: async (step: string, _payload: never) => String(steps.push(step)) } },
+        webOptions: {
+            adapter: {
+                control: async (step: string, _payload: never) => String(steps.push(step)),
+                nextCrudItem: async () => ({ clientId: 1 }),
+                updateLocalTarget: async () => true,
+            },
+        },
+        /** PowerSync asks for its turn to send, once the last one is over. */
+        triggerCrudUpload: () => {
+            sendRequestCount += 1;
+        },
         updateSyncStatus: (status: unknown) => void statuses.push(status),
         obtainLock: ({ type, callback, signal }: { type: string; callback: () => Promise<unknown>; signal?: AbortSignal }) =>
             tabLocks.request(`${lockName}-${type}-app.db`, { signal }, callback).finally(() => isAwake) as Promise<unknown>,
     };
-    letGoOfSyncWhenTaken(sync as unknown as WebStreamingSyncImplementation, 'app.db', closing.signal, { page, locks: givenLocks });
-    takeSyncOnScreen('app.db', closing.signal, { page, locks: givenLocks });
+    const hasLostTurnToSend = letGoOfSyncWhenTaken(sync as unknown as WebStreamingSyncImplementation, 'app.db', closing.signal, { page, locks: givenLocks });
+    takeSyncOnScreen('app.db', () => sync.triggerCrudUpload(), closing.signal, { page, locks: givenLocks });
 
     return {
         statuses,
@@ -49,6 +61,18 @@ function openTab(id: string, { isHidden = false, lockName = 'streaming-sync', ca
                     });
                 },
             }),
+        /** Asks for its turn to send, and holds it until `endSending()`. */
+        send: () =>
+            sync.obtainLock({
+                type: 'crud',
+                callback: () =>
+                    new Promise<void>((resolve) => {
+                        endSending = resolve;
+                    }),
+            }),
+        endSending: () => endSending(),
+        hasLostTurnToSend,
+        sendRequestCount: () => sendRequestCount,
         stop: () => endIteration(),
         /** Until it wakes up, it hears of nothing, such as the loss of its lock. */
         sleep: () => {
@@ -61,12 +85,15 @@ function openTab(id: string, { isHidden = false, lockName = 'streaming-sync', ca
     };
 }
 
-async function syncingTab(): Promise<string | undefined> {
+async function holderOf(lock: string): Promise<string | undefined> {
     await settle();
     const { held } = await locks.tab('anyone').query();
 
-    return held!.find(({ name }) => name === SYNC_LOCK)?.clientId;
+    return held!.find(({ name }) => name === lock)?.clientId;
 }
+
+const syncingTab = () => holderOf(SYNC_LOCK);
+const sendingTab = () => holderOf('streaming-sync-crud-app.db');
 
 const settle = () => vi.advanceTimersByTimeAsync(10);
 
@@ -239,6 +266,84 @@ describe('a tab that lost its turn', () => {
     });
 });
 
+describe('the turn to send', () => {
+    /** The first tab sleeps in the middle of a batch, which the network holds. */
+    async function openBehindSender() {
+        const first = openTab('first');
+        void first.connect();
+        const sending = first.send();
+        await settle();
+        first.show(false);
+        first.sleep();
+        const second = openTab('second');
+        void second.connect();
+
+        return { first, second, sending };
+    }
+
+    it('goes to the tab on screen, whether it already waits for it or not', async () => {
+        const { second } = await openBehindSender();
+        await vi.advanceTimersByTimeAsync(TURN_CHECK_MS);
+        expect(await sendingTab()).toBeUndefined();
+        expect(second.sendRequestCount()).toBe(1);
+
+        const again = await openBehindSender();
+        void again.second.send();
+        await vi.advanceTimersByTimeAsync(TURN_CHECK_MS);
+        expect(await sendingTab()).toBe('second');
+        expect(await again.second.hasLostTurnToSend()).toBe(false);
+    });
+
+    it('stays with a tab on screen, and with a tab behind one that does not sync', async () => {
+        const first = openTab('first');
+        void first.connect();
+        void first.send();
+        openTab('second');
+        await vi.advanceTimersByTimeAsync(TURN_CHECK_MS);
+        first.show(false);
+        await vi.advanceTimersByTimeAsync(TURN_CHECK_MS);
+
+        expect(await sendingTab()).toBe('first');
+        expect(await first.hasLostTurnToSend()).toBe(false);
+    });
+
+    it('is over for the tab that lost it: it finds nothing more to send, and asks for the next one', async () => {
+        const first = openTab('first');
+        void first.connect();
+        const sending = first.send();
+        await settle();
+        const { adapter } = first.sync.webOptions;
+        expect(await adapter.nextCrudItem()).toEqual({ clientId: 1 });
+        expect(await adapter.updateLocalTarget()).toBe(true);
+
+        first.show(false);
+        void openTab('second').connect();
+        await vi.advanceTimersByTimeAsync(TURN_CHECK_MS);
+
+        expect(await first.hasLostTurnToSend()).toBe(true);
+        expect(await adapter.nextCrudItem()).toBeUndefined();
+        expect(await adapter.updateLocalTarget()).toBe(false);
+        // An error would end the queue of this tab for good.
+        await expect(sending).resolves.toBeUndefined();
+        expect(first.sendRequestCount()).toBe(1);
+
+        // It waits for the end of the last one.
+        void first.send();
+        expect(await sendingTab()).toBeUndefined();
+        first.endSending();
+        expect(await sendingTab()).toBe('first');
+        expect(await first.hasLostTurnToSend()).toBe(false);
+    });
+
+    it('is known to be lost by a tab that wakes up, before it hears of its lock', async () => {
+        const { first } = await openBehindSender();
+        await vi.advanceTimersByTimeAsync(TURN_CHECK_MS);
+        first.show(true);
+
+        expect(await first.hasLostTurnToSend()).toBe(true);
+    });
+});
+
 describe('a tab that went behind and comes back', () => {
     it.each([
         ['the lock has another name since an update of PowerSync', { lockName: 'renamed' }],
@@ -266,6 +371,7 @@ it('goes to the tab on screen from the sync client of PowerSync itself, which as
     let endLine: (error: Error) => void = () => undefined;
     const adapter = {
         hasMigratedSubkeys: async () => true,
+        nextCrudItem: async () => undefined,
         updateLocalTarget: async () => false,
         control: (step: string) =>
             step === 'stop' ? Promise.resolve('[]') : new Promise((_resolve, reject) => (endLine = reject)),

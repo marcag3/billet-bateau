@@ -26,15 +26,29 @@ export function createTestDatabase(queue: QueuedWrite[] = []) {
         sqlite.exec(`CREATE TABLE "${table}" (${names.map((name) => `"${name}"`).join(', ')})`);
     }
 
-    sqlite.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT, tx_id INTEGER)');
+    sqlite.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT, tx_id INTEGER)');
 
     const all = (sql: string, params: unknown[] = []) =>
         sqlite.prepare(sql).all(...(params as SQLInputValue[])) as Record<string, unknown>[];
-    /** @param count How many writes leave the queue. */
-    const complete = vi.fn(async (count: number) => {
-        queue.splice(0, count);
+    /** A test may add writes to its queue between two uploads. */
+    const readQueue = () => {
+        for (const write of queue.splice(0)) {
+            sqlite
+                .prepare('INSERT INTO ps_crud (data, tx_id) VALUES (?, ?)')
+                .run(JSON.stringify(write), write.tx_id ?? null);
+        }
+
+        return all('SELECT * FROM ps_crud ORDER BY id').map(({ id, data }) => ({
+            clientId: Number(id),
+            write: JSON.parse(String(data)) as QueuedWrite,
+        }));
+    };
+    /** @param lastId The number of the last write that leaves the queue. */
+    const complete = vi.fn(async (lastId: number) => {
+        sqlite.prepare('DELETE FROM ps_crud WHERE id <= ?').run(lastId);
     });
-    const toCrudEntry = (write: QueuedWrite) => ({
+    const toCrudEntry = ({ clientId, write }: ReturnType<typeof readQueue>[number]) => ({
+        clientId,
         id: write.id,
         op: write.op,
         table: write.type,
@@ -46,16 +60,16 @@ export function createTestDatabase(queue: QueuedWrite[] = []) {
     });
     /** Like PowerSync: the writes of a transaction together, and the end of one ends those before it. */
     async function* getCrudTransactions() {
-        const writes = [...queue];
+        const writes = readQueue();
         let end = 0;
         while (end < writes.length) {
             const start = end;
-            const txId = writes[start]?.tx_id;
+            const txId = writes[start]?.write.tx_id;
             do {
                 end++;
-            } while (txId !== undefined && writes[end]?.tx_id === txId);
-            const count = end;
-            yield { crud: writes.slice(start, count).map(toCrudEntry), complete: () => complete(count) };
+            } while (txId !== undefined && writes[end]?.write.tx_id === txId);
+            const action = writes.slice(start, end).map(toCrudEntry);
+            yield { crud: action, complete: () => complete(action.at(-1)!.clientId) };
         }
     }
     const watchers = new Set<() => void>();
@@ -85,6 +99,7 @@ export function createTestDatabase(queue: QueuedWrite[] = []) {
             watchers.add(read);
             queueMicrotask(read);
         },
+        getAll: async (sql: string, params: unknown[] = []) => all(sql, params),
         getOptional: async (sql: string, params: unknown[] = []) => all(sql, params)[0] ?? null,
         getClientId: async () => 'device',
         writeTransaction: async (callback: (tx: unknown) => Promise<unknown>) => {

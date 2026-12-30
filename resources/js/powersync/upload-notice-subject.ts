@@ -1,4 +1,4 @@
-import type { CommonPowerSyncDatabase, CrudEntry } from "@powersync/common";
+import type { LockContext, CrudEntry } from "@powersync/common";
 import { appPowerSyncSchema } from "./app.powersync-schema";
 
 type Row = Record<string, unknown>;
@@ -25,7 +25,7 @@ function firstText(...values: unknown[]): string {
 }
 
 async function findRow(
-    db: CommonPowerSyncDatabase,
+    db: LockContext,
     table: string,
     id: unknown,
 ): Promise<Row> {
@@ -51,7 +51,7 @@ async function findRow(
  * @param entry
  */
 export async function describeUploadSubject(
-    db: CommonPowerSyncDatabase,
+    db: LockContext,
     entry: CrudEntry,
 ): Promise<UploadNoticeSubject> {
     const type = entry.table;

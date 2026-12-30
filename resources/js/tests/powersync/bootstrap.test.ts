@@ -67,7 +67,7 @@ function createFakeDatabase(logger: PowerSyncLogger) {
                 db.createSyncClient = () => syncStreamCreated({
                     obtainLock: vi.fn(),
                     updateSyncStatus: vi.fn(),
-                    webOptions: { adapter: { control: vi.fn() } },
+                    webOptions: { adapter: { control: vi.fn(), nextCrudItem: vi.fn(), updateLocalTarget: vi.fn() } },
                 });
                 return () => undefined;
             },

@@ -55,7 +55,7 @@ To go straight to a page and keep the script, use the router of the app, whose p
 
 Each run of the JavaScript tool has its own scope: put a helper that a later run needs on `window`.
 
-Only one tab syncs at a time. If the app stays on « Préparation des données locales… », look for another tab on `127.0.0.1` with `tabs_context`, often left by an earlier agent: once its sync menu shows an empty queue, run the script in that tab and close yours.
+Only one tab syncs at a time, and it is the one on screen: a tab takes the turn from another one that is behind (`resources/js/powersync/sync-turn.ts`). While the pane is hidden, all of them are behind, and the first one keeps it. A tab that stopped while it wrote the local database still keeps the others from opening it. If the app stays on « Préparation des données locales… », look for another tab on `127.0.0.1` with `tabs_context`, often left by an earlier agent: once its sync menu shows an empty queue, run the script in that tab and close yours.
 
 To test a reload or a direct link, run the script again with that address in `path`. To open the page without the network, also set `startMode` to one of the modes below. Stay within the history entries created since then: going back further reloads the page and loses the script.
 

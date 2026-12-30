@@ -1,4 +1,4 @@
-import type { CommonPowerSyncDatabase } from "@powersync/common";
+import type { CommonPowerSyncDatabase, LockContext } from "@powersync/common";
 import { shallowRef } from "vue";
 import {
     InterceptedAnswerError,
@@ -124,10 +124,8 @@ export async function recordUploadFailure(
     }
 }
 
-export async function clearUploadBlock(
-    db: CommonPowerSyncDatabase,
-): Promise<void> {
-    await db.execute("DELETE FROM upload_blocks");
+export async function clearUploadBlock(tx: LockContext): Promise<void> {
+    await tx.execute("DELETE FROM upload_blocks");
 }
 
 /**

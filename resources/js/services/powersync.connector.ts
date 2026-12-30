@@ -10,9 +10,8 @@ import { OTHER_OWNER_STATUS, OWNER_HEADER, requestErrorStatus, requestJson } fro
 import { AppServerSyncError, toAppServerSyncError } from "../powersync/sync-error";
 import type { QueuedMetadata } from "../powersync/local-writes";
 import { syncState } from "../powersync/sync-health-state";
-import { recordUploadNotices } from "../powersync/upload-notices";
+import { settleAnswers } from "../powersync/upload-answers";
 import {
-    clearUploadBlock,
     isSendingHere,
     recordUploadFailure,
 } from "../powersync/upload-queue-block";
@@ -190,17 +189,19 @@ async function nextBatch(
  * The server knows a change by the device and its number (`op_id`), which PowerSync never gives twice: sent again after
  * an answer that was lost, it is not applied again.
  *
- * The session is checked before each batch: someone else may sign in while a long queue leaves.
+ * The session is checked before each batch: someone else may sign in while a long queue leaves. So is the turn to send:
+ * another tab may have taken it from this one, and sends the rest.
  */
 async function uploadQueue(
     database: CommonPowerSyncDatabase,
     { requireSession, request }: Exchange,
+    hasLostTurn: () => Promise<boolean>,
 ): Promise<void> {
     await requireSession();
     const clientId = await database.getClientId();
     let batch = await nextBatch(database);
 
-    while (batch !== null) {
+    while (batch !== null && !(await hasLostTurn())) {
         const body = JSON.stringify({
             client_id: clientId,
             crud: batch.crud.map(toUploadPayload),
@@ -221,11 +222,9 @@ async function uploadQueue(
             );
         }
 
-        // Before the queue moves on: PowerSync then restores the server state, and a row
-        // created offline disappears with its name. A change that left the queue without a notice was accepted.
-        await recordUploadNotices(database, batch.crud, results);
-        await batch.complete();
-        await clearUploadBlock(database);
+        if (await settleAnswers(database, batch.crud, results)) {
+            await batch.complete();
+        }
         await requireSession();
         batch = await nextBatch(database);
     }
@@ -234,10 +233,12 @@ async function uploadQueue(
 /**
  * @param session
  * @param closing aborted when the local data closes
+ * @param hasLostTurn whether another tab now sends the queue in place of this one
  */
 export function createAppPowerSyncConnector(
     session: OwnerSession,
     closing: AbortSignal,
+    hasLostTurn: () => Promise<boolean> = async () => false,
 ): PowerSyncBackendConnector {
     const exchange = createExchange(session, closing);
 
@@ -265,8 +266,12 @@ export function createAppPowerSyncConnector(
             isSendingHere.value = true;
 
             try {
-                await uploadQueue(database, exchange);
+                await uploadQueue(database, exchange, hasLostTurn);
             } catch (error) {
+                // The other tab tells what became of the queue. This request may have failed while the tab slept.
+                if (!exchange.hasEnded() && (await hasLostTurn())) {
+                    return;
+                }
                 // Ended by the app itself, it tells nothing about the network or the server.
                 if (!exchange.hasEnded()) {
                     const { kind, isNetworkMissing } = syncState.value;

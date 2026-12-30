@@ -1,4 +1,4 @@
-import type { CommonPowerSyncDatabase, CrudEntry } from "@powersync/common";
+import type { CommonPowerSyncDatabase, CrudEntry, LockContext } from "@powersync/common";
 import { Notify } from "quasar";
 import { ref, shallowRef } from "vue";
 import { i18n } from "../utilities/i18n";
@@ -161,19 +161,19 @@ function noticeId(outcome: UploadNoticeOutcome, { op, table, id }: CrudEntry): s
  * Keeps one notice for each action that was refused, and one for each row with a warning: a write sent again, or
  * several changes of the same row, add their reasons to it.
  *
- * @param db
+ * @param tx
  * @param entries the batch as it was sent
  * @param results the answer of the server, in the same order
  */
 export async function recordUploadNotices(
-    db: CommonPowerSyncDatabase,
+    tx: LockContext,
     entries: CrudEntry[],
     results: PowerSyncUploadEntryResult[],
 ): Promise<void> {
     const notices: (UploadNotice & { actionIds: number[] })[] = [];
 
     for (const { subject, details, outcome, reasons } of changesToNotice(entries, results)) {
-        const description = await describeUploadSubject(db, subject);
+        const description = await describeUploadSubject(tx, subject);
 
         notices.push({
             ...description,
@@ -192,39 +192,37 @@ export async function recordUploadNotices(
         return;
     }
 
-    await db.writeTransaction(async (tx) => {
-        for (const { actionIds, ...notice } of notices) {
-            const previous = await tx.getOptional<UploadNoticeRow>(
-                "SELECT * FROM upload_notices WHERE id = ?",
-                [notice.id],
-            );
-            const row: UploadNoticeRow = {
-                ...notice,
-                // Nothing else can apply to a row whose creation was refused.
-                op: previous?.op === "PUT" ? previous.op : notice.op,
-                reasons: mergeLists(notice.op === "DELETE" ? null : previous?.reasons, notice.reasons),
-                action_ids: mergeLists(previous?.action_ids, actionIds),
-            };
-
-            await tx.execute("DELETE FROM upload_notices WHERE id = ?", [
-                notice.id,
-            ]);
-            await tx.execute(
-                `INSERT INTO upload_notices (${COLUMNS.join(", ")}) VALUES (${COLUMNS.map(() => "?").join(", ")})`,
-                COLUMNS.map((column) => row[column]),
-            );
-        }
-
-        // The notices of this upload stay, even when the clock of the device went back since the others.
-        const ids = [...new Set(notices.map(({ id }) => id))];
-        await tx.execute(
-            `DELETE FROM upload_notices WHERE id NOT IN (
-                SELECT id FROM upload_notices
-                ORDER BY id IN (${ids.map(() => "?").join(", ")}) DESC, recorded_at DESC LIMIT ?
-            )`,
-            [...ids, MAX_UPLOAD_NOTICES],
+    for (const { actionIds, ...notice } of notices) {
+        const previous = await tx.getOptional<UploadNoticeRow>(
+            "SELECT * FROM upload_notices WHERE id = ?",
+            [notice.id],
         );
-    });
+        const row: UploadNoticeRow = {
+            ...notice,
+            // Nothing else can apply to a row whose creation was refused.
+            op: previous?.op === "PUT" ? previous.op : notice.op,
+            reasons: mergeLists(notice.op === "DELETE" ? null : previous?.reasons, notice.reasons),
+            action_ids: mergeLists(previous?.action_ids, actionIds),
+        };
+
+        await tx.execute("DELETE FROM upload_notices WHERE id = ?", [
+            notice.id,
+        ]);
+        await tx.execute(
+            `INSERT INTO upload_notices (${COLUMNS.join(", ")}) VALUES (${COLUMNS.map(() => "?").join(", ")})`,
+            COLUMNS.map((column) => row[column]),
+        );
+    }
+
+    // The notices of this upload stay, even when the clock of the device went back since the others.
+    const ids = [...new Set(notices.map(({ id }) => id))];
+    await tx.execute(
+        `DELETE FROM upload_notices WHERE id NOT IN (
+            SELECT id FROM upload_notices
+            ORDER BY id IN (${ids.map(() => "?").join(", ")}) DESC, recorded_at DESC LIMIT ?
+        )`,
+        [...ids, MAX_UPLOAD_NOTICES],
+    );
 }
 
 const MESSAGES = {

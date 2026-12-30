@@ -425,6 +425,116 @@ describe("a batch sent again after an answer that was lost", () => {
     });
 });
 
+describe("a tab that sleeps while it sends, and another one that sends the same queue", () => {
+    const queue = () => [
+        { op: "PATCH", type: "guides", id: "accepted" } as const,
+        { op: "PATCH", type: "guides", id: "refused" } as const,
+    ];
+    const answer = { results: [applied, rejected("Not found.")] };
+    const numbers = ({ all }: TestDatabase) => all("SELECT id FROM ps_crud").map(({ id }) => id);
+
+    /** Sends from a tab whose answer waits until it wakes up, once the other tab has sent it all. */
+    async function sleepWhileSending(database: TestDatabase, whileAsleep: () => Promise<void>, outcome: unknown = answer) {
+        let wake: () => void = () => undefined;
+        let hasLostTurn = false;
+        requestJson.mockImplementationOnce(async () => {
+            await new Promise<void>((resolve) => (wake = resolve));
+            if (outcome instanceof Error) {
+                throw outcome;
+            }
+
+            return outcome;
+        });
+        const sending = createAppPowerSyncConnector(sessionOf(), new AbortController().signal, async () => hasLostTurn)
+            .uploadData(database.db);
+        await vi.waitFor(() => expect(requestJson).toHaveBeenCalledOnce());
+        hasLostTurn = true;
+        await whileAsleep();
+        wake();
+        await sending;
+        await flushPromises();
+    }
+
+    test("handle each answer once, and leave alone what was changed since", async () => {
+        const database = createTestDatabase(queue());
+        const end = new AbortController();
+        watchUploadNotices(database.db, end.signal);
+        await flushPromises();
+
+        await sleepWhileSending(database, async () => {
+            requestJson.mockResolvedValueOnce(answer);
+            await upload(database);
+            await flushPromises();
+            expect(announcements()).toEqual(["1 change was refused"]);
+            // Staff read it, then made another change, which waits.
+            await database.db.execute("DELETE FROM upload_notices");
+            await database.db.execute("INSERT INTO ps_crud (data) VALUES (?)", [JSON.stringify(queue()[0])]);
+            await database.db.execute("INSERT INTO upload_blocks (id, since) VALUES ('current', '2026-07-01T14:00:00Z')");
+        });
+        end.abort();
+
+        expect(notices(database)).toEqual([]);
+        expect(announcements()).toEqual(["1 change was refused"]);
+        expect(numbers(database)).toEqual([3]);
+        // The second end would make PowerSync wait for a checkpoint that the other tab already has.
+        expect(database.complete).toHaveBeenCalledExactlyOnceWith(2);
+        expect(database.all("SELECT * FROM upload_blocks")).toHaveLength(1);
+        expect(requestJson).toHaveBeenCalledTimes(2);
+    });
+
+    test("keep the answers that the first one still brings, and only the others from the second", async () => {
+        const database = createTestDatabase(queue());
+        const end = new AbortController();
+        watchUploadNotices(database.db, end.signal);
+        await flushPromises();
+        let wakeSecond: () => void = () => undefined;
+        let second: Promise<void> = Promise.resolve();
+
+        await sleepWhileSending(database, async () => {
+            await database.db.execute("INSERT INTO ps_crud (data) VALUES (?)", [JSON.stringify({ ...queue()[1], id: "later" })]);
+            requestJson.mockImplementationOnce(async () => {
+                await new Promise<void>((resolve) => (wakeSecond = resolve));
+
+                return { results: [...answer.results, rejected("Too late.")] };
+            });
+            second = upload(database);
+            await vi.waitFor(() => expect(requestJson).toHaveBeenCalledTimes(2));
+        });
+        expect(numbers(database)).toEqual([3]);
+        wakeSecond();
+        await second;
+        await flushPromises();
+        end.abort();
+
+        expect(notices(database)).toMatchObject([
+            { id: "rejected:guides:later", reasons: '["Too late."]' },
+            { id: "rejected:guides:refused", reasons: '["Not found."]' },
+        ]);
+        expect(announcements()).toEqual(["1 change was refused", "1 change was refused"]);
+        expect(numbers(database)).toEqual([]);
+    });
+
+    test("say nothing of the request that failed in its sleep", async () => {
+        const database = createTestDatabase(queue());
+
+        await sleepWhileSending(database, async () => undefined, new TypeError("Failed to fetch"));
+
+        expect(numbers(database)).toEqual([1, 2]);
+        expect(database.all("SELECT * FROM upload_blocks")).toEqual([]);
+    });
+
+    test("send no other batch from the first one", async () => {
+        const database = createTestDatabase(queue());
+
+        await sleepWhileSending(database, async () => {
+            await database.db.execute("INSERT INTO ps_crud (data) VALUES (?)", [JSON.stringify(queue()[0])]);
+        });
+
+        expect(numbers(database)).toEqual([3]);
+        expect(requestJson).toHaveBeenCalledOnce();
+    });
+});
+
 describe("what a write says beside its columns", () => {
     test("is sent among its data", async () => {
         requestJson.mockResolvedValue({ results: [applied] });

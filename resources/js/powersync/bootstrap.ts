@@ -130,12 +130,13 @@ async function connectToServer(
     closing: AbortSignal,
 ): Promise<void> {
     let stopListening: () => void = () => undefined;
+    let hasLostTurnToSend = async (): Promise<boolean> => false;
     const clientCreated = new Promise<void>((resolve) => {
         // Its public type leaves this out.
         stopListening = (db as WebPowerSyncDatabase).connectionManager.registerListener({
             syncStreamCreated: (sync) => {
                 if (hasStoredTriggers(db)) {
-                    letGoOfSyncWhenTaken(sync as WebStreamingSyncImplementation, runtimeState.DB_FILENAME, closing);
+                    hasLostTurnToSend = letGoOfSyncWhenTaken(sync as WebStreamingSyncImplementation, runtimeState.DB_FILENAME, closing);
                 }
                 resolve();
             },
@@ -149,6 +150,7 @@ async function connectToServer(
                 follow: () => useAuthStore().verifySession(),
             },
             closing,
+            () => hasLostTurnToSend(),
         ),
     );
 
@@ -413,7 +415,7 @@ async function openAppPowerSync(authenticatedUserId: string): Promise<void> {
     stopFollowingOtherTabs = followChangesOfOtherTabs(db);
     if (hasStoredTriggers(db)) {
         watchErasures(() => void openErasedDataAgain(db), watchers.signal);
-        takeSyncOnScreen(runtimeState.DB_FILENAME, watchers.signal);
+        takeSyncOnScreen(runtimeState.DB_FILENAME, () => requestUpload(db), watchers.signal);
     }
     wirePowerSyncCollections(db);
 
