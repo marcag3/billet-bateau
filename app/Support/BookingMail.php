@@ -69,8 +69,8 @@ final class BookingMail
     }
 
     /**
-     * Loads at once what the emails read, for a list whose emails are written right away, as reminders are, or a
-     * cancellation ({@see OutlivesItsBooking}). The queue reads each booking anew: before another email, this is useless.
+     * Loads at once what the emails read, for a list whose emails are written right away: a cancellation
+     * ({@see OutlivesItsBooking}). The queue reads each booking anew: before another email, this is useless.
      *
      * @param  Collection<int, Booking>  $bookings
      */

@@ -13,14 +13,12 @@ use App\Models\User;
 use App\Models\Voyage;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -49,15 +47,6 @@ class CancellationMailAfterDeletionTest extends TestCase
         parent::setUp();
 
         $this->travelTo('2026-12-20T12:00:00Z');
-        Schema::create('jobs', function (Blueprint $table): void {
-            $table->id();
-            $table->string('queue')->index();
-            $table->longText('payload');
-            $table->unsignedSmallInteger('attempts');
-            $table->unsignedInteger('reserved_at')->nullable();
-            $table->unsignedInteger('available_at');
-            $table->unsignedInteger('created_at');
-        });
         config(['queue.default' => 'database']);
 
         $this->staff = User::factory()->create();
@@ -129,14 +118,45 @@ class CancellationMailAfterDeletionTest extends TestCase
 
     /**
      * A device back from offline sends both at once.
+     *
+     * @param  array<string, mixed>  $device
      */
-    public function test_a_booking_cancelled_in_the_same_upload_as_the_deletion_is_told_too(): void
+    #[TestWith([[]], 'an app not updated yet')]
+    #[TestWith([['client_id' => 'phone']], 'a device that numbers its changes')]
+    public function test_a_booking_cancelled_in_the_same_upload_as_the_deletion_is_told_once(array $device): void
     {
-        $this->upload($this->bookingCancellation(), $this->deletion());
+        $this->actingAs($this->staff)->postJson('/api/powersync/upload', [...$device, 'crud' => [
+            ['op_id' => 1, ...$this->bookingCancellation()],
+            ['op_id' => 2, ...$this->deletion()],
+        ]])->assertOk()->assertJsonPath('results.*.status', ['applied', 'applied']);
 
         $this->work();
 
         $this->assertSame('Votre réservation du 24 décembre à 11 h 15 est annulée', $this->sentMails()->sole()->getSubject());
+    }
+
+    /**
+     * The guests of an upload are told at its end. The server stops before, and another device deletes the program.
+     */
+    public function test_a_guest_whose_upload_never_ended_is_told_by_the_deletion(): void
+    {
+        $upload = fn () => $this->actingAs($this->staff)->postJson('/api/powersync/upload', [
+            'client_id' => 'phone', 'crud' => [['op_id' => 1, ...$this->bookingCancellation()]],
+        ]);
+        $isStopped = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$isStopped): void {
+            if ($isStopped && str_contains($query, 'upload_journal') && str_contains($query, 'for update')) {
+                throw new RuntimeException('Server stopped.');
+            }
+        });
+        $upload()->assertInternalServerError();
+        $isStopped = false;
+
+        $this->upload($this->deletion());
+        $upload()->assertOk()->assertJsonPath('results.0.status', 'applied');
+        $this->work();
+
+        $this->assertStringContainsString('est annulée', $this->sentMails()->sole()->getSubject());
     }
 
     public function test_the_other_emails_of_a_deleted_booking_are_dropped(): void

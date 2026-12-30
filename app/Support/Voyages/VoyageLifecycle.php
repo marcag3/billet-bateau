@@ -13,7 +13,6 @@ use App\Support\Bookings\BookingLifecycle;
 use App\Support\ProgramTimezone;
 use Carbon\CarbonInterface;
 use Closure;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -443,15 +442,19 @@ final class VoyageLifecycle
             $this->refuse(__('The day of this trip is over: it can no longer be uncancelled.'));
         }
 
-        $bookings = DB::transaction(function () use ($voyage): Collection {
-            $bookings = $this->bookings->restoreAllWithTrip($voyage);
+        DB::transaction(function () use ($voyage): void {
+            foreach ($this->bookings->restoreAllWithTrip($voyage) as $booking) {
+                if (! $booking->isConfirmationExpired()) {
+                    BookingMail::send($booking, new BookingReactivationNotification($booking));
+                }
+            }
 
             // It was created to cancel the trip. Another device may have boarded someone on it since: they stay
             // on the manifest.
             if ($voyage->cancelled_from_status === null && $voyage->passengers()->doesntExist()) {
                 $voyage->delete();
 
-                return $bookings;
+                return;
             }
 
             $voyage->status = $voyage->cancelled_from_status === VoyageStatus::Draft->value
@@ -460,14 +463,6 @@ final class VoyageLifecycle
             $voyage->cancelled_from_status = null;
             $voyage->cancellation_reason = null;
             $voyage->save();
-
-            return $bookings;
         });
-
-        foreach ($bookings as $booking) {
-            if (! $booking->isConfirmationExpired()) {
-                BookingMail::send($booking, new BookingReactivationNotification($booking));
-            }
-        }
     }
 }

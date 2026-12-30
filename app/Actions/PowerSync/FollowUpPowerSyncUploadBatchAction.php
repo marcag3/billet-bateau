@@ -12,9 +12,13 @@ use App\PowerSync\UploadFollowUp;
 use App\PowerSync\UploadJournal;
 use App\PowerSync\UploadOutcome;
 use App\Support\ProgramTimezone;
+use Illuminate\Database\DetectsConcurrencyErrors;
+use Illuminate\Database\DetectsLostConnections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Lorisleiva\Actions\Concerns\AsAction;
+use PDOException;
+use Throwable;
 
 /**
  * What an upload does once all its changes are applied: it adds the warnings that depend on all of them, and tells the
@@ -26,6 +30,8 @@ use Lorisleiva\Actions\Concerns\AsAction;
 final class FollowUpPowerSyncUploadBatchAction
 {
     use AsAction;
+    use DetectsConcurrencyErrors;
+    use DetectsLostConnections;
 
     /**
      * @param  list<UploadOutcome>  $outcomes  Of the first changes of the upload, in order.
@@ -38,7 +44,7 @@ final class FollowUpPowerSyncUploadBatchAction
             return array_column($outcomes, 'result');
         }
 
-        [$results, $followUp] = DB::transaction(function () use ($outcomes, $crud): array {
+        return DB::transaction(function () use ($outcomes, $crud): array {
             $outcomes = array_map(static fn (UploadOutcome $outcome): UploadOutcome => $outcome->followUp === null || $outcome->key === null
                 ? $outcome
                 : UploadJournal::find($outcome->key, isLocked: true), $outcomes);
@@ -52,13 +58,22 @@ final class FollowUpPowerSyncUploadBatchAction
                 }
             }
 
-            return [$results, $followUp];
+            // The emails are queued with the answers: a transaction that fails is done again, and queued none.
+            $this->tellGuests($followUp);
+
+            return $results;
         });
+    }
 
-        // Only now: a transaction that fails is done again, and nobody gets the email twice.
-        $this->tellGuests($followUp);
-
-        return $results;
+    /**
+     * What the uploads that have not ended promised to the guests of a program: once it is deleted, nothing is left to tell
+     * them. Must run in the transaction that deletes it, under its lock.
+     */
+    public function tellGuestsBeforeDeletion(string $programId): void
+    {
+        foreach (UploadJournal::followUpsIn($programId) as $followUpsOfDevice) {
+            $this->tellGuests(UploadFollowUp::merge($followUpsOfDevice));
+        }
     }
 
     /**
@@ -128,24 +143,28 @@ final class FollowUpPowerSyncUploadBatchAction
     }
 
     /**
-     * An email that cannot be queued is only reported: the changes are applied, and the other guests get theirs.
+     * An email that can never be queued is only reported: the changes are applied, and the other guests get theirs.
      */
     private function tellGuests(UploadFollowUp $followUp): void
     {
-        foreach (array_unique([...$followUp->modifiedIds, ...$followUp->rescheduledIds]) as $bookingId) {
+        $changedIds = array_unique([...$followUp->modifiedIds, ...$followUp->rescheduledIds]);
+        // Telling a guest changes their booking: taken in order, two uploads cannot wait for each other.
+        sort($changedIds);
+
+        foreach ($changedIds as $bookingId) {
             $before = $followUp->before[$bookingId] ?? null;
 
-            rescue(static fn () => in_array($bookingId, $followUp->modifiedIds, true)
+            $this->attempt(static fn () => in_array($bookingId, $followUp->modifiedIds, true)
                 ? SendBookingModifiedNotificationAction::run($bookingId, $before)
                 : SendBookingModifiedNotificationAction::make()->handleRescheduled($bookingId, $before));
         }
 
         foreach ($followUp->cancelledByStaffIds as $bookingId) {
-            rescue(static fn () => SendBookingCancelledByStaffNotificationAction::run($bookingId));
+            $this->attempt(static fn () => SendBookingCancelledByStaffNotificationAction::run($bookingId));
         }
 
         foreach ($followUp->cancelledWithTripIds as $bookingId) {
-            rescue(static function () use ($bookingId): void {
+            $this->attempt(static function () use ($bookingId): void {
                 $booking = Booking::onlyTrashed()->whereKey($bookingId)->first();
 
                 // The device may have moved the booking or cancelled it on its own since.
@@ -154,5 +173,34 @@ final class FollowUpPowerSyncUploadBatchAction
                 }
             });
         }
+    }
+
+    /**
+     * In a transaction of its own: a query that fails would end the one around it. A failure that may pass escapes: the
+     * journal then keeps what is left to do, and the device sends the upload again.
+     *
+     * @param  callable(): mixed  $tell
+     */
+    private function attempt(callable $tell): void
+    {
+        try {
+            DB::transaction(static fn () => $tell());
+        } catch (Throwable $exception) {
+            if ($this->mayPass($exception)) {
+                throw $exception;
+            }
+
+            report($exception);
+        }
+    }
+
+    /**
+     * SQLSTATE classes 55 (lock not available) and 57 (query cancelled, server that stops), beside what Laravel knows.
+     */
+    private function mayPass(Throwable $exception): bool
+    {
+        return $this->causedByConcurrencyError($exception)
+            || $this->causedByLostConnection($exception)
+            || ($exception instanceof PDOException && in_array(substr((string) $exception->getCode(), 0, 2), ['55', '57'], true));
     }
 }

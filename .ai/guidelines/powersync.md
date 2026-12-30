@@ -29,7 +29,7 @@ The entries of one action of staff share a `tx_id`, because the client writes th
 
 Each request of the staff app, the exchanges of PowerSync included, names the owner of the local data (`X-Local-Data-Owner`). `EnsureLocalDataOwner` refuses the whole request with a 409 when the session belongs to someone else, who may have signed in from another tab: the queue stays on the device, and the client follows the new session.
 
-Queue the emails an applier triggers (`ShouldQueueAfterCommit`): an inline send turns a mail outage into a failed upload. An email that its guest must get even when the program is deleted meanwhile, such as a cancellation, uses `OutlivesItsBooking`.
+Queue the emails to guests (`ShouldQueue`) in the transaction of the change they are about: the queue is a table (`jobs`), so a server that stops keeps both or neither. Those of an upload are queued with the answers of its follow-up (`FollowUpPowerSyncUploadBatchAction`): the journal keeps what is left to tell until then. An email with a link goes through a job that creates the token itself (`SendBookingEmailLinkAction`), so that the table never holds one in clear. An inline send turns a mail outage into a failed upload. An email that its guest must get even when the program is deleted meanwhile, such as a cancellation, uses `OutlivesItsBooking`.
 
 ## Telling staff
 

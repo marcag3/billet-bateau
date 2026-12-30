@@ -15,6 +15,7 @@ use App\Models\Voyage;
 use App\Notifications\BookingDepartureReminderNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -186,19 +187,76 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         ];
     }
 
-    public function test_failed_reminder_is_sent_again_on_the_next_run(): void
+    /**
+     * @param  callable(Booking): mixed  $change
+     */
+    #[DataProvider('changesWhileAReminderWaits')]
+    public function test_a_reminder_that_waited_only_leaves_when_it_still_has_something_to_recall(callable $change, string $workedAt, int $emails): void
+    {
+        config(['mail.default' => 'array', 'queue.default' => 'database']);
+        [$booking] = $this->createPublicBooking();
+        $this->artisan('bookings:send-departure-reminders')->expectsOutput('Queued 1 departure reminder(s).');
+        $change($booking);
+        $this->travelToLocal($workedAt);
+
+        $this->work();
+
+        $this->assertCount($emails, Mail::mailer('array')->getSymfonyTransport()->messages());
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+    }
+
+    /**
+     * @return array<string, array{callable(Booking): mixed, string, int}>
+     */
+    public static function changesWhileAReminderWaits(): array
+    {
+        $nothing = static fn () => null;
+        $soon = '2026-06-17 14:05';
+        $move = static function (Booking $booking): void {
+            $trip = Trip::factory()->forProgram($booking->program)->create(['scheduled_departure_at' => $booking->trip->scheduled_departure_at->addHour()]);
+            $booking->update(['trip_id' => $trip->getKey(), 'early_reminder_sent_at' => null]);
+        };
+
+        return [
+            'nothing changed' => [$nothing, $soon, 1],
+            'the booking was cancelled' => [static fn (Booking $booking) => $booking->delete(), $soon, 0],
+            'the booking was moved' => [$move, $soon, 0],
+            'the booking was moved, and marked again' => [static function (Booking $booking) use ($move): void {
+                $move($booking);
+                $booking->update(['early_reminder_sent_at' => now()->addMinute()]);
+            }, $soon, 0],
+            'the boarding began' => [
+                static fn (Booking $booking) => Voyage::factory()->forTrip($booking->trip)->create(['status' => VoyageStatus::Ready]), $soon, 0,
+            ],
+            'the morning reminder took over' => [$nothing, '2026-06-19 07:00', 0],
+            'too late to arrive in time' => [$nothing, '2026-06-19 13:55', 0],
+            'the trip has left' => [$nothing, '2026-06-19 15:00', 0],
+        ];
+    }
+
+    public function test_a_reminder_whose_last_try_failed_is_queued_again_by_the_next_run(): void
     {
         [$booking] = $this->createPublicBooking();
-        config(['mail.default' => 'broken', 'mail.mailers.broken' => ['transport' => 'missing-transport']]);
+        config(['mail.default' => 'broken', 'mail.mailers.broken' => ['transport' => 'missing-transport'], 'queue.default' => 'database']);
+        $this->artisan('bookings:send-departure-reminders')->assertSuccessful();
 
-        $this->artisan('bookings:send-departure-reminders')
-            ->expectsOutput('Sent 0 departure reminder(s).')
-            ->assertSuccessful();
+        foreach (range(1, 5) as $_) {
+            $this->assertNotNull($booking->fresh()->early_reminder_sent_at);
+            $this->work();
+            $this->travel(1)->hours();
+        }
 
+        $this->assertDatabaseCount('failed_jobs', 1);
         $this->assertNull($booking->fresh()->early_reminder_sent_at);
 
-        $this->assertSame([DepartureReminder::Early], $this->remindersSentAt(['2026-06-17 14:15']));
+        $this->assertSame([DepartureReminder::Early], $this->remindersSentAt(['2026-06-17 20:00']));
         $this->assertNotNull($booking->fresh()->early_reminder_sent_at);
+    }
+
+    private function work(): void
+    {
+        Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0, '--tries' => 3]);
     }
 
     public function test_command_skips_booking_whose_email_was_removed(): void
@@ -304,7 +362,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         Passenger::factory()->forVoyage($voyage)->create(['booking_id' => $booking->getKey()]);
 
         $this->artisan('bookings:send-departure-reminders')
-            ->expectsOutput('Sent 0 departure reminder(s).')
+            ->expectsOutput('Queued 0 departure reminder(s).')
             ->assertSuccessful();
 
         Notification::assertNothingSent();
@@ -321,7 +379,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         ]);
 
         $this->artisan('bookings:send-departure-reminders')
-            ->expectsOutput('Sent 0 departure reminder(s).')
+            ->expectsOutput('Queued 0 departure reminder(s).')
             ->assertSuccessful();
 
         Notification::assertNothingSent();
@@ -383,7 +441,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
         $this->storeUnreadableCancelToken($booking);
 
         $this->artisan('bookings:send-departure-reminders')
-            ->expectsOutput('Sent 1 departure reminder(s).')
+            ->expectsOutput('Queued 1 departure reminder(s).')
             ->assertSuccessful();
 
         Notification::assertSentOnDemand(BookingDepartureReminderNotification::class);
@@ -409,6 +467,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
 
     public function test_the_number_of_reads_does_not_grow_with_the_bookings(): void
     {
+        config(['queue.default' => 'database']);
         $reads = function (int $bookings): int {
             [$booking, , , $type] = $this->createPublicBooking();
             foreach (range(2, $bookings) as $_) {
@@ -418,7 +477,7 @@ class SendBookingDepartureRemindersCommandTest extends TestCase
             }
             DB::flushQueryLog();
             DB::enableQueryLog();
-            $this->artisan('bookings:send-departure-reminders')->expectsOutput("Sent {$bookings} departure reminder(s).")->assertSuccessful();
+            $this->artisan('bookings:send-departure-reminders')->expectsOutput("Queued {$bookings} departure reminder(s).")->assertSuccessful();
             DB::disableQueryLog();
             $booking->program->update(['slug' => 'done-'.$bookings]);
 

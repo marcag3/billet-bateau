@@ -218,19 +218,16 @@ final class CreatePublicBookingAction
                 }
             }
 
+            // With the booking: the same request sent again finds it, and sends nothing.
+            if ($booking->isConfirmed()) {
+                BookingMail::send($booking, new BookingConfirmationNotification($booking));
+            } else {
+                SendBookingEmailLinkAction::dispatch($booking);
+            }
+
             return $booking;
         });
 
-        if (! $booking->wasRecentlyCreated) {
-            return PublicBookingCreatedData::forBooking($booking, wasAlreadyMade: true);
-        }
-
-        if ($booking->isConfirmed()) {
-            BookingMail::send($booking, new BookingConfirmationNotification($booking));
-        } else {
-            SendBookingEmailLinkAction::dispatch($booking);
-        }
-
-        return PublicBookingCreatedData::forBooking($booking);
+        return PublicBookingCreatedData::forBooking($booking, wasAlreadyMade: ! $booking->wasRecentlyCreated);
     }
 }

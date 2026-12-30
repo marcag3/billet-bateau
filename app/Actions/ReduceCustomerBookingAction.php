@@ -26,8 +26,7 @@ final class ReduceCustomerBookingAction
      */
     public function handle(Booking $booking, array $quantitiesToKeep): void
     {
-        $before = null;
-        $removedCount = DB::transaction(function () use ($booking, $quantitiesToKeep, &$before): int {
+        DB::transaction(function () use ($booking, $quantitiesToKeep): void {
             $locked = BookingLock::acquireForGuest($booking, 'booking');
             GuestBookingRights::assertCanChange($locked);
             $locked->loadMissing(['trip', 'bookingTickets.ticketType']);
@@ -49,12 +48,11 @@ final class ReduceCustomerBookingAction
                 fn (Collection $tickets, string $typeId): array => $this->ticketsToRemove($tickets, $quantities[$typeId]),
             );
 
-            return $ticketIds->isEmpty() ? 0 : BookingTicket::query()->whereKey($ticketIds->all())->delete();
+            if ($ticketIds->isNotEmpty()) {
+                BookingTicket::query()->whereKey($ticketIds->all())->delete();
+                SendBookingModifiedNotificationAction::run((string) $locked->getKey(), $before);
+            }
         });
-
-        if ($removedCount > 0) {
-            SendBookingModifiedNotificationAction::run((string) $booking->getKey(), $before);
-        }
     }
 
     /**

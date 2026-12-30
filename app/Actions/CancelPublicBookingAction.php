@@ -8,6 +8,7 @@ use App\Notifications\BookingCancellationNotification;
 use App\Support\BookingMail;
 use App\Support\Bookings\BookingLifecycle;
 use App\Support\Bookings\GuestBookingRights;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class CancelPublicBookingAction
@@ -73,18 +74,22 @@ final class CancelPublicBookingAction
      */
     public function cancelBooking(Booking $booking, string $errorKey): GuestBookingSummaryData
     {
-        $cancelled = $this->lifecycle->cancelByGuest($booking, $errorKey, function (Booking $locked) use ($errorKey): void {
-            $blockReason = GuestBookingRights::currentBlockReason($locked);
-            if ($blockReason !== null) {
-                throw ValidationException::withMessages([
-                    $errorKey => [$this->blockReasonMessage($blockReason)],
-                ]);
-            }
-        });
+        $cancelled = DB::transaction(function () use ($booking, $errorKey): Booking {
+            $cancelled = $this->lifecycle->cancelByGuest($booking, $errorKey, function (Booking $locked) use ($errorKey): void {
+                $blockReason = GuestBookingRights::currentBlockReason($locked);
+                if ($blockReason !== null) {
+                    throw ValidationException::withMessages([
+                        $errorKey => [$this->blockReasonMessage($blockReason)],
+                    ]);
+                }
+            });
 
-        if ($cancelled->wasChanged('deleted_at') && $cancelled->isConfirmed()) {
-            BookingMail::send($cancelled, new BookingCancellationNotification($cancelled));
-        }
+            if ($cancelled->wasChanged('deleted_at') && $cancelled->isConfirmed()) {
+                BookingMail::send($cancelled, new BookingCancellationNotification($cancelled));
+            }
+
+            return $cancelled;
+        });
 
         return GuestBookingSummaryData::forBooking($cancelled);
     }

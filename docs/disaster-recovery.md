@@ -11,7 +11,7 @@ Runbook for backing up and restoring Billet Bateau production data. Covers routi
 | **Postgres volume** | Docker volume `pgsql` | Logical dump preferred over raw volume copy | Same as both DBs above |
 | **Object storage (media)** | Cloudflare R2 (`AWS_*` in `deploy/.env`) | R2 versioning / lifecycle / bucket replication (outside this app) | Missing product images, uploads |
 | **Secrets & config** | `deploy/.env` | Secure off-host copy (password manager, encrypted backup) | Cannot decrypt sessions (`APP_KEY`), auth/sync breaks (`POWERSYNC_JWT_SECRET`) |
-| **Redis** | Docker volume `redis` | Usually **not** backed up | Ephemeral cache/queues; safe to rebuild empty |
+| **Redis** | Docker volume `redis` | Usually **not** backed up | Ephemeral cache and sessions; safe to rebuild empty |
 | **Application image** | `PRODUCTION_IMAGE` (GHCR) | Pulled from registry | Redeploy from CI |
 
 Postgres image: the `postgis/postgis` one of `deploy/compose.yaml`, with logical replication enabled for PowerSync.
@@ -248,7 +248,7 @@ R2 bucket and credentials should already exist. If the bucket was lost, restore 
 
 - Each `pg_dump` is an internally consistent MVCC snapshot of **one** database.
 - The two dumps (`$DB_DATABASE` and `powersync_storage`) are **not** a single atomic snapshot. Pause writes (stop app + PowerSync) before backup or restore if cross-database consistency matters.
-- Redis and in-flight queue jobs are not captured; expect at-most-once job retries after recovery.
+- Redis is not captured. The emails still in the queue (`jobs`) are in the dump: those that left after it are sent again when the worker starts.
 - Offline PWA clients may upload changes made during the outage — reconcile conflicts manually if needed.
 
 ## Notes & gotchas

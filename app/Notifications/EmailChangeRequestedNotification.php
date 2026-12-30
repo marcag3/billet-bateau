@@ -4,14 +4,14 @@ namespace App\Notifications;
 
 use App\Support\BookingMailFormatter;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
  * To the current address of a staff account, when someone asks to replace it.
  */
-class EmailChangeRequestedNotification extends Notification implements ShouldQueueAfterCommit
+class EmailChangeRequestedNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 

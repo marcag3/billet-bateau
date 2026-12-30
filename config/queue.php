@@ -11,9 +11,12 @@ return [
     | API, giving you convenient access to each backend using identical
     | syntax for each. The default queue connection is defined below.
     |
+    | The database: a job queued in a transaction is written with the change
+    | that it is about, or not at all. An email to a guest relies on it.
+    |
     */
 
-    'default' => env('QUEUE_CONNECTION', 'redis'),
+    'default' => env('QUEUE_CONNECTION', 'database'),
 
     /*
     |--------------------------------------------------------------------------
@@ -33,6 +36,8 @@ return [
 
         'sync' => [
             'driver' => 'sync',
+            // In the tests, like a worker: it only sees a job once its transaction is over.
+            'after_commit' => true,
         ],
 
         'database' => [
@@ -70,7 +75,8 @@ return [
             'queue' => env('REDIS_QUEUE', 'default'),
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
             'block_for' => null,
-            'after_commit' => false,
+            // Redis is not part of the transaction: a worker could read the row of a job before it is saved.
+            'after_commit' => true,
         ],
 
         'deferred' => [

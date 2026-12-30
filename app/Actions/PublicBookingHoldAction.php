@@ -51,11 +51,10 @@ final class PublicBookingHoldAction
             }
 
             BookingEmailLimit::hit($locked);
+            SendBookingEmailLinkAction::dispatch($locked);
 
             return $locked;
         });
-
-        SendBookingEmailLinkAction::dispatch($booking);
 
         return PublicBookingCreatedData::forBooking($booking);
     }
@@ -98,18 +97,14 @@ final class PublicBookingHoldAction
             if ($customer !== null) {
                 $this->lifecycle->confirmByGuest($locked, $customer);
                 CustomerLink::useAllOf($locked);
+                BookingMail::send($locked, new BookingConfirmationNotification($locked));
             } else {
                 $locked->save();
+                SendBookingEmailLinkAction::dispatch($locked);
             }
 
             return $locked;
         });
-
-        if ($booking->isConfirmed()) {
-            BookingMail::send($booking, new BookingConfirmationNotification($booking));
-        } else {
-            SendBookingEmailLinkAction::dispatch($booking);
-        }
 
         return PublicBookingCreatedData::forBooking($booking);
     }

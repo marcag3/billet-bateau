@@ -35,6 +35,8 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
 {
     use ReplacesBanner;
 
+    public function __construct(private readonly FollowUpPowerSyncUploadBatchAction $followUp) {}
+
     protected function putDataClass(): string
     {
         return ProgramPutData::class;
@@ -67,6 +69,7 @@ final class ApplyProgramPowerSyncCrudAction extends PowerSyncCrudAction
 
         $this->assertNobodyOnBoard($program);
         $this->assertNobodyExpected($program);
+        $this->followUp->tellGuestsBeforeDeletion($id);
 
         $previousBannerKey = $program->banner_object_key;
         $program->delete();

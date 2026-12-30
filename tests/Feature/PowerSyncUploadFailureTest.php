@@ -15,10 +15,13 @@ use App\Notifications\TripCancellationNotification;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\SendQueuedNotifications;
+use Illuminate\Queue\Events\JobQueueing;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use PDOException;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class PowerSyncUploadFailureTest extends TestCase
@@ -122,6 +125,56 @@ class PowerSyncUploadFailureTest extends TestCase
         ], Queue::pushed(SendQueuedNotifications::class)
             ->map(fn (SendQueuedNotifications $job): string => $job->notification::class)
             ->all());
+    }
+
+    /**
+     * The changes are saved before their emails are queued.
+     */
+    #[TestWith(['40P01', 'deadlock detected'])]
+    #[TestWith(['55P03', 'canceling statement due to lock timeout'])]
+    #[TestWith(['HY000', 'server closed the connection unexpectedly'])]
+    public function test_an_email_that_could_not_be_queued_for_now_is_queued_when_the_device_sends_again(string $sqlState, string $message): void
+    {
+        Exceptions::fake();
+        config(['queue.default' => 'database']);
+        [$user, , $booking] = $this->readyVoyageWithBooking();
+        $attempts = 0;
+        Event::listen(JobQueueing::class, function () use (&$attempts, $sqlState, $message): void {
+            if (++$attempts === 1) {
+                throw $this->databaseError($sqlState, $message);
+            }
+        });
+        $upload = fn (): TestResponse => $this->actingAs($user)->postJson('/api/powersync/upload', ['client_id' => 'phone', 'crud' => [
+            ['op_id' => 1, 'op' => 'PATCH', 'type' => 'bookings', 'id' => $booking->getKey(), 'data' => ['contact_name' => 'New name']],
+        ]]);
+
+        $upload()->assertInternalServerError();
+        $this->assertDatabaseHas('bookings', ['id' => $booking->getKey(), 'contact_name' => 'New name']);
+        $this->assertDatabaseCount('jobs', 0);
+
+        $upload()->assertOk()->assertJsonPath('results.0.status', 'applied');
+        $this->assertDatabaseCount('jobs', 1);
+    }
+
+    public function test_an_email_that_can_never_be_queued_blocks_neither_the_device_nor_the_other_guests(): void
+    {
+        Exceptions::fake();
+        config(['queue.default' => 'database']);
+        [$user, , $booking] = $this->readyVoyageWithBooking();
+        $other = Booking::factory()->forTrip($booking->trip)->create(['contact_email' => 'other@example.com']);
+        $attempts = 0;
+        Event::listen(JobQueueing::class, function () use (&$attempts): void {
+            if (++$attempts === 1) {
+                throw $this->databaseError('22021', 'invalid byte sequence for encoding "UTF8"');
+            }
+        });
+
+        $this->upload($user, ...array_map(static fn (Booking $changed): array => [
+            'op' => 'PATCH', 'type' => 'bookings', 'id' => $changed->getKey(), 'data' => ['contact_name' => 'New name'],
+        ], [$booking, $other]))->assertOk()->assertJsonPath('results.*.status', ['applied', 'applied']);
+
+        $this->assertDatabaseCount('jobs', 1);
+        Exceptions::assertReported(QueryException::class);
     }
 
     /**

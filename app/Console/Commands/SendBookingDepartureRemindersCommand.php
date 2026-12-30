@@ -9,17 +9,17 @@ use App\Support\BookingMail;
 use App\Support\Bookings\GuestBookingRights;
 use App\Support\DepartureReminderSchedule;
 use Illuminate\Console\Command;
-use Throwable;
+use Illuminate\Support\Facades\DB;
 
 class SendBookingDepartureRemindersCommand extends Command
 {
     protected $signature = 'bookings:send-departure-reminders';
 
-    protected $description = 'Send the guests of confirmed bookings their reminder emails: 48 hours before departure and on the morning of departure.';
+    protected $description = 'Queue for the guests of confirmed bookings their reminder emails: 48 hours before departure and on the morning of departure.';
 
     public function handle(): int
     {
-        $sentCount = 0;
+        $queuedCount = 0;
 
         Booking::query()
             ->withContactEmail()
@@ -32,8 +32,9 @@ class SendBookingDepartureRemindersCommand extends Command
                     now()->addHours(DepartureReminderSchedule::EARLY_HOURS_BEFORE_DEPARTURE),
                 ]);
             })
-            ->chunkById(100, function ($bookings) use (&$sentCount): void {
-                BookingMail::loadFor($bookings);
+            ->chunkById(100, function ($bookings) use (&$queuedCount): void {
+                $bookings->loadMissing('program');
+                GuestBookingRights::loadFor($bookings);
 
                 foreach ($bookings as $booking) {
                     $reminder = DepartureReminderSchedule::dueReminder($booking, now());
@@ -42,46 +43,35 @@ class SendBookingDepartureRemindersCommand extends Command
                         continue;
                     }
 
-                    if ($this->send($booking, $reminder)) {
-                        $sentCount++;
+                    if ($this->queue($booking, $reminder)) {
+                        $queuedCount++;
                     }
                 }
             });
 
-        $this->info("Sent {$sentCount} departure reminder(s).");
+        $this->info("Queued {$queuedCount} departure reminder(s).");
 
         return self::SUCCESS;
     }
 
     /**
-     * Marks the reminder as sent before sending it, so that two overlapping runs cannot both send it.
-     * A failed send is unmarked and tried again on the next run.
+     * Marks the reminder as sent in the transaction that queues it: neither goes without the other, and two overlapping
+     * runs cannot both queue it.
      */
-    private function send(Booking $booking, DepartureReminder $reminder): bool
+    private function queue(Booking $booking, DepartureReminder $reminder): bool
     {
-        $claimed = Booking::query()
-            ->whereKey($booking->getKey())
-            ->where('trip_id', $booking->trip_id)
-            ->whereNull($reminder->value)
-            ->update([$reminder->value => now()]);
+        return DB::transaction(static function () use ($booking, $reminder): bool {
+            $now = now();
+            $claimed = Booking::query()
+                ->whereKey($booking->getKey())
+                ->where('trip_id', $booking->trip_id)
+                ->whereNull($reminder->value)
+                ->update([$reminder->value => $now]);
 
-        if ($claimed === 0) {
-            return false;
-        }
-
-        try {
-            return BookingMail::send($booking, new BookingDepartureReminderNotification($booking, $reminder));
-        } catch (Throwable $exception) {
-            Booking::query()->whereKey($booking->getKey())->update([$reminder->value => null]);
-
-            report($exception);
-            $this->error(sprintf(
-                'Failed to send departure reminder for booking %s: %s',
-                $booking->getKey(),
-                $exception->getMessage(),
-            ));
-
-            return false;
-        }
+            return $claimed === 1 && BookingMail::send(
+                $booking,
+                new BookingDepartureReminderNotification($booking->withoutRelations()->setAttribute($reminder->value, $now), $reminder),
+            );
+        });
     }
 }

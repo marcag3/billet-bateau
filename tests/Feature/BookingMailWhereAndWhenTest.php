@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\DepartureReminder;
 use App\Models\Booking;
 use App\Models\BookingTicket;
 use App\Models\Program;
@@ -10,7 +9,6 @@ use App\Models\TicketType;
 use App\Models\Trip;
 use App\Models\User;
 use App\Notifications\BookingConfirmationNotification;
-use App\Notifications\BookingDepartureReminderNotification;
 use App\Notifications\BookingModifiedNotification;
 use App\Notifications\BookingReactivationNotification;
 use Closure;
@@ -22,6 +20,7 @@ use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Mime\Email;
+use Tests\Support\DueReminder;
 use Tests\TestCase;
 
 class BookingMailWhereAndWhenTest extends TestCase
@@ -56,7 +55,7 @@ class BookingMailWhereAndWhenTest extends TestCase
     {
         return [
             'confirmation' => [static fn (Booking $booking) => new BookingConfirmationNotification($booking)],
-            'reminder' => [static fn (Booking $booking) => new BookingDepartureReminderNotification($booking, DepartureReminder::Early)],
+            'reminder' => [static fn (Booking $booking) => DueReminder::of($booking)],
             'modification' => [static fn (Booking $booking) => new BookingModifiedNotification($booking)],
             'reactivation' => [static fn (Booking $booking) => new BookingReactivationNotification($booking)],
         ];

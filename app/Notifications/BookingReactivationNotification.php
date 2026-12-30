@@ -6,11 +6,11 @@ use App\Models\Booking;
 use App\Notifications\Concerns\QueuedBookingMail;
 use App\Support\BookingMail;
 use App\Support\BookingMailFormatter;
-use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class BookingReactivationNotification extends Notification implements ShouldQueueAfterCommit
+class BookingReactivationNotification extends Notification implements ShouldQueue
 {
     use QueuedBookingMail;
 

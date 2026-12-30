@@ -50,7 +50,7 @@ Dev: copy `.env.example` → `.env`, which works as it is, then run `composer se
 | `DB_HOST`                      | `127.0.0.1`             | `config/database.php`    |
 | `DB_PORT`                      | `5432`                  | `config/database.php`    |
 | `SESSION_DRIVER`               | `redis`                 | `config/session.php`     |
-| `QUEUE_CONNECTION`             | `redis`                 | `config/queue.php`       |
+| `QUEUE_CONNECTION`             | `database`              | `config/queue.php`       |
 | `CACHE_STORE`                  | `redis`                 | `config/cache.php`       |
 | `FILESYSTEM_DISK`              | `s3`                    | `config/filesystems.php` |
 | `REDIS_HOST`                   | `127.0.0.1`             | `config/database.php`    |
@@ -94,7 +94,7 @@ Apart from those that Compose sets in the containers, the other variables that `
 
 ## The name of the app
 
-`APP_NAME` is in the page titles, the previews of shared links and the emails. The Redis prefix, the cache prefix and the session cookie are also made from it, unless they have their own variable. On a server that runs already, adding or changing it alone signs everyone out and leaves the queued emails under the old prefix, never sent. Keep the present values in `deploy/.env` at the same time. For a server that had no `APP_NAME`:
+`APP_NAME` is in the page titles, the previews of shared links and the emails. The Redis prefix, the cache prefix and the session cookie are also made from it, unless they have their own variable. On a server that runs already, adding or changing it alone signs everyone out. Keep the present values in `deploy/.env` at the same time. For a server that had no `APP_NAME`:
 
 ```dotenv
 APP_NAME="Billet Bateau"

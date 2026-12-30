@@ -12,6 +12,7 @@ use App\Support\Bookings\BookingSnapshot;
 use App\Support\Bookings\GuestBookingRights;
 use App\Support\Bookings\TripTicketConstraints;
 use App\Support\Trips\PublicTripOptions;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -31,17 +32,19 @@ final class ChangeCustomerBookingTripAction
      */
     public function handle(Booking $booking, string $tripId): void
     {
-        $before = null;
-        $this->lifecycle->moveByGuest($booking, $tripId, function (Booking $locked) use ($tripId, &$before): void {
-            GuestBookingRights::assertCanChange($locked);
-            $this->assertOffered($locked, $tripId);
-            $before = BookingSnapshot::of((string) $locked->getKey());
-        });
+        DB::transaction(function () use ($booking, $tripId): void {
+            $before = null;
+            $this->lifecycle->moveByGuest($booking, $tripId, function (Booking $locked) use ($tripId, &$before): void {
+                GuestBookingRights::assertCanChange($locked);
+                $this->assertOffered($locked, $tripId);
+                $before = BookingSnapshot::of((string) $locked->getKey());
+            });
 
-        // Null when the request was sent twice.
-        if ($before !== null) {
-            SendBookingModifiedNotificationAction::run((string) $booking->getKey(), $before);
-        }
+            // Null when the request was sent twice.
+            if ($before !== null) {
+                SendBookingModifiedNotificationAction::run((string) $booking->getKey(), $before);
+            }
+        });
     }
 
     /**

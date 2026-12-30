@@ -43,8 +43,8 @@ The staff app is local-first: it reads and writes a database on the device, then
 - **Vue 3 and Quasar**: the booking site, and the staff app that installs on a phone or a computer
 - **PowerSync**: keeps the database of each device in sync with the server
 - **Laravel 13**: the API, which checks every change, takes the bookings and sends the emails
-- **PostgreSQL and PostGIS**: the main database, with the routes drawn on the map
-- **Redis**: the queue of emails, the cache and the sessions
+- **PostgreSQL and PostGIS**: the main database, with the routes drawn on the map and the queue of emails
+- **Redis**: the cache and the sessions
 - **S3-compatible storage**: the images of programs and trips
 - **Docker Compose**: runs all of it, in development and in production
 

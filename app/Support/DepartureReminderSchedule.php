@@ -24,10 +24,41 @@ final class DepartureReminderSchedule
 
     public static function dueReminder(Booking $booking, CarbonInterface $now): ?DepartureReminder
     {
+        [$reminder, $dueAt] = self::currentReminder($booking, $now);
+
+        if ($reminder === null || $booking->getAttribute($reminder->value) !== null) {
+            return null;
+        }
+
+        // The guest heard of this departure on the day of the reminder or later: nothing to recall. By email, or
+        // from the staff who booked for them, like a walk-in on the day of the trip.
+        $informedAt = $booking->departure_informed_at ?? $booking->created_at;
+        if ($informedAt !== null
+            && $informedAt->toImmutable()->setTimezone($dueAt->getTimezone())->toDateString() >= $dueAt->toDateString()) {
+            return null;
+        }
+
+        return $reminder;
+    }
+
+    /**
+     * Whether a reminder that waited in the queue still has something to recall.
+     */
+    public static function isStillTime(DepartureReminder $reminder, Booking $booking, CarbonInterface $now): bool
+    {
+        return self::currentReminder($booking, $now)[0] === $reminder;
+    }
+
+    /**
+     * @return array{DepartureReminder, CarbonImmutable}|array{null, null} With the time since when it is due, in the
+     *                                                                     timezone of the program.
+     */
+    private static function currentReminder(Booking $booking, CarbonInterface $now): array
+    {
         $scheduledDepartureAt = $booking->trip?->scheduled_departure_at;
 
         if ($scheduledDepartureAt === null || $now->gte(ArrivalDeadline::forDeparture($scheduledDepartureAt))) {
-            return null;
+            return [null, null];
         }
 
         $timezone = ProgramTimezone::resolve($booking->program);
@@ -39,19 +70,7 @@ final class DepartureReminderSchedule
             ? [DepartureReminder::Morning, $morningDueAt]
             : [DepartureReminder::Early, $earlyDueAt];
 
-        if ($now->lt($dueAt) || $booking->getAttribute($reminder->value) !== null) {
-            return null;
-        }
-
-        // The guest heard of this departure on the day of the reminder or later: nothing to recall. By email, or
-        // from the staff who booked for them, like a walk-in on the day of the trip.
-        $informedAt = $booking->departure_informed_at ?? $booking->created_at;
-        if ($informedAt !== null
-            && $informedAt->toImmutable()->setTimezone($timezone)->toDateString() >= $dueAt->toDateString()) {
-            return null;
-        }
-
-        return $reminder;
+        return $now->lt($dueAt) ? [null, null] : [$reminder, $dueAt];
     }
 
     private static function morningDueAt(CarbonImmutable $departure): CarbonImmutable

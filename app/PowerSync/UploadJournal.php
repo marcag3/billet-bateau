@@ -30,6 +30,9 @@ final readonly class UploadJournal
 {
     private const string TABLE = 'upload_journal';
 
+    /** The condition of the index on `program_id`, word for word: PostgreSQL only uses it with the same one. */
+    private const string HOLDS_SOMETHING = 'coalesce(errors, warnings, follow_up, refused_change) IS NOT NULL';
+
     private function __construct(private string $userId, private string $clientId) {}
 
     /**
@@ -125,6 +128,27 @@ final readonly class UploadJournal
     }
 
     /**
+     * What the changes of a program still leave to do, by device and in order. Locks them, in the order of an upload that
+     * finishes its own: it either did it, or leaves it to whoever asks.
+     *
+     * @return list<non-empty-list<UploadFollowUp>>
+     */
+    public static function followUpsIn(string $programId): array
+    {
+        return DB::table(self::TABLE)
+            ->where('program_id', $programId)
+            ->whereRaw(self::HOLDS_SOMETHING)
+            ->whereNotNull('follow_up')
+            ->orderBy('user_id')->orderBy('client_id')->orderBy('op_id')
+            ->lockForUpdate()
+            ->get(['user_id', 'client_id', 'follow_up'])
+            ->groupBy(static fn (object $row): string => "{$row->user_id} {$row->client_id}")
+            ->map(static fn ($rows): array => $rows->map(static fn (object $row): UploadFollowUp => UploadFollowUp::fromJson($row->follow_up))->values()->all())
+            ->values()
+            ->all();
+    }
+
+    /**
      * Keeps the answers to the new changes of an action. Must run last in their transaction: the program is then locked
      * until its end.
      *
@@ -157,7 +181,7 @@ final readonly class UploadJournal
         return DB::table(self::TABLE)
             ->whereNull('program_id')
             ->where('created_at', '<', $receivedBefore)
-            ->whereRaw('coalesce(errors, warnings, follow_up, refused_change) IS NOT NULL')
+            ->whereRaw(self::HOLDS_SOMETHING)
             ->update(['errors' => null, 'warnings' => null, 'follow_up' => null, 'refused_change' => null]);
     }
 

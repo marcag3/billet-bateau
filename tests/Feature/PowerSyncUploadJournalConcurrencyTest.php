@@ -10,6 +10,7 @@ use App\Models\Program;
 use App\Models\Trip;
 use App\Models\User;
 use App\Models\Voyage;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -92,6 +93,44 @@ class PowerSyncUploadJournalConcurrencyTest extends TestCase
         [$refused, $warned] = DB::table('upload_journal')->orderBy('op_id')->get()->all();
         $this->assertNotNull($refused->errors);
         $this->assertStringContainsString('Marie', (string) $warned->warnings);
+    }
+
+    /**
+     * Each follow-up notes on both bookings that their guest knows the new time.
+     */
+    public function test_two_devices_that_move_the_same_trips_in_opposite_order_tell_every_guest(): void
+    {
+        $trips = Trip::factory()->count(2)->forProgram($this->program)->create(['scheduled_departure_at' => now()->addDays(3)]);
+        foreach ($trips as $trip) {
+            Booking::factory()->forTrip($trip)->create(['contact_email' => 'guest@example.com']);
+        }
+        $tripIds = $trips->modelKeys();
+
+        $succeeded = $this->race([
+            $this->reschedule('one', $tripIds, now()->addDays(4)),
+            $this->reschedule('two', array_reverse($tripIds), now()->addDays(5)),
+        ]);
+
+        $this->assertSame([true, true], $succeeded);
+        $this->assertSame(4, DB::table('jobs')->count());
+        $this->assertSame(0, DB::table('upload_journal')->whereNotNull('follow_up')->count());
+    }
+
+    /**
+     * @param  list<string>  $tripIds
+     */
+    private function reschedule(string $device, array $tripIds, CarbonInterface $departure): Closure
+    {
+        $staffId = $this->staff->getKey();
+        $crud = array_map(static fn (string $id, int $position): array => [
+            'op_id' => $position + 1, 'op' => 'PATCH', 'type' => 'trips', 'id' => $id,
+            'data' => ['scheduled_departure_at' => $departure->format('Y-m-d\TH:i:s.v\Z')],
+        ], $tripIds, array_keys($tripIds));
+
+        return self::pausedAt('/^update "bookings" set "departure_informed_at"/', static function () use ($device, $crud, $staffId): void {
+            config(['queue.default' => 'database']);
+            ApplyPowerSyncUploadBatchAction::run(['client_id' => $device, 'crud' => $crud], $staffId);
+        });
     }
 
     private function assertJournalSaysNothingAboutTheProgram(): void
