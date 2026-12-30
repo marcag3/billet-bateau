@@ -234,9 +234,13 @@ describe('cancelTrip, then the button of its notice', () => {
 
     afterEach(() => vi.useRealTimers());
 
-    async function cancel({ voyageId, reason = '' }: { voyageId?: string; reason?: string } = {}) {
+    async function cancel({
+        voyageId,
+        reason = '',
+        ofProduct = 'route-1',
+    }: { voyageId?: string; reason?: string; ofProduct?: string | null } = {}) {
         await useControlVoyageAdminOps().cancelTrip({
-            trip: lateTrip,
+            trip: { ...lateTrip, water_route_id: ofProduct },
             voyageId,
             timezone: TIMEZONE,
             reason,
@@ -273,6 +277,16 @@ describe('cancelTrip, then the button of its notice', () => {
 
         expect(collections.voyages.toArray).toMatchObject([{ status }]);
         expect(mocks.notify.mock.lastCall?.[0]).toMatchObject({ type: 'positive' });
+    });
+
+    it.each(['route-2', null])('cancels a departure whose product has no route: its own is %s', async (water_route_id) => {
+        const voyage = { id: 'voyage-1', trip_id: 'trip-1', status: 'ready', water_route_id };
+        const collections = useCollections({ voyages: [voyage] });
+
+        const { notice } = await cancel({ ofProduct: null });
+
+        expect(notice).toMatchObject({ type: 'positive' });
+        expect(collections.voyages.toArray).toMatchObject([{ status: 'cancelled', water_route_id }]);
     });
 
     it('shows as scheduled again a trip that had no voyage', async () => {

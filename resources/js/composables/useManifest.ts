@@ -60,7 +60,7 @@ export function useManifest() {
         // them offline.
         const voyage = findTripVoyage(voyages, String(trip.id));
         assertPossible(voyageActionBlock(voyage, 'board'));
-        const voyageFields = voyageFieldsOf(trip);
+        const voyageFields = voyageFieldsOf(trip, voyage);
 
         return (write: WriteRow, bookingId: string, tickets: ControlPanelBookingTicketRow[]): void => {
             const voyageId = voyage?.id ?? insertVoyage(write, voyages, voyageFields);

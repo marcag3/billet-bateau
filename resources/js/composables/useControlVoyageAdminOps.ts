@@ -139,7 +139,7 @@ export function useControlVoyageAdminOps() {
      */
     function voyageFieldsOf(
         trip: Pick<TripWithRelationsRow, 'id' | 'program_id' | 'water_route_id'>,
-        voyage: Pick<VoyageOutput, 'water_route_id'> | null = null,
+        voyage: Pick<VoyageOutput, 'water_route_id'> | null,
     ): Pick<VoyageUpsertInput, 'programId' | 'tripId' | 'waterRouteId'> {
         const waterRouteId = String(voyage?.water_route_id || trip.water_route_id || '').trim();
         if (waterRouteId.length === 0) {
@@ -404,8 +404,6 @@ export function useControlVoyageAdminOps() {
         return saveUntilOver(
             () =>
                 againOnceCreated(async () => {
-                    const voyageFields = voyageFieldsOf(trip);
-
                     // Another device may have created or changed it while the dialog was open.
                     const voyages = await savedVoyages();
                     const voyage = findTripVoyage(voyages, String(input.trip.id), input.voyageId);
@@ -414,6 +412,8 @@ export function useControlVoyageAdminOps() {
                     if (voyage == null) {
                         // The server deletes this voyage once the trip is restored. Until then, a draft shows
                         // the trip as scheduled, like before.
+                        const voyageFields = voyageFieldsOf(trip, null);
+
                         return writeTogether((write) => ({
                             voyageId: insertVoyage(write, voyages, { ...voyageFields, status: 'cancelled', cancellationReason }),
                             restoredStatus: 'draft' as string | undefined,

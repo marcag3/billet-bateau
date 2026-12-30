@@ -152,6 +152,18 @@ describe('boarding', () => {
         expect(column('passengers', 'voyage_id')).toEqual(['voyage-1']);
     });
 
+    it('boards on a departure with a route of its own when the product has none', async () => {
+        const { column } = onDevice({
+            voyages: [{ id: 'voyage-1', trip_id: 'trip-1', status: 'ready', water_route_id: 'route-2' }],
+        });
+
+        await board(cardWith([alex], { trip: { water_route_id: null } }), [alex]);
+
+        expect(notices()).toEqual([['positive', 'programsControl.checkInSuccess']]);
+        expect(column('passengers', 'voyage_id')).toEqual(['voyage-1']);
+        expect(column('voyages', 'water_route_id')).toEqual(['route-2']);
+    });
+
     it('creates a departure of its own when the id is taken by one moved to another trip', async () => {
         const { column } = onDevice({ voyages: [{ id: 'trip-1', trip_id: 'trip-2', status: 'ready' }] });
 
