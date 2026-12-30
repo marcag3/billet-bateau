@@ -1,7 +1,8 @@
-import { inject, nextTick, onBeforeUnmount, provide, ref, shallowReactive, watch, type InjectionKey } from 'vue';
+import { inject, nextTick, onBeforeUnmount, onScopeDispose, provide, ref, shallowReactive, watch, type InjectionKey } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from 'vue-router';
 import { isWritingLocally } from '../powersync/writes-in-progress';
+import { askBeforeUnload } from '../pwa/page-unload';
 import { useConfirmDialog } from './useConfirmDialog';
 
 /**
@@ -9,6 +10,8 @@ import { useConfirmDialog } from './useConfirmDialog';
  *
  * During a save, the question would be wrong: giving up the changes does not stop it, and the device may still refuse
  * it. The answer waits for its end: nothing is left to lose, or the form stays and asks.
+ *
+ * The browser asks by itself before it closes or reloads the tab, which waits for nothing.
  *
  * @param unsaved What would be lost, one text for each line. Empty when nothing would.
  * @param isSaving Whether the form is being saved.
@@ -23,6 +26,14 @@ export function useDiscardQuestion(unsaved: () => string[], isSaving: () => bool
     onBeforeUnmount(() => {
         isGone.value = true;
     });
+
+    const holder = Symbol('unsaved changes');
+    watch(
+        () => unsaved().length > 0,
+        (hasSomethingToLose) => askBeforeUnload(holder, hasSomethingToLose),
+        { immediate: true, flush: 'sync' },
+    );
+    onScopeDispose(() => askBeforeUnload(holder, false));
 
     /** A form follows its saved row once the other writes of this tab are over too. */
     const mustWait = (): boolean => isSaving() || isWritingLocally.value;

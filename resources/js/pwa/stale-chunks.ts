@@ -1,3 +1,5 @@
+import { unloadWithoutAsking } from "./page-unload";
+
 const CHUNK_RELOAD_GUARD_KEY = "app:chunk-reload";
 
 export function clearChunkReloadGuard(): void {
@@ -30,16 +32,21 @@ async function findServiceWorkerOf(
         : undefined;
 }
 
-/** `assign()` alone does not load the address that is already open when it holds a `#`. */
+/**
+ * For the app itself, which asks nobody: see `unloadWithoutAsking()`. `assign()` alone does not load the address that is
+ * already open when it holds a `#`.
+ */
 export function loadAddress(address: string): void {
     const target = new URL(address, window.location.href);
     const current = new URL(window.location.href);
 
-    if (target.pathname === current.pathname && target.search === current.search) {
-        window.location.reload();
-    } else {
-        window.location.assign(address);
-    }
+    unloadWithoutAsking(() => {
+        if (target.pathname === current.pathname && target.search === current.search) {
+            window.location.reload();
+        } else {
+            window.location.assign(address);
+        }
+    });
 }
 
 /**

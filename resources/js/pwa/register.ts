@@ -3,6 +3,7 @@ import {
     APP_SERVICE_WORKER_SCRIPT_URL,
     WORKER_ASSETS_SCOPE,
 } from "./constants";
+import { unloadWithoutAsking } from "./page-unload";
 import { clearChunkReloadGuard } from "./stale-chunks";
 
 let updateTriggersAttached = false;
@@ -120,7 +121,7 @@ function listenForServiceWorkerControllerChange(): void {
 
         refreshing = true;
         clearChunkReloadGuard();
-        window.location.reload();
+        unloadWithoutAsking(() => window.location.reload());
     });
 }
 

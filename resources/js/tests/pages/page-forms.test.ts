@@ -141,6 +141,9 @@ async function answer(label: string): Promise<void> {
     await settleDialogs();
 }
 
+/** Whether the browser asks before the tab closes or reloads. */
+const isUnloadHeld = (): boolean => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
 /** The last button of the question, whose name may be the one of a button of the page. */
 async function confirm(): Promise<void> {
     [...question()!.querySelectorAll('button')].at(-1)!.click();
@@ -155,6 +158,12 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    sessionStorage.clear();
+    // The browser shows the page again.
+    window.dispatchEvent(new Event('pageshow'));
 });
 
 describe.each([...createPages, ...editPages].map((form) => ({ ...nameOf(form), form })))('$page, « $label »', ({ form }) => {
@@ -175,6 +184,29 @@ describe.each([...createPages, ...editPages].map((form) => ({ ...nameOf(form), f
         await answer(fr.unsavedChanges.discard);
         expect(question()).toBeNull();
         expect(router.currentRoute.value.path).toBe('/');
+    });
+
+    it('lets the browser ask before the tab closes, only while something would be lost', async () => {
+        const listen = vi.spyOn(window, 'addEventListener');
+        const stop = vi.spyOn(window, 'removeEventListener');
+        /** One that stays would keep the page out of the back cache of the browser. */
+        const listenerCount = () =>
+            [listen, stop].map(({ mock }) => mock.calls.filter(([type]) => type === 'beforeunload').length).reduce((added, removed) => added - removed);
+        const router = await open(form);
+        const first = field(form.label).value;
+        expect([isUnloadHeld(), listenerCount()]).toEqual([false, 0]);
+
+        await type(form.label, '2026-06-15T11:05');
+        expect(isUnloadHeld()).toBe(true);
+
+        await type(form.label, first);
+        expect([isUnloadHeld(), listenerCount()]).toEqual([false, 0]);
+
+        await type(form.label, '2026-06-15T11:05');
+        router.back();
+        await settleDialogs();
+        await answer(fr.unsavedChanges.discard);
+        expect([isUnloadHeld(), listenerCount()]).toEqual([false, 0]);
     });
 
     it('leaves at once when it was only opened, or holds its first values again', async () => {
@@ -366,4 +398,30 @@ it('goes back to the voyages when one is deleted, without asking for its changes
     expect(question()).toBeNull();
     expect(router.currentRoute.value.name).toBe('control.voyages.list');
     expect(texts.filter((text) => text.includes(fr.programsControlAdmin.voyageNotFound))).toEqual([]);
+});
+
+it.each([
+    ['a new version is installed', async () => {
+        const serviceWorker = Object.assign(new EventTarget(), { controller: {}, getRegistration: async () => undefined, register: async () => ({ update: async () => undefined }) });
+        vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { serviceWorker }));
+        vi.stubGlobal('isSecureContext', true);
+        vi.stubEnv('PROD', true);
+        const { registerAppServiceWorker } = await import('../../pwa/register');
+        registerAppServiceWorker();
+        serviceWorker.dispatchEvent(new Event('controllerchange'));
+    }],
+    ['a new version replaced a script', async () => {
+        const { reloadForMissingChunk } = await import('../../pwa/stale-chunks');
+        await reloadForMissingChunk(window.location.href, { isServerAnswering: true });
+    }],
+])('does not hold the reload of the app when %s', async (_when, reload) => {
+    const load = vi.fn();
+    vi.stubGlobal('location', { href: window.location.href, reload: load, assign: load });
+    await open({ page: AppBoatCreatePage, label: '' });
+    await type(fr.boatsList.name, 'Alouette');
+    expect(isUnloadHeld()).toBe(true);
+
+    await reload();
+    expect(load).toHaveBeenCalledOnce();
+    expect(isUnloadHeld()).toBe(false);
 });
