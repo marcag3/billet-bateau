@@ -17,6 +17,8 @@ import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 const props = defineProps<{
     /** The id of its title. */
     ariaLabelledby: string;
+    /** What would be lost, for the question. */
+    unsavedText?: string;
     /** For a content without `AppForm`, which tells both by itself. */
     hasChanges?: boolean;
     /** It stays open meanwhile. */
@@ -32,7 +34,7 @@ const isOpen = defineModel<boolean>({ required: true });
 
 const { t } = useI18n();
 
-const { confirmDiscard, isSaving: isFormSaving } = useUnsavedChanges(() => t('unsavedChanges.form'), {
+const { confirmDiscard, isSaving: isFormSaving } = useUnsavedChanges(() => props.unsavedText ?? t('unsavedChanges.form'), {
     isOpen: () => isOpen.value === true,
     hasChanges: () => props.hasChanges,
     isSaving: () => props.isSaving,

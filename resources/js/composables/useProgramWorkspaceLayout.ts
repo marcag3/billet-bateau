@@ -3,6 +3,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { useLiveQuery } from "./useLiveQuery";
 import { useSyncReadiness } from "./useSyncReadiness";
+import { leaveWithoutAsking } from "./useUnsavedChanges";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
 import type { ProgramOutput } from "../powersync/programs.collection";
 import { liveQueryRows, rowsSoFar } from "../powersync/live-query-casts";
@@ -149,7 +150,7 @@ export function useProgramWorkspaceLayout({
             }
             const pid = pidRaw.toUpperCase();
             if (!accessibleProgramIdsUpperSet.value.has(pid)) {
-                void router.replace({ name: "programs.list" });
+                void leaveWithoutAsking(() => router.replace({ name: "programs.list" }));
             }
         },
         { immediate: true },

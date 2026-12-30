@@ -1,10 +1,11 @@
 import { enableAutoUnmount } from '@vue/test-utils';
 import { QSelect } from 'quasar';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ref, shallowRef, type Component } from 'vue';
+import { h, ref, shallowRef, type Component } from 'vue';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 // Before the pages: the model of the template days asks for the context while it is imported.
 import { powerSyncContext } from '../mocks/powersync-context';
+import { useProgramWorkspaceLayout } from '../../composables/useProgramWorkspaceLayout';
 import AppBoatCreatePage from '../../pages/AppBoatCreatePage.vue';
 import AppBoatEditPage from '../../pages/AppBoatEditPage.vue';
 import AppControlBookingCreatePage from '../../pages/AppControlBookingCreatePage.vue';
@@ -107,14 +108,14 @@ const editPages: PageForm[] = [
 ];
 const nameOf = ({ page, label }: PageForm) => ({ page: (page as { __name?: string }).__name, label });
 
-/** The page after the list where it was opened. */
+/** The page after the list where it was opened, in the layout of its program. */
 async function open({ page: component, params = {} }: PageForm) {
     const elsewhere = { template: '<p>Ailleurs</p>' };
     const router = createRouter({
         history: createMemoryHistory(),
         routes: [
             { path: '/', component: elsewhere },
-            { path: `/:programId/form${Object.keys(params).map((name) => `/:${name}`).join('')}`, name: 'boats.edit', component },
+            { path: `/:programId/form${Object.keys(params).map((name) => `/:${name}`).join('')}`, name: 'boats.edit', component, meta: { requiresSelectedProgram: true } },
             ...['boats.list', 'template-days.list', 'template-days.edit', 'programs.list', 'control.bookings.list', 'control.bookings.edit', 'control.voyages.list', 'control.voyages.edit'].map(
                 (name) => ({ path: `/${name}/:programId?/:bookingId?/:voyageId?/:templateDayId?`, name, component: elsewhere }),
             ),
@@ -122,7 +123,14 @@ async function open({ page: component, params = {} }: PageForm) {
     });
     await router.push('/');
     await router.push(`/${program_id}/form/${Object.values(params).join('/')}`);
-    page = mountPage(RouterView, { router, stubs: { AppDayCalendar: true } });
+    const Layout = {
+        setup() {
+            useProgramWorkspaceLayout({ t: (key) => key, leftDrawerOpen: ref(false) });
+
+            return () => h(RouterView);
+        },
+    };
+    page = mountPage(Layout, { router, stubs: { AppDayCalendar: true } });
     await settleDialogs();
 
     return router;
@@ -179,6 +187,56 @@ describe.each([...createPages, ...editPages].map((form) => ({ ...nameOf(form), f
         await settleDialogs();
         expect(question()).toBeNull();
         expect(router.currentRoute.value.path).toBe('/');
+    });
+});
+
+// A date has no room for a space.
+it.each([...createPages, ...editPages].filter(({ page }) => page !== AppControlVoyageEditPage).map((form) => ({ ...nameOf(form), form })))(
+    '$page, « $label », asks nothing for a space alone',
+    async ({ form }) => {
+        const router = await open(form);
+        await type(form.label, `${field(form.label).value} `);
+
+        router.back();
+        await settleDialogs();
+        expect(question()).toBeNull();
+        expect(router.currentRoute.value.path).toBe('/');
+    },
+);
+
+describe('a program that is no longer theirs', () => {
+    const loseAccess = async () => {
+        collection('programs').delete(program_id);
+        await settleDialogs();
+    };
+
+    it.each(createPages.map((form) => ({ ...nameOf(form), form })))('is left at once, whatever is typed on $page', async ({ form }) => {
+        const router = await open(form);
+        await type(form.label, 'Nouveau');
+        await loseAccess();
+
+        expect(question()).toBeNull();
+        expect(router.currentRoute.value.name).toBe('programs.list');
+    });
+
+    it('is left even while the page asks about another one, and the next page asks again', async () => {
+        const router = await open(createPages[0]!);
+        await type(fr.boatsList.name, 'Nouveau');
+        router.back();
+        await settleDialogs();
+        expect(question()).not.toBeNull();
+        await loseAccess();
+
+        expect(question()).toBeNull();
+        expect(router.currentRoute.value.name).toBe('programs.list');
+
+        collection('programs').insert({ id: program_id, name: 'Programme' } as never);
+        await router.push(`/${program_id}/form/`);
+        await settleDialogs();
+        await type(fr.boatsList.name, 'Nouveau');
+        void router.push('/');
+        await settleDialogs();
+        expect(question()).not.toBeNull();
     });
 });
 

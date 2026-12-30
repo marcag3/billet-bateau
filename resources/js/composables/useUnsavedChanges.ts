@@ -95,6 +95,18 @@ const askingParentKey: InjectionKey<AskingParent> = Symbol('asking parent');
 /** What staff gave up for a page change: two forms of the page would ask the same question one after the other. */
 const givenUp = new WeakMap<RouteLocationNormalized, string>();
 
+let isLeavingAnyway = false;
+
+/** For a page change that the app decides, because the page is of no use to this person any more: nobody could stay. */
+export async function leaveWithoutAsking(navigate: () => Promise<unknown>): Promise<void> {
+    isLeavingAnyway = true;
+    try {
+        await navigate();
+    } finally {
+        isLeavingAnyway = false;
+    }
+}
+
 /**
  * Asks before the page changes and loses what is typed, with the Back button of the browser or of the phone too. Whatever
  * else closes the form has to wait for `confirmDiscard()`.
@@ -120,6 +132,9 @@ export function useUnsavedChanges(text: () => string, own: Partial<OpenForm> & {
     const { confirmDiscard } = useDiscardQuestion(unsaved, isSaving);
 
     async function confirmLeaving(to: RouteLocationNormalized): Promise<boolean> {
+        if (isLeavingAnyway) {
+            return true;
+        }
         // A page that just saved its form leaves at once, and the form learns it at the next tick.
         await nextTick();
         const [asked] = unsaved();

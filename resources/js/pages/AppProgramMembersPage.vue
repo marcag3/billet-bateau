@@ -19,7 +19,7 @@
         />
 
         <q-spinner
-            v-else-if="isRoleReady ? isOwner && membership === null : !powersync.failedLists.value.has('program_user')"
+            v-else-if="isRoleReady ? isOwner && membership === null : !hasFailedList('program_user')"
             color="primary"
             size="42px"
         />
@@ -33,7 +33,7 @@
                 <p class="text-body2 text-grey-9">
                     {{ t("programsMembers.inviteSectionSubtitle") }}
                 </p>
-                <AppForm :has-changes="inviteMeta.dirty" class="column gap-4" @submit="onInviteSubmit">
+                <AppForm :has-changes="hasTypedInvitation" class="column gap-4" @submit="onInviteSubmit">
                     <AppAlertBanner v-if="inviteError.length > 0" variant="error">
                         {{ inviteError }}
                     </AppAlertBanner>
@@ -229,6 +229,7 @@ import { useRoute, useRouter } from "vue-router";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useCurrentProgramMembershipRole } from "../composables/useCurrentProgramMembershipRole";
 import { getAppPowerSyncContext } from "../powersync/app-powersync.runtime";
+import { hasFailedList } from "../powersync/given-up-lists";
 import AppLoadFailureNotice from "../components/molecules/AppLoadFailureNotice.vue";
 import AppForm from "../components/ui/AppForm.vue";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
@@ -247,10 +248,12 @@ import {
     type ProgramPendingInvitation,
 } from "../models/programs/program-membership.api";
 import { useConfirmDialog } from "../composables/useConfirmDialog";
+import { useFormBaseline } from "../composables/useFormBaseline";
 import { useNotifyAsyncAction } from "../composables/useNotifyAsyncAction";
 import { useNotifyErrorFromCatch } from "../composables/useNotifyErrorFromCatch";
 import { useSentence } from "../composables/useSentence";
 import { useServerLoad } from "../composables/useServerLoad";
+import { leaveWithoutAsking } from "../composables/useUnsavedChanges";
 import { describeError } from "../utilities/describe-error";
 import { createForgotPasswordFormSchema, type ForgotPasswordFormValues } from "../models/auth.validation";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
@@ -279,13 +282,13 @@ const {
     handleSubmit,
     defineField,
     isSubmitting: isInviting,
-    meta: inviteMeta,
     resetForm,
 } = useForm<ForgotPasswordFormValues>({
     validationSchema: computed(() => createForgotPasswordFormSchema(t)),
     initialValues: { email: "" },
 });
 const [inviteEmail, inviteEmailProps] = createQuasarFieldBinder(defineField)("email");
+const { hasChanges: hasTypedInvitation } = useFormBaseline(() => inviteEmail.value);
 const inviteError = useSentence();
 const inviteSuccess = ref(false);
 
@@ -444,10 +447,10 @@ function confirmTransfer(member: ProgramMember): void {
             try {
                 await transferProgramOwnership(id, member.user_id);
                 notifyDone(t("programsMembers.transferSuccess"));
-                await router.push({
-                    name: "programs.edit",
-                    params: { programId: id },
-                });
+                // An invitation that was being typed is only for the owner to send.
+                await leaveWithoutAsking(() =>
+                    router.push({ name: "programs.edit", params: { programId: id } }),
+                );
             } catch (error) {
                 notifyError(error, t("programsMembers.transferFailed"));
             } finally {

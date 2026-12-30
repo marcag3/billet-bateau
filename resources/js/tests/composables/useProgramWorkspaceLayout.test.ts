@@ -54,7 +54,8 @@ vi.mock("@tanstack/vue-db", () => ({
     }),
 }));
 
-vi.mock("quasar", () => ({
+vi.mock("quasar", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("quasar")>()),
     useQuasar: () => ({ screen: { lt: { md: false } } }),
 }));
 

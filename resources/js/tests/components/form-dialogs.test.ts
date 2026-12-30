@@ -8,6 +8,7 @@ import AppControlPanelStartVoyageModal from '../../components/control-panel/AppC
 import AppControlPanelTicketSelectDialog from '../../components/control-panel/AppControlPanelTicketSelectDialog.vue';
 import AppControlPanelWalkInBookingDialog from '../../components/control-panel/AppControlPanelWalkInBookingDialog.vue';
 import AppControlVoyageEditDialog from '../../components/control-panel/AppControlVoyageEditDialog.vue';
+import AppBookingTicketDialog from '../../components/molecules/AppBookingTicketDialog.vue';
 import AppImageCropDialog from '../../components/molecules/AppImageCropDialog.vue';
 import AppGuideUpsertModal from '../../components/organisms/AppGuideUpsertModal.vue';
 import AppProductUpsertModal from '../../components/organisms/AppProductUpsertModal.vue';
@@ -222,6 +223,19 @@ const cases: Case[] = [
         content: withModel(AppControlVoyageEditDialog, 'open', { voyageId: 'voyage-1' }),
         change: () => type(fr.programsControlAdmin.startedAt, '2026-06-15T11:05'),
         closeButton: fr.common.close,
+    },
+    {
+        file: 'components/molecules/AppBookingTicketDialog.vue',
+        title: 'booking-ticket-title',
+        savedByParent: true,
+        content: withModel(AppBookingTicketDialog, 'open', {
+            title: 'Billet',
+            submitLabel: fr.common.save,
+            initialValues: { ticketTypeId: 'adult', name: 'Marie', email: '', country: 'CA' },
+            ticketTypeOptions: [{ label: 'Adulte', value: 'adult' }],
+        }),
+        change: () => type(fr.programsControl.passengerName, 'Luc'),
+        closeButton: fr.common.cancel,
     },
     {
         file: 'components/molecules/AppImageCropDialog.vue',

@@ -14,7 +14,7 @@
 
         <template v-else-if="isProfileKnown">
             <AppCardSection :label="t('profile.profileSection')">
-                <AppForm :has-changes="profileMeta.dirty" @submit="submitProfile">
+                <AppForm :has-changes="hasProfileChanges" @submit="submitProfile">
                     <div class="column gap-4">
                         <q-input
                             v-model="profileName"
@@ -68,7 +68,7 @@
 
             <div class="mt-4">
                 <AppCardSection :label="t('profile.passwordSection')">
-                    <AppForm :has-changes="passwordMeta.dirty" @submit="submitPassword">
+                    <AppForm :has-changes="hasPasswordChanges" @submit="submitPassword">
                         <div class="column gap-4">
                             <q-input
                                 v-model="currentPassword"
@@ -130,6 +130,7 @@ import {
 } from '../models/profile.validation';
 import { cleanText } from '../utilities/clean-text';
 import { createQuasarFieldBinder } from '../validation/quasar-vee-fields';
+import { useFormBaseline } from '../composables/useFormBaseline';
 import { useNotifyAsyncAction } from '../composables/useNotifyAsyncAction';
 import { useServerLoad } from '../composables/useServerLoad';
 import { usePageLayout } from '../composables/usePageLayout';
@@ -151,7 +152,6 @@ const {
     handleSubmit: handleProfileSubmit,
     defineField: defineProfileField,
     isSubmitting: isProfileSubmitting,
-    meta: profileMeta,
     resetForm: resetProfileForm,
     resetField: resetProfileField,
 } = useForm<ProfileFormValues>({
@@ -167,6 +167,12 @@ const profileField = createQuasarFieldBinder(defineProfileField);
 const [profileName, profileNameProps] = profileField('name');
 const [profileEmail, profileEmailProps] = profileField('email');
 const [profileCurrentPassword, profileCurrentPasswordProps] = profileField('currentPassword');
+
+const { hasChanges: hasProfileChanges, markUnchanged: markProfileUnchanged } = useFormBaseline(() => [
+    profileName.value,
+    profileEmail.value,
+    profileCurrentPassword.value,
+]);
 
 const isChangingEmail = computed(
     () =>
@@ -189,6 +195,7 @@ function fillProfileForm(): void {
             currentPassword: '',
         },
     });
+    markProfileUnchanged();
 }
 
 watch(
@@ -201,7 +208,7 @@ watch(
         isProfileKnown.value = true;
 
         // The app checks the session again each time the network returns: what someone is typing stays.
-        if (previousUser == null || previousUser.id !== user.id || !profileMeta.value.dirty) {
+        if (previousUser == null || previousUser.id !== user.id || !hasProfileChanges.value) {
             fillProfileForm();
         }
     },
@@ -217,7 +224,6 @@ const {
     handleSubmit: handlePasswordSubmit,
     defineField: definePasswordField,
     isSubmitting: isPasswordSubmitting,
-    meta: passwordMeta,
     resetForm: resetPasswordForm,
 } = useForm<ChangePasswordFormValues>({
     validationSchema: passwordValidationSchema,
@@ -233,6 +239,11 @@ const [currentPassword, currentPasswordProps] = passwordField('currentPassword')
 const [password, passwordProps] = passwordField('password');
 const [passwordConfirmation, passwordConfirmationProps] =
     passwordField('passwordConfirmation');
+const { hasChanges: hasPasswordChanges } = useFormBaseline(() => [
+    currentPassword.value,
+    password.value,
+    passwordConfirmation.value,
+]);
 
 const submitProfile = handleProfileSubmit(async (values) => {
     await runWithNotify(
