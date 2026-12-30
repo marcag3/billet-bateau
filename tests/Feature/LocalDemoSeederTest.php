@@ -44,6 +44,16 @@ class LocalDemoSeederTest extends TestCase
         $this->assertSame($trip->product->capacity, TripSeatOccupancy::forTrip($trip->getKey()));
     }
 
+    public function test_seeds_a_second_account_that_only_manages_the_first_program(): void
+    {
+        $this->seed(LocalDemoSeeder::class);
+
+        $colleague = User::query()->where('email', LocalDemoSeeder::SECOND_EMAIL)->sole();
+        $this->assertSame([LocalDemoSeeder::PROGRAM_SLUG], $colleague->programs()->pluck('slug')->all());
+        $this->postJson('/login', ['email' => $colleague->email, 'password' => LocalDemoSeeder::PASSWORD])->assertSuccessful();
+        $this->assertAuthenticatedAs($colleague);
+    }
+
     public function test_seeds_a_template_day_once_whose_slots_can_become_trips(): void
     {
         $this->seed(LocalDemoSeeder::class);
@@ -174,7 +184,7 @@ class LocalDemoSeederTest extends TestCase
 
         $first = Program::query()->where('slug', LocalDemoSeeder::PROGRAM_SLUG)->sole();
         $second = Program::query()->where('slug', LocalDemoSeeder::SECOND_PROGRAM_SLUG)->sole();
-        $user = User::query()->sole();
+        $user = User::query()->where('email', LocalDemoSeeder::EMAIL)->sole();
         $this->assertSame([ProgramRole::Owner, ProgramRole::Owner], [$first->userRole($user->getKey()), $second->userRole($user->getKey())]);
         $this->assertSame(['America/Toronto', 'Europe/Paris'], [$first->refresh()->timezone, $second->timezone]);
 
@@ -258,14 +268,15 @@ class LocalDemoSeederTest extends TestCase
         $tables = ['users', 'programs', 'program_user', 'products', 'boats', 'boat_types', 'guides', 'water_routes', 'ticket_types', 'trips', 'bookings', 'booking_tickets', 'voyages', 'voyage_boat', 'voyage_guide', 'passengers'];
         $countRows = fn (): array => array_map(fn (string $table): int => $this->app['db']->table($table)->count(), $tables);
         $rowsAfterFirstRun = $countRows();
-        $passwordHash = User::query()->sole()->password;
+        $passwordHashes = fn (): array => User::query()->orderBy('email')->pluck('password', 'email')->all();
+        $hashesAfterFirstRun = $passwordHashes();
 
         $this->travel(1)->hours();
         $this->freezeSecond();
         $this->seed(LocalDemoSeeder::class);
 
         $this->assertSame($rowsAfterFirstRun, $countRows());
-        $this->assertSame($passwordHash, User::query()->sole()->password, 'A new hash signs the account out.');
+        $this->assertSame($hashesAfterFirstRun, $passwordHashes(), 'A new hash signs the account out.');
         $this->assertEquals(
             [
                 now()->subHours(3), now()->subMinutes(20), now()->addMinutes(5), now()->addMinutes(5), now()->addMinutes(20),

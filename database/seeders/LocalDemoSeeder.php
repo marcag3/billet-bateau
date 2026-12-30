@@ -31,7 +31,7 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * Data to try the app by hand: a staff account, its own program, a full trip leaving in 5 minutes with
+ * Data to try the app by hand: a staff account, a second one that only manages the first program, its own program, a full trip leaving in 5 minutes with
  * nobody checked in, a trip in each other state, an overbooked one, one of 12 seats with a large group,
  * empty trips to book online, and a template day to apply. The ticket types show a price, a maximum, a link and a free type, and the
  * program asks a question and has an address. A second, smaller program in another time zone shows what mixes
@@ -54,6 +54,9 @@ use RuntimeException;
 class LocalDemoSeeder extends Seeder
 {
     public const string EMAIL = 'local-demo@example.com';
+
+    /** A colleague, to try the app as two people. The same password. */
+    public const string SECOND_EMAIL = 'local-demo-2@example.com';
 
     public const string PASSWORD = 'local-demo';
 
@@ -221,16 +224,23 @@ class LocalDemoSeeder extends Seeder
         }
 
         $programs = DB::transaction(function (): array {
-            // Hashing the password again would sign the account out of every open session.
-            $user = User::query()->firstOrCreate(
-                ['email' => self::EMAIL],
-                ['name' => 'Essai local', 'password' => self::PASSWORD],
-            );
+            $user = $this->account(self::EMAIL, 'Essai local');
+            $colleague = $this->account(self::SECOND_EMAIL, 'Luc Essai');
+            $program = $this->mainProgram($user);
+            $program->users()->syncWithoutDetaching([$colleague->getKey() => ['role' => ProgramRole::Admin->value]]);
 
-            return [$this->mainProgram($user), $this->secondProgram($user)];
+            return [$program, $this->secondProgram($user)];
         });
 
         $this->showAccess($programs);
+    }
+
+    /**
+     * Keeps the account of an earlier run: hashing the password again would sign it out of every open session.
+     */
+    private function account(string $email, string $name): User
+    {
+        return User::query()->firstOrCreate(['email' => $email], ['name' => $name, 'password' => self::PASSWORD]);
     }
 
     private function mainProgram(User $user): Program
@@ -299,7 +309,7 @@ class LocalDemoSeeder extends Seeder
      */
     private function showAccess(array $programs): void
     {
-        $this->command?->info('Account: '.self::EMAIL);
+        $this->command?->info('Accounts: '.self::EMAIL.', '.self::SECOND_EMAIL.' (first program only)');
         $this->command?->info('Password: LocalDemoSeeder::PASSWORD');
 
         foreach ($programs as $program) {
