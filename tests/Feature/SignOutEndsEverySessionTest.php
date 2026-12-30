@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\CustomerLink;
+use App\Models\ProgramInvitation;
 use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Http\Kernel;
@@ -11,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\RunsSimultaneousRequests;
@@ -137,6 +139,54 @@ class SignOutEndsEverySessionTest extends TestCase
         $this->sendWith($earlier, 'GET', self::STAFF_PAGE)->assertUnauthorized();
     }
 
+    #[TestWith([false], 'signed out elsewhere')]
+    #[TestWith([true], 'password changed elsewhere')]
+    public function test_an_account_created_from_an_invitation_ends_the_sign_in_of_the_person_before(bool $isPasswordChanged): void
+    {
+        $earlier = $this->signIn($this->staff, ['remember' => true]);
+        // Either way « remember me » no longer opens anything, but its cookies are still in the browser.
+        if ($isPasswordChanged) {
+            $this->staff->update(['password' => 'another-Passw0rd']);
+        } else {
+            $this->sendWith($this->signIn($this->staff), 'POST', '/logout')->assertNoContent();
+        }
+        $over = $this->withoutSession($earlier);
+        $token = str_repeat('a', 64);
+        ProgramInvitation::factory()->pending()->create(['email' => 'new@example.com', 'token_hash' => hash('sha256', $token)]);
+
+        $new = $this->cookiesAfter($this->sendWith($over, 'POST', "/invite/{$token}/accept", [
+            'name' => 'New', 'password' => 'Password123!', 'password_confirmation' => 'Password123!',
+        ])->assertOk(), $over);
+
+        $this->assertArrayNotHasKey('sign_in_web', $new);
+        $this->assertNotSame($earlier['sign_in_web'], $this->storedSession($new)['sign_in_web']);
+        $this->sendWith($earlier, 'GET', self::STAFF_PAGE)->assertUnauthorized();
+        $this->sendWith($new, 'GET', self::STAFF_PAGE)->assertOk()->assertJsonPath('user.email', 'new@example.com');
+    }
+
+    public function test_a_request_during_a_change_of_password_does_not_sign_the_device_out(): void
+    {
+        $cookies = $this->signIn($this->staff);
+        $request = self::request($this->sessionStore, 'GET', '/api/auth/me', $this->encrypted($cookies));
+
+        $succeeded = $this->race([
+            self::pausedAt('/^update "users"/', self::request($this->sessionStore, 'PUT', '/api/auth/password', $this->encrypted($cookies), [
+                'current_password' => 'password', 'password' => 'another-Passw0rd', 'password_confirmation' => 'another-Passw0rd',
+            ])),
+            // Refused: its session holds the password of before.
+            self::pausedAt(null, static function () use ($request): void {
+                try {
+                    $request();
+                } catch (LogicException) {
+                    throw ValidationException::withMessages(['session' => 'Refused.']);
+                }
+            }),
+        ]);
+
+        $this->assertSame([true, false], $succeeded);
+        $this->sendWith($cookies, 'GET', self::STAFF_PAGE)->assertOk();
+    }
+
     public function test_the_other_devices_of_the_person_stay_signed_in(): void
     {
         $here = $this->signIn($this->staff, ['remember' => true]);
@@ -196,17 +246,25 @@ class SignOutEndsEverySessionTest extends TestCase
     public function test_a_session_from_before_the_sign_ins_were_recorded_stays_open_until_the_sign_out(): void
     {
         $cookies = $this->signIn($this->staff);
-        $file = $this->sessionStore.'/sessions/'.$cookies[config('session.cookie')];
         $attributes = array_filter(
-            (array) json_decode((string) file_get_contents($file), true),
+            $this->storedSession($cookies),
             static fn (string $key): bool => ! str_starts_with($key, 'sign_in_'),
             ARRAY_FILTER_USE_KEY,
         );
-        file_put_contents($file, json_encode($attributes));
+        file_put_contents($this->sessionStore.'/sessions/'.$cookies[config('session.cookie')], json_encode($attributes));
 
         $this->sendWith($cookies, 'GET', self::STAFF_PAGE)->assertOk();
         $this->sendWith($cookies, 'POST', '/logout')->assertNoContent();
         $this->sendWith($cookies, 'GET', self::STAFF_PAGE)->assertUnauthorized();
+    }
+
+    /**
+     * @param  array<string, string>  $cookies
+     * @return array<string, mixed>
+     */
+    private function storedSession(array $cookies): array
+    {
+        return (array) json_decode((string) file_get_contents($this->sessionStore.'/sessions/'.$cookies[config('session.cookie')]), true);
     }
 
     private function raceWithSignOut(Closure $request, string $pausedAt, Closure $signOut): void

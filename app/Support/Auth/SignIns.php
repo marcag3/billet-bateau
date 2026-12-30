@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Auth;
 
+use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,25 +26,32 @@ final class SignIns
     private const array GUARDS = ['web', 'customer'];
 
     /**
-     * To call once someone is signed in, by themselves or by « remember me », which goes on with the same sign-in.
+     * To call when Laravel says that someone signed in. « Remember me » goes on with the sign-in of its cookie, even one
+     * that ended meanwhile: a request that it opened just before the sign-out ends with it. Whoever signs in by themselves
+     * gets a new one, and ends what is left of the one before in this browser.
      */
-    public static function begin(string $guard, bool $isRemembered): void
+    public static function begin(Login $event): void
     {
-        $session = self::guard($guard)->getSession();
-        $earlier = $session->get(self::name($guard));
-        $remembered = self::guard($guard)->getRequest()->cookies->get(self::name($guard));
-        // Even one that ended meanwhile: a request that « remember me » opened just before the sign-out ends with it.
-        $id = is_string($remembered) ? $remembered : Str::random(40);
+        $guard = self::guard($event->guard);
+        $name = self::name($event->guard);
+        // `viaRemember()` alone also says yes once « remember me » failed on an old password. Its user is there before
+        // the event, unlike the one who signs in by themselves.
+        $isByRememberMe = $guard->viaRemember() && $guard->getUser() === $event->user;
+        $id = $isByRememberMe ? $guard->getRequest()->cookies->get($name) : null;
 
-        if (is_string($earlier) && $earlier !== $id) {
-            self::recordEnd($earlier);
+        if (! $isByRememberMe) {
+            self::end($event->guard);
         }
 
-        $session->put(self::name($guard), $id);
+        if (! is_string($id)) {
+            $id = Str::random(40);
 
-        if ($isRemembered && $remembered === null) {
-            Cookie::queue(Cookie::forever(self::name($guard), $id));
+            if ($event->remember) {
+                Cookie::queue(Cookie::forever($name, $id));
+            }
         }
+
+        $guard->getSession()->put($name, $id);
     }
 
     public static function end(string $guard): void
@@ -56,7 +64,6 @@ final class SignIns
         }
 
         if ($request->cookies->has(self::name($guard))) {
-            // Whoever signs in with this same request gets a sign-in of their own.
             $request->cookies->remove(self::name($guard));
             Cookie::queue(Cookie::forget(self::name($guard)));
         }
