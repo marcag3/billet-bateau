@@ -1,6 +1,5 @@
 <template>
-    <AppFormDialog :model-value="open" aria-labelledby="start-voyage-title" :has-changes="hasChanges"
-        :is-saving="submitting" @update:model-value="onDialogUpdate">
+    <AppFormDialog :model-value="open" aria-labelledby="start-voyage-title" @update:model-value="onDialogUpdate">
         <q-card style="min-width: 320px; max-width: 480px">
             <q-card-section>
                 <h2 id="start-voyage-title" class="text-h6 m-0">{{ t('programsControl.startDepartTitle') }}</h2>
@@ -16,7 +15,7 @@
                 }}
             </q-card-section>
 
-            <AppForm @submit="onSubmit">
+            <AppForm :has-changes="hasChanges" :is-saving="submitting" @submit="onSubmit">
                 <!-- Quasar keeps room for an error under the boats, so a small gap is enough. -->
                 <q-card-section class="column gap-1">
                     <AppMultiSelect

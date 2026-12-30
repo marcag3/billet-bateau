@@ -1,5 +1,5 @@
 <template>
-    <AppForm @submit="submit">
+    <AppForm :has-changes="hasChanges" @submit="submit">
         <div class="column gap-4">
             <q-input
                 v-model="name"
@@ -57,8 +57,6 @@ const fieldsDisabled = computed(
 );
 
 const { hasChanges } = useSavedValues(form, () => ({ id: "", values: { ...createEmptyGuideFormValues(), ...props.seed } }));
-
-defineExpose({ hasChanges, isSaving: isSubmitting });
 
 const submit = handleSubmit((values) => props.submitFn(values));
 </script>

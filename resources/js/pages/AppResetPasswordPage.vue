@@ -20,7 +20,7 @@
             </div>
         </template>
 
-        <AppForm v-else class="column gap-4" @submit="submitResetPassword">
+        <AppForm v-else has-changes="not-asked" class="column gap-4" @submit="submitResetPassword">
             <q-input
                 v-model="password"
                 v-bind="passwordProps"

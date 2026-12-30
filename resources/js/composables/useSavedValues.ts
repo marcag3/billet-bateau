@@ -26,9 +26,7 @@ type FollowedRow<T> = {
 
 /** A number typed as a text, and an empty value, are the same in a field. */
 function asShown(value: unknown): string {
-    return JSON.stringify(value ?? '', (_key, part: unknown) =>
-        part === null ? '' : typeof part === 'number' ? String(part) : part,
-    );
+    return JSON.stringify(value ?? '', (_key, part: unknown) => (typeof part === 'number' ? String(part) : (part ?? '')));
 }
 
 /** What `cleanText()` removes makes no difference once saved. */
@@ -36,6 +34,11 @@ function cleaned(value: unknown): unknown {
     return JSON.parse(JSON.stringify(value ?? ''), (_key, part: unknown) =>
         typeof part === 'string' ? cleanText(part) : part,
     );
+}
+
+/** The same text for two values that are saved alike. */
+export function asSavedText(value: unknown): string {
+    return asShown(cleaned(value));
 }
 
 /**
@@ -90,7 +93,7 @@ export function useFollowedRow<T extends object>(
     function isSame<K extends keyof T>(field: K, one: T[K], other: T[K]): boolean {
         // A field may be a question named « constructor ».
         const convert = (Object.hasOwn(asSaved, field) ? asSaved[field] : undefined) ?? ((value: T[K]): unknown => value);
-        return asShown(cleaned(convert(one))) === asShown(cleaned(convert(other)));
+        return asSavedText(convert(one)) === asSavedText(convert(other));
     }
 
     /** The form saved since it last followed the row. The writes of the other forms do not count. */

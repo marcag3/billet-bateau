@@ -5,7 +5,7 @@
         :subtitle="t('setup.subtitle')"
         :error-message="errorMessage"
     >
-        <AppForm class="column gap-4" @submit="submitSetup">
+        <AppForm has-changes="not-asked" class="column gap-4" @submit="submitSetup">
             <q-input
                 v-model="organizationName"
                 v-bind="organizationNameProps"

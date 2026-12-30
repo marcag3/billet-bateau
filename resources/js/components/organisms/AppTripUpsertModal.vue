@@ -6,8 +6,6 @@
         transition-show="slide-up"
         transition-hide="slide-down"
         aria-labelledby="trip-form-title"
-        :has-changes="formRef?.hasChanges ?? false"
-        :is-saving="isDeleting || (formRef?.isSaving ?? false)"
     >
         <q-card class="column" style="max-width: 42rem; width: 100%; max-height: 100vh">
             <q-card-section class="row items-start pb-0!">
@@ -111,7 +109,6 @@
                     :label="t('tripsList.addNew')"
                 >
                     <AppTripForm
-                        ref="formRef"
                         :program-id="programId"
                         :seed="tripCreateSeed"
                         :submit-fn="submitCreateTrip"
@@ -145,7 +142,6 @@
                     </div>
                     <AppTripForm
                         :key="editTripId"
-                        ref="formRef"
                         :program-id="programId"
                         :seed="tripFormSeed"
                         :disabled="isDeleting"
@@ -200,8 +196,6 @@ const props = defineProps<{
 const { t } = useI18n();
 
 const dialogRef = useTemplateRef<InstanceType<typeof AppFormDialog>>("dialogRef");
-const formRef = useTemplateRef<InstanceType<typeof AppTripForm>>("formRef");
-
 const {
     programId,
     modalMode,

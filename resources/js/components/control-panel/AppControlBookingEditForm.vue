@@ -70,7 +70,7 @@
                         :quantities="ticketQuantities"
                         :ticket-type-titles-by-id="ticketTypeTitlesById"
                     />
-                    <AppForm ref="formRef" @submit="onSaveSubmit">
+                    <AppForm ref="formRef" :has-changes="hasUnsavedChanges" :is-saving="isDeleting || isSavingTicket" @submit="onSaveSubmit">
                         <!-- Quasar keeps room for an error under each field: a small gap is enough, and a text about the field goes up into that room. -->
                         <div class="column gap-1">
                             <AppSingleSelect
@@ -382,10 +382,7 @@ const addTicketLockId = computed(() => {
 });
 const hasNoEmail = computed(() => String(contactEmail.value ?? '').trim() === '');
 
-const { confirmDiscard } = useUnsavedChanges(
-    () => (hasUnsavedChanges.value ? [t('unsavedChanges.booking')] : []),
-    () => isBusy.value || isSavingTicket.value,
-);
+const { confirmDiscard } = useUnsavedChanges(() => t('unsavedChanges.booking'));
 
 /** Whoever closes the form asks first. */
 defineExpose({ confirmDiscard });

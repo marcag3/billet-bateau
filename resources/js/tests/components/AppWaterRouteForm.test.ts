@@ -7,6 +7,7 @@ import { configure } from 'vee-validate';
 import { Quasar } from 'quasar';
 import { quasarOptions } from '../../quasar.options';
 import lang from 'quasar/lang/en-US';
+import { hasChanges } from '../mocks/form-changes';
 import { powerSyncContext } from '../mocks/powersync-context';
 
 const { notifyError } = vi.hoisted(() => ({
@@ -213,20 +214,20 @@ describe('AppWaterRouteForm', () => {
 
         await wrapper!.get('[data-testid="polyline-trace-clear"]').trigger('click');
 
-        expect(wrapper!.vm.hasChanges).toBe(true);
+        expect(hasChanges(wrapper!)).toBe(true);
         expect(await save()).toMatchObject({ trace: null });
     });
 
     it('takes a trace drawn then erased on a route without one for no change', async () => {
         await openRoute({ duration_minutes: 60, preparation_minutes: 15, trace: null });
-        expect(wrapper!.vm.hasChanges).toBe(false);
+        expect(hasChanges(wrapper!)).toBe(false);
 
         wrapper!.findComponent(AppPolylineTraceField).vm.$emit('update:modelValue', TRACE);
         await flushPromises();
-        expect(wrapper!.vm.hasChanges).toBe(true);
+        expect(hasChanges(wrapper!)).toBe(true);
 
         await wrapper!.get('[data-testid="polyline-trace-clear"]').trigger('click');
-        expect(wrapper!.vm.hasChanges).toBe(false);
+        expect(hasChanges(wrapper!)).toBe(false);
         expect(await save()).toMatchObject({ trace: null });
     });
 

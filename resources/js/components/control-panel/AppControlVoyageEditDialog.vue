@@ -1,6 +1,5 @@
 <template>
-    <AppFormDialog :model-value="open" aria-labelledby="voyage-edit-title" :has-changes="formRef?.hasChanges ?? false"
-        :is-saving="formRef?.isSaving ?? false" @update:model-value="onDialogUpdate">
+    <AppFormDialog :model-value="open" aria-labelledby="voyage-edit-title" @update:model-value="onDialogUpdate">
         <q-card style="min-width: 320px; max-width: 720px; width: 100%">
             <q-card-section class="row items-center q-pb-none">
                 <h2 id="voyage-edit-title" class="text-h6 m-0 col">{{ t('programsControlAdmin.editVoyageTitle') }}</h2>
@@ -10,7 +9,6 @@
             <q-card-section class="scroll" style="max-height: 75vh">
                 <AppControlVoyageEditForm
                     v-if="normalizedVoyageId.length > 0"
-                    ref="formRef"
                     :voyage-id="normalizedVoyageId"
                     @deleted="onVoyageDeleted"
                     @open-booking="onOpenBooking"
@@ -21,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppFormDialog from '../molecules/AppFormDialog.vue';
 import AppControlVoyageEditForm from './AppControlVoyageEditForm.vue';
@@ -37,8 +35,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-
-const formRef = useTemplateRef<InstanceType<typeof AppControlVoyageEditForm>>('formRef');
 
 const normalizedVoyageId = computed(() => String(props.voyageId ?? '').trim());
 

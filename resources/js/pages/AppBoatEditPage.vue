@@ -35,7 +35,7 @@
         </q-banner>
 
         <AppCardSection v-else-if="currentBoat" :label="formSectionLabel">
-            <AppForm @submit="submit">
+            <AppForm :has-changes="hasChanges" @submit="submit">
                 <div class="column gap-4">
                     <q-input v-model="editName" v-bind="editNameProps" outlined :label="t('boatsList.name')"
                         :disable="isSubmitting" />
@@ -186,7 +186,7 @@ const [editCapacity, editCapacityProps] = quasarField("capacity");
 const [editNotes, editNotesProps] = quasarField("notes");
 const [editBoatTypeId, editBoatTypeIdProps] = quasarField("boatTypeId");
 
-useSavedValues(form, () => {
+const { hasChanges } = useSavedValues(form, () => {
     const b = currentBoat.value;
     if (!b) {
         return null;

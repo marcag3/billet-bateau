@@ -10,7 +10,7 @@
 
         <template v-if="currentTemplateDay">
             <AppCardSection :label="t('templateDaysList.detailsSection')">
-                <AppForm @submit="saveName">
+                <AppForm :has-changes="hasNameChanges" @submit="saveName">
                     <div class="column gap-4">
                         <q-input v-model="editName" v-bind="editNameProps" outlined :label="t('templateDaysList.name')"
                             :disable="isSavingName" />
@@ -52,8 +52,8 @@
         </template>
     </AppEntityEditPageLayout>
 
-    <AppFormDialog :model-value="slotDialogOpen" aria-labelledby="template-day-slot-title" :has-changes="hasSlotChanges"
-        :is-saving="isSavingSlot || isDeletingSlot" @update:model-value="closeSlotDialog" @show="onSlotDialogShow">
+    <AppFormDialog :model-value="slotDialogOpen" aria-labelledby="template-day-slot-title"
+        @update:model-value="closeSlotDialog" @show="onSlotDialogShow">
         <q-card class="full-width" style="max-width: 600px">
             <q-card-section class="pb-0!">
                 <h2 id="template-day-slot-title" class="text-h6 m-0">
@@ -66,7 +66,7 @@
             </q-card-section>
 
             <q-card-section>
-                <AppTemplateDaySlotForm ref="templateDaySlotFormRef" v-model="slotForm" :program-id="programId"
+                <AppTemplateDaySlotForm ref="templateDaySlotFormRef" v-model="slotForm" :has-changes="hasSlotChanges" :program-id="programId"
                     :saved-ticket-setup="savedTicketSetup"
                     :saved-internal-notes="editedSlot?.internal_notes ?? ''"
                     :editing-slot-id="editingSlotId" :former-details="formerSlotDetails"
@@ -198,7 +198,7 @@ const nameForm = useForm<TemplateDayFormValues>({
 const { isSubmitting: isSavingName } = nameForm;
 const [editName, editNameProps] = createQuasarFieldBinder(nameForm.defineField)("name");
 
-useSavedValues(nameForm, () => {
+const { hasChanges: hasNameChanges } = useSavedValues(nameForm, () => {
     const td = currentTemplateDay.value;
     return td === null ? null : { id: String(td.id), values: { name: String(td.name ?? "") } };
 });

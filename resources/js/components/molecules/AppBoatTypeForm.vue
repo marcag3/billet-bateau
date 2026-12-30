@@ -1,5 +1,5 @@
 <template>
-    <AppForm class="column gap-4" @submit="submit">
+    <AppForm :has-changes="hasTypedChanges || (bannerUploadField?.hasPendingSelection ?? false)" class="column gap-4" @submit="submit">
         <q-input
             v-model="name"
             outlined
@@ -126,11 +126,6 @@ const isEditMode = computed(
 
 const { hasChanges: hasTypedChanges } = useSavedValues(form, () => ({ id: boatTypeIdRef.value, values: { name: props.initialName ?? '' } }), {
     onReset: () => bannerUploadField.value?.clearSelection(),
-});
-
-defineExpose({
-    hasChanges: computed(() => hasTypedChanges.value || (bannerUploadField.value?.hasPendingSelection ?? false)),
-    isSaving: isSubmitting,
 });
 
 async function uploadBannerIfNeeded(boatTypeUlid: string): Promise<void> {

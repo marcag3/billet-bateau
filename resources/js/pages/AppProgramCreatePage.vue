@@ -86,7 +86,7 @@ function goToProgramsList() {
 async function onCreateProgram({
     values,
     bookingQuestions,
-}: ProgramFormSubmitPayload): Promise<string> {
+}: ProgramFormSubmitPayload): Promise<string | null> {
     errorMessage.value = "";
 
     try {
@@ -135,7 +135,7 @@ async function onCreateProgram({
         return id;
     } catch (error) {
         errorMessage.value = () => describeError(error, t("programsEdit.errorGeneric"));
-        throw error;
+        return null;
     }
 }
 

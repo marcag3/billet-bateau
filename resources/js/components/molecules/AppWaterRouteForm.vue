@@ -1,5 +1,5 @@
 <template>
-    <AppForm class="column gap-4" @submit="submit">
+    <AppForm :has-changes="hasChanges" class="column gap-4" @submit="submit">
         <div class="column gap-4">
             <q-input
                 v-model="name"
@@ -186,8 +186,6 @@ const { hasChanges } = useSavedValues(form, () => {
         },
     };
 });
-
-defineExpose({ hasChanges, isSaving: isSubmitting });
 
 const submit = handleSubmit(async (submitted: WaterRouteFormValues) => {
     try {

@@ -5,7 +5,7 @@
             {{ t('publicCustomerLogin.sent', { email: sentTo }) }}
         </AppAlertBanner>
 
-        <AppForm v-else class="column gap-4" @submit="onSubmit">
+        <AppForm v-else has-changes="not-asked" class="column gap-4" @submit="onSubmit">
             <q-input v-model="email" v-bind="emailProps" type="email" outlined dense autocomplete="email"
                 :label="t('auth.email')" :disable="isSubmitting" />
             <AppSubmitButton no-caps class="full-width" :label="t('publicCustomerLogin.submit')" />

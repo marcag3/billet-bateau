@@ -8,6 +8,7 @@ import AppBoatEditPage from '../../pages/AppBoatEditPage.vue';
 import AppProgramEditPage from '../../pages/AppProgramEditPage.vue';
 import en from '../../utilities/locales/en';
 import fr from '../../utilities/locales/fr';
+import { hasChanges } from '../mocks/form-changes';
 import { localCollection } from '../mocks/local-collection';
 import { mountPage } from '../mocks/mount-page';
 import { powerSyncContext } from '../mocks/powersync-context';
@@ -155,11 +156,10 @@ it('keeps what is typed for a program, and shows what changed elsewhere', async 
 
 it('says its errors in the new language, only where one was shown, and keeps what is typed', async () => {
     const { wrapper } = await mountForm(AppWaterRouteForm, { programId: program_id, waterRouteId: 'one' });
-    const hasChanges = () => (wrapper.findComponent(AppWaterRouteForm).vm as unknown as { hasChanges: boolean }).hasChanges;
     const errors = () => wrapper.findAll('.q-field [role="alert"]').map((error) => error.text());
     wrapper.vm.$i18n.locale = 'en';
     await flushPromises();
-    expect(hasChanges()).toBe(false);
+    expect(hasChanges(wrapper)).toBe(false);
 
     const name = input(wrapper, en.waterRoutesList.name);
     name.element.focus();
@@ -174,5 +174,5 @@ it('says its errors in the new language, only where one was shown, and keeps wha
     await vi.waitFor(() => expect(errors()).toEqual([fr.boatsList.nameRequired]));
     expect(input(wrapper, fr.waterRoutesList.name).element.value).toBe('');
     expect(input(wrapper, fr.waterRoutesList.duration).element.value).toBe('');
-    expect(hasChanges()).toBe(true);
+    expect(hasChanges(wrapper)).toBe(true);
 });

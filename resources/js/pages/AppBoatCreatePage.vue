@@ -2,7 +2,7 @@
     <AppEntityCreatePageLayout :title="t('boatsList.createPageTitle')" :back-to="backTo"
         :back-label="t('boatsList.backToList')">
         <AppCardSection :label="t('boatsList.addNew')">
-            <AppForm @submit="submit">
+            <AppForm :has-changes="hasChanges" @submit="submit">
                 <div class="column gap-4">
                     <q-input v-model="createName" v-bind="createNameProps" outlined :label="t('boatsList.name')"
                         :disable="isSubmitting" />
@@ -35,6 +35,7 @@ import { writeLocally } from "../powersync/local-writes";
 
 const powersync = getAppPowerSyncContext();
 import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
+import { useFormBaseline } from "../composables/useFormBaseline";
 import AppEntityCreatePageLayout from "../layouts/AppEntityCreatePageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppBoatTypeSelectField from "../components/ui/AppBoatTypeSelectField.vue";
@@ -57,7 +58,7 @@ const backTo = computed(() => ({
 }));
 
 const boatCreateSchema = computed(() => createBoatCreateFormSchema(t));
-const { handleSubmit, defineField, isSubmitting, resetForm } =
+const { handleSubmit, defineField, isSubmitting, resetForm, values: typed } =
     useForm<BoatCreateFormValues>({
         validationSchema: boatCreateSchema,
         initialValues: {
@@ -74,6 +75,8 @@ const [createName, createNameProps] = quasarField("name");
 const [createCapacity, createCapacityProps] = quasarField("capacity");
 const [createNotes, createNotesProps] = quasarField("notes");
 const [createBoatTypeId, createBoatTypeIdProps] = quasarField("boatTypeId");
+
+const { hasChanges } = useFormBaseline(() => typed);
 
 const submit = handleSubmit(async (values: BoatCreateFormValues) => {
     await saveAndAnnounce(

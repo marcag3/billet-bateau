@@ -1,6 +1,5 @@
 <template>
-    <AppFormDialog v-model="openModel" aria-labelledby="walk-in-title" aria-describedby="walk-in-trip"
-        :has-changes="hasChanges" :is-saving="isSaving">
+    <AppFormDialog v-model="openModel" aria-labelledby="walk-in-title" aria-describedby="walk-in-trip">
         <!-- The padding keeps the focused field above the total. -->
         <q-card class="full-width scroll-pb-14" style="max-width: 520px">
             <q-card-section class="pb-0!">
@@ -16,7 +15,7 @@
                 </div>
             </q-card-section>
 
-            <AppForm @submit="(event) => onSubmit(boardsByDefault, event)">
+            <AppForm :has-changes="hasChanges" :is-saving="isSaving" @submit="(event) => onSubmit(boardsByDefault, event)">
                 <!-- Quasar keeps room for an error under each field, so a small gap is enough. -->
                 <q-card-section class="column gap-1">
                     <AppTicketQuantityPicker
@@ -265,7 +264,7 @@ const [country, countryProps] = quasarField('country');
 
 const { hasChanges: hasTypedChanges, markUnchanged } = useFormBaseline(() => [
     ticketQuantities.value,
-    [contactName, contactEmail, contactPhone, country].map(({ value }) => cleanText(String(value ?? ''))),
+    [contactName, contactEmail, contactPhone, country].map(({ value }) => value),
 ]);
 /** Not in the baseline: a sync that brings a question changes nothing that staff typed. */
 const hasChanges = computed(

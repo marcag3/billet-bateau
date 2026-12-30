@@ -1,6 +1,6 @@
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { inject, nextTick, onBeforeUnmount, provide, ref, shallowReactive, watch, type InjectionKey } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from 'vue-router';
 import { isWritingLocally } from '../powersync/writes-in-progress';
 import { useConfirmDialog } from './useConfirmDialog';
 
@@ -81,20 +81,79 @@ export function useDiscardQuestion(unsaved: () => string[], isSaving: () => bool
     return { confirmDiscard };
 }
 
-/**
- * The same for a form in a page. Leaving the page asks by itself, with the Back button of the browser or of the phone
- * too. Whatever else closes the form has to wait for `confirmDiscard()`.
- */
-export function useUnsavedChanges(...form: Parameters<typeof useDiscardQuestion>) {
-    const { confirmDiscard } = useDiscardQuestion(...form);
+/** A form that `AppForm` shows, and that something around it closes. */
+export type OpenForm = {
+    hasChanges: () => boolean;
+    /** Its changes are being saved, or deleted. */
+    isSaving: () => boolean;
+};
 
-    onBeforeRouteLeave(confirmDiscard);
+type AskingParent = { follow: (form: OpenForm) => void };
+
+const askingParentKey: InjectionKey<AskingParent> = Symbol('asking parent');
+
+/** What staff gave up for a page change: two forms of the page would ask the same question one after the other. */
+const givenUp = new WeakMap<RouteLocationNormalized, string>();
+
+/**
+ * Asks before the page changes and loses what is typed, with the Back button of the browser or of the phone too. Whatever
+ * else closes the form has to wait for `confirmDiscard()`.
+ *
+ * Only for `AppForm`, which asks by itself, and for a dialog or a sheet around one: it then asks for the forms in it.
+ *
+ * @param text What would be lost.
+ * @param own What the forms do not tell. A dialog that closes keeps its form until it is out of view: `isOpen` says that
+ * nothing is left to lose in it.
+ */
+export function useUnsavedChanges(text: () => string, own: Partial<OpenForm> & { isOpen?: () => boolean } = {}) {
+    const forms = shallowReactive(new Set<Partial<OpenForm>>([own]));
+    provide(askingParentKey, {
+        follow: (form) => {
+            forms.add(form);
+            onBeforeUnmount(() => forms.delete(form));
+        },
+    });
+    const isSaving = (): boolean => [...forms].some((form) => form.isSaving?.() ?? false);
+    const hasChanges = (): boolean =>
+        (own.isOpen?.() ?? true) && [...forms].some((form) => form.hasChanges?.() ?? false);
+    const unsaved = (): string[] => (hasChanges() ? [text()] : []);
+    const { confirmDiscard } = useDiscardQuestion(unsaved, isSaving);
+
+    async function confirmLeaving(to: RouteLocationNormalized): Promise<boolean> {
+        // A page that just saved its form leaves at once, and the form learns it at the next tick.
+        await nextTick();
+        const [asked] = unsaved();
+        if (asked === undefined || asked === givenUp.get(to)) {
+            return true;
+        }
+        const isConfirmed = await confirmDiscard();
+        // Nothing is left when it was saved meanwhile, and nobody was asked.
+        const [lost] = unsaved();
+        if (isConfirmed && lost !== undefined) {
+            givenUp.set(to, lost);
+        }
+
+        return isConfirmed;
+    }
+
+    onBeforeRouteLeave(confirmLeaving);
     /** The same page for another day keeps its form, for another booking it does not. */
     onBeforeRouteUpdate((to, from) =>
         Object.keys(to.params).every((name) => String(to.params[name]) === String(from.params[name]))
             ? true
-            : confirmDiscard(),
+            : confirmLeaving(to),
     );
 
-    return { confirmDiscard };
+    return { confirmDiscard, isSaving };
+}
+
+/** For `AppForm`: the closest parent that asks does it for this form too, else the form asks by itself. */
+export function useFormInPage(form: OpenForm): void {
+    const parent = inject(askingParentKey, null);
+    if (parent === null) {
+        const { t } = useI18n();
+        useUnsavedChanges(() => t('unsavedChanges.form'), form);
+    } else {
+        parent.follow(form);
+    }
 }

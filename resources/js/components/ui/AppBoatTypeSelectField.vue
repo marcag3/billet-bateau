@@ -35,15 +35,14 @@
         </template>
     </AppSingleSelect>
 
-    <AppFormDialog v-model="boatTypeFormDialogOpen" aria-labelledby="boat-type-form-title"
-        :has-changes="formRef?.hasChanges ?? false" :is-saving="formRef?.isSaving ?? false">
+    <AppFormDialog v-model="boatTypeFormDialogOpen" aria-labelledby="boat-type-form-title">
         <q-card v-if="boatTypeFormDialogOpen" class="w-full md:w-[560px]">
             <q-card-section>
                 <h2 id="boat-type-form-title" class="text-h6 m-0">{{ boatTypeFormDialogTitle }}</h2>
                 <p v-if="boatTypeFormBoatTypeId !== null && deletionReason" class="text-body2 mt-2! mb-0!">{{ deletionReason }}</p>
             </q-card-section>
             <q-card-section>
-                <AppBoatTypeForm ref="formRef" :program-id="programId" :boat-type-id="boatTypeFormBoatTypeId"
+                <AppBoatTypeForm :program-id="programId" :boat-type-id="boatTypeFormBoatTypeId"
                     :initial-name="boatTypeFormInitialName"
                     @success="onBoatTypeFormSuccess" />
             </q-card-section>
@@ -96,8 +95,6 @@ const selectedOption = computed(() =>
 const selectedDeletionBlock = computed(() => selectedOption.value && deletionBlockOf(selectedOption.value.value));
 const deletionReason = computed(() => (selectedDeletionBlock.value ? t(selectedDeletionBlock.value) : undefined));
 const selectRef = useTemplateRef('selectRef');
-const formRef = useTemplateRef<InstanceType<typeof AppBoatTypeForm>>('formRef');
-
 const boatTypeFormDialogOpen = ref(false);
 const boatTypeFormBoatTypeId = ref<string | null>(null);
 const boatTypeFormInitialName = ref('');

@@ -1,5 +1,5 @@
 <template>
-    <AppForm @submit="submit">
+    <AppForm :has-changes="hasChanges" :is-saving="disabled" @submit="submit">
         <div class="column gap-4">
             <q-input
                 v-model="scheduledDepartureDate"
@@ -65,7 +65,7 @@ const props = defineProps<{
      * typed: give the form a `key` when it can move to another trip.
      */
     seed: Partial<TripUpsertFormValues> | null;
-    /** Disables fields (e.g. while a delete dialog action runs). */
+    /** While the trip is deleted. */
     disabled?: boolean;
     submitFn: (values: TripUpsertFormValues) => Promise<void>;
 }>();
@@ -116,8 +116,6 @@ const fieldsDisabled = computed(
 const { hasChanges } = useSavedValues(form, () => ({ id: "", values: { ...emptyValues(), ...props.seed } }), {
     asSaved: { ticketSetup: comparableTicketSetup },
 });
-
-defineExpose({ hasChanges, isSaving: isSubmitting });
 
 const submit = handleSubmit((values) => props.submitFn(values));
 </script>

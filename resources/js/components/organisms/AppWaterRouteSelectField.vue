@@ -45,8 +45,7 @@
         </template>
     </AppSingleSelect>
 
-    <AppFormDialog v-model="waterRouteFormDialogOpen" aria-labelledby="water-route-form-title"
-        :has-changes="formRef?.hasChanges ?? false" :is-saving="formRef?.isSaving ?? false">
+    <AppFormDialog v-model="waterRouteFormDialogOpen" aria-labelledby="water-route-form-title">
         <q-card v-if="waterRouteFormDialogOpen" style="min-width: 320px">
             <q-card-section>
                 <h2 id="water-route-form-title" class="text-h6 m-0">{{ waterRouteFormDialogTitle }}</h2>
@@ -54,7 +53,6 @@
             </q-card-section>
             <q-card-section>
                 <AppWaterRouteForm
-                    ref="formRef"
                     :program-id="programId"
                     :water-route-id="waterRouteFormWaterRouteId"
                     @success="onWaterRouteFormSuccess"
@@ -113,8 +111,6 @@ const deletionReason = computed(() =>
     selectedDeletionBlock.value ? t(selectedDeletionBlock.value) : undefined,
 );
 const selectRef = useTemplateRef("selectRef");
-const formRef = useTemplateRef<InstanceType<typeof AppWaterRouteForm>>("formRef");
-
 const waterRouteFormDialogOpen = ref(false);
 const waterRouteFormWaterRouteId = ref<string | null>(null);
 

@@ -60,7 +60,7 @@
             </div>
         </template>
 
-        <AppForm class="column gap-4" @submit="submitLogin">
+        <AppForm has-changes="not-asked" class="column gap-4" @submit="submitLogin">
             <q-input
                 v-model="email"
                 v-bind="emailProps"

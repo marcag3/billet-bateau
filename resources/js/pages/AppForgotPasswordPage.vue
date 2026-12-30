@@ -20,7 +20,7 @@
         </template>
 
         <template v-else>
-            <AppForm class="column gap-4" @submit="submitForgotPassword">
+            <AppForm has-changes="not-asked" class="column gap-4" @submit="submitForgotPassword">
                 <q-input
                     v-model="email"
                     v-bind="emailProps"

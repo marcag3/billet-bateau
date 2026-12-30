@@ -17,10 +17,10 @@ import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 const props = defineProps<{
     /** The id of its title. */
     ariaLabelledby: string;
-    /** Whether the form differs from its first values: from `useSavedValues()` or `useFormBaseline()`. */
-    hasChanges: boolean;
+    /** For a content without `AppForm`, which tells both by itself. */
+    hasChanges?: boolean;
     /** It stays open meanwhile. */
-    isSaving: boolean;
+    isSaving?: boolean;
     /** For one that belongs to its page, once nothing is left to lose. Otherwise the page or the form decides. */
     closesOnRouteChange?: boolean;
     maximized?: boolean;
@@ -32,13 +32,14 @@ const isOpen = defineModel<boolean>({ required: true });
 
 const { t } = useI18n();
 
-const { confirmDiscard } = useUnsavedChanges(
-    () => (isOpen.value && props.hasChanges ? [t('unsavedChanges.form')] : []),
-    () => props.isSaving,
-);
+const { confirmDiscard, isSaving: isFormSaving } = useUnsavedChanges(() => t('unsavedChanges.form'), {
+    isOpen: () => isOpen.value === true,
+    hasChanges: () => props.hasChanges,
+    isSaving: () => props.isSaving,
+});
 
 async function onOpenUpdate(open: boolean): Promise<void> {
-    if (open || (!props.isSaving && (await confirmDiscard()))) {
+    if (open || (!isFormSaving() && (await confirmDiscard()))) {
         isOpen.value = open;
     }
 }

@@ -5,7 +5,7 @@
         :back-label="t('programsControlAdmin.backToVoyages')"
     >
         <AppCardSection :label="t('programsControlAdmin.voyageDetails')">
-            <AppForm @submit="submit">
+            <AppForm :has-changes="hasChanges" @submit="submit">
                 <div class="column gap-4">
                     <AppSingleSelect
                         v-model="tripId"
@@ -66,7 +66,9 @@ import { useProgramTripSelectOptions } from '../composables/useProgramTripSelect
 import { useProgramWaterRoutes } from '../composables/useProgramWaterRoutes';
 import { useOnWaterVoyages } from '../composables/useOnWaterVoyages';
 import { useChangeAnnouncement } from '../composables/useChangeAnnouncement';
+import { useFormBaseline } from '../composables/useFormBaseline';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
+import { inAnyOrder } from '../utilities/in-any-order';
 import AppEntityCreatePageLayout from '../layouts/AppEntityCreatePageLayout.vue';
 import AppMultiSelect from '../components/molecules/AppMultiSelect.vue';
 import AppSingleSelect from '../components/molecules/AppSingleSelect.vue';
@@ -86,7 +88,7 @@ const programId = computed(() => String(route.params.programId ?? '').trim());
 const backTo = computed(() => controlContextNamedRoute(route, 'control.voyages.list'));
 
 const schema = computed(() => createVoyageAdminFormSchema(t, { isTripRequired: true }));
-const { handleSubmit, defineField, isSubmitting, setFieldValue } =
+const { handleSubmit, defineField, isSubmitting, setFieldValue, resetForm, values: typed } =
     useForm<VoyageAdminFormValues>({
         validationSchema: schema,
         initialValues: {
@@ -145,6 +147,12 @@ const guideOptions = computed(() =>
     })) ?? null,
 );
 
+const { hasChanges } = useFormBaseline(() => ({
+    ...typed,
+    boatIds: inAnyOrder(typed.boatIds),
+    guideIds: inAnyOrder(typed.guideIds),
+}));
+
 const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
     await saveAndAnnounce(
         async () => {
@@ -163,6 +171,7 @@ const submit = handleSubmit(async (values: VoyageAdminFormValues) => {
                     guideIds: values.guideIds,
                 },
             );
+            resetForm();
             await router.push(
                 controlContextNamedRoute(route, 'control.voyages.edit', {
                     voyageId: saved.value,

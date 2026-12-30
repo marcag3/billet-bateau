@@ -1,5 +1,5 @@
 <template>
-    <AppForm @submit="emit('submit', editingSlotId !== null)">
+    <AppForm :has-changes="hasChanges" :is-saving="isSavingSlot || isDeletingSlot" @submit="emit('submit', editingSlotId !== null)">
         <div class="column gap-4">
             <q-input
                 ref="slotDepartureTimeInputRef"
@@ -125,6 +125,7 @@ import AppTicketSetupFields from "./AppTicketSetupFields.vue";
 
 const props = defineProps<{
     modelValue: SlotFormState;
+    hasChanges: boolean;
     /** Null for a new slot. */
     savedTicketSetup: TicketSetupFormState | null;
     savedInternalNotes: string;

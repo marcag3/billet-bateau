@@ -2,8 +2,6 @@
     <AppFormDialog
         v-model="dialogModel"
         aria-labelledby="ticket-type-form-title"
-        :has-changes="formRef?.hasChanges ?? false"
-        :is-saving="formRef?.isSaving ?? false"
         @hide="onDialogHide"
     >
         <q-card
@@ -31,7 +29,6 @@
 
             <q-card-section>
                 <AppTicketTypeForm
-                    ref="formRef"
                     :seed="formSeed"
                     :reference-ticket-type-options="referenceTicketTypeOptions"
                     :editing-ticket-type-id="editingId"
@@ -61,7 +58,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
@@ -90,7 +87,6 @@ const referenceTicketTypeOptions = computed(() => {
 });
 
 const dialogModel = ref(false);
-const formRef = useTemplateRef<InstanceType<typeof AppTicketTypeForm>>("formRef");
 const modalMode = ref<"create" | "edit">("create");
 const editingId = ref("");
 const formSeed = ref<Partial<TicketTypeFormValues> | null>(null);

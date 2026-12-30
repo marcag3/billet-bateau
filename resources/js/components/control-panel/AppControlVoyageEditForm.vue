@@ -14,7 +14,7 @@
                 {{ t('programsControlAdmin.cancellationReason', { reason: currentVoyage.cancellation_reason }) }}
             </p>
 
-            <AppForm @submit="submit">
+            <AppForm :has-changes="hasTypedChanges || hasChangedTimes" :is-saving="isDeleting" @submit="submit">
                 <div class="column gap-4">
                     <AppSingleSelect
                         v-model="tripId"
@@ -453,10 +453,6 @@ const { hasChanges: hasChangedTimes, changesOf: changedTimesOf } = useFollowedRo
     },
     { isLocked: () => !timestampsEditable.value },
 );
-
-const hasChanges = computed(() => hasTypedChanges.value || hasChangedTimes.value);
-
-defineExpose({ hasChanges, isSaving: computed(() => isSubmitting.value || isDeleting.value) });
 
 const selectedTrip = computed(
     () => tripRows.value?.find((trip) => String(trip.id) === String(tripId.value ?? '').trim()) ?? null,

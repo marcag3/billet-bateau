@@ -62,7 +62,6 @@ import { describeError } from "../utilities/describe-error";
 import { withControlDayView } from "../utilities/control-context-route";
 import { programBannerPreviewUrlFromObjectKey } from "../utilities/program-banner-url";
 import { parseProgramBookingQuestions } from "../utilities/program-booking-questions";
-import { UserFacingError } from "../utilities/user-facing-error";
 import AppPageHeader from "../components/ui/AppPageHeader.vue";
 import AppAlertBanner from "../components/ui/AppAlertBanner.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
@@ -151,12 +150,13 @@ function onBannerUploaded(publicUrl: string): void {
 async function onUpdateProgram({
     values,
     bookingQuestions,
-}: ProgramFormSubmitPayload): Promise<string> {
+}: ProgramFormSubmitPayload): Promise<string | null> {
     errorMessage.value = "";
 
     const id = programId.value;
     if (id.length === 0 || showNotFound.value) {
-        throw new UserFacingError(t("programsEdit.notFound"));
+        errorMessage.value = () => t("programsEdit.notFound");
+        return null;
     }
 
     try {
@@ -175,7 +175,7 @@ async function onUpdateProgram({
         return id;
     } catch (error) {
         errorMessage.value = () => describeError(error, t("programsEdit.errorGeneric"));
-        throw error;
+        return null;
     }
 }
 

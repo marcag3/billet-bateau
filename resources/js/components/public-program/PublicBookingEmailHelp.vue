@@ -1,6 +1,6 @@
 <template>
     <div class="column gap-2">
-        <AppForm v-if="isCorrecting" class="column gap-2 text-left"
+        <AppForm v-if="isCorrecting" has-changes="not-asked" class="column gap-2 text-left"
             @submit="onCorrect">
             <!-- Read-only rather than disabled while it is sent: the focus stays. -->
             <q-input ref="inputRef" v-model="newEmail" v-bind="{ ...newEmailProps, 'aria-required': 'true' }" outlined

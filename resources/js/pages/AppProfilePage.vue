@@ -14,7 +14,7 @@
 
         <template v-else-if="isProfileKnown">
             <AppCardSection :label="t('profile.profileSection')">
-                <AppForm @submit="submitProfile">
+                <AppForm :has-changes="profileMeta.dirty" @submit="submitProfile">
                     <div class="column gap-4">
                         <q-input
                             v-model="profileName"
@@ -68,7 +68,7 @@
 
             <div class="mt-4">
                 <AppCardSection :label="t('profile.passwordSection')">
-                    <AppForm @submit="submitPassword">
+                    <AppForm :has-changes="passwordMeta.dirty" @submit="submitPassword">
                         <div class="column gap-4">
                             <q-input
                                 v-model="currentPassword"
@@ -217,6 +217,7 @@ const {
     handleSubmit: handlePasswordSubmit,
     defineField: definePasswordField,
     isSubmitting: isPasswordSubmitting,
+    meta: passwordMeta,
     resetForm: resetPasswordForm,
 } = useForm<ChangePasswordFormValues>({
     validationSchema: passwordValidationSchema,

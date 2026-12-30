@@ -53,7 +53,7 @@ describe('AppImageUploadField', () => {
     ): VueWrapper<InstanceType<typeof AppImageUploadField>> {
         const props = { label: 'Upload', presignUrl: '/api/presign', croppable: false, ...extraProps };
         wrapper = mount(AppForm, {
-            props: { onSubmit: save },
+            props: { hasChanges: 'not-asked', onSubmit: save },
             slots: { default: () => h(AppImageUploadField, props) },
             global: {
                 plugins: [[Quasar, { lang }]],

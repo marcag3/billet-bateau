@@ -2,8 +2,6 @@
     <AppFormDialog
         v-model="dialogModel"
         aria-labelledby="guide-form-title"
-        :has-changes="formRef?.hasChanges ?? false"
-        :is-saving="formRef?.isSaving ?? false"
         @hide="onDialogHide"
     >
         <q-card
@@ -30,7 +28,7 @@
             </q-card-section>
 
             <q-card-section>
-                <AppGuideForm :key="editingId" ref="formRef" :seed="formSeed" :submit-fn="onSubmitGuide">
+                <AppGuideForm :key="editingId" :seed="formSeed" :submit-fn="onSubmitGuide">
                     <template #actions="{ isSubmitting: formSubmitting }">
                         <div class="row justify-end gap-2 mt-4">
                             <q-btn
@@ -55,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, useTemplateRef } from "vue";
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
@@ -73,7 +71,6 @@ const powersync = getAppPowerSyncContext();
 const { saveAndAnnounce } = useChangeAnnouncement();
 
 const dialogModel = ref(false);
-const formRef = useTemplateRef<InstanceType<typeof AppGuideForm>>("formRef");
 const modalMode = ref<"create" | "edit">("create");
 const editingId = ref("");
 const formSeed = ref<Partial<GuideFormValues> | null>(null);

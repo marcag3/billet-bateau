@@ -2,8 +2,6 @@
     <AppFormDialog
         v-model="dialogModel"
         aria-labelledby="product-form-title"
-        :has-changes="formRef?.hasChanges ?? false"
-        :is-saving="formRef?.isSaving ?? false"
         @hide="onDialogHide"
     >
         <q-card
@@ -31,7 +29,6 @@
 
             <q-card-section>
                 <AppProductForm
-                    ref="formRef"
                     :program-id="activeProgramId"
                     :seed="formSeed"
                     :persisted-product-id="editingId"
@@ -63,7 +60,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ulid } from "ulid";
 import AppFormDialog from "../molecules/AppFormDialog.vue";
@@ -81,7 +78,6 @@ const powersync = getAppPowerSyncContext();
 const { saveAndAnnounce } = useChangeAnnouncement();
 
 const dialogModel = ref(false);
-const formRef = useTemplateRef<InstanceType<typeof AppProductForm>>("formRef");
 const modalMode = ref<"create" | "edit">("create");
 const editingId = ref("");
 const existingBannerKey = ref<string | null>(null);

@@ -5,7 +5,7 @@
             <q-card-section class="pb-0!">
                 <h2 id="booking-ticket-title" class="text-h6 m-0">{{ title }}</h2>
             </q-card-section>
-            <AppForm @submit="onSubmit">
+            <AppForm :has-changes="hasChanges" :is-saving="submitting" @submit="onSubmit">
                 <!-- Quasar keeps room for an error under each field, so a small gap is enough. -->
                 <q-card-section class="column gap-1">
                     <AppSingleSelect
@@ -100,10 +100,7 @@ const hasChanges = computed(() =>
     ),
 );
 
-const { confirmDiscard } = useUnsavedChanges(
-    () => (props.open && hasChanges.value ? [t('unsavedChanges.ticket')] : []),
-    () => props.submitting,
-);
+const { confirmDiscard } = useUnsavedChanges(() => t('unsavedChanges.ticket'), { isOpen: () => props.open });
 
 watch(
     () => props.open,

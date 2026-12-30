@@ -1,5 +1,5 @@
 <template>
-    <AppForm @submit="submit">
+    <AppForm :has-changes="hasTypedChanges || (bannerUploadField?.hasPendingSelection ?? false)" @submit="submit">
         <div class="column gap-4">
             <q-input v-model="name" v-bind="nameProps" outlined :label="t('productsList.name')"
                 :disable="fieldsDisabled" />
@@ -142,11 +142,6 @@ async function onRemovePersistedBanner(): Promise<void> {
         isClearingBanner.value = false;
     }
 }
-
-defineExpose({
-    hasChanges: computed(() => hasTypedChanges.value || (bannerUploadField.value?.hasPendingSelection ?? false)),
-    isSaving: isSubmitting,
-});
 
 const submit = handleSubmit(async (values) => {
     const productId = await props.submitFn(values);

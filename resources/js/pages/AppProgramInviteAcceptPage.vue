@@ -49,7 +49,7 @@
                 </div>
             </AppAlertBanner>
 
-            <AppForm
+            <AppForm has-changes="not-asked"
                 v-else-if="!authStore.isAuthenticated"
                 class="column gap-4"
                 @submit="acceptAsGuest"
@@ -97,7 +97,7 @@
                 />
             </AppForm>
 
-            <AppForm v-else class="column gap-4" @submit="acceptAuthenticated">
+            <AppForm v-else has-changes="not-asked" class="column gap-4" @submit="acceptAuthenticated">
                 <AppSubmitButton
                     class="full-width"
                     :label="t('programsInvite.acceptButton')"

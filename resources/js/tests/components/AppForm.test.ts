@@ -28,7 +28,7 @@ function openForm(values: { name?: string; email?: string } = {}, attachTo: HTML
                 required, refused, isDisabled, submit, sendOtherwise, refuse,
             }),
             template: `
-                <AppForm @submit="submit" @refused="refuse">
+                <AppForm has-changes="not-asked" @submit="submit" @refused="refuse">
                     <q-input v-model="name" label="Name" :rules="[required]" :disable="isDisabled" />
                     <q-input v-model="email" label="Email" type="email" :rules="[required]" :disable="isDisabled"
                         :error="refused.email ? true : undefined" :error-message="refused.email" />

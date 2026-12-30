@@ -1,5 +1,5 @@
 <template>
-    <AppForm @submit="submit" @refused="openAddressToCorrect">
+    <AppForm :has-changes="hasChanges" @submit="submit" @refused="openAddressToCorrect">
         <div class="column gap-4">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -158,7 +158,8 @@ const props = withDefaults(
         bookingQuestionSeed?: string[] | null;
         existingBannerUrl?: string;
         disabled?: boolean;
-        submitFn: (payload: ProgramFormSubmitPayload) => Promise<string>;
+        /** Resolves to null when it refused, which it says. */
+        submitFn: (payload: ProgramFormSubmitPayload) => Promise<string | null>;
     }>(),
     {
         programId: "",
@@ -241,17 +242,18 @@ const fieldsDisabled = computed(
     () => Boolean(props.disabled) || isSubmitting.value,
 );
 
-useSavedValues(
+/** A new program has its first values for a row. */
+const { hasChanges: hasTypedChanges } = useSavedValues<ProgramCreateFormValues | ProgramEditFormValues>(
     form,
-    () => (isEditMode && props.seed !== null ? { id: props.programId, values: props.seed } : null),
+    () => {
+        const values = isEditMode ? props.seed : createEmptyProgramCreateFormValues();
+        return values && { id: props.programId, values };
+    },
     { onReset: () => imageUploadField.value?.clearSelection() },
 );
 
-useFollowedRow(
-    () =>
-        isEditMode && props.seed !== null
-            ? { id: props.programId, values: { questions: props.bookingQuestionSeed ?? [] } }
-            : null,
+const { hasChanges: hasChangedQuestions } = useFollowedRow(
+    () => (isEditMode && props.seed === null ? null : { id: props.programId, values: { questions: props.bookingQuestionSeed ?? [] } }),
     {
         read: () => bookingQuestionRows.value,
         write: ({ questions }, kept) => {
@@ -261,6 +263,10 @@ useFollowedRow(
         isSaving: isSubmitting,
     },
     { asSaved: { questions: parseBookingQuestionsInput } },
+);
+
+const hasChanges = computed(
+    () => hasTypedChanges.value || hasChangedQuestions.value || (imageUploadField.value?.hasPendingSelection ?? false),
 );
 
 async function finalizeBannerAfterPersistence(programId: string): Promise<void> {
@@ -300,15 +306,20 @@ function openAddressToCorrect(): void {
 async function save(values: ProgramCreateFormValues | ProgramEditFormValues): Promise<void> {
     const bookingQuestions = parseBookingQuestionsInput(bookingQuestionRows.value);
     const programId = await props.submitFn({ values, bookingQuestions });
+    if (programId === null) {
+        return;
+    }
     try {
         await finalizeBannerAfterPersistence(programId);
     } catch (error) {
         notifyError(error, t("programsCreate.bannerUploadFailed"));
     }
+    if (!isEditMode) {
+        // The program exists: nothing is left to lose when its page changes.
+        form.resetForm();
+        bookingQuestionRows.value = [""];
+        imageUploadField.value?.clearSelection();
+    }
     emit("submitted", programId);
 }
-
-defineExpose({
-    clearImageSelection: () => imageUploadField.value?.clearSelection(),
-});
 </script>

@@ -33,7 +33,7 @@
                 <p class="text-body2 text-grey-9">
                     {{ t("programsMembers.inviteSectionSubtitle") }}
                 </p>
-                <AppForm class="column gap-4" @submit="onInviteSubmit">
+                <AppForm :has-changes="inviteMeta.dirty" class="column gap-4" @submit="onInviteSubmit">
                     <AppAlertBanner v-if="inviteError.length > 0" variant="error">
                         {{ inviteError }}
                     </AppAlertBanner>
@@ -279,6 +279,7 @@ const {
     handleSubmit,
     defineField,
     isSubmitting: isInviting,
+    meta: inviteMeta,
     resetForm,
 } = useForm<ForgotPasswordFormValues>({
     validationSchema: computed(() => createForgotPasswordFormSchema(t)),

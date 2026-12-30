@@ -1,5 +1,5 @@
 <template>
-    <AppForm class="p-4" @submit="onSubmit">
+    <AppForm has-changes="not-asked" class="p-4" @submit="onSubmit">
         <q-card v-if="hasProductSummary" flat bordered class="mb-4">
             <q-img v-if="productBannerUrl != null" :src="productBannerUrl" :alt="productName ?? ''" height="180px"
                 fit="cover" />

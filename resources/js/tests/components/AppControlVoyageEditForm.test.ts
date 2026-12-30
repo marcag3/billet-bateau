@@ -10,6 +10,7 @@ import type { ControlPanelTripCardModel } from '../../composables/useControlPane
 import { readyCollection, writeLocally } from '../../powersync/local-writes';
 import { button, question } from '../mocks/dialogs';
 import { saveAction } from '../mocks/in-memory-transactor';
+import { hasChanges } from '../mocks/form-changes';
 import { loadingCollection, localCollection } from '../mocks/local-collection';
 import { cardSeats } from '../mocks/card-seats';
 import { powerSyncContext } from '../mocks/powersync-context';
@@ -212,13 +213,13 @@ describe('AppControlVoyageEditForm on a device in Tokyo', () => {
     it('has changes only while a time is not the saved one', async () => {
         mocks.programTimezone = ref('America/Toronto');
         const form = await mountForm({ scheduled_departure_at: '2026-06-15T18:00:42.000Z' });
-        expect(form.vm.hasChanges).toBe(false);
+        expect(hasChanges(form)).toBe(false);
 
         for (const typed of ['2026-06-15T09:45', '']) {
             await timeInputs(form).scheduled.setValue(typed);
-            expect(form.vm.hasChanges).toBe(true);
+            expect(hasChanges(form)).toBe(true);
             await timeInputs(form).scheduled.setValue('2026-06-15T14:00');
-            expect(form.vm.hasChanges).toBe(false);
+            expect(hasChanges(form)).toBe(false);
         }
     });
 
@@ -230,11 +231,11 @@ describe('AppControlVoyageEditForm on a device in Tokyo', () => {
             return { value: undefined, actionIds: [] };
         });
         await chooseBoats(form, ['boat-1']);
-        expect(form.vm.hasChanges).toBe(true);
+        expect(hasChanges(form)).toBe(true);
 
         await save(form);
 
-        await vi.waitFor(() => expect(form.vm.hasChanges).toBe(false));
+        await vi.waitFor(() => expect(hasChanges(form)).toBe(false));
     });
 });
 
@@ -278,7 +279,7 @@ describe('AppControlVoyageEditForm when another device changes the voyage', () =
 
         expect(boatSelect(form).props('modelValue')).toEqual(['boat-1']);
         expect(timeInputs(form).scheduled.element.value).toBe('2026-06-15T14:00');
-        expect(form.vm.hasChanges).toBe(false);
+        expect(hasChanges(form)).toBe(false);
     });
 });
 

@@ -151,7 +151,7 @@ it.each([
     { place: 'in a form that decides about the missing rows', isInForm: true, props: { options: routes, missingLabel: '', allowsMissing: true } },
 ])('keeps no room for an error that never comes: $place', ({ isInForm, props }) => {
     const select = () => h(AppSingleSelect, { modelValue: 'gone', label: 'Parcours', ...props } as never);
-    const wrapper = mount(() => (isInForm ? h(AppForm, { onSubmit: () => {} }, select) : select()), {
+    const wrapper = mount(() => (isInForm ? h(AppForm, { hasChanges: 'not-asked', onSubmit: () => {} }, select) : select()), {
         global: { plugins: [[Quasar, quasarOptions], i18n] },
     });
 

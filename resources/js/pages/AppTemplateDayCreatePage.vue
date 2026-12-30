@@ -4,7 +4,7 @@
 
 
         <AppCardSection :label="t('templateDaysList.addNew')">
-            <AppForm @submit="submit">
+            <AppForm :has-changes="hasChanges" @submit="submit">
                 <div class="column gap-4">
                     <q-input v-model="name" v-bind="nameProps" outlined :label="t('templateDaysList.name')"
                         :disable="isSubmitting" />
@@ -27,6 +27,7 @@ import {
 } from "../models/template-days/template-days.validation";
 import { createQuasarFieldBinder } from "../validation/quasar-vee-fields";
 import { useChangeAnnouncement } from "../composables/useChangeAnnouncement";
+import { useFormBaseline } from "../composables/useFormBaseline";
 import AppEntityCreatePageLayout from "../layouts/AppEntityCreatePageLayout.vue";
 import AppCardSection from "../components/ui/AppCardSection.vue";
 import AppForm from "../components/ui/AppForm.vue";
@@ -43,16 +44,19 @@ const backTo = computed(() => ({
     params: { programId: programId.value },
 }));
 
-const { handleSubmit, defineField, isSubmitting } = useForm<TemplateDayFormValues>({
+const { handleSubmit, defineField, isSubmitting, resetForm, values: typed } = useForm<TemplateDayFormValues>({
     validationSchema: computed(() => createTemplateDayFormSchema(t)),
     initialValues: { name: "" },
 });
 const [name, nameProps] = createQuasarFieldBinder(defineField)("name");
 
+const { hasChanges } = useFormBaseline(() => typed);
+
 const submit = handleSubmit(async (values) => {
     await saveAndAnnounce(
         async () => {
             const saved = await createTemplateDayRow(values);
+            resetForm();
             await router.push({
                 name: "template-days.edit",
                 params: { programId: programId.value, templateDayId: saved.value },

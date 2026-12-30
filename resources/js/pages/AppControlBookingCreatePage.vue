@@ -5,7 +5,7 @@
         :back-label="t('programsControlAdmin.backToBookings')"
     >
         <AppCardSection :label="t('programsControlAdmin.bookingDetails')">
-            <AppForm @submit="onSubmit" @refused="wasSubmitted = true">
+            <AppForm :has-changes="hasChanges" @submit="onSubmit" @refused="wasSubmitted = true">
                 <div class="column gap-4">
                     <AppSingleSelect
                         v-model="tripId"
@@ -99,6 +99,8 @@ import { useProgramTicketTypes } from '../composables/useProgramTicketTypes';
 import { useProgramTripSelectOptions } from '../composables/useProgramTripSelectOptions';
 import { useTripSeats } from '../composables/useTripSeats';
 import { useChangeAnnouncement } from '../composables/useChangeAnnouncement';
+import { useFormBaseline } from '../composables/useFormBaseline';
+import { cleanText } from '../utilities/clean-text';
 import { controlContextNamedRoute } from '../utilities/control-context-route';
 import { parseProgramBookingQuestions } from '../utilities/program-booking-questions';
 import { parseTripTicketConstraints } from '../utilities/trip-ticket-constraints';
@@ -126,7 +128,7 @@ const programId = computed(() => String(route.params.programId ?? '').trim());
 const backTo = computed(() => controlContextNamedRoute(route, 'control.bookings.list'));
 
 const schema = computed(() => createBookingAdminFormSchema(t));
-const { handleSubmit, defineField, isSubmitting, resetForm } = useForm<BookingAdminFormValues>({
+const { handleSubmit, defineField, isSubmitting, resetForm, values: typed } = useForm<BookingAdminFormValues>({
     validationSchema: schema,
     initialValues: {
         tripId: '',
@@ -173,6 +175,10 @@ const program = useProgram(powersync.activeProgramIdRef);
 const bookingQuestions = computed(() => parseProgramBookingQuestions(program.value?.booking_questions));
 
 const { answersByQuestion, customAnswers, answerValidation } = useBookingCustomAnswers(bookingQuestions);
+
+const { hasChanges: hasTypedFields } = useFormBaseline(() => typed);
+/** Not in the baseline: a sync that brings a question changes nothing that staff typed. */
+const hasChanges = computed(() => hasTypedFields.value || customAnswers.value.some((answer) => cleanText(answer) !== ''));
 
 const { data: ticketTypesRaw } = useProgramTicketTypes(powersync.activeProgramIdRef);
 
@@ -237,16 +243,16 @@ async function createBooking(
         return;
     }
 
+    // The booking exists: sending the same form again would create a second one.
+    resetForm();
+    answersByQuestion.value = {};
+    wasSubmitted.value = false;
     try {
         await router.push(
             controlContextNamedRoute(route, 'control.bookings.edit', { bookingId: booking.bookingId }),
         );
     } catch (error) {
         console.error('The sheet of the new booking did not open:', error);
-        // The booking exists: sending the same form again would create a second one.
-        resetForm();
-        answersByQuestion.value = {};
-        wasSubmitted.value = false;
     }
 }
 </script>

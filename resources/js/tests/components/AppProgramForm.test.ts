@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { Quasar } from 'quasar';
+import type { SetupContext } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
@@ -11,6 +12,7 @@ import { quasarOptions } from '../../quasar.options';
 import { uploadImageViaPresignedPut } from '../../utilities/image-uploader';
 import fr from '../../utilities/locales/fr';
 import { button, settleDialogs } from '../mocks/dialogs';
+import { hasChanges } from '../mocks/form-changes';
 import { powerSyncContext } from '../mocks/powersync-context';
 
 vi.mock('../../powersync/app-powersync.runtime', () => ({
@@ -35,7 +37,12 @@ const ADD_STOPPED = '20 questions au maximum : retirez-en une pour en ajouter un
 
 const questions = (count: number): string[] => Array.from({ length: count }, (_, index) => `Question no ${index + 1} ?`);
 
-async function mountForm(savedQuestions: string[] | null = null, savedDescription = '', savedTimezone = 'America/Toronto') {
+async function mountForm(
+    savedQuestions: string[] | null = null,
+    savedDescription = '',
+    savedTimezone = 'America/Toronto',
+    stubs: Record<string, object> = {},
+) {
     const submitFn = vi.fn().mockResolvedValue('program-1');
     const wrapper = mount(AppProgramForm, {
         attachTo: document.body,
@@ -58,7 +65,7 @@ async function mountForm(savedQuestions: string[] | null = null, savedDescriptio
                       bookingQuestionSeed: savedQuestions,
                   }),
         },
-        global: { plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })] },
+        global: { stubs, plugins: [[Quasar, quasarOptions], createI18n({ legacy: false, locale: 'fr', messages: { fr } })] },
     });
     await flushPromises();
 
@@ -358,4 +365,27 @@ describe('the image of a program', () => {
         expect(submitFn).toHaveBeenCalledOnce();
         expect(wrapper.text()).not.toContain(fr.imageUploadField.invalidType);
     });
+});
+
+it.each([{ mode: 'a new program', saved: null }, { mode: 'a saved one', saved: ['Repas ?'] }])(
+    'has something to lose with a question alone, in $mode',
+    async ({ saved }) => {
+        const { wrapper } = await mountForm(saved);
+        expect(hasChanges(wrapper)).toBe(false);
+
+        const input = questionInputs(wrapper)[0]!;
+        const first = input.element.value;
+        await input.setValue('Allergies ?');
+        expect(hasChanges(wrapper)).toBe(true);
+
+        await input.setValue(first);
+        expect(hasChanges(wrapper)).toBe(false);
+    },
+);
+
+it('has something to lose with an image alone', async () => {
+    const field = { template: '<div />', setup: (_props: object, { expose }: SetupContext) => expose({ hasPendingSelection: true }) };
+    const { wrapper } = await mountForm(null, '', 'America/Toronto', { AppImageUploadField: field });
+
+    expect(hasChanges(wrapper)).toBe(true);
 });
