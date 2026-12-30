@@ -1,3 +1,4 @@
+import { SyncStreamConnectionMethod, WebStreamingSyncImplementation } from '@powersync/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { letGoOfSyncWhenTaken, takeSyncOnScreen, TURN_CHECK_MS } from '../../powersync/sync-turn';
 import { createLockManager } from '../mocks/lock-manager';
@@ -7,29 +8,34 @@ const SYNC_LOCK = 'streaming-sync-sync-app.db';
 let locks: ReturnType<typeof createLockManager>;
 let closing: AbortController;
 
+const pageOf = ({ isHidden }: { isHidden: boolean }) =>
+    Object.assign(new EventTarget(), { hidden: isHidden }) as unknown as Document & { hidden: boolean };
+
 /** The tests run in one page, so each tab has its own document and its own locks. */
-function openTab(id: string, { isHidden = false } = {}) {
-    const page = Object.assign(new EventTarget(), { hidden: isHidden }) as unknown as Document & { hidden: boolean };
+function openTab(id: string, { isHidden = false, lockName = 'streaming-sync', canListLocks = true } = {}) {
+    const page = pageOf({ isHidden });
     const tabLocks = locks.tab(id);
+    const givenLocks = canListLocks ? tabLocks : ({ request: tabLocks.request } as LockManager);
     const statuses: unknown[] = [];
     const steps: string[] = [];
     let endIteration: () => void = () => undefined;
     let iterations = 0;
+    let isAwake: Promise<void> = Promise.resolve();
 
     /** What PowerSync does in a tab, until it is told to stop. */
     const sync = {
-        options: { adapter: { control: async (step: string, _payload: never) => String(steps.push(step)) } },
+        webOptions: { adapter: { control: async (step: string, _payload: never) => String(steps.push(step)) } },
         updateSyncStatus: (status: unknown) => void statuses.push(status),
         obtainLock: ({ type, callback, signal }: { type: string; callback: () => Promise<unknown>; signal?: AbortSignal }) =>
-            tabLocks.request(`streaming-sync-${type}-app.db`, { signal }, callback) as Promise<unknown>,
+            tabLocks.request(`${lockName}-${type}-app.db`, { signal }, callback).finally(() => isAwake) as Promise<unknown>,
     };
-    letGoOfSyncWhenTaken(sync, 'app.db', closing.signal, { page, locks: tabLocks });
-    takeSyncOnScreen('app.db', closing.signal, { page, locks: tabLocks });
+    letGoOfSyncWhenTaken(sync as unknown as WebStreamingSyncImplementation, 'app.db', closing.signal, { page, locks: givenLocks });
+    takeSyncOnScreen('app.db', closing.signal, { page, locks: givenLocks });
 
     return {
         statuses,
         steps,
-        step: (name: string) => sync.options.adapter.control(name, null as never),
+        step: (name: string) => sync.webOptions.adapter.control(name, null as never),
         sync,
         iterationCount: () => iterations,
         /** Asks for its turn to sync, and holds it until `stop()`. */
@@ -44,6 +50,10 @@ function openTab(id: string, { isHidden = false } = {}) {
                 },
             }),
         stop: () => endIteration(),
+        /** Until it wakes up, it hears of nothing, such as the loss of its lock. */
+        sleep: () => {
+            isAwake = new Promise(() => undefined);
+        },
         show: (isShown: boolean) => {
             page.hidden = !isShown;
             page.dispatchEvent(new Event('visibilitychange'));
@@ -68,6 +78,7 @@ beforeEach(() => {
 
 afterEach(() => {
     closing.abort();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
 });
 
@@ -177,12 +188,12 @@ describe('a tab that lost its turn', () => {
 
     it('writes nothing more when it wakes up, even before it hears that it lost its turn', async () => {
         const first = openTab('first');
-        // Asleep, it hears of nothing: neither of its lock nor of the lines of the server.
-        void first.sync.obtainLock({ type: 'crud', callback: () => new Promise(() => undefined) });
-        await locks.tab('second').request(SYNC_LOCK, {}, () => undefined);
-        void locks.tab('second').request(SYNC_LOCK, {}, () => new Promise(() => undefined));
+        void first.connect();
         await settle();
         first.show(false);
+        first.sleep();
+        void openTab('second').connect();
+        await vi.advanceTimersByTimeAsync(TURN_CHECK_MS);
         first.show(true);
 
         await expect(first.step('line_text')).rejects.toThrow('Another tab');
@@ -226,4 +237,62 @@ describe('a tab that lost its turn', () => {
 
         await expect(sync.obtainLock({ type: 'sync', callback: () => Promise.reject(failure) })).rejects.toBe(failure);
     });
+});
+
+describe('a tab that went behind and comes back', () => {
+    it.each([
+        ['the lock has another name since an update of PowerSync', { lockName: 'renamed' }],
+        ['the browser cannot list the locks', { canListLocks: false }],
+    ])('syncs on like before when %s', async (_case, setting) => {
+        const first = openTab('first', setting);
+        void first.connect();
+        await settle();
+        first.show(false);
+        await first.step('line_text');
+        first.show(true);
+        await first.step('line_text');
+        first.sync.updateSyncStatus('connected');
+
+        expect(first.steps).toEqual(['line_text', 'line_text']);
+        expect(first.statuses).toEqual(['connected']);
+        expect(first.iterationCount()).toBe(1);
+    });
+});
+
+// An update of PowerSync may change what this relies on without a word: the name of its lock, and what it does of
+// `immediateRestart`.
+it('goes to the tab on screen from the sync client of PowerSync itself, which asks for its next turn at once', async () => {
+    vi.stubGlobal('navigator', { locks: locks.tab('first') });
+    let endLine: (error: Error) => void = () => undefined;
+    const adapter = {
+        hasMigratedSubkeys: async () => true,
+        updateLocalTarget: async () => false,
+        control: (step: string) =>
+            step === 'stop' ? Promise.resolve('[]') : new Promise((_resolve, reject) => (endLine = reject)),
+    };
+    const sync = new WebStreamingSyncImplementation({
+        adapter,
+        connector: { fetchCredentials: async () => null },
+        identifier: 'app.db',
+        logger: { log: () => undefined },
+        subscriptions: [],
+    } as never);
+    letGoOfSyncWhenTaken(sync, 'app.db', closing.signal, { page: pageOf({ isHidden: true }), locks: locks.tab('first') });
+    void sync.connect({
+        appMetadata: {},
+        checkpointMode: 'legacy',
+        connectionMethod: SyncStreamConnectionMethod.HTTP,
+        retryDelayMs: 3_600_000,
+    } as never);
+    expect(await syncingTab()).toBe('first');
+
+    void openTab('second').connect();
+    await vi.advanceTimersByTimeAsync(TURN_CHECK_MS);
+    expect(await syncingTab()).toBe('second');
+
+    endLine(new Error('asleep until now'));
+    await settle();
+    const { pending } = await locks.tab('anyone').query();
+    expect(pending).toMatchObject([{ name: SYNC_LOCK, clientId: 'first' }]);
+    expect(sync.syncStatus.jsState).toEqual({});
 });

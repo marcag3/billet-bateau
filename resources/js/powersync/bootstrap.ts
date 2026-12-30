@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/vue";
-import type { PowerSyncDatabase, WebPowerSyncDatabase } from "@powersync/web";
+import type { PowerSyncDatabase, WebPowerSyncDatabase, WebStreamingSyncImplementation } from "@powersync/web";
 import { hasSignedOut, readSessionUserId } from "../store/auth-marker";
 import { useAuthStore } from "../store/auth.store";
 import {
@@ -14,7 +14,7 @@ import {
     detachProgramScopeStream,
 } from "./streams";
 import type { SyncStatus } from "@powersync/common";
-import { letGoOfSyncWhenTaken, takeSyncOnScreen, type TabSync } from "./sync-turn";
+import { letGoOfSyncWhenTaken, takeSyncOnScreen } from "./sync-turn";
 import * as runtimeState from "./powersync-runtime-state";
 import { watchDatabaseSilence } from "./database-silence";
 import { failedLists } from "./failed-lists";
@@ -135,7 +135,7 @@ async function connectToServer(
         stopListening = (db as WebPowerSyncDatabase).connectionManager.registerListener({
             syncStreamCreated: (sync) => {
                 if (hasStoredTriggers(db)) {
-                    letGoOfSyncWhenTaken(sync as unknown as TabSync, runtimeState.DB_FILENAME, closing);
+                    letGoOfSyncWhenTaken(sync as WebStreamingSyncImplementation, runtimeState.DB_FILENAME, closing);
                 }
                 resolve();
             },

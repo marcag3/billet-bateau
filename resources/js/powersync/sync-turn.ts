@@ -1,3 +1,5 @@
+import type { WebStreamingSyncImplementation } from "@powersync/web";
+
 /**
  * Without a shared worker, as on a phone, one tab syncs for all: PowerSync gives the turn to the first that asks, and it
  * keeps it even asleep. The browser stops the code of a tab behind another one, but leaves it its locks: the tab on
@@ -7,23 +9,21 @@
  * nobody has to ask a tab that may sleep, nor to guess from its silence.
  */
 
+type LockRequest<T> = Parameters<typeof WebStreamingSyncImplementation.prototype.obtainLock<T>>[0];
+
 /** For a tab that goes behind while another one stays on screen, or that asks for its turn a moment later. */
 export const TURN_CHECK_MS = 2_000;
 
 const ON_SCREEN_LOCK = "app-tab-on-screen-";
 
-/** The part of the sync client of a tab that its public type leaves out. */
-export type TabSync = {
-    obtainLock: (request: { type: string; callback: () => Promise<unknown>; signal?: AbortSignal }) => Promise<unknown>;
-    updateSyncStatus: (...status: never[]) => void;
-    /** `control()` runs each step of the sync on the local database, such as a line that arrived. */
-    options: { adapter: { control: (step: string, payload: never) => Promise<string> } };
-};
-
-/** What the browser gives to this tab. */
-type Tab = { page: Document; locks: LockManager };
+/** What the browser gives to this tab. Without the list of the locks, nothing here changes what PowerSync does. */
+type Tab = { page: Document; locks: LockManager | undefined };
 
 const thisTab = (): Tab => ({ page: document, locks: navigator.locks });
+
+function canListLocks(locks: LockManager | undefined): locks is LockManager {
+    return typeof locks?.query === "function";
+}
 
 /** As PowerSync names it, from the name of the local database. */
 function syncLockName(databaseName: string): string {
@@ -42,11 +42,14 @@ export function takeSyncOnScreen(
     signal: AbortSignal,
     { page, locks }: Tab = thisTab(),
 ): void {
+    if (!canListLocks(locks)) {
+        return;
+    }
     const syncLock = syncLockName(databaseName);
     const ownLock = `${ON_SCREEN_LOCK}${crypto.randomUUID()}`;
     let leaveScreen: (() => void) | null = null;
 
-    async function takeTurn(): Promise<void> {
+    const takeTurn = async (): Promise<void> => {
         for (;;) {
             const { held = [], pending = [] } = await locks.query();
             const ownId = held.find(({ name }) => name === ownLock)?.clientId;
@@ -61,13 +64,13 @@ export function takeSyncOnScreen(
             // Given back at once to the first tab that waits. If that one sleeps too, the next look takes it again.
             await locks.request(syncLock, { steal: true }, () => undefined);
         }
-    }
+    };
 
     function check(): void {
         takeTurn().catch((error: unknown) => console.error("This tab could not ask for its turn to sync:", error));
     }
 
-    function follow(): void {
+    const follow = (): void => {
         if (page.hidden || signal.aborted) {
             leaveScreen?.();
             leaveScreen = null;
@@ -84,7 +87,7 @@ export function takeSyncOnScreen(
                 });
             });
         }
-    }
+    };
 
     const timer = setInterval(() => {
         if (leaveScreen !== null) {
@@ -120,27 +123,34 @@ async function readOwnId(locks: LockManager): Promise<string | undefined> {
  * @param tab
  */
 export function letGoOfSyncWhenTaken(
-    sync: TabSync,
+    sync: WebStreamingSyncImplementation,
     databaseName: string,
     signal: AbortSignal,
     { page, locks }: Tab = thisTab(),
 ): void {
-    const { adapter } = sync.options;
-    const obtainLock = sync.obtainLock.bind(sync);
-    const updateSyncStatus = sync.updateSyncStatus.bind(sync);
+    if (!canListLocks(locks)) {
+        return;
+    }
+    // It runs each step of the sync on the local database, such as a line that arrived.
+    const { adapter } = sync.webOptions;
     const control = adapter.control.bind(adapter);
+    const obtainLock = sync.obtainLock.bind(sync);
+    // Its public type leaves this one out. TypeScript still knows it by this name.
+    const updateSyncStatus = sync["updateSyncStatus"].bind(sync);
     const ownId = readOwnId(locks);
     /** The sync of the last turn, until it ends: the next one must not start before. */
     let work: Promise<unknown> | null = null;
     let isTaken = false;
+    /** False when the lock has another name than the one we know, as an update of PowerSync may give it. */
+    let isTurnListed = false;
     let wentBehind = page.hidden;
 
-    async function isStillOwn(): Promise<boolean> {
+    const isStillOwn = async (): Promise<boolean> => {
         const { held = [] } = await locks.query();
         const syncing = held.find(({ name }) => name === syncLockName(databaseName));
 
         return syncing !== undefined && syncing.clientId === (await ownId);
-    }
+    };
 
     page.addEventListener(
         "visibilitychange",
@@ -150,34 +160,40 @@ export function letGoOfSyncWhenTaken(
         { signal },
     );
 
-    sync.updateSyncStatus = (...status) => {
+    sync["updateSyncStatus"] = (...status) => {
         if (!isTaken) {
             updateSyncStatus(...status);
         }
     };
 
     adapter.control = async (step, payload) => {
-        if (step !== "stop" && wentBehind) {
+        const isEnd = `${step}` === "stop";
+        if (!isEnd && wentBehind && isTurnListed) {
             const isShown = !page.hidden;
             isTaken ||= !(await isStillOwn());
             wentBehind = !isShown;
         }
-        if (step !== "stop" && isTaken) {
+        if (!isEnd && isTaken) {
             throw new Error("Another tab took the turn of this one to sync.");
         }
 
         return control(step, payload);
     };
 
-    sync.obtainLock = async (request) => {
-        if (request.type !== "sync") {
+    sync.obtainLock = async <T>(request: LockRequest<T>): Promise<T> => {
+        if (`${request.type}` !== "sync") {
             return obtainLock(request);
         }
 
         await work?.catch(() => undefined);
         isTaken = false;
-        const callback = (): Promise<unknown> => {
-            const turn = request.callback().finally(() => {
+        const runTurn = async (): Promise<T> => {
+            isTurnListed = await isStillOwn();
+
+            return request.callback();
+        };
+        const callback = (): Promise<T> => {
+            const turn = runTurn().finally(() => {
                 work = null;
             });
             work = turn;
@@ -195,7 +211,7 @@ export function letGoOfSyncWhenTaken(
             }
 
             // PowerSync then stops this sync, and asks for its next turn.
-            return { immediateRestart: true };
+            return { immediateRestart: true } as T;
         }
     };
 }
